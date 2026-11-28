@@ -7,7 +7,9 @@
 {% set component_name = _('Словарь') %}
 {% set instruction_text = _('Пролистай все карточки и запомни слова') %}
 {% set block_description = _('Изучение новых слов') %}
-{% set starter = (lesson.content or {}).get('starter') %}
+{% set starter = lesson.content.get('starter') if lesson.content is mapping else none %}
+{% set previous_data = progress.data if progress and progress.data is mapping else {} %}
+{% set is_completed = progress and progress.status == 'completed' %}
 
 {% block lesson_header %}
 <header class="vocab-heading">
@@ -17,25 +19,6 @@
 {% endblock %}
 
 {% block lesson_content %}
-<!-- Получаем данные о предыдущей сессии -->
-{% set previous_data = None %}
-{% set is_completed_raw = false %}
-{% if progress %}
-  {% if progress.data %}
-    {% set previous_data = progress.data %}
-  {% endif %}
-  {% if progress.status is defined and progress.status is not none %}
-    {% set is_completed_raw = (progress.status == 'completed') %}
-  {% endif %}
-{% endif %}
-
-{# Ensure is_completed is always a boolean #}
-{% if is_completed_raw is sameas true %}
-  {% set is_completed = true %}
-{% else %}
-  {% set is_completed = false %}
-{% endif %}
-
 <div class="vocabulary-cards-lesson">
   {% if starter %}
   <details class="vocab-starter">
@@ -84,7 +67,7 @@
   <div class="cards-stack-container" id="cards-container">
     {% for word in words %}
     {% set is_expression = (word.english or '').split()|length > 1 %}
-    <div class="vocabulary-card" {% if not loop.first %}hidden{% endif %} data-word-id="{{ word.id }}" data-index="{{ loop.index0 }}" data-viewed="false">
+    <div class="vocabulary-card" {% if not loop.first %}hidden{% endif %} data-term="{{ word.term_key }}" data-word-id="{{ word.id }}" data-index="{{ loop.index0 }}" data-viewed="false">
       <div class="vocab-tools">
         <div>
             {% if word.frequency_band == 1 %}
@@ -97,8 +80,7 @@
         </div>
         <div class="vocab-icons">
             {% if word.get('audio_url') %}
-            {% set audio_file = word.audio_url.replace('[sound:', '').replace(']', '') if word.audio_url and '[sound:' in word.audio_url else (word.audio_url if word.get('audio_url') else 'pronunciation_en_' + word.english.replace(' ', '_').lower() + '.mp3') %}
-            <button class="audio-btn-card" data-audio="{{ url_for('static', filename='audio/' + audio_file) }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
+            <button class="audio-btn-card" data-audio="{{ url_for('static', filename='audio/' + word.audio_url) }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
               <i class="fas fa-volume-up"></i>
             </button>
             {% endif %}
@@ -215,6 +197,7 @@
               </div>
             </div>
         </details>
+        {% if not word.studied %}
         <div class="vocab-rating">
           <p>{{ _('Вы уже знали это выражение?') if is_expression else _('Вы уже знали это слово?') }}</p>
           <div>
@@ -222,6 +205,7 @@
             <button type="button" data-familiarity="new" aria-pressed="false"><i class="fas fa-book-open"></i>{{ _('Новое для меня') }}</button>
           </div>
         </div>
+        {% endif %}
       </div>
     </div>
     {% endfor %}
@@ -282,6 +266,8 @@ document.getElementById('vocab-starter-form').addEventListener('submit', functio
   document.getElementById('vocab-starter-result').hidden = false;
 });
 {% endif %}
+const savedChoices = {{ ((previous_data or {}).get('vocabulary_choices') or {})|tojson }};
+const choices = new Map();
 const cardsState = {
   currentIndex: 0,
   totalCards: {{ words|length }},
@@ -307,6 +293,7 @@ const audioPlayer = new Audio();
 // A clip that will not load is not going to load on the next click either —
 // take the control out of the tab order and label it, instead of failing mute.
 function markAudioUnavailable(btn) {
+  btn.hidden = true;
   btn.disabled = true;
   btn.classList.add('audio-btn-card--unavailable');
   btn.setAttribute('aria-label', {{ _('Озвучка недоступна')|tojson }});
@@ -353,16 +340,23 @@ function init() {
       }
     });
     const ratings = card.querySelectorAll('[data-familiarity]');
+    if (ratings.length && ['known', 'new'].includes(savedChoices[card.dataset.term]) && !lessonConfig.isCompleted) {
+      choices.set(card.dataset.term, savedChoices[card.dataset.term]);
+    }
     ratings.forEach(button => button.addEventListener('click', () => {
-      ratings.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+      choices.set(card.dataset.term, button.dataset.familiarity);
+      queueSnapshotSave();
+      updateUI();
       if (cardsState.currentIndex < cardsState.totalCards - 1) {
         nextCard();
         focusActiveWord();
       } else {
-        btnNext.focus();
+        completeLesson();
       }
     }));
   });
+
+  updateUI();
 
   // Highlight the lesson expression without interpreting example text as HTML.
   cards.forEach(card => {
@@ -399,7 +393,7 @@ function init() {
           // nothing about the clip — only a load/decode failure does. Treating
           // it as "missing" disabled a working button whenever the learner
           // clicked two speakers in a row.
-          if (err && err.name === 'AbortError') return;
+          if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) return;
           markAudioUnavailable(btn);
         });
       }
@@ -437,6 +431,11 @@ function allPresented() {
 }
 
 function updateUI() {
+  const active = cards[cardsState.currentIndex];
+  const ratings = active.querySelectorAll('[data-familiarity]');
+  const choice = choices.get(active.dataset.term);
+  ratings.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.familiarity === choice)));
+  const needsChoice = ratings.length > 0 && !choice;
   currentCardNum.textContent = cardsState.currentIndex + 1;
   btnPrev.disabled = cardsState.currentIndex === 0;
 
@@ -450,12 +449,12 @@ function updateUI() {
     btnNext.classList.add('btn-next--finish');
     if (label) label.textContent = btnNext.dataset.labelFinish;
     btnNext.setAttribute('aria-label', btnNext.dataset.ariaFinish);
-    btnNext.disabled = !allPresented() || cardsState.completing;
+    btnNext.disabled = needsChoice || !allPresented() || cardsState.completing;
   } else {
     btnNext.classList.remove('btn-next--finish');
     if (label) label.textContent = btnNext.dataset.labelNext;
     btnNext.setAttribute('aria-label', btnNext.dataset.ariaNext);
-    btnNext.disabled = false;
+    btnNext.disabled = needsChoice;
   }
 }
 
@@ -471,12 +470,13 @@ function updateProgress() {
 
 // Navigation
 function prevCard() {
-  if (cardsState.currentIndex > 0) {
+  if (!cardsState.completing && cardsState.currentIndex > 0) {
     showCard(cardsState.currentIndex - 1);
   }
 }
 
 function nextCard() {
+  if (btnNext.disabled || cardsState.completing) return;
   if (cardsState.currentIndex < cardsState.totalCards - 1) {
     showCard(cardsState.currentIndex + 1);
   } else if (allPresented()) {
@@ -631,6 +631,7 @@ function snapshotPayload() {
   return {
     status: 'in_progress',
     data: {
+      vocabulary_choices: Object.fromEntries(choices),
       card_index: cardsState.currentIndex,
       presented: Array.from(cardsState.viewedCards).sort((a, b) => a - b),
       flipped: Array.from(cardsState.flippedCards).sort((a, b) => a - b),
@@ -680,7 +681,14 @@ function showCompletionBanner() {
 // Complete lesson: explicit, on the learner's click; cards and navigation stay.
 async function completeLesson() {
   if (cardsState.completing) return;
-  if (cardsState.completed) {
+  const missing = Array.from(cards).findIndex(card =>
+    card.querySelector('[data-familiarity]') && !choices.has(card.dataset.term));
+  if (missing >= 0) {
+    showCard(missing);
+    focusActiveWord();
+    return;
+  }
+  if (cardsState.completed && !choices.size) {
     // Saved already (this visit or an earlier one): just show the way forward.
     showCompletionBanner();
     if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: 100 });
@@ -701,6 +709,7 @@ async function completeLesson() {
         score: 100,
         status: 'completed',
         data: {
+          vocabulary_choices: Object.fromEntries(choices),
           cards_viewed: cardsState.viewedCards.size,
           total_cards: cardsState.totalCards,
           flipped_count: cardsState.flippedCards.size
@@ -712,6 +721,8 @@ async function completeLesson() {
       throw new Error('Save failed: ' + resp.status);
     }
     cardsState.completed = true;
+    choices.clear();
+    cards.forEach(card => card.querySelector('.vocab-rating')?.remove());
     showCompletionBanner();
     if (typeof showSaveToast === 'function') showSaveToast();
     if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: 100 });

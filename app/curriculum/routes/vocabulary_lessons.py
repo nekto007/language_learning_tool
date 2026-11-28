@@ -2,9 +2,10 @@
 
 import logging
 import random
+from pathlib import Path
 
 import bleach
-from flask import abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import current_app, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
 from sqlalchemy.orm import joinedload
@@ -29,7 +30,10 @@ from app.curriculum.security import require_lesson_access, sanitize_html
 from app.curriculum.service import get_next_lesson
 from app.curriculum.services.progress_service import ProgressService
 from app.curriculum.validators import LessonContentValidator
+from app.curriculum.services.vocabulary_enrollment import dictionary_words, studied_words
 from app.study.models import UserWord
+from app.utils.audio import parse_audio_filename
+from app.curriculum.card_service import get_audio_filename
 from app.utils.db import db
 from app.words.models import CollectionWords
 
@@ -107,6 +111,14 @@ def _transliteration_mode(level_code: str) -> str:
 
 def _autoplay_default(level_code: str) -> bool:
     return (level_code or '').upper() in _AUTOPLAY_DEFAULT_LEVELS
+
+
+def _vocabulary_audio(item: dict, word: CollectionWords | None = None) -> str | None:
+    audio_dir = Path(current_app.static_folder) / 'audio'
+    for name in (get_audio_filename(word), parse_audio_filename(item.get('audio'))):
+        if name and Path(name).name == name and (audio_dir / name).is_file():
+            return name
+    return None
 
 
 def _lesson_russian(word_data: dict, word=None) -> str:
@@ -204,14 +216,9 @@ def render_vocabulary_lesson(lesson):
     for word_data in word_list:
         english_word = word_data.get('english', word_data.get('word', word_data.get('front', '')))
         if english_word:
-            english_words.append(english_word.lower())
+            english_words.append(english_word.strip().lower())
 
-    db_words = {}
-    if english_words:
-        collection_words = CollectionWords.query.filter(
-            CollectionWords.english_word.in_(english_words)
-        ).all()
-        db_words = {w.english_word: w for w in collection_words}
+    db_words = dictionary_words(english_words)
 
     user_words_dict = {}
     db_word_ids = [w.id for w in db_words.values()]
@@ -222,6 +229,7 @@ def render_vocabulary_lesson(lesson):
         ).all()
         user_words_dict = {uw.word_id: uw for uw in user_words}
 
+    studied = studied_words(current_user.id, db_word_ids)
     annotations = _load_annotations(current_user.id, db_word_ids)
     collocations_by_word: dict[int, list] = {}
     cultural_notes_by_word: dict[int, list] = {}
@@ -237,18 +245,16 @@ def render_vocabulary_lesson(lesson):
     for idx, word_data in enumerate(word_list):
         english_word = word_data.get('english', word_data.get('word', word_data.get('front', '')))
         if english_word:
-            word = db_words.get(english_word.lower())
+            word = db_words.get(english_word.strip().lower())
 
             if word:
                 user_word = user_words_dict.get(word.id)
-                audio_url = (
-                    word.listening if hasattr(word, 'listening') and word.listening
-                    else word_data.get('audio', '')
-                )
                 collocations = collocations_by_word.get(word.id, [])
                 cultural_notes = cultural_notes_by_word.get(word.id, [])
                 word_dict = {
                     'id': word.id,
+                    'studied': word.id in studied,
+                    'term_key': english_word.strip().lower(),
                     'english': sanitize_html(word.english_word),
                     'russian': sanitize_html(_lesson_russian(word_data, word)),
                     'pronunciation': word_data.get('pronunciation', ''),
@@ -257,7 +263,7 @@ def render_vocabulary_lesson(lesson):
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
                     'hint': sanitize_html(word_data.get('hint', '')),
                     'status': user_word.status if user_word else 'new',
-                    'audio_url': audio_url or None,
+                    'audio_url': _vocabulary_audio(word_data, word),
                     'get_download': 1 if word.get_download == 1 else 0,
                     'collocations': [
                         {'phrase': c.collocation_phrase, 'translation': c.translation}
@@ -284,9 +290,9 @@ def render_vocabulary_lesson(lesson):
                 words.append(word_dict)
             else:
                 russian_word = _lesson_russian(word_data)
-                audio_from_json = word_data.get('audio', '')
                 word_dict = {
                     'id': 10000 + idx,
+                    'term_key': english_word.strip().lower(),
                     'english': sanitize_html(english_word),
                     'russian': sanitize_html(russian_word),
                     'pronunciation': word_data.get('pronunciation', ''),
@@ -295,7 +301,7 @@ def render_vocabulary_lesson(lesson):
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
                     'hint': sanitize_html(word_data.get('hint', '')),
                     'status': word_data.get('status', 'new'),
-                    'audio_url': audio_from_json or None,
+                    'audio_url': _vocabulary_audio(word_data),
                     'get_download': 0,
                     'collocations': [],
                     'cultural_notes': [],
@@ -557,14 +563,9 @@ def vocabulary_lesson(lesson_id):
     for word_data in word_list:
         english_word = word_data.get('english', word_data.get('word', word_data.get('front', '')))
         if english_word:
-            english_words.append(english_word.lower())
+            english_words.append(english_word.strip().lower())
 
-    db_words = {}
-    if english_words:
-        collection_words = CollectionWords.query.filter(
-            CollectionWords.english_word.in_(english_words)
-        ).all()
-        db_words = {w.english_word: w for w in collection_words}
+    db_words = dictionary_words(english_words)
 
     db_word_ids_route = [w.id for w in db_words.values()]
     user_words_dict = {}
@@ -575,6 +576,7 @@ def vocabulary_lesson(lesson_id):
         ).all()
         user_words_dict = {uw.word_id: uw for uw in user_words}
 
+    studied = studied_words(current_user.id, db_word_ids_route)
     annotations = _load_annotations(current_user.id, db_word_ids_route)
     collocations_by_word_r: dict[int, list] = {}
     cultural_notes_by_word_r: dict[int, list] = {}
@@ -592,7 +594,7 @@ def vocabulary_lesson(lesson_id):
     for idx, word_data in enumerate(word_list):
         english_word = word_data.get('english', word_data.get('word', word_data.get('front', '')))
         if english_word:
-            word = db_words.get(english_word.lower())
+            word = db_words.get(english_word.strip().lower())
 
             if word:
                 user_word = user_words_dict.get(word.id)
@@ -600,6 +602,8 @@ def vocabulary_lesson(lesson_id):
                 cultural_notes = cultural_notes_by_word_r.get(word.id, [])
                 word_dict = {
                     'id': word.id,
+                    'studied': word.id in studied,
+                    'term_key': english_word.strip().lower(),
                     'english': sanitize_html(word.english_word),
                     'russian': sanitize_html(_lesson_russian(word_data, word)),
                     'pronunciation': word_data.get('pronunciation', ''),
@@ -608,7 +612,7 @@ def vocabulary_lesson(lesson_id):
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
                     'hint': sanitize_html(word_data.get('hint', '')),
                     'status': user_word.status if user_word else 'new',
-                    'audio_url': word.listening if hasattr(word, 'listening') else None,
+                    'audio_url': _vocabulary_audio(word_data, word),
                     'get_download': 1 if word.get_download == 1 else 0,
                     'collocations': [
                         {'phrase': c.collocation_phrase, 'translation': c.translation}
@@ -638,6 +642,7 @@ def vocabulary_lesson(lesson_id):
 
                 word_dict = {
                     'id': 10000 + idx,
+                    'term_key': english_word.strip().lower(),
                     'english': sanitize_html(english_word),
                     'russian': sanitize_html(russian_word),
                     'pronunciation': word_data.get('pronunciation', ''),
@@ -646,8 +651,7 @@ def vocabulary_lesson(lesson_id):
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
                     'hint': sanitize_html(word_data.get('hint', '')),
                     'status': word_data.get('status', 'new'),
-                    'audio': word_data.get('audio', ''),
-                    'audio_url': None,
+                    'audio_url': _vocabulary_audio(word_data),
                     'get_download': 0,
                     'collocations': [],
                     'cultural_notes': [],

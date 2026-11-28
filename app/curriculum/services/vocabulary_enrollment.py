@@ -1,0 +1,89 @@
+"""Enroll vocabulary in personal SRS when a web lesson is completed."""
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
+
+from app.curriculum.models import Lessons
+from app.curriculum.validators import LessonContentValidator
+from app.srs.constants import EASY_INTERVAL
+from app.study.deck_utils import ensure_word_in_default_deck
+from app.study.models import UserCardDirection, UserWord
+from app.utils.db import db
+from app.utils.time_utils import day_to_naive_utc
+from app.words.models import CollectionWords
+
+
+def dictionary_words(terms: list[str]) -> dict[str, CollectionWords]:
+    if not terms:
+        return {}
+    rows = CollectionWords.query.filter(func.lower(CollectionWords.english_word).in_(terms)).order_by(
+        CollectionWords.id
+    ).all()
+    result = {}
+    for word in rows:
+        key = word.english_word.lower()
+        if key not in result or key == word.english_word:
+            result[key] = word
+    return result
+
+
+def studied_words(user_id: int, word_ids: list[int]) -> set[int]:
+    if not word_ids:
+        return set()
+    direction = UserCardDirection
+    history = UserWord.directions.any(or_(
+        direction.state != 'new', direction.first_reviewed.isnot(None),
+        direction.last_reviewed.isnot(None), direction.repetitions > 0,
+        direction.correct_count > 0, direction.incorrect_count > 0,
+    ))
+    return {word_id for word_id, in db.session.query(UserWord.word_id).filter(
+        UserWord.user_id == user_id, UserWord.word_id.in_(word_ids),
+        or_(UserWord.srs_excluded, UserWord.status.in_(('learning', 'review', 'mastered')), history),
+    )}
+
+
+def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> None:
+    """Called under the progress writer lock; the caller commits progress and deck together."""
+    _, _, content = LessonContentValidator.validate('vocabulary', lesson.content)
+    items = next((content[key] for key in ('words', 'items', 'cards', 'vocabulary') if content.get(key)), [])
+    translations = {}
+    for item in items:
+        term = (item.get('english') or item.get('word') or item.get('front') or '').strip().lower()
+        if term:
+            translations.setdefault(term, item.get('russian') or item.get('translation') or item.get('back') or '')
+    if not isinstance(choices, dict) or choices.keys() - translations.keys() or any(
+        value not in ('known', 'new') for value in choices.values()
+    ):
+        raise ValueError('invalid_vocabulary_choices')
+    words = dictionary_words(list(translations))
+    for term in sorted(translations):
+        word = words.get(term)
+        if word is None:
+            # Content-only words have synthetic UI ids. Resolve by authored text.
+            word = CollectionWords(english_word=term, russian_word=translations[term])
+            try:
+                with db.session.begin_nested():
+                    db.session.add(word)
+            except IntegrityError:
+                word = CollectionWords.query.filter_by(english_word=term).one()
+        uw = UserWord.get_or_create(user_id, word.id)
+        # SRS grading locks direction rows before updating the parent status.
+        # Re-read both in that order, including a grade from another device.
+        UserCardDirection.query.filter_by(user_word_id=uw.id).order_by(
+            UserCardDirection.id
+        ).with_for_update().all()
+        uw = UserWord.query.filter_by(id=uw.id).populate_existing().with_for_update().one()
+        if uw.srs_excluded:
+            continue
+        ensure_word_in_default_deck(user_id, word.id, uw.id)
+        if word.id in studied_words(user_id, [word.id]):
+            continue
+        if term not in choices:
+            raise ValueError('missing_vocabulary_choice')
+        known = choices[term] == 'known'
+        uw.status = 'review' if known else 'learning'
+        for way in ('eng-rus', 'rus-eng'):
+            card = UserCardDirection.get_or_create(uw.id, way, source='lesson_vocab')
+            # Self-assessment initializes scheduling without recording a graded review.
+            card.state = uw.status
+            card.interval = EASY_INTERVAL if known else 0
+            card.next_review = day_to_naive_utc(user_id, db, days_ahead=card.interval)

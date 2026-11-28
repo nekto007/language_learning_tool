@@ -405,6 +405,16 @@ def update_lesson_progress(lesson_id):
             db.session.rollback()  # Release the account lock without a write.
             return jsonify(response_data)
 
+        draft = cleaned_data.get('data') or {}
+        if (lesson_for_check and lesson_for_check.type in _SNAPSHOT_NO_DOWNGRADE_TYPES
+                and cleaned_data.get('status') == 'completed' and 'vocabulary_choices' in draft):
+            from app.curriculum.services.vocabulary_enrollment import enroll_vocabulary
+            try:
+                enroll_vocabulary(current_user.id, lesson_for_check, draft['vocabulary_choices'])
+            except ValueError as exc:
+                db.session.rollback()
+                return jsonify(success=False, error=str(exc)), 409
+
         if 'status' in cleaned_data:
             progress.status = cleaned_data['status']
 

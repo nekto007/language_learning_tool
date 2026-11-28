@@ -270,3 +270,62 @@ class TestSnapshotRoundTrip:
         assert client.post(url, json={'status': 'in_progress', 'data': {'k': 1}}).status_code == 200
         progress = db_session.query(LessonProgress).filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
         assert progress.status == 'in_progress'
+
+
+def test_vocabulary_enrolls_only_unstudied_words_on_completion(app, db_session, test_user, client):
+    from app.study.deck_utils import get_daily_plan_mix_word_ids
+    from app.study.models import UserCardDirection, UserWord
+
+    known, fresh, old, excluded = [_unique(name) for name in ('known', 'fresh', 'old', 'excluded')]
+    lesson = _lesson(db_session, 'A1', [_word_item(term, '') for term in (known, fresh, old, excluded)])
+    old_word = _db_word(db_session, old, None)
+    existing = UserWord.get_or_create(test_user.id, old_word.id)
+    direction = UserCardDirection.get_or_create(existing.id, 'rus-eng')
+    direction.repetitions = 3  # legacy history even if aggregate status is stale
+    due = direction.next_review
+    removed = _db_word(db_session, excluded, None)
+    UserWord.get_or_create(test_user.id, removed.id).srs_excluded = True
+    pending = _db_word(db_session, fresh, None)
+    UserWord.get_or_create(test_user.id, pending.id)  # added but never studied
+    db_session.commit()
+    _login(client, test_user)
+    html = BeautifulSoup(_get(app, client, lesson), 'html.parser')
+    assert {c['data-term'] for c in html.select('.vocabulary-card:has(.vocab-rating)')} == {known, fresh}
+    url = _progress_url(app, lesson)
+    def finish(choices: dict):
+        return client.post(url, json={'status': 'completed', 'score': 100, 'data': {'vocabulary_choices': choices}})
+    assert finish({fresh: 'new'}).status_code == 409
+    assert finish({known: 'known', fresh: 'new', 'foreign': 'known'}).status_code == 409
+    assert get_daily_plan_mix_word_ids(test_user.id) == []
+    choices = {known: 'known', fresh: 'new', old: 'new', excluded: 'known'}
+    assert finish(choices).status_code == 200
+    assert finish(choices).status_code == 200
+    db_session.expire_all()
+    known_word = CollectionWords.query.filter_by(english_word=known).one()
+    assert set(get_daily_plan_mix_word_ids(test_user.id)) == {old_word.id, pending.id, known_word.id}
+    for word, state in [(known_word, 'review'), (pending, 'learning')]:
+        uw = UserWord.query.filter_by(user_id=test_user.id, word_id=word.id).one()
+        assert uw.status == state
+        assert [(d.state, d.correct_count, d.incorrect_count) for d in uw.directions] == [(state, 0, 0)] * 2
+    assert direction.next_review == due and direction.repetitions == 3
+    assert existing.directions.count() == 1
+    assert not BeautifulSoup(_get(app, client, lesson), 'html.parser').select('.vocab-rating')
+
+
+def test_vocabulary_only_offers_existing_recordings(app, db_session, test_user, client, tmp_path, monkeypatch):
+    names = [_unique('audio') for _ in range(3)]
+    items = [_word_item(term, '') for term in names]
+    lesson = _lesson(db_session, 'A1', items)
+    dictionary = _db_word(db_session, names[1], None)
+    dictionary.get_download = 1
+    dictionary.listening = '[sound:dictionary.mp3]'
+    db_session.commit()
+    (tmp_path / 'audio').mkdir()
+    for filename in ('dictionary.mp3', names[2] + '.mp3'):
+        (tmp_path / 'audio' / filename).write_bytes(b'test-recording')
+    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
+    _login(client, test_user)
+    cards = BeautifulSoup(_get(app, client, lesson), 'html.parser').select('.vocabulary-card')
+    assert not cards[0].select_one('.audio-btn-card')
+    assert cards[1].select_one('.audio-btn-card')['data-audio'].endswith('/dictionary.mp3')
+    assert cards[2].select_one('.audio-btn-card')['data-audio'].endswith('/' + names[2] + '.mp3')
