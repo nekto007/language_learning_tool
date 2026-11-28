@@ -1,7 +1,7 @@
 {% extends "lesson_base_template.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261128-recall">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261128-compact">
 {% endblock %}
 
 {% set component_name = _('Словарь') %}
@@ -66,7 +66,7 @@
   <div class="cards-progress-header">
     <div class="progress-info" role="status" aria-live="polite" aria-atomic="true">
       <span>{{ _('Знакомство со словами') }}</span>
-      <strong><span id="current-card-num">1</span> {{ _('из') }} {{ words|length }}</strong>
+      <strong>{{ _('Слово') }} <span id="current-card-num">1</span> {{ _('из') }} {{ words|length }}</strong>
     </div>
     <div class="progress-bar-container" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Прогресс изучения слов">
       <div class="progress-bar-fill" id="cards-progress-bar" style="width: 0%"></div>
@@ -83,6 +83,7 @@
   <!-- Cards Container -->
   <div class="cards-stack-container" id="cards-container">
     {% for word in words %}
+    {% set is_expression = (word.english or '').split()|length > 1 %}
     <div class="vocabulary-card" {% if not loop.first %}hidden{% endif %} data-word-id="{{ word.id }}" data-index="{{ loop.index0 }}" data-viewed="false">
       <div class="vocab-tools">
         <div>
@@ -133,7 +134,7 @@
             {% endif %}
       </div>
       <div class="vocab-front">
-        <p>{{ _('Вспомните значение выражения') }}</p>
+        <p>{{ _('Вспомните значение выражения') if is_expression else _('Вспомните значение слова') }}</p>
         <button type="button" class="vocab-reveal" aria-controls="translation-{{ loop.index0 }}" aria-expanded="false"><i class="far fa-eye" aria-hidden="true"></i> {{ _('Показать перевод') }}</button>
       </div>
       <div class="vocab-answer" id="translation-{{ loop.index0 }}" hidden>
@@ -235,7 +236,7 @@
             </div>
         </details>
         <div class="vocab-rating">
-          <p>{{ _('Вы уже знали это выражение?') }}</p>
+          <p>{{ _('Вы уже знали это выражение?') if is_expression else _('Вы уже знали это слово?') }}</p>
           <div>
             <button type="button" data-familiarity="known" aria-pressed="false"><i class="far fa-check-circle"></i>{{ _('Уже знал') }}</button>
             <button type="button" data-familiarity="new" aria-pressed="false"><i class="fas fa-book-open"></i>{{ _('Новое для меня') }}</button>
