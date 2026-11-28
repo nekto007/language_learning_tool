@@ -1,7 +1,7 @@
 {% extends "lesson_base_template.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261128-compact">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261128-turn">
 {% endblock %}
 
 {% set component_name = _('Словарь') %}
@@ -124,21 +124,21 @@
             {% endif %}
         </div>
       </div>
-      <div class="vocab-term">
-        <div class="word-english" lang="en">{{ word.english }}</div>
+      <button type="button" class="vocab-term vocab-front vocab-reveal" aria-controls="translation-{{ loop.index0 }}" aria-expanded="false">
+        <span class="word-english" lang="en">{{ word.english }}</span>
             {% if word.ipa_transcription %}
-            <div class="word-ipa">/{{ word.ipa_transcription }}/</div>
+            <span class="word-ipa">/{{ word.ipa_transcription }}/</span>
             {% endif %}
             {% if word.pronunciation and (transliteration_mode == 'always' or (transliteration_mode == 'fallback' and not word.ipa_transcription)) %}
-            <div class="word-pronunciation">{{ word.pronunciation }}</div>
+            <span class="word-pronunciation">{{ word.pronunciation }}</span>
             {% endif %}
-      </div>
-      <div class="vocab-front">
-        <p>{{ _('Вспомните значение выражения') if is_expression else _('Вспомните значение слова') }}</p>
-        <button type="button" class="vocab-reveal" aria-controls="translation-{{ loop.index0 }}" aria-expanded="false"><i class="far fa-eye" aria-hidden="true"></i> {{ _('Показать перевод') }}</button>
-      </div>
+        <span class="vocab-turn-hint">{{ _('Нажмите, чтобы перевернуть') }}</span>
+      </button>
       <div class="vocab-answer" id="translation-{{ loop.index0 }}" hidden>
-        <h2 class="word-russian" tabindex="-1">{{ word.russian }}</h2>
+        <button type="button" class="vocab-return">
+          <span class="word-russian" lang="ru">{{ word.russian }}</span>
+          <span class="vocab-turn-hint">{{ _('К английской стороне') }}</span>
+        </button>
         {% if word.examples or word.example %}<p class="vocab-caption">{{ _('Пример') }}</p>{% endif %}
             {% if word.examples and word.examples|length > 2 %}
             <div class="example-carousel" data-word-index="{{ loop.index0 }}">
@@ -255,7 +255,6 @@
       <span>{{ _('Назад') }}</span>
     </button>
 
-    <button type="button" class="nav-btn" id="btn-flip" hidden>{{ _('К лицевой стороне') }}</button>
     <button class="nav-btn btn-next" id="btn-next" aria-label="Следующая карточка"
             data-label-next="{{ _('Вперед') }}" data-label-finish="{{ _('Завершить') }}"
             data-aria-next="{{ _('Следующая карточка') }}" data-aria-finish="{{ _('Завершить урок') }}">
@@ -318,7 +317,6 @@ const cardsContainer = document.getElementById('cards-container');
 const cards = document.querySelectorAll('.vocabulary-card');
 const btnPrev = document.getElementById('btn-prev');
 const btnNext = document.getElementById('btn-next');
-const btnFlip = document.getElementById('btn-flip');
 const progressBar = document.getElementById('cards-progress-bar');
 const currentCardNum = document.getElementById('current-card-num');
 const noCardsMessage = document.getElementById('no-cards-message');
@@ -363,10 +361,17 @@ function init() {
   // Add event listeners
   btnPrev.addEventListener('click', prevCard);
   btnNext.addEventListener('click', nextCard);
-  btnFlip.addEventListener('click', flipCurrentCard);
 
   cards.forEach(card => {
-    card.querySelector('.vocab-reveal').addEventListener('click', () => flipCard(card));
+    card.addEventListener('click', event => {
+      const target = event.target;
+      if (target.closest('.vocab-reveal, .vocab-return')) {
+        flipCard(card);
+      } else if (!target.closest('button, a, details, input, textarea, [role="button"], .word-add-to-list')
+                 && !window.getSelection()?.toString()) {
+        flipCard(card);
+      }
+    });
     const ratings = card.querySelectorAll('[data-familiarity]');
     ratings.forEach(button => button.addEventListener('click', () => {
       ratings.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
@@ -454,7 +459,6 @@ function allPresented() {
 function updateUI() {
   currentCardNum.textContent = cardsState.currentIndex + 1;
   btnPrev.disabled = cardsState.currentIndex === 0;
-  btnFlip.hidden = cards[cardsState.currentIndex].querySelector('.vocab-answer').hidden;
 
   // The deck used to complete itself 500 ms after the last card appeared and
   // then hide every card, so the 20th word could be neither read nor flipped.
@@ -507,16 +511,19 @@ function flipCard(card) {
   card.querySelector('.vocab-front').hidden = !answer.hidden;
   const reveal = card.querySelector('.vocab-reveal');
   reveal.setAttribute('aria-expanded', String(!answer.hidden));
-  btnFlip.hidden = answer.hidden;
-  (answer.hidden ? reveal : answer.querySelector('.word-russian')).focus();
+  (answer.hidden ? reveal : answer.querySelector('.vocab-return')).focus({ preventScroll: true });
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    card.animate([
+      { transform: 'perspective(900px) rotateY(' + (answer.hidden ? -32 : 32) + 'deg)' },
+      { transform: 'perspective(900px) rotateY(0)' }
+    ], { duration: 200, easing: 'ease-out' });
+  }
   const idx = parseInt(card.dataset.index, 10);
   if (Number.isInteger(idx)) cardsState.flippedCards.add(idx);
 }
 
 function focusActiveWord() {
-  const heading = cards[cardsState.currentIndex].querySelector('.word-english');
-  heading.tabIndex = -1;
-  heading.focus();
+  cards[cardsState.currentIndex].querySelector('.vocab-reveal:not([hidden]), .vocab-answer:not([hidden]) .vocab-return').focus();
 }
 
 function flipCurrentCard() {

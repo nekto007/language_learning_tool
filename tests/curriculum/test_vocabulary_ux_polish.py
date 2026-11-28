@@ -206,7 +206,11 @@ class TestRender:
             assert answer.select_one('.word-russian')
             assert {btn['data-familiarity'] for btn in answer.select('[data-familiarity]')} == {'new', 'known'}
             assert card.select_one('.vocab-tools .word-add-to-list__btn')
-            assert card.select_one('.vocab-term .word-english')
+            assert reveal.name == 'button'
+            assert reveal.select_one('.word-english[lang="en"]')
+            assert not reveal.select_one('.word-russian')
+            assert answer.select_one('button.vocab-return .word-russian[lang="ru"]')
+            assert not answer.select_one('.word-english')
 
     def test_template_has_no_auto_completion(self):
         src = TEMPLATE.read_text(encoding='utf-8')
