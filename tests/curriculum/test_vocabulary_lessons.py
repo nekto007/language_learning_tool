@@ -703,20 +703,6 @@ class TestEtymologyRoute:
 # Task 69: Add words from vocabulary lessons to custom list
 # ---------------------------------------------------------------------------
 
-class TestAddToCustomListTemplate:
-    def test_add_to_list_button_in_template(self):
-        tpl = _read_vocabulary_template()
-        assert 'word-add-to-list' in tpl
-
-    def test_add_to_list_dropdown_in_template(self):
-        tpl = _read_vocabulary_template()
-        assert 'word-add-to-list__dropdown' in tpl
-
-    def test_add_to_list_js_fetch_in_template(self):
-        tpl = _read_vocabulary_template()
-        assert '/study/api/custom-lists/' in tpl
-
-
 class TestAddToCustomListAPI:
     def test_word_added_to_list(self, app, db_session, test_user, client):
         from app.study.models import CustomWordList, CustomWordListEntry
@@ -780,7 +766,7 @@ class TestAddToCustomListAPI:
         )
         assert resp.status_code == 403
 
-    def test_vocabulary_route_passes_user_lists(self, app, db_session, test_user, client):
+    def test_vocabulary_route_omits_personal_lists(self, app, db_session, test_user, client):
         from app.study.models import CustomWordList
         lst = CustomWordList(user_id=test_user.id, name='Interesting Words')
         db_session.add(lst)
@@ -794,36 +780,9 @@ class TestAddToCustomListAPI:
         _login(client, test_user)
         resp = client.get(f'/curriculum/lesson/{lesson.id}/vocabulary')
         html = resp.get_data(as_text=True)
-        assert 'Interesting Words' in html
-        assert 'word-add-to-list' in html
-
-    def test_list_selector_shows_user_lists_only(self, app, db_session, test_user, client):
-        from app.auth.models import User
-        from app.study.models import CustomWordList
-        other = User(
-            email=f'other_{_unique()}@test.com',
-            username=f'other_{_unique()}',
-            onboarding_completed=True,
-        )
-        other.set_password('pass123')
-        db_session.add(other)
-        db_session.commit()
-        other_lst = CustomWordList(user_id=other.id, name='Secret Other List')
-        db_session.add(other_lst)
-        my_lst = CustomWordList(user_id=test_user.id, name='My Own List')
-        db_session.add(my_lst)
-        db_session.commit()
-
-        level = _make_level(db_session)
-        module = _make_module(db_session, level)
-        english = 'listtest2_' + _unique()
-        lesson = _make_vocab_lesson(db_session, module, english)
-
-        _login(client, test_user)
-        resp = client.get(f'/curriculum/lesson/{lesson.id}/vocabulary')
-        html = resp.get_data(as_text=True)
-        assert 'My Own List' in html
-        assert 'Secret Other List' not in html
+        assert resp.status_code == 200
+        assert 'Interesting Words' not in html
+        assert 'word-add-to-list' not in html
 
 
 # ---------------------------------------------------------------------------

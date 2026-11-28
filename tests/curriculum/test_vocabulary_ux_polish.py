@@ -205,7 +205,7 @@ class TestRender:
             assert answer.has_attr('hidden')
             assert answer.select_one('.word-russian')
             assert {btn['data-familiarity'] for btn in answer.select('[data-familiarity]')} == {'new', 'known'}
-            assert card.select_one('.vocab-tools .word-add-to-list__btn')
+            assert not card.select_one('.word-add-to-list')
             assert reveal.name == 'button'
             assert reveal.select_one('.word-english[lang="en"]')
             assert not reveal.select_one('.word-russian')

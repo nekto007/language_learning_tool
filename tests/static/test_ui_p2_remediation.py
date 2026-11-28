@@ -77,10 +77,6 @@ class TestFetchFailuresAreVisible:
         assert 'showAnnotationError' in source
         assert '.catch(function() {})' not in source, 'an empty catch swallows the failure'
 
-    def test_add_to_list_reports_failure(self):
-        source = _read(TPL / 'curriculum/lessons/vocabulary.html')
-        assert 'word-add-to-list__btn--failed' in source
-
     def test_complete_theory_guards_on_response_ok(self):
         source = _read(JS / 'grammar' / 'topic-detail.js')
         assert 'if (!response.ok)' in source

@@ -70,11 +70,6 @@
 .vocab-icons button, .example-carousel__btn, .word-annotation button {
   background: var(--v-tint); color: var(--v-accent); border: 0; border-radius: 10px; min-width: 48px; padding: 8px;
 }
-.word-add-to-list { position: relative; }
-.word-add-to-list__label:not(:empty) { font-size: 13px; }
-.word-add-to-list__dropdown { display: none; position: absolute; z-index: 2; right: 0; top: 100%; min-width: 148px; padding: 8px; background: var(--v-card); border: 1px solid var(--v-control); border-radius: 10px; }
-.word-add-to-list__dropdown--open { display: block; }
-.word-add-to-list__dropdown-item { padding: 10px; cursor: pointer; }
 .vocabulary-card { cursor: pointer; }
 .vocab-reveal, .vocab-return {
   display: block; width: 100%; border: 0; border-radius: 12px;

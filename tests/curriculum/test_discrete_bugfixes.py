@@ -878,10 +878,10 @@ class TestA8Keyboard:
         # elements don't double-fire on Enter/Space.
         assert '[data-action][role="button"]' in s
 
-    def test_vocabulary_dropdown_keyboard(self):
+    def test_vocabulary_card_faces_are_keyboard_buttons(self):
         s = self._src('vocabulary.html')
-        assert 'role="button" tabindex="0" data-list-id' in s
-        assert "item.addEventListener('keydown'" in s
+        assert '<button type="button" class="vocab-term vocab-front vocab-reveal"' in s
+        assert '<button type="button" class="vocab-return"' in s
 
     @patch('app.curriculum.security.check_module_access', return_value=True)
     @patch('app.curriculum.security.check_lesson_access', return_value=True)

@@ -1,7 +1,7 @@
 {% extends "lesson_base_template.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261128-turn">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261128-two-sides">
 {% endblock %}
 
 {% set component_name = _('Словарь') %}
@@ -96,26 +96,6 @@
             {% endif %}
         </div>
         <div class="vocab-icons">
-            {% if user_custom_lists is defined %}
-            <div class="word-add-to-list"
-                 data-word="{{ word.english | e }}"
-                 data-translation="{{ word.russian | e }}">
-              <button class="word-add-to-list__btn" type="button"
-                      aria-label="{{ _('Добавить в список') }}">
-                <i class="fas fa-bookmark"></i>
-                <span class="word-add-to-list__label"></span>
-              </button>
-              <div class="word-add-to-list__dropdown">
-                {% if user_custom_lists %}
-                  {% for lst in user_custom_lists %}
-                  <div class="word-add-to-list__dropdown-item" role="button" tabindex="0" data-list-id="{{ lst.id }}">{{ lst.name }}</div>
-                  {% endfor %}
-                {% else %}
-                <div class="word-add-to-list__dropdown-empty">{{ _('Нет списков') }}</div>
-                {% endif %}
-              </div>
-            </div>
-            {% endif %}
             {% if word.get('audio_url') %}
             {% set audio_file = word.audio_url.replace('[sound:', '').replace(']', '') if word.audio_url and '[sound:' in word.audio_url else (word.audio_url if word.get('audio_url') else 'pronunciation_en_' + word.english.replace(' ', '_').lower() + '.mp3') %}
             <button class="audio-btn-card" data-audio="{{ url_for('static', filename='audio/' + audio_file) }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
@@ -367,7 +347,7 @@ function init() {
       const target = event.target;
       if (target.closest('.vocab-reveal, .vocab-return')) {
         flipCard(card);
-      } else if (!target.closest('button, a, details, input, textarea, [role="button"], .word-add-to-list')
+      } else if (!target.closest('button, a, details, input, textarea, [role="button"]')
                  && !window.getSelection()?.toString()) {
         flipCard(card);
       }
@@ -884,77 +864,5 @@ function showAnnotationError(widget, message) {
   });
 })();
 
-// Add to custom list widget
-(function initAddToList() {
-  const csrfToken = lessonConfig.csrfToken;
-
-  document.querySelectorAll('.word-add-to-list').forEach(function(widget) {
-    const btn = widget.querySelector('.word-add-to-list__btn');
-    const dropdown = widget.querySelector('.word-add-to-list__dropdown');
-    const word = widget.getAttribute('data-word');
-    const translation = widget.getAttribute('data-translation');
-
-    if (!btn || !dropdown) return;
-
-    btn.addEventListener('click', function(e) {
-      e.stopPropagation();
-      // Close any other open dropdowns first
-      document.querySelectorAll('.word-add-to-list__dropdown--open').forEach(function(d) {
-        if (d !== dropdown) d.classList.remove('word-add-to-list__dropdown--open');
-      });
-      dropdown.classList.toggle('word-add-to-list__dropdown--open');
-    });
-
-    dropdown.querySelectorAll('.word-add-to-list__dropdown-item').forEach(function(item) {
-      // A8: keyboard activation for the div-as-button list options.
-      item.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-          e.preventDefault();
-          item.click();
-        }
-      });
-      item.addEventListener('click', function(e) {
-        e.stopPropagation();
-        const listId = item.getAttribute('data-list-id');
-        dropdown.classList.remove('word-add-to-list__dropdown--open');
-
-        fetch('/study/api/custom-lists/' + listId + '/words', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': csrfToken,
-          },
-          body: JSON.stringify({ word: word, translation: translation }),
-        })
-        .then(function(r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.json();
-        })
-        .then(function(data) {
-          if (!data || !data.ok) throw new Error(data && data.error ? data.error : 'add_failed');
-          btn.classList.add('word-add-to-list__btn--added');
-          btn.setAttribute('aria-label', {{ _('Добавлено в список')|tojson }});
-          const icon = btn.querySelector('i');
-          if (icon) icon.className = 'fas fa-check';
-          const label = btn.querySelector('.word-add-to-list__label');
-          if (label) label.textContent = {{ _('Добавлено')|tojson }};
-        })
-        .catch(function(err) {
-          // UI-011: silently doing nothing here read as "already added".
-          console.error('add to list failed', err);
-          const label = btn.querySelector('.word-add-to-list__label');
-          if (label) label.textContent = {{ _('Не удалось добавить') | tojson }};
-          btn.classList.add('word-add-to-list__btn--failed');
-        });
-      });
-    });
-  });
-
-  document.addEventListener('click', function() {
-    document.querySelectorAll('.word-add-to-list__dropdown--open').forEach(function(d) {
-      d.classList.remove('word-add-to-list__dropdown--open');
-    });
-  });
-})();
 </script>
 {% endblock %}
