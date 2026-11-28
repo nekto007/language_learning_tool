@@ -457,6 +457,7 @@
   <!-- Breadcrumb / exit nav (daily-plan-aware via components/_lesson_header_nav) -->
   {% include 'components/_lesson_header_nav.html' %}
 
+  {% block lesson_header %}
   <!-- Compact Header -->
   <div class="lsn-header">
     <div class="lsn-header__top">
@@ -508,6 +509,7 @@
   </div>
   {% endif %}
 
+  {% endblock %}
   {% include 'curriculum/lessons/_grammar_digest.html' %}
   <!-- Main Content -->
   <div class="lsn-body lesson-content">

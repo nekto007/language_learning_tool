@@ -1,17 +1,20 @@
 {% extends "lesson_base_template.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/vocabulary-cards.css') }}?v=8">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=3">
-<style nonce="{{ csp_nonce }}">
-.vocab-starter form { grid-template-columns: minmax(0, 1fr); }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261128-recall">
 {% endblock %}
 
 {% set component_name = _('Словарь') %}
 {% set instruction_text = _('Пролистай все карточки и запомни слова') %}
 {% set block_description = _('Изучение новых слов') %}
 {% set starter = (lesson.content or {}).get('starter') %}
+
+{% block lesson_header %}
+<header class="vocab-heading">
+  <div><strong>LLT English</strong><span>{{ lesson.module.level.code }} · {{ _('Модуль') }} {{ lesson.module.number }} · №{{ lesson.number }}</span></div>
+  <h1>{{ lesson.title }}</h1>
+</header>
+{% endblock %}
 
 {% block lesson_content %}
 <!-- Получаем данные о предыдущей сессии -->
@@ -35,8 +38,8 @@
 
 <div class="vocabulary-cards-lesson">
   {% if starter %}
-  <section class="vocab-starter" aria-labelledby="vocab-starter-title">
-    <h2 id="vocab-starter-title">{{ starter.title }}</h2>
+  <details class="vocab-starter">
+    <summary>{{ starter.title }}</summary>
     <p>{{ starter.goal }}</p>
     {% for line in starter.lines %}
     <p class="vocab-starter-line"><strong lang="en">{{ line.english }}</strong><br>{{ line.russian }}</p>
@@ -56,36 +59,33 @@
       <p>{{ _('Произнесите вслух. Затем изучите слова ниже, чтобы увереннее знакомиться.') }}</p>
     </div>
     {% endif %}
-  </section>
+  </details>
   {% endif %}
+  {% if words %}
   <!-- Progress Header -->
   <div class="cards-progress-header">
     <div class="progress-info" role="status" aria-live="polite" aria-atomic="true">
-      <span class="progress-current">{{ _('Карточка') }} <span id="current-card-num">1</span></span>
-      <span class="progress-divider">/</span>
-      <span class="progress-total">{{ words|length }}</span>
+      <span>{{ _('Знакомство со словами') }}</span>
+      <strong><span id="current-card-num">1</span> {{ _('из') }} {{ words|length }}</strong>
+    </div>
+    <div class="progress-bar-container" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Прогресс изучения слов">
+      <div class="progress-bar-fill" id="cards-progress-bar" style="width: 0%"></div>
     </div>
     <button type="button" class="vocab-autoplay-toggle" id="btn-autoplay"
             aria-pressed="{{ 'true' if autoplay_default else 'false' }}"
             data-default="{{ '1' if autoplay_default else '0' }}"
             title="{{ _('Озвучивать слово при показе карточки') }}">
       <i class="fas fa-volume-up" aria-hidden="true"></i>
-      <span>{{ _('Авто-озвучка') }}</span>
+      <span>{{ _('Автоозвучка') }}</span>
     </button>
-    <div class="progress-bar-container" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Прогресс изучения слов">
-      <div class="progress-bar-fill" id="cards-progress-bar" style="width: 0%"></div>
-    </div>
   </div>
 
   <!-- Cards Container -->
   <div class="cards-stack-container" id="cards-container">
     {% for word in words %}
-    <div class="vocabulary-card" data-word-id="{{ word.id }}" data-index="{{ loop.index0 }}" data-viewed="false">
-      <div class="card-inner">
-        <!-- Front Side (English) -->
-        <div class="card-face card-front">
-          <div class="card-content-wrapper">
-            <div class="word-english">{{ word.english }}</div>
+    <div class="vocabulary-card" {% if not loop.first %}hidden{% endif %} data-word-id="{{ word.id }}" data-index="{{ loop.index0 }}" data-viewed="false">
+      <div class="vocab-tools">
+        <div>
             {% if word.frequency_band == 1 %}
             <span class="freq-badge freq-badge--1">{{ _('Топ 1000') }}</span>
             {% elif word.frequency_band == 2 %}
@@ -93,29 +93,52 @@
             {% elif word.frequency_band == 3 %}
             <span class="freq-badge freq-badge--3">{{ _('Редкое') }}</span>
             {% endif %}
+        </div>
+        <div class="vocab-icons">
+            {% if user_custom_lists is defined %}
+            <div class="word-add-to-list"
+                 data-word="{{ word.english | e }}"
+                 data-translation="{{ word.russian | e }}">
+              <button class="word-add-to-list__btn" type="button"
+                      aria-label="{{ _('Добавить в список') }}">
+                <i class="fas fa-bookmark"></i>
+                <span class="word-add-to-list__label"></span>
+              </button>
+              <div class="word-add-to-list__dropdown">
+                {% if user_custom_lists %}
+                  {% for lst in user_custom_lists %}
+                  <div class="word-add-to-list__dropdown-item" role="button" tabindex="0" data-list-id="{{ lst.id }}">{{ lst.name }}</div>
+                  {% endfor %}
+                {% else %}
+                <div class="word-add-to-list__dropdown-empty">{{ _('Нет списков') }}</div>
+                {% endif %}
+              </div>
+            </div>
+            {% endif %}
+            {% if word.get('audio_url') %}
+            {% set audio_file = word.audio_url.replace('[sound:', '').replace(']', '') if word.audio_url and '[sound:' in word.audio_url else (word.audio_url if word.get('audio_url') else 'pronunciation_en_' + word.english.replace(' ', '_').lower() + '.mp3') %}
+            <button class="audio-btn-card" data-audio="{{ url_for('static', filename='audio/' + audio_file) }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
+              <i class="fas fa-volume-up"></i>
+            </button>
+            {% endif %}
+        </div>
+      </div>
+      <div class="vocab-term">
+        <div class="word-english" lang="en">{{ word.english }}</div>
             {% if word.ipa_transcription %}
             <div class="word-ipa">/{{ word.ipa_transcription }}/</div>
             {% endif %}
             {% if word.pronunciation and (transliteration_mode == 'always' or (transliteration_mode == 'fallback' and not word.ipa_transcription)) %}
             <div class="word-pronunciation">{{ word.pronunciation }}</div>
             {% endif %}
-            {% if word.get('audio_url') %}
-            {% set audio_file = word.audio_url.replace('[sound:', '').replace(']', '') if word.audio_url and '[sound:' in word.audio_url else (word.audio_url if word.get('audio_url') else 'pronunciation_en_' + word.english.replace(' ', '_').lower() + '.mp3') %}
-            <button class="audio-btn-card" data-audio="{{ url_for('static', filename='audio/' + audio_file) }}" aria-label="Play pronunciation for {{ word.english }}">
-              <i class="fas fa-volume-up"></i>
-            </button>
-            {% endif %}
-          </div>
-          <div class="card-flip-hint">
-            <i class="fas fa-sync-alt"></i>
-            {{ _('Нажми, чтобы перевернуть') }}
-          </div>
-        </div>
-
-        <!-- Back Side (Russian + Example) -->
-        <div class="card-face card-back">
-          <div class="card-content-wrapper">
-            <div class="word-russian">{{ word.russian }}</div>
+      </div>
+      <div class="vocab-front">
+        <p>{{ _('Вспомните значение выражения') }}</p>
+        <button type="button" class="vocab-reveal" aria-controls="translation-{{ loop.index0 }}" aria-expanded="false"><i class="far fa-eye" aria-hidden="true"></i> {{ _('Показать перевод') }}</button>
+      </div>
+      <div class="vocab-answer" id="translation-{{ loop.index0 }}" hidden>
+        <h2 class="word-russian" tabindex="-1">{{ word.russian }}</h2>
+        {% if word.examples or word.example %}<p class="vocab-caption">{{ _('Пример') }}</p>{% endif %}
             {% if word.examples and word.examples|length > 2 %}
             <div class="example-carousel" data-word-index="{{ loop.index0 }}">
               <div class="example-carousel__slides">
@@ -153,6 +176,8 @@
               {% endif %}
             </div>
             {% endif %}
+        <details class="vocab-extra">
+          <summary>{{ _('Дополнительно о слове') }}</summary>
             {% if word.collocations %}
             <div class="word-collocations">
               {% for col in word.collocations %}
@@ -208,45 +233,18 @@
                         data-word-id="{{ word.id }}">{{ _('Сохранить') }}</button>
               </div>
             </div>
-            {% if user_custom_lists is defined %}
-            <div class="word-add-to-list"
-                 data-word="{{ word.english | e }}"
-                 data-translation="{{ word.russian | e }}">
-              <button class="word-add-to-list__btn" type="button"
-                      aria-label="{{ _('Добавить в список') }}">
-                <i class="fas fa-bookmark"></i>
-                <span class="word-add-to-list__label">{{ _('В список') }}</span>
-              </button>
-              <div class="word-add-to-list__dropdown">
-                {% if user_custom_lists %}
-                  {% for lst in user_custom_lists %}
-                  <div class="word-add-to-list__dropdown-item" role="button" tabindex="0" data-list-id="{{ lst.id }}">{{ lst.name }}</div>
-                  {% endfor %}
-                {% else %}
-                <div class="word-add-to-list__dropdown-empty">{{ _('Нет списков') }}</div>
-                {% endif %}
-              </div>
-            </div>
-            {% endif %}
-          </div>
-          <div class="card-flip-hint">
-            <i class="fas fa-sync-alt"></i>
-            {{ _('Нажми, чтобы перевернуть') }}
+        </details>
+        <div class="vocab-rating">
+          <p>{{ _('Вы уже знали это выражение?') }}</p>
+          <div>
+            <button type="button" data-familiarity="known" aria-pressed="false"><i class="far fa-check-circle"></i>{{ _('Уже знал') }}</button>
+            <button type="button" data-familiarity="new" aria-pressed="false"><i class="fas fa-book-open"></i>{{ _('Новое для меня') }}</button>
           </div>
         </div>
-      </div>
-
-      <!-- Swipe Indicators -->
-      <div class="swipe-indicator swipe-left">
-        <i class="fas fa-arrow-left"></i>
-      </div>
-      <div class="swipe-indicator swipe-right">
-        <i class="fas fa-arrow-right"></i>
       </div>
     </div>
     {% endfor %}
 
-    <!-- Placeholder when no cards -->
   </div>
 
   <!-- Navigation Buttons -->
@@ -256,11 +254,7 @@
       <span>{{ _('Назад') }}</span>
     </button>
 
-    <button class="nav-btn btn-flip" id="btn-flip" aria-label="Перевернуть карточку для просмотра перевода">
-      <i class="fas fa-sync-alt" aria-hidden="true"></i>
-      <span>{{ _('Перевернуть') }}</span>
-    </button>
-
+    <button type="button" class="nav-btn" id="btn-flip" hidden>{{ _('К лицевой стороне') }}</button>
     <button class="nav-btn btn-next" id="btn-next" aria-label="Следующая карточка"
             data-label-next="{{ _('Вперед') }}" data-label-finish="{{ _('Завершить') }}"
             data-aria-next="{{ _('Следующая карточка') }}" data-aria-finish="{{ _('Завершить урок') }}">
@@ -268,6 +262,10 @@
       <i class="fas fa-chevron-right" aria-hidden="true"></i>
     </button>
   </div>
+
+  {% else %}
+  <p>{{ _('В этом уроке пока нет слов.') }}</p>
+  {% endif %}
 
   <!-- Completion banner: shown under the deck, which stays browsable (item 9) -->
   <div class="no-cards-message vocab-complete-banner" id="no-cards-message" hidden>
@@ -366,12 +364,33 @@ function init() {
   btnNext.addEventListener('click', nextCard);
   btnFlip.addEventListener('click', flipCurrentCard);
 
-  // Card click to flip
   cards.forEach(card => {
-    card.addEventListener('click', (e) => {
-      if (!e.target.closest('.audio-btn-card')) {
-        flipCard(card);
+    card.querySelector('.vocab-reveal').addEventListener('click', () => flipCard(card));
+    const ratings = card.querySelectorAll('[data-familiarity]');
+    ratings.forEach(button => button.addEventListener('click', () => {
+      ratings.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+      if (cardsState.currentIndex < cardsState.totalCards - 1) {
+        nextCard();
+        focusActiveWord();
+      } else {
+        btnNext.focus();
       }
+    }));
+  });
+
+  // Highlight the lesson expression without interpreting example text as HTML.
+  cards.forEach(card => {
+    const expression = card.querySelector('.word-english').textContent.trim().toLowerCase();
+    if (!expression) return;
+    card.querySelectorAll('.example-text').forEach(example => {
+      const text = example.textContent;
+      const start = text.toLowerCase().indexOf(expression);
+      if (start < 0) return;
+      const end = start + expression.length;
+      if (/[a-z]/i.test(text.charAt(start - 1)) || /[a-z]/i.test(text.charAt(end))) return;
+      const emphasis = document.createElement('strong');
+      emphasis.textContent = text.slice(start, end);
+      example.replaceChildren(text.slice(0, start), emphasis, text.slice(end));
     });
   });
 
@@ -408,17 +427,9 @@ function init() {
 // Show specific card
 function showCard(index, opts) {
   opts = opts || {};
+  audioPlayer.pause();
   cards.forEach((card, i) => {
-    if (i === index) {
-      card.classList.add('active');
-      card.classList.remove('prev', 'next');
-    } else if (i < index) {
-      card.classList.add('prev');
-      card.classList.remove('active', 'next');
-    } else {
-      card.classList.add('next');
-      card.classList.remove('active', 'prev');
-    }
+    card.hidden = i !== index;
   });
 
   cardsState.currentIndex = index;
@@ -442,6 +453,7 @@ function allPresented() {
 function updateUI() {
   currentCardNum.textContent = cardsState.currentIndex + 1;
   btnPrev.disabled = cardsState.currentIndex === 0;
+  btnFlip.hidden = cards[cardsState.currentIndex].querySelector('.vocab-answer').hidden;
 
   // The deck used to complete itself 500 ms after the last card appeared and
   // then hide every card, so the 20th word could be neither read nor flipped.
@@ -464,7 +476,7 @@ function updateUI() {
 
 // Update progress bar
 function updateProgress() {
-  const progress = (cardsState.viewedCards.size / cardsState.totalCards) * 100;
+  const progress = ((cardsState.currentIndex + 1) / cardsState.totalCards) * 100;
   progressBar.style.width = progress + '%';
 
   // Update aria-valuenow for accessibility
@@ -489,9 +501,21 @@ function nextCard() {
 
 // Flip cards
 function flipCard(card) {
-  card.classList.toggle('flipped');
+  const answer = card.querySelector('.vocab-answer');
+  answer.hidden = !answer.hidden;
+  card.querySelector('.vocab-front').hidden = !answer.hidden;
+  const reveal = card.querySelector('.vocab-reveal');
+  reveal.setAttribute('aria-expanded', String(!answer.hidden));
+  btnFlip.hidden = answer.hidden;
+  (answer.hidden ? reveal : answer.querySelector('.word-russian')).focus();
   const idx = parseInt(card.dataset.index, 10);
   if (Number.isInteger(idx)) cardsState.flippedCards.add(idx);
+}
+
+function focusActiveWord() {
+  const heading = cards[cardsState.currentIndex].querySelector('.word-english');
+  heading.tabIndex = -1;
+  heading.focus();
 }
 
 function flipCurrentCard() {
@@ -503,7 +527,6 @@ function flipCurrentCard() {
 function addSwipeSupport() {
   let touchStartX = 0;
   let touchEndX = 0;
-  let isDragging = false;
 
   cards.forEach(card => {
     card.addEventListener('touchstart', (e) => {
@@ -516,30 +539,14 @@ function addSwipeSupport() {
       // button. Reproduces especially fast on tablets where touch is the
       // primary input and the first tap of the session had touchEndX = 0.
       touchEndX = touchStartX;
-      isDragging = true;
     });
 
     card.addEventListener('touchmove', (e) => {
-      if (!isDragging) return;
       touchEndX = e.changedTouches[0].screenX;
-      const diff = touchEndX - touchStartX;
-
-      // Show swipe indicators
-      if (Math.abs(diff) > 20) {
-        if (diff > 0) {
-          card.classList.add('swipe-hint-right');
-          card.classList.remove('swipe-hint-left');
-        } else {
-          card.classList.add('swipe-hint-left');
-          card.classList.remove('swipe-hint-right');
-        }
-      }
     });
 
     card.addEventListener('touchend', () => {
       const diff = touchEndX - touchStartX;
-
-      card.classList.remove('swipe-hint-left', 'swipe-hint-right');
 
       if (Math.abs(diff) > 100) {
         if (diff > 0 && cardsState.currentIndex > 0) {
@@ -549,7 +556,6 @@ function addSwipeSupport() {
         }
       }
 
-      isDragging = false;
       touchStartX = 0;
       touchEndX = 0;
     });
@@ -562,9 +568,10 @@ function addSwipeSupport() {
     const t = e.target;
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.isContentEditable)) return;
 
+    if (e.key === ' ' && t.closest('button, summary, a, [role=button]')) return;
     if (e.key === 'ArrowLeft') {
       prevCard();
-    } else if (e.key === 'ArrowRight') {
+    } else if (e.key === 'ArrowRight' && cardsState.currentIndex < cardsState.totalCards - 1) {
       nextCard();
     } else if (e.key === ' ') {
       e.preventDefault();
@@ -604,6 +611,7 @@ function initAutoplayToggle() {
     try { window.localStorage.setItem(AUTOPLAY_STORAGE_KEY, autoplayEnabled ? 'on' : 'off'); } catch (e) { /* ignore */ }
     render();
     if (autoplayEnabled) maybeAutoplay(cardsState.currentIndex);
+    else audioPlayer.pause();
   });
 }
 
@@ -673,7 +681,7 @@ function flushSnapshotOnLeave() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushSnapshotOnLeave();
 });
-window.addEventListener('pagehide', flushSnapshotOnLeave);
+window.addEventListener('pagehide', () => { audioPlayer.pause(); flushSnapshotOnLeave(); });
 
 function showCompletionBanner() {
   if (!noCardsMessage) return;
@@ -917,6 +925,7 @@ function showAnnotationError(widget, message) {
         .then(function(data) {
           if (!data || !data.ok) throw new Error(data && data.error ? data.error : 'add_failed');
           btn.classList.add('word-add-to-list__btn--added');
+          btn.setAttribute('aria-label', {{ _('Добавлено в список')|tojson }});
           const icon = btn.querySelector('i');
           if (icon) icon.className = 'fas fa-check';
           const label = btn.querySelector('.word-add-to-list__label');

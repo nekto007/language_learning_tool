@@ -15,6 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from bs4 import BeautifulSoup
 from flask import url_for
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
@@ -187,6 +188,25 @@ class TestRender:
         assert html.index('id="no-cards-message"') > deck_end
         assert 'id="no-cards-message" hidden' in html
         assert 'resume: null' in html
+
+    def test_translation_and_self_check_are_hidden_until_reveal(
+        self, app, db_session, test_user, client
+    ):
+        lesson = _lesson(db_session, 'A1', [_word_item(_unique('term'), 'т') for _ in range(2)])
+        _login(client, test_user)
+        page = BeautifulSoup(_get(app, client, lesson), 'html.parser')
+        cards = page.select('.vocabulary-card')
+        assert len(cards) == 2
+        assert [card.has_attr('hidden') for card in cards] == [False, True]
+        for card in cards:
+            reveal = card.select_one('.vocab-reveal')
+            answer = card.find(id=reveal['aria-controls'])
+            assert reveal['aria-expanded'] == 'false'
+            assert answer.has_attr('hidden')
+            assert answer.select_one('.word-russian')
+            assert {btn['data-familiarity'] for btn in answer.select('[data-familiarity]')} == {'new', 'known'}
+            assert card.select_one('.vocab-tools .word-add-to-list__btn')
+            assert card.select_one('.vocab-term .word-english')
 
     def test_template_has_no_auto_completion(self):
         src = TEMPLATE.read_text(encoding='utf-8')
