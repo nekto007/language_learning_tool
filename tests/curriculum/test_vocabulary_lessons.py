@@ -642,9 +642,9 @@ class TestEtymologyTemplate:
         tpl = _read_vocabulary_template()
         assert "word.etymology" in tpl
 
-    def test_etymology_collapsible_details_element(self):
+    def test_etymology_visible_in_card_back(self):
         tpl = _read_vocabulary_template()
-        assert "<details" in tpl
+        assert '<div class="word-etymology">' in tpl
         assert "Происхождение слова" in tpl
 
 
@@ -798,7 +798,7 @@ class TestCulturalNoteTemplate:
         tpl = _read_vocabulary_template()
         assert "word.cultural_notes" in tpl
 
-    def test_cultural_note_collapsible_details(self):
+    def test_cultural_note_visible_in_card_back(self):
         tpl = _read_vocabulary_template()
         assert "Культурный контекст" in tpl
 

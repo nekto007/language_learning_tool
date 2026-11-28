@@ -72,11 +72,6 @@ class TestJinjaCallsNeverShipToTheBrowser:
 class TestFetchFailuresAreVisible:
     """UI-011, UI-012."""
 
-    def test_annotation_save_checks_response_ok(self):
-        source = _read(TPL / 'curriculum/lessons/vocabulary.html')
-        assert 'showAnnotationError' in source
-        assert '.catch(function() {})' not in source, 'an empty catch swallows the failure'
-
     def test_complete_theory_guards_on_response_ok(self):
         source = _read(JS / 'grammar' / 'topic-detail.js')
         assert 'if (!response.ok)' in source

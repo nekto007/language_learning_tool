@@ -237,7 +237,7 @@ class TestSaveWordAnnotationEndpoint:
 # ---------------------------------------------------------------------------
 
 class TestAnnotationTemplate:
-    def test_annotation_widget_in_template(self):
+    def test_card_has_no_note_editor(self):
         from pathlib import Path
         tpl = (
             Path(__file__).parent.parent.parent
@@ -245,9 +245,9 @@ class TestAnnotationTemplate:
         ).read_text(encoding="utf-8")
 
         assert "word-annotation" in tpl
-        assert "word-annotation__toggle" in tpl
-        assert "word-annotation__input" in tpl
-        assert "word-annotation__save" in tpl
+        assert "word-annotation__toggle" not in tpl
+        assert "word-annotation__input" not in tpl
+        assert "word-annotation__save" not in tpl
 
     def test_existing_annotation_shown_in_template(self):
         from pathlib import Path

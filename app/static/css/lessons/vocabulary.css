@@ -29,21 +29,15 @@
   --v-action: #6756e9;
   --v-tint: #2c2948;
 }
-.vocab-heading > div, .progress-info, .vocab-tools, .vocab-icons, .cards-navigation {
+.progress-info, .vocab-tools, .vocab-icons, .cards-navigation {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.vocab-heading > div {
-  flex-wrap: wrap;
-  padding: 4px 0 10px;
-  border-bottom: 1px solid var(--v-line);
-  color: var(--v-muted);
-}
-.vocab-heading strong, .vocab-autoplay-toggle i { color: var(--v-accent); }
+.vocab-autoplay-toggle i { color: var(--v-accent); }
 .vocab-heading h1 { font: 500 clamp(1.75rem, 3vw, 2.25rem)/1.12 Georgia, serif; color: inherit; margin: 16px 0; }
-.vocabulary-cards-lesson button, .vocab-starter summary, .vocab-extra summary {
+.vocabulary-cards-lesson button, .vocab-starter summary {
   cursor: pointer;
   min-height: 48px;
 }
@@ -53,7 +47,7 @@
 .progress-info strong { color: var(--v-ink); }
 .progress-bar-container { height: 5px; border-radius: 4px; background: var(--v-line); margin: 10px 0 4px; overflow: hidden; }
 .progress-bar-fill { height: 100%; background: var(--v-accent); border-radius: inherit; }
-.vocab-autoplay-toggle, .cards-navigation button, .vocab-starter summary, .vocab-extra summary {
+.vocab-autoplay-toggle, .cards-navigation button, .vocab-starter summary {
   color: var(--v-muted); background: transparent; border: 0; padding: 8px 0;
 }
 .vocab-autoplay-toggle { width: 100%; display: flex; align-items: center; gap: 10px; }
@@ -67,7 +61,7 @@
 }
 .vocabulary-card { background: var(--v-card); border: 1px solid var(--v-line); border-radius: 24px; padding: clamp(20px, 2vw, 24px); }
 .vocab-tools { min-height: 48px; }
-.vocab-icons button, .example-carousel__btn, .word-annotation button {
+.vocab-icons button, .example-carousel__btn {
   background: var(--v-tint); color: var(--v-accent); border: 0; border-radius: 10px; min-width: 48px; padding: 8px;
 }
 .vocabulary-card { cursor: pointer; }
@@ -87,13 +81,13 @@
 .example-carousel__controls { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .example-carousel__dot { display: inline-block; width: 8px; height: 8px; margin: 2px; border-radius: 50%; background: var(--v-line); }
 .example-carousel__dot--active { background: var(--v-accent); }
-.vocab-extra summary, .vocab-starter summary { color: var(--v-accent); }
+.vocab-starter summary { color: var(--v-accent); }
 .vocab-extra { margin: 16px 0; }
-.word-annotation textarea, .vocab-starter input { width: 100%; color: var(--v-ink); background: var(--v-card); border: 1px solid var(--v-control); border-radius: 10px; padding: 8px; }
-.vocab-rating { text-align: center; border-top: 1px solid var(--v-line); padding-top: 16px; }
+.vocab-starter input { width: 100%; color: var(--v-ink); background: var(--v-card); border: 1px solid var(--v-control); border-radius: 10px; padding: 8px; }
+.vocab-rating { text-align: center; margin: 4px 0 16px; }
 .vocab-rating > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .vocab-rating button { background: var(--v-card); color: var(--v-ink); border: 1px solid var(--v-control); padding: 10px; border-radius: 12px; }
-.vocab-rating button i { display: block; color: var(--v-accent); margin-bottom: 6px; }
+.vocab-rating button i { color: var(--v-accent); margin-inline-end: 6px; }
 .vocab-rating button[aria-pressed=true] { background: var(--v-tint); border-color: var(--v-accent); }
 .cards-navigation { flex-wrap: wrap; margin-top: 8px; }
 .cards-navigation button:disabled, .audio-btn-card:disabled { opacity: .6; }
@@ -111,3 +105,8 @@
 @media (max-width: 360px) {
   .vocab-rating > div { grid-template-columns: 1fr; }
 }
+
+.vocab-return { padding: 8px 0; }
+.vocab-return .vocab-turn-hint { margin-top: 4px; }
+.vocab-rating p { margin: 0 0 8px; }
+.vocab-extra > * + * { margin-top: 8px; }

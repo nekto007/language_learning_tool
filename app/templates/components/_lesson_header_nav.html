@@ -17,7 +17,7 @@ Catalog flow falls back to the standard 4-level breadcrumb (Курсы → Level
     <a href="{{ _dp.dashboard_url }}" data-plan-cta="dashboard">← Дашборд</a>
     <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
     <span class="breadcrumb-nav__plan-label">План дня</span>
-    {% if lesson and lesson.title %}
+    {% if lesson and lesson.title and not omit_current_crumb %}
       <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
       <span class="breadcrumb-nav__current">{{ lesson.title }}</span>
     {% endif %}
@@ -31,7 +31,9 @@ Catalog flow falls back to the standard 4-level breadcrumb (Курсы → Level
       <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
     {% endif %}
     <a href="{{ url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) }}">Модуль {{ lesson.module.number }}</a>
+    {% if not omit_current_crumb %}
     <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
     <span class="breadcrumb-nav__current">{{ lesson.title }}</span>
+    {% endif %}
   </nav>
 {% endif %}
