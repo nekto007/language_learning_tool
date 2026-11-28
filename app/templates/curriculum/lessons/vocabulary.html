@@ -1,7 +1,7 @@
 {% extends "lesson_base_template.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-compact-back">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-reveal">
 {% endblock %}
 
 {% set omit_current_crumb = true %}
@@ -86,20 +86,20 @@
             {% endif %}
         </div>
       </div>
-      <button type="button" class="vocab-term vocab-front vocab-reveal" aria-controls="translation-{{ loop.index0 }}" aria-expanded="false">
+      <div class="vocab-term">
         <span class="word-english" lang="en">{{ word.english }}</span>
-            {% if word.ipa_transcription %}
-            <span class="word-ipa">/{{ word.ipa_transcription }}/</span>
-            {% endif %}
-            {% if word.pronunciation and (transliteration_mode == 'always' or (transliteration_mode == 'fallback' and not word.ipa_transcription)) %}
-            <span class="word-pronunciation">{{ word.pronunciation }}</span>
-            {% endif %}
-        <span class="vocab-turn-hint">{{ _('Нажмите, чтобы перевернуть') }}</span>
-      </button>
+        {% if word.ipa_transcription %}
+        <span class="word-ipa">/{{ word.ipa_transcription }}/</span>
+        {% endif %}
+        {% if word.pronunciation and (transliteration_mode == 'always' or (transliteration_mode == 'fallback' and not word.ipa_transcription)) %}
+        <span class="word-pronunciation">{{ word.pronunciation }}</span>
+        {% endif %}
+      </div>
+      <button type="button" class="vocab-reveal" aria-controls="translation-{{ loop.index0 }}" aria-expanded="false">{{ _('Показать перевод') }}</button>
       <div class="vocab-answer" id="translation-{{ loop.index0 }}" hidden>
         <button type="button" class="vocab-return">
           <span class="word-russian" lang="ru">{{ word.russian }}</span>
-          <span class="vocab-turn-hint">{{ _('К английской стороне') }}</span>
+          <span class="vocab-turn-hint">{{ _('Скрыть перевод') }}</span>
         </button>
         {% if not word.studied %}
         <div class="vocab-rating">
@@ -110,7 +110,6 @@
           </div>
         </div>
         {% endif %}
-        <div class="vocab-navigation-slot"></div>
         {% if word.examples or word.example %}<p class="vocab-caption">{{ _('Пример') }}</p>{% endif %}
             {% if word.examples and word.examples|length > 2 %}
             <div class="example-carousel" data-word-index="{{ loop.index0 }}">
@@ -267,11 +266,9 @@ const cardsState = {
 };
 
 // DOM elements
-const cardsContainer = document.getElementById('cards-container');
 const cards = document.querySelectorAll('.vocabulary-card');
 const btnPrev = document.getElementById('btn-prev');
 const btnNext = document.getElementById('btn-next');
-const navigation = document.getElementById('cards-navigation');
 const progressBar = document.getElementById('cards-progress-bar');
 const currentCardNum = document.getElementById('current-card-num');
 const noCardsMessage = document.getElementById('no-cards-message');
@@ -425,12 +422,6 @@ function updateUI() {
   const choice = choices.get(active.dataset.term);
   ratings.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.familiarity === choice)));
   const needsChoice = ratings.length > 0 && !choice;
-  const slot = active.querySelector('.vocab-navigation-slot');
-  if (!ratings.length && !active.querySelector('.vocab-answer').hidden) {
-    if (navigation.parentElement !== slot) slot.append(navigation);
-  } else if (navigation.parentElement !== cardsContainer.parentElement) {
-    cardsContainer.after(navigation);
-  }
   currentCardNum.textContent = cardsState.currentIndex + 1;
   btnPrev.disabled = cardsState.currentIndex === 0;
 
@@ -483,8 +474,8 @@ function nextCard() {
 function flipCard(card) {
   const answer = card.querySelector('.vocab-answer');
   answer.hidden = !answer.hidden;
-  card.querySelector('.vocab-front').hidden = !answer.hidden;
   const reveal = card.querySelector('.vocab-reveal');
+  reveal.hidden = !answer.hidden;
   reveal.setAttribute('aria-expanded', String(!answer.hidden));
   (answer.hidden ? reveal : answer.querySelector('.vocab-return')).focus({ preventScroll: true });
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

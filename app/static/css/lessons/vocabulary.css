@@ -65,11 +65,15 @@
   background: var(--v-tint); color: var(--v-accent); border: 0; border-radius: 10px; min-width: 48px; padding: 8px;
 }
 .vocabulary-card { cursor: pointer; }
-.vocab-reveal, .vocab-return {
+.vocab-term, .vocab-return {
   display: block; width: 100%; border: 0; border-radius: 12px;
   padding: 24px 0 12px; text-align: center; background: transparent; color: var(--v-ink);
 }
-.vocab-reveal > span, .vocab-return > span { display: block; }
+.vocab-term > span, .vocab-return > span { display: block; }
+.vocab-reveal {
+  display: block; margin: 4px auto 0; padding: 10px 24px; border: 0;
+  border-radius: 12px; background: var(--v-action); color: white; font-weight: 600;
+}
 .word-english { font: 500 clamp(2.5rem, 4vw, 3rem)/1.15 Georgia, serif; color: var(--v-accent); margin-bottom: 8px; }
 .word-russian { font: 650 clamp(1.125rem, 2vw, 1.25rem)/1.25 var(--lsn-font); color: inherit; }
 .vocab-turn-hint { margin-top: 16px; color: var(--v-muted); font: 400 .875rem/1.5 var(--lsn-font); }

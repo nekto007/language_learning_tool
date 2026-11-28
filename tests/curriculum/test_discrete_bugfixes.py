@@ -880,7 +880,7 @@ class TestA8Keyboard:
 
     def test_vocabulary_card_faces_are_keyboard_buttons(self):
         s = self._src('vocabulary.html')
-        assert '<button type="button" class="vocab-term vocab-front vocab-reveal"' in s
+        assert '<button type="button" class="vocab-reveal"' in s
         assert '<button type="button" class="vocab-return"' in s
 
     @patch('app.curriculum.security.check_module_access', return_value=True)

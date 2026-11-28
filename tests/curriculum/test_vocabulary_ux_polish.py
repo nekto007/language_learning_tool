@@ -207,7 +207,9 @@ class TestRender:
             assert {btn['data-familiarity'] for btn in answer.select('[data-familiarity]')} == {'new', 'known'}
             assert not card.select_one('.word-add-to-list')
             assert reveal.name == 'button'
-            assert reveal.select_one('.word-english[lang="en"]')
+            assert reveal.get_text(strip=True) == 'Показать перевод'
+            assert card.select_one(':scope > .vocab-term > .word-english[lang="en"]')
+            assert card.find_parent(id='cards-container').find_next_sibling(id='cards-navigation')
             assert not reveal.select_one('.word-russian')
             assert answer.select_one('button.vocab-return .word-russian[lang="ru"]')
             assert not answer.select_one('.word-english')
