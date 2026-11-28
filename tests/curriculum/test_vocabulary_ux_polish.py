@@ -181,38 +181,58 @@ class TestRender:
         lesson = _lesson(db_session, 'A1', [_word_item(_unique('w'), 'т') for _ in range(3)])
         _login(client, test_user)
         html = _get(app, client, lesson)
-        assert 'data-label-finish="Завершить"' in html
-        assert 'id="btn-next-label"' in html
-        # the banner is a sibling of the deck, hidden until the click
-        deck_end = html.index('id="cards-navigation"')
+        page = BeautifulSoup(html, 'html.parser')
+        action = page.select_one('#btn-next')
+        assert action['data-label-finish'] == 'Завершить'
+        assert not action.has_attr('disabled')
+        assert action.get_text(strip=True) == 'Вперёд'
+        # The banner is a sibling of the deck, hidden until the click.
+        deck_end = html.index('id="cards-container"')
         assert html.index('id="no-cards-message"') > deck_end
         assert 'id="no-cards-message" hidden' in html
         assert 'resume: null' in html
 
-    def test_translation_and_self_check_are_hidden_until_reveal(
+    def test_vocabulary_card_front_back_and_navigation(
         self, app, db_session, test_user, client
     ):
-        lesson = _lesson(db_session, 'A1', [_word_item(_unique('term'), 'т') for _ in range(2)])
+        terms = [_unique('term') for _ in range(2)]
+        word = _db_word(db_session, terms[0], 'term')
+        word.frequency_band = 1
+        word.etymology = 'Sample origin'
+        db_session.commit()
+        lesson = _lesson(db_session, 'A1', [_word_item(term, 'т') for term in terms])
         _login(client, test_user)
         page = BeautifulSoup(_get(app, client, lesson), 'html.parser')
         cards = page.select('.vocabulary-card')
         assert len(cards) == 2
         assert [card.has_attr('hidden') for card in cards] == [False, True]
+        term = cards[0].select_one('.vocab-term')
+        assert [item.get('class') for item in term.find_all('span', recursive=False)][:3] == [
+            ['word-english'], ['freq-badge', 'freq-badge--1'], ['word-ipa'],
+        ]
+        assert term.select_one('span.freq-badge').get_text(strip=True) == 'Топ 1000'
         for card in cards:
             reveal = card.select_one('.vocab-reveal')
             answer = card.find(id=reveal['aria-controls'])
             assert reveal['aria-expanded'] == 'false'
             assert answer.has_attr('hidden')
             assert answer.select_one('.word-russian')
-            assert {btn['data-familiarity'] for btn in answer.select('[data-familiarity]')} == {'new', 'known'}
+            rating = answer.select_one(':scope > .vocab-rating')
+            assert rating.has_attr('hidden')
+            assert {btn['data-familiarity'] for btn in rating.select('[data-familiarity]')} == {'new', 'known'}
             assert not card.select_one('.word-add-to-list')
             assert reveal.name == 'button'
             assert reveal.get_text(strip=True) == 'Показать перевод'
             assert card.select_one(':scope > .vocab-term > .word-english[lang="en"]')
             assert card.find_parent(id='cards-container').find_next_sibling(id='cards-navigation')
+            assert answer.select_one('.vocab-caption').find_next_sibling(class_='vocab-rating')
             assert not reveal.select_one('.word-russian')
             assert answer.select_one('button.vocab-return .word-russian[lang="ru"]')
             assert not answer.select_one('.word-english')
+        origin = cards[0].select_one('.word-etymology')
+        assert origin.name == 'div'
+        assert origin.select_one('.word-etymology__text').get_text(strip=True) == 'Sample origin'
+        assert origin.find_parent(class_='vocab-extra').find_next_sibling(class_='vocab-rating')
 
     def test_template_has_no_auto_completion(self):
         src = TEMPLATE.read_text(encoding='utf-8')

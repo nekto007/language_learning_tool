@@ -444,3 +444,7 @@ app/temp/
 !/docs/features/
 /docs/features/*
 !/docs/features/placement-tests.md
+!/docs/design/
+/docs/design/*
+!/docs/design/llt-color-reference.md
+!/docs/design/llt-typography-reference.md

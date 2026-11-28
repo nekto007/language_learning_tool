@@ -16,6 +16,8 @@ field names consumed by the backend submit handlers in
 
 ## 1. Shared lesson shell
 
+For lesson styles, use the [LLT color reference](llt-color-reference.md) and the [LLT typography reference](llt-typography-reference.md).
+
 A single visual scaffold drives every lesson. Reuse the class taxonomy
 defined in `app/static/css/design-system.css`. Components below are
 mandatory unless marked optional.

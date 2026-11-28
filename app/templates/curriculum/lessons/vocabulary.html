@@ -1,7 +1,7 @@
 {% extends "lesson_base_template.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-reveal">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-card-details">
 {% endblock %}
 
 {% set omit_current_crumb = true %}
@@ -68,26 +68,20 @@
     {% for word in words %}
     {% set is_expression = (word.english or '').split()|length > 1 %}
     <div class="vocabulary-card" {% if not loop.first %}hidden{% endif %} data-term="{{ word.term_key }}" data-word-id="{{ word.id }}" data-index="{{ loop.index0 }}" data-viewed="false">
-      <div class="vocab-tools">
-        <div>
-            {% if word.frequency_band == 1 %}
-            <span class="freq-badge freq-badge--1">{{ _('Топ 1000') }}</span>
-            {% elif word.frequency_band == 2 %}
-            <span class="freq-badge freq-badge--2">{{ _('Топ 3000') }}</span>
-            {% elif word.frequency_band == 3 %}
-            <span class="freq-badge freq-badge--3">{{ _('Редкое') }}</span>
-            {% endif %}
-        </div>
-        <div class="vocab-icons">
-            {% if word.get('audio_url') %}
-            <button class="audio-btn-card" data-audio="{{ url_for('static', filename='audio/' + word.audio_url) }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
-              <i class="fas fa-volume-up"></i>
-            </button>
-            {% endif %}
-        </div>
-      </div>
+      {% if word.get('audio_url') %}
+      <button type="button" class="audio-btn-card" data-audio="{{ url_for('static', filename='audio/' + word.audio_url) }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
+        <i class="fas fa-volume-up" aria-hidden="true"></i>
+      </button>
+      {% endif %}
       <div class="vocab-term">
         <span class="word-english" lang="en">{{ word.english }}</span>
+        {% if word.frequency_band == 1 %}
+        <span class="freq-badge freq-badge--1">{{ _('Топ 1000') }}</span>
+        {% elif word.frequency_band == 2 %}
+        <span class="freq-badge freq-badge--2">{{ _('Топ 3000') }}</span>
+        {% elif word.frequency_band == 3 %}
+        <span class="freq-badge freq-badge--3">{{ _('Редкое') }}</span>
+        {% endif %}
         {% if word.ipa_transcription %}
         <span class="word-ipa">/{{ word.ipa_transcription }}/</span>
         {% endif %}
@@ -101,15 +95,6 @@
           <span class="word-russian" lang="ru">{{ word.russian }}</span>
           <span class="vocab-turn-hint">{{ _('Скрыть перевод') }}</span>
         </button>
-        {% if not word.studied %}
-        <div class="vocab-rating">
-          <p>{{ _('Вы уже знали это выражение?') if is_expression else _('Вы уже знали это слово?') }}</p>
-          <div>
-            <button type="button" data-familiarity="known" aria-pressed="false"><i class="far fa-check-circle"></i>{{ _('Уже знал') }}</button>
-            <button type="button" data-familiarity="new" aria-pressed="false"><i class="fas fa-book-open"></i>{{ _('Новое для меня') }}</button>
-          </div>
-        </div>
-        {% endif %}
         {% if word.examples or word.example %}<p class="vocab-caption">{{ _('Пример') }}</p>{% endif %}
             {% if word.examples and word.examples|length > 2 %}
             <div class="example-carousel" data-word-index="{{ loop.index0 }}">
@@ -193,6 +178,15 @@
             {% endif %}
         </div>
         {% endif %}
+        {% if not is_completed and not word.studied %}
+        <div class="vocab-rating" hidden>
+          <p>{{ _('Вы уже знали это выражение?') if is_expression else _('Вы уже знали это слово?') }}</p>
+          <div>
+            <button type="button" data-familiarity="known" aria-pressed="false">{{ _('Знаю') }}</button>
+            <button type="button" data-familiarity="new" aria-pressed="false">{{ _('Не знаю') }}</button>
+          </div>
+        </div>
+        {% endif %}
       </div>
     </div>
     {% endfor %}
@@ -201,15 +195,14 @@
 
   <!-- Navigation Buttons -->
   <div class="cards-navigation" id="cards-navigation" role="navigation" aria-label="Навигация по карточкам">
-    <button class="nav-btn btn-prev" id="btn-prev" disabled aria-label="Предыдущая карточка">
+    <button type="button" class="nav-btn btn-prev" id="btn-prev" disabled aria-label="{{ _('Назад') }}">
       <i class="fas fa-chevron-left" aria-hidden="true"></i>
       <span>{{ _('Назад') }}</span>
     </button>
 
-    <button class="nav-btn btn-next" id="btn-next" aria-label="Следующая карточка"
-            data-label-next="{{ _('Вперед') }}" data-label-finish="{{ _('Завершить') }}"
-            data-aria-next="{{ _('Следующая карточка') }}" data-aria-finish="{{ _('Завершить урок') }}">
-      <span id="btn-next-label">{{ _('Вперед') }}</span>
+    <button type="button" class="nav-btn btn-next" id="btn-next"
+            data-label-next="{{ _('Вперёд') }}" data-label-finish="{{ _('Завершить') }}">
+      <span id="btn-next-label">{{ _('Вперёд') }}</span>
       <i class="fas fa-chevron-right" aria-hidden="true"></i>
     </button>
   </div>
@@ -223,8 +216,8 @@
     <div class="completion-icon">
       <i class="fas fa-check-circle"></i>
     </div>
-    <h3>{{ _('Все карточки просмотрены!') }}</h3>
-    <p>{{ _('Отличная работа! Вы изучили все слова урока') }}</p>
+    <h3>{{ _('Урок завершён') }}</h3>
+    <p>{{ _('Оценки слов сохранены.') }}</p>
   </div>
 </div>
 
@@ -330,14 +323,15 @@ function init() {
       choices.set(card.dataset.term, savedChoices[card.dataset.term]);
     }
     ratings.forEach(button => button.addEventListener('click', () => {
+      if (cardsState.completing) return;
       choices.set(card.dataset.term, button.dataset.familiarity);
       queueSnapshotSave();
-      updateUI();
-      if (cardsState.currentIndex < cardsState.totalCards - 1) {
-        nextCard();
-        focusActiveWord();
+      if (cardsState.currentIndex === cardsState.totalCards - 1) {
+        updateUI();
+        btnNext.focus();
       } else {
-        completeLesson();
+        nextCard();
+        focusActiveCard();
       }
     }));
   });
@@ -408,12 +402,19 @@ function showCard(index, opts) {
   updateUI();
   updateProgress();
   if (opts.autoplay !== false) maybeAutoplay(index);
-  if (opts.save !== false) queueSnapshotSave();
+  if (opts.save !== false) {
+    // The footer can be below the viewport on a long answer. On the next
+    // card, keep its word visible if the old scroll position clips it.
+    if (cards[index].querySelector('.word-english').getBoundingClientRect().top < 0) {
+      cards[index].scrollIntoView({block: 'start'});
+    }
+    queueSnapshotSave();
+  }
 }
 
 // Update UI elements
 function allPresented() {
-  return cardsState.viewedCards.size >= cardsState.totalCards;
+  return cardsState.viewedCards.size === cardsState.totalCards;
 }
 
 function updateUI() {
@@ -421,27 +422,13 @@ function updateUI() {
   const ratings = active.querySelectorAll('[data-familiarity]');
   const choice = choices.get(active.dataset.term);
   ratings.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.familiarity === choice)));
-  const needsChoice = ratings.length > 0 && !choice;
+  const rating = active.querySelector('.vocab-rating');
+  if (rating) rating.hidden = cardsState.completed;
   currentCardNum.textContent = cardsState.currentIndex + 1;
-  btnPrev.disabled = cardsState.currentIndex === 0;
-
-  // The deck used to complete itself 500 ms after the last card appeared and
-  // then hide every card, so the 20th word could be neither read nor flipped.
-  // Completion is now the learner's explicit click on the last card; the deck
-  // stays browsable afterwards.
   const onLast = cardsState.currentIndex === cardsState.totalCards - 1;
-  const label = document.getElementById('btn-next-label');
-  if (onLast) {
-    btnNext.classList.add('btn-next--finish');
-    if (label) label.textContent = btnNext.dataset.labelFinish;
-    btnNext.setAttribute('aria-label', btnNext.dataset.ariaFinish);
-    btnNext.disabled = needsChoice || !allPresented() || cardsState.completing;
-  } else {
-    btnNext.classList.remove('btn-next--finish');
-    if (label) label.textContent = btnNext.dataset.labelNext;
-    btnNext.setAttribute('aria-label', btnNext.dataset.ariaNext);
-    btnNext.disabled = needsChoice;
-  }
+  btnPrev.disabled = cardsState.currentIndex === 0 || cardsState.completing;
+  document.getElementById('btn-next-label').textContent = onLast ? btnNext.dataset.labelFinish : btnNext.dataset.labelNext;
+  btnNext.disabled = cardsState.completing || (onLast && !allPresented());
 }
 
 // Update progress bar
@@ -456,17 +443,18 @@ function updateProgress() {
 
 // Navigation
 function prevCard() {
-  if (!cardsState.completing && cardsState.currentIndex > 0) {
-    showCard(cardsState.currentIndex - 1);
-  }
+  if (btnPrev.disabled) return;
+  const focusNavigation = document.activeElement === btnPrev;
+  showCard(cardsState.currentIndex - 1);
+  if (focusNavigation && btnPrev.disabled) btnNext.focus({preventScroll: true});
 }
 
 function nextCard() {
-  if (btnNext.disabled || cardsState.completing) return;
-  if (cardsState.currentIndex < cardsState.totalCards - 1) {
-    showCard(cardsState.currentIndex + 1);
-  } else if (allPresented()) {
+  if (btnNext.disabled) return;
+  if (cardsState.currentIndex === cardsState.totalCards - 1) {
     completeLesson();
+  } else {
+    showCard(cardsState.currentIndex + 1);
   }
 }
 
@@ -489,13 +477,13 @@ function flipCard(card) {
   if (Number.isInteger(idx)) cardsState.flippedCards.add(idx);
 }
 
-function focusActiveWord() {
-  cards[cardsState.currentIndex].querySelector('.vocab-reveal:not([hidden]), .vocab-answer:not([hidden]) .vocab-return').focus();
+function focusActiveCard() {
+  const card = cards[cardsState.currentIndex];
+  card.querySelector('.vocab-reveal:not([hidden]), .vocab-answer:not([hidden]) .vocab-return').focus();
 }
 
 function flipCurrentCard() {
-  const currentCard = cards[cardsState.currentIndex];
-  flipCard(currentCard);
+  flipCard(cards[cardsState.currentIndex]);
 }
 
 // Swipe support
@@ -667,20 +655,16 @@ function showCompletionBanner() {
 
 // Complete lesson: explicit, on the learner's click; cards and navigation stay.
 async function completeLesson() {
-  if (cardsState.completing) return;
-  const missing = Array.from(cards).findIndex(card =>
-    card.querySelector('[data-familiarity]') && !choices.has(card.dataset.term));
-  if (missing >= 0) {
-    showCard(missing);
-    focusActiveWord();
-    return;
-  }
-  if (cardsState.completed && !choices.size) {
+  if (cardsState.completing || !allPresented()) return;
+  if (cardsState.completed) {
     // Saved already (this visit or an earlier one): just show the way forward.
     showCompletionBanner();
     if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: 100 });
     return;
   }
+  const ratings = Object.fromEntries(Array.from(cards)
+    .filter(card => card.querySelector('[data-familiarity]'))
+    .map(card => [card.dataset.term, choices.get(card.dataset.term) ?? 'new']));
   cardsState.completing = true;
   cancelSnapshotSave();
   updateUI();
@@ -696,7 +680,10 @@ async function completeLesson() {
         score: 100,
         status: 'completed',
         data: {
-          vocabulary_choices: Object.fromEntries(choices),
+          vocabulary_choices: ratings,
+          presented: Array.from(cardsState.viewedCards).sort((a, b) => a - b),
+          flipped: Array.from(cardsState.flippedCards).sort((a, b) => a - b),
+          card_index: cardsState.currentIndex,
           cards_viewed: cardsState.viewedCards.size,
           total_cards: cardsState.totalCards,
           flipped_count: cardsState.flippedCards.size
