@@ -142,7 +142,7 @@ def api_get_module_lessons(module_id):
 
         lessons = Lessons.query.filter_by(
             module_id=module_id
-        ).order_by(Lessons.order, Lessons.number).all()
+        ).order_by(Lessons.number, Lessons.id).all()
 
         # Batch: pre-load all progress for this module (1 query instead of N)
         lesson_ids = [l.id for l in lessons]

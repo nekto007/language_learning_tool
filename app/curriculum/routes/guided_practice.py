@@ -37,8 +37,12 @@ def render_practice(lesson: Lessons) -> Response:
     saved_score = _saved_sentence_score(lesson)
     following = None
     if course:
-        following = (current_course_lesson(lesson.module_id, current_user.id)
-                     if saved_score is not None else get_next_lesson(lesson.id))
+        if saved_score is None:
+            following = get_next_lesson(lesson.id)
+        else:
+            candidate = current_course_lesson(lesson.module_id, current_user.id)
+            if candidate and (candidate.number, candidate.id) > (lesson.number, lesson.id):
+                following = candidate
     response = make_response(render_template(
         "curriculum/lessons/guided_practice.html", lesson=lesson, course_practice=course,
         course_back=back, course_next=url_for('learn.lesson_by_id', lesson_id=following.id) if following else None,

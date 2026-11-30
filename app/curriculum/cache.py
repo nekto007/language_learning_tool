@@ -178,7 +178,7 @@ class CurriculumCache:
 
         lessons = Lessons.query.filter_by(
             module_id=module_id
-        ).order_by(Lessons.order, Lessons.number).all()
+        ).order_by(Lessons.number, Lessons.id).all()
 
         return [{
             'id': lesson.id,

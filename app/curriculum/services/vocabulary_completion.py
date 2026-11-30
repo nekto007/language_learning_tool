@@ -59,8 +59,6 @@ def completion_result(
     deck = db.session.get(QuizDeck, user.default_study_deck_id) if user.default_study_deck_id else None
     module = lesson.module
     next_lesson = get_next_lesson(lesson.id)
-    if next_lesson and lesson.number is not None and next_lesson.number <= lesson.number:
-        next_lesson = None
 
     can_open_next = next_lesson is not None and check_lesson_access(next_lesson.id)
 

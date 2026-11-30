@@ -19,7 +19,9 @@ from sqlalchemy import (
     Text,
     event,
     func,
+    tuple_,
 )
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import joinedload, relationship
 
 from app.utils.db import db
@@ -230,6 +232,11 @@ class Lessons(db.Model):
 
     min_cards_required = Column(Integer, default=10)  # Минимум карточек для завершения
     min_accuracy_required = Column(Integer, default=80)  # Минимум процент правильных ответов
+
+    @classmethod
+    def follows(cls, lesson: 'Lessons') -> ColumnElement[bool]:
+        """Compare positions within the same module, using ID for equal numbers."""
+        return tuple_(cls.number, cls.id) > (lesson.number, lesson.id)
 
     @property
     def input_mode(self):

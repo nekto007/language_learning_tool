@@ -66,7 +66,7 @@ def search():
         .options(
             joinedload(Lessons.module).joinedload(Module.level)
         )
-        .order_by(CEFRLevel.order, Module.number, Lessons.number)
+        .order_by(CEFRLevel.order, Module.number, Lessons.number, Lessons.id)
         .limit(50)
         .all()
     )
@@ -414,7 +414,7 @@ def learn_by_module(level_code, module_number):
     ).first_or_404()
 
     # Сортируем уроки по номеру
-    sorted_lessons = sorted(module.lessons, key=lambda l: l.number)
+    sorted_lessons = sorted(module.lessons, key=lambda row: (row.number, row.id))
 
     if not sorted_lessons:
         flash('В модуле нет уроков', 'info')

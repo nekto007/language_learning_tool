@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from flask import Response, jsonify, render_template, request, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import tuple_
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.curriculum.card_service import get_audio_filename
@@ -18,6 +19,7 @@ from app.curriculum.routes.lessons import (
 from app.curriculum.security import require_lesson_access
 from app.curriculum.service import (
     get_card_session_for_lesson,
+    get_next_lesson,
     process_card_review_for_lesson,
 )
 from app.curriculum.validators import SRSReviewSchema, validate_request_data
@@ -369,9 +371,10 @@ def _resolve_lesson_deck(lesson) -> tuple[list, list[dict], dict]:
     previous = []
     if not lesson.collection_id and lesson.module_id and lesson.number is not None:
         previous = Lessons.query.filter(
-            Lessons.module_id == lesson.module_id, Lessons.number < lesson.number,
+            Lessons.module_id == lesson.module_id,
+            tuple_(Lessons.number, Lessons.id) < (lesson.number, lesson.id),
             Lessons.type.in_(['vocabulary', 'card', 'flashcards']),
-        ).order_by(Lessons.number).all()
+        ).order_by(Lessons.number, Lessons.id).all()
     collection_ids = ([lesson.collection_id] if lesson.collection_id else
                       [item.collection_id for item in previous if item.collection_id])
     linked_ids = set()
@@ -425,13 +428,8 @@ def _resolve_lesson_deck(lesson) -> tuple[list, list[dict], dict]:
 
 def _card_next_lesson(lesson: Lessons) -> dict | None:
     from app.curriculum.security import check_lesson_access
-    from app.curriculum.service import get_next_lesson
-
     next_lesson = get_next_lesson(lesson.id)
     if next_lesson is None or not check_lesson_access(next_lesson.id):
-        return None
-    if (next_lesson.module_id == lesson.module_id and lesson.number is not None
-            and next_lesson.number is not None and next_lesson.number <= lesson.number):
         return None
     return {'href': url_for('learn.lesson_by_id', lesson_id=next_lesson.id),
             'title': next_lesson.title, 'number': next_lesson.number}
@@ -488,12 +486,7 @@ def render_card_lesson(lesson):
     # milestone and best score untouched. SRS state lives independently in
     # UserCardDirection and is never reset here.
 
-    next_lesson = None
-    if lesson.number is not None:
-        next_lesson = Lessons.query.filter(
-            Lessons.module_id == lesson.module_id,
-            Lessons.number > lesson.number
-        ).order_by(Lessons.number).first()
+    next_lesson = get_next_lesson(lesson.id)
 
     word_objects, display_cards, content = _resolve_lesson_deck(lesson)
     word_ids = [word.id for word in word_objects]
@@ -634,12 +627,7 @@ def card_lesson(lesson_id):
         lesson_id=lesson.id
     ).first()
 
-    next_lesson = None
-    if lesson.number is not None:
-        next_lesson = Lessons.query.filter(
-            Lessons.module_id == lesson.module_id,
-            Lessons.number > lesson.number
-        ).order_by(Lessons.number).first()
+    next_lesson = get_next_lesson(lesson.id)
 
     word_objects, display_cards, content = _resolve_lesson_deck(lesson)
     word_ids = [word.id for word in word_objects]

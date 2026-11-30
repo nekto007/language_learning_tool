@@ -8,6 +8,7 @@ from unittest.mock import patch, MagicMock
 from app.curriculum.models import CEFRLevel, Module, Lessons, LessonProgress
 from app.curriculum.service import complete_lesson, get_next_lesson
 from app.curriculum.security import check_lesson_access, check_module_access
+from app.curriculum.services.progress_service import ProgressService
 from app.daily_plan.level_utils import get_user_current_cefr_level
 from tests.conftest import unique_level_code
 from tests.support_dates import study_today
@@ -402,20 +403,20 @@ class TestLessonOrdering:
     """Tests for get_next_lesson() — lesson ordering within a module."""
 
     @pytest.mark.smoke
-    def test_returns_next_lesson_by_order(self, app, db_session, test_module):
-        """get_next_lesson returns the lesson with the next higher order."""
+    def test_returns_next_lesson_by_number(self, app, db_session, test_module):
+        """The displayed number wins even when the next ID and order are lower."""
         with app.app_context():
-            l1 = _make_lesson(db_session, test_module, number=30, order=30)
-            l2 = _make_lesson(db_session, test_module, number=31, order=31)
+            following = _make_lesson(db_session, test_module, number=31, order=1)
+            first = _make_lesson(db_session, test_module, number=30, order=90)
 
-            result = get_next_lesson(l1.id)
-            assert result is not None
-            assert result.id == l2.id
+            for finder in (get_next_lesson, ProgressService.get_next_lesson):
+                assert finder(first.id).id == following.id
 
     def test_returns_none_for_last_lesson(self, app, db_session, test_module):
         """get_next_lesson returns None when there is no following lesson."""
         with app.app_context():
-            last = _make_lesson(db_session, test_module, number=40, order=400)
+            _make_lesson(db_session, test_module, number=39, order=400)
+            last = _make_lesson(db_session, test_module, number=40, order=0)
             result = get_next_lesson(last.id)
             assert result is None
 
@@ -424,8 +425,8 @@ class TestLessonOrdering:
         with app.app_context():
             assert get_next_lesson(999999) is None
 
-    def test_fallback_to_number_when_order_is_none(self, app, db_session, test_module):
-        """When order is None, get_next_lesson falls back to Lessons.number."""
+    def test_number_works_when_order_is_none(self, app, db_session, test_module):
+        """The old order field may be empty."""
         with app.app_context():
             l1 = _make_lesson(db_session, test_module, number=50, order=None)
             l2 = _make_lesson(db_session, test_module, number=51, order=None)
@@ -445,12 +446,13 @@ class TestLessonOrdering:
             m1 = _make_module(db_session, test_level, number=10)
             m2 = _make_module(db_session, test_level, number=11)
 
-            l_m1 = _make_lesson(db_session, m1, number=1, order=0)
-            l_m2 = _make_lesson(db_session, m2, number=1, order=0)  # same order, different module
+            _make_lesson(db_session, m1, number=1, order=20)
+            last = _make_lesson(db_session, m1, number=2, order=0)
+            start_of_next = _make_lesson(db_session, m2, number=1, order=20)
+            _make_lesson(db_session, m2, number=2, order=0)
 
-            result = get_next_lesson(l_m1.id)
-            # Should return None or only a lesson within m1
-            assert result is None or result.module_id == m1.id
+            assert get_next_lesson(last.id) is None
+            assert ProgressService.get_next_lesson(last.id).id == start_of_next.id
 
 
 # ---------------------------------------------------------------------------

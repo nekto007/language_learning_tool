@@ -82,7 +82,7 @@ class CurriculumCacheService:
 
                     # Prepare lessons data with status
                     lessons_data = []
-                    for lesson in sorted(module.lessons, key=lambda x: x.number):
+                    for lesson in sorted(module.lessons, key=lambda row: (row.number, row.id)):
                         progress = progress_map.get(lesson.id)
                         lesson_status = 'locked'  # default
 
@@ -133,7 +133,7 @@ class CurriculumCacheService:
                 next_lesson = None
                 sorted_modules = sorted(level.modules, key=lambda m: m.number)
                 for module in sorted_modules:
-                    sorted_lessons = sorted(module.lessons, key=lambda l: l.number)
+                    sorted_lessons = sorted(module.lessons, key=lambda row: (row.number, row.id))
                     for lesson in sorted_lessons:
                         progress = progress_map.get(lesson.id)
                         if not progress or progress.status != 'completed':

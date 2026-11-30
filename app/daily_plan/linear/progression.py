@@ -299,7 +299,7 @@ def get_module_upcoming(
         db.session.query(Lessons)
         .filter(
             Lessons.module_id == current_lesson.module_id,
-            Lessons.number > current_lesson.number,
+            Lessons.follows(current_lesson),
             Lessons.id.notin_(db.session.query(completed_subq.c.lesson_id)),
         )
         .order_by(Lessons.number.asc(), Lessons.id.asc())
@@ -355,8 +355,8 @@ def get_spine_upcoming(
                 )
                 | (
                     (CEFRLevel.order == current_level.order)
-                    & (Module.number == current_module.number)
-                    & (Lessons.number > current_lesson.number)
+                    & (Lessons.module_id == current_module.id)
+                    & (Lessons.follows(current_lesson))
                 )
             ),
         )

@@ -84,7 +84,7 @@ def level_detail(level_code: str):
         all_lessons = (
             Lessons.query
             .filter(Lessons.module_id.in_(module_ids))
-            .order_by(Lessons.module_id, Lessons.order)
+            .order_by(Lessons.module_id, Lessons.number, Lessons.id)
             .all()
         )
 
