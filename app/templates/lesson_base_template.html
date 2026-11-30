@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set has_branded_result = lesson.type in ('reading', 'listening_quiz', 'grammar') %}
 
 {% block styles %}
 {{ super() }}
@@ -449,7 +450,7 @@
   .lsn-page .vocab-starter { padding: 16px; }
 }
 </style>
-{% if lesson.type in ('reading', 'listening_quiz') %}
+{% if has_branded_result %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
 {% endif %}
 {% endblock %}
@@ -529,8 +530,8 @@
   {# tabindex="-1" so LessonCompletion.show() can move focus here after the
      lesson is graded (UI-010) — without it focus stayed on the button the
      learner just pressed, which the plan mode then hid. #}
-  <div class="lsn-completion{% if lesson.type in ('reading', 'listening_quiz') %} lesson-result{% endif %}{% if lesson.type == 'reading' %} lesson-result--legacy-reading{% endif %}" id="lesson-completion" data-completion-mode="standalone" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" style="display: none;">
-    {% if lesson.type in ('reading', 'listening_quiz') %}
+  <div class="lsn-completion{% if has_branded_result %} lesson-result{% endif %}{% if lesson.type == 'reading' %} lesson-result--legacy-reading{% endif %}" id="lesson-completion" data-completion-mode="standalone" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" style="display: none;">
+    {% if has_branded_result %}
       {% include "components/_lesson_completion_heading.html" %}
     {% else %}
     <div class="lsn-completion__icon">

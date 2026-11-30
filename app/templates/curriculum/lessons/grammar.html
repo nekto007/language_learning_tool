@@ -1,7 +1,7 @@
 {% extends "lesson_base_template.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261129-grammar-result') }}">
 {% endblock %}
 
 {% set component_name = _('Грамматика') %}
@@ -232,7 +232,7 @@
     <div class="theory-completion-prompt">
       <p>{{ _('Готово? Отметь, что разобрался с правилом. Дальше будут упражнения, чтобы его закрепить.') }}</p>
       <button type="button" id="mark-theory-studied"
-              class="lsn-btn lsn-btn--primary" onclick="autoCompleteTheoryLesson()">
+              class="lsn-btn lsn-btn--primary">
         <i class="fas fa-check" aria-hidden="true"></i>
         {{ _('Я понял(а) правило') }}
       </button>
@@ -442,7 +442,7 @@
 
       <div class="exercises-actions">
         {% if not is_completed %}
-          <button type="button" class="btn btn-primary btn-lg" id="check-btn" onclick="checkAnswers()">
+          <button type="button" class="btn btn-primary btn-lg" id="check-btn">
             <i class="fas fa-check"></i> {{ _('Проверить ответы') }}
           </button>
         {% endif %}
@@ -670,49 +670,35 @@ function showResultsAndNavigation(data) {
   
   const score = data.score || 0;
   const correctCount = data.correct_answers || 0;
-  const totalCount = data.total_count || 0;
+  const totalCount = data.total_questions || 0;
   const isPassed = typeof data.passed === 'boolean' ? data.passed : score >= {{ passing_score | tojson }};
-  
+  if (isPassed && typeof showLessonCompletion === 'function') {
+    showLessonCompletion({
+      score: Math.trunc(score),
+      grade_name: grammarResultSummary(correctCount, totalCount),
+    });
+    return;
+  }
+
   resultsDiv.innerHTML = `
-    <div class="results-summary ${isPassed ? 'success' : 'warning'}" role="status" aria-live="polite" aria-atomic="true">
+    <div class="results-summary warning" role="status" aria-live="polite" aria-atomic="true">
       <h3>{{ _('Результаты упражнений') }}</h3>
       <div class="score-display">
-        <i class="fas fa-${isPassed ? 'check' : 'exclamation'}-circle"></i>
-        <span class="score-value">${Math.round(score)}%</span>
+        <i class="fas fa-exclamation-circle"></i>
+        <span class="score-value">${Math.trunc(score)}%</span>
       </div>
       <p class="score-details">
         {{ _('Правильно') }}: ${correctCount} {{ _('из') }} ${totalCount}
       </p>
-      ${!isPassed ? `
         <div class="feedback-message">
           <i class="fas fa-info-circle"></i>
           <p>{{ _('Изучите свои ошибки выше. Вы можете попробовать еще раз или продолжить дальше.') }}</p>
         </div>
-      ` : `
-        <div class="feedback-message success">
-          <i class="fas fa-trophy"></i>
-          <p>{{ _('Отличная работа! Вы успешно выполнили все упражнения.') }}</p>
-        </div>
-      `}
     </div>
   `;
   
-  // Добавляем результаты в конец страницы, перед lesson-footer
-  const lessonContent = document.querySelector('.lesson-content') || document.querySelector('.lesson-content-wrapper') || document.querySelector('.grammar-lesson');
-  const lessonFooter = document.querySelector('.lesson-footer') || document.querySelector('#lesson-footer');
-  
-  if (lessonContent) {
-    if (lessonFooter) {
-      lessonContent.insertBefore(resultsDiv, lessonFooter);
-    } else {
-      lessonContent.appendChild(resultsDiv);
-    }
-  } else {
-    // Fallback: добавляем в конец body
-    console.warn('Could not find lesson content container, appending to body');
-    document.body.appendChild(resultsDiv);
-  }
-  
+  document.querySelector('.exercises-section').append(resultsDiv);
+
   // Прокручиваем к результатам
   resultsDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
   
@@ -740,13 +726,11 @@ function showResultsAndNavigation(data) {
       console.error('Navigation buttons not found in DOM');
     }
 
-    // Plan-aware completion: reuse the shared helper so a linear-plan user
-    // sees "Следующий слот плана" instead of curriculum-next. Standalone
-    // users get the same `#lesson-completion` block they always had.
-    if (typeof showLessonCompletion === 'function') {
-      showLessonCompletion({ score: data.score || 0 });
-    }
   }, 100); // Небольшая задержка для обеспечения готовности DOM
+}
+
+function grammarResultSummary(correct, total) {
+  return total > 0 ? {{ _('Верных ответов')|tojson }} + ': ' + correct + '/' + total : '';
 }
 
 function completeAndReturn() {
@@ -885,6 +869,9 @@ function clearReorderExercise(exerciseIndex) {
 // Auto-complete theory-only lesson (without exercises)
 async function autoCompleteTheoryLesson() {
   const csrfToken = document.querySelector('meta[name="csrf-token"]');
+  const button = document.getElementById('mark-theory-studied');
+  if (button.disabled) return;
+  button.disabled = true;
 
   try {
     const response = await fetch('{{ url_for("curriculum_lessons.update_lesson_progress", lesson_id=lesson.id) }}', {
@@ -894,7 +881,6 @@ async function autoCompleteTheoryLesson() {
         'X-CSRFToken': csrfToken ? csrfToken.content : ''
       },
       body: JSON.stringify({
-        score: 100,
         status: 'completed',
         data: {
           theory_studied: true
@@ -908,20 +894,24 @@ async function autoCompleteTheoryLesson() {
 
     const data = await response.json();
 
-    if (data.success) {
+    if (data.success && data.progress?.status === 'completed') {
       // The prompt + button block belongs to the "ещё не завершено" state.
       // Once the lesson is marked completed, remove it so the global
       // "Урок завершён!" block below it is the only finalisation surface.
       const prompt = document.querySelector('.theory-completion-prompt');
       if (prompt) prompt.remove();
       if (typeof showSaveToast === 'function') showSaveToast();
-      if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: 100 });
+      if (typeof showLessonCompletion === 'function') {
+        showLessonCompletion({grade_name: {{ _('Теория изучена')|tojson }}, daily_plan_ctx: data.daily_plan_ctx});
+      }
     } else {
       showNotification('{{ _("Ошибка при сохранении результатов") }}', 'error');
     }
   } catch (error) {
     console.error('Error completing lesson:', error);
     showNotification('{{ _("Ошибка при сохранении результатов") }}', 'error');
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -929,6 +919,8 @@ async function autoCompleteTheoryLesson() {
 document.addEventListener('DOMContentLoaded', function() {
   // Инициализируем reorder упражнения
   initializeReorderExercises();
+  document.getElementById('check-btn')?.addEventListener('click', checkAnswers);
+  document.getElementById('mark-theory-studied')?.addEventListener('click', autoCompleteTheoryLesson);
 
   // Theory-only lessons are no longer auto-completed on page load. The
   // user must click the explicit "Я изучил(а) теорию" button rendered
@@ -963,7 +955,16 @@ document.addEventListener('DOMContentLoaded', function() {
     // silent=true — lesson was already completed before this page load, so
     // show the completion block in place without auto-scrolling to it.
     if (typeof showLessonCompletion === 'function') {
-      showLessonCompletion({ score: 100, silent: true });
+      {% if exercises %}
+      showLessonCompletion({
+        score: {{ previous_data.get('score', progress.last_score)|int|tojson }},
+        grade_name: grammarResultSummary({{ previous_data.get('correct_answers', 0)|tojson }},
+          {{ previous_data.get('total_questions', 0)|tojson }}),
+        silent: true,
+      });
+      {% else %}
+      showLessonCompletion({grade_name: {{ _('Теория изучена')|tojson }}, silent: true});
+      {% endif %}
     }
   {% endif %}
 });

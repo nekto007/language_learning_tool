@@ -11,6 +11,7 @@
   const coursePractice = root.dataset.coursePractice === 'true';
   const readingLayout = root.dataset.readingLayout === 'true';
   const listeningLayout = root.dataset.listeningLayout === 'true';
+  const grammarLayout = root.dataset.grammarLayout === 'true';
   const compactLayout = readingLayout || listeningLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
@@ -560,6 +561,25 @@
     state.roundView = response.round;
     save();
   };
+  const submitCurrentAnswers = async () => {
+    const answers = isCorrection() || isFinal() ? state.answers : state.first;
+    // Keep the original nonce across timeouts and a full page reload.
+    state.pendingSubmission ||= {session_token: lesson.session_token, answers: {...answers}};
+    state.pendingLesson ||= lesson;
+    save();
+    try { state.result = await request('/submit', state.pendingSubmission); }
+    catch (error) {
+      if (['access_denied','authentication_required'].includes(error.code)) {
+        lesson = null; state = null; screen.replaceChildren();
+      }
+      throw error;
+    }
+    delete state.pendingSubmission; delete state.pendingLesson;
+    rememberResult(state.result);
+    if (state.result.correction_pending || state.result.completed || (grammarLayout && completedResult(state.result))) {
+      try { draftStorage().removeItem(storageKey); } catch (_) {}
+    } else save();
+  };
   const drawContent = () => {
     if (!lesson || !state) return;
     resultActions = null;
@@ -572,6 +592,7 @@
         ? root.querySelector('template[data-practice-result]')?.content.firstElementChild.cloneNode(true)
         : null;
       const summary = panel ? panel.querySelector('[data-result-summary]') : screen;
+      const theoryFinished = grammarLayout && completedResult(r) && !r.total_count && r.score == null;
       if (panel) screen.append(panel);
       else screen.append(node('h2', r.correction_pending ? 'Первая попытка сохранена'
         : completedResult(r) ? 'Занятие завершено' : 'Есть что повторить', 'h4'));
@@ -584,6 +605,7 @@
         summary.append(node('p', `Верных ответов: ${r.correct_count}/${r.total_count}`, 'fs-4 fw-bold practice-reading-result'));
       }
       if (!r.web_weighted && r.score != null) summary.append(node('p', (isFinal() ? 'Результат теста: ' : 'Результат первой попытки: ') + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
+      if (theoryFinished) summary.append(node('p', 'Теория изучена', 'fs-5'));
       const units = isCorrection() ? {correct: first.first_units_correct, total: first.first_units_total, label: first.first_unit_label}
         : {correct: r.units_correct, total: r.units_total, label: r.unit_label};
       if (units.total != null) summary.append(node('p', `${units.label}: ${units.correct} из ${units.total}`));
@@ -601,7 +623,7 @@
         updateResultPlan();
       }
       if (panel) renderer(panel, {version: 1});
-      if ((!readingLayout || !completedResult(r)) && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
+      if ((!readingLayout || !completedResult(r)) && !theoryFinished && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
         screen.append(button('Повторить урок', () => perform(async () => {
           if (drafts && !await drafts.acquire()) throw new Error('Занятие открыто в другой вкладке.');
           replaceHistoryResult(null);
@@ -635,6 +657,13 @@
       else blocks(screen, lesson.theory);
       screen.append(button(readingLayout ? 'К исправлениям' : 'Правило повторил — к исправлениям', () => { state.theoryRead = true; save(); draw(); }, true)); return;
     }
+    if (grammarLayout && !lesson.questions.length) {
+      const rule = node('section', null, 'practice-grammar-rule');
+      blocks(rule, lesson.theory);
+      screen.append(rule, button(state.pendingSubmission ? 'Повторить сохранение' : 'Я понял(а) правило',
+        () => perform(submitCurrentAnswers), true));
+      return;
+    }
     if (state.intro) {
       screen.append(node('p', isFinal()
         ? `Для зачёта — ${lesson.passing_score}%. Ответь на все вопросы. Ответы можно изменить до отправки. Результат и разбор появятся после завершения теста.`
@@ -642,7 +671,10 @@
         : `Для зачёта — ${lesson.passing_score}%. Ответь на все вопросы. После проверки каждого ответа можно идти дальше. Результат — по первым ответам.`));
       if (lesson.instruction) screen.append(node('p', lesson.instruction)); audio(lesson.audio_url);
       if (readingLayout) story(screen);
-      else if (!isFinal()) blocks(screen, lesson.theory);
+      else if (grammarLayout && lesson.theory?.length) {
+        const rule = node('section', null, 'practice-grammar-rule');
+        blocks(rule, lesson.theory); screen.append(rule);
+      } else if (!isFinal()) blocks(screen, lesson.theory);
       screen.append(button(isFinal() ? 'Начать тест' : 'К заданиям', () => { state.intro = false; save(); draw(); }, true)); return;
     }
     if (state.roundPhase === 'ready') {
@@ -671,24 +703,7 @@
         if (isFinal() && !state.pendingSubmission) row.append(button('Изменить ответ ' + (index + 1), () => { state.index = index; save(); draw(); }));
         screen.append(row);
       });
-      screen.append(button('Сохранить результат', () => perform(async () => {
-        const answers = isCorrection() || isFinal() ? state.answers : state.first;
-        // Keep the original nonce across timeouts and a full page reload.
-        state.pendingSubmission ||= {session_token: lesson.session_token, answers: {...answers}};
-        state.pendingLesson ||= lesson;
-        save();
-        try { state.result = await request('/submit', state.pendingSubmission); }
-        catch (error) {
-          if (['access_denied','authentication_required'].includes(error.code)) {
-            lesson = null; state = null; screen.replaceChildren();
-          }
-          throw error;
-        }
-        delete state.pendingSubmission; delete state.pendingLesson;
-        rememberResult(state.result);
-        if (state.result.correction_pending || state.result.completed) { try { draftStorage().removeItem(storageKey); } catch (_) {} }
-        else save();
-      }), true)); return;
+      screen.append(button('Сохранить результат', () => perform(submitCurrentAnswers), true)); return;
     }
     const q = lesson.questions[state.index];
     const step = !isFinal() && (lesson.learning_steps || []).find(s => s.question_ids.includes(q.id));

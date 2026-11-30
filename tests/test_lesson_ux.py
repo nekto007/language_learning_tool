@@ -496,12 +496,11 @@ class TestQuizPlanAwareCompletion:
         db_session.add(lesson)
         db_session.commit()
 
-        response = authenticated_client.get(f'/learn/{lesson.id}/')
-        assert response.status_code == 200
-        html = response.data.decode()
-        # The helper call is the plan-aware entry point — without it, grammar
-        # would remain curriculum-next-only.
-        assert 'showLessonCompletion({ score: data.score || 0 })' in html
+        legacy = authenticated_client.get(f'/learn/{lesson.id}/?ui=legacy')
+        assert legacy.status_code == 200
+        legacy_html = legacy.get_data(as_text=True)
+        assert 'if (isPassed && typeof showLessonCompletion' in legacy_html
+        assert 'grade_name: grammarResultSummary(correctCount, totalCount)' in legacy_html
 
     @patch('app.curriculum.security.check_lesson_access', return_value=True)
     @patch('app.curriculum.security.check_module_access', return_value=True)
@@ -537,16 +536,17 @@ class TestQuizPlanAwareCompletion:
             user_id=user.id,
             lesson_id=lesson.id,
             status='completed',
-            score=100.0,
-            data={'score': 100},
+            score=83.0,
+            data={'score': 83.333, 'correct_answers': 5, 'total_questions': 6},
         ))
         db_session.commit()
 
-        response = authenticated_client.get(f'/learn/{lesson.id}/')
+        response = authenticated_client.get(f'/learn/{lesson.id}/?ui=legacy')
         assert response.status_code == 200
         html = response.data.decode()
-        # Plan-aware entry point on page load for already-completed grammar.
-        assert 'showLessonCompletion({ score: 100 })' in html
+        assert 'score: 83,' in html
+        assert 'grade_name: grammarResultSummary(5,' in html
+        assert 'silent: true,' in html
 
 
 class TestModuleLessonsLockedReasons:
