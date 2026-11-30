@@ -20,6 +20,7 @@ from app.curriculum.models import (
 )
 from app.curriculum.constants import PASSING_SCORE_DEFAULT
 from app.curriculum.order_punctuation import legacy_order_display
+from app.curriculum.reading_passage import reading_passage
 from app.curriculum.routes.lessons import (
     _process_reading_submission,
     clear_lesson_retry,
@@ -556,6 +557,7 @@ def render_text_lesson(lesson):
         'curriculum/lessons/text.html',
         lesson=lesson,
         text_content=cleaned_content,
+        reading_passage=reading_passage(lesson, cleaned_content, legacy_audio=True),
         book=book,
         progress=retry_display_progress(progress),
         next_lesson=next_lesson,
@@ -1011,6 +1013,7 @@ def text_lesson(lesson_id):
         'curriculum/lessons/text.html',
         lesson=lesson,
         text_content=cleaned_content,
+        reading_passage=reading_passage(lesson, cleaned_content, legacy_audio=True),
         book=book,
         progress=display_progress,
         next_lesson=next_lesson,

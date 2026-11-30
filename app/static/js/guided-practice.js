@@ -10,6 +10,7 @@
   const readingPreview = root.dataset.readingPreview === 'true';
   const coursePractice = root.dataset.coursePractice === 'true';
   const readingLayout = root.dataset.readingLayout === 'true';
+  const readingPassage = readingLayout ? root.querySelector('.reading-passage') : null;
   const listeningLayout = root.dataset.listeningLayout === 'true';
   const grammarLayout = root.dataset.grammarLayout === 'true';
   const quizLayout = root.dataset.quizLayout === 'true';
@@ -52,6 +53,15 @@
     icon.setAttribute('aria-hidden', 'true');
     return icon;
   };
+  const answerVerdict = (correct, title, css = 'grammar-verdict') => {
+    const box = node('section', null, css);
+    box.dataset.verdict = correct ? 'correct' : 'incorrect';
+    box.setAttribute('role', 'status');
+    const headline = node('h3');
+    headline.append(grammarIcon(correct ? 'check-circle' : 'times-circle'), document.createTextNode(title));
+    box.append(headline);
+    return box;
+  };
   const button = (text, action, primary = false) => {
     const el = node('button', text, primary ? 'btn btn-primary btn-lg my-2' : 'btn btn-outline-secondary btn-lg my-2');
     el.type = 'button'; el.disabled = busy;
@@ -82,6 +92,49 @@
       }
     }
   };
+  const jumpTo = (target, block = 'start') => {
+    target.focus({preventScroll: true});
+    target.scrollIntoView({block});
+  };
+  let readingReturn, lastReadingControl, readingHighlight;
+  const clearReadingHighlight = () => {
+    if (readingHighlight) delete readingHighlight.line.dataset.readingEvidence;
+    readingHighlight = null;
+  };
+  const jumpToPassage = feedback => {
+    readingReturn = screen.getBoundingClientRect().top;
+    if (feedback) {
+      clearReadingHighlight();
+      const citation = feedback.web_reading_evidence;
+      const lines = citation ? [...readingPassage.querySelectorAll('.reading-passage__original')]
+        .filter(line => line.textContent === citation) : [];
+      if (lines.length === 1) {
+        const line = lines[0].closest('.reading-passage__line');
+        line.dataset.readingEvidence = 'true';
+        readingHighlight = {line, feedback};
+        jumpTo(line, 'center');
+        return;
+      }
+    }
+    jumpTo(readingPassage);
+  };
+  if (readingPassage) {
+    screen.addEventListener('focusin', event => {
+      if (event.target.matches('input, textarea, select, button')) lastReadingControl = event.target;
+    });
+    readingPassage.querySelector('[data-reading-jump]').addEventListener('click', event => {
+      event.preventDefault();
+      if (readingReturn == null) {
+        jumpTo(screen);
+        return;
+      }
+      const target = lastReadingControl && screen.contains(lastReadingControl) && !lastReadingControl.disabled
+        ? lastReadingControl : screen;
+      target.focus({preventScroll: true});
+      window.scrollBy(0, screen.getBoundingClientRect().top - readingReturn);
+      readingReturn = null;
+    });
+  }
   const warnBeforeUnload = event => { event.preventDefault(); event.returnValue = ''; };
   const updateStorageWarning = () => {
     const warn = !browserDraftAvailable && state && !state.result && !accountInvalid;
@@ -410,13 +463,18 @@
     return undefined;
   };
   const appendReadingFeedback = (parent, question, feedback, {title, reference} = {}) => {
-    const box = node('section', null, 'practice-reading-feedback');
+    const inlineReading = title == null && reference && reference === readingPassage;
+    const box = inlineReading
+      ? answerVerdict(feedback.correct, feedback.correct
+        ? (state.roundPhase === 'correction' || isCorrection() ? 'Ошибка исправлена!' : 'Верно!') : 'Пока неверно',
+      'practice-reading-feedback reading-answer-verdict')
+      : node('section', null, 'practice-reading-feedback');
     const checkedChoice = title == null && question && isChoiceQuestion(question);
     if (title == null) box.setAttribute('role', 'status');
     const verdict = checkedChoice
       ? (feedback.correct ? 'Твой выбор верный' : 'Твой выбор неверный')
       : (feedback.correct ? 'Верно' : 'Разберём ответ');
-    box.append(node('h3', title ?? verdict, 'h5'));
+    if (!inlineReading) box.append(node('h3', title ?? verdict, 'h5'));
     const answer = (feedback.answer_display || feedback.answer || '').trim();
     const expected = (feedback.expected || '').trim();
     const explanation = (feedback.explanation || '').trim();
@@ -426,13 +484,13 @@
         box.dataset.verdict = resolution.rank > 1 ? 'corrected' : 'correct';
         if (resolution.rank === 1) box.append(node('p', 'Верно с первой попытки', 'fw-semibold'));
       }
-      if (answer) box.append(node('p', (resolution ? 'Первый ответ: ' : 'Мой ответ: ') + readingAnswerLabel(question, answer)));
+      if (answer) box.append(node('p', (resolution ? 'Первый ответ: ' : inlineReading ? 'Ваш выбор: ' : 'Мой ответ: ') + readingAnswerLabel(question, answer)));
       if (resolution?.rank > 1) {
         const of = resolution.rank === 2 ? 'со' : 'с';
         box.append(node('p', `Исправлено ${of} ${resolution.rank}-й попытки`, 'fw-semibold'),
           node('p', 'Верный ответ: ' + readingAnswerLabel(question, resolution.answer)));
       } else if (expected && !feedback.correct && !resolution) {
-        box.append(node('p', 'Верный ответ: ' + readingAnswerLabel(question, expected)));
+        box.append(node('p', (inlineReading ? 'Правильный вариант: ' : 'Верный ответ: ') + readingAnswerLabel(question, expected)));
       }
     }
     if (explanation && explanation !== expected && explanation !== answer
@@ -444,10 +502,11 @@
       link.href = '#' + reference.id;
       link.addEventListener('click', event => {
         event.preventDefault();
-        reference.open = true;
-        const summary = reference.querySelector('summary');
-        summary.focus({preventScroll: true});
-        summary.scrollIntoView({block: 'center'});
+        if (reference === readingPassage) jumpToPassage(feedback);
+        else {
+          reference.open = true;
+          jumpTo(reference.querySelector('summary'), 'center');
+        }
       });
       box.append(link);
     }
@@ -555,9 +614,16 @@
           if (checked) {
             const correct = option.value === correctValue;
             if (correct || field.checked) {
-              const status = correct ? (field.checked ? 'Мой ответ · верно' : 'Верный ответ') : 'Мой ответ · неверно';
+              const status = readingPassage ? (correct ? (field.checked ? 'Ваш выбор · верно' : 'Правильный вариант') : 'Ваш выбор')
+                : correct ? (field.checked ? 'Мой ответ · верно' : 'Верный ответ') : 'Мой ответ · неверно';
               label.dataset.verdict = correct ? 'correct' : 'incorrect';
               content.append(node('small', status));
+              if (readingPassage) {
+                field.hidden = true;
+                const marker = grammarIcon(correct ? 'check-circle' : 'times-circle');
+                marker.classList.add('reading-answer-marker');
+                label.append(marker);
+              }
             }
           }
           label.append(field, content);
@@ -981,6 +1047,10 @@
     } else save();
   };
   const drawContent = () => {
+    if (readingPassage) readingPassage.hidden = accountInvalid || completedResult(state?.result);
+    if (readingHighlight && (readingPassage.hidden || state?.checks?.[lesson?.questions?.[state.index]?.id] !== readingHighlight.feedback)) {
+      clearReadingHighlight();
+    }
     if (!lesson || !state) return;
     const q = lesson.questions?.[state.index];
     const step = q && !isFinal() && lesson.learning_steps?.find(item => item.question_ids.includes(q.id));
@@ -1116,8 +1186,9 @@
     }
     if (correctionRule) {
       screen.append(node('h2', readingLayout ? 'Перечитай текст перед исправлениями' : 'Повторим правило перед исправлениями', 'h4'));
-      if (readingLayout) story(screen);
-      else blocks(screen, lesson.theory);
+      if (readingLayout) {
+        if (!readingPassage) story(screen);
+      } else blocks(screen, lesson.theory);
       screen.append(button(readingLayout ? 'К исправлениям' : 'Правило повторил — к исправлениям', () => { state.theoryRead = true; save(); draw(); }, true)); return;
     }
     if (grammarLayout && !lesson.questions.length) {
@@ -1127,7 +1198,7 @@
         () => perform(submitCurrentAnswers), true));
       return;
     }
-    if (!grammarLayout && !completionLayout && state.intro) {
+    if (!grammarLayout && !completionLayout && !readingPassage && state.intro) {
       screen.append(node('p', isFinal()
         ? `Для зачёта — ${lesson.passing_score}%. Ответь на все вопросы. Ответы можно изменить до отправки. Результат и разбор появятся после завершения теста.`
         : lesson.web_round ? 'Ответь на все вопросы, затем исправь ошибки в этом же уроке. Чем раньше дан верный ответ, тем выше итог.'
@@ -1172,7 +1243,8 @@
         state.readSteps.push(step.id); save(); draw();
       }, true)); return;
     }
-    const questionCard = lessonCardLayout ? node('section', null, 'grammar-lesson-card') : screen;
+    const questionCard = readingPassage ? node('section', null, 'reading-question-card')
+      : lessonCardLayout ? node('section', null, 'grammar-lesson-card') : screen;
     if (completionLayout && (state.roundPhase === 'correction' || isCorrection())) {
       questionCard.append(node('p', 'Исправьте задания, в которых были ошибки.', 'sentence-practice-correction'));
     }
@@ -1188,7 +1260,7 @@
     };
     const position = node('p', state.roundPhase === 'correction'
       ? `Исправление · осталось заданий: ${state.roundRemaining}`
-      : `${isCorrection() ? 'Исправление' : 'Вопрос'} ${state.index + 1} из ${lesson.questions.length}`, 'text-secondary');
+      : `${isCorrection() ? 'Исправление' : readingPassage ? 'Задание' : 'Вопрос'} ${state.index + 1} из ${lesson.questions.length}`, 'text-secondary');
     if (finalLayout) {
       screen.classList.add('exam-question');
       const track = node('progress');
@@ -1198,7 +1270,19 @@
       position.className = 'exam-position';
       position.append(track);
     }
-    if (!lessonCardLayout) screen.append(position);
+    if (readingPassage) {
+      const progress = root.querySelector('[data-reading-question]').content.firstElementChild.cloneNode(true);
+      progress.querySelector('a').addEventListener('click', event => {
+        event.preventDefault();
+        jumpToPassage();
+      });
+      const solved = state.roundView?.solved_count ?? Object.values(state.checks).filter(check => check.correct).length;
+      const percentage = Math.round(100 * solved / lesson.questions.length);
+      progress.querySelector('[data-reading-question-position]').append(position);
+      progress.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', String(percentage));
+      progress.querySelector('.llt-lesson-progress__fill').style.width = percentage + '%';
+      screen.append(progress, questionCard);
+    } else if (!lessonCardLayout) screen.append(position);
     if (finalLayout) {
       if (q.instruction && q.instruction !== 'Выбери ответ') screen.append(node('p', q.instruction, 'text-secondary mb-1'));
       screen.append(node('h2', q.prompt, 'h4 mb-3'));
@@ -1216,7 +1300,8 @@
         completionLayout ? completionPrompt(q, state.checks[q.id]) : grammarPrompt(q, state.checks[q.id]));
       questionCard.append(prompt);
     } else {
-      screen.append(node('h2', q.instruction, 'h5'), node('p', q.prompt, 'fs-4 fw-bold'));
+      questionCard.append(node('h2', readingPassage && readingBoolean(q) ? 'Верно или неверно?' : q.instruction, 'h5'),
+        node('p', q.prompt, 'fs-4 fw-bold'));
     }
     if (q.context) questionCard.append(node('p', q.context));
     const recording = q.audio_url || lesson.audio_url;
@@ -1233,8 +1318,8 @@
     if (!isFinal() && !showNegativeAnswer && q.translation && lesson.support_mode === 'toggle') {
       const translation = node('details', null, 'my-2'); translation.append(node('summary', 'Показать перевод'), node('p', q.translation)); questionCard.append(translation);
     }
-    let reference;
-    if (['reading','text','listening_immersion_quiz'].includes(lesson.type) && lesson.theory?.length) {
+    let reference = readingPassage;
+    if (!reference && ['reading','text','listening_immersion_quiz'].includes(lesson.type) && lesson.theory?.length) {
       reference = node('details', null, 'my-3');
       reference.id = 'practice-lesson-text';
       reference.append(node('summary', 'Текст урока'));
@@ -1282,14 +1367,9 @@
     if (feedback) {
       if (lessonCardLayout) {
         const correcting = state.roundPhase === 'correction' || isCorrection();
-        const box = node('section', null, 'grammar-verdict');
-        box.dataset.verdict = feedback.correct ? 'correct' : 'incorrect';
-        box.setAttribute('role', 'status');
-        const headline = node('h3');
         const acceptedTypo = completionLayout && feedback.correct && feedback.accepted_typo;
-        headline.append(grammarIcon(feedback.correct ? 'check-circle' : 'times-circle'),
-          document.createTextNode(feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!') : 'Пока неверно'));
-        box.append(headline);
+        const box = answerVerdict(feedback.correct,
+          feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!') : 'Пока неверно');
         if (!feedback.correct && feedback.expected) {
           if (completionLayout) {
             box.append(node('p', 'Верный ответ: ' + feedback.expected));
@@ -1315,7 +1395,7 @@
           questionCard.append(spelling);
         }
       } else if (compactLayout || completionLayout || audioBlankLayout || dictationLayout || orderingLayout || translationLayout) {
-        appendReadingFeedback(screen, q, feedback, {reference});
+        appendReadingFeedback(questionCard, q, feedback, {reference});
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');
         box.setAttribute('role', 'status');
@@ -1333,10 +1413,10 @@
       } else questionAction('Дальше', () => { state.index += 1; save(); draw(); screen.scrollIntoView({block: 'start'}); }, true);
       // Keep the next action above the site's fixed mobile navigation.
       const action = questionCard.lastElementChild;
-      const completionOnMobile = completionLayout && window.innerWidth <= 768;
-      action.style.scrollMarginBottom = completionOnMobile
+      const clearFeedbackOnMobile = (completionLayout || readingPassage) && window.innerWidth <= 768;
+      action.style.scrollMarginBottom = clearFeedbackOnMobile
         ? 'calc(9rem + env(safe-area-inset-bottom))' : 'calc(6rem + env(safe-area-inset-bottom))';
-      action.scrollIntoView(completionOnMobile ? {block: 'end', behavior: 'instant'} : {block: 'nearest'});
+      action.scrollIntoView(clearFeedbackOnMobile ? {block: 'end', behavior: 'instant'} : {block: 'nearest'});
     } else {
       const check = questionAction('Проверить ответ', () => perform(async () => {
         if (lesson.web_round) return checkRoundAnswer(q);
@@ -1471,7 +1551,7 @@
     state = !fresh && !expiredDraft && compatibleDraft && !draft.result && editableDraft ? draft : {
       revision, lessonType: lesson.type, index: 0, answers: {...(isFinal() && !fresh && !newPracticeAttempt ? lesson.resume_answers : lesson.correction?.previous_answers || {})}, first: {}, checks: {},
       help: {}, fragments: {}, levels: {}, readSteps: [], theoryRead: false,
-      intro: !grammarLayout && !completionLayout && !isCorrection() && (isFinal() || !(lesson.learning_steps || []).length),
+      intro: !grammarLayout && !completionLayout && !readingPassage && !isCorrection() && (isFinal() || !(lesson.learning_steps || []).length),
       previousRevision: previous ? {questions: previous.draftQuestions || [], answers: {...previous.first, ...previous.answers}}
         : !fresh ? draft?.previousRevision : undefined
     };

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.curriculum.language_support import language_support_mode, localized_option, question_translation
 from app.curriculum.models import CEFRLevel, Lessons, Module
@@ -86,20 +87,23 @@ def test_an_audio_utterance_is_not_shown_as_the_pre_answer_question(db_session, 
 
 
 @pytest.mark.parametrize('code', ['A1', 'A2', 'B1'])
-def test_reading_question_support_and_existing_line_translation_toggle(db_session, client, test_user, code):
+def test_reading_question_support_and_passage_translation_switch(db_session, client, test_user, code):
     lesson = _lesson(db_session, code, 'reading', {
         'text': {'lines': [{'text': 'Hello, Anna.', 'translation': 'Привет, Анна.'}]},
         'exercises': [{'type': 'multiple_choice', 'question': 'Who is greeted?',
                        'question_ru': 'С кем здороваются?', 'options': ['Anna', 'Emma'], 'correct': 'Anna'}],
     })
     _login(client, test_user)
-    response = client.get(f'/curriculum/lesson/{lesson.id}/text')
+    response = client.get(f'/curriculum/lesson/{lesson.id}/text?ui=legacy')
     assert response.status_code == 200
     html = response.get_data(as_text=True)
+    passage = BeautifulSoup(html, 'html.parser').select_one('#reading-legacy-passage')
+    switch = passage.select_one('input[type="checkbox"][role="switch"]')
+    assert switch.has_attr('checked') is (code == 'A1')
+    assert passage.select_one('.reading-passage__translation').get_text(strip=True) == 'Привет, Анна.'
     if code == 'B1':
         assert 'С кем здороваются?' not in html
     else:
-        assert 'id="reading-translations-toggle-all"' in html
         assert 'С кем здороваются?' in html
         assert ('<details class="reading-question-translation">' in html) is (code == 'A2')
 

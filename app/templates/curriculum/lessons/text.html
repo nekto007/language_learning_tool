@@ -2,6 +2,12 @@
 
 {% set level_code = lesson.module.level.code if lesson.module and lesson.module.level else 'A1' %}
 {% set is_advanced = level_code in ('B1', 'B2', 'C1') %}
+{% block head_extra %}
+{{ super() }}
+{% if reading_passage and reading_passage.has_translation %}
+<script src="{{ url_for('static', filename='js/reading-translation.js', v='20261201-reading-feedback') }}" data-account="{{ current_user.id }}"></script>
+{% endif %}
+{% endblock %}
 
 {% if text_content and text_content.is_listening_immersion %}
   {% set component_name = _('Аудирование') %}
@@ -22,10 +28,11 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/word-translator.css', v='word-panel-20261125') }}">
 {% endif %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/text.css', v='20261129-reading-result') }}">
+{% if reading_passage %}<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261201-reading-feedback') }}">{% endif %}
 {% endblock %}
 
 {% block lesson_content %}
-<div class="text-lesson">
+<div class="text-lesson"{% if reading_passage %} data-reading-lesson{% endif %}>
   <!-- Информация о тексте -->
   {% if text_content %}
     <div class="text-info">
@@ -128,7 +135,11 @@
       {% set is_dialogue = (text_content.type == 'dialogue') or (text_content.metadata and text_content.metadata.type == 'dialogue') %}
       {% set is_reading_lines = text_content.is_reading_with_lines or (text_content.text is mapping and text_content.text.lines) %}
 
-      {% if is_reading_lines %}
+      {% if reading_passage %}
+        {% with passage_id='reading-legacy-passage', passage_question='questions-container' if text_content.comprehension_questions or text_content.exercises else none, passage_question_label=_('К заданиям') %}
+          {% include 'curriculum/lessons/_reading_passage.html' %}
+        {% endwith %}
+      {% elif is_reading_lines %}
         <!-- Reading with lines structure -->
         <div class="reading-lines-container" id="reading-lines-container" data-show-all-translations="false">
           {% if text_content.text.title %}
@@ -373,7 +384,8 @@
   {% if text_content and (text_content.comprehension_questions or text_content.exercises) %}
     <div class="comprehension-section">
       <h4 class="section-title">{{ _('Проверка понимания') }}</h4>
-      <div class="questions-container" id="questions-container">
+      {% if reading_passage %}<a class="reading-passage__jump" href="#reading-legacy-passage">{{ _('К тексту') }}</a>{% endif %}
+      <div class="questions-container" id="questions-container"{% if reading_passage %} tabindex="-1"{% endif %}>
         {% set questions_list = text_content.comprehension_questions or text_content.exercises %}
         {% for question in questions_list %}
           {% set question_index = loop.index0 %}

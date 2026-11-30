@@ -13,6 +13,7 @@ from app.api.native_lessons import (
 )
 from app.curriculum.constants import get_lesson_passing_score, is_objective_practice
 from app.curriculum.models import LessonAttempt, LessonProgress, Lessons
+from app.curriculum.reading_passage import reading_feedback
 from app.curriculum.services.progress_service import _invalidate_user_progress_cache, _lock_progress_writer
 from app.utils.db import db
 
@@ -228,7 +229,10 @@ def check_round(lesson_id: int, body: object) -> dict:
         event = row.state['events'][step]
         if (qid, answer) != (event['question_id'], event['answer']):
             raise NativeLessonError('round_step_changed', 409)
-        return {'success': True, 'feedback': event['feedback'], 'round': _saved_round_view(row, progress)}
+        feedback = event['feedback']
+        if lesson.type == 'reading' and row.revision == _digest(_content(lesson)):
+            feedback = reading_feedback(lesson, qid, feedback)
+        return {'success': True, 'feedback': feedback, 'round': _saved_round_view(row, progress)}
 
     if row and row.completed and step == len(row.state['events']) and not qid and not answer and row.state.get('explicit_finish'):
         return {'success': True, 'feedback': None, 'round': _view(row.state, row.id)}
@@ -280,7 +284,7 @@ def check_round(lesson_id: int, body: object) -> dict:
             from app.curriculum.routes.lessons import clear_lesson_retry
 
             clear_lesson_retry(lesson_id)
-    return {'success': True, 'feedback': feedback, 'round': _view(state, row.id)}
+    return {'success': True, 'feedback': reading_feedback(lesson, qid, feedback), 'round': _view(state, row.id)}
 
 
 def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, str, dict]:

@@ -9,6 +9,7 @@ from flask_login import current_user, login_required
 from app import limiter
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.models import Lessons, LessonProgress
+from app.curriculum.reading_passage import reading_feedback, reading_passage
 from app.curriculum.constants import is_objective_practice
 from app.curriculum.routes.lessons import is_lesson_retry_requested, lessons_bp, maybe_reset_lesson_progress
 from app.curriculum import web_practice_round
@@ -68,6 +69,7 @@ def render_practice(lesson: Lessons) -> Response:
         course_next_title=following.title if following else None,
         course_next_number=following.number if following else None,
         saved_sentence_score=saved_score, practice_retry_url=practice_retry_url,
+        reading_passage=reading_passage(lesson),
         grammar_explanation=guided_grammar_theory(lesson.content) if lesson.type == 'grammar' else None,
         grammar_audio_url=grammar_audio_url,
     ))
@@ -467,9 +469,10 @@ def collocation_check(lesson_id: int) -> Response:
 @limiter.limit("90 per minute", key_func=get_authenticated_user_key)
 @course_errors
 def practice_check(lesson_id):
-    from app.api.native_lessons import course_answer_check
+    from app.api.native_lessons import checked_course_answer
 
-    return course_answer_check(lesson_id, allow_web_course=True)
+    lesson, question, _, feedback, _ = checked_course_answer(lesson_id, allow_web_course=True)
+    return jsonify(success=True, feedback=reading_feedback(lesson, question['id'], feedback))
 
 
 def _signed_attempt_id(value: object) -> str | None:

@@ -21,7 +21,11 @@ def test_reading_preview_uses_grader_without_plan_or_learner_writes(
     app, lesson = receipt['app'], receipt['lesson']
     lesson.type = 'reading'
     lesson.content = {
-        'text': 'They found an old map.',
+        'text': {'title': 'An Old Map', 'lines': [
+            {'text': 'They found an old map.', 'speaker': 'Narrator'},
+            {'text': 'Where is it?', 'speaker': 'Emma', 'translation': 'Где она?'},
+            {'text': 'On the table.', 'speaker': 'David'},
+        ]},
         'exercises': [{'type': 'ordering', 'words': ['They', 'found', 'a', 'map', '.'],
                        'correct': 'They found a map.'}],
     }
@@ -49,6 +53,10 @@ def test_reading_preview_uses_grader_without_plan_or_learner_writes(
     assert page.status_code == 200 and page.headers['Cache-Control'] == 'private, no-store'
     assert 'data-reading-preview="true"' in page.text
     assert 'data-result-plan' not in page.text
+    passage = BeautifulSoup(page.text, 'html.parser').select_one('#practice-lesson-text')
+    assert passage.select_one('h2').get_text(strip=True) == 'An Old Map'
+    assert [name.get_text(strip=True) for name in passage.select('.reading-passage__speaker')] == ['Emma', 'David']
+    assert passage.select_one('.reading-passage__translation').get_text(strip=True) == 'Где она?'
     opened = client.get(preview + '/practice')
     assert opened.status_code == 200
     doc = opened.json['lesson']

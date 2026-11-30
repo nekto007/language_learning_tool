@@ -589,9 +589,12 @@ def _reading_preview_response(payload: dict, status: int = 200) -> tuple[Respons
 @admin_bp.get('/admin/lesson/<int:lesson_id>/reading-preview')
 @admin_required
 def reading_preview(lesson_id: int) -> Response:
+    from app.curriculum.reading_passage import reading_passage
+
     lesson = _reading_preview_lesson(lesson_id)
     response = make_response(render_template('curriculum/lessons/guided_practice.html',
-        lesson=lesson, reading_preview_endpoint=url_for('.reading_preview_document', lesson_id=lesson.id)))
+        lesson=lesson, reading_passage=reading_passage(lesson),
+        reading_preview_endpoint=url_for('.reading_preview_document', lesson_id=lesson.id)))
     response.headers['Cache-Control'] = 'private, no-store'
     return response
 
@@ -618,6 +621,7 @@ def reading_preview_check(lesson_id: int) -> tuple[Response, int]:
     from app.api.native_content import check_course_answer
     from app.api.native_lessons import NativeLessonError, _content, _digest
     from app.api.native_lessons import project_course_document, project_questions
+    from app.curriculum.reading_passage import reading_feedback
 
     lesson = _reading_preview_lesson(lesson_id)
     body = request.get_json(silent=True)
@@ -640,7 +644,7 @@ def reading_preview_check(lesson_id: int) -> tuple[Response, int]:
         return _reading_preview_response({'success': False, 'error': 'lesson_changed'}, 409)
     except NativeLessonError as error:
         return _reading_preview_response({'success': False, 'error': error.code}, error.status)
-    return _reading_preview_response({'success': True, 'feedback': feedback})
+    return _reading_preview_response({'success': True, 'feedback': reading_feedback(lesson, question['id'], feedback)})
 
 
 @admin_bp.route('/admin/lesson/<int:lesson_id>/delete', methods=['POST'])

@@ -1,0 +1,33 @@
+<section class="reading-passage" id="{{ passage_id }}" tabindex="-1" aria-labelledby="{{ passage_id }}-title">
+  <div class="reading-passage__header">
+    <h2 id="{{ passage_id }}-title"{% if reading_passage.title %} lang="en"{% endif %}>{{ reading_passage.title or _('Текст урока') }}</h2>
+    {% if reading_passage.has_translation %}
+    <label class="reading-passage__translation-switch">
+      <input type="checkbox" role="switch" aria-controls="{{ passage_id }}-lines"{% if reading_passage.show_translation %} checked{% endif %}>
+      {{ _('Русский перевод') }}
+    </label>
+    {% endif %}
+    {% if passage_question and not reading_passage.long %}
+    <a class="reading-passage__jump" href="#{{ passage_question }}" data-reading-jump>{{ passage_question_label|default(_('К текущему заданию')) }}</a>
+    {% endif %}
+  </div>
+  {% if passage_question and reading_passage.long %}
+  <div class="reading-passage__sticky">
+    <a class="reading-passage__jump" href="#{{ passage_question }}" data-reading-jump>{{ passage_question_label|default(_('К текущему заданию')) }}</a>
+  </div>
+  {% endif %}
+  <div class="reading-passage__lines" id="{{ passage_id }}-lines">
+    {% for line in reading_passage.lines %}
+    <div class="reading-passage__line" tabindex="-1">
+      {% if reading_passage.dialogue and line.speaker %}<p class="reading-passage__speaker" lang="en">{{ line.speaker }}</p>{% endif %}
+      <p class="reading-passage__original reading-line-text" lang="en">{{ line.text }}</p>
+      {% if line.audio %}
+        {% set audio_file = line.audio.replace('[sound:', '').replace(']', '') if '[sound:' in line.audio else line.audio %}
+        <button type="button" class="reading-audio-btn" data-action="play-audio" data-audio-file="{{ audio_file }}"
+                aria-label="{{ _('Прослушать фрагмент') }}"><i class="fas fa-volume-up" aria-hidden="true"></i></button>
+      {% endif %}
+      {% if line.translation %}<p class="reading-passage__translation" lang="ru">{{ line.translation }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
