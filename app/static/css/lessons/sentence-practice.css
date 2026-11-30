@@ -1,4 +1,4 @@
-:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], .sentence-completion-lesson, .lsn-page:has(.afb-lesson)) {
+:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .lsn-page:has(.afb-lesson)) {
   --sentence-card: #fff;
   --sentence-ink: #161b2b;
   --sentence-border: #858b9b;
@@ -8,7 +8,7 @@
   --sentence-hover: #4335cc;
   --sentence-note: #eceefb;
 }
-:is([data-theme="dark"], .dark-theme) :is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], .sentence-completion-lesson, .lsn-page:has(.afb-lesson)) {
+:is([data-theme="dark"], .dark-theme) :is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .lsn-page:has(.afb-lesson)) {
   --sentence-card: #1d2032;
   --sentence-ink: #f2f1fa;
   --sentence-border: #72778b;
@@ -18,17 +18,17 @@
   --sentence-hover: #5143e5;
   --sentence-note: #2c2948;
 }
-:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout]) h1 {
+:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) h1 {
   font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
 }
-:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout]) #practice-screen > .fs-4,
+:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) #practice-screen > .fs-4,
 .sentence-completion-lesson .sentence-completion-prompt {
   max-width: 70ch;
   overflow-wrap: anywhere;
   color: var(--sentence-ink);
   line-height: 1.5;
 }
-:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout]) :is(.form-control, .form-control:disabled),
+:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) :is(.form-control, .form-control:disabled),
 .sentence-completion-lesson .sentence-completion-input {
   min-height: 44px;
   color: var(--sentence-ink);
@@ -41,7 +41,7 @@
   overflow-wrap: anywhere;
   resize: vertical;
 }
-:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout]) .practice-reading-feedback {
+:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) .practice-reading-feedback {
   background: var(--sentence-card);
   color: var(--sentence-ink);
   border-color: var(--sentence-subtle);
@@ -57,15 +57,15 @@
   background: var(--sentence-note);
   color: var(--sentence-ink);
 }
-#guided-practice:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout]) .btn-primary,
+#guided-practice:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) .btn-primary,
 .sentence-completion-lesson .lesson-result .lsn-btn--primary {
   color: #fff;
   background: var(--sentence-action);
   border-color: var(--sentence-action);
 }
-#guided-practice:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout]) .btn-primary:hover,
+#guided-practice:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) .btn-primary:hover,
 .sentence-completion-lesson .lesson-result .lsn-btn--primary:hover { background: var(--sentence-hover); }
-:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], .sentence-completion-lesson, .lsn-page:has(.afb-lesson)) :is(input, textarea, button, summary):focus-visible {
+:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .lsn-page:has(.afb-lesson)) :is(input, textarea, button, summary):focus-visible {
   outline: 2px solid var(--sentence-accent);
   outline-offset: 3px;
 }
@@ -111,4 +111,23 @@
   font-size: 1rem;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+[data-translation-layout] #practice-screen > .fs-4,
+.translation-lesson .translation-source-card {
+  padding: .75rem 1rem;
+  border-radius: .75rem;
+  color: var(--sentence-ink);
+  background: var(--sentence-note);
+  overflow-wrap: anywhere;
+}
+[data-translation-layout] textarea { resize: vertical; }
+:is([data-translation-layout], .translation-lesson) :is(.practice-reading-feedback, .translation-item__reveal) {
+  overflow-wrap: anywhere;
+}
+.translation-lesson .translation-input {
+  min-height: 44px;
+  background: var(--sentence-card);
+  color: var(--sentence-ink);
+  border-color: var(--sentence-border);
 }

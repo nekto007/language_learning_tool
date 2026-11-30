@@ -16,6 +16,7 @@
   const completionLayout = root.dataset.completionLayout === 'true';
   const audioBlankLayout = root.dataset.audioBlankLayout === 'true';
   const dictationLayout = root.dataset.dictationLayout === 'true';
+  const translationLayout = root.dataset.translationLayout === 'true';
   const orderingLayout = root.dataset.orderingLayout === 'true';
   const dialogueLayout = root.dataset.dialogueLayout === 'true';
   const compactLayout = readingLayout || listeningLayout || dialogueLayout;
@@ -590,7 +591,7 @@
           check.focus();
           check.click();
         });
-      } else field.rows = q.input === 'long_text' ? 8 : 2;
+      } else field.rows = q.input === 'long_text' ? 8 : translationLayout ? 3 : 2;
       field.setAttribute('aria-label', 'Твой ответ'); field.autocomplete = 'off'; field.spellcheck = false;
       field.value = state.answers[q.id] || ''; field.disabled = !!checked;
       field.addEventListener('input', () => set(field.value)); box.append(field);
@@ -855,7 +856,7 @@
     }
     const feedback = state.checks[q.id];
     if (feedback) {
-      if (compactLayout || completionLayout || audioBlankLayout || dictationLayout || orderingLayout) {
+      if (compactLayout || completionLayout || audioBlankLayout || dictationLayout || orderingLayout || translationLayout) {
         appendReadingFeedback(screen, q, feedback, {reference});
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');

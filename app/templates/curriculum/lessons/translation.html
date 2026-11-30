@@ -13,6 +13,10 @@
   {% set block_description = _('Свободный перевод с самопроверкой') %}
 {% endif %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-translation-design') }}">
+{% endblock %}
+
 {% block lesson_content %}
 <section class="lesson-shell translation-lesson" aria-labelledby="translation-lesson-title">
   <header class="lesson-shell__header">
@@ -654,7 +658,7 @@ function showResults(data) {
   if (passed) {
     // Перешли порог — глобальная плашка завершения, переход к next-lesson.
     if (typeof window.showLessonCompletion === 'function') {
-      window.showLessonCompletion({score: score, daily_plan_ctx: data.daily_plan_ctx});
+      window.showLessonCompletion({score: Math.trunc(score), daily_plan_ctx: data.daily_plan_ctx});
     }
   } else {
     // Не перешли — НЕ показываем глобальный финал «Урок завершён».
@@ -841,7 +845,10 @@ document.addEventListener('DOMContentLoaded', function _restoreSaved() {
       if (saved.assessment === 'self_review') {
         progLabel.textContent = '{{ _("Практика завершена с самопроверкой") }}';
         window.showLessonCompletion({grade_name: '{{ _("Самопроверка выполнена") }}', silent: true, allowRetry: false});
-      } else window.showLessonCompletion({score: saved.score || 100, silent: true});
+      } else {
+        const score = saved.score ?? {{ progress.last_score | tojson }};
+        window.showLessonCompletion({score: score == null ? undefined : Math.trunc(score), silent: true});
+      }
     }
   } else {
     // Partial-pass — снова покажем баннер «Почти!» с soft-retry кнопкой.
