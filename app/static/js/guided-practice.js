@@ -669,7 +669,8 @@
       const theoryFinished = grammarLayout && completedResult(r) && !r.total_count && r.score == null;
       if (panel) screen.append(panel);
       else screen.append(node('h2', r.correction_pending ? 'Первая попытка сохранена'
-        : completedResult(r) ? 'Занятие завершено' : 'Есть что повторить', 'h4'));
+        : completedResult(r) ? 'Занятие завершено' : finalLayout ? 'Тест не пройден' : 'Есть что повторить', 'h4'));
+      if (finalLayout && !completedResult(r)) summary.append(node('p', `Для зачёта — ${lesson.passing_score}%.`, 'text-secondary'));
       if (r.web_weighted) {
         summary.append(node('p', `Итог: ${r.score}%`, 'fs-3 fw-bold practice-reading-result'));
         if (pairLayout && r.units_total != null) {
@@ -707,7 +708,7 @@
       }
       if (panel) renderer(panel, {version: 1});
       if ((!readingLayout || !completedResult(r)) && !theoryFinished && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
-        screen.append(button('Повторить урок', () => perform(async () => {
+        screen.append(button(finalLayout ? 'Повторить тест' : 'Повторить урок', () => perform(async () => {
           if (drafts && !await drafts.acquire()) throw new Error('Занятие открыто в другой вкладке.');
           replaceHistoryResult(null);
           try { draftStorage().removeItem(storageKey); } catch (_) {}
