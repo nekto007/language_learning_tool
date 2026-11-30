@@ -10,19 +10,24 @@ from app import limiter
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.models import Lessons, LessonProgress
 from app.curriculum.constants import is_objective_practice
-from app.curriculum.routes.lessons import is_lesson_retry_requested, lessons_bp
+from app.curriculum.routes.lessons import is_lesson_retry_requested, lessons_bp, maybe_reset_lesson_progress
 from app.curriculum import web_practice_round
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 
 
 def _saved_sentence_score(lesson: Lessons) -> float | None:
     """Read completions that predate a resumable practice receipt."""
-    if lesson.type != 'sentence_completion' or is_lesson_retry_requested():
+    if lesson.type != 'sentence_completion':
         return None
     progress = LessonProgress.query.filter_by(
         user_id=current_user.id, lesson_id=lesson.id, status='completed',
     ).first()
     if progress is None or (isinstance(progress.data, dict) and progress.data.get('_native_submission')):
+        return None
+    if is_lesson_retry_requested(lesson.id):
+        # Keep the editor available after reload while this older result has
+        # no web receipt. The stored completion itself stays intact.
+        maybe_reset_lesson_progress(progress)
         return None
     return progress.last_score if progress.last_score is not None else progress.score
 
@@ -55,12 +60,16 @@ def render_practice(lesson: Lessons) -> Response:
             candidate = current_course_lesson(lesson.module_id, current_user.id)
             if candidate and (candidate.number, candidate.id) > (lesson.number, lesson.id):
                 following = candidate
+    sentence_retry_url = None
+    if lesson.type == 'sentence_completion':
+        context = {} if course else {'from': 'linear_plan', 'slot': request.args.get('slot')}
+        sentence_retry_url = url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true', **context)
     response = make_response(render_template(
         "curriculum/lessons/guided_practice.html", lesson=lesson, course_practice=course,
         course_back=back, course_next=url_for('learn.lesson_by_id', lesson_id=following.id) if following else None,
         course_next_title=following.title if following else None,
         course_next_number=following.number if following else None,
-        saved_sentence_score=saved_score,
+        saved_sentence_score=saved_score, sentence_retry_url=sentence_retry_url,
         grammar_explanation=guided_grammar_theory(lesson.content) if lesson.type == 'grammar' else None,
         grammar_audio_url=grammar_audio_url,
     ))
@@ -211,6 +220,90 @@ def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
                                          else 'Можно ввести пропущенную часть или предложение целиком.')
 
 
+_SENTENCE_MASK = re.compile(r"[A-Za-z0-9]•*(?:['’ʼ-][A-Za-z0-9•]+)*(?: +[A-Za-z0-9]•*(?:['’ʼ-][A-Za-z0-9•]+)*)*")
+
+
+def _sentence_hint(row: dict) -> str:
+    hint = row.get('hint')
+    if not isinstance(hint, str):
+        return ''
+    hint = hint.strip()
+    if '•' not in hint or not _SENTENCE_MASK.fullmatch(hint):
+        return ''
+    answer = row.get('answer')
+    if not isinstance(answer, str):
+        return ''
+    words = re.findall(r"[A-Za-z0-9]+(?:['’ʼ-][A-Za-z0-9]+)*", answer)
+    masks = hint.split()
+    if len(words) != len(masks):
+        return ''
+    result = []
+    for word, mask in zip(words, masks, strict=True):
+        # Keep the author's revealed initials, but count letters from the
+        # corresponding word so punctuation in old masks adds no bullets.
+        if word[0].casefold() != mask[0].casefold():
+            return ''
+        parts = re.split(r"(['’ʼ-])", word)
+        authored = re.findall(r"[A-Za-z0-9•]+", mask)
+        for index in range(0, len(parts), 2):
+            text = parts[index]
+            piece = authored[index // 2] if index // 2 < len(authored) else ''
+            initial = piece[:1] if text[0].casefold() == piece[:1].casefold() else ''
+            parts[index] = initial + '•' * (len(text) - len(initial))
+        result.append(''.join(parts))
+    return ' '.join(result) if any('•' in mask for mask in result) else ''
+
+
+def _project_web_sentence(lesson: Lessons, payload: dict) -> None:
+    from app.api.native_content import rows_for
+    from app.curriculum.grading import text_answer_variants
+    from app.grammar_lab.guided_learning import question_help
+
+    rows = rows_for(lesson)
+    payload['theory'] = []
+    for question in payload['questions']:
+        index = int(question['id'])
+        row = rows[index]
+        keys = [row.get('answer'), *(row.get('acceptable_answers') or [])]
+        phrase = any(isinstance(key, str) and
+                     (len(key.split()) > 1 or any(' ' in value for value in text_answer_variants(key)))
+                     for key in keys)
+        question.update(
+            web_answer_size='phrase' if phrase else 'word',
+            web_has_hint=bool(_sentence_hint(row)),
+            theory_help=question_help(lesson.content, row, index, len(rows)),
+        )
+    modes = {row['mode'] if row.get('mode') in ('collocation', 'transformation') else 'vocab' for row in rows}
+    instruction = ('Дополните предложение подходящим словом или выражением.'
+                   if len(modes) > 1 else 'Дополните предложение.')
+    for question in payload['questions']:
+        question['instruction'] = instruction
+
+
+def _practice_sentence_hint(lesson_id: int, question_id: str) -> Response:
+    from app.api.native_content import rows_for
+    from app.api.native_lessons import NativeLessonError, _content, _digest, _guard_plan, _lesson_and_progress
+
+    lesson, _ = _lesson_and_progress(lesson_id)
+    if lesson.type != 'sentence_completion':
+        raise NativeLessonError('not_found', 404)
+    if request.args.get('mode') != 'course':
+        _guard_plan(lesson_id)
+    if request.args.get('revision') != _digest(_content(lesson)):
+        raise NativeLessonError('lesson_changed', 409)
+    if not re.fullmatch(r'0|[1-9][0-9]{0,3}', question_id):
+        raise NativeLessonError('invalid_input')
+    rows = rows_for(lesson)
+    index = int(question_id)
+    hint = _sentence_hint(rows[index]) if index < len(rows) else ''
+    if not hint:
+        raise NativeLessonError('not_found', 404)
+    response = jsonify(success=True, hint=hint, account_id=str(current_user.id))
+    response.cache_control.private = True
+    response.cache_control.no_store = True
+    return response
+
+
 @lessons_bp.get("/api/lesson/<int:lesson_id>/practice")
 @login_required
 @limiter.limit("60 per minute", key_func=get_authenticated_user_key)
@@ -221,11 +314,15 @@ def practice_document(lesson_id):
 
     if request.args.get("result_identity") == "1":
         return _practice_result_identity(lesson_id)
+    if "hint" in request.args:
+        return _practice_sentence_hint(lesson_id, request.args["hint"])
     value = course_document(lesson_id, deferred=True, web_course=request.args.get('mode') == 'course').get_json()
     value["account_id"] = str(current_user.id)
     value["lesson"]["study_day"] = get_user_local_date(current_user.id).isoformat()
     if value["lesson"]["type"] == "grammar" and value["lesson"]["questions"]:
         _project_web_grammar(Lessons.query.get(lesson_id), value["lesson"]["questions"])
+    if value["lesson"]["type"] == "sentence_completion":
+        _project_web_sentence(Lessons.query.get(lesson_id), value["lesson"])
     if value["lesson"]["type"] == "final_test":
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
         lesson = Lessons.query.get(lesson_id)

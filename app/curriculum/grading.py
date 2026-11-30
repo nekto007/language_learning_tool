@@ -307,40 +307,29 @@ def text_answer_variants(text) -> set[str]:
 
 
 def _strict_text_match(user_answer, candidates):
-    """
-    Strict grading for fill-in-blank / translation answers.
+    """Accept normalized exact variants or one-edit spelling of a long single word."""
+    return _strict_text_match_result(user_answer, candidates) is not None
 
-    Exact match after normalization. For single-word candidates of **≥4
-    characters**, allow Levenshtein distance ≤1 (typo tolerance); shorter
-    tokens require exact match (a 1-edit window on 2-3 letter words admits
-    substantively different words, e.g. "is"/"in"). Multi-word answers require
-    exact match — overlap heuristics are intentionally not used.
-    """
+
+def _strict_text_match_result(user_answer: str, candidates: list) -> tuple[str, bool] | None:
     user_normalized = _normalize_answer(user_answer)
     if not user_normalized:
-        return False
+        return None
     user_variants = text_answer_variants(user_answer)
+    typo_candidates = []
     for candidate in candidates:
-        if candidate is None:
-            continue
         correct_normalized = _normalize_answer(candidate)
         if not correct_normalized:
             continue
-        if user_normalized == correct_normalized:
-            return True
-        if user_variants & text_answer_variants(candidate):
-            return True
-        # Typo tolerance only for single-word answers >=4 chars; on shorter
-        # tokens a 1-edit window admits substantively different words
-        # (e.g. "is"/"in", "a"/"o").
-        if (
-            ' ' not in correct_normalized
-            and ' ' not in user_normalized
-            and len(correct_normalized) >= 4
-        ):
-            if _levenshtein(user_normalized, correct_normalized) <= 1:
-                return True
-    return False
+        if user_normalized == correct_normalized or user_variants & text_answer_variants(candidate):
+            return str(candidate), False
+        if ' ' not in correct_normalized and len(correct_normalized) >= 4:
+            typo_candidates.append((candidate, correct_normalized))
+    if ' ' not in user_normalized:
+        for candidate, normalized in typo_candidates:
+            if _levenshtein(user_normalized, normalized) <= 1:
+                return str(candidate), True
+    return None
 
 
 def quiz_text_matches(user_answer, candidates):
@@ -805,6 +794,7 @@ def grade_sentence_completion(
     user_answers: list,
     items: list,
     passing_score: int = PASSING_SCORE_DEFAULT,
+    *, include_match: bool = False,
 ) -> dict:
     """Grade a sentence completion exercise.
 
@@ -842,7 +832,8 @@ def grade_sentence_completion(
         candidates = [correct_answer] + [
             a for a in (item.get('acceptable_answers') or []) if str(a).strip()
         ]
-        is_correct = _strict_text_match(user_answer, candidates)
+        match = _strict_text_match_result(user_answer, candidates)
+        is_correct = match is not None
         if is_correct:
             correct += 1
         item_results.append({
@@ -850,6 +841,7 @@ def grade_sentence_completion(
             'answer': correct_answer,
             'user_answer': user_answer,
             'correct': is_correct,
+            **({'accepted_form': match[0], 'accepted_typo': match[1]} if match and include_match else {}),
         })
 
     score = round(correct / total * 100)

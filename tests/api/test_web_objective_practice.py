@@ -122,13 +122,15 @@ def test_legacy_sentence_completion_opens_its_saved_result(
         result = client.get(path)
         assert result.status_code == 200
         assert result.cache_control.private and result.cache_control.no_store
-        assert 'Итог 100%' in result.text and 'id="confirmed-lesson-result"' in result.text
+        assert 'aria-label="Итоговый результат: 100%"' in result.text
+        assert 'id="confirmed-lesson-result"' in result.text
+        assert 'Пройти урок ещё раз' in result.text and 'retry=true' in result.text
         assert ('data-plan-cta="next-slot"' if plan_entry else 'data-standalone-cta="back-to-lessons"') in result.text
         assert ('The next plan activity' if plan_entry else 'The next available lesson') in result.text
         assert 'guided-practice.js' not in result.text and 'data-practice-loading' not in result.text
     retry = client.get(path + ('&' if plan_entry else '?') + 'retry=true')
     assert retry.status_code == 200 and 'guided-practice.js' in retry.text
-    assert 'Итог 100%' not in retry.text
+    assert 'aria-label="Итоговый результат: 100%"' not in retry.text
     db.session.refresh(progress)
     assert progress.status == 'completed' and progress.last_activity == last_activity and progress.data == {}
     assert LessonAttempt.query.filter_by(user_id=user.id, lesson_id=lesson.id).count() == 1

@@ -13,9 +13,9 @@
   const listeningLayout = root.dataset.listeningLayout === 'true';
   const grammarLayout = root.dataset.grammarLayout === 'true';
   const quizLayout = root.dataset.quizLayout === 'true';
-  const lessonCardLayout = grammarLayout || quizLayout;
   const pairLayout = root.dataset.pairLayout === 'true';
   const completionLayout = root.dataset.completionLayout === 'true';
+  const lessonCardLayout = grammarLayout || quizLayout || completionLayout;
   const audioBlankLayout = root.dataset.audioBlankLayout === 'true';
   const dictationLayout = root.dataset.dictationLayout === 'true';
   const translationLayout = root.dataset.translationLayout === 'true';
@@ -25,8 +25,8 @@
   const compactLayout = readingLayout || listeningLayout || dialogueLayout || translationQuizLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
-  const retryOnly = compactHeader || grammarLayout;
-  const grammarBack = grammarLayout ? root.querySelector('.practice-reading-header a') : null;
+  const retryOnly = compactHeader || grammarLayout || completionLayout;
+  const practiceBack = grammarLayout || completionLayout ? root.querySelector('.practice-reading-header a') : null;
   const grammarReference = root.querySelector('[data-grammar-reference]');
   const grammarTheoryConfirm = grammarReference?.querySelector('[data-grammar-theory-confirm]');
   const grammarBar = root.querySelector('[data-grammar-practice-bar]');
@@ -38,10 +38,11 @@
   let lesson, state, busy = false, accountInvalid = false, storageKey, refreshButton, focusAfterDraw = false;
   let browserDraftAvailable = true, storageReadable = true, unloadGuarded = false;
   let resultPlan, resultActions;
-  const grammarPageUrl = grammarLayout ? new URL(window.location.href) : null;
+  const retryLayout = grammarLayout || completionLayout;
+  const practicePageUrl = retryLayout ? new URL(window.location.href) : null;
   const grammarPracticeHash = '#practice-screen';
-  let grammarPracticeRequested = grammarPageUrl?.hash === grammarPracticeHash;
-  let grammarRetry = ['retry', 'reset'].some(key => grammarPageUrl?.searchParams.get(key) === 'true');
+  let grammarPracticeRequested = grammarLayout && practicePageUrl?.hash === grammarPracticeHash;
+  let retryRequested = ['retry', 'reset'].some(key => practicePageUrl?.searchParams.get(key) === 'true');
   const node = (tag, text, css = '') => {
     const el = document.createElement(tag);
     if (text != null) el.textContent = text;
@@ -89,11 +90,11 @@
     const note = root.querySelector('#practice-draft-note');
     if (note) {
       note.hidden = Boolean(state?.result || accountInvalid || (lessonCardLayout && !screen.querySelector('.grammar-lesson-card')));
-      const durableNote = grammarLayout ? 'Черновик сохраняется в этом браузере.' : coursePractice
+      const durableNote = grammarLayout || completionLayout ? 'Черновик сохраняется в этом браузере.' : coursePractice
           ? 'Черновик сохраняется в этом браузере. Чтобы продолжить, снова открой урок в модуле.'
           : 'Черновик сохраняется в этом браузере. Можно закрыть вкладку и продолжить через план дня.';
       note.textContent = warn ? 'Текущие изменения остаются только в этой вкладке.' : drafts?.durable ? durableNote
-        : grammarLayout ? 'Черновик сохраняется только в этой вкладке.'
+        : grammarLayout || completionLayout ? 'Черновик сохраняется только в этой вкладке.'
           : 'Черновик сохраняется только в этой вкладке. Чтобы продолжить позже, оставь её открытой.';
     }
     if (storageWarning) {
@@ -203,12 +204,12 @@
       window.history.replaceState(entry, '');
     } catch (_) {} // A rejected history write leaves the live result intact.
   };
-  const finishGrammarRetry = () => {
-    if (!grammarRetry) return;
-    grammarRetry = false;
-    grammarPageUrl.searchParams.delete('retry');
-    grammarPageUrl.searchParams.delete('reset');
-    window.history.replaceState(window.history.state, '', grammarPageUrl);
+  const finishRetry = () => {
+    if (!retryRequested) return;
+    retryRequested = false;
+    practicePageUrl.searchParams.delete('retry');
+    practicePageUrl.searchParams.delete('reset');
+    window.history.replaceState(window.history.state, '', practicePageUrl);
   };
   const resultFields = (source, fields) => Object.fromEntries(
     fields.filter(key => Object.hasOwn(source, key)).map(key => [key, source[key]])
@@ -256,12 +257,12 @@
     }
     return true;
   };
-  const appendGrammarRetry = controls => {
+  const appendPracticeRetry = controls => {
     const retry = node('a', 'Пройти урок ещё раз', 'lesson-result__return');
-    const url = new URL(root.dataset.grammarRetryUrl, window.location.origin);
+    const url = new URL(root.dataset.practiceRetryUrl || root.dataset.grammarRetryUrl, window.location.origin);
     if (!coursePractice) {
       url.searchParams.set('from', 'linear_plan');
-      const slot = grammarPageUrl.searchParams.get('slot');
+      const slot = practicePageUrl.searchParams.get('slot');
       if (slot) url.searchParams.set('slot', slot);
     }
     retry.href = url;
@@ -269,23 +270,23 @@
   };
   const renderResultActions = () => {
     if (!resultActions || !state?.result) return;
-    const grammarReceipt = grammarLayout && resultActions.classList.contains('lesson-result__actions');
-    const exitHref = root.dataset.courseBack || (grammarBack || root.querySelector('a')).href;
+    const brandedReceipt = (grammarLayout || completionLayout) && resultActions.classList.contains('lesson-result__actions');
+    const exitHref = root.dataset.courseBack || (practiceBack || root.querySelector('a')).href;
     if (coursePractice) {
       resultActions.replaceChildren();
       if (completedResult(state.result) && root.dataset.courseNext) {
-        const next = node('a', 'Следующий урок', grammarReceipt ? 'lesson-result__primary' : 'btn btn-primary me-2');
+        const next = node('a', 'Следующий урок', brandedReceipt ? 'lesson-result__primary' : 'btn btn-primary me-2');
         next.href = root.dataset.courseNext;
         resultActions.append(next);
         window.LessonCompletion?.presentNext?.(next, root.dataset.courseNextTitle, Number(root.dataset.courseNextNumber) || null);
       }
       if (!compactLayout || (readingLayout && resultActions.closest('.lesson-result') && !resultActions.childElementCount)) {
-        const back = grammarReceipt ? node('a', 'К списку уроков', 'lesson-result__return')
+        const back = brandedReceipt ? node('a', 'К списку уроков', 'lesson-result__return')
           : node('a', 'К урокам модуля', 'btn btn-outline-secondary');
         back.href = exitHref;
         resultActions.append(back);
       }
-      if (grammarReceipt && completedResult(state.result)) appendGrammarRetry(resultActions);
+      if (retryLayout && brandedReceipt && completedResult(state.result)) appendPracticeRetry(resultActions);
       return;
     }
     const plan = resultPlan?.result === state.result ? resultPlan : {};
@@ -302,19 +303,19 @@
       unavailable: 'Не удалось обновить план. Следующий шаг можно посмотреть в плане дня.'
     };
     if (!showNext && copy[plan.status]) resultActions.append(node('p', copy[plan.status], 'mb-1'));
-    const controls = grammarReceipt ? resultActions : node('div', null, 'd-flex flex-wrap gap-2 my-3');
+    const controls = brandedReceipt ? resultActions : node('div', null, 'd-flex flex-wrap gap-2 my-3');
     if (showNext) {
       const presentNext = window.LessonCompletion?.presentNext;
-      const next = node('a', presentNext ? 'Дальше по плану' : plan.title, grammarReceipt ? 'lesson-result__primary' : 'btn btn-primary');
+      const next = node('a', presentNext ? 'Дальше по плану' : plan.title, brandedReceipt ? 'lesson-result__primary' : 'btn btn-primary');
       next.href = plan.url; controls.append(next);
       presentNext?.(next, plan.title, null, true);
     }
     if (!compactLayout || ((dialogueLayout || translationQuizLayout) && !showNext) || (readingLayout && resultActions.closest('.lesson-result') && !showNext)) {
-      const exit = node('a', 'К плану дня', grammarReceipt ? 'lesson-result__return' : showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
+      const exit = node('a', 'К плану дня', brandedReceipt ? 'lesson-result__return' : showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
       exit.href = exitHref; controls.append(exit);
     }
-    if (grammarReceipt && completedResult(state.result)) appendGrammarRetry(controls);
-    if (!grammarReceipt) resultActions.append(controls);
+    if (retryLayout && brandedReceipt && completedResult(state.result)) appendPracticeRetry(controls);
+    if (!brandedReceipt) resultActions.append(controls);
     if (focused) (controls.querySelector('a') || root.querySelector('a')).focus({preventScroll: true});
   };
   const updateResultPlan = async (force = false) => {
@@ -493,7 +494,14 @@
   const audio = (source, parent = screen) => {
     if (!source) return;
     const player = node('audio'); player.controls = true; player.preload = 'metadata'; player.src = source;
-    player.className = 'w-100 my-3'; parent.append(player);
+    player.className = 'w-100 my-3';
+    if (completionLayout) {
+      player.hidden = true;
+      player.setAttribute('aria-label', 'Аудиозапись');
+      player.addEventListener('loadedmetadata', () => { player.hidden = false; });
+      player.addEventListener('error', () => { player.hidden = true; });
+    }
+    parent.append(player);
     if (listeningLayout || audioBlankLayout) {
       player.setAttribute('aria-label', 'Аудиозапись');
       const failure = node('div', null, 'practice-audio-error');
@@ -632,10 +640,11 @@
         box.append(label);
       });
     } else {
-      const grammarWord = grammarLayout && q.web_answer_size === 'word';
-      const grammarPhrase = grammarLayout && q.web_answer_size === 'phrase';
-      const field = node(audioBlankLayout || grammarWord ? 'input' : 'textarea', null, 'form-control');
-      if (audioBlankLayout || grammarWord) {
+      const sizedAnswer = grammarLayout || completionLayout;
+      const shortAnswer = sizedAnswer && q.web_answer_size === 'word';
+      const phraseAnswer = sizedAnswer && q.web_answer_size === 'phrase';
+      const field = node(audioBlankLayout || shortAnswer ? 'input' : 'textarea', null, 'form-control');
+      if (audioBlankLayout || shortAnswer) {
         field.type = 'text';
         field.enterKeyHint = 'done';
         field.addEventListener('keydown', event => {
@@ -646,8 +655,8 @@
           check.click();
         });
       } else {
-        field.rows = q.input === 'long_text' ? 8 : translationLayout ? 3 : grammarPhrase ? 1 : 2;
-        if (grammarPhrase) field.classList.add('grammar-phrase-input');
+        field.rows = q.input === 'long_text' ? 8 : translationLayout ? 3 : phraseAnswer ? 1 : 2;
+        if (phraseAnswer) field.classList.add('grammar-phrase-input');
       }
       if (lessonCardLayout) {
         field.id = 'grammar-answer';
@@ -656,9 +665,13 @@
         box.append(label);
       } else field.setAttribute('aria-label', 'Твой ответ');
       field.autocomplete = 'off'; field.spellcheck = false;
+      if (completionLayout) {
+        field.setAttribute('autocorrect', 'off');
+        field.autocapitalize = 'none';
+      }
       field.value = state.answers[q.id] || ''; field.disabled = !!checked;
       field.addEventListener('input', () => set(field.value)); box.append(field);
-      if (grammarPhrase && !CSS.supports('field-sizing', 'content')) {
+      if (phraseAnswer && !CSS.supports('field-sizing', 'content')) {
         const resize = () => {
           field.style.height = 'auto';
           field.style.height = field.scrollHeight + (field.offsetHeight - field.clientHeight) + 'px';
@@ -694,6 +707,46 @@
         document.createTextNode(pieces[1]));
     }
     return phrase;
+  };
+  const completionPrompt = (q, feedback) => {
+    const phrase = node('p', q.prompt, 'grammar-prompt');
+    phrase.lang = 'en';
+    const parts = q.prompt.split(/_{2,}/);
+    if (parts.length !== 2) return phrase;
+    const answer = feedback?.correct && (feedback.accepted_form || feedback.answer)?.trim();
+    const gap = answer ? node('strong', answer, 'grammar-prompt__filled')
+      : node('span', null, 'sentence-practice-gap');
+    if (!answer) gap.setAttribute('aria-label', 'blank');
+    phrase.replaceChildren(document.createTextNode(parts[0]), gap, document.createTextNode(parts[1]));
+    return phrase;
+  };
+  const completionHint = q => {
+    const details = node('details', null, 'grammar-question-help sentence-practice-hint');
+    const summary = node('summary', 'Подсказка');
+    const status = node('p', null, 'grammar-question-help__body');
+    status.setAttribute('role', 'status');
+    details.append(summary, status);
+    let loaded = false;
+    let loading = false;
+    details.addEventListener('toggle', async () => {
+      if (!details.open || loaded || loading) return;
+      loading = true;
+      status.textContent = 'Загружаем подсказку…';
+      const params = new URLSearchParams({hint: q.id, revision: lesson.content_revision});
+      if (coursePractice) params.set('mode', 'course');
+      try {
+        const value = await request('?' + params);
+        if (String(value.account_id) !== root.dataset.account) throw new Error('Аккаунт изменился.');
+        status.textContent = value.hint;
+        status.lang = 'en';
+        loaded = true;
+      } catch (_) {
+        status.textContent = 'Не удалось открыть подсказку. Закройте и откройте её ещё раз.';
+      } finally {
+        loading = false;
+      }
+    });
+    return details;
   };
   const grammarRuleBlocks = (rows, questions) => {
     const templates = questions.map(question => question.prompt.toLowerCase().split(/_{2,}/))
@@ -888,12 +941,12 @@
     } else save();
   };
   const drawContent = () => {
-    grammarBack?.parentElement.classList.toggle('d-none', completedResult(state?.result));
+    practiceBack?.parentElement.classList.toggle('d-none', completedResult(state?.result));
     if (!lesson || !state) return;
     const q = lesson.questions?.[state.index];
     const step = q && !isFinal() && lesson.learning_steps?.find(item => item.question_ids.includes(q.id));
-    const unreadStep = !grammarLayout && step && !state.readSteps.includes(step.id);
-    const correctionRule = !grammarLayout && isCorrection() && lesson.correction?.theory_required && !state.theoryRead;
+    const unreadStep = !grammarLayout && !completionLayout && step && !state.readSteps.includes(step.id);
+    const correctionRule = !grammarLayout && !completionLayout && isCorrection() && lesson.correction?.theory_required && !state.theoryRead;
     const showGrammarTheory = grammarReference && !state.result && (
       !lesson.questions?.length || (!state.grammarTheorySeen && !state.index && !state.readSteps?.length
         && !state.roundView?.step && !isCorrection() && !state.pendingSubmission && !Object.keys(state.answers || {}).length)
@@ -939,16 +992,28 @@
       const summary = panel ? panel.querySelector('[data-result-summary]') : screen;
       const theoryFinished = grammarLayout && completedResult(r) && !r.total_count && r.score == null;
       if (panel) {
-        if (grammarLayout) panel.classList.add('lesson-result--completion');
+        if (grammarLayout || completionLayout) panel.classList.add('lesson-result--completion');
         screen.append(panel);
       }
       else screen.append(node('h2', r.correction_pending ? 'Первая попытка сохранена'
         : completedResult(r) ? 'Занятие завершено' : finalLayout ? 'Тест не пройден' : 'Есть что повторить', 'h4'));
       if (finalLayout && !completedResult(r)) summary.append(node('p', `Для зачёта — ${lesson.passing_score}%.`, 'text-secondary'));
       const grammarFinished = grammarLayout && completedResult(r);
+      const completionFinished = completionLayout && completedResult(r);
+      if (completionFinished && Number.isFinite(r.score)) {
+        const score = Math.trunc(r.score) + '%';
+        const metrics = node('div', null, 'sentence-result-score');
+        const ring = node('div', null, 'lesson-result__ring');
+        ring.style.setProperty('--known-ratio', r.score + '%');
+        ring.setAttribute('role', 'img');
+        ring.setAttribute('aria-label', 'Итоговый результат: ' + score);
+        ring.append(node('span', score));
+        metrics.append(ring, node('p', 'Итоговый результат'));
+        summary.append(metrics);
+      }
       if (grammarFinished && !theoryFinished) {
         grammarMetrics(summary, r, r.web_weighted ? lesson.learning_steps : [], isCorrection() ? first : null);
-      } else if (r.web_weighted) {
+      } else if (r.web_weighted && !completionFinished) {
         summary.append(node('p', `Итог: ${r.score}%`, 'fs-3 fw-bold practice-reading-result'));
         if (pairLayout && r.units_total != null) {
           summary.append(node('p', `С первого раза: ${r.units_correct} из ${r.units_total} пар`));
@@ -962,18 +1027,18 @@
       } else if (readingLayout && !isCorrection() && r.total_count > 0) {
         summary.append(node('p', `Верных ответов: ${r.correct_count}/${r.total_count}`, 'fs-4 fw-bold practice-reading-result'));
       }
-      if (!grammarFinished && !r.web_weighted && r.score != null) summary.append(node('p', (isFinal() ? 'Результат теста: ' : 'Результат первой попытки: ') + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
+      if (!grammarFinished && !completionFinished && !r.web_weighted && r.score != null) summary.append(node('p', (isFinal() ? 'Результат теста: ' : 'Результат первой попытки: ') + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
       if (theoryFinished) summary.append(node('p', 'Теория изучена', 'fs-5'));
       const units = isCorrection() ? {correct: first.first_units_correct, total: first.first_units_total, label: first.first_unit_label}
         : {correct: r.units_correct, total: r.units_total, label: r.unit_label};
-      if (!grammarFinished && units.total != null && !(pairLayout && r.web_weighted)) {
+      if (!grammarFinished && !completionFinished && units.total != null && !(pairLayout && r.web_weighted)) {
         const label = dictationLayout && r.web_weighted ? 'Слов верно с первого раза' : units.label;
         summary.append(node('p', `${label}: ${units.correct} из ${units.total}`));
       }
-      if (isCorrection() && !grammarFinished) summary.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
+      if (isCorrection() && !grammarFinished && !completionFinished) summary.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
       if (r.correction_pending) summary.append(node('p', 'В первой попытке были ошибки.'));
       const actions = panel?.querySelector('.lesson-result__actions');
-      resultActions = grammarLayout && actions ? actions : node('div', null, 'practice-result-actions');
+      resultActions = (grammarLayout || completionLayout) && actions ? actions : node('div', null, 'practice-result-actions');
       if (resultActions !== actions) (actions || screen).append(resultActions);
       if (readingLayout && r.correction_pending) {
         screen.append(button('Перейти к исправлению ошибок', () => perform(async () => {
@@ -984,7 +1049,7 @@
         renderResultActions();
         updateResultPlan();
       }
-      if (panel) renderer(panel, {version: 1, ...(grammarLayout && !r.web_weighted && {xp_awarded: r.xp_awarded})});
+      if (panel) renderer(panel, {version: 1, ...((completionLayout || grammarLayout && !r.web_weighted) && {xp_awarded: r.xp_awarded})});
       if (!grammarLayout && (!readingLayout || !completedResult(r)) && !theoryFinished && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
         screen.append(button(finalLayout ? 'Повторить тест' : 'Повторить урок', () => perform(async () => {
           if (drafts && !await drafts.acquire()) throw new Error('Занятие открыто в другой вкладке.');
@@ -1032,7 +1097,7 @@
         () => perform(submitCurrentAnswers), true));
       return;
     }
-    if (!grammarLayout && state.intro) {
+    if (!grammarLayout && !completionLayout && state.intro) {
       screen.append(node('p', isFinal()
         ? `Для зачёта — ${lesson.passing_score}%. Ответь на все вопросы. Ответы можно изменить до отправки. Результат и разбор появятся после завершения теста.`
         : lesson.web_round ? 'Ответь на все вопросы, затем исправь ошибки в этом же уроке. Чем раньше дан верный ответ, тем выше итог.'
@@ -1078,6 +1143,9 @@
       }, true)); return;
     }
     const questionCard = lessonCardLayout ? node('section', null, 'grammar-lesson-card') : screen;
+    if (completionLayout && (state.roundPhase === 'correction' || isCorrection())) {
+      questionCard.append(node('p', 'Исправьте задания, в которых были ошибки.', 'sentence-practice-correction'));
+    }
     if (lessonCardLayout) screen.append(questionCard);
     const questionAction = (label, action, next = false) => {
       const control = button(label, action, true);
@@ -1115,7 +1183,7 @@
       const prompt = node('div', null, 'grammar-question-heading');
       prompt.append(node('h2', q.web_instruction || q.instruction, 'grammar-instruction'),
         node('p', q.web_answer_format || '', 'grammar-answer-format'),
-        grammarPrompt(q, state.checks[q.id]));
+        completionLayout ? completionPrompt(q, state.checks[q.id]) : grammarPrompt(q, state.checks[q.id]));
       questionCard.append(prompt);
     } else {
       screen.append(node('h2', q.instruction, 'h5'), node('p', q.prompt, 'fs-4 fw-bold'));
@@ -1144,9 +1212,9 @@
       else blocks(reference, lesson.theory);
       screen.append(reference);
     }
-    const helpBlocks = q.theory_help?.length ? q.theory_help : (grammarLayout && step?.theory) || lesson.theory;
+    const helpBlocks = completionLayout || q.theory_help?.length ? q.theory_help : (grammarLayout && step?.theory) || lesson.theory;
     if (!isFinal() && (!readingLayout || q.theory_help?.length)
-        && (grammarLayout || ['inline', 'toggle'].includes(lesson.support_mode)) && (beNegation || helpBlocks?.length)) {
+        && (grammarLayout || completionLayout || ['inline', 'toggle'].includes(lesson.support_mode)) && (beNegation || helpBlocks?.length)) {
       const details = node('details', null, lessonCardLayout ? 'grammar-question-help' : 'my-3');
       const summary = node('summary');
       if (lessonCardLayout) {
@@ -1171,6 +1239,7 @@
     }
     const help = state.help[q.id] || q.correction_help;
     if (!isFinal() && help?.hint && (!readingLayout || !state.checks[q.id])) questionCard.append(node('p', help.hint, 'text-secondary'));
+    if (completionLayout && q.web_has_hint && !feedback) questionCard.append(completionHint(q));
     input(q, questionCard);
     if (isFinal()) {
       const next = button(state.index === lesson.questions.length - 1 ? 'К проверке ответов' : 'Дальше', () => {
@@ -1187,11 +1256,14 @@
         box.dataset.verdict = feedback.correct ? 'correct' : 'incorrect';
         box.setAttribute('role', 'status');
         const headline = node('h3');
+        const acceptedTypo = completionLayout && feedback.correct && feedback.accepted_typo;
         headline.append(grammarIcon(feedback.correct ? 'check-circle' : 'times-circle'),
-          document.createTextNode(feedback.correct ? (correcting ? 'Ошибка исправлена!' : 'Верно!') : 'Пока неверно'));
+          document.createTextNode(feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!') : 'Пока неверно'));
         box.append(headline);
         if (!feedback.correct && feedback.expected) {
-          if (q.prompt.split(/_{2,}/).length === 2 && !feedback.expected.includes(' / ') && /[a-z]/i.test(feedback.expected)) {
+          if (completionLayout) {
+            box.append(node('p', 'Верный ответ: ' + feedback.expected));
+          } else if (q.prompt.split(/_{2,}/).length === 2 && !feedback.expected.includes(' / ') && /[a-z]/i.test(feedback.expected)) {
             box.append(node('p', 'Верная фраза', 'grammar-verdict__label'),
               grammarPrompt(q, {correct: true, answer: feedback.expected}));
           } else box.append(node('p', 'Верный ответ: ' + (quizLayout ? readingAnswerLabel(q, feedback.expected) : feedback.expected)));
@@ -1199,12 +1271,19 @@
         if (showNegativeAnswer) {
           showCheckedBeNegation(box, negativeAnswer);
         } else {
-          if (feedback.explanation && feedback.explanation !== feedback.expected) box.append(node('p', feedback.explanation));
+          if (feedback.explanation && feedback.explanation !== feedback.expected
+              && (!completionLayout || feedback.explanation !== 'Сравни свой ответ с образцом: ' + feedback.expected)) box.append(node('p', feedback.explanation));
           if (grammarLayout && q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
         }
         if (!feedback.correct && !correcting && lesson.web_round) box.append(node('p', 'К этому заданию вернёмся после первого круга.'));
         dispute(box, q, feedback);
         questionCard.append(box);
+        if (acceptedTypo) {
+          const spelling = node('aside', null, 'sentence-practice-spelling');
+          spelling.append(node('strong', 'Обратите внимание на написание'),
+            node('p', `${feedback.answer} → ${feedback.accepted_form}`));
+          questionCard.append(spelling);
+        }
       } else if (compactLayout || completionLayout || audioBlankLayout || dictationLayout || orderingLayout || translationLayout) {
         appendReadingFeedback(screen, q, feedback, {reference});
       } else {
@@ -1224,8 +1303,10 @@
       } else questionAction('Дальше', () => { state.index += 1; save(); draw(); screen.scrollIntoView({block: 'start'}); }, true);
       // Keep the next action above the site's fixed mobile navigation.
       const action = questionCard.lastElementChild;
-      action.style.scrollMarginBottom = 'calc(6rem + env(safe-area-inset-bottom))';
-      action.scrollIntoView({block: 'nearest'});
+      const completionOnMobile = completionLayout && window.innerWidth <= 768;
+      action.style.scrollMarginBottom = completionOnMobile
+        ? 'calc(9rem + env(safe-area-inset-bottom))' : 'calc(6rem + env(safe-area-inset-bottom))';
+      action.scrollIntoView(completionOnMobile ? {block: 'end', behavior: 'instant'} : {block: 'nearest'});
     } else {
       const check = questionAction('Проверить ответ', () => perform(async () => {
         if (lesson.web_round) return checkRoundAnswer(q);
@@ -1264,9 +1345,9 @@
   };
   const clearGrammarPracticeRequest = () => {
     grammarPracticeRequested = false;
-    if (grammarPageUrl?.hash === grammarPracticeHash) {
-      grammarPageUrl.hash = '';
-      window.history.replaceState(window.history.state, '', grammarPageUrl);
+    if (practicePageUrl?.hash === grammarPracticeHash) {
+      practicePageUrl.hash = '';
+      window.history.replaceState(window.history.state, '', practicePageUrl);
     }
   };
   const openGrammarPractice = async () => {
@@ -1279,7 +1360,8 @@
   const load = async (fresh = false) => {
     let expiredDraft;
     const memoryDraft = state;
-    if (!fresh) {
+    const newSentenceAttempt = completionLayout && retryRequested;
+    if (!fresh && !newSentenceAttempt) {
       // If storage is blocked, the in-memory outbox still owns the original
       // nonce. Refresh must retry it before asking for another document.
       let key = storageKey, pending = state?.pendingSubmission ? state : null;
@@ -1292,7 +1374,7 @@
           rememberResult(state.result);
           try { draftStorage().removeItem(storageKey); } catch (_) {}
           clearGrammarPracticeRequest();
-          finishGrammarRetry();
+          finishRetry();
           draw(); return;
         } catch (error) {
           if (error.code === 'lesson_changed') {
@@ -1316,13 +1398,13 @@
     let browserFirst;
     try { browserFirst = JSON.parse(stored(firstDraftKey)); } catch (_) {}
     const existing = state?.roundId ? state : browserFirst;
-    const legacy = existing && !existing.roundId && (
+    const legacy = !newSentenceAttempt && existing && !existing.roundId && (
       Object.keys(existing.answers || {}).length || Object.keys(existing.checks || {}).length
     );
     const params = coursePractice ? ['mode=course'] : [];
     if (root.dataset.weightedPractice === 'true' && root.dataset.reviewOnly !== 'true' && !legacy) {
       params.push('weighted=1');
-      if (grammarRetry) params.push('retry=true');
+      if (retryRequested) params.push('retry=true');
       if (!fresh && existing?.roundId) params.push('round=' + encodeURIComponent(existing.roundId));
     }
     const document = root.dataset.startId
@@ -1339,7 +1421,7 @@
     storageKey = draftPrefix + attempt;
     const revision = lesson.content_revision || JSON.stringify(lesson.questions);
     let draft; try { draft = JSON.parse(stored(storageKey)); } catch (_) {}
-    if (!draft && !fresh && coursePractice && !grammarRetry) {
+    if (!draft && !fresh && coursePractice && !retryRequested) {
       // Pre-upgrade browser drafts came from the plan-gated editor. Copy
       // input, but replay any signed pending submission only in that mode.
       let previous; try { previous = JSON.parse(stored(lessonKey + attempt)); } catch (_) {}
@@ -1354,11 +1436,12 @@
     if (previous && !expiredDraft) {
       try { draftStorage().setItem(storageKey + ':expired:' + Date.now(), JSON.stringify(previous)); } catch (_) { browserDraftAvailable = false; }
     }
-    // A stored Grammar receipt can identify a server round but has no editable state.
-    state = !fresh && !expiredDraft && compatibleDraft && !draft.result && (!grammarLayout || draft.answers) ? draft : {
+    // A stored receipt can identify a server round but has no editable state.
+    const editableDraft = (!retryLayout || draft?.answers) && (!newSentenceAttempt || draft?.roundId);
+    state = !fresh && !expiredDraft && compatibleDraft && !draft.result && editableDraft ? draft : {
       revision, lessonType: lesson.type, index: 0, answers: {...(isFinal() && !fresh ? lesson.resume_answers : lesson.correction?.previous_answers || {})}, first: {}, checks: {},
       help: {}, fragments: {}, levels: {}, readSteps: [], theoryRead: false,
-      intro: !grammarLayout && !isCorrection() && (isFinal() || !(lesson.learning_steps || []).length),
+      intro: !grammarLayout && !completionLayout && !isCorrection() && (isFinal() || !(lesson.learning_steps || []).length),
       previousRevision: previous ? {questions: previous.draftQuestions || [], answers: {...previous.first, ...previous.answers}}
         : !fresh ? draft?.previousRevision : undefined
     };
@@ -1367,7 +1450,7 @@
       const sameCursor = state.roundId === round.id && state.roundView?.step === round.step
         && state.roundView?.question_id === round.question_id && state.roundView?.phase === round.phase;
       if (!sameCursor) {
-        const safeUnsent = round.step === 0 && state.roundView?.step === 0;
+        const safeUnsent = !newSentenceAttempt && round.step === 0 && state.roundView?.step === 0;
         delete state.roundPending;
         if (!safeUnsent) state.answers = {};
         advanceRound(round);
@@ -1387,7 +1470,7 @@
       clearGrammarPracticeRequest();
       save(); draw();
     }
-    finishGrammarRetry();
+    finishRetry();
   };
   refreshButton = button('Обновить задание', () => openEditor());
   grammarReference?.querySelectorAll('[data-grammar-practice-link]').forEach(link => {
@@ -1395,8 +1478,8 @@
       event.preventDefault();
       if (!lesson || !state) {
         grammarPracticeRequested = true;
-        grammarPageUrl.hash = grammarPracticeHash;
-        window.history.replaceState(window.history.state, '', grammarPageUrl);
+        practicePageUrl.hash = grammarPracticeHash;
+        window.history.replaceState(window.history.state, '', practicePageUrl);
         return;
       }
       perform(openGrammarPractice).then(() => {
@@ -1420,7 +1503,7 @@
     let keepEditorLocked = false;
     try {
       await perform(async () => {
-        if (grammarRetry) replaceHistoryResult(null);
+        if (retryRequested) replaceHistoryResult(null);
         else if (await restoreHistoryResult()) return;
         if (drafts && !await drafts.acquire()) {
           lesson = null; state = null; screen.replaceChildren();

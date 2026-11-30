@@ -33,7 +33,6 @@
 
   {% set sc_page_size = page_size if page_size else 5 %}
   {% set sc_page_count = ((items|length) + sc_page_size - 1) // sc_page_size %}
-  {% set sc_hint_mode = hint_mode if hint_mode else 'immediate' %}
   <div class="lesson-shell__body" id="completion-items-list"
        data-page-size="{{ sc_page_size }}" data-page-count="{{ sc_page_count }}">
     {# Pages of five (lesson audit 2026-09-05, A2): every item keeps its GLOBAL
@@ -57,29 +56,26 @@
         {# Free-text input. The expected answer is NOT rendered into the page —
            each blur/Enter is validated server-side via
            /api/lesson/<id>/check-item, which returns the canonical answer only
-           once the item is solved or given-up. `placeholder` shows a masked
-           hint (first letter + length), not the answer. #}
-        {# Hint policy (A7): A1–A2 see the masked hint in the placeholder at
-           once; B1+ get it behind a «Подсказка» button. Using it costs nothing
-           — the hint is teaching, the three tries are the check. #}
+           once the item is solved or given-up. #}
         <input
           type="text"
           class="sentence-completion-input{% if item.prompt_after %} sentence-completion-input--short{% endif %}"
           id="answer-{{ loop.index0 }}"
-          placeholder="{{ item.hint if (item.hint and sc_hint_mode == 'immediate') else _('ответ') }}"
+          placeholder="{{ _('ответ') }}"
           autocomplete="off"
           autocorrect="off"
+          autocapitalize="none"
           spellcheck="false"
           data-index="{{ loop.index0 }}"
         />
         {% if item.prompt_after %}
           <span class="sentence-completion-prompt-after">{{ item.prompt_after }}</span>
         {% endif %}
-        {% if item.hint and sc_hint_mode == 'button' %}
-          <button type="button" class="sc-hint-btn" data-hint-for="{{ loop.index0 }}" data-hint="{{ item.hint }}"
-                  aria-label="{{ _('Показать подсказку') }}" title="{{ _('Подсказка') }}">
-            <i class="fas fa-lightbulb" aria-hidden="true"></i> {{ _('Подсказка') }}
-          </button>
+        {% if item.has_hint %}
+          <details class="sc-hint" data-hint-for="{{ loop.index0 }}">
+            <summary>{{ _('Подсказка') }}</summary>
+            <p role="status"></p>
+          </details>
         {% endif %}
         {# Error dots column removed — it confused learners (looked like a
            separate validation indicator next to a correct row). The
@@ -176,16 +172,34 @@ document.addEventListener('DOMContentLoaded', function() {
   _refreshPager();
 });
 
-// Hint button (B1+): reveal the masked hint in the placeholder. Free — the
-// hint is teaching, the three tries are the check (owner decision).
-document.addEventListener('click', function(e) {
-  const btn = e.target.closest && e.target.closest('.sc-hint-btn');
-  if (!btn) return;
-  const input = document.getElementById('answer-' + btn.dataset.hintFor);
-  if (input) input.placeholder = btn.dataset.hint || input.placeholder;
-  btn.disabled = true;
-  btn.setAttribute('aria-pressed', 'true');
-  if (input && !input.disabled) input.focus();
+const SC_HINT_URL = {{ url_for('curriculum_lessons.practice_document', lesson_id=lesson.id) | tojson }};
+const SC_HINT_REVISION = {{ hint_revision | default('') | tojson }};
+const SC_HINT_COURSE = {{ hint_course | default(false) | tojson }};
+const SC_HINT_ACCOUNT = {{ current_user.id | string | tojson }};
+document.querySelectorAll('.sc-hint').forEach(function(details) {
+  const status = details.querySelector('[role="status"]');
+  let loaded = false;
+  let loading = false;
+  details.addEventListener('toggle', async function() {
+    if (!details.open || loaded || loading) return;
+    loading = true;
+    status.textContent = 'Загружаем подсказку…';
+    const params = new URLSearchParams({hint: details.dataset.hintFor, revision: SC_HINT_REVISION});
+    if (SC_HINT_COURSE) params.set('mode', 'course');
+    try {
+      const response = await fetch(SC_HINT_URL + '?' + params, {credentials: 'same-origin'});
+      if (!response.ok) throw new Error();
+      const value = await response.json();
+      if (value.account_id !== SC_HINT_ACCOUNT) throw new Error();
+      status.textContent = value.hint;
+      status.lang = 'en';
+      loaded = true;
+    } catch (_) {
+      status.textContent = 'Не удалось открыть подсказку. Закройте и откройте её ещё раз.';
+    } finally {
+      loading = false;
+    }
+  });
 });
 const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 // Module URL is used by the final action row (secondary "К списку уроков"

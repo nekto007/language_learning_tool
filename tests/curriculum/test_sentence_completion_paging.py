@@ -1,4 +1,4 @@
-"""Sentence completion: pages of five, level-based hint policy, hidden
+"""Sentence completion: pages of five, on-demand hints, hidden
 generator artefact and mode-based instruction (lesson audit 2026-09-05,
 A2 / A6-1 / A6-4 / A7). Owner: using a hint never costs XP.
 """
@@ -262,21 +262,20 @@ class TestRender:
 
 class TestHintPolicy:
 
-    def test_a1_sees_the_hint_in_the_placeholder(self, app, db_session, test_user, client):
-        lesson = _make_lesson(db_session, _module(db_session, 'A1'), _items(2))
-        _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/sentence-completion').get_data(as_text=True)
-        assert 'placeholder="w••••"' in html
-        start = html.index('id="completion-items-list"')
-        assert 'sc-hint-btn' not in html[start:html.index('<script', start)]
+    @pytest.mark.parametrize('level_code', ('A1', 'B1'))
+    def test_mask_is_only_returned_when_requested(self, db_session, test_user, client, level_code: str) -> None:
+        from app.api.native_lessons import _digest
 
-    def test_b1_gets_a_hint_button_and_a_neutral_placeholder(self, app, db_session, test_user, client):
-        lesson = _make_lesson(db_session, _module(db_session, 'B1'), _items(2))
+        lesson = _make_lesson(db_session, _module(db_session, level_code), _items(2))
         _login(client, test_user)
         html = client.get(f'/curriculum/lesson/{lesson.id}/sentence-completion').get_data(as_text=True)
-        assert 'placeholder="ответ"' in html and 'placeholder="w••••"' not in html
-        assert html.count('class="sc-hint-btn"') == 2
-        assert 'data-hint="w••••"' in html
+        assert 'placeholder="ответ"' in html and 'w••••' not in html
+        assert html.count('class="sc-hint"') == 2
+        response = client.get(f'/curriculum/api/lesson/{lesson.id}/practice', query_string={
+            'mode': 'course', 'hint': '0', 'revision': _digest(lesson.content),
+        })
+        assert response.status_code == 200
+        assert response.json['hint'] == 'w••••'
 
     def test_lesson_content_is_not_mutated(self, app, db_session, test_user, client):
         lesson = _make_lesson(db_session, _module(db_session, 'C1'), _items(3))
@@ -377,7 +376,7 @@ class TestSource:
         with open(TEMPLATE, encoding='utf-8') as f:
             src = f.read()
         assert 'function showPage(' in src and 'function _pageOf(' in src
-        assert "closest('.sc-hint-btn')" in src
+        assert "details.addEventListener('toggle'" in src
         assert 'if (_pageOf(i) !== currentPage) showPage(_pageOf(i), false);' in src
         assert 'item.context' in src  # existing conditional block kept
 

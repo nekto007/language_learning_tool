@@ -717,7 +717,8 @@ def _order_feedback(question: dict, value: str, feedback: dict) -> dict:
     return feedback
 
 
-def check_course_answer(lesson, question, answer, *, include_pair_results: bool = False) -> dict:
+def check_course_answer(lesson, question, answer, *, include_pair_results: bool = False,
+                        include_sentence_match: bool = False) -> dict:
     """Use the submit grader for feedback without writing learner state."""
     from app.curriculum.constants import is_objective_practice
     from app.api.native_lessons import NativeLessonError
@@ -738,7 +739,7 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
         from app.grammar_lab.guided_learning import check_answer
         return _order_feedback(question, answer, check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
     scored, feedback, _, _ = grade(lesson, [question], {question['id']: answer}, 50,
-                                  selected_rows=[row])
+                                  selected_rows=[row], include_sentence_match=include_sentence_match)
     result = feedback[0]
     if include_pair_results and lesson.type == 'collocation_matching':
         result['pair_results'] = [pair['correct'] for pair in scored['pair_results']]
@@ -749,7 +750,7 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
     return result
 
 
-def grade(lesson, questions, answers, passing, *, selected_rows=None):
+def grade(lesson, questions, answers, passing, *, selected_rows=None, include_sentence_match: bool = False):
     """Return (grade fields, per-question feedback, assessment, completion)."""
     from app.curriculum import grading as graders
 
@@ -858,7 +859,8 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None):
             result = graders.grade_sentence_correction_multi(values, rows, passing_score=passing)
             telemetry["writing_text"] = "\n".join(values)
         elif t == "sentence_completion":
-            result = graders.grade_sentence_completion(values, rows, passing_score=passing)
+            result = graders.grade_sentence_completion(values, rows, passing_score=passing,
+                                                       include_match=include_sentence_match)
         else:
             reference = (
                 " ".join(row["answer"] for row in rows)
@@ -892,17 +894,16 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None):
                         "answer": reference,
                         "user_answer": values[index],
                     }
-            feedback.append(
-                fb(
-                    q,
-                    checked.get("correct") is True or checked.get("status") == "matched",
-                    checked.get("user_answer") or checked.get("answer") or values[index],
-                    (
-                        checked.get("answer") or checked.get("reference_answer") or ""
-                    ),
-                    rows[index].get("explanation", ""),
-                )
+            verdict = fb(
+                q,
+                checked.get("correct") is True or checked.get("status") == "matched",
+                checked.get("user_answer") or checked.get("answer") or values[index],
+                checked.get("answer") or checked.get("reference_answer") or "",
+                rows[index].get("explanation", ""),
             )
+            if "accepted_form" in checked:
+                verdict.update(accepted_form=_plain(checked["accepted_form"]), accepted_typo=checked["accepted_typo"])
+            feedback.append(verdict)
         if t == "audio_fill_blank":
             telemetry["listening"] = True
     elif t in ("matching", "collocation_matching"):

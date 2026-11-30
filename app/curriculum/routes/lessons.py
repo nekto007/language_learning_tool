@@ -2475,7 +2475,6 @@ def _process_writing_prompt_submission(
 
 
 SENTENCE_COMPLETION_PAGE_SIZE = 5
-SENTENCE_COMPLETION_IMMEDIATE_HINT_LEVELS = frozenset(('A0', 'A1', 'A2'))
 # Generator artefact rendered as a «context» line above 734 items (lesson
 # audit 2026-09-05, A6-1). Hidden at render time until the content is fixed.
 _SENTENCE_COMPLETION_CONTEXT_ARTEFACTS = frozenset(('vocab use',))
@@ -2540,12 +2539,13 @@ def sentence_completion_lesson(lesson_id: int):
         return redirect('/learn/')
 
     content = lesson.content or {}
+    from app.api.native_lessons import _digest
+    from app.curriculum.routes.guided_practice import _sentence_hint
+
     items = _sentence_completion_display_items(content.get('items', []))
-    level_code = _dictation_level_code(lesson)
-    # A1-A2 see the masked hint (first letter + length) right away; from B1
-    # the hint sits behind a button (lesson audit 2026-09-05, A7 — the same
-    # hint sat in the placeholder on every level, C1 included).
-    hint_mode = 'immediate' if level_code in SENTENCE_COMPLETION_IMMEDIATE_HINT_LEVELS else 'button'
+    for item in items:
+        item['has_hint'] = bool(_sentence_hint(item))
+        item.pop('hint', None)
 
     progress = LessonProgress.query.filter_by(
         user_id=current_user.id,
@@ -2605,7 +2605,8 @@ def sentence_completion_lesson(lesson_id: int):
         progress=display_progress,
         items=items,
         page_size=SENTENCE_COMPLETION_PAGE_SIZE,
-        hint_mode=hint_mode,
+        hint_revision=_digest(content),
+        hint_course=request.args.get('from') != 'linear_plan',
         default_instruction=_sentence_completion_instruction(content.get('items', []), content.get('instruction')),
         module_url=module_url,
         is_completed=is_completed,

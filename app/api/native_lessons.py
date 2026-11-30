@@ -78,6 +78,11 @@ def _content(lesson):
 
 
 def _digest(content):
+    # The introductory lesson's copy edit leaves every gradable item intact.
+    if (isinstance(content, dict)
+            and content.get('external_key') == 'immersion:sentence_completion:A1:01:to_be'
+            and content.get('instruction') == 'Дополните предложения словами и выражениями из модуля.'):
+        content = {**content, 'instruction': 'Вставьте недостающую форму глагола BE: am, is или are.'}
     return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -214,7 +219,8 @@ def get_native_lesson(lesson_id):
     return course_document(lesson_id)
 
 
-def project_course_document(lesson: 'Lessons', questions: list[dict], content: dict) -> dict:
+def project_course_document(lesson: 'Lessons', questions: list[dict], content: dict, *,
+                            module_reference: bool = True) -> dict:
     """Project authored course material without consulting the learner's plan."""
     from app.curriculum.constants import get_lesson_passing_score
     from app.curriculum.language_support import language_support_mode
@@ -236,7 +242,7 @@ def project_course_document(lesson: 'Lessons', questions: list[dict], content: d
             help_blocks = question_help(content, row, i, len(questions))
             if help_blocks:
                 question['theory_help'] = help_blocks
-        if not payload['theory']:
+        if module_reference and not payload['theory']:
             payload['theory'] = lesson_reference(lesson)
     payload['immediate_feedback'] = bool(questions) and is_objective_practice(lesson)
     return payload
@@ -253,7 +259,8 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
     lesson._native_challenge = not web_course and _guard_plan(lesson_id) == "challenge"
     questions = project_questions(lesson)
     content = _content(lesson)
-    payload = project_course_document(lesson, questions, content)
+    web_sentence = deferred and lesson.type == 'sentence_completion'
+    payload = project_course_document(lesson, questions, content, module_reference=not web_sentence)
     sealed = {'user': current_user.id, 'lesson': lesson_id, 'lesson_type': lesson.type,
               'revision': payload['content_revision'], 'version': _version(progress),
               'projection_version': NATIVE_PROJECTION_VERSION,
@@ -271,7 +278,7 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
             payload.update(correction)
             # Forced review is about the failed grammar rule, independent of
             # whether this CEFR level displays translations/theory shortcuts.
-            if correction['correction']['theory_required'] and not payload['theory']:
+            if not web_sentence and correction['correction']['theory_required'] and not payload['theory']:
                 payload['theory'] = lesson_reference(lesson)
                 if not payload['theory']:
                     # Legacy quizzes may have neither an authored chapter nor
@@ -387,7 +394,8 @@ def checked_course_answer(
         raise NativeLessonError('invalid_input')
     row, question = rows_for(lesson)[index], questions[index]
     from app.api.native_content import check_course_answer
-    feedback = check_course_answer(lesson, question, body['answer'], include_pair_results=allow_web_course)
+    feedback = check_course_answer(lesson, question, body['answer'], include_pair_results=allow_web_course,
+                                   include_sentence_match=allow_web_course)
     if correction:
         from app.api.quiz_corrections import correction_help
         feedback['correction_help'] = correction_help(row, question, body['answer'], feedback, level)

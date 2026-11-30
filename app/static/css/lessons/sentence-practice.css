@@ -36,11 +36,60 @@
   border-color: var(--sentence-border);
   border-radius: 12px;
 }
-[data-completion-layout] textarea.form-control {
+[data-completion-layout] .sentence-practice-kind {
+  margin: 0 0 4px;
+  color: var(--grammar-muted);
+  font-size: .875rem;
+}
+
+[data-completion-layout] .grammar-prompt {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+[data-completion-layout] .sentence-practice-gap {
+  display: inline-block;
+  min-inline-size: 3.2em;
+  border-bottom: 2px solid var(--sentence-accent);
+}
+
+[data-completion-layout] .grammar-lesson-card .form-control { min-height: 48px; }
+
+[data-completion-layout] .grammar-phrase-input {
+  field-sizing: content;
+  max-block-size: 12rem;
+  overflow-y: auto;
+  resize: none;
+}
+
+[data-completion-layout] .sentence-practice-return {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--grammar-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+[data-completion-layout] .sentence-practice-return:hover { color: var(--sentence-accent); }
+[data-completion-layout] audio[hidden] { display: none; }
+
+[data-completion-layout] :is(.sentence-practice-correction, .sentence-practice-spelling) {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--grammar-note-paper);
+  color: var(--grammar-note-ink);
+}
+
+[data-completion-layout] .sentence-practice-spelling p { margin: 4px 0 0; overflow-wrap: anywhere; }
+[data-completion-layout] .sentence-practice-hint p {
+  margin: 0;
+  padding: 4px 16px 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  resize: vertical;
 }
+
 :is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) .practice-reading-feedback {
   background: var(--sentence-card);
   color: var(--sentence-ink);
@@ -150,3 +199,22 @@
   color: #fff;
 }
 .writing-prompt-lesson #submit-btn:not(:disabled):hover { background: var(--sentence-hover); }
+
+@media (max-width: 768px) {
+  #guided-practice[data-completion-layout] {
+    /* Reserve scroll room below the card so the feedback widget clears the action. */
+    margin-block-end: 4rem;
+  }
+}
+
+[data-completion-layout] .sentence-result-score {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-block: 12px 16px;
+}
+
+[data-completion-layout] .sentence-result-score p {
+  margin: 0;
+  font-weight: 600;
+}

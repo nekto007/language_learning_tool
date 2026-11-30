@@ -457,3 +457,125 @@ def test_a_later_web_round_updates_last_and_keeps_best_and_first_score(web_round
     progress = LessonProgress.query.filter_by(user_id=r['user'].id, lesson_id=r['lesson'].id).one()
     assert (progress.last_score, progress.best_score, progress.score) == (80, 100, 100)
     assert [a.score for a in LessonAttempt.query.filter_by(lesson_id=r['lesson'].id).order_by(LessonAttempt.id)] == [100, 80]
+
+
+def test_web_sentence_masks_are_requested_and_typo_records_accepted_form(web_round: dict[str, Any]) -> None:
+    lesson = web_round['lesson']
+    lesson.type = 'sentence_completion'
+    lesson.content = {'items': [
+        {'prompt': 'Say ___ to them.', 'answer': 'hello', 'hint': 'h••••'},
+        {'prompt': 'I ___ go.', 'answer': "can't", 'hint': 'c••••', 'mode': 'transformation'},
+        {'prompt': 'What should I say? ___', 'answer': 'How are you?', 'hint': 'h•• a•• y•••'},
+        {'prompt': 'I want to ___.', 'answer': 'reach', 'acceptable_answers': ['teach', 'get there']},
+    ]}
+    db.session.commit()
+    doc = document(web_round)
+    assert doc['theory'] == []
+    assert [q['web_answer_size'] for q in doc['questions']] == ['word', 'word', 'phrase', 'phrase']
+    assert [q['web_has_hint'] for q in doc['questions']] == [True, True, True, False]
+    assert {q['instruction'] for q in doc['questions']} == {'Дополните предложение подходящим словом или выражением.'}
+    assert '•' not in json.dumps(doc, ensure_ascii=False)
+    for q in doc['questions']:
+        assert not {'answer', 'accepted_form', 'expected', 'hint', 'length'} & set(q)
+
+    def hint(index: int, revision: str) -> Any:
+        g.pop('_login_user', None)
+        return web_round['client'].get(web_round['web'], query_string={
+            'mode': 'course', 'hint': index, 'revision': revision,
+        })
+
+    for index, expected in enumerate(('h••••', "c••'•", 'h•• a•• y••')):
+        response = hint(index, doc['content_revision'])
+        assert response.json['hint'] == expected
+        assert response.cache_control.private and response.cache_control.no_store
+    assert hint(3, doc['content_revision']).status_code == 404
+    assert hint(0, 'old-revision').status_code == 409
+
+    first = send(web_round, doc, 0, '0', 'Say hello to them.')
+    assert first.json['feedback']['correct'] is False
+    typo = send(web_round, doc, 1, '1', 'can').json['feedback']
+    assert (typo['correct'], typo['accepted_typo'], typo['accepted_form']) == (True, True, "can't")
+    assert send(web_round, doc, 2, '2', 'how are you').json['feedback']['accepted_typo'] is False
+    alias = send(web_round, doc, 3, '3', 'teach').json['feedback']
+    assert (alias['correct'], alias['accepted_typo'], alias['accepted_form']) == (True, False, 'teach')
+    done = send(web_round, doc, 4, '0', 'helo').json
+    assert (done['feedback']['correct'], done['feedback']['accepted_form'], done['feedback']['accepted_typo']) == (
+        True, 'hello', True,
+    )
+    assert done['round']['result']['score'] == 95
+    assert done['round']['result']['feedback'][0]['web_resolution']['answer'] == 'hello'
+
+
+def test_sentence_intro_copy_keeps_old_round_revision() -> None:
+    before = {
+        'external_key': 'immersion:sentence_completion:A1:01:to_be',
+        'instruction': 'Вставьте недостающую форму глагола BE: am, is или are.',
+        'items': [{'prompt': 'Say ___ to them.', 'answer': 'hello'}],
+    }
+    after = {**before, 'instruction': 'Дополните предложения словами и выражениями из модуля.'}
+    assert _digest(before) == _digest(after)
+    assert _digest(after) != _digest({**after, 'items': [{'prompt': 'Say ___ to them.', 'answer': 'hi'}]})
+    assert _digest(after) != _digest({**after, 'instruction': 'Отредактированная инструкция.'})
+
+
+@pytest.mark.parametrize('flag', ['retry', 'reset'])
+def test_sentence_retry_keeps_best_score_and_does_not_award_xp_again(
+    web_round: dict[str, Any], flag: str,
+) -> None:
+    lesson = web_round['lesson']
+    lesson.type = 'sentence_completion'
+    lesson.content = {'items': [{'prompt': 'Say ___ to them.', 'answer': 'hello'}]}
+    db.session.commit()
+    original = document(web_round)
+    original_id = original['web_round']['id']
+    first = send(web_round, original, 0, '0', 'hello').json['round']['result']
+    assert first['score'] == 100 and first['xp_awarded'] > 0
+
+    retry = document(web_round, f'&round={original_id}&{flag}=true')
+    retry_id = retry['web_round']['id']
+    assert retry_id != original_id
+    assert retry['web_round']['step'] == 0 and retry['web_round']['result'] is None
+    assert send(web_round, retry, 0, '0', 'goodbye').json['round']['phase'] == 'correction'
+    resumed = document(web_round, '&round=' + retry_id)
+    assert resumed['web_round']['id'] == retry_id and resumed['web_round']['step'] == 1
+    final = send(web_round, resumed, 1, '0', 'hello').json
+    assert final['round']['result']['score'] == 80
+    assert final['round']['result']['xp_awarded'] == 0
+    assert send(web_round, resumed, 1, '0', 'hello').json == final
+    assert document(web_round, '&round=' + original_id)['web_round']['result'] == first
+
+    query = {'user_id': web_round['user'].id, 'lesson_id': lesson.id}
+    progress = LessonProgress.query.filter_by(**query).one()
+    assert (progress.status, progress.best_score, progress.last_score) == ('completed', 100, 80)
+    attempts = LessonAttempt.query.filter_by(**query).order_by(LessonAttempt.attempt_number).all()
+    assert [(a.attempt_number, a.score) for a in attempts] == [(1, 100), (2, 80)]
+    assert StreakEvent.query.filter_by(user_id=web_round['user'].id, event_type='xp_linear').count() == 1
+
+
+def test_sentence_zero_history_retry_survives_plain_reload_before_first_check(web_round: dict[str, Any]) -> None:
+    lesson = web_round['lesson']
+    lesson.type = 'sentence_completion'
+    lesson.content = {'items': [{'prompt': 'Say ___ to them.', 'answer': 'hello'}]}
+    user = web_round['user']
+    query = {'user_id': user.id, 'lesson_id': lesson.id}
+    progress = LessonProgress(**query, status='completed', score=0, best_score=0, last_score=0)
+    db.session.add(progress)
+    db.session.commit()
+
+    path = f'/learn/{lesson.id}/'
+    client = web_round['client']
+    g.pop('_login_user', None)
+    old = client.get(path)
+    assert 'Итоговый результат: 0%' in old.text and 'Пройти урок ещё раз' in old.text
+    for suffix in ('?retry=true', ''):
+        g.pop('_login_user', None)
+        editor = client.get(path + suffix)
+        assert editor.status_code == 200
+        assert 'data-practice-loading' in editor.text
+        assert 'Итоговый результат: 0%' not in editor.text
+    assert LessonProgress.query.filter_by(**query).one().status == 'completed'
+    assert LessonAttempt.query.filter_by(**query).count() == 0
+
+    completed = send(web_round, document(web_round), 0, '0', 'hello').json['round']['result']
+    assert completed['score'] == 100 and completed['xp_awarded'] > 0
+    assert LessonAttempt.query.filter_by(**query).count() == 1

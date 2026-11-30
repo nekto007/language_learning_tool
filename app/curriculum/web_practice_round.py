@@ -98,11 +98,12 @@ def attach_round(value: dict, lesson_id: int) -> None:
     if row and (row.revision != sealed['revision'] or row.web_course != bool(sealed.get('web_course'))
                 or (not row.completed and row.progress_version != sealed['version'])):
         row = None
-    if row and row.completed and lesson['type'] == 'grammar':
+    if row and row.completed and lesson['type'] in ('grammar', 'sentence_completion'):
         completed = LessonProgress.query.filter_by(
             user_id=current_user.id, lesson_id=lesson_id, status='completed',
         ).first()
-        if request.args.get('retry') == 'true' or completed is None:
+        if (request.args.get('retry') == 'true' or completed is None
+                or (lesson['type'] == 'sentence_completion' and request.args.get('reset') == 'true')):
             row = None
     row = row or _active_round(lesson_id, sealed)
     round_id = row.id if row else sealed['nonce']
@@ -166,7 +167,8 @@ def _final_feedback(state: dict) -> list[dict]:
                if solved.get(event['question_id']) == event['rank']}
     return [
         {**state['first'][qid]['feedback'], 'web_resolution': {
-            'rank': solved[qid], 'answer': winning[qid].get('answer_display') or winning[qid]['answer'],
+            'rank': solved[qid], 'answer': (winning[qid].get('accepted_form')
+                                            or winning[qid].get('answer_display') or winning[qid]['answer']),
         }} for qid in state['question_ids']
     ]
 
@@ -190,7 +192,7 @@ def _finish(lesson: Lessons, progress: Any, sealed: dict, questions: list[dict],
     return persist(lesson, progress, scored, feedback, assessment, True,
                    {key: value for key, value in sealed.items() if key != 'quiz_flow'}, passing,
                    answers=answers, questions=questions, xp_score=first_score, commit=False,
-                   include_xp=lesson.type == 'grammar')
+                   include_xp=lesson.type in ('grammar', 'sentence_completion'))
 
 
 def check_round(lesson_id: int, body: object) -> dict:
@@ -207,7 +209,8 @@ def check_round(lesson_id: int, body: object) -> dict:
     lesson, progress = _lesson_and_progress(lesson_id)
     qid, answer, step = body['question_id'], body['answer'], body['step']
     row = _find_round(sealed['nonce'], lesson_id)
-    if row and row.completed and lesson.type == 'grammar' and getattr(progress, 'status', None) != 'completed':
+    if (row and row.completed and lesson.type in ('grammar', 'sentence_completion')
+            and getattr(progress, 'status', None) != 'completed'):
         raise NativeLessonError('lesson_changed', 409)
     if row and step < len(row.state['events']):
         event = row.state['events'][step]
@@ -243,7 +246,8 @@ def check_round(lesson_id: int, body: object) -> dict:
     else:
         if (qid, step) != (before['question_id'], before['step']):
             raise NativeLessonError('round_step_changed', 409)
-        feedback = check_course_answer(lesson, by_id[qid], answer, include_pair_results=True)
+        feedback = check_course_answer(lesson, by_id[qid], answer, include_pair_results=True,
+                                       include_sentence_match=True)
         _record(state, by_id[qid], answer, feedback)
     if row is None:
         # Finishing also flushes the new row. Keep its JSON separate so the
@@ -260,6 +264,10 @@ def check_round(lesson_id: int, body: object) -> dict:
     db.session.commit()
     if row.completed:
         _invalidate_user_progress_cache(row.user_id)
+        if lesson.type == 'sentence_completion':
+            from app.curriculum.routes.lessons import clear_lesson_retry
+
+            clear_lesson_retry(lesson_id)
     return {'success': True, 'feedback': feedback, 'round': _view(state, row.id)}
 
 
