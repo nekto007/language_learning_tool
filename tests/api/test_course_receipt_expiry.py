@@ -104,11 +104,15 @@ def effects(receipt: dict[str, Any]) -> dict[str, Any]:
     uid, lid = receipt['user'].id, receipt['lesson'].id
     progress = LessonProgress.query.filter_by(user_id=uid, lesson_id=lid).first()
     stats = UserStatistics.query.filter_by(user_id=uid).first()
+    last_activity = progress.last_activity if progress else None
+    # The column stores UTC without a timezone, while a freshly assigned value can be UTC-aware.
+    if last_activity is not None and last_activity.tzinfo is None:
+        last_activity = last_activity.replace(tzinfo=timezone.utc)
     return deepcopy({
         'progress': None if not progress else {
             'status': progress.status, 'score': progress.score, 'last_score': progress.last_score,
             'best_score': progress.best_score, 'data': progress.data,
-            'last_activity': str(progress.last_activity),
+            'last_activity': last_activity,
         },
         'attempts': [
             (row.attempt_number, row.score, row.passed)
