@@ -30,7 +30,7 @@ async function editor(options={}) {
     querySelector(selector){if(selector==='[role="status"] h3')return this.querySelector('[role="status"]')?.querySelector('h3');return this.querySelectorAll(selector)[0]||null;}
   }
   const root=new Element('main'), screen=new Element('section'),error=new Element('p'),warning=new Element('p'),note=new Element('p'),goal=new Element('p');
-  root.dataset={account:options.account||'7',lesson:'42',endpoint:'/curriculum/api/lesson/42/practice',...(options.review?{reviewOnly:'true'}:{})};
+  root.dataset={account:options.account||'7',lesson:'42',endpoint:'/curriculum/api/lesson/42/practice',resultExit:'/dashboard',...(options.review?{reviewOnly:'true'}:{})};
   const refs={'#practice-screen':screen,'#practice-error':error,'#practice-storage-warning':warning,'#practice-draft-note':note,'#practice-goal':goal};
   const exit=new Element('a');exit.href='/dashboard';
   if(options.result||options.history) root.dataset.resultPlan='/api/daily-plan/next-step';
@@ -50,6 +50,7 @@ async function editor(options={}) {
   const storage={getItem:key=>rows.get(key)||null,setItem:(key,value)=>{if(options.quota)throw Error('quota');rows.set(key,value);},removeItem:key=>rows.delete(key)};
   const history=options.history&&{state:options.history,replaceState(next){this.state=next;}};
   const requests=[],planRequests=[],writes=[],identities=[],timers=[],events={};
+  let loadFails = options.loadFails;
   const fetch=async(url,init)=>{
     if(url.endsWith('/submit')) {
       writes.push(JSON.parse(init.body));
@@ -65,7 +66,13 @@ async function editor(options={}) {
       planRequests.push(url);
       return {ok:true,status:200,json:async()=>({success:true,account_id:root.dataset.account,...await options.plan()})};
     }
-    if(!url.endsWith('/dispute'))return {ok:true,status:200,json:async()=>({account_id:root.dataset.account,lesson})};
+    if (!url.endsWith('/dispute')) {
+      if (loadFails) {
+        loadFails = false;
+        return {ok: false, status: 503, json: async () => ({success: false})};
+      }
+      return {ok: true, status: 200, json: async () => ({account_id: root.dataset.account, lesson})};
+    }
     requests.push({url,init,body:JSON.parse(init.body)});
     return options.send ? options.send(requests.at(-1),requests.length) : {ok:true,status:200,json:async()=>({success:true})};
   };
@@ -123,7 +130,17 @@ test('timeout is an unconfirmed submission, with retry and no permanent lesson l
 });
 test('changed material explains refresh; authentication failure removes the old editor',async()=>{
   const changed=await editor({send:()=>({ok:false,status:409,json:async()=>({success:false,error:'lesson_changed'})})});await changed.click('Мой ответ тоже верный');assert.match(changed.screen.textContent,/Обнови задание/);
+  assert.equal(changed.buttons().find(x=>x.textContent==='Повторить загрузку').hidden,false);
   const expired=await editor({send:()=>({ok:false,status:401})});await expired.click('Мой ответ тоже верный');assert.equal(expired.screen.children.length,0);assert.match(expired.error.textContent,/Войди в аккаунт/);
+});
+test('lesson loading can be retried from below the exercise after a failure', async () => {
+  const practice = await editor({loadFails: true});
+  const retry = practice.buttons().find(button => button.textContent === 'Повторить загрузку');
+  assert.equal(practice.root.lastElementChild, retry);
+  assert.equal(retry.hidden, false);
+  await practice.click('Повторить загрузку');
+  assert.equal(retry.hidden, true);
+  assert.match(practice.screen.textContent, /A question/);
 });
 test('failed draft writes do not suppress the acknowledged status in the live tab',async()=>{
   const p=await editor({quota:true});await p.click('Мой ответ тоже верный');assert.match(p.screen.textContent,/Ответ передан/);assert.equal(p.warning.hidden,false);

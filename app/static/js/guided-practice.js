@@ -25,8 +25,6 @@
   const compactLayout = readingLayout || listeningLayout || dialogueLayout || translationQuizLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
-  const retryOnly = compactHeader || grammarLayout || completionLayout;
-  const practiceBack = grammarLayout || completionLayout ? root.querySelector('.practice-reading-header a') : null;
   const grammarReference = root.querySelector('[data-grammar-reference]');
   const grammarTheoryConfirm = grammarReference?.querySelector('[data-grammar-theory-confirm]');
   const grammarBar = root.querySelector('[data-grammar-practice-bar]');
@@ -131,7 +129,7 @@
     if (busy) return;
     focusAfterDraw = screen.contains(document.activeElement);
     busy = true; errorBox.hidden = true;
-    if (retryOnly) refreshButton.hidden = true;
+    refreshButton.hidden = true;
     screen.setAttribute('aria-busy', 'true');
     root.querySelectorAll('button').forEach(b => {
       if (b === grammarTheoryConfirm || !grammarLayout
@@ -145,7 +143,7 @@
       }
       if (!lesson && error.code === 'lesson_locked') screen.querySelector('[data-practice-loading]')?.remove();
       errorBox.textContent = error.message; errorBox.hidden = false;
-      if (retryOnly && !accountInvalid && !['lesson_locked', 'plan_paused'].includes(error.code)) refreshButton.hidden = false;
+      refreshButton.hidden = accountInvalid || ['lesson_locked', 'plan_paused'].includes(error.code);
       errorBox.scrollIntoView({block: 'nearest'});
     } finally {
       busy = false; screen.setAttribute('aria-busy', 'false'); draw();
@@ -271,7 +269,7 @@
   const renderResultActions = () => {
     if (!resultActions || !state?.result) return;
     const brandedReceipt = retryLayout && resultActions.classList.contains('lesson-result__actions');
-    const exitHref = root.dataset.courseBack || (practiceBack || root.querySelector('a')).href;
+    const exitHref = root.dataset.resultExit;
     if (coursePractice) {
       resultActions.replaceChildren();
       if (completedResult(state.result) && root.dataset.courseNext) {
@@ -316,7 +314,7 @@
     }
     if (retryLayout && brandedReceipt && completedResult(state.result)) appendPracticeRetry(controls);
     if (!brandedReceipt) resultActions.append(controls);
-    if (focused) (controls.querySelector('a') || root.querySelector('a')).focus({preventScroll: true});
+    if (focused) (controls.querySelector('a') || root.querySelector('a'))?.focus({preventScroll: true});
   };
   const updateResultPlan = async (force = false) => {
     const result = state?.result;
@@ -376,6 +374,10 @@
         record.status = 'failed';
         record.message = error.code === 'lesson_changed' ? 'Материал изменился. Обнови задание перед повторным запросом.'
           : 'Не удалось подтвердить отправку. Можно повторить запрос.';
+        if (error.code === 'lesson_changed') {
+          save();
+          throw error;
+        }
       } finally { clearTimeout(timer); }
       save();
     }));
@@ -979,7 +981,6 @@
     } else save();
   };
   const drawContent = () => {
-    practiceBack?.parentElement.classList.toggle('d-none', completedResult(state?.result));
     if (!lesson || !state) return;
     const q = lesson.questions?.[state.index];
     const step = q && !isFinal() && lesson.learning_steps?.find(item => item.question_ids.includes(q.id));
@@ -1501,7 +1502,9 @@
     }
     finishRetry();
   };
-  refreshButton = button('Обновить задание', () => openEditor());
+  refreshButton = button('Повторить загрузку', () => openEditor());
+  refreshButton.hidden = true;
+  root.append(refreshButton);
   grammarReference?.querySelectorAll('[data-grammar-practice-link]').forEach(link => {
     link.addEventListener('click', event => {
       event.preventDefault();
@@ -1517,13 +1520,6 @@
     });
   });
   grammarTheoryConfirm?.addEventListener('click', () => perform(openGrammarPractice));
-  if (retryOnly) {
-    refreshButton.textContent = 'Повторить загрузку';
-    refreshButton.hidden = true;
-    root.querySelector('.practice-reading-header').append(refreshButton);
-  } else {
-    root.prepend(refreshButton);
-  }
   let opening = false;
   const openEditor = async (fromHistory = false) => {
     if (opening || accountInvalid || busy) return;

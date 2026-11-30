@@ -47,7 +47,8 @@ def test_catalogue_practice_does_not_complete_a_different_plan_step(
     plan = BeautifulSoup(web.get(plan_entry.location).text, 'html.parser').select_one('#guided-practice')
     assert catalogue['data-course-practice'] == 'true' and 'data-result-plan' not in catalogue.attrs
     assert catalogue['data-course-next'] == f'/learn/{next_id}/'
-    assert '/module-' in urlsplit(catalogue.find('a')['href']).path
+    assert '/module-' in urlsplit(catalogue['data-result-exit']).path
+    assert not catalogue.select('a[href*="/module-"]')
     assert 'data-result-plan' in plan.attrs and 'data-course-practice' not in plan.attrs
     assert web.get(endpoint).json['error'] == 'lesson_locked'
     assert web.get(f'/curriculum/api/lesson/{next_id}/practice?mode=course').json['error'] == 'lesson_locked'

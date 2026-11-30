@@ -14,7 +14,9 @@
       data-check="{{ url_for('curriculum_lessons.collocation_check', lesson_id=lesson.id, mode='course' if course_practice else 'plan') }}">
   <div class="cp-exercise" id="cp-exercise" aria-busy="true">
     <header class="cp-header">
-      <a class="cp-quiet" href="{{ course_back }}"><span aria-hidden="true">←</span> {{ _('К списку уроков') if course_practice else _('К плану дня') }}</a>
+      {% if not course_practice %}
+      <a class="cp-quiet" href="{{ course_back }}"><span aria-hidden="true">←</span> {{ _('К плану дня') }}</a>
+      {% endif %}
       <h1>{{ lesson.title }}</h1>
     </header>
     <div class="cp-body" hidden>
