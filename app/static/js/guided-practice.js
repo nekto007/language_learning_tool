@@ -16,6 +16,7 @@
   const completionLayout = root.dataset.completionLayout === 'true';
   const audioBlankLayout = root.dataset.audioBlankLayout === 'true';
   const dictationLayout = root.dataset.dictationLayout === 'true';
+  const orderingLayout = root.dataset.orderingLayout === 'true';
   const dialogueLayout = root.dataset.dialogueLayout === 'true';
   const compactLayout = readingLayout || listeningLayout || dialogueLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
@@ -504,11 +505,24 @@
       });
     } else if (q.input === 'order') {
       const values = orderTiles(q, orderValues(state.answers[q.id]));
-      box.append(node('p', display(q, state.answers[q.id]) || 'Нажимай слова в правильном порядке.', 'fw-bold'));
-      q.options.forEach(option => {
+      const assembled = node('p', display(q, state.answers[q.id]) || 'Нажимай слова в правильном порядке.', 'fw-bold');
+      const tiles = orderingLayout ? node('div', null, 'practice-order__tiles') : box;
+      if (orderingLayout) {
+        assembled.classList.add('practice-order__answer');
+        assembled.setAttribute('role', 'status');
+      }
+      box.append(assembled);
+      if (orderingLayout) box.append(tiles);
+      q.options.forEach((option, index) => {
         const pick = button(option.label, () => {
           set(JSON.stringify([...values, option.value]));
           draw();
+          if (orderingLayout) {
+            const available = [...screen.querySelectorAll('.practice-order__tiles button')];
+            const next = available.slice(index + 1).find(tile => !tile.disabled)
+              || available.find(tile => !tile.disabled) || screen.querySelector('[data-check]:enabled');
+            next?.focus();
+          }
           if (q.order_terminal && !isFinal()) {
             const check = screen.querySelector('[data-check]:enabled');
             if (check) {
@@ -519,9 +533,20 @@
         });
         pick.classList.add('me-2');
         pick.disabled = !!checked || values.includes(option.value);
-        box.append(pick);
+        tiles.append(pick);
       });
-      if (!checked) box.append(button('Убрать последнее слово', () => { set(JSON.stringify(values.slice(0, -1))); draw(); }));
+      if (!checked) {
+        const undo = button('Убрать последнее слово', () => {
+          set(JSON.stringify(values.slice(0, -1)));
+          draw();
+          if (orderingLayout) {
+            const index = q.options.findIndex(option => option.value === values.at(-1));
+            screen.querySelectorAll('.practice-order__tiles button')[index]?.focus();
+          }
+        });
+        if (orderingLayout) undo.disabled = busy || !values.length;
+        box.append(undo);
+      }
     } else if (q.input === 'match') {
       let values; try { values = JSON.parse(state.answers[q.id] || '{}'); } catch (_) { values = {}; }
       const options = pairLayout ? [...q.options].sort((a, b) => a.label.localeCompare(b.label)) : q.options;
@@ -830,7 +855,7 @@
     }
     const feedback = state.checks[q.id];
     if (feedback) {
-      if (compactLayout || completionLayout || audioBlankLayout || dictationLayout) {
+      if (compactLayout || completionLayout || audioBlankLayout || dictationLayout || orderingLayout) {
         appendReadingFeedback(screen, q, feedback, {reference});
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');
