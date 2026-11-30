@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% from 'components/_lesson_next.html' import next_card %}
 {% from 'components/_lesson_progress.html' import lesson_progress %}
-{% set branded_practice = lesson.type in ('reading', 'listening_quiz', 'grammar', 'collocation_matching', 'sentence_completion', 'listening_immersion', 'audio_fill_blank', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'final_test') and not reading_preview_endpoint %}
+{% set branded_practice = lesson.type in ('reading', 'text', 'listening_quiz', 'listening_immersion_quiz', 'grammar', 'quiz', 'collocation_matching', 'sentence_completion', 'sentence_correction', 'listening_immersion', 'audio_fill_blank', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'final_test') and not reading_preview_endpoint %}
 {% set saved_sentence_result = saved_sentence_score is defined and saved_sentence_score is not none %}
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
 {% block styles %}
@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261129-dictation-result') }}">
 {% endif %}
 {% if branded_practice %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-ring') }}">
 {% endif %}
 <style nonce="{{ csp_nonce }}">
 #guided-practice button, #guided-practice .practice-result-actions .btn { max-width: 100%; min-height: 44px; white-space: normal; }
@@ -127,12 +127,14 @@
       {% if lesson.type == 'reading' %}data-reading-lesson{% endif %}
       {% if lesson.type == 'grammar' %}
       data-grammar-layout="true" data-grammar-retry-url="{{ url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true') }}"
-      {% if course_practice %}data-course-back="{{ course_back }}"{% endif %}
       {% endif %}
       {% if quiz_layout %}data-quiz-layout="true"{% endif %}
       {% if lesson.type == 'collocation_matching' %}data-pair-layout="true"{% endif %}
       {% if sentence_layout %}
-      data-completion-layout="true" data-practice-retry-url="{{ sentence_retry_url }}"
+      data-completion-layout="true"
+      {% endif %}
+      {% if branded_practice and practice_retry_url %}
+      data-practice-retry-url="{{ practice_retry_url }}"
       {% if course_practice %}data-course-back="{{ course_back }}"{% endif %}
       {% endif %}
       {% if lesson.type == 'audio_fill_blank' %}data-audio-blank-layout="true"{% endif %}
@@ -191,7 +193,7 @@
         {% endif %}
         <a class="lesson-result__return" href="{{ url_for('words.dashboard') }}" data-plan-cta="dashboard">{{ _('Вернуться на главную') }}</a>
       {% endif %}
-      <a class="lesson-result__return" href="{{ sentence_retry_url }}">{{ _('Пройти урок ещё раз') }}</a>
+      <a class="lesson-result__return" href="{{ practice_retry_url }}">{{ _('Пройти урок ещё раз') }}</a>
     </nav>
   </section>
   {% else %}
@@ -243,12 +245,12 @@
 {{ super() }}
 {% if not saved_sentence_result %}
 {% if branded_practice %}
-<script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261129-next-card') }}" defer></script>
+<script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261130-result-ring') }}" defer></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/practice-drafts.js', v='20261124-resume') }}" defer></script>
 {% if lesson.type == 'grammar' %}
 <script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-grammar-result-stats-2' if lesson.type == 'grammar' else '20261130-sentence-retry-2' if lesson.type == 'sentence_completion' else '20261130-quiz-lesson-card') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-result-ring') }}" defer></script>
 {% endif %}
 {% endblock %}

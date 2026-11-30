@@ -343,6 +343,7 @@ def render_vocabulary_lesson(lesson):
     return render_template(
         'curriculum/lessons/vocabulary.html',
         lesson=lesson,
+        vocabulary_repeat=bool(progress and progress.status == 'completed'),
         **_vocabulary_display_context(lesson, display_progress, words),
         words=words,
         progress=display_progress,

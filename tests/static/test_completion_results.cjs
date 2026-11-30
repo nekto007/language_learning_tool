@@ -6,13 +6,16 @@ const path = require('node:path');
 
 const source = fs.readFileSync(path.join(__dirname, '../../app/static/js/lesson-completion.js'), 'utf8');
 
-function page(context) {
+function page(context, branded = false) {
   const elements = {};
   function element(id) {
     const node = {
-      id, style: {}, attrs: {}, textContent: '',
+      id, style: {setProperty(key, value) { this[key] = value; }}, attrs: {}, textContent: '', children: [],
       firstChild: {nodeType: 3, nodeValue: ''},
-      classList: {remove() {}},
+      classList: {remove() {}, add() {}, contains(name) { return branded && id === 'lesson-completion' && name === 'lesson-result'; }},
+      append(...nodes) { this.children.push(...nodes); nodes.forEach(child => { if (child.id) elements[child.id] = child; }); },
+      replaceChildren() { this.children = []; },
+      getClientRects() { return []; },
       setAttribute(key, value) { this.attrs[key] = value; },
       insertBefore(child) { elements[child.id] = child; },
       focus() {}, scrollIntoView() {},
@@ -92,4 +95,24 @@ test('legacy plan lookup also preserves question results instead of redirecting'
   assert.equal(p.window.location.href, original);
   assert.equal(p.panel.attrs['data-completion-mode'], 'plan');
   assert.equal(p.dashboard.attrs.href, '/dashboard?day_secured=1');
+});
+
+
+test('branded older panel shows a real zero and one quiet retry after its actions', () => {
+  const p = page(null, true);
+  p.window.LessonCompletion.show({score: 0});
+  const metrics = p.elements['completion-score'].children[0];
+  assert.equal(metrics.children[0].attrs['aria-label'], 'Итоговый результат: 0%');
+  assert.equal(metrics.children[1].textContent, 'Итоговый результат');
+  const retry = p.elements['completion-actions'].children[0];
+  assert.equal(retry.className, 'lesson-result__return');
+  assert.equal(retry.textContent, 'Пройти урок ещё раз');
+});
+
+test('self-assessment keeps the factual status without a grading ring', () => {
+  const p = page(null, true);
+  p.window.LessonCompletion.show({score: null, grade_name: 'Работа сохранена'});
+  assert.equal(p.elements['completion-grade'].textContent, 'Работа сохранена');
+  assert.equal(p.elements['completion-score'].children.length, 0);
+  assert.equal(p.elements['completion-retry-lesson'].textContent, 'Пройти урок ещё раз');
 });

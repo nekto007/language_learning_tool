@@ -164,7 +164,7 @@ class TestAriaLiveResultRegions:
 
     @pytest.mark.parametrize('name,marker', [
         ('dictation.html', 'id="dictation-results" role="status" aria-live="polite"'),
-        ('quiz.html', 'class="quiz-results-compact" role="status" aria-live="polite"'),
+        ('quiz.html', 'class="quiz-results-compact lesson-result lesson-result--completion" role="status" aria-live="polite"'),
         ('grammar.html', 'class="results-summary warning" role="status" aria-live="polite" aria-atomic="true"'),
         ('final_test.html', 'class="question-feedback" role="status" aria-live="polite"'),
         ('listening_immersion.html', 'id="listening-gate-hint" role="status" aria-live="polite"'),
@@ -745,7 +745,7 @@ class TestScoreXpFindings:
         # The hidden form input must not steal the banner div's id (duplicate id
         # hid the banner score entirely). Check the actual input attribute form.
         assert 'value="100" id="completion-score"' not in s
-        assert 'showLessonCompletion({ score: (responseData.score != null ? responseData.score : 100)' in s
+        assert 'Number.isFinite(responseData.score) ? Math.trunc(responseData.score) : undefined' in s
 
     def test_quiz_fabricated_xp_card_removed(self):
         s = self._src('quiz.html')

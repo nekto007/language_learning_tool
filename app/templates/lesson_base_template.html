@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% set has_branded_result = lesson.type in ('reading', 'listening_quiz', 'grammar', 'listening_immersion', 'audio_fill_blank', 'shadow_reading', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'writing_prompt') %}
+{% set has_branded_result = lesson.type in ('reading', 'quiz', 'listening_immersion_quiz', 'listening_quiz', 'grammar', 'listening_immersion', 'audio_fill_blank', 'shadow_reading', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'writing_prompt') %}
 
 {% block styles %}
 {{ super() }}
@@ -452,7 +452,7 @@
 }
 </style>
 {% if has_branded_result %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-ring') }}">
 {% endif %}
 {% endblock %}
 
@@ -545,7 +545,7 @@
     {% endif %}
     <div class="lsn-completion__grade" id="completion-grade"></div>
     <div class="lsn-completion__score" id="completion-score"></div>
-    <div class="lsn-completion__actions" id="completion-actions">
+    <div class="lsn-completion__actions{% if has_branded_result %} lesson-result__actions{% endif %}" id="completion-actions">
       {# Daily-plan-aware completion CTAs. Server-side daily_plan_ctx (from
          the app context processor) decides whether to render the catalog
          "К списку уроков / Следующий урок" pair or the plan "Дальше: ... /
@@ -617,7 +617,7 @@
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <script src="{{ url_for('static', filename='js/linear-plan-context.js', v='20261129-next-card') }}"></script>
 {% include 'components/_lesson_i18n.html' %}
-<script src="{{ url_for('static', filename='js/lesson-completion.js') }}?v={% block lesson_completion_asset_version %}20261129-next-card{% endblock %}"></script>
+<script src="{{ url_for('static', filename='js/lesson-completion.js') }}?v={% block lesson_completion_asset_version %}20261130-result-ring{% endblock %}"></script>
 <script nonce="{{ csp_nonce }}">
 // Keep retry state server-side. The one-shot query parameter must not remain
 // in a copied or refreshed URL after the first page render.

@@ -3,7 +3,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-common-progress">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-ring') }}">
 {% endblock %}
 
 {% set omit_current_crumb = true %}
@@ -179,7 +179,7 @@
             {% endif %}
         </div>
         {% endif %}
-        {% if not is_completed and not word.studied %}
+        {% if not is_completed and not vocabulary_repeat and not word.studied %}
         <div class="vocab-rating" hidden>
           <p>{{ _('Вы уже знали это выражение?') if is_expression else _('Вы уже знали это слово?') }}</p>
           <div>
@@ -217,13 +217,14 @@
 
 </div>
 {% endif %}
-{% with result_kind="vocabulary" %}
+{% set retry_context = {'from': 'linear_plan', 'slot': request.args.get('slot')} if request.args.get('from') == 'linear_plan' else {} %}
+{% with result_kind="vocabulary", result_retry_url=url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true', **retry_context) %}
   {% include "components/_lesson_completion_result.html" %}
 {% endwith %}
 
 {% endblock %}
 
-{% block lesson_completion_asset_version %}20261130-result-shell{% endblock %}
+{% block lesson_completion_asset_version %}20261130-result-ring{% endblock %}
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
@@ -237,6 +238,8 @@ const lessonConfig = {
   autoplayDefault: {{ 'true' if autoplay_default else 'false' }},
   resume: {{ resume_state|tojson }},
   savedResult: {{ saved_vocabulary_result|default(none)|tojson }},
+  repeating: {{ vocabulary_repeat|default(false)|tojson }},
+  repeatStart: {{ (request.args.get('retry') == 'true' or request.args.get('reset') == 'true')|tojson }},
   resultUrl: {{ url_for("curriculum_lessons.vocabulary_result", lesson_id=lesson.id,
       **{'from': 'linear_plan', 'slot': request.args.get('slot', '')}
       if request.args.get('from', '')|trim == 'linear_plan' else {'from': 'course'})|tojson }},
@@ -273,14 +276,13 @@ const progressBar = document.getElementById('cards-progress-bar');
 const currentCardNum = document.getElementById('current-card-num');
 const resultPanel = document.getElementById('confirmed-lesson-result');
 const resultError = document.getElementById('vocab-result-error');
-const draftKey = `llt:vocabulary:${lessonConfig.accountId}:${lessonConfig.lessonId}`;
+const draftKey = `llt:vocabulary:${lessonConfig.accountId}:${lessonConfig.lessonId}`
+  + (lessonConfig.repeating ? ':repeat' : '');
 const deckTerms = JSON.stringify(Array.from(cards, card => card.dataset.term));
 
 function readBrowserDraft() {
   try {
-    const retry = new URLSearchParams(location.search).get('retry') === 'true';
-    const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-    if (retry && !reload) {
+    if (lessonConfig.repeatStart) {
       sessionStorage.removeItem(draftKey);
       return null;
     }
@@ -660,7 +662,7 @@ function queueSnapshotSave() {
   } catch (_) {
     // Server snapshots still work if this browser blocks storage.
   }
-  if (cardsState.completed) return;
+  if (cardsState.completed || lessonConfig.repeating) return;
   cancelSnapshotSave();
   snapshotTimer = setTimeout(() => { snapshotTimer = null; sendSnapshot(false); }, 600);
 }
@@ -725,7 +727,7 @@ async function completeLesson() {
       result = data.result;
       cardsState.completed = true;
     }
-    showVocabularyResult(result);
+    showVocabularyResult(lessonConfig.repeating ? {...result, xp_awarded: 0} : result);
   } catch (error) {
     resultError.hidden = false;
   } finally {

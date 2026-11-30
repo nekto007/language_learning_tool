@@ -10,6 +10,7 @@ import json
 import uuid
 
 import pytest
+from bs4 import BeautifulSoup
 from unittest.mock import patch
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
@@ -405,11 +406,12 @@ class TestQuizPlanAwareCompletion:
     defeats the whole point of the plan-aware flow, so quiz.html must now call
     the shared helper on page load and let it branch."""
 
+    @pytest.mark.parametrize('feedback', [{}, {'0': {'status': 'correct'}}])
     @patch('app.curriculum.security.check_lesson_access', return_value=True)
     @patch('app.curriculum.security.check_module_access', return_value=True)
-    def test_completed_quiz_page_calls_show_lesson_completion(
+    def test_completed_legacy_quiz_shows_one_saved_score_and_retry(
         self, mock_sec_module, mock_sec_lesson,
-        authenticated_client, db_session, level_and_module,
+        authenticated_client, db_session, level_and_module, feedback,
     ):
         _, module = level_and_module
         lesson = Lessons(
@@ -440,22 +442,24 @@ class TestQuizPlanAwareCompletion:
             data={
                 'score': 95,
                 'correct_answers': 1,
-                'feedback': {'0': {'status': 'correct'}},
+                'feedback': feedback,
             },
         )
         db_session.add(progress)
         db_session.commit()
 
-        response = authenticated_client.get(f'/learn/{lesson.id}/')
+        response = authenticated_client.get(f'/learn/{lesson.id}/?ui=legacy')
         assert response.status_code == 200
-        html = response.data.decode()
-        # Plan-aware hook: the completed-quiz DOMContentLoaded handler calls
-        # the shared helper so the plan branch runs when context is active.
-        # silent=true because this is a page-reload of an already-completed lesson.
-        assert 'showLessonCompletion({ score: completionScore, silent: true })' in html
-        # Score is piped from the stored progress data into the helper call
-        # (rounded to int via Jinja filters).
-        assert 'const completionScore = 95' in html
+        page = BeautifulSoup(response.data, 'html.parser')
+        result = page.select_one('.quiz-results-compact')
+        assert result['aria-live'] == 'polite'
+        rings = result.select('.lesson-result__ring')
+        assert len(rings) == 1 and rings[0].get_text(strip=True) == '95%'
+        assert not result.select_one('.perfect-score')
+        assert bool(result.select_one('.all-answers-toggle')) == bool(feedback)
+        retry = [link for link in result.select('a') if link.get_text(strip=True) == 'Пройти урок ещё раз']
+        assert len(retry) == 1
+        assert retry[0]['href'] == f'/learn/{lesson.id}/?ui=legacy&retry=true'
 
     @patch('app.curriculum.security.check_lesson_access', return_value=True)
     @patch('app.curriculum.security.check_module_access', return_value=True)

@@ -1,4 +1,6 @@
 {% extends "lesson_base_template.html" %}
+{% from "components/_lesson_result_shell.html" import score_ring with context %}
+{% from "components/_lesson_next.html" import next_card %}
 
 {% set component_name = _('Викторина') %}
 {% set instruction_text = lesson_instruction or _('Отвечайте на вопросы по одному. После каждого ответа вы увидите результат.') %}
@@ -92,21 +94,16 @@
 <div class="quiz-lesson"{% if plain_quiz %} data-quiz-layout="true"{% endif %}>
   {% if has_results and previous_data %}
     <!-- Компактные результаты -->
-    <div class="quiz-results-compact" role="status" aria-live="polite" aria-atomic="true">
+    {% set stored_score = previous_data.get('score') %}
+    {% if stored_score is none %}{% set stored_score = progress.last_score %}{% endif %}
+    <div class="quiz-results-compact lesson-result lesson-result--completion" role="status" aria-live="polite" aria-atomic="true">
+      {{ score_ring(stored_score) }}
       <!-- Статистика в виде карточек -->
       <div class="quiz-stats-cards">
         {# XP card removed: `points_earned` is never persisted (progress.data
            only carries correct_answers/total/score/feedback), so it always read
            "+0". Real quiz XP lives in UserStatistics.total_xp (idempotent,
            score-scaled) and isn't surfaced here. #}
-        {% if lesson.type not in ('listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'translation_quiz') %}
-        <div class="stat-card percentage">
-          <div class="stat-icon">🎯</div>
-          <div class="stat-value">{{ (previous_data.get('score', 0))|round(0)|int }}%</div>
-          <div class="stat-label">правильно</div>
-        </div>
-        {% endif %}
-
         {% if previous_data.get('time_spent') %}
         <div class="stat-card time">
           <div class="stat-icon">⏱️</div>
@@ -122,7 +119,7 @@
       {% for question in questions %}
         {% set q_idx = loop.index0|string %}
         {% set feedback = previous_feedback.get(q_idx, {}) %}
-        {% if feedback.status != 'correct' %}
+        {% if feedback and feedback.status != 'correct' %}
           {% set _ = errors.append((loop.index, question, feedback)) %}
         {% elif feedback.get('attempts', 1) > 1 %}
           {% set _ = retries.append((loop.index, question, feedback)) %}
@@ -177,51 +174,59 @@
       </div>
       {% endif %}
 
-      {% if errors|length == 0 and retries|length == 0 %}
+      {% if stored_score == 100 and questions and previous_feedback|length == questions|length
+            and errors|length == 0 and retries|length == 0 %}
         <div class="perfect-score">🎉 Отлично! Все ответы правильные!</div>
       {% endif %}
 
       <!-- Опция показать все ответы -->
+      {% if previous_feedback %}
       <details class="all-answers-toggle">
-        <summary>Показать все ответы ({{ questions|length }})</summary>
+        <summary>Показать все ответы ({{ previous_feedback|length }})</summary>
         <div class="all-answers">
           {% for question in questions %}
             {% set q_idx = loop.index0|string %}
             {% set feedback = previous_feedback.get(q_idx, {}) %}
+            {% if feedback %}
             <div class="answer-item {% if feedback.status == 'correct' and feedback.get('attempts', 1) == 1 %}correct{% elif feedback.status == 'correct' and feedback.get('attempts', 1) > 1 %}retry{% else %}incorrect{% endif %}">
               <span class="num">{{ loop.index }}.</span>
               <span class="status">{% if feedback.status == 'correct' and feedback.get('attempts', 1) == 1 %}✓{% elif feedback.status == 'correct' and feedback.get('attempts', 1) > 1 %}🔄{% else %}❌{% endif %}</span>
               <span class="question">{{ question.get('text') or question.get('question') or question.get('prompt', '') }}</span>
               <span class="your-answer">{{ format_answer(feedback.user_answer, question) }}</span>
             </div>
+            {% endif %}
           {% endfor %}
         </div>
       </details>
+      {% endif %}
 
-      {# Action row для quiz-результата.
-         Главное CTA — «Следующий урок» (если есть), на passed-result это
-         основная цель. «Повторить ошибки» появляется только когда есть
-         ошибки. «Пройти заново» — вторичная outline-ссылка. #}
-      <div class="quiz-final-actions">
-        {% if errors|length > 0 and not (daily_plan_ctx and daily_plan_ctx.is_daily_plan) %}
-        {# В daily-plan-потоке прячем «Повторить ошибки» — пользователь должен
-           двинуться к следующему слоту плана, а не зависать на этом. Через
-           каталог поведение прежнее. #}
-        <button type="button" class="lsn-btn lsn-btn--outline" data-action="retry-errors-only">
+      {% set planned = daily_plan_ctx and daily_plan_ctx.is_daily_plan %}
+      {% set retry_context = {'from': 'linear_plan', 'slot': request.args.get('slot')} if planned else {} %}
+      <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
+        {% if planned %}
+          {% if daily_plan_ctx.next_slot_url %}
+            {% call next_card(daily_plan_ctx.next_slot_title, _('Следующее задание по плану')) %}
+              <a class="lesson-result__primary" href="{{ daily_plan_ctx.next_slot_url }}">{{ _('Дальше по плану') }}</a>
+            {% endcall %}
+          {% endif %}
+          <a class="lesson-result__return" href="{{ daily_plan_ctx.dashboard_url }}{% if daily_plan_ctx.day_secured %}?day_secured=1{% endif %}">{{ _('К плану дня') }}</a>
+        {% else %}
+          {% if next_lesson %}
+            {% call next_card(next_lesson.title, _('Следующий урок') ~ (' · №' ~ next_lesson.number if next_lesson.number else '')) %}
+              <a class="lesson-result__primary" href="{{ url_for('learn.lesson_by_id', lesson_id=next_lesson.id) }}">{{ _('Следующий урок') }}</a>
+            {% endcall %}
+          {% endif %}
+          <a class="lesson-result__return" href="{{ url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) if lesson.module and lesson.module.level else url_for('learn.learn_index') }}">{{ _('К списку уроков') }}</a>
+        {% endif %}
+        {% if errors|length > 0 and not planned %}
+        <button type="button" class="lesson-result__return" data-action="retry-errors-only">
           <i class="fas fa-redo"></i> {{ _('Повторить ошибки') }} ({{ errors|length }})
         </button>
         {% endif %}
-        {% include 'components/_lesson_completion_actions.html' %}
-      </div>
-      {% if not (daily_plan_ctx and daily_plan_ctx.is_daily_plan) %}
-      {# В daily-plan-потоке скрываем «пройти заново» — пользователь идёт
-         дальше по плану дня, ретрай уводит от цели. #}
-      <div class="quiz-final-secondary">
-        <button type="button" class="quiz-secondary-link" data-action="retry-quiz">
-          <i class="fas fa-redo"></i> {{ _('Пройти викторину заново') }}
-        </button>
-      </div>
-      {% endif %}
+        <a class="lesson-result__return" href="{{ url_for('learn.lesson_by_id', lesson_id=lesson.id, ui='legacy', retry='true', **retry_context) }}">
+          {{ _('Пройти урок ещё раз') }}
+        </a>
+      </nav>
     </div>
 
     <!-- Reset-confirm модалка. Заменяет нативный confirm(), который у части
@@ -1760,9 +1765,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   {% endif %}
 
-  {% if is_completed %}
-    {% set saved_score = previous_data.get('score', 0) if previous_data else 0 %}
-    const completionScore = {{ saved_score|int if lesson.type in ('listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'translation_quiz') else saved_score|round(0)|int }};
+  {% if is_completed and not has_results %}
+    const completionScore = {{ progress.last_score|tojson }};
     // Reveal the legacy curriculum-next buttons first so the standalone
     // branch has somewhere to fall through to; ``showLessonCompletion``
     // hides them again the moment plan-aware mode wins.
@@ -1780,6 +1784,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof showLessonCompletion === 'function') {
       showLessonCompletion({ score: completionScore, silent: true });
     }
+  {% elif has_results %}
+    const footer = document.getElementById('lesson-footer');
+    if (footer) footer.style.display = 'none';
   {% endif %}
 });
 

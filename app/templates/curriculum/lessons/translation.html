@@ -641,7 +641,7 @@ function showResults(data) {
     const label = document.getElementById('tr-progress-label');
     if (label) label.textContent = '{{ _("Практика завершена с самопроверкой. Автоматическая оценка смысла не выставлялась.") }}';
     if (typeof window.showLessonCompletion === 'function') {
-      window.showLessonCompletion({grade_name: '{{ _("Самопроверка выполнена") }}', daily_plan_ctx: data.daily_plan_ctx, allowRetry: false});
+      window.showLessonCompletion({grade_name: '{{ _("Самопроверка выполнена") }}', daily_plan_ctx: data.daily_plan_ctx});
     }
     return;
   }
@@ -844,7 +844,7 @@ document.addEventListener('DOMContentLoaded', function _restoreSaved() {
     if (typeof window.showLessonCompletion === 'function') {
       if (saved.assessment === 'self_review') {
         progLabel.textContent = '{{ _("Практика завершена с самопроверкой") }}';
-        window.showLessonCompletion({grade_name: '{{ _("Самопроверка выполнена") }}', silent: true, allowRetry: false});
+        window.showLessonCompletion({grade_name: '{{ _("Самопроверка выполнена") }}', silent: true});
       } else {
         const score = saved.score ?? {{ progress.last_score | tojson }};
         window.showLessonCompletion({score: score == null ? undefined : Math.trunc(score), silent: true});

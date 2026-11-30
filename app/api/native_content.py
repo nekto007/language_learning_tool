@@ -1270,7 +1270,7 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         if telemetry.get("writing_text"):
             maybe_award_writing_xp(current_user.id, lesson.id, db_session=db)
     if include_xp:
-        response["xp_awarded"] = award.xp_awarded if award is not None else 0
+        response = {**response, "xp_awarded": award.xp_awarded if award is not None else 0}
         progress.data = {**progress.data, "_native_submission": {"nonce": sealed["nonce"], "response": response}}
     db.session.flush()
     deferred_web = weighted and not was_completed and response["correct_count"] < response["total_count"]

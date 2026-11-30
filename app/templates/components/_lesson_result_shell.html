@@ -1,3 +1,15 @@
+{% macro score_ring(score, label=none) %}
+{% if score is number %}
+{% set label = label or _('Итоговый результат') %}
+{% set value = (score|int|string) ~ '%' %}
+<div class="lesson-result__score">
+  <div class="lesson-result__ring" role="img" aria-label="{{ label }}: {{ value }}"
+       style="--known-ratio: {{ value }}"><span>{{ value }}</span></div>
+  <p>{{ label }}</p>
+</div>
+{% endif %}
+{% endmacro %}
+
 {% macro heading(title_id, title, description=none, kind=none) %}
 <header class="lesson-result__header">
   <div>
@@ -26,7 +38,9 @@
     {% if kind != 'scored' %}
       <a class="lesson-result__primary" data-result-primary hidden></a>
       <a class="lesson-result__return" data-result-back hidden></a>
-      {% if retry_url or kind == 'collocation' %}
+      {% if kind == 'vocabulary' and retry_url %}
+      <a class="lesson-result__return" href="{{ retry_url }}" data-result-retry hidden>{{ _('Пройти урок ещё раз') }}</a>
+      {% elif retry_url or kind == 'collocation' %}
       <button class="lesson-result__return" type="button" data-result-retry hidden
               {% if retry_url %}id="fc-retry-btn" data-retry-url="{{ retry_url }}"{% else %}data-cp-restart{% endif %}>
         {{ _('Пройти урок ещё раз') }}

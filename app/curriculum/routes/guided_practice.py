@@ -60,16 +60,14 @@ def render_practice(lesson: Lessons) -> Response:
             candidate = current_course_lesson(lesson.module_id, current_user.id)
             if candidate and (candidate.number, candidate.id) > (lesson.number, lesson.id):
                 following = candidate
-    sentence_retry_url = None
-    if lesson.type == 'sentence_completion':
-        context = {} if course else {'from': 'linear_plan', 'slot': request.args.get('slot')}
-        sentence_retry_url = url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true', **context)
+    context = {} if course else {'from': 'linear_plan', 'slot': request.args.get('slot')}
+    practice_retry_url = url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true', **context)
     response = make_response(render_template(
         "curriculum/lessons/guided_practice.html", lesson=lesson, course_practice=course,
         course_back=back, course_next=url_for('learn.lesson_by_id', lesson_id=following.id) if following else None,
         course_next_title=following.title if following else None,
         course_next_number=following.number if following else None,
-        saved_sentence_score=saved_score, sentence_retry_url=sentence_retry_url,
+        saved_sentence_score=saved_score, practice_retry_url=practice_retry_url,
         grammar_explanation=guided_grammar_theory(lesson.content) if lesson.type == 'grammar' else None,
         grammar_audio_url=grammar_audio_url,
     ))
@@ -323,7 +321,7 @@ def practice_document(lesson_id):
         _project_web_grammar(Lessons.query.get(lesson_id), value["lesson"]["questions"])
     if value["lesson"]["type"] == "sentence_completion":
         _project_web_sentence(Lessons.query.get(lesson_id), value["lesson"])
-    if value["lesson"]["type"] == "final_test":
+    if value["lesson"]["type"] == "final_test" and not is_lesson_retry_requested():
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
         lesson = Lessons.query.get(lesson_id)
         answers = _legacy_final_answers(value["lesson"]["questions"], progress, lesson=lesson)

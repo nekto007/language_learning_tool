@@ -162,3 +162,37 @@
 .lesson-result__vocabulary-deck-title { font-weight: 600; }
 .lesson-result__vocabulary-deck [data-result-deck-state],
 .lesson-result__vocabulary-deck [data-result-deck-current] { color: var(--result-muted); font-size: .8rem; }
+
+.lesson-result__score {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-block: 12px 16px;
+}
+
+.lesson-result__score p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.lesson-result__actions > .lesson-result__return {
+  border: 0;
+  background: transparent;
+  color: var(--result-muted);
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#lesson-completion .lesson-result__actions {
+  display: grid;
+  justify-content: stretch;
+}
+
+#lesson-completion .lesson-result__actions > .lesson-result__return {
+  justify-self: center;
+}
+
+#guided-practice:has(#confirmed-lesson-result) > :is(.practice-reading-header, a:first-child) {
+  display: none;
+}

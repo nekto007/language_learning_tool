@@ -1251,14 +1251,14 @@ function initReadingProgress() {
             if (typeof showSaveToast === 'function') showSaveToast();
             {% if lesson.type == 'reading' %}
             if (responseData.completed === true && typeof showLessonCompletion === 'function') {
-              showLessonCompletion({ score: Math.trunc(responseData.score ?? 100), daily_plan_ctx: responseData.daily_plan_ctx });
+              showLessonCompletion({ score: Number.isFinite(responseData.score) ? Math.trunc(responseData.score) : undefined, daily_plan_ctx: responseData.daily_plan_ctx });
             } else {
               showCompletionResults();
             }
             {% else %}
             // Show the REAL persisted comprehension score (100 when the text has
             // no questions), not a hardcoded 100.
-            if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: (responseData.score != null ? responseData.score : 100), daily_plan_ctx: responseData.daily_plan_ctx });
+            if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: responseData.score, daily_plan_ctx: responseData.daily_plan_ctx });
 
             // Показываем результаты завершения
             showCompletionResults();

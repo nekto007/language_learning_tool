@@ -2,7 +2,7 @@
 {% set result_description = _('Вы познакомились с лексикой модуля.') if result_kind == 'vocabulary' else none %}
 {% call(part) completion_shell('confirmed-lesson-result', 'confirmed-lesson-title', _('Урок завершён!'),
                                result_kind, url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id),
-                               result_description) %}
+                               result_description, retry_url=result_retry_url|default(none)) %}
 {% if part == 'content' %}
   {% if result_kind == 'vocabulary' %}
   <dl class="lesson-result__vocabulary-metrics" data-vocabulary-stats hidden>

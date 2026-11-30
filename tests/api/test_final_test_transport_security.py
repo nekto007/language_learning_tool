@@ -180,6 +180,10 @@ def test_final_resume_requires_signed_matching_context_and_exact_input(course, m
     assert response.status_code == 200
     if mismatch is None:
         assert response.json['lesson']['resume_answers'] == {'0': '1'}
+        for param in ('retry', 'reset'):
+            retake = client.get(f'/curriculum/api/lesson/{lesson.id}/practice?{param}=true')
+            assert retake.status_code == 200
+            assert 'resume_answers' not in retake.json['lesson']
     else:
         assert 'resume_answers' not in response.json['lesson']
     assert 'PRIVATE_KEY' not in str(response.json)

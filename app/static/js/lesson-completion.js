@@ -77,12 +77,34 @@
     name.textContent = title;
   }
 
+  function presentScore(parent, score, label = _t('result_score', 'Итоговый результат')) {
+    if (!parent || !Number.isFinite(score)) return false;
+    const value = Math.trunc(score) + '%';
+    const metrics = document.createElement('div');
+    metrics.className = 'lesson-result__score';
+    const ring = document.createElement('div');
+    ring.className = 'lesson-result__ring';
+    ring.style.setProperty('--known-ratio', Math.max(0, Math.min(100, score)) + '%');
+    ring.setAttribute('role', 'img');
+    ring.setAttribute('aria-label', label + ': ' + value);
+    const percent = document.createElement('span');
+    percent.textContent = value;
+    ring.append(percent);
+    const caption = document.createElement('p');
+    caption.textContent = label;
+    metrics.append(ring, caption);
+    parent.append(metrics);
+    return true;
+  }
+
   function show(opts) {
     opts = opts || {};
     var el = document.getElementById('lesson-completion');
     if (!el) return;
     var gradeEl = document.getElementById('completion-grade');
     var scoreEl = document.getElementById('completion-score');
+    const branded = el.classList.contains?.('lesson-result') === true;
+    const showRetry = opts.allowRetry === true || (branded && opts.allowRetry !== false);
     var titleEl = el.querySelector('.lsn-completion__title');
 
     // UI-010: grade and score used to be written while the container was still
@@ -98,8 +120,11 @@
       if (gradeEl && opts.grade_name) {
         gradeEl.textContent = opts.grade_name;
       }
-      if (scoreEl && opts.score !== undefined) {
-        scoreEl.textContent = Math.round(opts.score) + '%';
+      if (scoreEl && Number.isFinite(opts.score)) {
+        if (branded) {
+          scoreEl.replaceChildren();
+          presentScore(scoreEl, opts.score);
+        } else scoreEl.textContent = Math.round(opts.score) + '%';
       }
     }
 
@@ -114,7 +139,21 @@
     function _revealCompletion(mode) {
       el.setAttribute('data-completion-mode', mode);
       el.style.display = 'block';
-      if (mode === 'plan') {
+      if (branded) {
+        const actions = document.getElementById('completion-actions');
+        const next = actions?.querySelector(mode === 'plan' ? '[data-plan-cta="next-slot"]' : '[data-standalone-cta="next-lesson"]');
+        const back = actions?.querySelector(mode === 'plan' ? '[data-plan-cta="dashboard"]' : '[data-standalone-cta="back-to-lessons"]');
+        if (next && next.getClientRects().length) {
+          const leading = next.closest('.lesson-next') || next;
+          next.classList.add('lesson-result__primary');
+          actions.prepend(leading);
+        }
+        if (back) {
+          back.classList.remove('lsn-btn', 'lsn-btn--primary', 'lsn-btn--plan-equal', 'lsn-btn--outline');
+          back.classList.add('lesson-result__return');
+        }
+      }
+      if (mode === 'plan' || branded) {
         _hideLegacyFooter();
       }
       // Fill on the next frame so the mutation lands on a visible node and the
@@ -158,19 +197,22 @@
 
       var retryUrl = new URL(window.location.href);
       retryUrl.searchParams.delete('reset');
+      retryUrl.searchParams.delete('retry_errors');
       retryUrl.searchParams.set('retry', 'true');
 
       var retry = document.createElement('a');
       retry.id = 'completion-retry-lesson';
-      retry.className = 'lsn-btn lsn-btn--outline';
+      retry.className = branded ? 'lesson-result__return' : 'lsn-btn lsn-btn--outline';
       retry.href = retryUrl.toString();
-      retry.textContent = opts.retry_label || _t('retry_lesson', 'Пройти ещё раз');
-      actions.insertBefore(retry, actions.firstChild);
+      retry.textContent = branded ? _t('retry_full_lesson', 'Пройти урок ещё раз')
+        : opts.retry_label || _t('retry_lesson', 'Пройти ещё раз');
+      if (branded) actions.append(retry);
+      else actions.insertBefore(retry, actions.firstChild);
     }
 
     // Question-based practice keeps its result and explanations visible in
     // the daily plan as well as the catalogue, including after the final slot.
-    if (opts.allowRetry === true) {
+    if (showRetry) {
       _renderRetryCta();
     }
 
@@ -182,7 +224,7 @@
     // saves the extra fetchNextSlot round-trip.
     if (opts.daily_plan_ctx && opts.daily_plan_ctx.is_daily_plan) {
       var dp = opts.daily_plan_ctx;
-      if (dp.day_secured && !dp.next_slot_url && !opts.reviewResults) {
+      if (dp.day_secured && !dp.next_slot_url && !opts.reviewResults && !showRetry) {
         try { if (ctx && typeof ctx.clear === 'function') { ctx.clear(); } } catch (_e) {}
         window.location.href = (dp.dashboard_url || '/dashboard') + '?day_secured=1';
         return;
@@ -213,7 +255,7 @@
         _revealCompletion('standalone');
         return;
       }
-      if (data.day_secured && !data.next && !opts.reviewResults) {
+      if (data.day_secured && !data.next && !opts.reviewResults && !showRetry) {
         try { if (ctx && typeof ctx.clear === 'function') { ctx.clear(); } } catch (_e) {}
         window.location.href = '/dashboard?day_secured=1';
         return;
@@ -263,7 +305,7 @@
       secondary.textContent = back.label;
     }
     const retry = el.querySelector('[data-result-retry]');
-    if (retry) retry.hidden = !allowRetry || !hasNext;
+    if (retry) retry.hidden = !allowRetry || (!hasNext && retry.tagName !== 'A');
   }
 
   function showReceipt(el, receipt, replace) {
@@ -337,5 +379,5 @@
     return true;
   }
 
-  window.LessonCompletion = { show, showReceipt, presentNext, setActions };
+  window.LessonCompletion = { show, showReceipt, presentNext, presentScore, setActions };
 })();

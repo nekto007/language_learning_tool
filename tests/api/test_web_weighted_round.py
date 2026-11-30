@@ -447,7 +447,7 @@ def test_a_later_web_round_updates_last_and_keeps_best_and_first_score(web_round
     first = document(r)
     for index in range(7):
         assert send(r, first, index, str(index), '0').status_code == 200
-    second = document(r)
+    second = document(r, '&retry=true')
     assert second['web_round']['id'] != first['web_round']['id']
     for index in range(14):
         outcome = send(r, second, index, str(index % 7), '1' if index < 7 else '0')
@@ -579,3 +579,21 @@ def test_sentence_zero_history_retry_survives_plain_reload_before_first_check(we
     completed = send(web_round, document(web_round), 0, '0', 'hello').json['round']['result']
     assert completed['score'] == 100 and completed['xp_awarded'] > 0
     assert LessonAttempt.query.filter_by(**query).count() == 1
+
+
+def test_quiz_result_restores_without_browser_cursor_and_retry_can_start_fresh(web_round: dict[str, Any]) -> None:
+    lesson = web_round['lesson']
+    lesson.content = {'questions': lesson.content['questions'][:1]}
+    db.session.commit()
+    first = document(web_round)
+    original = send(web_round, first, 0, '0', '0').json['round']
+    assert original['result']['score'] == 100
+    assert document(web_round)['web_round'] == original
+    retry = document(web_round, '&retry=true&round=' + original['id'])
+    assert retry['web_round']['id'] != original['id']
+    assert retry['web_round']['result'] is None
+    before_check = document(web_round, '&round=' + retry['web_round']['id'])
+    assert before_check['web_round']['result'] is None
+    passed = send(web_round, before_check, 0, '0', '0').json['round']
+    assert passed['result']['score'] == 100 and passed['result']['xp_awarded'] == 0
+    assert document(web_round)['web_round'] == passed

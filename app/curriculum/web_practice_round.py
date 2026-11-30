@@ -94,18 +94,30 @@ def attach_round(value: dict, lesson_id: int) -> None:
     if not sealed.get('web_course') and _guard_plan(lesson_id) == 'challenge':
         return
     requested = request.args.get('round')
+    retry = request.args.get('retry') == 'true' or request.args.get('reset') == 'true'
     row = _find_round(requested, lesson_id) if requested and len(requested) == 32 else None
     if row and (row.revision != sealed['revision'] or row.web_course != bool(sealed.get('web_course'))
                 or (not row.completed and row.progress_version != sealed['version'])):
         row = None
-    if row and row.completed and lesson['type'] in ('grammar', 'sentence_completion'):
-        completed = LessonProgress.query.filter_by(
+    if row and row.completed:
+        if retry:
+            row = None
+        elif lesson['type'] in ('grammar', 'sentence_completion') and not LessonProgress.query.filter_by(
             user_id=current_user.id, lesson_id=lesson_id, status='completed',
-        ).first()
-        if (request.args.get('retry') == 'true' or completed is None
-                or (lesson['type'] == 'sentence_completion' and request.args.get('reset') == 'true')):
+        ).first():
             row = None
     row = row or _active_round(lesson_id, sealed)
+    if row is None and not requested and not retry:
+        progress = LessonProgress.query.filter_by(
+            user_id=current_user.id, lesson_id=lesson_id, status='completed',
+        ).first()
+        data = progress.data if progress is not None and isinstance(progress.data, dict) else {}
+        receipt = data.get('_native_submission') or {}
+        nonce = receipt.get('nonce') if isinstance(receipt, dict) else None
+        saved = _find_round(nonce, lesson_id) if isinstance(nonce, str) else None
+        if (saved and saved.completed and saved.revision == sealed['revision']
+                and saved.web_course == bool(sealed.get('web_course'))):
+            row = saved
     round_id = row.id if row else sealed['nonce']
     question_ids = [q['id'] for q in lesson['questions']]
     state = row.state if row else _initial(question_ids)
@@ -192,7 +204,7 @@ def _finish(lesson: Lessons, progress: Any, sealed: dict, questions: list[dict],
     return persist(lesson, progress, scored, feedback, assessment, True,
                    {key: value for key, value in sealed.items() if key != 'quiz_flow'}, passing,
                    answers=answers, questions=questions, xp_score=first_score, commit=False,
-                   include_xp=lesson.type in ('grammar', 'sentence_completion'))
+                   include_xp=True)
 
 
 def check_round(lesson_id: int, body: object) -> dict:
