@@ -1,0 +1,69 @@
+[data-reading-lesson] {
+  --reading-accent: #5143e5;
+  --reading-action: #5143e5;
+  --reading-hover: #4335cc;
+  --reading-ink: #161b2b;
+  --reading-control: #858b9b;
+  --reading-line: #e1e3eb;
+  --reading-paper: #eceefb;
+  --reading-paper-second: #f6f7f9;
+  --reading-paper-third: #fff3da;
+  --reading-correct: #207a4d;
+  --reading-correct-paper: #e4f3e9;
+  --reading-incorrect: #bc4050;
+  --reading-incorrect-paper: #fbeaec;
+}
+:is([data-theme="dark"], .dark-theme) [data-reading-lesson] {
+  --reading-accent: #a49aff;
+  --reading-action: #6756e9;
+  --reading-hover: #5143e5;
+  --reading-ink: #f2f1fa;
+  --reading-control: #72778b;
+  --reading-line: #35394d;
+  --reading-paper: #2c2948;
+  --reading-paper-second: #1d2032;
+  --reading-paper-third: #3b3020;
+  --reading-correct: #70c99b;
+  --reading-correct-paper: #18382b;
+  --reading-incorrect: #f49aa6;
+  --reading-incorrect-paper: #402631;
+}
+[data-reading-lesson] :is(h1, .practice-story h2) {
+  font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
+}
+[data-reading-lesson] :is(.practice-reading-header, .practice-reading-feedback) {
+  border-color: var(--reading-line);
+}
+[data-reading-lesson] .practice-story p {
+  padding: .75rem 1rem;
+  color: var(--reading-ink);
+  border-inline-start-color: var(--reading-control);
+  background: var(--reading-paper);
+  font: 400 1.125rem/1.55 Georgia, serif;
+}
+[data-reading-lesson] .practice-story p:nth-of-type(3n+2) { background: var(--reading-paper-second); }
+[data-reading-lesson] .practice-story p:nth-of-type(3n+3) { background: var(--reading-paper-third); }
+[data-reading-lesson] .practice-reading-choice { border-color: var(--reading-control); }
+[data-reading-lesson] .practice-reading-choice input { accent-color: var(--reading-accent); }
+[data-reading-lesson] :is(.practice-reading-choice:focus-within, summary:focus-visible) {
+  outline: 2px solid var(--reading-accent);
+  outline-offset: 3px;
+}
+[data-reading-lesson] .practice-reading-choice[data-verdict="correct"] {
+  border-color: var(--reading-correct);
+  background: var(--reading-correct-paper);
+  color: var(--reading-ink);
+}
+[data-reading-lesson] .practice-reading-choice[data-verdict="incorrect"] {
+  border-color: var(--reading-incorrect);
+  background: var(--reading-incorrect-paper);
+  color: var(--reading-ink);
+}
+[data-reading-lesson] .practice-reading-feedback[data-verdict="correct"] { border-inline-start-color: var(--reading-correct); }
+#guided-practice[data-reading-lesson] .btn-primary {
+  color: #fff;
+  background: var(--reading-action);
+  border-color: var(--reading-action);
+}
+#guided-practice[data-reading-lesson] .btn-primary:hover { background: var(--reading-hover); }
+[data-reading-lesson] .lesson-result__actions:has(.practice-result-actions:empty) { display: none; }

@@ -224,7 +224,7 @@
         next.href = root.dataset.courseNext;
         resultActions.append(next);
       }
-      if (!compactLayout) {
+      if (!compactLayout || (resultActions.closest('.lesson-result') && !resultActions.childElementCount)) {
         const back = node('a', 'К урокам модуля', 'btn btn-outline-secondary');
         back.href = root.querySelector('a').href;
         resultActions.append(back);
@@ -251,7 +251,7 @@
       const next = node('a', plan.title, 'btn btn-primary');
       next.href = plan.url; controls.append(next);
     }
-    if (!compactLayout) {
+    if (!compactLayout || (resultActions.closest('.lesson-result') && !showNext)) {
       const exit = node('a', 'К плану дня', showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
       exit.href = root.querySelector('a').href; controls.append(exit);
     }
@@ -559,24 +559,30 @@
     screen.replaceChildren();
     if (state.result) {
       const r = state.result, first = lesson.correction;
-      screen.append(node('h2', r.correction_pending ? 'Первая попытка сохранена'
+      const renderer = window.LessonCompletion?.showReceipt;
+      const panel = renderer && completedResult(r)
+        ? root.querySelector('template[data-practice-result]')?.content.firstElementChild.cloneNode(true)
+        : null;
+      const summary = panel ? panel.querySelector('[data-result-summary]') : screen;
+      if (panel) screen.append(panel);
+      else screen.append(node('h2', r.correction_pending ? 'Первая попытка сохранена'
         : completedResult(r) ? 'Занятие завершено' : 'Есть что повторить', 'h4'));
       if (r.web_weighted) {
-        screen.append(node('p', `Итог: ${r.score}%`, 'fs-3 fw-bold practice-reading-result'));
-        screen.append(node('p', `С первого раза: ${r.web_weighted.first_correct_count} из ${r.total_count} · ${Math.trunc(r.web_weighted.first_score)}%`));
+        summary.append(node('p', `Итог: ${r.score}%`, 'fs-3 fw-bold practice-reading-result'));
+        summary.append(node('p', `С первого раза: ${r.web_weighted.first_correct_count} из ${r.total_count} · ${Math.trunc(r.web_weighted.first_score)}%`));
         const corrected = r.total_count - r.web_weighted.first_correct_count;
-        if (corrected > 0) screen.append(node('p', `Исправлено: ${corrected}`));
+        if (corrected > 0) summary.append(node('p', `Исправлено: ${corrected}`));
       } else if (readingLayout && !isCorrection() && r.total_count > 0) {
-        screen.append(node('p', `Верных ответов: ${r.correct_count}/${r.total_count}`, 'fs-4 fw-bold practice-reading-result'));
+        summary.append(node('p', `Верных ответов: ${r.correct_count}/${r.total_count}`, 'fs-4 fw-bold practice-reading-result'));
       }
-      if (!r.web_weighted && r.score != null) screen.append(node('p', (isFinal() ? 'Результат теста: ' : 'Результат первой попытки: ') + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
+      if (!r.web_weighted && r.score != null) summary.append(node('p', (isFinal() ? 'Результат теста: ' : 'Результат первой попытки: ') + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
       const units = isCorrection() ? {correct: first.first_units_correct, total: first.first_units_total, label: first.first_unit_label}
         : {correct: r.units_correct, total: r.units_total, label: r.unit_label};
-      if (units.total != null) screen.append(node('p', `${units.label}: ${units.correct} из ${units.total}`));
-      if (isCorrection()) screen.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
-      if (r.correction_pending) screen.append(node('p', 'В первой попытке были ошибки.'));
+      if (units.total != null) summary.append(node('p', `${units.label}: ${units.correct} из ${units.total}`));
+      if (isCorrection()) summary.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
+      if (r.correction_pending) summary.append(node('p', 'В первой попытке были ошибки.'));
       resultActions = node('div', null, 'practice-result-actions');
-      screen.append(resultActions);
+      (panel?.querySelector('.lesson-result__actions') || screen).append(resultActions);
       if (readingLayout && r.correction_pending) {
         screen.append(button('Перейти к исправлению ошибок', () => perform(async () => {
           await load();
@@ -586,6 +592,7 @@
         renderResultActions();
         updateResultPlan();
       }
+      if (panel) renderer(panel, {version: 1});
       if ((!readingLayout || !completedResult(r)) && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
         screen.append(button('Повторить урок', () => perform(async () => {
           if (drafts && !await drafts.acquire()) throw new Error('Занятие открыто в другой вкладке.');
@@ -597,7 +604,7 @@
       if (!r.feedback?.length) return;
       const review = node('details', null, 'my-3');
       review.append(node('summary', 'Разбор ответов'));
-      screen.append(review);
+      (panel?.querySelector('[data-result-review]') || screen).append(review);
       r.feedback.forEach(f => {
         if (readingLayout || r.web_weighted) {
           appendReadingFeedback(review, lesson.questions?.find(q => q.id === f.id), f, {title: f.prompt || 'Ответ к заданию'});

@@ -21,7 +21,7 @@
 {% if is_advanced %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/word-translator.css', v='word-panel-20261125') }}">
 {% endif %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/text.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/text.css', v='20261129-reading-result') }}">
 {% endblock %}
 
 {% block lesson_content %}
@@ -395,10 +395,10 @@
             {% if question.type == 'true_false' %}
               <div class="answer-options answer-options-flex">
                 <button type="button" class="answer-option-btn flex-fill" data-value="true" data-action="check-true-false" data-question-index="{{ question_index }}" data-bool="true">
-                  <i class="fas fa-check-circle text-success"></i> {{ _('Правда') }}
+                  {% if lesson.type == 'reading' %}{{ _('Верно') }}{% else %}<i class="fas fa-check-circle text-success"></i> {{ _('Правда') }}{% endif %}
                 </button>
                 <button type="button" class="answer-option-btn flex-fill" data-value="false" data-action="check-true-false" data-question-index="{{ question_index }}" data-bool="false">
-                  <i class="fas fa-times-circle text-danger"></i> {{ _('Ложь') }}
+                  {% if lesson.type == 'reading' %}{{ _('Неверно') }}{% else %}<i class="fas fa-times-circle text-danger"></i> {{ _('Ложь') }}{% endif %}
                 </button>
               </div>
             {% elif question.type in ('multiple_choice', 'fill_blank') and question.options %}
@@ -879,7 +879,8 @@ function _renderReadingVerdict(questionIndex, type, value, correct, extra) {
   feedback.className = 'answer-feedback incorrect';
   let reveal = '';
   if (type === 'true_false' && typeof extra.answer === 'boolean') {
-    reveal = extra.answer ? '{{ _("Правда") }}' : '{{ _("Ложь") }}';
+    reveal = extra.answer ? '{{ _("Верно") if lesson.type == "reading" else _("Правда") }}'
+                          : '{{ _("Неверно") if lesson.type == "reading" else _("Ложь") }}';
   } else if (type === 'matching' && Array.isArray(extra.answer_pairs)) {
     reveal = extra.answer_pairs.map(function(p) { return _esc(p.left) + ' — ' + _esc(p.right); }).join('; ');
   } else if (extra.answer != null && String(extra.answer) !== '') {
@@ -1248,12 +1249,20 @@ function initReadingProgress() {
           const responseData = await response.json();
           if (responseData.success) {
             if (typeof showSaveToast === 'function') showSaveToast();
+            {% if lesson.type == 'reading' %}
+            if (responseData.completed === true && typeof showLessonCompletion === 'function') {
+              showLessonCompletion({ score: Math.trunc(responseData.score ?? 100), daily_plan_ctx: responseData.daily_plan_ctx });
+            } else {
+              showCompletionResults();
+            }
+            {% else %}
             // Show the REAL persisted comprehension score (100 when the text has
             // no questions), not a hardcoded 100.
             if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: (responseData.score != null ? responseData.score : 100), daily_plan_ctx: responseData.daily_plan_ctx });
 
             // Показываем результаты завершения
             showCompletionResults();
+            {% endif %}
 
             markReadBtn.innerHTML = '<i class="fas fa-check-circle"></i> {{ _("Завершено") }}';
             markReadBtn.classList.add('completed');

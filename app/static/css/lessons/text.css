@@ -1,12 +1,26 @@
-/* Hide the global "Урок завершён!" icon + title for reading lessons.
-   Reading has its own inline summary ("Текст прочитан! Понимание 7/7,
-   Отлично!"), so the duplicate finalisation banner above the navigation
-   buttons is redundant. We keep the action row + feedback widget. */
-#lesson-completion .lsn-completion__icon,
-#lesson-completion .lsn-completion__title,
-#lesson-completion .lsn-completion__grade,
-#lesson-completion .lsn-completion__score {
+/* The older inline summary still owns the score for other text formats. */
+#lesson-completion:not(.lesson-result--legacy-reading) .lsn-completion__icon,
+#lesson-completion:not(.lesson-result--legacy-reading) .lsn-completion__title,
+#lesson-completion:not(.lesson-result--legacy-reading) .lsn-completion__grade,
+#lesson-completion:not(.lesson-result--legacy-reading) .lsn-completion__score {
   display: none;
+}
+#lesson-completion.lesson-result--legacy-reading {
+  text-align: start;
+  animation: none;
+}
+.lesson-result--legacy-reading .lsn-completion__score {
+  color: var(--result-ink);
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lesson-result--legacy-reading .lsn-completion__actions { justify-content: start; }
+.lesson-result--legacy-reading .lsn-completion__actions .lsn-btn--primary {
+  background: var(--result-action);
+}
+.lesson-result--legacy-reading .lsn-completion__actions .lsn-btn--primary:hover {
+  background: var(--result-hover);
 }
 
 /* Modern Text Card Styles */

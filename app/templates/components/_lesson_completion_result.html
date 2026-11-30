@@ -1,14 +1,11 @@
 <section class="lesson-result" id="confirmed-lesson-result" hidden
          aria-labelledby="confirmed-lesson-title"
          data-feedback-url="{{ url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id) }}">
-  <header class="lesson-result__header">
-    <div>
-      <h2 id="confirmed-lesson-title" tabindex="-1"
-          {% if result_kind == 'card' %}data-saved-title="{{ _('Урок уже пройден') }}"{% endif %}>{{ _('Урок завершён!') }}</h2>
-    </div>
-    <img src="{{ url_for('static', filename='media/lesson-completion-fox.webp') }}" alt="" width="432" height="432">
-  </header>
+  {% include "components/_lesson_completion_heading.html" %}
 
+  {% if result_kind == 'scored' %}
+  <div data-result-summary></div>
+  {% endif %}
   <div class="lesson-result__stats" data-result-stats hidden>
     <div class="lesson-result__ring" aria-hidden="true"><span data-result-share></span></div>
     <dl>
@@ -24,7 +21,7 @@
   <p class="lesson-result__xp" data-result-xp hidden></p>
 
   <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
-    {% if result_kind != 'card' %}
+    {% if result_kind not in ('card', 'scored') %}
     <a data-result-link="next_slot" class="lesson-result__primary" hidden>{{ _('Следующий урок плана') }}</a>
     <a data-result-link="dashboard" hidden>{{ _('На дашборд') }}</a>
     <a data-result-link="next_lesson" class="lesson-result__primary" hidden>{{ _('Следующий урок') }}</a>
@@ -32,6 +29,10 @@
     <a data-result-link="module" hidden>{{ _('К списку уроков') }}</a>
     {% endif %}
   </nav>
+
+  {% if result_kind == 'scored' %}
+  <div data-result-review></div>
+  {% endif %}
 
   <div class="lesson-result__feedback">
     <p>{{ _('Урок понравился?') }}</p>

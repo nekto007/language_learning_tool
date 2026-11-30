@@ -2,6 +2,12 @@
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
 {% block styles %}
 {{ super() }}
+{% if lesson.type == 'reading' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261129-reading-design') }}">
+{% if not reading_preview_endpoint %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+{% endif %}
+{% endif %}
 <style nonce="{{ csp_nonce }}">
 #guided-practice button, #guided-practice .practice-result-actions .btn { max-width: 100%; min-height: 44px; white-space: normal; }
 #guided-practice { overflow-wrap: anywhere; }
@@ -86,6 +92,7 @@
       {% elif course_practice %}data-course-practice="true"{% if course_next %} data-course-next="{{ course_next }}"{% endif %}
       {% else %}data-result-plan="{{ url_for('words.daily_plan_next_step') }}"{% endif %}
       {% if lesson.type in ('reading', 'text') %}data-reading-layout="true"{% elif listening_layout %}data-listening-layout="true"{% endif %}
+      {% if lesson.type == 'reading' %}data-reading-lesson{% endif %}
       {% if not reading_preview_endpoint %}data-weighted-practice="true"{% endif %}
       {% if final_layout %}data-final-layout="true"{% endif %}
       data-account="{{ current_user.id }}" data-lesson="{{ lesson.id }}">
@@ -105,11 +112,21 @@
   <p id="practice-storage-warning" role="status" class="alert alert-warning" hidden></p>
   {% if not reading_preview_endpoint %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
   <section id="practice-screen" aria-live="polite" aria-atomic="false"><p data-practice-loading>Открываем занятие…</p></section>
+  {% if lesson.type == 'reading' and not reading_preview_endpoint %}
+  <template data-practice-result>
+    {% with result_kind='scored' %}
+      {% include "components/_lesson_completion_result.html" %}
+    {% endwith %}
+  </template>
+  {% endif %}
   <noscript>Для пошаговой практики включи JavaScript.</noscript>
 </main>
 {% endblock %}
 {% block scripts %}
 {{ super() }}
+{% if lesson.type == 'reading' and not reading_preview_endpoint %}
+<script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261129-course-card-result') }}" defer></script>
+{% endif %}
 <script src="{{ url_for('static', filename='js/practice-drafts.js', v='20261124-resume') }}" defer></script>
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261127-final-panel') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-reading-result-v2') }}" defer></script>
 {% endblock %}
