@@ -1,0 +1,72 @@
+:is([data-completion-layout], .sentence-completion-lesson) {
+  --sentence-card: #fff;
+  --sentence-ink: #161b2b;
+  --sentence-border: #858b9b;
+  --sentence-subtle: #e1e3eb;
+  --sentence-accent: #5143e5;
+  --sentence-action: #5143e5;
+  --sentence-hover: #4335cc;
+  --sentence-note: #eceefb;
+}
+:is([data-theme="dark"], .dark-theme) :is([data-completion-layout], .sentence-completion-lesson) {
+  --sentence-card: #1d2032;
+  --sentence-ink: #f2f1fa;
+  --sentence-border: #72778b;
+  --sentence-subtle: #35394d;
+  --sentence-accent: #a49aff;
+  --sentence-action: #6756e9;
+  --sentence-hover: #5143e5;
+  --sentence-note: #2c2948;
+}
+[data-completion-layout] h1 {
+  font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
+}
+[data-completion-layout] #practice-screen > .fs-4,
+.sentence-completion-lesson .sentence-completion-prompt {
+  max-width: 70ch;
+  overflow-wrap: anywhere;
+  color: var(--sentence-ink);
+  line-height: 1.5;
+}
+[data-completion-layout] :is(.form-control, .form-control:disabled),
+.sentence-completion-lesson .sentence-completion-input {
+  min-height: 44px;
+  color: var(--sentence-ink);
+  background: var(--sentence-card);
+  border-color: var(--sentence-border);
+  border-radius: 12px;
+}
+[data-completion-layout] .form-control {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+[data-completion-layout] .practice-reading-feedback {
+  background: var(--sentence-card);
+  color: var(--sentence-ink);
+  border-color: var(--sentence-subtle);
+  border-inline-start-color: var(--sentence-accent);
+}
+.sentence-completion-lesson .sentence-completion-item {
+  background: var(--sentence-card);
+  color: var(--sentence-ink);
+  border-color: var(--sentence-subtle);
+  overflow-wrap: anywhere;
+}
+.sentence-completion-lesson .sentence-completion-context {
+  background: var(--sentence-note);
+  color: var(--sentence-ink);
+}
+#guided-practice[data-completion-layout] .btn-primary,
+.sentence-completion-lesson .lesson-result .lsn-btn--primary {
+  color: #fff;
+  background: var(--sentence-action);
+  border-color: var(--sentence-action);
+}
+#guided-practice[data-completion-layout] .btn-primary:hover,
+.sentence-completion-lesson .lesson-result .lsn-btn--primary:hover { background: var(--sentence-hover); }
+:is([data-completion-layout], .sentence-completion-lesson) :is(input, textarea, button, summary):focus-visible {
+  outline: 2px solid var(--sentence-accent);
+  outline-offset: 3px;
+}
+.sentence-completion-lesson .lesson-result { margin-block-start: 1.25rem; }

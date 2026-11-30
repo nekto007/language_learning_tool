@@ -81,6 +81,29 @@ def test_collocations_report_only_graded_pair_states_and_keep_first_pass_totals(
     assert result['feedback'][0]['pair_results'] == [False, False, True]
 
 
+def test_sentence_completion_keeps_author_alternative_and_explanation(web_round: dict[str, Any]) -> None:
+    r = web_round
+    r['lesson'].type = 'sentence_completion'
+    r['lesson'].content = {'items': [{
+        'prompt': 'The hikers ___ the refuge before dark.',
+        'answer': 'reached',
+        'acceptable_answers': ['got to'],
+        'explanation': 'Both verbs express arrival at a destination.',
+    }]}
+    db.session.commit()
+    doc = document(r)
+    first = send(r, doc, 0, '0', 'left')
+    assert first.status_code == 200
+    assert first.json['feedback']['correct'] is False
+    assert first.json['feedback']['explanation'] == 'Both verbs express arrival at a destination.'
+    final = send(r, doc, 1, '0', 'got to')
+    assert final.status_code == 200
+    assert final.json['feedback']['correct'] is True
+    review = final.json['round']['result']['feedback'][0]
+    assert review['explanation'] == first.json['feedback']['explanation']
+    assert review['web_resolution'] == {'rank': 2, 'answer': 'got to'}
+
+
 @pytest.mark.parametrize(('question_count', 'legacy_missing_result'), [(1, False), (2, False), (1, True)])
 def test_completed_round_survives_lost_response_and_cold_reopen(
     web_round: dict[str, Any], question_count: int, legacy_missing_result: bool,

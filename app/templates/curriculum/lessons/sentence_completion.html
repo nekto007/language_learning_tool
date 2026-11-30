@@ -9,6 +9,11 @@
 {% set instruction_text = (lesson.content.instruction if lesson.content and lesson.content.instruction else (default_instruction or _('Заполните пропуск в каждом предложении.'))) %}
 {% set block_description = _('Практика составления предложений') %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-sentence-result') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+{% endblock %}
+
 {% block lesson_content %}
 <section class="lesson-shell sentence-completion-lesson" aria-labelledby="sentence-completion-title">
   <header class="lesson-shell__header">
@@ -111,6 +116,9 @@
     <div id="result-summary"></div>
     <div id="completion-next-area" style="margin-top: 1rem;"></div>
   </div>
+  {% with result_kind='scored' %}
+    {% include "components/_lesson_completion_result.html" %}
+  {% endwith %}
 </section>
 
 <script nonce="{{ csp_nonce }}">
@@ -345,18 +353,22 @@ function _showCorrection(idx, userValue, expected) {
   feedbackEl.style.display = 'block';
   const wrap = document.createElement('div');
   wrap.className = 'sentence-completion-correction';
-  // Line 1: what the learner typed (last wrong attempt).
-  const yours = document.createElement('div');
-  yours.className = 'sentence-completion-correction__yours';
-  yours.innerHTML = '<span class="sentence-completion-correction__label">{{ _("Ваш ответ:") }}</span> <span class="sentence-completion-correction__value">' +
-    (userValue || '—') + '</span>';
-  wrap.appendChild(yours);
-  // Line 2: the canonical correct value.
-  const right = document.createElement('div');
-  right.className = 'sentence-completion-correction__right';
-  right.innerHTML = '<span class="sentence-completion-correction__label">{{ _("Правильно:") }}</span> <span class="sentence-completion-correction__value">' +
-    expected + '</span>';
-  wrap.appendChild(right);
+  for (const [kind, caption, answer] of [
+    ['yours', {{ _("Ваш ответ:")|tojson }}, userValue || '—'],
+    ['right', {{ _("Правильно:")|tojson }}, expected],
+  ]) {
+    const row = document.createElement('div');
+    row.className = 'sentence-completion-correction__' + kind;
+    const label = document.createElement('span');
+    label.className = 'sentence-completion-correction__label';
+    label.textContent = caption + ' ';
+    const value = document.createElement('span');
+    value.className = 'sentence-completion-correction__value';
+    value.textContent = answer;
+    row.appendChild(label);
+    row.appendChild(value);
+    wrap.appendChild(row);
+  }
   feedbackEl.appendChild(wrap);
 }
 
@@ -461,6 +473,8 @@ function _retryGivenUp() {
   // Hide the summary panel so the field-level state is the focus again.
   const resultArea = document.getElementById('completion-result');
   if (resultArea) resultArea.hidden = true;
+  const panel = document.getElementById('confirmed-lesson-result');
+  if (panel) panel.hidden = true;
   // Bring focus to the first reset input (on its page).
   const pager = document.getElementById('sc-pager');
   if (pager) pager.hidden = false;
@@ -607,9 +621,9 @@ function _restoreCompleted(grading) {
   _finalizing = true; // suppress auto-resubmit from _maybeFinalize
   showResults({
     item_results: grading.item_results || [],
-    correct_items: grading.correct_items || _correctCount(),
+    correct_items: grading.correct_items ?? _correctCount(),
     total_items: grading.total_items || itemCount,
-    score: grading.score || 0,
+    score: grading.score ?? 0,
     passed: !!grading.passed,
     next_lesson_url: CACHED_NEXT_LESSON_URL,
   });
@@ -701,14 +715,13 @@ function showResults(data) {
   // no need to re-paint here. We only render the final summary card and
   // the "next lesson" CTA. ``correct_items`` from the server is the
   // authoritative count of items the user solved without giving up.
-  const summary = document.getElementById('result-summary');
+  const passed = !!data.passed;
+  const renderer = window.LessonCompletion?.showReceipt;
+  const panel = passed && renderer ? document.getElementById('confirmed-lesson-result') : null;
+  const summary = panel ? panel.querySelector('[data-result-summary]') : document.getElementById('result-summary');
   const total = data.total_items || itemCount;
-  // Prefer our client-side _correctCount over server score because the
-  // server treats "given-up answers" as correct (we auto-filled the
-  // canonical value into the input). The user-facing count should reflect
-  // their actual performance.
-  const correct = _correctCount();
-  const score = total ? Math.round(correct / total * 100) : 0;
+  const correct = data.correct_items ?? _correctCount();
+  const score = Math.trunc(data.score ?? (total ? correct / total * 100 : 0));
 
   // Final header label.
   const progressLabelEl = document.getElementById('sc-progress-label');
@@ -748,7 +761,7 @@ function showResults(data) {
   // Action row depends on whether the learner aced every item. With a
   // miss we push them back into the lesson instead of forward — for a
   // five-item drill any miss is the form they need to close on.
-  const nextArea = document.getElementById('completion-next-area');
+  const nextArea = panel ? panel.querySelector('nav') : document.getElementById('completion-next-area');
   nextArea.innerHTML = '';
   nextArea.style.display = 'flex';
   nextArea.style.gap = '0.75rem';
@@ -764,7 +777,6 @@ function showResults(data) {
   // perfect-only: a passing 4/5 was being stranded on "retry" while the server
   // had already marked the lesson completed + awarded XP. The retry drill loop
   // stays available whenever the learner missed an item (any non-perfect run).
-  const passed = !!data.passed;
   const forwardHref = dp ? dp.next_slot_url : (data.next_lesson_url || CACHED_NEXT_LESSON_URL);
 
   if (!isPerfect) {
@@ -806,8 +818,9 @@ function showResults(data) {
   }
 
   const resultArea = document.getElementById('completion-result');
-  resultArea.hidden = false;
-  resultArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  resultArea.hidden = Boolean(panel);
+  if (panel) renderer(panel, {version: 1});
+  else resultArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 document.addEventListener('keydown', function(e) {

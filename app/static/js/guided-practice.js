@@ -13,6 +13,7 @@
   const listeningLayout = root.dataset.listeningLayout === 'true';
   const grammarLayout = root.dataset.grammarLayout === 'true';
   const pairLayout = root.dataset.pairLayout === 'true';
+  const completionLayout = root.dataset.completionLayout === 'true';
   const compactLayout = readingLayout || listeningLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
@@ -362,7 +363,7 @@
     const explanation = (feedback.explanation || '').trim();
     if (!checkedChoice) {
       const resolution = feedback.web_resolution;
-      if (listeningLayout && title != null && resolution) {
+      if ((listeningLayout || completionLayout) && title != null && resolution) {
         box.dataset.verdict = resolution.rank > 1 ? 'corrected' : 'correct';
         if (resolution.rank === 1) box.append(node('p', 'Верно с первой попытки', 'fw-semibold'));
       }
@@ -794,7 +795,7 @@
     }
     const feedback = state.checks[q.id];
     if (feedback) {
-      if (compactLayout) {
+      if (compactLayout || completionLayout) {
         appendReadingFeedback(screen, q, feedback, {reference});
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');
