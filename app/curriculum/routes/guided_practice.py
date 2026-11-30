@@ -101,12 +101,15 @@ def course_errors(view):
     return wrapped
 
 
-def _grammar_be_forms(content: dict) -> list[dict[str, Any]]:
-    """Group the authored To Be table for its related practice questions."""
+def _grammar_be_sections(content: dict) -> list[dict]:
     legacy = content.get('legacy_content')
     if not isinstance(legacy, dict) or legacy.get('external_key') != 'curriculum:grammar:A1:01:to_be':
         return []
-    sections = (guided_grammar_theory(content) or {}).get('sections', [])
+    return (guided_grammar_theory(content) or {}).get('sections', [])
+
+
+def _grammar_be_forms(sections: list[dict]) -> list[dict[str, Any]]:
+    """Group the authored To Be table for its related practice questions."""
     table = next((section.get('table') for section in sections if section.get('subtitle') == 'Формы глагола BE'), None)
     if not isinstance(table, list):
         return []
@@ -123,6 +126,32 @@ def _grammar_be_forms(content: dict) -> list[dict[str, Any]]:
     return [{'pronouns': pronouns, 'form': form} for form, pronouns in groups.items()]
 
 
+def _grammar_be_negation_examples(sections: list[dict], row: dict) -> list[dict[str, str]] | None:
+    from app.api.native_lessons import plain
+    from app.curriculum.answer_review_edits import answer_aliases
+    from app.utils.normalization import normalize_quiz_answer
+
+    section = next((item for item in sections if item.get('subtitle') == 'Отрицательная форма (Negative)'), {})
+    rules = section.get('rules')
+    if not isinstance(rules, list):
+        return None
+    rule = next((item for item in rules if isinstance(item, dict)
+                 and item.get('rule') == 'Полная форма: подлежащее + am/is/are + not'), None)
+    if not rule or not isinstance(rule.get('examples'), list):
+        return None
+    answers = {
+        normalize_quiz_answer(answer)
+        for answer in [row.get('correct_answer'), row.get('answer'), *answer_aliases(row)]
+        if isinstance(answer, str)
+    }
+    examples = []
+    for example in rule['examples']:
+        parts = re.split(r'\s+[-—–]\s+', plain(example), maxsplit=1)
+        if len(parts) == 2 and not any(normalize_quiz_answer(variant) in answers for variant in parts[0].split(' / ')):
+            examples.append({'english': parts[0], 'translation': parts[1]})
+    return examples
+
+
 def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
     from app.api.native_content import content_for, rows_for
     from app.api.native_lessons import plain
@@ -133,12 +162,19 @@ def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
 
     content = content_for(lesson)
     rows = rows_for(lesson, content)
-    forms = _grammar_be_forms(content)
+    be_sections = _grammar_be_sections(content)
+    forms = _grammar_be_forms(be_sections)
     for question in questions:
         row = rows[int(question['id'])]
         if forms and row.get('guided_rule_id') == 'forms':
             question['web_grammar_forms'] = forms
         if question['input'] != 'text':
+            continue
+        if (row.get('type') == 'transformation' and row.get('guided_rule_id') == 'negative'
+                and question['prompt'] == 'He is tired.'
+                and (examples := _grammar_be_negation_examples(be_sections, row)) is not None):
+            question.update(web_instruction='Преобразуйте предложение в отрицательное.',
+                            web_answer_size='phrase', web_be_negation=examples)
             continue
         authored = plain(row.get('instruction'))
         instruction = authored.casefold()

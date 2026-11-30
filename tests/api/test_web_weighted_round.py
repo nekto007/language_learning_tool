@@ -120,6 +120,40 @@ def test_grammar_web_fields_match_answer_contract_and_authored_rule(web_round: d
     assert send(web_round, doc, 1, '1', 'They are ready.').json['feedback']['correct'] is False
 
 
+@pytest.mark.parametrize('answer', ['He is not tired', 'He isn’t tired.'])
+def test_grammar_be_negation_examples_exclude_the_answer(web_round: dict[str, Any], answer: str) -> None:
+    lesson = web_round['lesson']
+    lesson.type = 'grammar'
+    lesson.content = {
+        'legacy_content': {'external_key': 'curriculum:grammar:A1:01:to_be', 'sections': [{
+            'subtitle': 'Отрицательная форма (Negative)', 'rules': [{
+                'rule': 'Полная форма: подлежащее + am/is/are + not',
+                'examples': ['I am not tired. - Я не устал.', 'He IS NOT tired! — Он не устал.',
+                             "He isn't tired. — Он не устал."],
+            }],
+        }]},
+        'exercises': [
+            {'type': 'transformation', 'question': 'He is tired.', 'instruction': 'Добавь not.',
+             'guided_rule_id': 'negative', 'guided_key': 'negative:fixture',
+             'correct_answer': 'He is not tired.', 'alternatives': ["He isn't tired."]},
+            {'type': 'transformation', 'question': 'They are ready.', 'instruction': 'Перепишите предложение.',
+             'guided_rule_id': 'negative', 'correct_answer': 'They are not ready.'},
+        ],
+    }
+    db.session.commit()
+    doc = document(web_round)
+    negative, other = doc['questions']
+    assert negative['web_instruction'] == 'Преобразуйте предложение в отрицательное.'
+    assert negative['web_answer_size'] == 'phrase'
+    assert negative['web_be_negation'] == [{'english': 'I am not tired.', 'translation': 'Я не устал.'}]
+    assert 'answer' not in negative and 'expected' not in negative
+    assert 'web_be_negation' not in other and 'web_answer_size' not in other
+    checked = send(web_round, doc, 0, '0', answer)
+    assert checked.status_code == 200
+    assert checked.json['feedback']['correct'] is True
+    assert checked.json['feedback']['answer'] == answer
+
+
 @pytest.fixture
 def completed_grammar(web_round: dict[str, Any]) -> dict[str, Any]:
     lesson = web_round['lesson']

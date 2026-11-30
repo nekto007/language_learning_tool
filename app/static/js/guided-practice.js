@@ -89,11 +89,12 @@
     const note = root.querySelector('#practice-draft-note');
     if (note) {
       note.hidden = Boolean(state?.result || accountInvalid || (lessonCardLayout && !screen.querySelector('.grammar-lesson-card')));
-      note.textContent = warn ? 'Текущие изменения остаются только в этой вкладке.' : drafts?.durable
-        ? coursePractice
+      const durableNote = grammarLayout ? 'Черновик сохраняется в этом браузере.' : coursePractice
           ? 'Черновик сохраняется в этом браузере. Чтобы продолжить, снова открой урок в модуле.'
-          : 'Черновик сохраняется в этом браузере. Можно закрыть вкладку и продолжить через план дня.'
-        : 'Черновик сохраняется только в этой вкладке. Чтобы продолжить позже, оставь её открытой.';
+          : 'Черновик сохраняется в этом браузере. Можно закрыть вкладку и продолжить через план дня.';
+      note.textContent = warn ? 'Текущие изменения остаются только в этой вкладке.' : drafts?.durable ? durableNote
+        : grammarLayout ? 'Черновик сохраняется только в этой вкладке.'
+          : 'Черновик сохраняется только в этой вкладке. Чтобы продолжить позже, оставь её открытой.';
     }
     if (storageWarning) {
       storageWarning.hidden = !warn;
@@ -221,7 +222,7 @@
       account: root.dataset.account, lesson: root.dataset.lesson, coursePractice,
       revision: lesson.content_revision, type: lesson.type,
       studyDay: lesson.study_day, phase: lesson.quiz_phase,
-      correction: resultFields(lesson.correction || {}, ['first_score', 'first_units_correct', 'first_units_total', 'first_unit_label']),
+      correction: resultFields(lesson.correction || {}, ['first_score', 'first_correct_count', 'first_total_count', 'first_units_correct', 'first_units_total', 'first_unit_label']),
       result: resultFields(result, [
         'score', 'passed', 'completed', 'correction_pending', 'correct_count', 'total_count',
         'units_correct', 'units_total', 'unit_label', 'web_weighted'
@@ -660,7 +661,7 @@
       if (grammarPhrase && !CSS.supports('field-sizing', 'content')) {
         const resize = () => {
           field.style.height = 'auto';
-          field.style.height = field.scrollHeight + 'px';
+          field.style.height = field.scrollHeight + (field.offsetHeight - field.clientHeight) + 'px';
         };
         field.addEventListener('input', resize);
         requestAnimationFrame(resize);
@@ -713,6 +714,16 @@
       return {...row, body: body.trim() ? body : row.body};
     });
   };
+  const grammarRuleExample = (english, translation, highlights) => {
+    const item = node('li');
+    const example = node('span', null, 'grammar-rule-examples__english');
+    example.lang = 'en';
+    for (const word of english.split(/(\b[A-Za-z]+\b)/)) {
+      example.append(highlights.has(word.toLowerCase()) ? node('strong', word) : document.createTextNode(word));
+    }
+    item.append(example, node('span', translation, 'grammar-rule-examples__translation'));
+    return item;
+  };
   const presentGrammarForms = (body, forms) => {
     if (!forms?.length) return;
     const paragraph = body.querySelector('.grammar-question-help__rule > p');
@@ -724,14 +735,7 @@
       if (line.trim().toLowerCase() === 'he/she/it + is; you/we/they + are.') continue;
       const example = line.match(/^([A-Za-z].*?)\s+[—–-]\s+([А-Яа-яЁё].*)$/);
       if (!example) { notes.push(line); continue; }
-      const item = node('li');
-      const english = node('span', null, 'grammar-rule-examples__english');
-      english.lang = 'en';
-      for (const text of example[1].split(/(\b[A-Za-z]+\b)/)) {
-        english.append(verbs.has(text.toLowerCase()) ? node('strong', text) : document.createTextNode(text));
-      }
-      item.append(english, node('span', example[2], 'grammar-rule-examples__translation'));
-      examples.append(item);
+      examples.append(grammarRuleExample(example[1], example[2], verbs));
     }
     paragraph.textContent = notes.join('\n').trim();
     const formula = node('dl', null, 'grammar-rule-formula');
@@ -749,28 +753,84 @@
     if (!paragraph.textContent) paragraph.remove();
     if (examples.childElementCount) formula.after(examples);
   };
-  const grammarMetrics = (parent, result) => {
+  const presentBeNegation = (body, examples) => {
+    const rule = node('article', null, 'grammar-question-help__rule');
+    const pattern = node('p', null, 'grammar-negation-pattern');
+    pattern.append(document.createTextNode('Подлежащее + форма be + '), node('strong', 'not'));
+    rule.append(node('h2', 'Как сказать «не»'), pattern);
+    if (examples.length) {
+      const list = node('ul', null, 'grammar-rule-examples');
+      const highlights = new Set(['not']);
+      for (const {english, translation} of examples) list.append(grammarRuleExample(english, translation, highlights));
+      rule.append(list);
+    }
+    rule.append(node('p', 'Сокращения: is not → isn’t, are not → aren’t. В I am not сокращается I am: I’m not.',
+      'grammar-negation-note'));
+    body.append(rule);
+  };
+  const showCheckedBeNegation = (box, answer) => {
+    const line = node('p', null, 'grammar-prompt grammar-verdict__accepted');
+    line.lang = 'en';
+    for (const fragment of answer.split(/(\b(?:not|isn['’ʼ]?t)\b)/i)) {
+      line.append(/^(?:not|isn['’ʼ]?t)$/i.test(fragment) ? node('strong', fragment, 'grammar-prompt__filled')
+        : document.createTextNode(fragment));
+    }
+    box.append(line, node('p', 'Он не устал.', 'grammar-verdict__translation'),
+      node('p', 'Для отрицания используем not после is либо сокращённую форму isn’t.'));
+  };
+  const grammarMetrics = (parent, result, steps, correction) => {
     const weighted = result.web_weighted;
-    const total = result.total_count;
-    const stats = node('div', null, 'lesson-result__stats grammar-result-stats');
-    const score = node('div', null, 'grammar-result-score');
-    score.append(node('p', 'Взвешенный итог', 'grammar-result-score__label'));
-    const ring = node('div', null, 'lesson-result__ring');
-    ring.style.setProperty('--known-ratio', result.score + '%');
-    ring.append(node('span', result.score + '%'));
-    score.append(ring);
-    const definitions = node('dl');
-    const add = (term, value) => {
-      const item = node('div');
-      item.append(node('dt', term), node('dd', value));
-      definitions.append(item);
-    };
-    const percent = new Intl.NumberFormat('ru', {maximumFractionDigits: 2}).format(weighted.first_score);
-    add('Первый круг', `${weighted.first_correct_count} из ${total} · ${percent}%`);
-    add('Решено', `${total} из ${total}`);
-    add('Исправлено', String(total - weighted.first_correct_count));
-    stats.append(score, definitions);
-    parent.append(stats);
+    const total = correction ? correction.first_total_count : result.total_count;
+    const first = correction ? correction.first_correct_count : weighted ? weighted.first_correct_count : result.correct_count;
+    const hasCounts = Number.isInteger(total) && total > 0 && Number.isInteger(first) && first >= 0 && first <= total;
+    const stats = node('section', null, 'grammar-result-stats');
+    stats.append(node('h3', 'Итоговый результат'));
+
+    const ratio = hasCounts ? first / total : !weighted && Number.isFinite(result.score) ? result.score / 100 : null;
+    if (ratio != null) {
+      const percent = new Intl.NumberFormat('ru', {style: 'percent', maximumFractionDigits: 2}).format(ratio);
+      const ring = node('div', null, 'lesson-result__ring');
+      ring.style.setProperty('--known-ratio', ratio * 100 + '%');
+      ring.setAttribute('role', 'img');
+      ring.setAttribute('aria-label', (hasCounts ? 'Задания без ошибок: ' : 'Итоговый результат: ') + percent);
+      ring.append(node('span', percent));
+      const score = node('div', null, 'grammar-result-score');
+      score.append(ring);
+      if (hasCounts) score.append(node('p', 'Доля заданий без ошибок'));
+      stats.append(score);
+    }
+
+    if (hasCounts && completedResult(result)) {
+      const tiles = node('dl', null, 'grammar-result-stats__tiles');
+      for (const [label, value] of [['Заданий решено', `${total} из ${total}`], ['Заданий с ошибками', String(total - first)]]) {
+        const tile = node('div');
+        tile.append(node('dt', label), node('dd', value));
+        tiles.append(tile);
+      }
+      stats.append(tiles);
+    }
+
+    if (weighted && Number.isFinite(result.xp_awarded) && result.xp_awarded > 0) {
+      const xp = node('p', null, 'grammar-result-stats__xp');
+      xp.append(grammarIcon('bolt'), node('span', 'Получено за урок'), node('strong', `+${result.xp_awarded} XP`));
+      stats.append(xp);
+    }
+
+    const reviewed = new Set(result.feedback?.map(item => item.id));
+    const topics = new Set(steps?.filter(step => step.question_ids?.some(id => reviewed.has(id)))
+      .map(step => step.title?.trim()).filter(Boolean));
+    if (topics.size) {
+      const worked = node('div', null, 'grammar-result-stats__topics');
+      const list = node('ul');
+      for (const title of topics) {
+        const item = node('li');
+        item.append(grammarIcon('check'), node('span', title));
+        list.append(item);
+      }
+      worked.append(node('h4', 'Что вы отработали'), list);
+      stats.append(worked);
+    }
+    if (stats.childElementCount > 1) parent.append(stats);
   };
   const advanceRound = round => {
     state.roundId = round.id;
@@ -885,8 +945,9 @@
       else screen.append(node('h2', r.correction_pending ? 'Первая попытка сохранена'
         : completedResult(r) ? 'Занятие завершено' : finalLayout ? 'Тест не пройден' : 'Есть что повторить', 'h4'));
       if (finalLayout && !completedResult(r)) summary.append(node('p', `Для зачёта — ${lesson.passing_score}%.`, 'text-secondary'));
-      if (grammarLayout && r.web_weighted) {
-        grammarMetrics(summary, r);
+      const grammarFinished = grammarLayout && completedResult(r);
+      if (grammarFinished && !theoryFinished) {
+        grammarMetrics(summary, r, r.web_weighted ? lesson.learning_steps : [], isCorrection() ? first : null);
       } else if (r.web_weighted) {
         summary.append(node('p', `Итог: ${r.score}%`, 'fs-3 fw-bold practice-reading-result'));
         if (pairLayout && r.units_total != null) {
@@ -901,15 +962,15 @@
       } else if (readingLayout && !isCorrection() && r.total_count > 0) {
         summary.append(node('p', `Верных ответов: ${r.correct_count}/${r.total_count}`, 'fs-4 fw-bold practice-reading-result'));
       }
-      if (!r.web_weighted && r.score != null) summary.append(node('p', (isFinal() ? 'Результат теста: ' : 'Результат первой попытки: ') + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
+      if (!grammarFinished && !r.web_weighted && r.score != null) summary.append(node('p', (isFinal() ? 'Результат теста: ' : 'Результат первой попытки: ') + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
       if (theoryFinished) summary.append(node('p', 'Теория изучена', 'fs-5'));
       const units = isCorrection() ? {correct: first.first_units_correct, total: first.first_units_total, label: first.first_unit_label}
         : {correct: r.units_correct, total: r.units_total, label: r.unit_label};
-      if (units.total != null && !(pairLayout && r.web_weighted)) {
+      if (!grammarFinished && units.total != null && !(pairLayout && r.web_weighted)) {
         const label = dictationLayout && r.web_weighted ? 'Слов верно с первого раза' : units.label;
         summary.append(node('p', `${label}: ${units.correct} из ${units.total}`));
       }
-      if (isCorrection()) summary.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
+      if (isCorrection() && !grammarFinished) summary.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
       if (r.correction_pending) summary.append(node('p', 'В первой попытке были ошибки.'));
       const actions = panel?.querySelector('.lesson-result__actions');
       resultActions = grammarLayout && actions ? actions : node('div', null, 'practice-result-actions');
@@ -923,7 +984,7 @@
         renderResultActions();
         updateResultPlan();
       }
-      if (panel) renderer(panel, {version: 1, ...(grammarLayout && {xp_awarded: r.xp_awarded})});
+      if (panel) renderer(panel, {version: 1, ...(grammarLayout && !r.web_weighted && {xp_awarded: r.xp_awarded})});
       if (!grammarLayout && (!readingLayout || !completedResult(r)) && !theoryFinished && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
         screen.append(button(finalLayout ? 'Повторить тест' : 'Повторить урок', () => perform(async () => {
           if (drafts && !await drafts.acquire()) throw new Error('Занятие открыто в другой вкладке.');
@@ -1065,8 +1126,13 @@
     else if (listeningLayout || audioBlankLayout) screen.append(node('p', 'К этому вопросу нет аудиозаписи.', 'text-secondary'));
     if (q.image_url) { const img = node('img'); img.src = q.image_url; img.alt = 'Иллюстрация к заданию'; img.className = 'img-fluid my-3'; questionCard.append(img); }
     if (q.video_url || lesson.video_url) { const video = node('video'); video.controls = true; video.src = q.video_url || lesson.video_url; video.className = 'w-100 my-3'; questionCard.append(video); }
-    if (!isFinal() && q.translation && lesson.support_mode === 'inline') questionCard.append(node('p', q.translation, 'text-secondary'));
-    if (!isFinal() && q.translation && lesson.support_mode === 'toggle') {
+    const feedback = state.checks[q.id];
+    const beNegation = grammarLayout && Array.isArray(q.web_be_negation);
+    const negativeAnswer = beNegation && feedback?.correct ? (feedback.answer_display || feedback.answer || '').trim() : '';
+    const showNegativeAnswer = /^(he is not tired|he isnt tired)$/.test(
+      negativeAnswer.toLowerCase().replace(/ʼ|\p{P}/gu, '').replace(/\s+/g, ' '));
+    if (!isFinal() && !showNegativeAnswer && q.translation && lesson.support_mode === 'inline') questionCard.append(node('p', q.translation, 'text-secondary'));
+    if (!isFinal() && !showNegativeAnswer && q.translation && lesson.support_mode === 'toggle') {
       const translation = node('details', null, 'my-2'); translation.append(node('summary', 'Показать перевод'), node('p', q.translation)); questionCard.append(translation);
     }
     let reference;
@@ -1080,7 +1146,7 @@
     }
     const helpBlocks = q.theory_help?.length ? q.theory_help : (grammarLayout && step?.theory) || lesson.theory;
     if (!isFinal() && (!readingLayout || q.theory_help?.length)
-        && (grammarLayout || ['inline', 'toggle'].includes(lesson.support_mode)) && helpBlocks?.length) {
+        && (grammarLayout || ['inline', 'toggle'].includes(lesson.support_mode)) && (beNegation || helpBlocks?.length)) {
       const details = node('details', null, lessonCardLayout ? 'grammar-question-help' : 'my-3');
       const summary = node('summary');
       if (lessonCardLayout) {
@@ -1088,9 +1154,13 @@
         label.append(grammarIcon('book-open'), document.createTextNode('Правило к заданию'));
         summary.append(label);
         const body = node('div', null, 'grammar-question-help__body');
-        blocks(body, grammarLayout ? grammarRuleBlocks(helpBlocks, [q]) : helpBlocks,
-          'Правило к заданию', 'grammar-question-help__rule');
-        if (grammarLayout) presentGrammarForms(body, q.web_grammar_forms);
+        if (beNegation) {
+          presentBeNegation(body, q.web_be_negation);
+        } else {
+          blocks(body, grammarLayout ? grammarRuleBlocks(helpBlocks, [q]) : helpBlocks,
+            'Правило к заданию', 'grammar-question-help__rule');
+          if (grammarLayout) presentGrammarForms(body, q.web_grammar_forms);
+        }
         details.append(summary, body);
       } else {
         summary.textContent = 'Правило к заданию';
@@ -1110,7 +1180,6 @@
       if (state.index > 0) screen.append(button('Предыдущий вопрос', () => { state.index -= 1; save(); draw(); }));
       return;
     }
-    const feedback = state.checks[q.id];
     if (feedback) {
       if (lessonCardLayout) {
         const correcting = state.roundPhase === 'correction' || isCorrection();
@@ -1127,8 +1196,12 @@
               grammarPrompt(q, {correct: true, answer: feedback.expected}));
           } else box.append(node('p', 'Верный ответ: ' + (quizLayout ? readingAnswerLabel(q, feedback.expected) : feedback.expected)));
         }
-        if (feedback.explanation && feedback.explanation !== feedback.expected) box.append(node('p', feedback.explanation));
-        if (grammarLayout && q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
+        if (showNegativeAnswer) {
+          showCheckedBeNegation(box, negativeAnswer);
+        } else {
+          if (feedback.explanation && feedback.explanation !== feedback.expected) box.append(node('p', feedback.explanation));
+          if (grammarLayout && q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
+        }
         if (!feedback.correct && !correcting && lesson.web_round) box.append(node('p', 'К этому заданию вернёмся после первого круга.'));
         dispute(box, q, feedback);
         questionCard.append(box);

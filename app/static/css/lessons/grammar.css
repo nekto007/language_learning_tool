@@ -928,6 +928,9 @@
 .grammar-rule-examples__english { font-weight: 600; }
 .grammar-rule-examples__english strong { color: var(--grammar-accent); }
 .grammar-rule-examples__translation { color: var(--grammar-muted); }
+.grammar-negation-pattern { margin: 6px 0 10px; font-weight: 600; }
+.grammar-negation-pattern strong { color: var(--grammar-accent); }
+.grammar-negation-note { margin: 10px 0 0; color: var(--grammar-muted); }
 .grammar-answer-label {
   display: block;
   margin-block-end: 6px;
@@ -963,7 +966,13 @@
   margin: 10px 0 0;
   color: var(--grammar-muted) !important;
 }
-[data-grammar-layout] .grammar-phrase-input { field-sizing: content; min-height: 44px; }
+[data-grammar-layout] .grammar-phrase-input {
+  field-sizing: content;
+  min-block-size: 44px;
+  max-block-size: 12rem;
+  overflow-y: auto;
+  resize: none;
+}
 :is([data-grammar-layout], [data-quiz-layout]) .practice-reading-choice {
   display: flex;
   align-items: center;
@@ -1021,6 +1030,8 @@
 .grammar-review-topic { font-size: 1.1rem; font-weight: 650; }
 .grammar-verdict__label { margin-bottom: 4px; font-weight: 600; }
 .grammar-verdict .grammar-prompt { font-size: 1.25rem; }
+.grammar-verdict .grammar-verdict__accepted { margin-block: 8px 2px; }
+.grammar-verdict__translation { margin-bottom: 10px; color: var(--grammar-muted); }
 .grammar-verdict [data-dispute-status]:empty { display: none; }
 :is([data-grammar-layout], [data-quiz-layout]) .grammar-verdict [data-dispute] {
   margin: 0 !important;
@@ -1039,10 +1050,79 @@
 }
 .grammar-verdict > :last-child { margin-bottom: 0; }
 
-.grammar-result-score { display: grid; justify-items: center; gap: 6px; }
-.grammar-result-score__label { margin: 0; font-weight: 650; }
-.grammar-result-stats { margin-block: 16px; }
-.grammar-result-stats dd { text-align: start; }
+.grammar-result-stats {
+  display: grid;
+  gap: 16px;
+  margin-block: 16px;
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid var(--grammar-line);
+  border-radius: 16px;
+  color: var(--grammar-ink);
+}
+
+.grammar-result-stats :is(h3, h4) {
+  margin: 0;
+  color: var(--grammar-ink);
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.grammar-result-score {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 4vw, 24px);
+}
+
+.grammar-result-score p { margin: 0; color: var(--grammar-muted); }
+
+.grammar-result-stats__tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.grammar-result-stats__tiles > div {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--grammar-info);
+  text-align: start;
+}
+
+.grammar-result-stats__tiles dt {
+  grid-row: 2;
+  align-self: start;
+  color: var(--grammar-muted);
+  font-size: .8125rem;
+  font-weight: 500;
+}
+
+.grammar-result-stats__tiles dd {
+  grid-row: 1;
+  margin: 0;
+  color: var(--grammar-accent);
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.grammar-result-stats__xp {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.grammar-result-stats__xp i { color: var(--grammar-accent); }
+.grammar-result-stats__xp strong { margin-inline-start: auto; color: var(--grammar-correct-ink); white-space: nowrap; }
+
+.grammar-result-stats__topics { border-top: 1px solid var(--grammar-line); padding-top: 16px; }
+.grammar-result-stats__topics ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.grammar-result-stats__topics li { display: flex; align-items: baseline; gap: 8px; }
+.grammar-result-stats__topics i { color: var(--grammar-accent); }
 
 @media (max-width: 575px) {
   :is(.grammar-reference, .grammar-drawer) .grammar-theory-table--rows {

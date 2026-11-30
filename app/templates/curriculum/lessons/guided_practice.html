@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261129-translation-quiz-design') }}">
 {% endif %}
 {% if lesson.type in ('grammar', 'quiz') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-quiz-lesson-card-3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-grammar-result-stats-2' if lesson.type == 'grammar' else '20261130-quiz-lesson-card-3') }}">
 {% endif %}
 {% if lesson.type == 'collocation_matching' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
@@ -232,6 +232,6 @@
 {% if lesson.type == 'grammar' %}
 <script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-quiz-lesson-card') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-grammar-result-stats-2' if lesson.type == 'grammar' else '20261130-quiz-lesson-card') }}" defer></script>
 {% endif %}
 {% endblock %}
