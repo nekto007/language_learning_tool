@@ -2,6 +2,18 @@
 
 {% block title %}{{ fc_title }}{% endblock %}
 
+{% block styles %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/card.css', v='20261129-course-cards-v3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+{% endblock %}
+
 {% block content %}
+<div class="curriculum-card-lesson" data-course-card-draft="{{ current_user.get_id() }}:{{ lesson.id }}">
+<script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261129-course-card-result') }}"></script>
+{% with result_kind='card' %}
+{% include "components/_lesson_completion_result.html" %}
+{% endwith %}
 {% include "components/_flashcard_session.html" %}
+</div>
 {% endblock %}

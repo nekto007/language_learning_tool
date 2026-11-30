@@ -192,15 +192,22 @@
   function showReceipt(el, receipt, replace) {
     if (!el || !receipt || receipt.version !== 1) return false;
     const stats = receipt.stats;
-    const total = stats ? stats.familiar + stats.new : 0;
     const statsEl = el.querySelector('[data-result-stats]');
     statsEl.hidden = !stats;
     if (stats) {
-      el.querySelector('[data-result-familiar]').textContent = stats.familiar;
-      el.querySelector('[data-result-new]').textContent = stats.new;
+      const cardTotal = el.querySelector('[data-result-total]');
+      const numerator = cardTotal ? stats.correct : stats.familiar;
+      const total = cardTotal ? stats.reviewed : stats.familiar + stats.new;
+      if (cardTotal) {
+        cardTotal.textContent = total;
+        el.querySelector('[data-result-correct]').textContent = numerator;
+      } else {
+        el.querySelector('[data-result-familiar]').textContent = numerator;
+        el.querySelector('[data-result-new]').textContent = stats.new;
+      }
       const ring = el.querySelector('.lesson-result__ring');
-      ring.style.setProperty('--known-ratio', (total ? 100 * stats.familiar / total : 0) + '%');
-      el.querySelector('[data-result-share]').textContent = stats.familiar + '/' + total;
+      ring.style.setProperty('--known-ratio', (total ? 100 * numerator / total : 0) + '%');
+      el.querySelector('[data-result-share]').textContent = numerator + '/' + total;
     }
     const xp = el.querySelector('[data-result-xp]');
     xp.hidden = !(receipt.xp_awarded > 0);

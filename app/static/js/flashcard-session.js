@@ -130,6 +130,9 @@ class FlashcardSession {
      */
     init() {
         this._cacheDom();
+        const course = document.getElementById('flashcard-app')?.closest('[data-course-card-draft]');
+        this.courseDraftKey = course ? `llt:course-cards:${course.dataset.courseCardDraft}` : null;
+        this.courseResult = course?.querySelector('#confirmed-lesson-result');
         this._bindEvents();
         this._bindRetryModal();
         this.els.bookSaveRetry?.addEventListener('click', () => this._saveBookVocabulary());
@@ -141,6 +144,8 @@ class FlashcardSession {
         // lesson via a confirm-modal → retry=true reload.
         if (this.config.isCompleted && this.config.completedStats) {
             this._showCelebrationFromSavedStats(this.config.completedStats);
+            const saved = this.config.completedStats;
+            this._showCourseResult(saved.cards_studied, saved.correct, 0, true);
             return;
         }
 
@@ -176,6 +181,7 @@ class FlashcardSession {
         const close = () => {
             modal.hidden = true;
             document.body.style.overflow = '';
+            btn.focus();
         };
         btn.addEventListener('click', open);
         const confirmBtn = document.getElementById('fc-retry-confirm-btn');
@@ -191,6 +197,26 @@ class FlashcardSession {
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !modal.hidden) close();
         });
+    }
+
+    _showCourseResult(reviewed, correct, xp, saved = false) {
+        const result = this.courseResult;
+        if (!result || !window.LessonCompletion?.showReceipt) return;
+        const app = document.getElementById('flashcard-app');
+        result.querySelector('.lesson-result__actions').append(
+            app.querySelector('[data-celebration-actions]')
+        );
+        const modal = app.querySelector('#fc-retry-modal');
+        if (modal) result.append(modal);
+        if (saved) {
+            const title = result.querySelector('h2');
+            title.textContent = title.dataset.savedTitle;
+        }
+        window.LessonCompletion.showReceipt(result, {
+            version: 1,
+            xp_awarded: xp,
+            stats: {reviewed, correct},
+        }, app);
     }
 
     /**
@@ -425,8 +451,8 @@ class FlashcardSession {
                 return;
             }
 
-            // Create alternating cards
-            this.cards = this.createAlternatingCards(this.originalCards);
+            const draft = this._loadCourseDraft();
+            this.cards = draft?.cards || this.createAlternatingCards(this.originalCards);
 
             if (!this.cards || this.cards.length === 0) {
                 this._showNoCardsMessage();
@@ -477,8 +503,22 @@ class FlashcardSession {
             this.els.loadingSpinner.style.display = 'none';
             this.els.flashcardView.style.display = 'block';
 
-            // Show first card
-            this.showCard(0);
+            if (draft) {
+                Object.assign(this.sessionStats, draft.stats);
+                this.sessionAttempts = draft.attempts;
+                this.currentCardIndex = draft.index;
+                this._recountRemaining(draft.index);
+                if (draft.index === this.cards.length) {
+                    // All grades were acknowledged before reload. The visible
+                    // end button can retry saving the result without grading.
+                    this.els.cardFront.style.display = 'none';
+                    this.els.cardBack.style.display = 'none';
+                    this.els.progressFill.style.width = '100%';
+                    return;
+                }
+            }
+            this.showCard(draft?.index || 0);
+            if (draft?.revealed) this.flipCard();
         } catch (error) {
             console.error('Error during initialization:', error);
             this.els.loadingSpinner.style.display = 'none';
@@ -657,10 +697,10 @@ class FlashcardSession {
     /**
      * Display a card at the given index.
      */
-    _recountRemaining() {
+    _recountRemaining(startIndex = this.currentCardIndex + 1) {
         // Recount remaining cards ahead in the queue by state (Anki-style)
         let newCount = 0, learningCount = 0, reviewCount = 0;
-        for (let i = this.currentCardIndex + 1; i < this.cards.length; i++) {
+        for (let i = startIndex; i < this.cards.length; i++) {
             const s = this.cards[i].state;
             if (s === 'new') newCount++;
             else if (s === 'learning' || s === 'relearning') learningCount++;
@@ -680,12 +720,79 @@ class FlashcardSession {
         }
     }
 
+    _courseCardKey(card) {
+        return JSON.stringify([card.word_id || null, card.direction, card.front, card.back]);
+    }
+
+    _loadCourseDraft() {
+        if (!this.courseDraftKey) return null;
+        try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('card_resume') !== '1') return null;
+            const draft = JSON.parse(sessionStorage.getItem(this.courseDraftKey));
+            const originals = new Map(this.originalCards.map(card => [this._courseCardKey(card), card]));
+            const signature = JSON.stringify([...originals.keys()].sort());
+            if (draft?.signature !== signature || !Array.isArray(draft.queue)
+                || !Number.isInteger(draft.index) || draft.index < 0 || draft.index > draft.queue.length
+                || draft.queue.some(item => !originals.has(item.key))) return null;
+            return {
+                ...draft,
+                cards: draft.queue.map(item => ({
+                    ...originals.get(item.key),
+                    ...item.requeue,
+                })),
+            };
+        } catch (_) {
+            return null;
+        }
+    }
+
+    _saveCourseDraft(index, revealed = false) {
+        if (!this.courseDraftKey) return;
+        try {
+            const signature = JSON.stringify([...new Set(this.originalCards.map(card => this._courseCardKey(card)))].sort());
+            const queue = this.cards.map(card => ({
+                key: this._courseCardKey(card),
+                requeue: card.isRequeue ? {
+                    isRequeue: true, state: card.state, step_index: card.step_index,
+                    lapses: card.lapses, difficulty_score: card.difficulty_score, is_recovery: card.is_recovery,
+                } : undefined,
+            }));
+            const {total, correct, incorrect} = this.sessionStats;
+            sessionStorage.setItem(this.courseDraftKey, JSON.stringify({
+                signature, queue, index, revealed, stats: {total, correct, incorrect},
+                attempts: this.sessionAttempts,
+            }));
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('card_resume') !== '1') {
+                url.searchParams.set('card_resume', '1');
+                window.history.replaceState(window.history.state, '', url);
+            }
+        } catch (_) {
+            // Browser storage may be disabled. The card lesson still works.
+        }
+    }
+
+    _clearCourseDraft() {
+        if (!this.courseDraftKey) return;
+        try {
+            sessionStorage.removeItem(this.courseDraftKey);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('card_resume');
+            url.searchParams.delete('retry');
+            window.history.replaceState(window.history.state, '', url);
+        } catch (_) {
+            // The accepted server result still takes precedence on reload.
+        }
+    }
+
     showCard(index) {
         if (!this.cards || this.cards.length === 0) {
             this._showNoCardsMessage();
             return;
         }
 
+        this._saveCourseDraft(index);
         if (index >= this.cards.length) {
             if (this.els.cardFront) this.els.cardFront.style.display = 'none';
             if (this.els.cardBack) this.els.cardBack.style.display = 'none';
@@ -838,6 +945,7 @@ class FlashcardSession {
      * Flip card to reveal the answer side.
      */
     flipCard() {
+        this._saveCourseDraft(this.currentCardIndex, true);
         if (this.els.cardFront) this.els.cardFront.style.display = 'none';
         if (this.els.cardBack) this.els.cardBack.style.display = 'flex';
 
@@ -1251,6 +1359,7 @@ class FlashcardSession {
             }
 
             if (data.success) {
+                this._clearCourseDraft();
                 const stats = data.stats || {};
                 const inDailyPlan = !!(data.daily_plan_ctx && data.daily_plan_ctx.is_daily_plan);
 
@@ -1322,6 +1431,10 @@ class FlashcardSession {
                             dashBtn.setAttribute('href', dp.dashboard_url);
                         }
                     }
+                }
+
+                if (data.lesson_completed) {
+                    this._showCourseResult(stats.words_studied, stats.correct, data.xp_earned);
                 }
 
                 // Mark lesson complete if URL provided

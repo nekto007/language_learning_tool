@@ -135,8 +135,16 @@ def test_six_card_lesson_can_complete_below_default_ten(app, client, db_session,
     first, _, _, _ = split_deck
     admin_user.onboarding_completed = True
     db_session.commit()
+    partial = client.post(f'/curriculum/lessons/{first.id}/complete-srs',
+                          json={'cards_studied': 5, 'accuracy': 100})
+    assert partial.status_code == 200
+    assert partial.get_json()['lesson_completed'] is False
+    assert LessonProgress.query.filter_by(
+        user_id=admin_user.id, lesson_id=first.id,
+    ).one().status == 'in_progress'
     response = client.post(f'/curriculum/lessons/{first.id}/complete-srs',
                            json={'cards_studied': 6, 'accuracy': 100})
     assert response.status_code == 200
+    assert response.get_json()['lesson_completed'] is True
     progress = LessonProgress.query.filter_by(user_id=admin_user.id, lesson_id=first.id).one()
     assert progress.status == 'completed'

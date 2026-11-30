@@ -1,0 +1,174 @@
+/* Curriculum card lessons. The shared SRS entry points use their own skin. */
+.curriculum-card-lesson .cards-page {
+  --cards-page: #f6f7f9;
+  --cards-surface: #fff;
+  --cards-surface-alt: #eceefb;
+  --cards-text: #161b2b;
+  --cards-text-muted: #626979;
+  --cards-border: #e1e3eb;
+  --cards-control: #858b9b;
+  --cards-primary: #5143e5;
+  --cards-action: #5143e5;
+  --cards-action-hover: #4335cc;
+  --cards-action-pressed: #392cb5;
+  --cards-hint-text: #895b13;
+  --cards-hint-bg: #fff3da;
+  --cards-success: #207a4d;
+  --cards-success-bg: #e4f3e9;
+  --cards-gradient: var(--cards-primary);
+  --cards-radius: 24px;
+  max-width: 760px;
+  padding: clamp(16px, 3vw, 24px);
+  background: var(--cards-page);
+  color: var(--cards-text);
+  border-radius: var(--cards-radius);
+  color-scheme: light;
+}
+
+:is([data-theme="dark"], .dark-theme) .curriculum-card-lesson .cards-page {
+  --cards-page: #121421;
+  --cards-surface: #1d2032;
+  --cards-surface-alt: #2c2948;
+  --cards-text: #f2f1fa;
+  --cards-text-muted: #a4a9bc;
+  --cards-border: #35394d;
+  --cards-control: #72778b;
+  --cards-primary: #a49aff;
+  --cards-action: #6756e9;
+  --cards-action-hover: #5143e5;
+  --cards-action-pressed: #4335cc;
+  --cards-hint-text: #f2c36b;
+  --cards-hint-bg: #3b3020;
+  --cards-success: #70c99b;
+  --cards-success-bg: #18382b;
+  color-scheme: dark;
+}
+
+.curriculum-card-lesson .cards-header { margin-bottom: 8px; padding: 0; }
+.curriculum-card-lesson .cards-header__title {
+  color: var(--cards-text);
+  font: 500 clamp(1.5rem, 3vw, 2rem)/1.25 Georgia, serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.curriculum-card-lesson .cards-header :is(.cards-header__back, .cards-header__end-btn) {
+  color: var(--cards-text-muted);
+  background: transparent;
+  border: 0;
+  min-height: 48px;
+}
+.curriculum-card-lesson .cards-header__end-btn { padding-inline: 8px; font-size: .875rem; }
+.curriculum-card-lesson .cards-header__end-btn:hover { color: var(--cards-primary); text-decoration: underline; }
+
+.curriculum-card-lesson .cards-page .cards-progress-section { padding: 8px 0 0; box-shadow: none !important; }
+.curriculum-card-lesson .cards-progress__badges { gap: 6px; }
+.curriculum-card-lesson :is(.cards-badge, #front-state-badge .badge, #freq-band-badge, #card-source-badge, .fc-unit-type) {
+  color: var(--cards-primary) !important;
+  background: var(--cards-surface-alt) !important;
+  border: 0;
+  border-radius: 999px;
+  font: 500 .8125rem/1.4 var(--cards-font);
+}
+.curriculum-card-lesson .cards-progress-bar { background: var(--cards-border); }
+
+.curriculum-card-lesson .cards-page .flashcard {
+  border-radius: var(--cards-radius);
+  overflow: visible;
+  box-shadow: none !important;
+}
+.curriculum-card-lesson .cards-page .flashcard .card-body { padding: clamp(16px, 4vw, 32px); }
+.curriculum-card-lesson .cards-page #card-front .card-body { min-height: 0; gap: 8px; }
+.curriculum-card-lesson .cards-page :is(#front-word, #back-word) {
+  max-width: 100%;
+  margin: 8px 0 16px !important;
+  color: var(--cards-primary);
+  font: 500 clamp(2.25rem, 5vw, 3rem)/1.15 Georgia, serif !important;
+  letter-spacing: -.02em;
+}
+.curriculum-card-lesson .cards-page #hint-text:empty { display: none; }
+.curriculum-card-lesson .cards-page :is(#front-audio-btn, #back-audio-btn) {
+  background: var(--cards-surface-alt);
+  border-radius: 12px;
+}
+.curriculum-card-lesson .cards-page #show-answer-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  background: var(--cards-action);
+  color: #fff;
+  font: 600 1rem/1.3 var(--cards-font);
+}
+.curriculum-card-lesson .cards-page #show-answer-btn:hover { background: var(--cards-action-hover); }
+.curriculum-card-lesson .cards-page #show-answer-btn:active { background: var(--cards-action-pressed); }
+
+.curriculum-card-lesson .divider-centered { background: var(--cards-border); opacity: 1; }
+.curriculum-card-lesson .cards-page .fc-translation { font-weight: 600; }
+.curriculum-card-lesson .cards-page #examples-container {
+  margin: 16px auto;
+  padding: 12px 16px;
+  border-inline-start: 3px solid var(--cards-primary);
+  border-radius: 8px;
+}
+.curriculum-card-lesson .cards-page #example-text { font: 400 1.125rem/1.55 var(--cards-font); }
+.curriculum-card-lesson .cards-page #example-translation { font-size: 1rem; }
+.curriculum-card-lesson :is(.fc-card-note, .fc-recovery-hint, #leech-hint) {
+  background: var(--cards-hint-bg);
+  color: var(--cards-hint-text);
+  border-color: var(--cards-hint-text);
+}
+.curriculum-card-lesson :is(.fc-card-note__label, .fc-card-note__text) { color: var(--cards-hint-text); }
+
+.curriculum-card-lesson .cards-page .fc-rating-actions {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+}
+.curriculum-card-lesson .cards-page .fc-rating-actions .rating-btn-compact {
+  min-height: 48px;
+  color: var(--cards-text);
+  background: var(--cards-surface);
+  border: 1px solid var(--cards-control);
+  border-radius: 12px;
+  font: 500 1rem/1.3 var(--cards-font);
+}
+.curriculum-card-lesson .cards-page .fc-rating-actions .rating-btn-compact:is(:hover, :active):not(:disabled) {
+  color: var(--cards-primary);
+  background: var(--cards-surface-alt);
+}
+.curriculum-card-lesson .cards-page .rating-icon { color: var(--cards-text-muted); }
+.curriculum-card-lesson .cards-page :is(.celebration-title, .celebration-stat--correct) { color: var(--cards-success); }
+.curriculum-card-lesson .cards-page .celebration-stats { background: var(--cards-surface); }
+
+.curriculum-card-lesson .cards-page[hidden] { display: none; }
+.curriculum-card-lesson .lesson-result {
+  max-width: 760px;
+  margin: clamp(16px, 4vw, 48px) auto;
+}
+.curriculum-card-lesson .lesson-result .celebration-actions--unified {
+  width: 100%;
+  margin: 0;
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+.curriculum-card-lesson .lesson-result .celebration-actions .lsn-btn {
+  min-height: 48px;
+  justify-content: center;
+  box-shadow: none;
+  transform: none;
+}
+.curriculum-card-lesson .lesson-result .celebration-actions .lsn-btn--primary {
+  background: var(--result-action);
+  border: 1px solid var(--result-action);
+}
+.curriculum-card-lesson .lesson-result .celebration-actions .lsn-btn--primary:hover {
+  background: var(--result-hover);
+  opacity: 1;
+}
+.curriculum-card-lesson .lesson-result .celebration-actions .lsn-btn--outline {
+  color: var(--result-accent);
+  background: var(--result-card);
+  border: 1px solid var(--result-control);
+}
+.curriculum-card-lesson .lesson-result .celebration-actions .lsn-btn--outline:hover {
+  background: var(--result-info);
+}

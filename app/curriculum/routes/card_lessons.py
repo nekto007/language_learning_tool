@@ -440,7 +440,11 @@ def render_card_lesson(lesson):
     word_ids = [word.id for word in word_objects]
     cards_list = []
     if word_objects:
-        _reset_lesson_session_attempts(current_user.id, word_ids)
+        # A browser with a saved course queue is reopening the same session.
+        if request.args.get('card_resume') != '1' and not (
+            progress and progress.status == 'completed' and request.args.get('retry') != 'true'
+        ):
+            _reset_lesson_session_attempts(current_user.id, word_ids)
         cards_list = _build_cards_for_words(
             word_objects, current_user.id, activate_srs=True,
         )
@@ -600,7 +604,11 @@ def card_lesson(lesson_id):
     word_ids = [word.id for word in word_objects]
     cards_list = []
     if word_objects:
-        _reset_lesson_session_attempts(current_user.id, word_ids)
+        # A browser with a saved course queue is reopening the same session.
+        if request.args.get('card_resume') != '1' and not (
+            progress and progress.status == 'completed' and request.args.get('retry') != 'true'
+        ):
+            _reset_lesson_session_attempts(current_user.id, word_ids)
         cards_list = _build_cards_for_words(
             word_objects, current_user.id, activate_srs=True,
         )
@@ -832,6 +840,7 @@ def complete_srs_session(lesson_id):
 
         response_data = {
             'success': True,
+            'lesson_completed': threshold_met,
             'cards_studied': cards_studied,
             'accuracy': accuracy,
             'stats': {
