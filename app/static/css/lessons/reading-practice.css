@@ -1,4 +1,4 @@
-:is([data-reading-lesson], [data-listening-layout]) {
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) {
   --reading-accent: #5143e5;
   --reading-action: #5143e5;
   --reading-hover: #4335cc;
@@ -13,7 +13,7 @@
   --reading-incorrect: #bc4050;
   --reading-incorrect-paper: #fbeaec;
 }
-:is([data-theme="dark"], .dark-theme) :is([data-reading-lesson], [data-listening-layout]) {
+:is([data-theme="dark"], .dark-theme) :is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) {
   --reading-accent: #a49aff;
   --reading-action: #6756e9;
   --reading-hover: #5143e5;
@@ -28,10 +28,10 @@
   --reading-incorrect: #f49aa6;
   --reading-incorrect-paper: #402631;
 }
-:is([data-reading-lesson], [data-listening-layout]) :is(h1, .practice-story h2) {
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) :is(h1, .practice-story h2) {
   font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
 }
-:is([data-reading-lesson], [data-listening-layout]) :is(.practice-reading-header, .practice-reading-feedback) {
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) :is(.practice-reading-header, .practice-reading-feedback) {
   border-color: var(--reading-line);
 }
 [data-reading-lesson] .practice-story p {
@@ -43,28 +43,41 @@
 }
 [data-reading-lesson] .practice-story p:nth-of-type(3n+2) { background: var(--reading-paper-second); }
 [data-reading-lesson] .practice-story p:nth-of-type(3n+3) { background: var(--reading-paper-third); }
-:is([data-reading-lesson], [data-listening-layout]) .practice-reading-choice { border-color: var(--reading-control); }
-:is([data-reading-lesson], [data-listening-layout]) .practice-reading-choice input { accent-color: var(--reading-accent); }
-:is([data-reading-lesson], [data-listening-layout]) :is(.practice-reading-choice:focus-within, summary:focus-visible) {
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) .practice-reading-choice { border-color: var(--reading-control); }
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) .practice-reading-choice input { accent-color: var(--reading-accent); }
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) :is(.practice-reading-choice:focus-within, summary:focus-visible) {
   outline: 2px solid var(--reading-accent);
   outline-offset: 3px;
 }
-:is([data-reading-lesson], [data-listening-layout]) .practice-reading-choice[data-verdict="correct"] {
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) .practice-reading-choice[data-verdict="correct"] {
   border-color: var(--reading-correct);
   background: var(--reading-correct-paper);
   color: var(--reading-ink);
 }
-:is([data-reading-lesson], [data-listening-layout]) .practice-reading-choice[data-verdict="incorrect"] {
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) .practice-reading-choice[data-verdict="incorrect"] {
   border-color: var(--reading-incorrect);
   background: var(--reading-incorrect-paper);
   color: var(--reading-ink);
 }
-:is([data-reading-lesson], [data-listening-layout]) .practice-reading-feedback[data-verdict="correct"] { border-inline-start-color: var(--reading-correct); }
-#guided-practice:is([data-reading-lesson], [data-listening-layout]) .btn-primary {
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) .practice-reading-feedback[data-verdict="correct"] { border-inline-start-color: var(--reading-correct); }
+#guided-practice:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) .btn-primary {
   color: #fff;
   background: var(--reading-action);
   border-color: var(--reading-action);
 }
-#guided-practice:is([data-reading-lesson], [data-listening-layout]) .btn-primary:hover { background: var(--reading-hover); }
-:is([data-reading-lesson], [data-listening-layout]) .lesson-result__actions:has(.practice-result-actions:empty) { display: none; }
+#guided-practice:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) .btn-primary:hover { background: var(--reading-hover); }
+:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout]) .lesson-result__actions:has(.practice-result-actions:empty) { display: none; }
 [data-listening-layout] audio { display: block; min-height: 44px; }
+
+.practice-dialogue { display: grid; gap: .5rem; margin-block: 1rem; }
+.practice-dialogue__turn {
+  margin: 0;
+  padding: .65rem .9rem;
+  border-inline-start: 3px solid var(--reading-control);
+  border-radius: .5rem;
+  background: var(--reading-paper);
+  color: var(--reading-ink);
+  overflow-wrap: anywhere;
+  font: 400 1.125rem/1.55 Georgia, serif;
+}
+.practice-dialogue__turn:nth-child(even) { background: var(--reading-paper-second); }

@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
-{% set branded_practice = lesson.type in ('reading', 'listening_quiz', 'grammar', 'collocation_matching', 'sentence_completion', 'listening_immersion', 'audio_fill_blank', 'dictation') and not reading_preview_endpoint %}
+{% set branded_practice = lesson.type in ('reading', 'listening_quiz', 'grammar', 'collocation_matching', 'sentence_completion', 'listening_immersion', 'audio_fill_blank', 'dictation', 'dialogue_completion_quiz') and not reading_preview_endpoint %}
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
 {% block styles %}
 {{ super() }}
-{% if lesson.type in ('reading', 'listening_quiz') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261129-listening-design') }}">
+{% if lesson.type in ('reading', 'listening_quiz', 'dialogue_completion_quiz') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261129-dialogue-design') }}">
 {% endif %}
 {% if lesson.type == 'grammar' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261129-grammar-result') }}">
@@ -99,12 +99,13 @@
 {% block content %}
 {% set final_layout = lesson.type == 'final_test' %}
 {% set listening_layout = lesson.type == 'listening_quiz' %}
+{% set dialogue_layout = lesson.type == 'dialogue_completion_quiz' %}
 <main id="guided-practice" class="container py-4" style="max-width:800px"
       data-endpoint="{{ reading_preview_endpoint or url_for('curriculum_lessons.practice_document', lesson_id=lesson.id) }}"
       {% if reading_preview_endpoint %}data-reading-preview="true"
       {% elif course_practice %}data-course-practice="true"{% if course_next %} data-course-next="{{ course_next }}"{% endif %}
       {% else %}data-result-plan="{{ url_for('words.daily_plan_next_step') }}"{% endif %}
-      {% if lesson.type in ('reading', 'text') %}data-reading-layout="true"{% elif listening_layout %}data-listening-layout="true"{% endif %}
+      {% if lesson.type in ('reading', 'text') %}data-reading-layout="true"{% elif listening_layout %}data-listening-layout="true"{% elif dialogue_layout %}data-dialogue-layout="true"{% endif %}
       {% if lesson.type == 'reading' %}data-reading-lesson{% endif %}
       {% if lesson.type == 'grammar' %}data-grammar-layout="true"{% endif %}
       {% if lesson.type == 'collocation_matching' %}data-pair-layout="true"{% endif %}
@@ -114,7 +115,7 @@
       {% if not reading_preview_endpoint %}data-weighted-practice="true"{% endif %}
       {% if final_layout %}data-final-layout="true"{% endif %}
       data-account="{{ current_user.id }}" data-lesson="{{ lesson.id }}">
-  {% if lesson.type in ('reading', 'text') or listening_layout or final_layout %}<header class="practice-reading-header">{% endif %}
+  {% if lesson.type in ('reading', 'text') or listening_layout or dialogue_layout or final_layout %}<header class="practice-reading-header">{% endif %}
   {% if reading_preview_endpoint %}
   <a href="{{ url_for('curriculum_admin.view_lesson', lesson_id=lesson.id) }}" class="btn btn-outline-secondary mb-3">К карточке урока</a>
   {% elif course_practice %}
@@ -122,7 +123,7 @@
   {% else %}
   <a href="{{ url_for('words.dashboard') }}" class="btn btn-outline-secondary mb-3">К плану дня</a>
   {% endif %}
-  {% if lesson.type in ('reading', 'text') or listening_layout or final_layout %}</header>{% endif %}
+  {% if lesson.type in ('reading', 'text') or listening_layout or dialogue_layout or final_layout %}</header>{% endif %}
   {% if reading_preview_endpoint %}<p class="text-secondary small">Предпросмотр ученика. Ответы и результат не сохраняются.</p>{% endif %}
   <h1 class="h3">{{ lesson.title }}</h1>
   <p id="practice-goal" class="text-secondary" hidden></p>
@@ -146,5 +147,5 @@
 <script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261129-course-card-result') }}" defer></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/practice-drafts.js', v='20261124-resume') }}" defer></script>
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-dictation-result') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-dialogue-result') }}" defer></script>
 {% endblock %}

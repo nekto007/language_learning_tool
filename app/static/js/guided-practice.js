@@ -16,7 +16,8 @@
   const completionLayout = root.dataset.completionLayout === 'true';
   const audioBlankLayout = root.dataset.audioBlankLayout === 'true';
   const dictationLayout = root.dataset.dictationLayout === 'true';
-  const compactLayout = readingLayout || listeningLayout;
+  const dialogueLayout = root.dataset.dialogueLayout === 'true';
+  const compactLayout = readingLayout || listeningLayout || dialogueLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
   const drafts = !readingPreview && window.LLTPracticeDrafts ? new window.LLTPracticeDrafts.Store(window, root.dataset.account, root.dataset.lesson) : null;
@@ -256,7 +257,7 @@
       const next = node('a', plan.title, 'btn btn-primary');
       next.href = plan.url; controls.append(next);
     }
-    if (!compactLayout || (readingLayout && resultActions.closest('.lesson-result') && !showNext)) {
+    if (!compactLayout || (dialogueLayout && !showNext) || (readingLayout && resultActions.closest('.lesson-result') && !showNext)) {
       const exit = node('a', 'К плану дня', showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
       exit.href = root.querySelector('a').href; controls.append(exit);
     }
@@ -782,6 +783,13 @@
     if (finalLayout) {
       if (q.instruction && q.instruction !== 'Выбери ответ') screen.append(node('p', q.instruction, 'text-secondary mb-1'));
       screen.append(node('h2', q.prompt, 'h4 mb-3'));
+    } else if (dialogueLayout) {
+      screen.append(node('h2', q.instruction, 'h5'));
+      const dialogue = node('div', null, 'practice-dialogue');
+      for (const line of q.prompt.split('\n').filter(text => text.trim())) {
+        dialogue.append(node('p', line, 'practice-dialogue__turn'));
+      }
+      screen.append(dialogue);
     } else {
       screen.append(node('h2', q.instruction, 'h5'), node('p', q.prompt, 'fs-4 fw-bold'));
     }

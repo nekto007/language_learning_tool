@@ -95,7 +95,7 @@
            only carries correct_answers/total/score/feedback), so it always read
            "+0". Real quiz XP lives in UserStatistics.total_xp (idempotent,
            score-scaled) and isn't surfaced here. #}
-        {% if lesson.type != 'listening_quiz' %}
+        {% if lesson.type not in ('listening_quiz', 'dialogue_completion_quiz') %}
         <div class="stat-card percentage">
           <div class="stat-icon">🎯</div>
           <div class="stat-value">{{ (previous_data.get('score', 0))|round(0)|int }}%</div>
@@ -549,7 +549,7 @@
                       <div class="quiz-dialogue-line">
                         {% if line is mapping %}
                           <strong>{{ line.speaker }}:</strong>
-                          {% if line.get('blank') %}
+                          {% if line.get('blank') and '__' not in (line.text or '') %}
                             <span class="quiz-blank-marker">___</span>
                           {% else %}
                             {{ line.text|sanitize }}
@@ -1750,7 +1750,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   {% if is_completed %}
     {% set saved_score = previous_data.get('score', 0) if previous_data else 0 %}
-    const completionScore = {{ saved_score|int if lesson.type == 'listening_quiz' else saved_score|round(0)|int }};
+    const completionScore = {{ saved_score|int if lesson.type in ('listening_quiz', 'dialogue_completion_quiz') else saved_score|round(0)|int }};
     // Reveal the legacy curriculum-next buttons first so the standalone
     // branch has somewhere to fall through to; ``showLessonCompletion``
     // hides them again the moment plan-aware mode wins.
