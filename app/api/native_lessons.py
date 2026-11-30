@@ -387,7 +387,7 @@ def checked_course_answer(
         raise NativeLessonError('invalid_input')
     row, question = rows_for(lesson)[index], questions[index]
     from app.api.native_content import check_course_answer
-    feedback = check_course_answer(lesson, question, body['answer'])
+    feedback = check_course_answer(lesson, question, body['answer'], include_pair_results=allow_web_course)
     if correction:
         from app.api.quiz_corrections import correction_help
         feedback['correction_help'] = correction_help(row, question, body['answer'], feedback, level)

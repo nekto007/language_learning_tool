@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% set branded_practice = lesson.type in ('reading', 'listening_quiz', 'grammar', 'collocation_matching') and not reading_preview_endpoint %}
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
 {% block styles %}
 {{ super() }}
@@ -8,7 +9,10 @@
 {% if lesson.type == 'grammar' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261129-grammar-result') }}">
 {% endif %}
-{% if lesson.type in ('reading', 'listening_quiz', 'grammar') and not reading_preview_endpoint %}
+{% if lesson.type == 'collocation_matching' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
+{% endif %}
+{% if branded_practice %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
 {% endif %}
 <style nonce="{{ csp_nonce }}">
@@ -97,6 +101,7 @@
       {% if lesson.type in ('reading', 'text') %}data-reading-layout="true"{% elif listening_layout %}data-listening-layout="true"{% endif %}
       {% if lesson.type == 'reading' %}data-reading-lesson{% endif %}
       {% if lesson.type == 'grammar' %}data-grammar-layout="true"{% endif %}
+      {% if lesson.type == 'collocation_matching' %}data-pair-layout="true"{% endif %}
       {% if not reading_preview_endpoint %}data-weighted-practice="true"{% endif %}
       {% if final_layout %}data-final-layout="true"{% endif %}
       data-account="{{ current_user.id }}" data-lesson="{{ lesson.id }}">
@@ -116,7 +121,7 @@
   <p id="practice-storage-warning" role="status" class="alert alert-warning" hidden></p>
   {% if not reading_preview_endpoint %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
   <section id="practice-screen" aria-live="polite" aria-atomic="false"><p data-practice-loading>Открываем занятие…</p></section>
-  {% if lesson.type in ('reading', 'listening_quiz', 'grammar') and not reading_preview_endpoint %}
+  {% if branded_practice %}
   <template data-practice-result>
     {% with result_kind='scored' %}
       {% include "components/_lesson_completion_result.html" %}
@@ -128,9 +133,9 @@
 {% endblock %}
 {% block scripts %}
 {{ super() }}
-{% if lesson.type in ('reading', 'listening_quiz', 'grammar') and not reading_preview_endpoint %}
+{% if branded_practice %}
 <script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261129-course-card-result') }}" defer></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/practice-drafts.js', v='20261124-resume') }}" defer></script>
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-grammar-result') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-pair-result') }}" defer></script>
 {% endblock %}

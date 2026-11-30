@@ -12,6 +12,7 @@
   const readingLayout = root.dataset.readingLayout === 'true';
   const listeningLayout = root.dataset.listeningLayout === 'true';
   const grammarLayout = root.dataset.grammarLayout === 'true';
+  const pairLayout = root.dataset.pairLayout === 'true';
   const compactLayout = readingLayout || listeningLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
@@ -508,14 +509,34 @@
       if (!checked) box.append(button('Убрать последнее слово', () => { set(JSON.stringify(values.slice(0, -1))); draw(); }));
     } else if (q.input === 'match') {
       let values; try { values = JSON.parse(state.answers[q.id] || '{}'); } catch (_) { values = {}; }
-      (q.left_options || []).forEach(left => {
+      const options = pairLayout ? [...q.options].sort((a, b) => a.label.localeCompare(b.label)) : q.options;
+      (q.left_options || []).forEach((left, index) => {
         const label = node('label', left.label, 'd-block mb-3'); const select = node('select', null, 'form-select mt-2');
         select.style.minHeight = '44px';
         const empty = node('option', 'Выбери пару'); empty.value = ''; select.append(empty);
-        q.options.forEach(right => { const option = node('option', right.label); option.value = right.value; select.append(option); });
+        options.forEach(right => { const option = node('option', right.label); option.value = right.value; select.append(option); });
         select.value = values[left.value] || ''; select.disabled = !!checked;
         select.addEventListener('change', () => { values[left.value] = select.value; if (!select.value) delete values[left.value]; set(JSON.stringify(values)); });
-        label.append(select); box.append(label);
+        label.append(select);
+        if (pairLayout) {
+          label.className = 'practice-pair';
+          const verdict = checked?.pair_results?.[index];
+          const status = node('small', null, 'practice-pair__status');
+          status.setAttribute('aria-live', 'polite');
+          const updateStatus = () => {
+            label.dataset.pairState = verdict === true ? 'correct'
+              : verdict === false ? 'incorrect' : checked ? 'checked'
+              : select.value ? 'selected' : 'empty';
+            status.textContent = {
+              correct: 'Верная пара', incorrect: 'Неверная пара', checked: 'Пара проверена',
+              selected: 'Пара выбрана', empty: '',
+            }[label.dataset.pairState];
+          };
+          updateStatus();
+          select.addEventListener('change', updateStatus);
+          label.append(status);
+        }
+        box.append(label);
       });
     } else {
       const field = node('textarea', null, 'form-control'); field.rows = q.input === 'long_text' ? 8 : 2;
@@ -598,9 +619,15 @@
         : completedResult(r) ? 'Занятие завершено' : 'Есть что повторить', 'h4'));
       if (r.web_weighted) {
         summary.append(node('p', `Итог: ${r.score}%`, 'fs-3 fw-bold practice-reading-result'));
-        summary.append(node('p', `С первого раза: ${r.web_weighted.first_correct_count} из ${r.total_count} · ${Math.trunc(r.web_weighted.first_score)}%`));
-        const corrected = r.total_count - r.web_weighted.first_correct_count;
-        if (corrected > 0) summary.append(node('p', `Исправлено: ${corrected}`));
+        if (pairLayout && r.units_total != null) {
+          summary.append(node('p', `С первого раза: ${r.units_correct} из ${r.units_total} пар`));
+          const corrected = r.units_total - r.units_correct;
+          if (corrected > 0) summary.append(node('p', `Исправлено пар: ${corrected}`));
+        } else {
+          summary.append(node('p', `С первого раза: ${r.web_weighted.first_correct_count} из ${r.total_count} · ${Math.trunc(r.web_weighted.first_score)}%`));
+          const corrected = r.total_count - r.web_weighted.first_correct_count;
+          if (corrected > 0) summary.append(node('p', `Исправлено: ${corrected}`));
+        }
       } else if (readingLayout && !isCorrection() && r.total_count > 0) {
         summary.append(node('p', `Верных ответов: ${r.correct_count}/${r.total_count}`, 'fs-4 fw-bold practice-reading-result'));
       }
@@ -608,7 +635,7 @@
       if (theoryFinished) summary.append(node('p', 'Теория изучена', 'fs-5'));
       const units = isCorrection() ? {correct: first.first_units_correct, total: first.first_units_total, label: first.first_unit_label}
         : {correct: r.units_correct, total: r.units_total, label: r.unit_label};
-      if (units.total != null) summary.append(node('p', `${units.label}: ${units.correct} из ${units.total}`));
+      if (units.total != null && !(pairLayout && r.web_weighted)) summary.append(node('p', `${units.label}: ${units.correct} из ${units.total}`));
       if (isCorrection()) summary.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
       if (r.correction_pending) summary.append(node('p', 'В первой попытке были ошибки.'));
       resultActions = node('div', null, 'practice-result-actions');

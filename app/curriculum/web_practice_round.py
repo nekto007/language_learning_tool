@@ -232,7 +232,7 @@ def check_round(lesson_id: int, body: object) -> dict:
     else:
         if (qid, step) != (before['question_id'], before['step']):
             raise NativeLessonError('round_step_changed', 409)
-        feedback = check_course_answer(lesson, by_id[qid], answer)
+        feedback = check_course_answer(lesson, by_id[qid], answer, include_pair_results=True)
         _record(state, by_id[qid], answer, feedback)
     if row is None:
         # Finishing also flushes the new row. Keep its JSON separate so the

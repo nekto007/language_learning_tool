@@ -717,7 +717,7 @@ def _order_feedback(question: dict, value: str, feedback: dict) -> dict:
     return feedback
 
 
-def check_course_answer(lesson, question, answer):
+def check_course_answer(lesson, question, answer, *, include_pair_results: bool = False) -> dict:
     """Use the submit grader for feedback without writing learner state."""
     from app.curriculum.constants import is_objective_practice
     from app.api.native_lessons import NativeLessonError
@@ -737,9 +737,11 @@ def check_course_answer(lesson, question, answer):
     if lesson.type == 'grammar' or lesson.type in QUIZZES:
         from app.grammar_lab.guided_learning import check_answer
         return _order_feedback(question, answer, check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
-    _, feedback, _, _ = grade(lesson, [question], {question['id']: answer}, 50,
-                             selected_rows=[row])
+    scored, feedback, _, _ = grade(lesson, [question], {question['id']: answer}, 50,
+                                  selected_rows=[row])
     result = feedback[0]
+    if include_pair_results and lesson.type == 'collocation_matching':
+        result['pair_results'] = [pair['correct'] for pair in scored['pair_results']]
     if not result['correct'] and not result.get('explanation'):
         result['explanation'] = "\n".join(b['body'] for b in question.get('theory_help', []))
         if not result['explanation']:

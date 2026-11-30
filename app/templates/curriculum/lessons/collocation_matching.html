@@ -5,7 +5,8 @@
 {% set block_description = _('Практика устойчивых словосочетаний') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
 {% endblock %}
 
 {% block lesson_content %}
@@ -106,8 +107,10 @@
   <div class="lesson-shell__result" id="matching-result"
        role="status" aria-live="polite" aria-atomic="true" hidden>
     <div id="result-summary"></div>
-    <div class="cm-final-actions" id="matching-final-actions"></div>
   </div>
+  {% with result_kind='scored' %}
+    {% include "components/_lesson_completion_result.html" %}
+  {% endwith %}
 </section>
 
 <script nonce="{{ csp_nonce }}">
@@ -147,7 +150,11 @@ const completedPairs = {{ completed_pairs | tojson }};
 const roundCount = {{ round_count | default(1) }};
 const roundOfPhrase = {{ round_of_phrase | tojson }};
 let currentRound = 0;
-let lastSubmitData = null;
+{% set saved_result = progress.data if is_completed and progress.data else {} %}
+let lastSubmitData = {
+  score: {{ saved_result.get('score')|tojson }},
+  first_try_items: {{ saved_result.get('first_try_items')|tojson }},
+};
 
 // === Rounds ==============================================================
 // A view over the same global indices: ``matched``, /check-item and the
@@ -420,7 +427,7 @@ function renderFinalState(nextLessonUrl, dailyPlanCtx) {
   const section = document.getElementById('cm-section');
   if (section) section.classList.add('cm-lesson--completed');
   const banner = document.getElementById('cm-completed-banner');
-  if (banner) banner.hidden = false;
+  if (banner) banner.hidden = true;
 
   // Neutral top progress label — reserve celebratory "Отлично!" for the
   // summary block below so the same praise is not shown twice.
@@ -431,38 +438,27 @@ function renderFinalState(nextLessonUrl, dailyPlanCtx) {
       totalPairs + '</span> / <span data-progress-total>' + totalPairs + '</span>';
   }
 
-  const resultDiv = document.getElementById('matching-result');
-  const summaryDiv = document.getElementById('result-summary');
-  summaryDiv.textContent = '';
-  const badge = document.createElement('div');
-  badge.className = 'result-badge result-badge--correct';
-  const iconSpan = document.createElement('span');
-  iconSpan.className = 'result-badge__icon';
-  iconSpan.innerHTML = '<i class="fas fa-check-circle"></i>';
-  badge.appendChild(iconSpan);
-  const label = document.createElement('span');
-  // Natural-language summary: "Отлично! 6 из 6 пар собраны." replaces the
-  // earlier "Все пары собраны. (6/6)" — the parenthesised count read like
-  // a debug artefact next to the celebratory praise.
+  const result = document.getElementById('confirmed-lesson-result');
+  const summary = result.querySelector('[data-result-summary]');
+  const label = document.createElement('p');
   // First-try accuracy is the lesson's score (owner: «XP за правильные ответы»);
   // matching everything is how the lesson ends, not what it measures.
   const firstTry = lastSubmitData && typeof lastSubmitData.first_try_items === 'number'
     ? lastSubmitData.first_try_items : null;
   const scoreVal = lastSubmitData && typeof lastSubmitData.score === 'number' ? lastSubmitData.score : null;
-  let labelText = '{{ _("Отлично!") }} ' + totalPairs + ' {{ _("из") }} ' + totalPairs + ' {{ _("пар собраны.") }}';
+  let labelText = '{{ _("Собрано:") }} ' + totalPairs + ' {{ _("из") }} ' + totalPairs + ' {{ _("пар") }}.';
   if (firstTry !== null) {
     labelText += ' {{ _("С первой попытки:") }} ' + firstTry + ' {{ _("из") }} ' + totalPairs
-      + (scoreVal !== null ? ' (' + scoreVal + '%).' : '.');
+      + (scoreVal !== null ? ' (' + Math.trunc(scoreVal) + '%).' : '.');
   }
   label.textContent = labelText;
-  badge.appendChild(label);
-  summaryDiv.appendChild(badge);
+  summary.replaceChildren(label);
 
   // Final action row mirrors the global lsn-completion block in
   // lesson_base_template.html: secondary outline "К списку уроков" on the
   // left, primary "Следующий урок →" on the right. Using the same lsn-btn
   // classes keeps the look identical across every lesson type.
-  const finalActions = document.getElementById('matching-final-actions');
+  const finalActions = result.querySelector('nav');
   const dpSource = dailyPlanCtx || DAILY_PLAN_CTX;
   const dp = (dpSource && dpSource.is_daily_plan) ? dpSource : null;
   if (finalActions) {
@@ -487,10 +483,8 @@ function renderFinalState(nextLessonUrl, dailyPlanCtx) {
     }
   }
 
-  resultDiv.hidden = false;
-  // Intentionally do NOT call showLessonCompletion() — the inline result above
-  // is the canonical "lesson finished" surface; the base template's global
-  // "Урок завершён!" block would otherwise stack a duplicate finalisation.
+  document.getElementById('matching-result').hidden = true;
+  window.LessonCompletion.showReceipt(result, {version: 1});
 }
 
 function renderSubmitError() {
@@ -536,7 +530,7 @@ async function finalizeLesson() {
     data = await resp.json().catch(() => ({}));
     // fetch() resolves on 4xx/5xx — only resp.ok + data.success mean the
     // server actually persisted completion + XP. Otherwise show an error.
-    if (!resp.ok || data.success === false) {
+    if (!resp.ok || data.success === false || data.matched_items !== totalPairs) {
       renderSubmitError();
       return;
     }
@@ -548,7 +542,6 @@ async function finalizeLesson() {
 
   lastSubmitData = data;
   renderFinalState(data.next_lesson_url, data.daily_plan_ctx);
-  document.getElementById('matching-result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // If the user previously finished this lesson, replay the matched state on

@@ -1,5 +1,6 @@
 """Web round checks use real signed documents and stored first-pass evidence."""
 
+import json
 from typing import Any
 
 import pytest
@@ -47,6 +48,37 @@ def test_weights_are_floored_after_exact_summation() -> None:
     assert weighted_score({str(i): 1 if i < 3 else 2 for i in range(7)}, 7) == 88
     for rank, score in [(1, 100), (2, 80), (3, 64), (8, 20)]:
         assert weighted_score({str(i): rank for i in range(7)}, 7) == score
+
+
+def test_collocations_report_only_graded_pair_states_and_keep_first_pass_totals(web_round: dict[str, Any]) -> None:
+    from app.api.native_content import check_course_answer
+
+    r = web_round
+    lesson = r['lesson']
+    lesson.type = 'collocation_matching'
+    lesson.content = {'pairs': [
+        {'phrase': 'take a seat', 'translation': 'sit down'},
+        {'phrase': 'lend a hand', 'translation': 'help'},
+        {'phrase': 'make room', 'translation': 'free space'},
+    ]}
+    db.session.commit()
+    doc = document(r)
+    wrong = json.dumps({'0': '1', '1': '0', '2': '2'})
+    assert 'pair_results' not in doc['questions'][0]
+    assert 'pair_results' not in check_course_answer(lesson, doc['questions'][0], wrong)
+    checked = send(r, doc, 0, '0', wrong)
+    assert checked.status_code == 200
+    assert checked.json['feedback']['pair_results'] == [False, False, True]
+    assert checked.json['round']['phase'] == 'correction'
+    assert send(r, doc, 0, '0', wrong).json == checked.json
+
+    correct = json.dumps({'0': '0', '1': '1', '2': '2'})
+    final = send(r, doc, 1, '0', correct)
+    assert final.status_code == 200
+    assert final.json['feedback']['pair_results'] == [True, True, True]
+    result = final.json['round']['result']
+    assert (result['units_correct'], result['units_total'], result['score']) == (1, 3, 80)
+    assert result['feedback'][0]['pair_results'] == [False, False, True]
 
 
 @pytest.mark.parametrize(('question_count', 'legacy_missing_result'), [(1, False), (2, False), (1, True)])
