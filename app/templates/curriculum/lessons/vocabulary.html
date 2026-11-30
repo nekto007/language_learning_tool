@@ -230,6 +230,7 @@ const lessonConfig = {
   isCompleted: {% if is_completed %}true{% else %}false{% endif %},
   totalWords: {{ words|length }},
   lessonId: {{ lesson.id }},
+  accountId: {{ current_user.get_id()|tojson }},
   csrfToken: '{{ csrf_token() }}',
   autoplayDefault: {{ 'true' if autoplay_default else 'false' }},
   resume: {{ resume_state|tojson }},
@@ -246,7 +247,7 @@ document.getElementById('vocab-starter-form').addEventListener('submit', functio
   document.getElementById('vocab-starter-result').hidden = false;
 });
 {% endif %}
-const savedChoices = {{ ((previous_data or {}).get('vocabulary_choices') or {})|tojson }};
+const serverChoices = {{ ((previous_data or {}).get('vocabulary_choices') or {})|tojson }};
 const choices = new Map();
 const cardsState = {
   currentIndex: 0,
@@ -265,6 +266,24 @@ const btnNext = document.getElementById('btn-next');
 const progressBar = document.getElementById('cards-progress-bar');
 const currentCardNum = document.getElementById('current-card-num');
 const noCardsMessage = document.getElementById('no-cards-message');
+const draftKey = `llt:vocabulary:${lessonConfig.accountId}:${lessonConfig.lessonId}`;
+const deckTerms = JSON.stringify(Array.from(cards, card => card.dataset.term));
+
+function readBrowserDraft() {
+  try {
+    const retry = new URLSearchParams(location.search).get('retry') === 'true';
+    const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    if (retry && !reload) {
+      sessionStorage.removeItem(draftKey);
+      return null;
+    }
+    const draft = JSON.parse(sessionStorage.getItem(draftKey));
+    return draft?.deckTerms === deckTerms ? draft.data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 
 // Audio player
 const audioPlayer = new Audio();
@@ -287,8 +306,11 @@ function init() {
   // snapshot on this first show: the browser blocks play() before a gesture,
   // and re-saving what was just loaded is noise.
   let startIndex = 0;
-  const resume = lessonConfig.resume;
-  if (!cardsState.completed && resume && Array.isArray(resume.presented)) {
+  const draft = readBrowserDraft();
+  const resume = draft ? {index: draft.card_index, presented: draft.presented, flipped: draft.flipped}
+    : lessonConfig.resume;
+  const savedChoices = draft?.vocabulary_choices || serverChoices;
+  if (resume && Array.isArray(resume.presented)) {
     resume.presented.forEach(i => {
       if (Number.isInteger(i) && i >= 0 && i < cardsState.totalCards) cardsState.viewedCards.add(i);
     });
@@ -475,6 +497,7 @@ function flipCard(card) {
   updateUI();
   const idx = parseInt(card.dataset.index, 10);
   if (Number.isInteger(idx)) cardsState.flippedCards.add(idx);
+  queueSnapshotSave();
 }
 
 function focusActiveCard() {
@@ -620,7 +643,13 @@ function cancelSnapshotSave() {
 }
 
 function queueSnapshotSave() {
-  if (cardsState.completed || cardsState.completing) return;
+  if (cardsState.completing) return;
+  try {
+    sessionStorage.setItem(draftKey, JSON.stringify({deckTerms, data: snapshotPayload().data}));
+  } catch (_) {
+    // Server snapshots still work if this browser blocks storage.
+  }
+  if (cardsState.completed) return;
   cancelSnapshotSave();
   snapshotTimer = setTimeout(() => { snapshotTimer = null; sendSnapshot(false); }, 600);
 }
