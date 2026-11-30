@@ -114,3 +114,81 @@
   height: 1.15rem;
   accent-color: var(--color-primary, #2563eb);
 }
+
+.lsn-page:has(.li-lesson) {
+  --listen-card: #fff;
+  --listen-ink: #161b2b;
+  --listen-muted: #626979;
+  --listen-line: #e1e3eb;
+  --listen-control: #858b9b;
+  --listen-note: #eceefb;
+  --listen-accent: #5143e5;
+  --listen-action: #5143e5;
+  --listen-hover: #4335cc;
+}
+:is([data-theme="dark"], .dark-theme) .lsn-page:has(.li-lesson) {
+  --listen-card: #1d2032;
+  --listen-ink: #f2f1fa;
+  --listen-muted: #a4a9bc;
+  --listen-line: #35394d;
+  --listen-control: #72778b;
+  --listen-note: #2c2948;
+  --listen-accent: #a49aff;
+  --listen-action: #6756e9;
+  --listen-hover: #5143e5;
+}
+.lsn-page:has(.li-lesson) .lsn-title {
+  color: var(--listen-ink);
+  font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
+}
+.li-lesson :is(.li-audio-card, .li-transcript-card, .li-translation-card, .listening-completion-gate) {
+  background: var(--listen-card);
+  color: var(--listen-ink);
+  border: 1px solid var(--listen-line);
+  border-radius: 16px;
+  box-shadow: none;
+}
+.li-lesson :is(.li-transcript-card h3, .li-translation-card h3, .li-transcript-card i, .li-translation-card i) {
+  color: var(--listen-accent);
+}
+.li-lesson :is(.li-transcript-body, .li-translation-body) {
+  color: var(--listen-ink);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+.li-lesson .li-transcript-followup,
+.li-lesson .li-self-assess {
+  color: var(--listen-ink);
+  background: var(--listen-note);
+}
+.li-lesson .audio-speed-label,
+.li-lesson .listening-gate-hint { color: var(--listen-muted); }
+.li-lesson :is(.audio-speed-btn, .transcript-toggle) {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--listen-accent);
+  background: var(--listen-card);
+  border: 1px solid var(--listen-control);
+  border-radius: 12px;
+}
+.li-lesson :is(.audio-speed-btn--active, .transcript-toggle[aria-expanded="true"]) {
+  color: var(--listen-accent);
+  background: var(--listen-note);
+  border-color: var(--listen-accent);
+}
+.li-lesson .li-self-assess input[type="checkbox"] { accent-color: var(--listen-action); }
+.li-lesson #li-submit-btn:not(:disabled),
+.lsn-page:has(.li-lesson) .lesson-result .lsn-btn--primary {
+  min-height: 44px;
+  color: #fff;
+  background: var(--listen-action);
+  border-color: var(--listen-action);
+}
+.li-lesson #li-submit-btn:not(:disabled):hover,
+.lsn-page:has(.li-lesson) .lesson-result .lsn-btn--primary:hover { background: var(--listen-hover); }
+.li-lesson :is(button, input):focus-visible { outline: 2px solid var(--listen-accent); outline-offset: 3px; }
+.lsn-page:has(.li-lesson) .lesson-result { text-align: start; animation: none; }
+.lsn-page:has(.li-lesson) .lesson-result .lsn-completion__actions { justify-content: start; }
+.lsn-page:has(.li-lesson) .lesson-result :is(.lsn-completion__grade, .lsn-completion__score) {
+  color: var(--listen-ink);
+}

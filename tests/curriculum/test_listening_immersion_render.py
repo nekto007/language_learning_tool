@@ -5,7 +5,11 @@ import uuid
 from pathlib import Path
 
 import pytest
+from flask import Flask
+from flask.testing import FlaskClient
+from sqlalchemy.orm import scoped_session
 
+from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from tests.conftest import unique_level_code
 
@@ -169,6 +173,29 @@ class TestListeningImmersionRoute:
 # ---------------------------------------------------------------------------
 
 class TestListeningImmersionSubmit:
+    def test_failed_progress_commit_does_not_claim_completion(
+        self, app: Flask, db_session: scoped_session, test_user: User,
+        client: FlaskClient, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        lesson = _make_listening_immersion_lesson(db_session)
+        _login(client, test_user)
+        client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        lesson_id, user_id = lesson.id, test_user.id
+
+        def failed_commit() -> None:
+            raise RuntimeError("test commit failure")
+
+        with monkeypatch.context() as context:
+            context.setattr(db_session, "commit", failed_commit)
+            response = client.post(
+                f"/curriculum/api/lesson/{lesson_id}/submit",
+                json={"self_assessed": True, "lesson_type": "listening_immersion"},
+            )
+        assert response.status_code == 500
+        assert response.json["success"] is False
+        progress = LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson_id).one()
+        assert progress.status == "in_progress"
+
     def test_submit_self_assessed_completes(self, app, db_session, test_user, client):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)

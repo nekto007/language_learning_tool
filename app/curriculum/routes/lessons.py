@@ -3218,10 +3218,7 @@ def _process_listening_immersion_submission(lesson: 'Lessons', user_id: int, dat
             last_activity=datetime.now(UTC),
         )
         db.session.add(progress)
-    try:
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
+    db.session.commit()
 
     if not was_already_completed:
         try:

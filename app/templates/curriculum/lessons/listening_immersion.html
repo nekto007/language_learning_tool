@@ -10,7 +10,7 @@
 {% set listening_language_mode = listening_language_mode | default('off') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_immersion.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_immersion.css', v='20261129-listened-result') }}">
 <style nonce="{{ csp_nonce }}">
 .li-self-assess span { min-width: 0; }
 .li-self-assess input[type="checkbox"] { flex-shrink: 0; }
@@ -418,7 +418,7 @@ function showListeningResult(data, silent) {
     window.showLessonCompletion({
       title: '{{ _("Попытка завершена") }}',
       grade_name: '{{ _("Правильно") }} ' + data.correct_answers + ' {{ _("из") }} ' + data.total_questions,
-      score: data.score,
+      score: Math.trunc(data.score),
       allowRetry: true,
       retry_label: '{{ _("Попробовать ещё раз") }}',
       reviewResults: true,
@@ -428,8 +428,20 @@ function showListeningResult(data, silent) {
   }
 }
 
+function showConfirmedListening(dailyPlan, silent = false) {
+  document.getElementById('listening-completion-gate').hidden = true;
+  document.getElementById('li-submit-btn').closest('.lesson-shell__actions').hidden = true;
+  window.showLessonCompletion?.({
+    grade_name: {{ _('Прослушивание подтверждено')|tojson }},
+    daily_plan_ctx: dailyPlan,
+    reviewResults: true,
+    silent,
+  });
+}
+
 async function finishLesson() {
   const btn = document.getElementById('li-submit-btn');
+  if (btn.disabled) return;
   btn.disabled = true;
   btn.classList.add('btn--loading');
 
@@ -451,20 +463,7 @@ async function finishLesson() {
       return;
     }
 
-    // Скрываем гейт + кнопку, чтобы серая disabled-кнопка не висела рядом
-    // с глобальной плашкой завершения. Используем общий showLessonCompletion()
-    // из lesson_base_template — единая UI завершения для всех типов уроков
-    // (та же иконка-галочка, заголовок «Урок завершён!», кнопки
-    // «К списку уроков» / «Следующий урок»).
-    const gate = document.getElementById('listening-completion-gate');
-    if (gate) gate.hidden = true;
-    const actions = btn.closest('.lesson-shell__actions');
-    if (actions) actions.hidden = true;
-
-    if (typeof window.showLessonCompletion === 'function') {
-      const dpCtx = data.daily_plan_ctx || {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
-      window.showLessonCompletion({ score: 100, daily_plan_ctx: dpCtx });
-    }
+    showConfirmedListening(data.daily_plan_ctx || {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }});
   } catch (err) {
     console.error('Listening immersion finish error:', err);
     btn.disabled = false;
@@ -491,13 +490,7 @@ document.addEventListener('DOMContentLoaded', function() {
   {% if listening_questions and listening_result %}
   showListeningResult({{ listening_result|tojson }}, true);
   {% elif is_completed and not listening_questions %}
-  // Если урок открыт повторно после завершения — сразу разворачиваем
-  // глобальную плашку «Урок завершён!» (silent=true, без авто-скролла,
-  // чтобы пользователь сначала видел сам контент).
-  if (typeof window.showLessonCompletion === 'function') {
-    const dpCtx = {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
-    window.showLessonCompletion({ score: 100, silent: true, daily_plan_ctx: dpCtx });
-  }
+  showConfirmedListening({{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }}, true);
   {% endif %}
 });
 </script>

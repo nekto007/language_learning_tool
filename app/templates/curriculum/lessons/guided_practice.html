@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% set branded_practice = lesson.type in ('reading', 'listening_quiz', 'grammar', 'collocation_matching', 'sentence_completion') and not reading_preview_endpoint %}
+{% set branded_practice = lesson.type in ('reading', 'listening_quiz', 'grammar', 'collocation_matching', 'sentence_completion', 'listening_immersion') and not reading_preview_endpoint %}
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
 {% block styles %}
 {{ super() }}
