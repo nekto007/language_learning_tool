@@ -59,3 +59,84 @@
   cursor: pointer; user-select: none;
 }
 .sr-loop-toggle input { cursor: pointer; }
+
+.lsn-page:has(.shadow-reading-lesson) {
+  --shadow-card: #fff;
+  --shadow-ink: #161b2b;
+  --shadow-muted: #626979;
+  --shadow-line: #e1e3eb;
+  --shadow-control: #858b9b;
+  --shadow-accent: #5143e5;
+  --shadow-note: #eceefb;
+  --shadow-action: #5143e5;
+  --shadow-hover: #4335cc;
+  --shadow-hint: #895b13;
+  --shadow-hint-card: #fff3da;
+  --shadow-success: #207a4d;
+  --shadow-success-card: #e4f3e9;
+}
+:is([data-theme="dark"], .dark-theme) .lsn-page:has(.shadow-reading-lesson) {
+  --shadow-card: #1d2032;
+  --shadow-ink: #f2f1fa;
+  --shadow-muted: #a4a9bc;
+  --shadow-line: #35394d;
+  --shadow-control: #72778b;
+  --shadow-accent: #a49aff;
+  --shadow-note: #2c2948;
+  --shadow-action: #6756e9;
+  --shadow-hover: #5143e5;
+  --shadow-hint: #f2c36b;
+  --shadow-hint-card: #3b3020;
+  --shadow-success: #70c99b;
+  --shadow-success-card: #18382b;
+}
+.lsn-page:has(.shadow-reading-lesson) .lsn-title {
+  color: var(--shadow-ink);
+  font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
+}
+.shadow-reading-lesson :is(.shadow-phase, .sr-assess-btn) {
+  background: var(--shadow-card);
+  color: var(--shadow-ink);
+  border-color: var(--shadow-control);
+}
+.shadow-reading-lesson .shadow-phase { border-radius: 16px; border-color: var(--shadow-line); }
+.shadow-reading-lesson .shadow-phase__text {
+  max-width: 70ch;
+  overflow-wrap: anywhere;
+  color: var(--shadow-ink);
+  background: var(--shadow-note);
+  line-height: 1.6;
+}
+.shadow-reading-lesson :is(.shadow-phase__hint, .sr-loop-toggle, .shadow-phase__translation) { color: var(--shadow-muted); }
+.shadow-reading-lesson .shadow-phase__gate-hint {
+  color: var(--shadow-hint);
+  background: var(--shadow-hint-card);
+  border-color: var(--shadow-hint);
+}
+.shadow-reading-lesson .shadow-phase__gate-hint--ready {
+  color: var(--shadow-success);
+  background: var(--shadow-success-card);
+  border-color: var(--shadow-success);
+}
+.shadow-reading-lesson .shadow-phase__gate-hint i { color: currentColor; }
+.shadow-reading-lesson button { min-height: 44px; }
+.shadow-reading-lesson .sr-assess-btn--selected {
+  color: var(--shadow-accent);
+  background: var(--shadow-note);
+  border-color: var(--shadow-accent);
+}
+.shadow-reading-lesson :is(button, input):focus-visible {
+  outline: 2px solid var(--shadow-accent);
+  outline-offset: 3px;
+}
+.shadow-reading-lesson .btn-primary:not(:disabled),
+.lsn-page:has(.shadow-reading-lesson) .lesson-result .lsn-btn--primary {
+  color: #fff;
+  background: var(--shadow-action);
+  border-color: var(--shadow-action);
+}
+.shadow-reading-lesson .btn-primary:not(:disabled):hover,
+.lsn-page:has(.shadow-reading-lesson) .lesson-result .lsn-btn--primary:hover { background: var(--shadow-hover); }
+.lsn-page:has(.shadow-reading-lesson) .lesson-result { text-align: start; animation: none; }
+.lsn-page:has(.shadow-reading-lesson) .lesson-result .lsn-completion__actions { justify-content: start; }
+.lsn-page:has(.shadow-reading-lesson) .lesson-result .lsn-completion__grade { color: var(--shadow-ink); }

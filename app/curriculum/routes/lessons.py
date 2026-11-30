@@ -3114,10 +3114,7 @@ def _process_shadow_reading_submission(lesson: 'Lessons', user_id: int, data: di
             )
             db.session.add(progress)
         _store_shadow_assessment(progress, data)
-        try:
-            db.session.commit()
-        except Exception:
-            db.session.rollback()
+        db.session.commit()
 
         try:
             from app.daily_plan.linear.xp import maybe_award_curriculum_xp

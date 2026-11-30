@@ -5,7 +5,7 @@
 {% set block_description = _('Тренировка ритма, интонации и связной речи') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/shadow_reading.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/shadow_reading.css', v='20261129-shadow-result') }}">
 <style nonce="{{ csp_nonce }}">
 .shadow-phase__header { flex-wrap: wrap; }
 .shadow-phase__label { min-width: 0; }
@@ -163,7 +163,7 @@
   </div>
 
   <div class="lesson-shell__actions shadow-actions">
-    <button class="btn btn-outline" id="retry-btn" type="button" onclick="retryAssess()">
+    <button class="btn btn-outline" id="retry-btn" type="button" onclick="retryAssess()" disabled>
       <i class="fas fa-redo"></i> {{ _('Повторить упражнение') }}
     </button>
     <button class="btn btn-primary btn-lg" id="submit-btn" type="button"
@@ -378,6 +378,7 @@ function goToPhase3() {
   if (phase3Unlocked || document.getElementById('btn-skip-phase2').disabled) return;
   if (_phase2Ctrl.audio) _phase2Ctrl.audio.pause();
   phase3Unlocked = true;
+  document.getElementById('retry-btn').disabled = false;
   _setPhaseState('phase-2', 'done');
   _setPhaseState('phase-3', 'active');
   document.getElementById('phase-2-num').innerHTML = '<i class="fas fa-check"></i>';
@@ -407,6 +408,8 @@ function selectAssess(btn) {
 }
 
 function retryAssess() {
+  if (!phase3Unlocked) return;
+  document.getElementById('retry-btn').disabled = true;
   assessRating = '';
   document.querySelectorAll('.sr-assess-btn').forEach(b => {
     b.classList.remove('sr-assess-btn--selected');
@@ -470,6 +473,23 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 
+function showShadowResult(rating, dailyPlan, silent = false) {
+  const choices = [...document.querySelectorAll('.sr-assess-btn')];
+  const selected = choices.find(button => button.dataset.rating === rating);
+  choices.forEach(button => {
+    button.classList.toggle('sr-assess-btn--selected', button === selected);
+    button.setAttribute('aria-checked', String(button === selected));
+    button.disabled = true;
+  });
+  window.showLessonCompletion?.({
+    grade_name: selected ? {{ _('Самооценка')|tojson }} + ': ' + selected.textContent.trim()
+      : {{ _('Практика выполнена')|tojson }},
+    daily_plan_ctx: dailyPlan,
+    reviewResults: true,
+    silent,
+  });
+}
+
 function _coverageOf(ctrl) {
   try {
     const ratio = ctrl && typeof ctrl.coverage === 'function' ? ctrl.coverage() : 0;
@@ -483,6 +503,7 @@ async function submitShadowReading() {
   if (!phase3Unlocked || !assessRating) return;
 
   const btn = document.getElementById('submit-btn');
+  if (btn.disabled) return;
   btn.disabled = true;
   btn.classList.add('btn--loading');
   btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> {{ _("Сохранение...") }}';
@@ -502,6 +523,7 @@ async function submitShadowReading() {
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
+    if (data.success !== true || data.completed !== true) throw new Error('Unconfirmed completion');
 
     _setPhaseState('phase-3', 'done');
     document.getElementById('phase-3-num').innerHTML = '<i class="fas fa-check"></i>';
@@ -513,9 +535,7 @@ async function submitShadowReading() {
     const actions = btn.closest('.lesson-shell__actions');
     if (actions) actions.hidden = true;
 
-    if (typeof window.showLessonCompletion === 'function') {
-      window.showLessonCompletion({ grade_name: '{{ _("Практика выполнена") }}', daily_plan_ctx: data.daily_plan_ctx });
-    }
+    showShadowResult(assessRating, data.daily_plan_ctx);
     if (typeof showSaveToast === 'function') showSaveToast();
   } catch (err) {
     console.error('Shadow reading submit error:', err);
@@ -545,9 +565,9 @@ document.addEventListener('DOMContentLoaded', function _restoreCompleted() {
   _updateProgressBar(3);
   const actions = document.querySelector('.lesson-shell__actions');
   if (actions) actions.hidden = true;
-  if (typeof window.showLessonCompletion === 'function') {
-    window.showLessonCompletion({ grade_name: '{{ _("Практика выполнена") }}', silent: true });
-  }
+  {% set assessment = progress.data.get('shadow_assessment', {}) if progress and progress.data else {} %}
+  showShadowResult({{ (assessment.get('rating') if assessment is mapping else none)|tojson }},
+    {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else none)|tojson }}, true);
 });
 {% endif %}
 </script>

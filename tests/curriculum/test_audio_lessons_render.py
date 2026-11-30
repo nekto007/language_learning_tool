@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from app.curriculum.models import CEFRLevel, Lessons, Module
+from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from tests.conftest import unique_level_code
 
 
@@ -220,12 +220,18 @@ class TestSubmissionRoundTrips:
         client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
-            json={"self_assessed": True, "lesson_type": "shadow_reading"},
+            json={"self_assessed": True, "lesson_type": "shadow_reading",
+                  "rating": "ok", "listen_coverage": 0.55, "shadow_coverage": 0.6},
             content_type="application/json",
         )
         assert resp.status_code == 200
         data = resp.get_json()
         assert data["completed"] is True
+        progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+        assert progress.data["shadow_assessment"]["rating"] == "ok"
+        assert progress.data["shadow_assessment"]["listen_coverage"] == 0.55
+        assert progress.data["shadow_assessment"]["shadow_coverage"] == 0.6
+        assert "score" not in data
 
     def test_audio_fill_blank_submit_passes(
         self, app, db_session, _module, test_user, client
