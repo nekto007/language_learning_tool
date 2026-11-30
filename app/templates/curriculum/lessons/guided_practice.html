@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% set branded_practice = lesson.type in ('reading', 'listening_quiz', 'grammar', 'collocation_matching', 'sentence_completion', 'listening_immersion') and not reading_preview_endpoint %}
+{% set branded_practice = lesson.type in ('reading', 'listening_quiz', 'grammar', 'collocation_matching', 'sentence_completion', 'listening_immersion', 'audio_fill_blank') and not reading_preview_endpoint %}
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
 {% block styles %}
 {{ super() }}
@@ -12,8 +12,8 @@
 {% if lesson.type == 'collocation_matching' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
 {% endif %}
-{% if lesson.type == 'sentence_completion' %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-sentence-result') }}">
+{% if lesson.type in ('sentence_completion', 'audio_fill_blank') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-audio-blank-result') }}">
 {% endif %}
 {% if branded_practice %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
@@ -106,6 +106,7 @@
       {% if lesson.type == 'grammar' %}data-grammar-layout="true"{% endif %}
       {% if lesson.type == 'collocation_matching' %}data-pair-layout="true"{% endif %}
       {% if lesson.type == 'sentence_completion' %}data-completion-layout="true"{% endif %}
+      {% if lesson.type == 'audio_fill_blank' %}data-audio-blank-layout="true"{% endif %}
       {% if not reading_preview_endpoint %}data-weighted-practice="true"{% endif %}
       {% if final_layout %}data-final-layout="true"{% endif %}
       data-account="{{ current_user.id }}" data-lesson="{{ lesson.id }}">
@@ -141,5 +142,5 @@
 <script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261129-course-card-result') }}" defer></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/practice-drafts.js', v='20261124-resume') }}" defer></script>
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-sentence-result') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-audio-blank-result') }}" defer></script>
 {% endblock %}

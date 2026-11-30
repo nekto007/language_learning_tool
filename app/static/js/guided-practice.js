@@ -14,6 +14,7 @@
   const grammarLayout = root.dataset.grammarLayout === 'true';
   const pairLayout = root.dataset.pairLayout === 'true';
   const completionLayout = root.dataset.completionLayout === 'true';
+  const audioBlankLayout = root.dataset.audioBlankLayout === 'true';
   const compactLayout = readingLayout || listeningLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
@@ -438,13 +439,24 @@
     if (!source) return;
     const player = node('audio'); player.controls = true; player.preload = 'metadata'; player.src = source;
     player.className = 'w-100 my-3'; screen.append(player);
-    if (listeningLayout) {
+    if (listeningLayout || audioBlankLayout) {
       player.setAttribute('aria-label', 'Аудиозапись');
+      const failure = node('div', null, 'practice-audio-error');
+      const status = node('p', 'Не удалось загрузить аудиозапись.', 'text-secondary');
+      status.setAttribute('role', 'status');
+      failure.append(status);
+      if (audioBlankLayout) {
+        failure.append(button('Загрузить аудио ещё раз', () => {
+          failure.hidden = true;
+          player.load();
+          player.focus();
+        }));
+      }
+      failure.hidden = true;
+      player.after(failure);
       player.addEventListener('error', () => {
-        const status = node('p', 'Не удалось загрузить аудиозапись.', 'text-secondary');
-        status.setAttribute('role', 'status');
-        player.after(status);
-      }, {once: true});
+        failure.hidden = false;
+      });
     }
   };
   const input = q => {
@@ -540,7 +552,18 @@
         box.append(label);
       });
     } else {
-      const field = node('textarea', null, 'form-control'); field.rows = q.input === 'long_text' ? 8 : 2;
+      const field = node(audioBlankLayout ? 'input' : 'textarea', null, 'form-control');
+      if (audioBlankLayout) {
+        field.type = 'text';
+        field.enterKeyHint = 'done';
+        field.addEventListener('keydown', event => {
+          const check = screen.querySelector('[data-check]:enabled');
+          if (event.key !== 'Enter' || event.isComposing || !check) return;
+          event.preventDefault();
+          check.focus();
+          check.click();
+        });
+      } else field.rows = q.input === 'long_text' ? 8 : 2;
       field.setAttribute('aria-label', 'Твой ответ'); field.autocomplete = 'off'; field.spellcheck = false;
       field.value = state.answers[q.id] || ''; field.disabled = !!checked;
       field.addEventListener('input', () => set(field.value)); box.append(field);
@@ -761,7 +784,7 @@
     if (q.context) screen.append(node('p', q.context));
     const recording = q.audio_url || lesson.audio_url;
     if (recording) audio(recording);
-    else if (listeningLayout) screen.append(node('p', 'К этому вопросу нет аудиозаписи.', 'text-secondary'));
+    else if (listeningLayout || audioBlankLayout) screen.append(node('p', 'К этому вопросу нет аудиозаписи.', 'text-secondary'));
     if (q.image_url) { const img = node('img'); img.src = q.image_url; img.alt = 'Иллюстрация к заданию'; img.className = 'img-fluid my-3'; screen.append(img); }
     if (q.video_url || lesson.video_url) { const video = node('video'); video.controls = true; video.src = q.video_url || lesson.video_url; video.className = 'w-100 my-3'; screen.append(video); }
     if (!isFinal() && q.translation && lesson.support_mode === 'inline') screen.append(node('p', q.translation, 'text-secondary'));
@@ -795,7 +818,7 @@
     }
     const feedback = state.checks[q.id];
     if (feedback) {
-      if (compactLayout || completionLayout) {
+      if (compactLayout || completionLayout || audioBlankLayout) {
         appendReadingFeedback(screen, q, feedback, {reference});
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');

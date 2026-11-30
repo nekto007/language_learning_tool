@@ -4,6 +4,10 @@
 {% set instruction_text = _('Прослушайте аудио. Затем вставьте слова, которые вы услышали.') %}
 {% set block_description = _('Тренировка восприятия речи и лексики') %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-audio-blank-result') }}">
+{% endblock %}
+
 {% block lesson_content %}
 <section class="lesson-shell afb-lesson" aria-labelledby="afb-title">
   <header class="lesson-shell__header">
@@ -53,12 +57,14 @@
         {{ _('Аудио не загрузилось. Попробуйте обновить страницу.') }}
       </div>
     </article>
+    {% elif not items|selectattr('audio_clip_url')|list %}
+    <p class="text-secondary">{{ _('К этому заданию нет аудиозаписи.') }}</p>
     {% endif %}
 
     {% if audio_url %}
     <div class="afb-listen-gate" id="afb-listen-gate" role="note">
       <i class="fas fa-lock"></i>
-      {{ _('Прослушайте аудио хотя бы один раз — после этого станут доступны задания.') }}
+      {{ _('Прослушайте не менее 30 процентов записи, чтобы открыть задания.') }}
     </div>
     {% endif %}
 
@@ -121,6 +127,7 @@
       </label>
       <input
         class="afb-input"
+        enterkeyhint="done"
         id="afb-answer-{{ item_idx }}"
         type="text"
         placeholder="{{ _('Введите ответ...') }}"
@@ -158,8 +165,10 @@
      в terminal-стейте. Result-плашка живёт в общем #lesson-completion,
      поэтому здесь только пустой stub. #}
   <div class="lesson-shell__actions" aria-hidden="true"></div>
-  <div class="lesson-shell__result" hidden aria-hidden="true">
+  <div class="lesson-shell__result" id="afb-result" role="status" hidden>
     <span class="result-badge result-badge--correct" hidden></span>
+    <p id="afb-result-message"></p>
+    <a class="lsn-btn lsn-btn--outline" id="afb-retry-lesson">{{ _('Повторить урок') }}</a>
   </div>
 </section>
 
@@ -245,7 +254,7 @@ function unlockAfbItems() {
 
 function _showAudioError() {
   const card = document.querySelector('.afb-master-audio');
-  if (!card || card.dataset.audioState === 'ready') return;
+  if (!card || card.dataset.audioState === 'error') return;
   card.dataset.audioState = 'error';
   const loading = document.getElementById('afb-audio-loading');
   if (loading) loading.hidden = true;
@@ -283,12 +292,13 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     return false;
   }
+  mainAudio.addEventListener('error', _showAudioError);
+  mainAudio.querySelector('source:last-of-type')?.addEventListener('error', _showAudioError);
   if (mainAudio.readyState >= 1 && _checkAudioReady()) {
     // Уже готов — ничего больше делать не нужно.
   } else {
     mainAudio.addEventListener('loadedmetadata', _checkAudioReady);
     mainAudio.addEventListener('canplay', _checkAudioReady);
-    mainAudio.addEventListener('error', _showAudioError);
     // Fallback — если за 15 сек метаданные не пришли, считаем сломанным.
     setTimeout(function() {
       const card = document.querySelector('.afb-master-audio');
@@ -613,8 +623,8 @@ async function _submitFinal() {
 // каждого item уже отрисован живым flow; здесь только обновляем прогресс-
 // лейбл на «Правильно: X / N» и зовём общий showLessonCompletion для
 // унифицированной плашки «Урок завершён!» + CTA.
-function showResults(data) {
-  const score = data.score || 0;
+function showResults(data, silent = false) {
+  const score = Number.isFinite(data.score) ? Math.trunc(data.score) : undefined;
   const correctItems = data.correct_items || 0;
   const totalItemsResp = data.total_items || totalItems;
   const progLabel = document.getElementById('afb-progress-label');
@@ -623,8 +633,16 @@ function showResults(data) {
       '<span id="afb-filled" data-progress-current>' + correctItems + '</span>' +
       ' / <span data-progress-total>' + totalItemsResp + '</span>';
   }
-  if (typeof window.showLessonCompletion === 'function') {
-    window.showLessonCompletion({ score: score, daily_plan_ctx: data.daily_plan_ctx });
+  const summary = {{ _('Верных ответов')|tojson }} + ': ' + correctItems + '/' + totalItemsResp;
+  if (data.passed && typeof window.showLessonCompletion === 'function') {
+    window.showLessonCompletion({score, grade_name: summary, silent, daily_plan_ctx: data.daily_plan_ctx});
+  } else {
+    const result = document.getElementById('afb-result');
+    document.getElementById('afb-result-message').textContent = summary + (score === undefined ? '' : ' · ' + score + '%');
+    const retry = new URL(location.href);
+    retry.searchParams.set('retry', 'true');
+    document.getElementById('afb-retry-lesson').href = retry;
+    result.hidden = false;
   }
 }
 
@@ -686,16 +704,7 @@ document.addEventListener('DOMContentLoaded', function _restoreCompleted() {
       _showGivenUp(idx, res.user_answer || '', expected);
     }
   });
-  // Прогресс-лейбл показывает «Правильно: X / N».
-  const progLabel = document.getElementById('afb-progress-label');
-  if (progLabel) {
-    progLabel.innerHTML = '{{ _("Правильно:") }} ' +
-      '<span id="afb-filled" data-progress-current>' + (saved.correct_items || 0) + '</span>' +
-      ' / <span data-progress-total>' + (saved.total_items || totalItems) + '</span>';
-  }
-  if (typeof window.showLessonCompletion === 'function') {
-    window.showLessonCompletion({ score: saved.score || 100, silent: true });
-  }
+  showResults({...saved, passed: true}, true);
 });
 {% endif %}
 
