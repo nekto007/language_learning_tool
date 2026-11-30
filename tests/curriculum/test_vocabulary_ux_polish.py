@@ -10,14 +10,18 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
-from flask import url_for
+from flask import Flask, url_for
+from flask.testing import FlaskClient
+from sqlalchemy.orm import Session
 
+from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.routes.vocabulary_lessons import (
     _autoplay_default,
@@ -379,20 +383,184 @@ def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, c
     assert response.status_code == 200
     result = response.get_json()['result']
     assert result['stats'] == {'familiar': 2, 'new': 1, 'previously_studied': 1}
+    assert result['current_deck_metrics'] is None
+    assert 'word_groups' not in result
     assert result['links']['next_lesson'] is None
     assert result['next_lesson_title'] is None
+    assert result['next_lesson_number'] is None
     progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
     assert progress.data['flipped_count'] == 1 and progress.data['cards_viewed'] == 3
+    assert progress.data['_vocabulary_completion']['word_groups'] == {
+        'familiar': sorted([known, old]), 'new': [fresh],
+    }
+    for path in (f'/learn/{lesson.id}/', f'/curriculum/lesson/{lesson.id}/vocabulary'):
+        opened = client.get(path)
+        assert opened.status_code == 200
+        page = BeautifulSoup(opened.data, 'html.parser')
+        panel = page.select_one('#confirmed-lesson-result')
+        assert panel.select_one('[data-vocabulary-stats]')
+        fox = panel.select_one('.lesson-result__vocabulary-heading img')
+        assert fox['src'].endswith('/lesson-completion-fox.webp') and fox['alt'] == ''
+        assert not panel.select_one('details, [data-result-link="deck"]')
+        assert not page.select_one('.vocabulary-cards-lesson')
     award = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').one()
     assert result['xp_awarded'] == award.details['xp'] > 0
     xp = UserStatistics.query.filter_by(user_id=test_user.id).one().total_xp
+    retry = client.get(f'/learn/{lesson.id}/?retry=true')
+    assert BeautifulSoup(retry.data, 'html.parser').select_one('.vocabulary-card')
     assert client.post(url, json=confirmed).get_json()['result'] == result
+    assert not BeautifulSoup(_get(app, client, lesson), 'html.parser').select_one('.vocabulary-card')
     assert client.get(url).get_json()['result'] == result
     db_session.expire_all()
     assert UserStatistics.query.filter_by(user_id=test_user.id).one().total_xp == xp
     assert LessonGrade.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one().attempts_count == 1
     assert direction.repetitions == 3 and direction.next_review == due
     assert UserWord.query.filter_by(user_id=test_user.id).count() == 3
+    fresh_word = UserWord.query.join(CollectionWords).filter(
+        UserWord.user_id == test_user.id, CollectionWords.english_word == fresh,
+    ).one()
+    fresh_word.status = 'mastered'
+    db_session.commit()
+    assert client.get(url).get_json()['result'] == result
     assert client.post(_progress_url(app, lesson), json={
         'status': 'in_progress', 'data': {'_vocabulary_completion': {}},
     }).status_code == 400
+
+
+@pytest.mark.parametrize('choices', [None, {'amber': 'new', 'removed': 'known'}])
+def test_legacy_vocabulary_result_counts_current_deck_without_shipping_saved_choices(
+    app: Flask, db_session: Session, test_user: User, client: FlaskClient, choices: dict[str, str] | None,
+) -> None:
+    from app.study.models import UserWord
+
+    labels = ['Amber', 'anchor', 'chevron', 'drift', 'unlisted']
+    lesson = _lesson(db_session, 'A1', [_word_item(label, '') for label in labels])
+    for label, status, excluded in (
+        ('amber', 'review', False), ('anchor', 'learning', False),
+        ('chevron', 'new', False), ('drift', 'review', True),
+    ):
+        word = _db_word(db_session, label, None)
+        entry = UserWord.get_or_create(test_user.id, word.id)
+        entry.status = status
+        entry.srs_excluded = excluded
+    _db_word(db_session, 'unlisted', None)  # A dictionary row alone does not imply SRS enrollment.
+    receipt = {'stats': {'familiar': 2, 'new': 1, 'previously_studied': 1}, 'xp_awarded': 0}
+    data = {'_vocabulary_completion': receipt}
+    if choices is not None:
+        data['vocabulary_choices'] = choices
+    progress = LessonProgress(user_id=test_user.id, lesson_id=lesson.id, status='completed', data=data)
+    db_session.add(progress)
+    db_session.commit()
+    _login(client, test_user)
+    with app.test_request_context():
+        url = url_for('curriculum_lessons.vocabulary_result', lesson_id=lesson.id)
+
+    result = client.get(url).get_json()['result']
+    assert result['stats'] == receipt['stats']
+    assert result['current_deck_metrics'] == {'total': 3, 'review': 1, 'learning': 1}
+    assert {'word_groups', 'current_deck_groups', 'historical_choices'}.isdisjoint(result)
+    assert not BeautifulSoup(_get(app, client, lesson), 'html.parser').select_one('.vocabulary-card')
+    db_session.expire_all()
+    assert progress.data == data
+    assert UserWord.query.filter_by(user_id=test_user.id).count() == 4
+
+
+def test_completed_vocabulary_uses_current_entry_source(
+    app: Flask, db_session: Session, test_user: User, client: FlaskClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lesson = _lesson(db_session, 'A1', [_word_item('amber', '')])
+    next_lesson = Lessons(module_id=lesson.module_id, number=2, title='Next course lesson',
+                          type='vocabulary', content=lesson.content)
+    db_session.add(next_lesson)
+    progress = LessonProgress(user_id=test_user.id, lesson_id=lesson.id, status='completed', data={})
+    db_session.add(progress)
+    db_session.commit()
+    _login(client, test_user)
+    slots = [
+        {'kind': 'curriculum', 'data': {'lesson_id': lesson.id}, 'completed': True},
+        {'kind': 'srs', 'title': 'Next plan activity', 'url': '/study/', 'data': {}},
+    ]
+    monkeypatch.setattr('app.daily_plan.plan.get_daily_plan', lambda user_id, db=None: {'required': slots})
+    path = f'/learn/{lesson.id}/'
+    plan_path = path + '?from=linear_plan&slot=curriculum'
+    with app.test_request_context():
+        endpoint = url_for('curriculum_lessons.vocabulary_result', lesson_id=lesson.id)
+
+    def open_result(url: str, referer: str) -> dict:
+        response = client.get(url, headers={'Referer': 'http://localhost'+referer})
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        return json.loads(html.split('savedResult: ', 1)[1].splitlines()[0].removesuffix(','))
+
+    plan = open_result(plan_path, path)
+    assert plan['daily_plan']['next_slot_title'] == 'Next plan activity'
+    assert plan['daily_plan']['next_slot_url'] == '/study/'
+    course = open_result(path, plan_path)
+    assert course['daily_plan'] is None
+    assert course['links']['next_lesson'] == f'/learn/{next_lesson.id}/'
+    assert course['next_lesson_title'] == 'Next course lesson'
+
+    via_api = client.get(endpoint + '?from=course', headers={'Referer': 'http://localhost'+plan_path})
+    assert via_api.get_json()['result'] == course
+    via_api = client.get(endpoint + '?from=linear_plan&slot=curriculum')
+    assert via_api.get_json()['result'] == plan
+
+    slots.pop()
+    finished = open_result(plan_path, path)['daily_plan']
+    assert finished['next_slot_url'] is None
+    assert finished['day_secured']
+    assert finished['dashboard_url'] == '/dashboard'
+
+    slots.clear()
+    response = client.get(plan_path + '&source=linear_plan&layout=wide&layout=compact')
+    assert response.status_code == 302
+    assert response.location == '/dashboard'
+    assert open_result(path, plan_path) == course
+    assert client.get(endpoint + '?from=linear_plan').get_json()['result'] == course
+
+
+@pytest.mark.parametrize('is_admin', [False, True], ids=['learner', 'administrator'])
+def test_lesson_entry_resumes_its_course_or_the_current_plan(
+    app: Flask, db_session: Session, test_user: User, client: FlaskClient, monkeypatch: pytest.MonkeyPatch,
+    is_admin: bool,
+) -> None:
+    first = _lesson(db_session, 'A1', [_word_item('amber', '')])
+    current = Lessons(module_id=first.module_id, number=2, title='Next lesson',
+                      type='vocabulary', content=first.content)
+    future = Lessons(module_id=first.module_id, number=5, title='Later lesson',
+                     type='vocabulary', content=first.content)
+    db_session.add_all([current, future])
+    db_session.flush()
+    db_session.add_all([
+        LessonProgress(user_id=test_user.id, lesson_id=first.id, status='completed', data={}),
+        LessonProgress(user_id=test_user.id, lesson_id=future.id, status='in_progress', data={'legacy': True}),
+    ])
+    test_user.is_admin = is_admin
+    db_session.commit()
+    _login(client, test_user)
+    review_url = '/study/cards?source=linear_plan&from=linear_plan&slot=srs'
+    required = [{'kind': 'srs', 'id': 'srs:global', 'url': review_url, 'data': {}}]
+    monkeypatch.setattr('app.daily_plan.plan.get_daily_plan', lambda user_id, db=None: {'required': required})
+    path = f'/learn/{future.id}/'
+    for query in ('source=linear_plan&from=linear_plan', 'from=linear_plan', 'source=linear_plan'):
+        response = client.get(f'{path}?{query}')
+        assert response.status_code == 302 and response.location == review_url
+    course = client.get(path)
+    assert course.status_code == 302 and course.location == f'/learn/{current.id}/'
+    assert client.get(course.location).status_code == 200
+    from app.daily_plan.linear.lesson_context import build_lesson_context
+
+    with app.test_request_context(course.location, headers={'Referer': 'http://localhost' + path + '?from=linear_plan'}):
+        assert not build_lesson_context(test_user.id, db_session, current.id).is_daily_plan
+    assert client.get(f'/learn/{first.id}/').status_code == 200
+    future_progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=future.id).one()
+    assert future_progress.data == {'legacy': True}
+    future_progress.status = 'completed'
+    db_session.commit()
+    for query in ('source=linear_plan&from=linear_plan', 'from=linear_plan', 'source=linear_plan'):
+        response = client.get(f'{path}?{query}')
+        assert response.status_code == 302 and response.location == review_url
+    assert client.get(path).status_code == 200
+    required[0]['completed'] = True
+    assert client.get(f'{path}?source=linear_plan').location == '/dashboard'
+    assert future_progress.data == {'legacy': True}

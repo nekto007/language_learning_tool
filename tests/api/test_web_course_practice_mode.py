@@ -8,7 +8,7 @@ from flask import g
 from flask_jwt_extended import create_access_token
 
 from app.api.native_lessons import _signer
-from app.curriculum.models import LessonAttempt, LessonProgress, Lessons
+from app.curriculum.models import LessonAttempt, LessonProgress, Lessons, Module
 from app.utils.db import db
 from tests.api.test_course_receipt_expiry import receipt, sign_in
 
@@ -17,15 +17,22 @@ def test_catalogue_practice_does_not_complete_a_different_plan_step(
     receipt: dict[str, Any],  # noqa: F811 -- shared fixture.
 ) -> None:
     app, user, web, headers = (receipt[key] for key in ('app', 'user', 'client', 'headers'))
-    first, previous = receipt['lesson'], receipt['other_lesson']
+    first = receipt['lesson']
+    course_module = Module(level_id=first.module.level_id, number=2, title='Independent course module')
+    db.session.add(course_module)
+    db.session.flush()
+    previous = Lessons(module_id=course_module.id, number=1, order=1, type='reading',
+                       title='Completed course lesson', content={'text': 'Read this.'})
+    db.session.add(previous)
+    db.session.flush()
     current = Lessons(
-        module_id=first.module_id, number=3, order=3, type='reading', title='Third lesson',
+        module_id=course_module.id, number=2, order=2, type='reading', title='Second lesson',
         content={'text': 'I will read the map.', 'exercises': [
             {'type': 'ordering', 'words': ['I', 'read', 'maps', '.'], 'correct': 'I read maps.'},
         ]},
     )
-    later = Lessons(module_id=first.module_id, number=4, order=4, type='reading',
-                    title='Fourth lesson', content=current.content)
+    later = Lessons(module_id=course_module.id, number=3, order=3, type='reading',
+                    title='Third lesson', content=current.content)
     db.session.add_all([current, later, LessonProgress(
         user_id=user.id, lesson_id=previous.id, status='completed', completed_at=datetime.now(UTC) - timedelta(days=2),
     )])
@@ -35,7 +42,9 @@ def test_catalogue_practice_does_not_complete_a_different_plan_step(
     endpoint = f'/curriculum/api/lesson/{lesson_id}/practice'
 
     catalogue = BeautifulSoup(web.get(route).text, 'html.parser').select_one('#guided-practice')
-    plan = BeautifulSoup(web.get(route + '?from=linear_plan&slot=curriculum').text, 'html.parser').select_one('#guided-practice')
+    plan_entry = web.get(route + '?from=linear_plan&slot=curriculum')
+    assert plan_entry.status_code == 302 and urlsplit(plan_entry.location).path == f'/learn/{first_id}/'
+    plan = BeautifulSoup(web.get(plan_entry.location).text, 'html.parser').select_one('#guided-practice')
     assert catalogue['data-course-practice'] == 'true' and 'data-result-plan' not in catalogue.attrs
     assert catalogue['data-course-next'] == f'/learn/{next_id}/'
     assert '/module-' in urlsplit(catalogue.find('a')['href']).path

@@ -22,6 +22,7 @@ from app.curriculum.constants import PASSING_SCORE_DEFAULT
 from app.curriculum.order_punctuation import legacy_order_display
 from app.curriculum.routes.lessons import (
     _process_reading_submission,
+    clear_lesson_retry,
     lessons_bp,
     maybe_reset_lesson_progress,
     retry_display_progress,
@@ -178,6 +179,19 @@ def _vocabulary_display_context(lesson, progress, words: list) -> dict:
     }
 
 
+def _render_completed_vocabulary(lesson: Lessons, progress: LessonProgress) -> str:
+    from app.curriculum.services.vocabulary_completion import completion_result
+
+    return render_template(
+        'curriculum/lessons/vocabulary.html', lesson=lesson, progress=progress,
+        saved_vocabulary_result=completion_result(
+            current_user.id, lesson, progress,
+            from_param=request.args.get('from', ''), slot_param=request.args.get('slot', ''),
+        ),
+        words=[], resume_state=None,
+    )
+
+
 def render_vocabulary_lesson(lesson):
     """Рендер vocabulary урока"""
     if lesson.type not in ['vocabulary', 'flashcards']:
@@ -188,6 +202,9 @@ def render_vocabulary_lesson(lesson):
         lesson_id=lesson.id
     ).first()
 
+    display_progress = retry_display_progress(progress)
+    if display_progress and display_progress.status == 'completed':
+        return _render_completed_vocabulary(lesson, progress)
     words = []
 
     try:
@@ -326,9 +343,9 @@ def render_vocabulary_lesson(lesson):
     return render_template(
         'curriculum/lessons/vocabulary.html',
         lesson=lesson,
-        **_vocabulary_display_context(lesson, retry_display_progress(progress), words),
+        **_vocabulary_display_context(lesson, display_progress, words),
         words=words,
-        progress=retry_display_progress(progress),
+        progress=display_progress,
         next_lesson=next_lesson,
     )
 
@@ -352,6 +369,7 @@ def vocabulary_result(lesson_id: int) -> Response | tuple[Response, int]:
         except (ValueError, ValidationError) as error:
             db.session.rollback()
             return jsonify(success=False, error=str(error)), 409
+        clear_lesson_retry(lesson.id)
         if first:
             try:
                 from app.achievements.services import process_lesson_completion
@@ -361,7 +379,10 @@ def vocabulary_result(lesson_id: int) -> Response | tuple[Response, int]:
             except Exception:
                 db.session.rollback()
                 logger.exception('Vocabulary completion statistics failed for lesson %s', lesson_id)
-    response = jsonify(success=True, result=completion_result(current_user.id, lesson, progress))
+    response = jsonify(success=True, result=completion_result(
+        current_user.id, lesson, progress,
+        from_param=request.args.get('from'), slot_param=request.args.get('slot'),
+    ))
     response.cache_control.no_store = True
     return response
 
@@ -560,6 +581,9 @@ def vocabulary_lesson(lesson_id):
         lesson_id=lesson.id
     ).first()
     maybe_reset_lesson_progress(progress)
+    display_progress = retry_display_progress(progress)
+    if display_progress and display_progress.status == 'completed':
+        return _render_completed_vocabulary(lesson, progress)
 
     words = []
 
@@ -708,9 +732,9 @@ def vocabulary_lesson(lesson_id):
     return render_template(
         'curriculum/lessons/vocabulary.html',
         lesson=lesson,
-        **_vocabulary_display_context(lesson, retry_display_progress(progress), words),
+        **_vocabulary_display_context(lesson, display_progress, words),
         words=words,
-        progress=retry_display_progress(progress),
+        progress=display_progress,
         next_lesson=next_lesson,
     )
 

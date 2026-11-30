@@ -189,51 +189,66 @@
     });
   }
 
+  function renderVocabularyStats(el, metrics, receipt) {
+    const current = receipt.current_deck_metrics;
+    const stats = receipt.stats;
+    const values = current
+      ? {familiar: current.review, new: current.learning, total: current.total}
+      : stats && {familiar: stats.familiar, new: stats.new, total: stats.familiar + stats.new};
+    metrics.hidden = !values;
+    el.querySelector('[data-result-deck-state]').hidden = Boolean(current) || !values?.total;
+    el.querySelector('[data-result-deck-current]').hidden = !current;
+    if (!values) return;
+    metrics.querySelectorAll('[data-vocabulary-label]').forEach(label => {
+      const snapshotLabel = label.dataset.snapshot ??= label.textContent;
+      label.textContent = current ? label.dataset.current : snapshotLabel;
+    });
+    metrics.querySelector('[data-vocabulary-total]').textContent = values.total;
+    metrics.querySelector('[data-vocabulary-familiar]').textContent = values.familiar;
+    metrics.querySelector('[data-vocabulary-new]').textContent = values.new;
+  }
+
   function showReceipt(el, receipt, replace) {
     if (!el || !receipt || receipt.version !== 1) return false;
+    const vocabularyMetrics = el.querySelector('[data-vocabulary-stats]');
     const stats = receipt.stats;
-    const statsEl = el.querySelector('[data-result-stats]');
-    statsEl.hidden = !stats;
-    if (stats) {
-      const cardTotal = el.querySelector('[data-result-total]');
-      const numerator = cardTotal ? stats.correct : stats.familiar;
-      const total = cardTotal ? stats.reviewed : stats.familiar + stats.new;
-      if (cardTotal) {
-        cardTotal.textContent = total;
-        el.querySelector('[data-result-correct]').textContent = numerator;
-      } else {
-        el.querySelector('[data-result-familiar]').textContent = numerator;
-        el.querySelector('[data-result-new]').textContent = stats.new;
+    if (vocabularyMetrics) {
+      renderVocabularyStats(el, vocabularyMetrics, receipt);
+    } else {
+      const statsEl = el.querySelector('[data-result-stats]');
+      statsEl.hidden = !stats;
+      if (stats) {
+        el.querySelector('[data-result-total]').textContent = stats.reviewed;
+        el.querySelector('[data-result-correct]').textContent = stats.correct;
+        const ring = el.querySelector('.lesson-result__ring');
+        ring.style.setProperty('--known-ratio', (stats.reviewed ? 100 * stats.correct / stats.reviewed : 0) + '%');
+        el.querySelector('[data-result-share]').textContent = stats.correct + '/' + stats.reviewed;
       }
-      const ring = el.querySelector('.lesson-result__ring');
-      ring.style.setProperty('--known-ratio', (total ? 100 * numerator / total : 0) + '%');
-      const share = el.querySelector('[data-result-share]');
-      if (share.dataset.wordsMany) {
-        const plural = new Intl.PluralRules(document.documentElement.lang || 'ru').select(total);
-        const label = {one: share.dataset.wordsOne, few: share.dataset.wordsFew}[plural] || share.dataset.wordsMany;
-        share.textContent = total + ' ' + label;
-      } else {
-        share.textContent = numerator + '/' + total;
-      }
-      const deckState = el.querySelector('[data-result-deck-state]');
-      if (deckState) deckState.hidden = total === 0;
     }
     const xp = el.querySelector('[data-result-xp]');
     xp.hidden = !(receipt.xp_awarded > 0);
     if (!xp.hidden) xp.textContent = '+' + receipt.xp_awarded + ' XP';
     const plan = receipt.daily_plan;
     const links = {...receipt.links};
-    const primary = plan ? (plan.next_slot_url ? 'next_slot' : 'dashboard') : 'next_lesson';
+    const primary = plan && !vocabularyMetrics && !plan.next_slot_url
+      ? 'dashboard' : plan ? 'next_slot' : 'next_lesson';
+    const back = plan ? 'dashboard' : 'module';
     if (plan) {
-      links.next_slot = plan.next_slot_url;
-      links.dashboard = plan.dashboard_url + (plan.day_secured ? '?day_secured=1' : '');
+      links.next_slot = !vocabularyMetrics || plan.next_slot_title?.trim() ? plan.next_slot_url : null;
+      links.dashboard = plan.dashboard_url + (plan.day_secured && (!vocabularyMetrics || !links.next_slot) ? '?day_secured=1' : '');
     }
     el.querySelectorAll('[data-result-link]').forEach(link => {
       const role = link.dataset.resultLink;
-      const path = links[role];
+      const path = !vocabularyMetrics || role === primary || role === back ? links[role] : null;
       link.hidden = !path;
       link.classList.toggle('lesson-result__primary', role === primary);
       if (path) link.href = path;
+      const planTitle = link.querySelector('[data-result-plan-title]');
+      if (planTitle) planTitle.textContent = plan?.next_slot_title || '';
+      const nextLabel = link.querySelector('[data-result-next-label]');
+      if (nextLabel && Number.isInteger(receipt.next_lesson_number)) {
+        nextLabel.textContent = nextLabel.dataset.numberFormat.replace('{number}', receipt.next_lesson_number);
+      }
       const nextTitle = link.querySelector('[data-result-next-title]');
       if (nextTitle) {
         nextTitle.hidden = !(path && receipt.next_lesson_title);

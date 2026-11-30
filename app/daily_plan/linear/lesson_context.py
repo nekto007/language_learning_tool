@@ -25,6 +25,17 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 PLAN_FROM_VALUE = 'linear_plan'
+_LESSON_SLOT_KINDS = frozenset({'curriculum', 'listening', 'speaking', 'writing', 'challenge'})
+
+
+def plan_lesson_slot(plan: dict[str, Any], lesson_id: int) -> dict[str, Any] | None:
+    """Find a course lesson in either part of the current plan."""
+    return next((
+        item for group in ('required', 'optional') for item in (plan.get(group) or [])
+        if item.get('kind') in _LESSON_SLOT_KINDS
+        and ((item.get('data') or {}).get('lesson_id') == lesson_id
+             or item.get('id') == f'curriculum:{lesson_id}')
+    ), None)
 
 # Legacy URLs used ``slot=book`` for the reading slot before the unified
 # plan renamed PlanItem.kind to ``'reading'``. New URLs use ``slot=reading``,
@@ -192,6 +203,8 @@ def build_lesson_context(
     current_lesson_id: Optional[int] = None,
     from_param: Optional[str] = None,
     slot_param: Optional[str] = None,
+    *,
+    require_current_lesson: bool = False,
 ) -> DailyPlanLessonContext:
     """Return a ``DailyPlanLessonContext`` for the current Flask request.
 
@@ -208,12 +221,14 @@ def build_lesson_context(
             ``request.args.get('from')`` is consulted, then Referer.
         slot_param: explicit override for the ``slot`` query param. Same
             fallback rules as ``from_param``.
+        require_current_lesson: require the lesson to belong to today's plan
+            before using the plan UI.
 
     The function never raises: if the plan can't be loaded (e.g. legacy
     user with no plan state), it falls back to a non-plan context so the
     lesson page just renders its standalone CTAs.
     """
-    from flask import request, url_for
+    from flask import has_request_context, request, url_for
 
     dashboard_url = url_for('words.dashboard')
 
@@ -227,7 +242,10 @@ def build_lesson_context(
             from_param = (request.args.get('from') or '').strip()
         except RuntimeError:
             from_param = ''
-        if not from_param:
+        # The canonical GET has already resolved entry mode from its URL.
+        # Referer remains useful for API calls made by the rendered lesson.
+        canonical_get = has_request_context() and request.endpoint == 'learn.lesson_by_id' and request.method == 'GET'
+        if not from_param and not canonical_get:
             from_param, slot_from_referer = _parse_referer_args()
             if slot_param is None:
                 slot_param = slot_from_referer
@@ -241,16 +259,17 @@ def build_lesson_context(
             slot_param = slot_from_referer
     slot_param = _normalize_slot_param(slot_param)
 
+    outside_plan = DailyPlanLessonContext(
+        is_daily_plan=False,
+        slot_kind=None,
+        next_slot_url=None,
+        next_slot_title=None,
+        next_slot_kind=None,
+        day_secured=False,
+        dashboard_url=dashboard_url,
+    )
     if from_param != PLAN_FROM_VALUE:
-        return DailyPlanLessonContext(
-            is_daily_plan=False,
-            slot_kind=None,
-            next_slot_url=None,
-            next_slot_title=None,
-            next_slot_kind=None,
-            day_secured=False,
-            dashboard_url=dashboard_url,
-        )
+        return outside_plan
 
     try:
         from app.daily_plan.plan import get_daily_plan as get_unified_plan
@@ -267,6 +286,11 @@ def build_lesson_context(
             day_secured=False,
             dashboard_url=dashboard_url,
         )
+
+    if require_current_lesson and (
+        current_lesson_id is None or plan_lesson_slot(plan, current_lesson_id) is None
+    ):
+        return outside_plan
 
     # Unified plan: required items act as baseline; optional items extend
     # the chain. Both arrays carry the same shape (kind/url/data.lesson_id),

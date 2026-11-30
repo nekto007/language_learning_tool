@@ -2,22 +2,59 @@
 from datetime import UTC, datetime
 
 from flask import url_for
+from marshmallow import ValidationError
 
 from app.auth.models import User
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.security import check_lesson_access
 from app.curriculum.service import get_next_lesson
 from app.curriculum.services.progress_service import _lock_progress_writer
-from app.curriculum.services.vocabulary_enrollment import enroll_vocabulary, vocabulary_items
-from app.study.models import QuizDeck
+from app.curriculum.services.vocabulary_enrollment import dictionary_words, enroll_vocabulary, vocabulary_items
+from app.srs.constants import STATUS_LEARNING, STATUS_REVIEW
+from app.study.models import QuizDeck, UserWord
 from app.utils.db import db
 
 RECEIPT_FIELD = '_vocabulary_completion'
 
 
-def completion_result(user_id: int, lesson: Lessons, progress: LessonProgress) -> dict:
+def _current_deck_metrics(user_id: int, lesson: Lessons) -> dict[str, int] | None:
+    """Count active SRS records for distinct words in the current lesson."""
+    try:
+        items = vocabulary_items(lesson)
+    except ValidationError:
+        return None
+
+    terms = {
+        (item.get('english') or item.get('word') or item.get('front') or '').strip().lower()
+        for item in items
+    } - {''}
+    if not terms:
+        return None
+
+    words = dictionary_words(sorted(terms))
+    statuses = [
+        status for status, in db.session.query(UserWord.status).filter(
+            UserWord.user_id == user_id,
+            UserWord.word_id.in_([word.id for word in words.values()]),
+            UserWord.srs_excluded.is_(False),
+        )
+    ] if words else []
+    return {
+        'total': len(statuses),
+        'review': statuses.count(STATUS_REVIEW) + statuses.count('mastered'),
+        'learning': statuses.count(STATUS_LEARNING),
+    }
+
+
+def completion_result(
+    user_id: int, lesson: Lessons, progress: LessonProgress, *,
+    from_param: str | None = None, slot_param: str | None = None,
+) -> dict:
     """Read an owned completed result, with current links and legacy fallback."""
-    saved = (progress.data or {}).get(RECEIPT_FIELD) if isinstance(progress.data, dict) else None
+    data = progress.data if isinstance(progress.data, dict) else {}
+    saved = data.get(RECEIPT_FIELD) or {}
+    stats = saved.get('stats')
+    current = _current_deck_metrics(user_id, lesson) if saved.get('word_groups') is None else None
     user = db.session.get(User, user_id, populate_existing=True)
     deck = db.session.get(QuizDeck, user.default_study_deck_id) if user.default_study_deck_id else None
     module = lesson.module
@@ -29,15 +66,20 @@ def completion_result(user_id: int, lesson: Lessons, progress: LessonProgress) -
 
     from app.daily_plan.linear.lesson_context import build_lesson_context
 
-    plan = build_lesson_context(user_id, db, current_lesson_id=lesson.id)
+    plan = build_lesson_context(
+        user_id, db, current_lesson_id=lesson.id, from_param=from_param, slot_param=slot_param,
+        require_current_lesson=True,
+    )
     return {
         'version': 1,
         'kind': 'vocabulary',
         'lesson_id': lesson.id,
-        'stats': saved['stats'] if saved else None,
-        'xp_awarded': saved['xp_awarded'] if saved else None,
+        'stats': stats,
+        'xp_awarded': saved.get('xp_awarded'),
+        'current_deck_metrics': current,
         'daily_plan': plan.to_dict() if plan.is_daily_plan else None,
         'next_lesson_title': next_lesson.title if can_open_next else None,
+        'next_lesson_number': next_lesson.number if can_open_next else None,
         'links': {
             'deck': url_for('study.cards_deck', deck_id=deck.id) if deck and deck.user_id == user_id
             else url_for('study.index'),
@@ -70,7 +112,7 @@ def finish_vocabulary(user_id: int, lesson: Lessons, body: dict) -> tuple[Lesson
             or any(type(i) is not int or not 0 <= i < total for i in flipped)):
         raise ValueError('incomplete_vocabulary_lesson')
 
-    stats = enroll_vocabulary(user_id, lesson, body.get('vocabulary_choices'))
+    stats, groups = enroll_vocabulary(user_id, lesson, body.get('vocabulary_choices'))
     now = datetime.now(UTC)
     if progress is None:
         progress = LessonProgress(user_id=user_id, lesson_id=lesson.id, started_at=now)
@@ -94,7 +136,7 @@ def finish_vocabulary(user_id: int, lesson: Lessons, body: dict) -> tuple[Lesson
         'cards_viewed': total, 'total_cards': total, 'card_index': total - 1,
         'presented': presented, 'flipped': sorted(set(flipped)), 'flipped_count': len(set(flipped)),
         'vocabulary_choices': body['vocabulary_choices'],
-        RECEIPT_FIELD: {'stats': stats, 'xp_awarded': xp},
+        RECEIPT_FIELD: {'stats': stats, 'xp_awarded': xp, 'word_groups': groups},
     }
     db.session.commit()
     return progress, True

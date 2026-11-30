@@ -1,40 +1,53 @@
-<section class="lesson-result" id="confirmed-lesson-result" hidden
+<section class="lesson-result{% if result_kind == 'vocabulary' %} lesson-result--vocabulary{% endif %}" id="confirmed-lesson-result" hidden
          aria-labelledby="confirmed-lesson-title"
          data-feedback-url="{{ url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id) }}">
+  {% if result_kind == 'vocabulary' %}
+  <header class="lesson-result__vocabulary-heading">
+    <img class="lesson-result__vocabulary-fox" src="{{ url_for('static', filename='media/lesson-completion-fox.webp') }}"
+         alt="" width="432" height="432">
+    <h2 id="confirmed-lesson-title" tabindex="-1" lang="en">Great start!</h2>
+    <p>{{ _('Вы познакомились с лексикой модуля.') }}</p>
+  </header>
+  <dl class="lesson-result__vocabulary-metrics" data-vocabulary-stats hidden>
+    <div><dt data-vocabulary-label data-current="{{ _('В колоде') }}">{{ _('Всего слов') }}</dt><dd data-vocabulary-total></dd></div>
+    <div><dt data-vocabulary-label data-current="{{ _('На повторении') }}">{{ _('Уже знакомые') }}</dt><dd data-vocabulary-familiar></dd></div>
+    <div><dt data-vocabulary-label data-current="{{ _('В изучении') }}">{{ _('Новые') }}</dt><dd data-vocabulary-new></dd></div>
+  </dl>
+  <div class="lesson-result__vocabulary-deck">
+    <div>
+      <p class="lesson-result__vocabulary-deck-title">{{ _('Колода слов') }}</p>
+      <p data-result-deck-state hidden>{{ _('Слова сохранены для повторения') }}</p>
+      <p data-result-deck-current hidden>{{ _('Текущие статусы слов урока') }}</p>
+    </div>
+  </div>
+  {% else %}
   {% include "components/_lesson_completion_heading.html" %}
 
   {% if result_kind == 'scored' %}
   <div data-result-summary></div>
   {% endif %}
   <div class="lesson-result__stats" data-result-stats hidden>
-    <div class="lesson-result__ring"{% if result_kind != 'vocabulary' %} aria-hidden="true"{% endif %}>
-      <span data-result-share{% if result_kind == 'vocabulary' %} data-words-one="{{ _('слово') }}" data-words-few="{{ _('слова') }}" data-words-many="{{ _('слов') }}"{% endif %}></span>
-    </div>
+    <div class="lesson-result__ring" aria-hidden="true"><span data-result-share></span></div>
     <dl>
-      {% if result_kind == 'card' %}
       <div><dt>{{ _('Карточек пройдено') }}</dt><dd data-result-total></dd></div>
       <div><dt>{{ _('Верных ответов') }}</dt><dd data-result-correct></dd></div>
-      {% else %}
-      <div><dt>{{ _('Знакомые слова') }}</dt><dd data-result-familiar></dd></div>
-      <div><dt>{{ _('Новые слова') }}</dt><dd data-result-new></dd></div>
-      {% endif %}
     </dl>
   </div>
-  {% if result_kind == 'vocabulary' %}
-  <p data-result-deck-state class="mt-3 mb-0" hidden>{{ _('Слова сохранены для повторения') }}</p>
   {% endif %}
   <p class="lesson-result__xp" data-result-xp hidden></p>
 
   <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
     {% if result_kind not in ('card', 'scored') %}
-    <a data-result-link="next_slot" class="lesson-result__primary" hidden>{{ _('Следующий урок плана') }}</a>
-    <a data-result-link="dashboard" hidden>{{ _('На дашборд') }}</a>
+    <a data-result-link="next_slot" class="lesson-result__primary flex-column" hidden>
+      <span>{{ _('Дальше по плану') }}</span>
+      <span data-result-plan-title class="small"></span>
+    </a>
+    <a class="lesson-result__return" data-result-link="dashboard" hidden>{{ _('Вернуться на главную') }}</a>
     <a data-result-link="next_lesson" class="lesson-result__primary flex-column" hidden>
-      <span>{{ _('Следующий урок') }}</span>
+      <span data-result-next-label data-number-format="{{ _('Перейти к уроку №{number}') }}">{{ _('Перейти к следующему уроку') }}</span>
       <span data-result-next-title class="small" hidden></span>
     </a>
-    <a data-result-link="deck" hidden>{{ _('К колоде') }}</a>
-    <a data-result-link="module" hidden>{{ _('К списку уроков') }}</a>
+    <a class="lesson-result__return" data-result-link="module" hidden>{{ _('К списку уроков') }}</a>
     {% endif %}
   </nav>
 

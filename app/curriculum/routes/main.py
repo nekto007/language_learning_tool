@@ -2,14 +2,15 @@
 
 import logging
 from datetime import UTC, datetime
+from urllib.parse import urlencode, urlsplit
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-from app.curriculum.security import require_lesson_access
+from app.curriculum.security import check_lesson_access, check_module_access, require_lesson_access
 from app.utils.db import db
 
 logger = logging.getLogger(__name__)
@@ -497,10 +498,79 @@ def learn_by_module(level_code, module_number):
     )
 
 
+_PLAN_LESSON_SOURCES = frozenset({'linear_plan', 'linear_plan_card'})
+
+
+def _plan_entry_redirect(lesson: Lessons, *, completed: bool) -> Response | None:
+    """Resolve a marked lesson URL against the same action used on the dashboard."""
+    from app.achievements.streak_service import compute_plan_steps
+    from app.daily_plan.action_selection import next_unified_item
+    from app.daily_plan.linear.lesson_context import PLAN_FROM_VALUE, plan_lesson_slot
+    from app.daily_plan.service import get_daily_plan_unified
+    from app.telegram.queries import get_daily_summary
+    from app.utils.time_utils import get_user_timezone_name
+
+    tz = get_user_timezone_name(current_user.id, db.session)
+    plan = get_daily_plan_unified(current_user.id, tz=tz)
+    member = plan_lesson_slot(plan, lesson.id)
+    summary = get_daily_summary(current_user.id, tz=tz)
+    completion, *_ = compute_plan_steps(plan, summary)
+    current = next_unified_item(plan, completion)
+    path = url_for('learn.lesson_by_id', lesson_id=lesson.id)
+    href = (current or {}).get('url') or ''
+    destination = urlsplit(href)
+    same_lesson = destination.path.rstrip('/') == path.rstrip('/') and not (destination.scheme or destination.netloc)
+
+    # A confirmed result from today's plan remains viewable after completion.
+    if same_lesson or (completed and member is not None):
+        args = request.args.copy()
+        slot = (current if same_lesson else member) or {}
+        if args.get('from') == PLAN_FROM_VALUE and (args.get('slot') or not slot.get('kind')):
+            return None
+        args.setlist('from', [PLAN_FROM_VALUE])
+        if slot.get('kind') and not args.get('slot'):
+            args.setlist('slot', [slot['kind']])
+        return redirect(f'{path}?{urlencode(list(args.items(multi=True)))}')
+
+    if href.startswith('/') and not (destination.scheme or destination.netloc or href.startswith('//')):
+        return redirect(href)
+    return redirect(url_for('words.dashboard'))
+
+
+def _course_entry_redirect(lesson: Lessons) -> Response | None:
+    """Find the module's first unfinished lesson with ordinary course access."""
+    if not check_module_access(lesson.module_id):
+        return None
+    completed = db.select(LessonProgress.lesson_id).where(
+        LessonProgress.user_id == current_user.id, LessonProgress.status == 'completed',
+    )
+    unfinished = (Lessons.query.filter(Lessons.module_id == lesson.module_id, Lessons.id.notin_(completed))
+                  .order_by(Lessons.number, Lessons.id))
+    current = next((candidate for candidate in unfinished if check_lesson_access(candidate.id)), None)
+    if current is not None and current.id != lesson.id:
+        return redirect(url_for('learn.lesson_by_id', lesson_id=current.id))
+    return None
+
+
 @learn_bp.route('/<int:lesson_id>/', methods=['GET', 'POST'])
 @login_required
+def lesson_by_id(lesson_id: int) -> Response | str:
+    if request.method == 'GET':
+        lesson = Lessons.query.get_or_404(lesson_id)
+        completed = LessonProgress.query.filter_by(
+            user_id=current_user.id, lesson_id=lesson_id, status='completed',
+        ).first() is not None
+        if request.args.get('from') == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES:
+            entry = _plan_entry_redirect(lesson, completed=completed)
+        else:
+            entry = None if completed else _course_entry_redirect(lesson)
+        if entry is not None:
+            return entry
+    return _render_lesson_by_id(lesson_id=lesson_id)
+
+
 @require_lesson_access
-def lesson_by_id(lesson_id):
+def _render_lesson_by_id(lesson_id: int) -> Response | str:
     """Прямой рендер урока: /learn/{lesson_id}/"""
     from app.curriculum.routes.card_lessons import render_card_lesson
     from app.curriculum.routes.grammar_quiz_lessons import (

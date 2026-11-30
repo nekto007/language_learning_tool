@@ -2,7 +2,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-card-details">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-vocabulary-navigation') }}">
 {% endblock %}
 
 {% set omit_current_crumb = true %}
@@ -20,6 +20,7 @@
 {% endblock %}
 
 {% block lesson_content %}
+{% if not saved_vocabulary_result %}
 <div class="vocabulary-cards-lesson">
   {% if starter %}
   <details class="vocab-starter">
@@ -216,6 +217,7 @@
   {% endif %}
 
 </div>
+{% endif %}
 {% with result_kind="vocabulary" %}
   {% include "components/_lesson_completion_result.html" %}
 {% endwith %}
@@ -233,12 +235,15 @@ const lessonConfig = {
   csrfToken: '{{ csrf_token() }}',
   autoplayDefault: {{ 'true' if autoplay_default else 'false' }},
   resume: {{ resume_state|tojson }},
-  resultUrl: {{ url_for("curriculum_lessons.vocabulary_result", lesson_id=lesson.id)|tojson }},
+  savedResult: {{ saved_vocabulary_result|default(none)|tojson }},
+  resultUrl: {{ url_for("curriculum_lessons.vocabulary_result", lesson_id=lesson.id,
+      **{'from': 'linear_plan', 'slot': request.args.get('slot', '')}
+      if request.args.get('from', '')|trim == 'linear_plan' else {'from': 'course'})|tojson }},
   progressUrl: {{ url_for("curriculum_lessons.update_lesson_progress", lesson_id=lesson.id)|tojson }}
 };
 
 // State management
-{% if starter and starter.builder %}
+{% if starter and starter.builder and not saved_vocabulary_result %}
 document.getElementById('vocab-starter-form').addEventListener('submit', function (event) {
   event.preventDefault();
   const template = {{ starter.builder.template|tojson }};
@@ -247,7 +252,7 @@ document.getElementById('vocab-starter-form').addEventListener('submit', functio
   document.getElementById('vocab-starter-result').hidden = false;
 });
 {% endif %}
-const serverChoices = {{ ((previous_data or {}).get('vocabulary_choices') or {})|tojson }};
+const serverChoices = {{ ({} if saved_vocabulary_result else ((previous_data or {}).get('vocabulary_choices') or {}))|tojson }};
 const choices = new Map();
 const cardsState = {
   currentIndex: 0,
@@ -301,6 +306,10 @@ function markAudioUnavailable(btn) {
 
 // Initialize
 function init() {
+  if (lessonConfig.savedResult) {
+    showVocabularyResult(lessonConfig.savedResult);
+    return;
+  }
   if (cards.length === 0) return;
 
   // Resume where the learner left off (server snapshot). No autoplay and no

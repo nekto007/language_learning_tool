@@ -46,19 +46,25 @@ def vocabulary_items(lesson: Lessons) -> list[dict]:
     return next((content[key] for key in ('words', 'items', 'cards', 'vocabulary') if content.get(key)), [])
 
 
-def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> dict[str, int]:
+def enroll_vocabulary(
+    user_id: int, lesson: Lessons, choices: dict,
+) -> tuple[dict[str, int], dict[str, list[str]]]:
     """Called under the progress writer lock; the caller commits progress and deck together."""
     items = vocabulary_items(lesson)
     translations = {}
+    labels = {}
     for item in items:
-        term = (item.get('english') or item.get('word') or item.get('front') or '').strip().lower()
+        label = (item.get('english') or item.get('word') or item.get('front') or '').strip()
+        term = label.lower()
         if term:
+            labels.setdefault(term, label)
             translations.setdefault(term, item.get('russian') or item.get('translation') or item.get('back') or '')
     if not isinstance(choices, dict) or choices.keys() - translations.keys() or any(
         value not in ('known', 'new') for value in choices.values()
     ):
         raise ValueError('invalid_vocabulary_choices')
     counts = {'familiar': 0, 'new': 0, 'previously_studied': 0}
+    groups: dict[str, list[str]] = {'familiar': [], 'new': []}
     words = dictionary_words(list(translations))
     for term in sorted(translations):
         word = words.get(term)
@@ -83,11 +89,14 @@ def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> dict[str,
         if word.id in studied_words(user_id, [word.id]):
             counts['familiar'] += 1
             counts['previously_studied'] += 1
+            groups['familiar'].append(labels[term])
             continue
         if term not in choices:
             raise ValueError('missing_vocabulary_choice')
         known = choices[term] == 'known'
-        counts['familiar' if known else 'new'] += 1
+        category = 'familiar' if known else 'new'
+        counts[category] += 1
+        groups[category].append(labels[term])
         uw.status = 'review' if known else 'learning'
         for way in ('eng-rus', 'rus-eng'):
             card = UserCardDirection.get_or_create(uw.id, way, source='lesson_vocab')
@@ -95,4 +104,4 @@ def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> dict[str,
             card.state = uw.status
             card.interval = EASY_INTERVAL if known else 0
             card.next_review = day_to_naive_utc(user_id, db, days_ahead=card.interval)
-    return counts
+    return counts, groups
