@@ -1,6 +1,8 @@
 {% extends "lesson_base_template.html" %}
+{% from 'curriculum/lessons/_sentence_topic.html' import sentence_topic %}
 
 {% set component_name = _('Завершение предложений') %}
+{% set lesson_display_title = sentence_topic(lesson.title) %}
 {# Per-lesson instruction. If content.instruction is set in the source JSON
    (e.g. "Вставьте недостающую форму глагола BE: am, is или are.") it wins;
    otherwise we fall back to a neutral generic prompt. The old text spoke
@@ -10,8 +12,8 @@
 {% set block_description = _('Практика составления предложений') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-sentence-result') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261130-sentence-owner') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-ring') }}">
 {% endblock %}
 
 {% block lesson_content %}
@@ -73,7 +75,7 @@
         {% endif %}
         {% if item.has_hint %}
           <details class="sc-hint" data-hint-for="{{ loop.index0 }}">
-            <summary>{{ _('Подсказка') }}</summary>
+            <summary><span class="grammar-question-help__label">{% with icon_key='lightbulb', cls='sentence-hint-icon' %}{% include 'components/_path_icon.html' %}{% endwith %}{{ _('Подсказка') }}</span></summary>
             <p role="status"></p>
           </details>
         {% endif %}
@@ -563,6 +565,13 @@ function _restoreState() {
     _restoreCompleted(SAVED_STATE);
     return;
   }
+  if (IS_COMPLETED) {
+    document.getElementById('completion-items-list').hidden = true;
+    const pager = document.getElementById('sc-pager');
+    if (pager) pager.hidden = true;
+    _restoreCompleted(SAVED_STATE);
+    return;
+  }
   const _openPendingPage = function() {
     for (let i = 0; i < itemCount; i++) {
       if (itemState[i] !== 'correct' && itemState[i] !== 'given-up') { showPage(_pageOf(i), false); return; }
@@ -637,8 +646,8 @@ function _restoreCompleted(grading) {
     item_results: grading.item_results || [],
     correct_items: grading.correct_items ?? _correctCount(),
     total_items: grading.total_items || itemCount,
-    score: grading.score ?? 0,
-    passed: !!grading.passed,
+    score: grading.score ?? {{ (progress.last_score if progress.last_score is not none else progress.score) | tojson if progress else 'null' }},
+    passed: IS_COMPLETED || !!grading.passed,
     next_lesson_url: CACHED_NEXT_LESSON_URL,
   });
 }
@@ -770,16 +779,21 @@ function showResults(data) {
     ? correct + '/' + total + ' (' + score + '%)'
     : '{{ _("Почти:") }} ' + correct + '/' + total + ' (' + score + '%)');
   scoreEl.appendChild(textEl);
-  summary.appendChild(scoreEl);
+  if (panel) {
+    panel.classList.add('lesson-result--completion');
+    window.LessonCompletion.presentScore(summary, data.score);
+  } else summary.appendChild(scoreEl);
 
   // Action row depends on whether the learner aced every item. With a
   // miss we push them back into the lesson instead of forward — for a
   // five-item drill any miss is the form they need to close on.
   const nextArea = panel ? panel.querySelector('nav') : document.getElementById('completion-next-area');
   nextArea.innerHTML = '';
-  nextArea.style.display = 'flex';
-  nextArea.style.gap = '0.75rem';
-  nextArea.style.marginTop = '1rem';
+  if (!panel) {
+    nextArea.style.display = 'flex';
+    nextArea.style.gap = '0.75rem';
+    nextArea.style.marginTop = '1rem';
+  }
 
   // When opened from the daily plan, replace the catalog "К списку уроков"
   // escape hatch with a "На дашборд" + "Следующий урок плана" pair so the
@@ -796,7 +810,7 @@ function showResults(data) {
   if (!isPerfect) {
     const retry = document.createElement('button');
     retry.type = 'button';
-    retry.className = 'lsn-btn lsn-btn--outline';
+    retry.className = panel ? 'lesson-result__return' : 'lsn-btn lsn-btn--outline';
     retry.innerHTML = '<i class="fas fa-redo"></i> {{ _("Исправить ошибку") }}';
     retry.addEventListener('click', _retryGivenUp);
     nextArea.appendChild(retry);
@@ -804,7 +818,7 @@ function showResults(data) {
 
   const _escapeLink = () => {
     const esc = document.createElement('a');
-    esc.className = 'lsn-btn lsn-btn--outline';
+    esc.className = panel ? 'lesson-result__return' : 'lsn-btn lsn-btn--outline';
     if (dp) {
       esc.href = dp.dashboard_url + (passed && dp.day_secured ? '?day_secured=1' : '');
       esc.textContent = (dp.day_secured && !dp.next_slot_url) ? 'День завершён · на дашборд' : 'На дашборд';
@@ -818,13 +832,14 @@ function showResults(data) {
   if (passed) {
     // Show a dedicated escape link only when retry isn't already filling the
     // secondary slot (perfect run) or when there is no forward target.
-    if (isPerfect || !forwardHref) _escapeLink();
+    if (panel || isPerfect || !forwardHref) _escapeLink();
     if (forwardHref) {
       const primary = document.createElement('a');
       primary.href = forwardHref;
-      primary.className = 'lsn-btn lsn-btn--primary';
-      primary.innerHTML = (dp ? 'Следующий урок плана' : '{{ _("Следующий урок") }}') + ' <svg class="lsn-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>';
-      nextArea.appendChild(primary);
+      primary.className = panel ? 'lesson-result__primary' : 'lsn-btn lsn-btn--primary';
+      primary.textContent = dp ? 'Дальше по плану' : '{{ _("Следующий урок") }}';
+      nextArea.prepend(primary);
+      if (panel && dp) window.LessonCompletion.presentNext(primary, dp.next_slot_title, null, true);
     }
   } else {
     // Genuine fail (<70%) → keep them in the drill: retry (added above) + escape.
@@ -833,7 +848,17 @@ function showResults(data) {
 
   const resultArea = document.getElementById('completion-result');
   resultArea.hidden = Boolean(panel);
-  if (panel) renderer(panel, {version: 1});
+  if (panel) {
+    const retryUrl = new URL(window.location.href);
+    retryUrl.searchParams.delete('reset');
+    retryUrl.searchParams.set('retry', 'true');
+    const repeat = document.createElement('a');
+    repeat.className = 'lesson-result__return';
+    repeat.href = retryUrl;
+    repeat.textContent = '{{ _("Пройти урок ещё раз") }}';
+    nextArea.append(repeat);
+    renderer(panel, {version: 1, xp_awarded: data.xp_awarded});
+  }
   else resultArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 

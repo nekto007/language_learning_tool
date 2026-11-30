@@ -722,7 +722,12 @@
   };
   const completionHint = q => {
     const details = node('details', null, 'grammar-question-help sentence-practice-hint');
-    const summary = node('summary', 'Подсказка');
+    const summary = node('summary');
+    const label = node('span', null, 'grammar-question-help__label');
+    const icon = root.querySelector('[data-sentence-hint-icon]');
+    if (icon) label.append(icon.content.cloneNode(true));
+    label.append(node('span', 'Подсказка'));
+    summary.append(label);
     const status = node('p', null, 'grammar-question-help__body');
     status.setAttribute('role', 'status');
     details.append(summary, status);
@@ -747,6 +752,39 @@
       }
     });
     return details;
+  };
+  const sentenceMetrics = (parent, result) => {
+    const round = result.web_weighted;
+    const total = result.total_count;
+    const first = round?.first_correct_count;
+    const score = node('div', null, 'sentence-result-overview');
+    const presented = window.LessonCompletion.presentScore?.(score, result.score,
+      round?.completed === true ? 'С учётом исправлений' : undefined);
+    if (presented) parent.append(score);
+    if (round?.completed !== true || !Number.isInteger(total) || total <= 0
+        || !Number.isInteger(first) || first < 0 || first > total) return presented;
+
+    const firstPass = node('dl', null, 'sentence-result-first');
+    firstPass.append(node('dt', 'Верно с первого раза'), node('dd', `${first} из ${total}`));
+    if (presented) {
+      const caption = score.querySelector('.lesson-result__score p');
+      const details = node('div', null, 'sentence-result-score-copy');
+      caption.replaceWith(details);
+      details.append(caption, firstPass);
+    } else {
+      score.append(firstPass);
+      parent.append(score);
+    }
+    // A completed weighted round has a verified resolution for every assignment.
+    const tiles = node('dl', null, 'sentence-result-tiles');
+    for (const [label, value] of [['Заданий решено', `${total} из ${total}`],
+      ['Ошибок исправлено', String(total - first)]]) {
+      const tile = node('div');
+      tile.append(node('dt', label), node('dd', value));
+      tiles.append(tile);
+    }
+    parent.append(tiles);
+    return presented;
   };
   const grammarRuleBlocks = (rows, questions) => {
     const templates = questions.map(question => question.prompt.toLowerCase().split(/_{2,}/))
@@ -1000,7 +1038,8 @@
       if (finalLayout && !completedResult(r)) summary.append(node('p', `Для зачёта — ${lesson.passing_score}%.`, 'text-secondary'));
       const grammarFinished = grammarLayout && completedResult(r);
       const brandedScored = Boolean(panel && retryLayout && !grammarLayout && !pairLayout);
-      const scorePresented = brandedScored && window.LessonCompletion.presentScore?.(summary, r.score);
+      const scorePresented = brandedScored && (completionLayout ? sentenceMetrics(summary, r)
+        : window.LessonCompletion.presentScore?.(summary, r.score));
       if (grammarFinished && !theoryFinished) {
         grammarMetrics(summary, r, r.web_weighted ? lesson.learning_steps : [], isCorrection() ? first : null);
       } else if (r.web_weighted && !brandedScored) {

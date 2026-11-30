@@ -1,0 +1,4 @@
+{% macro sentence_topic(title) -%}
+  {%- set topic = title.removeprefix('Завершение предложений:').strip() or title -%}
+  {{- topic[:1]|upper ~ topic[1:] -}}
+{%- endmacro %}

@@ -1,8 +1,11 @@
 {% from 'components/_lesson_result_shell.html' import completion_shell with context %}
-{% set result_description = _('Вы познакомились с лексикой модуля.') if result_kind == 'vocabulary' else none %}
+{% set sentence_result = result_kind == 'scored' and lesson.type == 'sentence_completion' %}
+{% set result_description = _('Вы познакомились с лексикой модуля.') if result_kind == 'vocabulary'
+  else _('Вы потренировались использовать слова и выражения в контексте.') if sentence_result else none %}
 {% call(part) completion_shell('confirmed-lesson-result', 'confirmed-lesson-title', _('Урок завершён!'),
                                result_kind, url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id),
-                               result_description, retry_url=result_retry_url|default(none)) %}
+                               result_description, retry_url=result_retry_url|default(none),
+                               review_before_actions=sentence_result) %}
 {% if part == 'content' %}
   {% if result_kind == 'vocabulary' %}
   <dl class="lesson-result__vocabulary-metrics" data-vocabulary-stats hidden>

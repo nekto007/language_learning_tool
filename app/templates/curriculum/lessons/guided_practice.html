@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
 {% from 'components/_lesson_next.html' import next_card %}
 {% from 'components/_lesson_progress.html' import lesson_progress %}
+{% from 'components/_lesson_result_shell.html' import heading, score_ring with context %}
+{% from 'curriculum/lessons/_sentence_topic.html' import sentence_topic %}
 {% set branded_practice = lesson.type in ('reading', 'text', 'listening_quiz', 'listening_immersion_quiz', 'grammar', 'quiz', 'collocation_matching', 'sentence_completion', 'sentence_correction', 'listening_immersion', 'audio_fill_blank', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'final_test') and not reading_preview_endpoint %}
 {% set saved_sentence_result = saved_sentence_score is defined and saved_sentence_score is not none %}
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
@@ -17,7 +19,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
 {% endif %}
 {% if lesson.type in ('sentence_completion', 'audio_fill_blank', 'ordering_quiz', 'translation') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261130-sentence-retry' if lesson.type == 'sentence_completion' else '20261129-translation-design') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261130-sentence-owner' if lesson.type == 'sentence_completion' else '20261129-translation-design') }}">
 {% endif %}
 {% if lesson.type == 'dictation' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261129-dictation-result') }}">
@@ -33,7 +35,7 @@
   padding-bottom: .8rem; margin-bottom: 1.25rem; border-bottom: 1px solid #cbd5e1;
 }
 .practice-reading-header a { display: inline-flex; align-items: center; min-height: 44px; }
-[data-grammar-layout][data-course-practice] .practice-reading-header:not(:has(button:not([hidden]))) { display: none; }
+:is([data-grammar-layout], [data-completion-layout])[data-course-practice] .practice-reading-header:not(:has(button:not([hidden]))) { display: none; }
 .practice-story { margin-block: 1.1rem; }
 .practice-story h2 { margin-bottom: .65rem; }
 .practice-story p {
@@ -148,10 +150,8 @@
   {% if reading_preview_endpoint %}
   <a href="{{ url_for('curriculum_admin.view_lesson', lesson_id=lesson.id) }}" class="btn btn-outline-secondary mb-3">К карточке урока</a>
   {% elif sentence_layout %}
-  {% if not saved_sentence_result %}
-  <a class="sentence-practice-return" href="{{ course_back if course_practice else url_for('words.dashboard') }}">
-    {{ _('К списку уроков') if course_practice else _('К плану дня') }}
-  </a>
+  {% if not course_practice and not saved_sentence_result %}
+  <a class="sentence-practice-return" href="{{ url_for('words.dashboard') }}">{{ _('К плану дня') }}</a>
   {% endif %}
   {% elif course_practice %}
   {% if lesson.type != 'grammar' %}
@@ -163,20 +163,16 @@
   {% if practice_header %}</header>{% endif %}
   {% if reading_preview_endpoint %}<p class="text-secondary small">Предпросмотр ученика. Ответы и результат не сохраняются.</p>{% endif %}
   {% if sentence_layout %}<p class="sentence-practice-kind">{{ _('Завершение предложений') }}</p>{% endif %}
-  <h1 class="h3">{{ lesson.title.removeprefix('Завершение предложений: ') if sentence_layout else lesson.title }}</h1>
+  <h1 class="h3">{{ sentence_topic(lesson.title) if sentence_layout else lesson.title }}</h1>
   <p id="practice-goal" class="text-secondary" hidden></p>
   <p id="practice-error" role="alert" class="text-danger" hidden></p>
   <p id="practice-storage-warning" role="status" class="alert alert-warning" hidden></p>
   {% if not reading_preview_endpoint and not lesson_card_layout %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
   {% if saved_sentence_result %}
   <section class="lesson-result lesson-result--completion" id="confirmed-lesson-result" aria-labelledby="confirmed-lesson-title">
-    {% include "components/_lesson_completion_heading.html" %}
-    {% set percent = (saved_sentence_score | int | string) ~ '%' %}
-    <div class="sentence-result-score">
-      <div class="lesson-result__ring" role="img" aria-label="{{ _('Итоговый результат') }}: {{ percent }}"
-           style="--known-ratio: {{ percent }}"><span>{{ percent }}</span></div>
-      <p>{{ _('Итоговый результат') }}</p>
-    </div>
+    {{ heading('confirmed-lesson-title', _('Урок завершён!'),
+               _('Вы потренировались использовать слова и выражения в контексте.')) }}
+    {{ score_ring(saved_sentence_score) }}
     <nav class="lesson-result__actions d-grid" aria-label="{{ _('После урока') }}">
       {% if course_practice %}
         {% if course_next and course_next_title %}
@@ -229,7 +225,10 @@
   </div>
   {% endif %}
   <section id="practice-screen" aria-live="polite" aria-atomic="false"><p data-practice-loading>Открываем занятие…</p></section>
-  {% if lesson_card_layout %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
+  {% if lesson_card_layout and not sentence_layout %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
+  {% if sentence_layout %}
+  <template data-sentence-hint-icon>{% with icon_key='lightbulb', cls='sentence-hint-icon' %}{% include 'components/_path_icon.html' %}{% endwith %}</template>
+  {% endif %}
   {% if branded_practice %}
   <template data-practice-result>
     {% with result_kind='scored' %}
@@ -251,6 +250,6 @@
 {% if lesson.type == 'grammar' %}
 <script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-result-ring') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-sentence-owner') }}" defer></script>
 {% endif %}
 {% endblock %}

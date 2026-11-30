@@ -24,7 +24,8 @@
 </header>
 {% endmacro %}
 
-{% macro completion_shell(panel_id, title_id, title, kind, feedback_url=none, description=none, retry_url=none) %}
+{% macro completion_shell(panel_id, title_id, title, kind, feedback_url=none, description=none, retry_url=none,
+                          review_before_actions=false) %}
 {% set canonical = kind in ('vocabulary', 'card', 'collocation') %}
 <section class="lesson-result{% if canonical %} lesson-result--completion lesson-result--{{ kind }}{% endif %}"
          id="{{ panel_id }}" aria-labelledby="{{ title_id }}" hidden
@@ -33,6 +34,7 @@
   {{ caller('content') }}
   <p class="lesson-result__xp" data-result-xp hidden></p>
   {% if kind == 'card' %}<p class="fc-xp-breakdown" data-card-xp-breakdown hidden></p>{% endif %}
+  {% if kind == 'scored' and review_before_actions %}{{ caller('review') }}{% endif %}
 
   <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
     {% if kind != 'scored' %}
@@ -49,7 +51,7 @@
     {% endif %}
   </nav>
   {% if kind == 'collocation' %}<p class="cp-status" data-cp-result-status role="status"></p>{% endif %}
-  {% if kind == 'scored' %}{{ caller('review') }}{% endif %}
+  {% if kind == 'scored' and not review_before_actions %}{{ caller('review') }}{% endif %}
   {% if feedback_url %}{% include 'components/_lesson_result_feedback.html' %}{% endif %}
 </section>
 {% endmacro %}
