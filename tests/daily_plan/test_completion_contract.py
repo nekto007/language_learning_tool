@@ -185,7 +185,6 @@ class TestCurriculumForwardsDailyPlanCtx:
     @pytest.mark.parametrize('tpl,token', [
         ('translation.html', 'daily_plan_ctx: data.daily_plan_ctx'),
         ('audio_fill_blank.html', 'daily_plan_ctx: data.daily_plan_ctx'),
-        ('shadow_reading.html', 'daily_plan_ctx: data.daily_plan_ctx'),
         ('text.html', 'daily_plan_ctx: responseData.daily_plan_ctx'),
         # pronunciation now routes through showLessonCompletion instead of a
         # bespoke next-lesson anchor (Stage 3.3).
@@ -197,6 +196,14 @@ class TestCurriculumForwardsDailyPlanCtx:
         ).read_text(encoding='utf-8')
         assert 'showLessonCompletion' in src
         assert token in src
+
+    def test_shadow_reading_forwards_ctx_through_result_helper(self) -> None:
+        template = REPO_ROOT / 'app' / 'templates' / 'curriculum' / 'lessons' / 'shadow_reading.html'
+        src = template.read_text(encoding='utf-8')
+        assert 'showShadowResult(assessRating, data.daily_plan_ctx)' in src
+        assert 'function showShadowResult(rating, dailyPlan, silent = false)' in src
+        assert 'daily_plan_ctx: dailyPlan' in src
+        assert 'window.showLessonCompletion?.({' in src
 
 
 class TestErrorReviewCtaStyling:

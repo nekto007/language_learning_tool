@@ -165,7 +165,7 @@ class TestAriaLiveResultRegions:
     @pytest.mark.parametrize('name,marker', [
         ('dictation.html', 'id="dictation-results" role="status" aria-live="polite"'),
         ('quiz.html', 'class="quiz-results-compact" role="status" aria-live="polite"'),
-        ('grammar.html', "'warning'}\" role=\"status\" aria-live=\"polite\""),
+        ('grammar.html', 'class="results-summary warning" role="status" aria-live="polite" aria-atomic="true"'),
         ('final_test.html', 'class="question-feedback" role="status" aria-live="polite"'),
         ('listening_immersion.html', 'id="listening-gate-hint" role="status" aria-live="polite"'),
     ])
