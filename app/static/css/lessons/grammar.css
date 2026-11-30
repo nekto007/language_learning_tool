@@ -556,3 +556,313 @@
   outline: 2px solid var(--grammar-accent);
   outline-offset: 3px;
 }
+
+.grammar-reference {
+  margin-block: 16px;
+  border: 1px solid var(--grammar-line);
+  border-radius: 16px;
+  background: var(--grammar-paper);
+  color: var(--grammar-ink);
+}
+
+.grammar-reference > summary {
+  padding: 12px 16px;
+  min-height: 44px;
+  color: var(--grammar-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.grammar-reference__practice {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline: 16px;
+  color: var(--grammar-accent);
+  text-underline-offset: 3px;
+}
+
+.grammar-reference .theory-section {
+  margin: 0 !important;
+  border: 0 !important;
+}
+
+.grammar-reference .grammar-section {
+  margin-block: 16px;
+}
+
+.grammar-theory-description {
+  margin-bottom: 1rem;
+  white-space: pre-line;
+}
+
+.grammar-theory-table {
+  overflow-x: auto;
+  margin-block: 12px;
+}
+
+.grammar-reference .grammar-theory-table .grammar-table {
+  min-width: 28rem;
+  margin-block: 0;
+}
+
+.grammar-reference .grammar-table td {
+  padding-inline: .75rem;
+}
+
+.grammar-authored .grammar-table :is(td:first-child, td:nth-child(2)) {
+  background: var(--grammar-info);
+  color: var(--grammar-ink);
+}
+
+.grammar-authored .grammar-table.summary,
+.grammar-authored .grammar-table.summary tbody td {
+  background: var(--grammar-paper);
+}
+
+.grammar-authored .grammar-table.summary thead th {
+  background: var(--grammar-info);
+  border-color: var(--grammar-line);
+  color: var(--grammar-ink);
+}
+
+.grammar-authored .grammar-table td.text-muted {
+  color: var(--grammar-muted) !important;
+}
+
+.grammar-authored :is(.grammar-full-table, .summary-section) {
+  background: var(--grammar-paper);
+  border-color: var(--grammar-line);
+  color: var(--grammar-ink);
+}
+
+.grammar-authored .grammar-full-table > summary,
+.grammar-authored .usage-chip__case,
+.grammar-authored .theory-section > .section-title,
+.grammar-authored .grammar-tldr li {
+  color: var(--grammar-ink);
+}
+
+.grammar-authored .grammar-full-table > summary:hover {
+  background: var(--grammar-info);
+}
+
+.grammar-authored .summary-section__note {
+  background: var(--grammar-info);
+  color: var(--grammar-ink);
+}
+
+.grammar-authored .summary-section__note strong,
+.grammar-authored .important-notes h4,
+.grammar-authored .important-notes li {
+  color: inherit;
+}
+
+.grammar-reference__index {
+  padding: 16px;
+  margin-block: 16px;
+  border: 1px solid var(--grammar-line);
+  border-radius: 12px;
+}
+
+.grammar-reference__index ol {
+  padding-inline-start: 1.5rem;
+  margin: 8px 0 0;
+}
+
+.grammar-reference__index a,
+.grammar-reference__action {
+  color: var(--grammar-accent);
+  text-underline-offset: 3px;
+}
+
+.grammar-reference__index a {
+  display: inline-block;
+  padding-block: 6px;
+}
+
+.grammar-reference__action,
+.grammar-clip__button {
+  border: 1px solid var(--grammar-control);
+  border-radius: 12px;
+  background: var(--grammar-paper);
+  color: var(--grammar-accent);
+  min-height: 44px;
+  padding: 6px 12px;
+  font-weight: 600;
+}
+
+.grammar-reference__action:hover,
+.grammar-clip__button:hover,
+.grammar-clip__button[aria-pressed="true"] {
+  background: var(--grammar-info);
+}
+
+.grammar-clip {
+  display: inline-flex;
+  margin-block: 4px;
+  vertical-align: middle;
+}
+
+.grammar-clip__button {
+  width: 44px;
+  padding: 0;
+}
+
+.grammar-drawer {
+  inset: 0 0 0 auto;
+  margin: 0 0 0 auto;
+  box-sizing: border-box;
+  width: min(100vw, 640px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0 clamp(12px, 3vw, 24px) 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 90px;
+  border: 0;
+  background: var(--grammar-paper);
+  color: var(--grammar-ink);
+}
+
+.grammar-drawer::backdrop { background: rgb(16 19 33 / .55); }
+
+.grammar-drawer__header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--grammar-line);
+  background: var(--grammar-paper);
+}
+
+.grammar-drawer__header h2 {
+  margin: 0;
+  color: var(--grammar-ink);
+  font: 500 1.45rem/1.2 Georgia, serif;
+}
+
+.grammar-drawer .grammar-table { min-width: 28rem; }
+.grammar-drawer .grammar-table td:first-child { width: 24%; }
+.grammar-drawer .theory-section { border: 0 !important; padding-inline: 0 !important; }
+.grammar-section[id] { scroll-margin-top: 12px; }
+
+.grammar-practice-bar:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 12px;
+  align-items: center;
+  margin-block: 12px 22px;
+  color: var(--grammar-muted);
+  font-variant-numeric: tabular-nums;
+}
+.grammar-practice-bar .llt-lesson-progress { grid-column: 1 / -1; }
+.grammar-practice-bar .grammar-reference__action { grid-column: 2; }
+
+.grammar-instruction {
+  margin-block: 0 8px;
+  color: var(--grammar-ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.grammar-prompt {
+  margin-block: 0 12px;
+  color: var(--grammar-ink);
+  white-space: pre-wrap;
+  font: 500 clamp(1.4rem, 4vw, 2.05rem)/1.3 Georgia, serif;
+}
+
+.grammar-prompt__filled { color: var(--grammar-accent); border-bottom: 2px solid currentColor; }
+.grammar-question-help {
+  margin-block: 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--grammar-line);
+  border-radius: 12px;
+  color: var(--grammar-ink);
+  background: var(--grammar-paper);
+}
+.grammar-question-help summary { min-height: 36px; padding-block: 7px; cursor: pointer; }
+.grammar-question-help .card { border: 0; background: transparent; padding: 0; }
+[data-grammar-layout] .grammar-phrase-input { field-sizing: content; min-height: 44px; }
+[data-grammar-layout] .practice-reading-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  margin-block: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--grammar-control);
+  border-radius: 12px;
+  color: var(--grammar-ink);
+  background: var(--grammar-paper);
+  cursor: pointer;
+}
+[data-grammar-layout] .practice-reading-choice input { appearance: auto; accent-color: var(--grammar-accent); }
+[data-grammar-layout] .practice-reading-choice:has(input:checked) { background: var(--grammar-info); }
+[data-grammar-layout] .practice-reading-choice small { display: block; font-weight: 600; }
+[data-grammar-layout] :is(.practice-reading-choice, .grammar-verdict)[data-verdict="correct"] {
+  border-color: var(--success-600, #207a4d);
+}
+[data-grammar-layout] :is(.practice-reading-choice, .grammar-verdict)[data-verdict="incorrect"] {
+  border-color: var(--danger-600, #bc4050);
+}
+.grammar-verdict {
+  margin-block: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--grammar-line);
+  border-radius: 12px;
+  background: var(--grammar-paper);
+  color: var(--grammar-ink);
+}
+.grammar-verdict h3, .grammar-review-topic { font-size: 1.1rem; font-weight: 650; }
+.grammar-verdict__label { margin-bottom: 4px; font-weight: 600; }
+.grammar-verdict .grammar-prompt { font-size: 1.25rem; }
+.grammar-verdict > :last-child { margin-bottom: 0; }
+
+.grammar-result-score { display: grid; justify-items: center; gap: 6px; }
+.grammar-result-score__label { margin: 0; font-weight: 650; }
+.grammar-result-stats { margin-block: 16px; }
+.grammar-result-stats dd { text-align: start; }
+
+@media (max-width: 575px) {
+  :is(.grammar-reference, .grammar-drawer) .grammar-theory-table--rows {
+    overflow: visible;
+  }
+  :is(.grammar-reference, .grammar-drawer) .grammar-theory-table--rows .grammar-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    border: 0;
+  }
+  :is(.grammar-reference, .grammar-drawer) .grammar-theory-table--rows tbody { display: grid; gap: 8px; }
+  :is(.grammar-reference, .grammar-drawer) .grammar-theory-table--rows tr {
+    display: grid;
+    padding: 8px;
+    border: 1px solid var(--grammar-line);
+    border-radius: 12px;
+    background: var(--grammar-paper);
+  }
+  :is(.grammar-reference, .grammar-drawer) .grammar-theory-table--rows .grammar-table td {
+    display: grid;
+    grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr);
+    gap: 8px;
+    align-items: start;
+    width: auto;
+    padding: 6px 4px;
+    border: 0;
+    background: transparent;
+  }
+  :is(.grammar-reference, .grammar-drawer) .grammar-theory-table--rows td::before {
+    content: attr(data-grammar-column);
+    color: var(--grammar-muted);
+    font-size: .82rem;
+  }
+  :is(.grammar-reference, .grammar-drawer) .grammar-theory-table--rows td .grammar-clip { grid-column: 2; }
+}

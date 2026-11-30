@@ -432,6 +432,9 @@ def init_template_utils(app):
         from app.curriculum.security import sanitize_html
         return Markup(sanitize_html(str(text)))
 
+    from app.curriculum.grammar_theory import grammar_theory_text
+    app.add_template_filter(grammar_theory_text)
+
     @app.template_filter('unescape')
     def unescape_filter(text):
         """

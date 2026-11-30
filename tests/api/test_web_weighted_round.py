@@ -50,6 +50,33 @@ def test_weights_are_floored_after_exact_summation() -> None:
         assert weighted_score({str(i): rank for i in range(7)}, 7) == score
 
 
+def test_grammar_round_reports_confirmed_xp_and_web_only_input_size(web_round: dict[str, Any]) -> None:
+    lesson, user = web_round['lesson'], web_round['user']
+    lesson.type = 'grammar'
+    lesson.content = {'exercises': [
+        {'type': 'fill_blank', 'question': 'The door ___ open.', 'instruction': 'Впиши одно слово.',
+         'answer': 'is', 'correct_answer': 'is'},
+        {'type': 'transformation', 'question': 'He is home.', 'instruction': 'Перепиши предложение.',
+         'answer': 'He is not home.', 'correct_answer': 'He is not home.'},
+    ]}
+    db.session.commit()
+    doc = document(web_round)
+    first, second = doc['questions']
+    assert first['web_answer_size'] == 'word' and 'web_answer_size' not in second
+    assert 'answer' not in first and 'expected' not in first
+    assert send(web_round, doc, 0, '0', 'are').json['feedback']['correct'] is False
+    assert send(web_round, doc, 1, '1', 'He is not home.').json['feedback']['correct'] is True
+    final = send(web_round, doc, 2, '0', 'is').json
+    view = final['round']
+    assert view['result']['score'] == 90
+    assert view['result']['web_weighted']['first_score'] == 50
+    ledger = StreakEvent.query.filter_by(user_id=user.id, event_type='xp_linear').one()
+    assert ledger.details['xp'] == view['result']['xp_awarded'] > 0
+    assert document(web_round, '&round=' + view['id'])['web_round'] == view
+    assert send(web_round, doc, 2, '0', 'is').json == final
+    assert StreakEvent.query.filter_by(user_id=user.id, event_type='xp_linear').count() == 1
+
+
 def test_collocations_report_only_graded_pair_states_and_keep_first_pass_totals(web_round: dict[str, Any]) -> None:
     from app.api.native_content import check_course_answer
 

@@ -1,0 +1,180 @@
+{% macro audio(value, label) %}
+  {% set src = grammar_audio_url(value) if grammar_audio_url else none %}
+  {% if src %}
+    <span class="grammar-clip" data-grammar-clip>
+      <button type="button" class="grammar-clip__button" aria-label="{{ _('Прослушать') }} · {{ label }}" aria-pressed="false">
+        <i class="fas fa-volume-up" aria-hidden="true"></i>
+      </button>
+      <audio preload="none" src="{{ src }}" hidden></audio>
+    </span>
+  {% endif %}
+{% endmacro %}
+
+{% macro items(rows, recordings=none, label=none) %}
+  <ul class="examples-list">
+    {% for example in rows %}
+      <li>
+        {% if example is mapping %}
+          {% if example.wrong or example.correct %}
+            {% if example.wrong %}<div>{{ _('Ошибка') }}: {{ example.wrong|grammar_theory_text }}</div>{% endif %}
+            {% if example.correct %}<div>{{ _('Верно') }}: {{ example.correct|grammar_theory_text }}</div>{% endif %}
+            {% if example.explanation %}<div>{{ example.explanation|grammar_theory_text }}</div>{% endif %}
+          {% else %}
+            {{ (example.english or example.sentence or '')|grammar_theory_text }}
+            {% if example.russian or example.translation %} — {{ (example.russian or example.translation)|grammar_theory_text }}{% endif %}
+          {% endif %}
+        {% else %}
+          {{ example|grammar_theory_text }}
+        {% endif %}
+        {% set clip = recordings if recordings is string and loop.first else none %}
+        {% if recordings is defined and recordings is sequence and recordings is not string and recordings is not mapping %}
+          {% set clip = recordings[loop.index0]|default(none) %}
+        {% endif %}
+        {{ audio(clip, (label or _('Пример')) ~ ' · ' ~ loop.index) }}
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
+{% macro table(rows, caption, summary=false) %}
+  {% set columns = [] %}
+  {% for row in rows if row is mapping %}
+    {% for key in row if key != 'audio' and key not in columns %}
+      {% set _ = columns.append(key) %}
+    {% endfor %}
+  {% endfor %}
+  <div class="grammar-theory-table{% if not summary and columns|length <= 4 %} grammar-theory-table--rows{% endif %}" role="region" aria-label="{{ caption }}" tabindex="0">
+    <table class="grammar-table{% if summary %} summary{% endif %}" role="table">
+      {% if summary %}
+        <thead><tr>
+          {% for key in columns %}
+            <th scope="col">{{ key|replace('_', ' ')|capitalize }}</th>
+          {% endfor %}
+        </tr></thead>
+      {% endif %}
+      <tbody>
+        {% for row in rows if row is mapping %}
+          {% set row_number = loop.index %}
+          <tr>
+            {% for key in columns %}
+              {% set value = row.get(key, '') %}
+              <td role="cell" data-grammar-column="{{ key|replace('_', ' ')|capitalize }}"{% if 'translation' in key %} class="text-muted"{% endif %}>
+                {% if loop.first %}<strong>{{ value|grammar_theory_text }}</strong>{% else %}{{ value|grammar_theory_text }}{% endif %}
+                {% if loop.last %}{{ audio(row.audio, caption ~ ' · ' ~ row_number) }}{% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
+<div class="theory-section{% if grammar_audio_url %} grammar-authored{% endif %}">
+  {% if grammar_explanation %}
+    {% if grammar_explanation.title %}<h3 class="section-title">{{ grammar_explanation.title }}</h3>{% endif %}
+    {% if grammar_explanation.tldr %}
+      <aside class="grammar-tldr" aria-label="{{ _('Главное за 20 секунд') }}">
+        {% if grammar_explanation.introduction %}
+          <p class="grammar-tldr__lead">{{ grammar_explanation.introduction|grammar_theory_text }}</p>
+        {% endif %}
+        <div class="grammar-tldr__heading">
+          <i class="fas fa-bolt" aria-hidden="true"></i>
+          {{ _('Главное за 20 секунд') }}
+        </div>
+        <ul>
+          {% for item in grammar_explanation.tldr %}<li>{{ item|grammar_theory_text }}</li>{% endfor %}
+        </ul>
+      </aside>
+    {% elif grammar_explanation.introduction %}
+      <div class="grammar-intro">{{ grammar_explanation.introduction|grammar_theory_text }}</div>
+    {% endif %}
+
+    {% if grammar_theory_navigation and grammar_explanation.sections %}
+      <nav class="grammar-reference__index" aria-label="{{ _('Оглавление теории') }}">
+        <strong>{{ _('Оглавление') }}</strong>
+        <ol>
+          {% for section in grammar_explanation.sections %}
+          <li><a href="#grammar-section-{{ loop.index }}" data-grammar-jump>{{ section.subtitle }}</a></li>
+          {% endfor %}
+        </ol>
+      </nav>
+    {% endif %}
+    {% for section in grammar_explanation.sections %}
+      <section class="grammar-section"{% if grammar_theory_navigation %} id="grammar-section-{{ loop.index }}" tabindex="-1"{% endif %}>
+        <h4>{{ section.subtitle }}</h4>
+        {% if section.description %}
+          <div class="grammar-theory-description">{{ section.description|grammar_theory_text }}</div>
+        {% endif %}
+        {% if section.table %}{{ table(section.table, section.subtitle) }}{% endif %}
+        {% if section.rules %}
+          <div class="rules-list">
+            {% for rule_item in section.rules %}
+              <div class="rule-item">
+                <p><strong>{{ (rule_item.rule or rule_item.pattern)|grammar_theory_text }}</strong></p>
+                {% if rule_item.examples %}
+                  {{ items(rule_item.examples, rule_item.audio, section.subtitle) }}
+                {% elif rule_item.example %}
+                  {{ items([{'sentence': rule_item.example, 'translation': rule_item.translation}], rule_item.audio, section.subtitle) }}
+                {% endif %}
+                {% if rule_item.note %}<p class="note"><em>{{ rule_item.note|grammar_theory_text }}</em></p>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if section.usage %}
+          <div class="usage-chips">
+            {% for use_case in section.usage %}
+              <div class="usage-chip">
+                <strong class="usage-chip__case">{{ use_case.case|grammar_theory_text }}</strong>
+                {% if use_case.examples %}{{ items(use_case.examples, use_case.audio, use_case.case) }}{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if section.examples %}{{ items(section.examples, section.audio, section.subtitle) }}{% endif %}
+        {% if section.notes is string %}
+          <p class="note">{{ section.notes|grammar_theory_text }}</p>
+        {% elif section.notes %}
+          <ul class="note">
+            {% for note in section.notes %}<li>{{ note|grammar_theory_text }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+        {% if section.note %}<p class="note">{{ section.note|grammar_theory_text }}</p>{% endif %}
+      </section>
+    {% endfor %}
+
+    {% if grammar_explanation.important_notes %}
+      <div class="important-notes">
+        <h4><i class="fas fa-bookmark" aria-hidden="true"></i> {{ _('Запомни') }}</h4>
+        <ul>
+          {% for note in grammar_explanation.important_notes %}<li>{{ note|grammar_theory_text }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    {% set brief = grammar_explanation.summary %}
+    {% if brief is mapping and (brief.table or brief.rules or brief.formulas or brief.note) %}
+      <details class="grammar-full-table"{% if grammar_audio_url %} open{% endif %}>
+        {% set caption = brief.title or _('Полная таблица всех форм') %}
+        <summary>{{ caption }}</summary>
+        <div class="summary-section">
+          {% if brief.table %}{{ table(brief.table, caption, summary=true) }}{% endif %}
+          {% if brief.rules %}{{ items(brief.rules) }}{% endif %}
+          {% if brief.formulas %}{{ items(brief.formulas) }}{% endif %}
+          {% if brief.note %}<div class="summary-section__note">{{ brief.note|grammar_theory_text }}</div>{% endif %}
+        </div>
+      </details>
+    {% endif %}
+    {% if grammar_explanation.examples %}{{ items(grammar_explanation.examples) }}{% endif %}
+  {% else %}
+    <h3 class="section-title">{{ grammar_rule }}</h3>
+    <div class="grammar-content">{{ grammar_description|grammar_theory_text }}</div>
+    {% if examples %}
+      <div class="examples-block">
+        <h4 class="examples-title"><i class="fas fa-lightbulb" aria-hidden="true"></i> {{ _('Примеры') }}</h4>
+        {{ items(examples) }}
+      </div>
+    {% endif %}
+  {% endif %}
+</div>

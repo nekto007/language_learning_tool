@@ -72,6 +72,30 @@ def test_pilot_does_not_penalize_case_spaces_or_final_full_stop():
     assert result["score"] == 100 and all(f["correct"] for f in feedback)
 
 
+@pytest.mark.parametrize(('given', 'accepted'), [
+    ("I'm ready.", True), ("I’m ready!", True),
+    ("i'm ready.", False), ("I'm ready", False), ("I am ready.", False),
+])
+def test_authored_exact_answer_uses_same_key_and_aliases_in_every_grammar_grader(
+    given: str, accepted: bool,
+) -> None:
+    from app.curriculum.grading import process_grammar_submission
+    from app.grammar_lab.guided_learning import grade_guided_answers
+    from app.grammar_lab.services.grader import GrammarExerciseGrader
+
+    row = {'type': 'transformation', 'question': 'Rewrite with the exact contraction.',
+           'correct_answer': "I'm ready.", 'acceptable_answers': ["I’m ready!"],
+           'exact_answer': True, 'guided_key': 'fixture:exact'}
+    question = {'id': '0', 'prompt': row['question'], 'input': 'text', 'options': []}
+    exercise = SimpleNamespace(id=1, exercise_type=row['type'], content=row)
+    for result in (GrammarExerciseGrader().grade(exercise, given),
+                   check_answer(row, question, given)):
+        assert result.get('is_correct', result.get('correct')) is accepted
+    for result in (grade_guided_answers([row], {'0': given}),
+                   process_grammar_submission([row], {'0': given})):
+        assert result['correct_answers'] == int(accepted)
+
+
 def test_wrong_answer_has_immediate_explanation_without_progress_writes(native_context):
     c = native_context
     lesson = fetch(c)

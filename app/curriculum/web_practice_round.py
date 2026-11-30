@@ -60,6 +60,7 @@ def _view(state: dict, round_id: str) -> dict:
     return {
         'id': round_id, 'step': len(state['events']), 'phase': phase, 'question_id': question_id,
         'remaining': len(queued), 'first_correct': sum(event['feedback']['correct'] for event in first.values()),
+        'solved_count': len(state['solved']),
         'result': state.get('result'),
     }
 
@@ -182,7 +183,8 @@ def _finish(lesson: Lessons, progress: Any, sealed: dict, questions: list[dict],
     })
     return persist(lesson, progress, scored, feedback, assessment, True,
                    {key: value for key, value in sealed.items() if key != 'quiz_flow'}, passing,
-                   answers=answers, questions=questions, xp_score=first_score, commit=False)
+                   answers=answers, questions=questions, xp_score=first_score, commit=False,
+                   include_xp=lesson.type == 'grammar')
 
 
 def check_round(lesson_id: int, body: object) -> dict:

@@ -9,7 +9,9 @@ import logging
 from typing import Any, Dict
 
 from app.curriculum.blank_answers import matches_completed_blank
-from app.curriculum.grading import _quiz_option_index, _quiz_text_candidates, quiz_text_matches
+from app.curriculum.grading import (
+    _quiz_option_index, _quiz_text_candidates, grammar_exact_answer_matches, quiz_text_matches,
+)
 from app.utils.normalization import (
     EXPECTED_ZERO_ARTICLE_MARKERS, ZERO_ARTICLE_MARKERS, normalize_quiz_answer,
 )
@@ -112,9 +114,11 @@ class GrammarExerciseGrader:
             return False
         return quiz_text_matches(user, [candidate])
 
-    def _text_matches(self, user: str, candidates) -> bool:
+    def _text_matches(self, user: str, candidates, *, exact: bool = False) -> bool:
         """``user`` equals one of ``candidates`` after the lab normalisation
         or after contraction/lexical folding."""
+        if exact:
+            return grammar_exact_answer_matches(user, candidates)
         user_norm = self._normalize_answer(user)
         for candidate in candidates:
             if candidate is None or not str(candidate).strip():
@@ -136,9 +140,10 @@ class GrammarExerciseGrader:
         content = exercise.content
         candidates = _quiz_text_candidates(content, content.get('correct_answer', ''))
 
-        is_correct = self._text_matches(answer, candidates) or matches_completed_blank(
+        exact = content.get('exact_answer') is True
+        is_correct = self._text_matches(answer, candidates, exact=exact) or (not exact and matches_completed_blank(
             answer, content, content.get('correct_answer'), kind=exercise.exercise_type, legacy_context=True,
-        )
+        ))
 
         return {
             'is_correct': is_correct,
@@ -190,7 +195,11 @@ class GrammarExerciseGrader:
         accepted = [correct_sentence] + [
             self._normalize_answer(a) for a in content.get('alternatives', []) or []
         ]
-        is_correct = bool(user_normalized) and user_normalized in accepted
+        if content.get('exact_answer') is True:
+            candidates = _quiz_text_candidates(content, content.get('correct_answer'))
+            is_correct = grammar_exact_answer_matches(user_sentence, candidates)
+        else:
+            is_correct = bool(user_normalized) and user_normalized in accepted
 
         return {
             'is_correct': is_correct,
@@ -214,7 +223,7 @@ class GrammarExerciseGrader:
         # evaluate to '' when persisted to a Boolean column.
         candidates = _quiz_text_candidates(content, content.get('correct_sentence', content.get('correct_answer', '')))
         candidates.append(content.get('full_correct', ''))
-        is_correct = bool(self._text_matches(answer, candidates))
+        is_correct = self._text_matches(answer, candidates, exact=content.get('exact_answer') is True)
 
         return {
             'is_correct': is_correct,
@@ -229,7 +238,7 @@ class GrammarExerciseGrader:
         content = exercise.content
         candidates = _quiz_text_candidates(content, content.get('correct_answer', ''))
 
-        is_correct = self._text_matches(answer, candidates)
+        is_correct = self._text_matches(answer, candidates, exact=content.get('exact_answer') is True)
 
         return {
             'is_correct': is_correct,
@@ -243,7 +252,7 @@ class GrammarExerciseGrader:
         content = exercise.content
         candidates = _quiz_text_candidates(content, content.get('correct_answer', ''))
 
-        is_correct = self._text_matches(answer, candidates)
+        is_correct = self._text_matches(answer, candidates, exact=content.get('exact_answer') is True)
 
         return {
             'is_correct': is_correct,

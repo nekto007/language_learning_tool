@@ -968,6 +968,13 @@ def _quiz_text_candidates(row, correct):
     return candidates
 
 
+def grammar_exact_answer_matches(answer: object, candidates: list) -> bool:
+    """Compare an expressly authored exact key and its aliases as written."""
+    return isinstance(answer, str) and bool(answer.strip()) and any(
+        isinstance(candidate, str) and answer.strip() == candidate.strip() for candidate in candidates
+    )
+
+
 def process_grammar_submission(exercises: list, answers: dict) -> dict:
     """Grade grammar with the same text policy as quiz preview/submit.
 
@@ -1041,7 +1048,9 @@ def process_grammar_submission(exercises: list, answers: dict) -> dict:
             candidates = _quiz_text_candidates(exercise, correct)
             if kind == 'error_correction' and exercise.get('full_correct'):
                 candidates.append(exercise['full_correct'])
-            if kind in ('reorder', 'ordering'):
+            if exercise.get('exact_answer') is True:
+                ok = grammar_exact_answer_matches(given, candidates)
+            elif kind in ('reorder', 'ordering'):
                 actual = normalize_quiz_answer(given)
                 ok = bool(actual) and any(actual == normalize_quiz_answer(value)
                                           for value in candidates if value is not None)

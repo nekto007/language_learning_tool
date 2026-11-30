@@ -14,6 +14,7 @@ from sqlalchemy.orm import joinedload
 
 from app.curriculum.blank_answers import BLANK_TYPES, legacy_blank_row
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, get_lesson_passing_score
+from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.grading import _quiz_option_index, check_final_test_attempts_exhausted
 from app.curriculum.models import LessonProgress, Lessons, Module
 from app.curriculum.order_punctuation import legacy_order_display
@@ -531,6 +532,7 @@ def render_grammar_lesson(lesson):
             return jsonify(response_data)
 
     theory_topic = _resolve_grammar_theory(current_user.id, lesson)
+    authored_theory = guided_grammar_theory(lesson.content)
 
     return render_template(
         'curriculum/lessons/grammar.html',
@@ -541,7 +543,8 @@ def render_grammar_lesson(lesson):
         grammar_description=grammar_description,
         examples=examples,
         exercises=[legacy_order_display(legacy_blank_row(row)) for row in exercises],
-        grammar_explanation=grammar_explanation,
+        grammar_explanation=authored_theory or grammar_explanation,
+        grammar_audio_url=grammar_audio_url if authored_theory else None,
         theory_topic=theory_topic,
         progress=retry_display_progress(progress, force=reset_progress),
         next_lesson=next_lesson
@@ -1225,6 +1228,7 @@ def grammar_lesson(lesson_id):
             return jsonify(response_data)
 
     theory_topic = _resolve_grammar_theory(current_user.id, lesson)
+    authored_theory = guided_grammar_theory(lesson.content)
 
     return render_template(
         'curriculum/lessons/grammar.html',
@@ -1235,7 +1239,8 @@ def grammar_lesson(lesson_id):
         grammar_description=grammar_description,
         examples=examples,
         exercises=[legacy_order_display(legacy_blank_row(row)) for row in exercises],
-        grammar_explanation=grammar_explanation,
+        grammar_explanation=authored_theory or grammar_explanation,
+        grammar_audio_url=grammar_audio_url if authored_theory else None,
         theory_topic=theory_topic,
         progress=retry_display_progress(progress, force=reset_progress),
         next_lesson=next_lesson

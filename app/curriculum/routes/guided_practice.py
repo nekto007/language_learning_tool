@@ -7,6 +7,7 @@ from flask import Response, jsonify, make_response, redirect, render_template, r
 from flask_login import current_user, login_required
 
 from app import limiter
+from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.models import Lessons, LessonProgress
 from app.curriculum.constants import is_objective_practice
 from app.curriculum.routes.lessons import is_lesson_retry_requested, lessons_bp
@@ -60,6 +61,8 @@ def render_practice(lesson: Lessons) -> Response:
         course_next_title=following.title if following else None,
         course_next_number=following.number if following else None,
         saved_sentence_score=saved_score,
+        grammar_explanation=guided_grammar_theory(lesson.content) if lesson.type == 'grammar' else None,
+        grammar_audio_url=grammar_audio_url,
     ))
     if saved_score is not None:
         response.cache_control.private = True
@@ -111,6 +114,25 @@ def practice_document(lesson_id):
     value = course_document(lesson_id, deferred=True, web_course=request.args.get('mode') == 'course').get_json()
     value["account_id"] = str(current_user.id)
     value["lesson"]["study_day"] = get_user_local_date(current_user.id).isoformat()
+    if value["lesson"]["type"] == "grammar" and value["lesson"]["questions"]:
+        from app.api.native_content import rows_for
+        from app.curriculum.blank_answers import BLANK_TYPES
+
+        rows = rows_for(Lessons.query.get(lesson_id))
+        for question in value["lesson"]["questions"]:
+            if question["input"] != 'text':
+                continue
+            row = rows[int(question["id"])]
+            instruction = str(row.get('instruction') or '').casefold()
+            if row.get('type') in BLANK_TYPES and len(re.findall(r'_{2,}', question["prompt"])) == 1:
+                if re.search(r'одно слово|одним словом|только форму', instruction):
+                    question["web_answer_size"] = 'word'
+                elif re.search(r'кратк\w+|коротк\w+|фраз\w+', instruction):
+                    question["web_answer_size"] = 'phrase'
+                elif not re.search(r'предложени\w+|целиком', instruction):
+                    question["web_answer_size"] = 'word'
+            elif re.search(r'(?:кратк\w+|коротк\w+)\s+(?:фраз\w+|ответ\w+)', instruction):
+                question["web_answer_size"] = 'phrase'
     if value["lesson"]["type"] == "final_test":
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
         lesson = Lessons.query.get(lesson_id)
