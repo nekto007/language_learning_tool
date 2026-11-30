@@ -15,6 +15,7 @@
   const pairLayout = root.dataset.pairLayout === 'true';
   const completionLayout = root.dataset.completionLayout === 'true';
   const audioBlankLayout = root.dataset.audioBlankLayout === 'true';
+  const dictationLayout = root.dataset.dictationLayout === 'true';
   const compactLayout = readingLayout || listeningLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
@@ -364,7 +365,7 @@
     const explanation = (feedback.explanation || '').trim();
     if (!checkedChoice) {
       const resolution = feedback.web_resolution;
-      if ((listeningLayout || completionLayout) && title != null && resolution) {
+      if ((listeningLayout || completionLayout || dictationLayout) && title != null && resolution) {
         box.dataset.verdict = resolution.rank > 1 ? 'corrected' : 'correct';
         if (resolution.rank === 1) box.append(node('p', 'Верно с первой попытки', 'fw-semibold'));
       }
@@ -659,7 +660,10 @@
       if (theoryFinished) summary.append(node('p', 'Теория изучена', 'fs-5'));
       const units = isCorrection() ? {correct: first.first_units_correct, total: first.first_units_total, label: first.first_unit_label}
         : {correct: r.units_correct, total: r.units_total, label: r.unit_label};
-      if (units.total != null && !(pairLayout && r.web_weighted)) summary.append(node('p', `${units.label}: ${units.correct} из ${units.total}`));
+      if (units.total != null && !(pairLayout && r.web_weighted)) {
+        const label = dictationLayout && r.web_weighted ? 'Слов верно с первого раза' : units.label;
+        summary.append(node('p', `${label}: ${units.correct} из ${units.total}`));
+      }
       if (isCorrection()) summary.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
       if (r.correction_pending) summary.append(node('p', 'В первой попытке были ошибки.'));
       resultActions = node('div', null, 'practice-result-actions');
@@ -818,7 +822,7 @@
     }
     const feedback = state.checks[q.id];
     if (feedback) {
-      if (compactLayout || completionLayout || audioBlankLayout) {
+      if (compactLayout || completionLayout || audioBlankLayout || dictationLayout) {
         appendReadingFeedback(screen, q, feedback, {reference});
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');

@@ -250,3 +250,74 @@
     flex-direction: column;
   }
 }
+
+:is([data-dictation-layout], .lsn-page:has(.dictation-lesson)) {
+  --dictation-card: #fff;
+  --dictation-ink: #161b2b;
+  --dictation-line: #e1e3eb;
+  --dictation-control: #858b9b;
+  --dictation-accent: #5143e5;
+  --dictation-note: #eceefb;
+  --dictation-action: #5143e5;
+  --dictation-hover: #4335cc;
+  --dictation-success: #207a4d;
+  --dictation-success-card: #e4f3e9;
+  --dictation-error: #bc4050;
+  --dictation-error-card: #fbeaec;
+}
+:is([data-theme="dark"], .dark-theme) :is([data-dictation-layout], .lsn-page:has(.dictation-lesson)) {
+  --dictation-card: #1d2032;
+  --dictation-ink: #f2f1fa;
+  --dictation-line: #35394d;
+  --dictation-control: #72778b;
+  --dictation-accent: #a49aff;
+  --dictation-note: #2c2948;
+  --dictation-action: #6756e9;
+  --dictation-hover: #5143e5;
+  --dictation-success: #70c99b;
+  --dictation-success-card: #18382b;
+  --dictation-error: #f49aa6;
+  --dictation-error-card: #402631;
+}
+:is([data-dictation-layout] h1, .lsn-page:has(.dictation-lesson) .lsn-title) {
+  color: var(--dictation-ink);
+  font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
+}
+.dictation-lesson :is(.dictation-audio-section, .dictation-input-section),
+[data-dictation-layout] .practice-reading-feedback {
+  background: var(--dictation-card);
+  color: var(--dictation-ink);
+  border: 1px solid var(--dictation-line);
+  border-radius: 16px;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.dictation-lesson :is(.dictation-audio-section .dictation-replay-btn, .dictation-input-label),
+[data-dictation-layout] :is(textarea, textarea:disabled) {
+  min-height: 44px;
+  color: var(--dictation-ink);
+  background: var(--dictation-card);
+  border-color: var(--dictation-control);
+}
+.dictation-lesson .dictation-audio-section .dictation-replay-btn:hover:not(:disabled) {
+  color: var(--dictation-accent);
+  background: var(--dictation-note);
+  border-color: var(--dictation-accent);
+}
+.dictation-lesson .dictation-word-result--correct { background: var(--dictation-success-card); color: var(--dictation-success); }
+.dictation-lesson .dictation-word-result--wrong { background: var(--dictation-error-card); color: var(--dictation-error); }
+#guided-practice[data-dictation-layout] .btn-primary,
+.lsn-page:has(.dictation-lesson) .lesson-result .lsn-btn--primary {
+  background: var(--dictation-action);
+  border-color: var(--dictation-action);
+  color: #fff;
+}
+#guided-practice[data-dictation-layout] .btn-primary:hover,
+.lsn-page:has(.dictation-lesson) .lesson-result .lsn-btn--primary:hover { background: var(--dictation-hover); }
+:is([data-dictation-layout], .dictation-lesson) :is(textarea, button, input, summary):focus-visible {
+  outline: 2px solid var(--dictation-accent);
+  outline-offset: 3px;
+}
+.lsn-page:has(.dictation-lesson) .lesson-result { text-align: start; animation: none; }
+.lsn-page:has(.dictation-lesson) .lesson-result .lsn-completion__actions { justify-content: start; }
+.lsn-page:has(.dictation-lesson) .lesson-result :is(.lsn-completion__grade, .lsn-completion__score) { color: var(--dictation-ink); }

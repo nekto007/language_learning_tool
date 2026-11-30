@@ -5,7 +5,7 @@
 {% set block_description = _('Тренировка восприятия речи на слух') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261129-dictation-result') }}">
 {% endblock %}
 
 {% block lesson_content %}
@@ -369,7 +369,7 @@ function showResults(data) {
   resultsDiv.style.display = 'block';
 
   // Score badge
-  const score = data.score || 0;
+  const score = Math.trunc(data.score || 0);
   const passed = data.passed || false;
   // Progress-лейбл переключается на «Правильно: X / N» — после проверки
   // показываем фактический результат, а не количество заполненных полей.
@@ -386,7 +386,7 @@ function showResults(data) {
   const label = data.failed_by_attempt_limit
     ? '{{ _("Превышен лимит попыток на словах") }}'
     : (passed ? '{{ _("Отлично!") }}' : '{{ _("Попробуйте ещё") }}');
-  scoreArea.innerHTML = `
+  scoreArea.innerHTML = passed ? '' : `
     <div class="dictation-score-badge ${badgeClass}">
       <i class="fas ${icon}"></i>
       ${score}% &mdash; ${label}
@@ -402,6 +402,7 @@ function showResults(data) {
       (wr.correct ? 'dictation-word-result--correct' : 'dictation-word-result--wrong');
     span.title = wr.correct ? wr.word : wr.word
       ? `{{ _("Правильно:") }} ${wr.word}` : '{{ _("Лишнее слово") }}';
+    if (!wr.correct) span.setAttribute('aria-label', [wr.user_word, span.title].filter(Boolean).join(' · '));
     span.textContent = wr.user_word || wr.word;
     wordArea.appendChild(span);
   });
@@ -424,7 +425,13 @@ function showResults(data) {
     // чтобы при заходе через план дня CTA вели на дашборд, а не в curriculum.
     if (typeof window.showLessonCompletion === 'function') {
       const dpCtx = data.daily_plan_ctx || {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
-      window.showLessonCompletion({ score: score, silent: data._silent === true, daily_plan_ctx: dpCtx });
+      window.showLessonCompletion({
+        score,
+        grade_name: {{ _('Верных слов')|tojson }} + ': ' + (data.correct_words || 0) + '/' + (data.total_words || 0),
+        silent: data._silent === true,
+        reviewResults: true,
+        daily_plan_ctx: dpCtx,
+      });
     }
   } else {
     // Failed-state CTA: «Начать заново» — основной путь, но дать и эскейпы
