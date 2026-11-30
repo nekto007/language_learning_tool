@@ -12,6 +12,8 @@
   const readingLayout = root.dataset.readingLayout === 'true';
   const listeningLayout = root.dataset.listeningLayout === 'true';
   const grammarLayout = root.dataset.grammarLayout === 'true';
+  const quizLayout = root.dataset.quizLayout === 'true';
+  const lessonCardLayout = grammarLayout || quizLayout;
   const pairLayout = root.dataset.pairLayout === 'true';
   const completionLayout = root.dataset.completionLayout === 'true';
   const audioBlankLayout = root.dataset.audioBlankLayout === 'true';
@@ -86,7 +88,7 @@
     const warn = !browserDraftAvailable && state && !state.result && !accountInvalid;
     const note = root.querySelector('#practice-draft-note');
     if (note) {
-      note.hidden = Boolean(state?.result || accountInvalid || (grammarLayout && !screen.querySelector('.grammar-lesson-card')));
+      note.hidden = Boolean(state?.result || accountInvalid || (lessonCardLayout && !screen.querySelector('.grammar-lesson-card')));
       note.textContent = warn ? 'Текущие изменения остаются только в этой вкладке.' : drafts?.durable
         ? coursePractice
           ? 'Черновик сохраняется в этом браузере. Чтобы продолжить, снова открой урок в модуле.'
@@ -530,10 +532,10 @@
       });
       if (help.choices?.length) box.append(node('p', 'Варианты: ' + help.choices.join(' · '), 'text-secondary mt-2'));
     } else if (isChoiceQuestion(q)) {
-      const styledChoice = compactLayout || grammarLayout;
+      const styledChoice = compactLayout || lessonCardLayout;
       const correctValue = styledChoice ? correctReadingOption(q, state.answers[q.id], checked) : undefined;
       q.options.forEach(option => {
-        const label = node('label', null, compactHeader || grammarLayout ? 'practice-reading-choice' : 'card card-body mb-2');
+        const label = node('label', null, compactHeader || lessonCardLayout ? 'practice-reading-choice' : 'card card-body mb-2');
         const field = node('input'); field.type = 'radio'; field.name = 'answer'; field.value = option.value;
         field.checked = state.answers[q.id] === option.value; field.disabled = !!checked;
         field.addEventListener('change', () => set(option.value));
@@ -646,7 +648,7 @@
         field.rows = q.input === 'long_text' ? 8 : translationLayout ? 3 : grammarPhrase ? 1 : 2;
         if (grammarPhrase) field.classList.add('grammar-phrase-input');
       }
-      if (grammarLayout) {
+      if (lessonCardLayout) {
         field.id = 'grammar-answer';
         const label = node('label', 'Ваш ответ', 'grammar-answer-label');
         label.htmlFor = field.id;
@@ -844,7 +846,8 @@
     if (grammarTheoryConfirm) grammarTheoryConfirm.disabled = busy || !showGrammarTheory;
     if (grammarBar) {
       const total = lesson.questions?.length || 0;
-      const showPractice = Boolean(!state.result && !showGrammarTheory && q);
+      const showPractice = Boolean(!state.result && !showGrammarTheory && q
+        && (grammarLayout || !state.intro && !correctionRule && !unreadStep));
       const showReference = Boolean(grammarReference && !showGrammarTheory && !state.result);
       const positionLabel = grammarBar.querySelector('[data-grammar-position]');
       const track = grammarBar.querySelector('#grammar-progress-track');
@@ -1013,11 +1016,11 @@
         state.readSteps.push(step.id); save(); draw();
       }, true)); return;
     }
-    const questionCard = grammarLayout ? node('section', null, 'grammar-lesson-card') : screen;
-    if (grammarLayout) screen.append(questionCard);
+    const questionCard = lessonCardLayout ? node('section', null, 'grammar-lesson-card') : screen;
+    if (lessonCardLayout) screen.append(questionCard);
     const questionAction = (label, action, next = false) => {
       const control = button(label, action, true);
-      if (grammarLayout) {
+      if (lessonCardLayout) {
         control.classList.add('grammar-lesson-card__action');
         if (next) control.append(grammarIcon('arrow-right'));
       }
@@ -1036,7 +1039,7 @@
       position.className = 'exam-position';
       position.append(track);
     }
-    if (!grammarLayout) screen.append(position);
+    if (!lessonCardLayout) screen.append(position);
     if (finalLayout) {
       if (q.instruction && q.instruction !== 'Выбери ответ') screen.append(node('p', q.instruction, 'text-secondary mb-1'));
       screen.append(node('h2', q.prompt, 'h4 mb-3'));
@@ -1047,7 +1050,7 @@
         dialogue.append(node('p', line, 'practice-dialogue__turn'));
       }
       screen.append(dialogue);
-    } else if (grammarLayout) {
+    } else if (lessonCardLayout) {
       const prompt = node('div', null, 'grammar-question-heading');
       prompt.append(node('h2', q.web_instruction || q.instruction, 'grammar-instruction'),
         node('p', q.web_answer_format || '', 'grammar-answer-format'),
@@ -1078,15 +1081,16 @@
     const helpBlocks = q.theory_help?.length ? q.theory_help : (grammarLayout && step?.theory) || lesson.theory;
     if (!isFinal() && (!readingLayout || q.theory_help?.length)
         && (grammarLayout || ['inline', 'toggle'].includes(lesson.support_mode)) && helpBlocks?.length) {
-      const details = node('details', null, grammarLayout ? 'grammar-question-help' : 'my-3');
+      const details = node('details', null, lessonCardLayout ? 'grammar-question-help' : 'my-3');
       const summary = node('summary');
-      if (grammarLayout) {
+      if (lessonCardLayout) {
         const label = node('span', null, 'grammar-question-help__label');
         label.append(grammarIcon('book-open'), document.createTextNode('Правило к заданию'));
         summary.append(label);
         const body = node('div', null, 'grammar-question-help__body');
-        blocks(body, grammarRuleBlocks(helpBlocks, [q]), 'Правило к заданию', 'grammar-question-help__rule');
-        presentGrammarForms(body, q.web_grammar_forms);
+        blocks(body, grammarLayout ? grammarRuleBlocks(helpBlocks, [q]) : helpBlocks,
+          'Правило к заданию', 'grammar-question-help__rule');
+        if (grammarLayout) presentGrammarForms(body, q.web_grammar_forms);
         details.append(summary, body);
       } else {
         summary.textContent = 'Правило к заданию';
@@ -1108,7 +1112,7 @@
     }
     const feedback = state.checks[q.id];
     if (feedback) {
-      if (grammarLayout) {
+      if (lessonCardLayout) {
         const correcting = state.roundPhase === 'correction' || isCorrection();
         const box = node('section', null, 'grammar-verdict');
         box.dataset.verdict = feedback.correct ? 'correct' : 'incorrect';
@@ -1121,10 +1125,10 @@
           if (q.prompt.split(/_{2,}/).length === 2 && !feedback.expected.includes(' / ') && /[a-z]/i.test(feedback.expected)) {
             box.append(node('p', 'Верная фраза', 'grammar-verdict__label'),
               grammarPrompt(q, {correct: true, answer: feedback.expected}));
-          } else box.append(node('p', 'Верный ответ: ' + feedback.expected));
+          } else box.append(node('p', 'Верный ответ: ' + (quizLayout ? readingAnswerLabel(q, feedback.expected) : feedback.expected)));
         }
         if (feedback.explanation && feedback.explanation !== feedback.expected) box.append(node('p', feedback.explanation));
-        if (q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
+        if (grammarLayout && q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
         if (!feedback.correct && !correcting && lesson.web_round) box.append(node('p', 'К этому заданию вернёмся после первого круга.'));
         dispute(box, q, feedback);
         questionCard.append(box);

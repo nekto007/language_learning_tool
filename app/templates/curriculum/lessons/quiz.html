@@ -5,9 +5,13 @@
 {% set block_description = _('Проверьте свои знания с помощью интерактивной викторины') %}
 {% set show_score = true %}
 {% set question_support_mode = question_support_mode|default('off') %}
+{% set plain_quiz = lesson.type == 'quiz' %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz.css', v='20261129-listening-result') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz.css', v='20261130-quiz-lesson-card-2' if plain_quiz else '20261129-listening-result') }}">
+{% if plain_quiz %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-quiz-lesson-card') }}">
+{% endif %}
 <style nonce="{{ csp_nonce }}">
   /* A11Y: respect prefers-reduced-motion — suppress quiz result/modal animations */
   @media (prefers-reduced-motion: reduce) {
@@ -85,7 +89,7 @@
   {% set has_results = is_completed and previous_data %}
 {% endif %}
 
-<div class="quiz-lesson">
+<div class="quiz-lesson"{% if plain_quiz %} data-quiz-layout="true"{% endif %}>
   {% if has_results and previous_data %}
     <!-- Компактные результаты -->
     <div class="quiz-results-compact" role="status" aria-live="polite" aria-atomic="true">
@@ -279,7 +283,7 @@
       <div class="questions-container">
         {% for question in questions %}
           {% set question_index = loop.index0 %}
-          <div class="question-card" id="question-{{ question_index }}" style="display: none;" data-index="{{ question_index }}">
+          <div class="question-card{% if plain_quiz %} grammar-lesson-card{% endif %}" id="question-{{ question_index }}" style="display: none;" data-index="{{ question_index }}">
             {% if question.type in ['ordering', 'matching'] %}
               <h3 class="question-text">{{ question.get('instruction') }}</h3>
             {% endif %}
@@ -363,12 +367,13 @@
               {% elif allow_text_input or allow_translation %}
                 <!-- Fill blank/translation with text input -->
                 <div class="text-answer">
+                  {% if plain_quiz %}<label class="grammar-answer-label" for="text-answer-{{ question_index }}">{{ _('Ваш ответ') }}</label>{% endif %}
                   <input type="text"
                          class="form-control"
                          id="text-answer-{{ question_index }}"
                          placeholder="{{ _('Введите ваш ответ...') }}">
                   <button type="button"
-                          class="btn btn-primary mt-3 text-submit-btn"
+                          class="btn btn-primary mt-3 text-submit-btn{% if plain_quiz %} grammar-lesson-card__action{% endif %}"
                           data-question="{{ question_index }}">
                     {{ _('Отправить ответ') }}
                   </button>
@@ -430,7 +435,7 @@
                   </div>
                 </div>
                 <button type="button"
-                        class="btn btn-primary mt-3 reorder-submit-btn"
+                        class="btn btn-primary mt-3 reorder-submit-btn{% if plain_quiz %} grammar-lesson-card__action{% endif %}"
                         data-question="{{ question_index }}"
                         data-action="submit-reorder-answer" data-question-index="{{ question_index }}">
                   {{ _('Отправить ответ') }}
@@ -464,7 +469,7 @@
                 </div>
 
                 <button type="button"
-                        class="btn btn-primary mt-3 matching-submit-btn"
+                        class="btn btn-primary mt-3 matching-submit-btn{% if plain_quiz %} grammar-lesson-card__action{% endif %}"
                         data-question="{{ question_index }}"
                         data-action="submit-matching-answer" data-question-index="{{ question_index }}">
                   {{ _('Проверить') }}
@@ -478,12 +483,13 @@
                 {% if question.get('instruction') %}
                   <p class="instruction-text">{{ question.get('instruction') }}</p>
                 {% endif %}
+                {% if plain_quiz %}<label class="grammar-answer-label" for="transformation-answer-{{ question_index }}">{{ _('Ваш ответ') }}</label>{% endif %}
                 <input type="text"
                        class="form-control"
                        id="transformation-answer-{{ question_index }}"
                        placeholder="{{ _('Введите преобразованное предложение...') }}">
                 <button type="button"
-                        class="btn btn-primary mt-3 transformation-submit-btn"
+                        class="btn btn-primary mt-3 transformation-submit-btn{% if plain_quiz %} grammar-lesson-card__action{% endif %}"
                         data-question="{{ question_index }}"
                         data-action="submit-transformation-answer" data-question-index="{{ question_index }}">
                   {{ _('Отправить ответ') }}
@@ -578,13 +584,13 @@
 
             <!-- Обратная связь -->
             <div class="question-feedback" id="feedback-{{ question_index }}" style="display: none;">
-              <div class="feedback-content">
-                <div class="feedback-icon"></div>
+              <div class="feedback-content{% if plain_quiz %} grammar-verdict{% endif %}"{% if plain_quiz %} role="status"{% endif %}>
+                <div class="feedback-icon"{% if plain_quiz %} aria-hidden="true"{% endif %}></div>
                 <div class="feedback-text"></div>
               </div>
-              <button type="button" class="btn btn-primary mt-2 quiz-next-btn-full" data-action="quiz-next-question">
+              <button type="button" class="btn btn-primary mt-2 quiz-next-btn-full{% if plain_quiz %} grammar-lesson-card__action{% endif %}" data-action="quiz-next-question">
                 <span class="btn-text">{{ _('Следующий вопрос') }}</span>
-                <i class="fas fa-arrow-right ms-1"></i>
+                <i class="fas fa-arrow-right ms-1"{% if plain_quiz %} aria-hidden="true"{% endif %}></i>
               </button>
             </div>
           </div>
@@ -1342,6 +1348,9 @@ window.QuizApp = {
     // Count total attempts for scoring
     this.state.totalAttempts++;
 
+    {% if plain_quiz %}
+    textEl.parentElement.dataset.verdict = isCorrect ? 'correct' : 'incorrect';
+    {% endif %}
     if (isCorrect) {
       feedbackEl.className = 'question-feedback correct';
       iconEl.innerHTML = '<i class="fas fa-check-circle"></i>';
@@ -1432,6 +1441,9 @@ window.QuizApp = {
     feedbackEl.querySelector('.btn-text').textContent = isLastQuestion ? '{{ _("Показать результаты") }}' : '{{ _("Следующий вопрос") }}';
 
     feedbackEl.style.display = 'block';
+    {% if plain_quiz %}
+    feedbackEl.querySelector('.quiz-next-btn-full').scrollIntoView({block: 'nearest'});
+    {% endif %}
   },
 
   async saveProgress() {

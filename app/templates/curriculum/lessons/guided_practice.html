@@ -10,8 +10,8 @@
 {% if lesson.type in ('reading', 'listening_quiz', 'dialogue_completion_quiz', 'translation_quiz') %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261129-translation-quiz-design') }}">
 {% endif %}
-{% if lesson.type == 'grammar' %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-grammar-lesson-card-3') }}">
+{% if lesson.type in ('grammar', 'quiz') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-quiz-lesson-card-3') }}">
 {% endif %}
 {% if lesson.type == 'collocation_matching' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
@@ -114,6 +114,8 @@
 {% set listening_layout = lesson.type == 'listening_quiz' %}
 {% set dialogue_layout = lesson.type == 'dialogue_completion_quiz' %}
 {% set translation_quiz_layout = lesson.type == 'translation_quiz' %}
+{% set quiz_layout = lesson.type == 'quiz' %}
+{% set lesson_card_layout = lesson.type == 'grammar' or quiz_layout %}
 {% set practice_header = lesson.type in ('reading', 'text', 'grammar') or listening_layout or dialogue_layout or translation_quiz_layout or final_layout %}
 <main id="guided-practice" class="container py-4" style="max-width:800px"
       data-endpoint="{{ reading_preview_endpoint or url_for('curriculum_lessons.practice_document', lesson_id=lesson.id) }}"
@@ -126,6 +128,7 @@
       data-grammar-layout="true" data-grammar-retry-url="{{ url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true') }}"
       {% if course_practice %}data-course-back="{{ course_back }}"{% endif %}
       {% endif %}
+      {% if quiz_layout %}data-quiz-layout="true"{% endif %}
       {% if lesson.type == 'collocation_matching' %}data-pair-layout="true"{% endif %}
       {% if lesson.type == 'sentence_completion' %}data-completion-layout="true"{% endif %}
       {% if lesson.type == 'audio_fill_blank' %}data-audio-blank-layout="true"{% endif %}
@@ -151,7 +154,7 @@
   <p id="practice-goal" class="text-secondary" hidden></p>
   <p id="practice-error" role="alert" class="text-danger" hidden></p>
   <p id="practice-storage-warning" role="status" class="alert alert-warning" hidden></p>
-  {% if not reading_preview_endpoint and lesson.type != 'grammar' %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
+  {% if not reading_preview_endpoint and not lesson_card_layout %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
   {% if saved_sentence_result %}
   <section class="lesson-result" id="confirmed-lesson-result" aria-labelledby="confirmed-lesson-title">
     {% include "components/_lesson_completion_heading.html" %}
@@ -199,7 +202,7 @@
     </header>
   </dialog>
   {% endif %}
-  {% if lesson.type == 'grammar' %}
+  {% if lesson_card_layout %}
   <div class="grammar-practice-bar" data-grammar-practice-bar hidden>
     <span data-grammar-position></span>
     {% if grammar_explanation %}<button type="button" class="grammar-reference__action" data-grammar-open aria-haspopup="dialog">{{ _('Полная теория') }}</button>{% endif %}
@@ -207,7 +210,7 @@
   </div>
   {% endif %}
   <section id="practice-screen" aria-live="polite" aria-atomic="false"><p data-practice-loading>Открываем занятие…</p></section>
-  {% if lesson.type == 'grammar' %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
+  {% if lesson_card_layout %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
   {% if branded_practice %}
   <template data-practice-result>
     {% with result_kind='scored' %}
@@ -229,6 +232,6 @@
 {% if lesson.type == 'grammar' %}
 <script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-grammar-lesson-card-2') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-quiz-lesson-card') }}" defer></script>
 {% endif %}
 {% endblock %}
