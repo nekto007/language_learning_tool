@@ -182,28 +182,6 @@
 .lsn-page:has(.afb-lesson) .lesson-result .lsn-completion__actions { justify-content: start; }
 .lsn-page:has(.afb-lesson) .lesson-result :is(.lsn-completion__grade, .lsn-completion__score) { color: var(--sentence-ink); }
 
-.practice-order__answer {
-  min-height: 3rem;
-  padding: .7rem .9rem;
-  border-radius: .75rem;
-  color: var(--sentence-ink);
-  background: var(--sentence-note);
-  overflow-wrap: anywhere;
-}
-.practice-order__tiles { display: flex; flex-wrap: wrap; gap: .5rem; }
-.practice-order__tiles button {
-  min-height: 44px;
-  max-width: 100%;
-  margin: 0 !important;
-  border-radius: .75rem;
-  border-color: var(--sentence-border);
-  color: var(--sentence-ink);
-  background: var(--sentence-card);
-  font-size: 1rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 [data-translation-layout] #practice-screen > .fs-4,
 .translation-lesson .translation-source-card {
   padding: .75rem 1rem;

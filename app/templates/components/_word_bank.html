@@ -1,0 +1,16 @@
+{% macro assets() %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/word-bank.css', v='20261201-word-bank') }}">
+<script src="{{ url_for('static', filename='js/word-bank.js', v='20261201-word-bank') }}" defer></script>
+{% endmacro %}
+
+{% macro legacy_bank(words, index, terminal='', shuffle=false, answer_input='', locked=false) %}
+<div id="word-bank-{{ index }}" data-word-bank-legacy
+     {% if shuffle %}data-word-bank-shuffle{% endif %}
+     {% if answer_input %}data-word-bank-input="{{ answer_input }}"{% endif %}
+     {% if locked %}data-word-bank-locked{% endif %} hidden>
+  <div class="sentence-display"{% if terminal %} data-order-terminal="{{ terminal }}"{% endif %}></div>
+  {% for word in words %}
+    <button type="button" class="word-button" data-word="{{ word }}">{{ word }}</button>
+  {% endfor %}
+</div>
+{% endmacro %}

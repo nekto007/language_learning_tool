@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'components/_word_bank.html' import assets as word_bank_assets %}
 {% from 'components/_lesson_next.html' import next_card %}
 {% from 'components/_lesson_progress.html' import lesson_progress %}
 {% from 'components/_lesson_result_shell.html' import heading, score_ring with context %}
@@ -14,6 +15,7 @@
 {% endblock %}
 {% block styles %}
 {{ super() }}
+{{ word_bank_assets() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
 {% if lesson.type in ('reading', 'listening_quiz', 'dialogue_completion_quiz', 'translation_quiz') %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261201-reading-feedback-2') }}">
@@ -264,6 +266,6 @@
 {% if lesson.type == 'grammar' %}
 <script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261201-reading-feedback-2') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261201-word-bank') }}" defer></script>
 {% endif %}
 {% endblock %}

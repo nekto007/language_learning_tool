@@ -181,8 +181,7 @@ class TestResultBadgeClearedOnRetry:
         # Regression: "Turn on the lamp, it is dark." was displayed correctly,
         # but textContent became "Turn on the lamp,it is dark." because the
         # separator was skipped for tokens containing punctuation.
-        assert "word.match(/[.,!?;:]/)" not in src
-        assert "textContent = ' '" in src
+        assert "bank.words.join(' ').trim() + bank.terminal" in src
 
 
 # ---------------------------------------------------------------------------

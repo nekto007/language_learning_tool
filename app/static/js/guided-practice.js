@@ -633,49 +633,16 @@
         box.append(label);
       });
     } else if (q.input === 'order') {
-      const values = orderTiles(q, orderValues(state.answers[q.id]));
-      const assembled = node('p', display(q, state.answers[q.id]) || 'Нажимай слова в правильном порядке.', 'fw-bold');
-      const tiles = orderingLayout ? node('div', null, 'practice-order__tiles') : box;
-      if (orderingLayout) {
-        assembled.classList.add('practice-order__answer');
-        assembled.setAttribute('role', 'status');
-      }
-      box.append(assembled);
-      if (orderingLayout) box.append(tiles);
-      q.options.forEach((option, index) => {
-        const pick = button(option.label, () => {
-          set(JSON.stringify([...values, option.value]));
-          draw();
-          if (orderingLayout) {
-            const available = [...screen.querySelectorAll('.practice-order__tiles button')];
-            const next = available.slice(index + 1).find(tile => !tile.disabled)
-              || available.find(tile => !tile.disabled) || screen.querySelector('[data-check]:enabled');
-            next?.focus();
-          }
-          if (q.order_terminal && !isFinal()) {
-            const check = screen.querySelector('[data-check]:enabled');
-            if (check) {
-              check.style.scrollMarginBottom = 'calc(6rem + env(safe-area-inset-bottom))';
-              check.scrollIntoView({block: 'nearest'});
-            }
-          }
-        });
-        pick.classList.add('me-2');
-        pick.disabled = !!checked || values.includes(option.value);
-        tiles.append(pick);
+      const bank = node('div');
+      window.LLTWordBank.mount(bank, {
+        options: q.options,
+        initial: orderTiles(q, orderValues(state.answers[q.id])),
+        terminal: q.order_terminal?.label,
+        locked: !!checked || busy,
+        onChange: values => set(JSON.stringify(values)),
+        action: () => screen.querySelector('[data-check]:enabled'),
       });
-      if (!checked) {
-        const undo = button('Убрать последнее слово', () => {
-          set(JSON.stringify(values.slice(0, -1)));
-          draw();
-          if (orderingLayout) {
-            const index = q.options.findIndex(option => option.value === values.at(-1));
-            screen.querySelectorAll('.practice-order__tiles button')[index]?.focus();
-          }
-        });
-        if (orderingLayout) undo.disabled = busy || !values.length;
-        box.append(undo);
-      }
+      box.append(bank);
     } else if (q.input === 'match') {
       let values; try { values = JSON.parse(state.answers[q.id] || '{}'); } catch (_) { values = {}; }
       const options = pairLayout ? [...q.options].sort((a, b) => a.label.localeCompare(b.label)) : q.options;
@@ -1283,25 +1250,28 @@
       progress.querySelector('.llt-lesson-progress__fill').style.width = percentage + '%';
       screen.append(progress, questionCard);
     } else if (!lessonCardLayout) screen.append(position);
+    const orderPrompt = q.input === 'order' && (q.prompt === q.instruction || q.prompt === 'Собери предложение')
+      ? '' : q.prompt;
     if (finalLayout) {
       if (q.instruction && q.instruction !== 'Выбери ответ') screen.append(node('p', q.instruction, 'text-secondary mb-1'));
-      screen.append(node('h2', q.prompt, 'h4 mb-3'));
+      if (orderPrompt) screen.append(node('h2', orderPrompt, 'h4 mb-3'));
     } else if (dialogueLayout) {
       screen.append(node('h2', q.instruction, 'h5'));
       const dialogue = node('div', null, 'practice-dialogue');
-      for (const line of q.prompt.split('\n').filter(text => text.trim())) {
+      for (const line of orderPrompt.split('\n').filter(text => text.trim())) {
         dialogue.append(node('p', line, 'practice-dialogue__turn'));
       }
       screen.append(dialogue);
     } else if (lessonCardLayout) {
       const prompt = node('div', null, 'grammar-question-heading');
       prompt.append(node('h2', q.web_instruction || q.instruction, 'grammar-instruction'),
-        node('p', q.web_answer_format || '', 'grammar-answer-format'),
-        completionLayout ? completionPrompt(q, state.checks[q.id]) : grammarPrompt(q, state.checks[q.id]));
+        node('p', q.web_answer_format || '', 'grammar-answer-format'));
+      if (orderPrompt) prompt.append(completionLayout
+        ? completionPrompt(q, state.checks[q.id]) : grammarPrompt(q, state.checks[q.id]));
       questionCard.append(prompt);
     } else {
-      questionCard.append(node('h2', readingPassage && readingBoolean(q) ? 'Верно или неверно?' : q.instruction, 'h5'),
-        node('p', q.prompt, 'fs-4 fw-bold'));
+      questionCard.append(node('h2', readingPassage && readingBoolean(q) ? 'Верно или неверно?' : q.instruction, 'h5'));
+      if (orderPrompt) questionCard.append(node('p', orderPrompt, 'fs-4 fw-bold'));
     }
     if (q.context) questionCard.append(node('p', q.context));
     const recording = q.audio_url || lesson.audio_url;

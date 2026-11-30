@@ -1,4 +1,5 @@
 {% extends "lesson_base_template.html" %}
+{% from 'components/_word_bank.html' import assets as word_bank_assets, legacy_bank %}
 
 {% set component_name = _('Финальный тест') %}
 {% set instruction_text = _('Ответьте на все вопросы, чтобы завершить модуль. Необходимо набрать минимум ') ~ passing_score ~ _('%% для успешного прохождения.') %}
@@ -7,6 +8,7 @@
 {% set level_code = lesson.module.level.code if lesson.module and lesson.module.level else '' %}
 
 {% block extra_css %}
+{{ word_bank_assets() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/final_test.css') }}?v=2">
 {% endblock %}
 
@@ -347,26 +349,11 @@
                   🔤 {{ _('Кликайте на слова для составления предложения') }}
                 </p>
               {% endif %}
-              <div class="words-container" id="words-container-{{ question_index }}">
-                {% for word in question.words %}
-                  <button type="button"
-                          class="word-button"
-                          data-word="{{ word }}"
-                          onclick="addWordToSentence({{ question_index }}, this.dataset.word, this)">
-                    {{ word }}
-                  </button>
-                {% endfor %}
-              </div>
-              <div class="sentence-container">
-                <div class="sentence-display" id="sentence-{{ question_index }}"
-                     onclick="clearSentence({{ question_index }})">
-                  <span class="placeholder-text">{{ _('Нажмите на слова выше, чтобы составить предложение') }}</span>
-                </div>
-              </div>
+              {{ legacy_bank(question.words, question_index, shuffle=true) }}
               <button type="button"
                       class="btn btn-primary mt-3 reorder-submit-btn"
                       data-question="{{ question_index }}"
-                      onclick="submitReorderAnswer({{ question_index }})">
+                      data-submit-reorder>
                 {{ _('Отправить ответ') }}
               </button>
             </div>
@@ -403,76 +390,10 @@ window.finalTestData = {
 // when we submit via fetch — so the client navigates here itself).
 const FINAL_TEST_RESULTS_URL = {{ url_for('curriculum_lessons.final_test_results', lesson_id=lesson.id) | tojson }};
 
-// Reorder exercise functions (from quiz.html)
-function addWordToSentence(questionIndex, word, button) {
-  const sentenceDiv = document.getElementById(`sentence-${questionIndex}`);
-  const placeholder = sentenceDiv.querySelector('.placeholder-text');
-
-  if (placeholder) {
-    placeholder.remove();
-  }
-
-  const wordElement = document.createElement('span');
-  wordElement.className = 'sentence-word';
-  wordElement.textContent = word;
-  wordElement.onclick = () => removeWordFromSentence(wordElement, button);
-
-  sentenceDiv.appendChild(wordElement);
-
-  if (!word.match(/[.,!?;]/)) {
-    const space = document.createElement('span');
-    space.textContent = ' ';
-    space.className = 'word-space';
-    sentenceDiv.appendChild(space);
-  }
-
-  button.disabled = true;
-  button.classList.add('used');
-}
-
-function removeWordFromSentence(wordElement, originalButton) {
-  originalButton.disabled = false;
-  originalButton.classList.remove('used');
-
-  const nextElement = wordElement.nextSibling;
-  if (nextElement && nextElement.classList && nextElement.classList.contains('word-space')) {
-    nextElement.remove();
-  }
-  wordElement.remove();
-
-  const sentenceDiv = wordElement.parentElement || document.getElementById(`sentence-${FinalTestApp.state.currentQuestion}`);
-  if (sentenceDiv && !sentenceDiv.textContent.trim()) {
-    const placeholder = document.createElement('span');
-    placeholder.className = 'placeholder-text';
-    placeholder.textContent = '{{ _("Нажмите на слова выше, чтобы составить предложение") }}';
-    sentenceDiv.appendChild(placeholder);
-  }
-}
-
-function clearSentence(questionIndex) {
-  const sentenceDiv = document.getElementById(`sentence-${questionIndex}`);
-  const wordsContainer = document.getElementById(`words-container-${questionIndex}`);
-
-  const wordButtons = wordsContainer.querySelectorAll('.word-button');
-  wordButtons.forEach(button => {
-    button.disabled = false;
-    button.classList.remove('used');
-  });
-
-  sentenceDiv.innerHTML = '<span class="placeholder-text">{{ _("Нажмите на слова выше, чтобы составить предложение") }}</span>';
-}
-
 function submitReorderAnswer(questionIndex) {
-  const sentenceDiv = document.getElementById(`sentence-${questionIndex}`);
-  const placeholder = sentenceDiv.querySelector('.placeholder-text');
-
-  if (placeholder) {
-    sentenceDiv.classList.add('error');
-    setTimeout(() => sentenceDiv.classList.remove('error'), 1000);
-    return;
-  }
-
-  const sentence = sentenceDiv.textContent.trim();
+  const bank = window.LLTWordBank.legacy(document.getElementById(`word-bank-${questionIndex}`));
+  if (!bank?.words.length) return;
+  const sentence = bank.words.map(word => /[.,!?;]/.test(word) ? word : word + ' ').join('').trim();
 
   FinalTestApp.state.answers[questionIndex] = {
     value: sentence,
@@ -488,9 +409,7 @@ function submitReorderAnswer(questionIndex) {
 
   FinalTestApp.state.answers[questionIndex].correct = isCorrect;
 
-  const wordsContainer = document.getElementById(`words-container-${questionIndex}`);
-  const wordButtons = wordsContainer.querySelectorAll('.word-button');
-  wordButtons.forEach(button => button.disabled = true);
+  bank.lock();
 
   const submitBtn = document.querySelector(`.reorder-submit-btn[data-question="${questionIndex}"]`);
   submitBtn.disabled = true;
@@ -652,22 +571,6 @@ window.FinalTestApp = {
     started: false
   },
 
-  shuffleWordButtons() {
-    // Shuffle word buttons in ordering/reorder questions using Fisher-Yates algorithm
-    document.querySelectorAll('.words-container').forEach(container => {
-      const buttons = Array.from(container.querySelectorAll('.word-button'));
-
-      // Fisher-Yates shuffle
-      for (let i = buttons.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [buttons[i], buttons[j]] = [buttons[j], buttons[i]];
-      }
-
-      // Re-append buttons in shuffled order
-      buttons.forEach(button => container.appendChild(button));
-    });
-  },
-
   init() {
     document.getElementById('start-final-test-btn')?.addEventListener('click', () => this.startTest());
 
@@ -677,6 +580,10 @@ window.FinalTestApp = {
 
     document.querySelectorAll('.text-submit-btn').forEach(btn => {
       btn.addEventListener('click', () => this.submitTextAnswer(parseInt(btn.dataset.question)));
+    });
+
+    document.querySelectorAll('[data-submit-reorder]').forEach(btn => {
+      btn.addEventListener('click', () => submitReorderAnswer(Number(btn.dataset.question)));
     });
 
     // Enter key for text inputs
@@ -690,8 +597,6 @@ window.FinalTestApp = {
       });
     });
 
-    // Shuffle word buttons for ordering/reorder questions
-    this.shuffleWordButtons();
   },
 
   startTest() {

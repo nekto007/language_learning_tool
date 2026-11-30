@@ -1,4 +1,5 @@
 {% extends "lesson_base_template.html" %}
+{% from 'components/_word_bank.html' import assets as word_bank_assets, legacy_bank %}
 
 {% set level_code = lesson.module.level.code if lesson.module and lesson.module.level else 'A1' %}
 {% set is_advanced = level_code in ('B1', 'B2', 'C1') %}
@@ -24,6 +25,7 @@
 {% endif %}
 
 {% block extra_css %}
+{{ word_bank_assets() }}
 {% if is_advanced %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/word-translator.css', v='word-panel-20261125') }}">
 {% endif %}
@@ -422,23 +424,8 @@
                 {% endfor %}
               </div>
             {% elif question.type == 'ordering' %}
-              {# Ordering question - build sentence from words. The server
-                 renders words in source order; shuffleOrderingWords()
-                 reshuffles them client-side on DOMContentLoaded. #}
               <div class="reorder-answer">
-                <div class="words-container" data-needs-shuffle="true" id="words-container-{{ question_index }}">
-                  {% for word in question.words %}
-                    <button type="button" class="word-button" data-word="{{ word }}" data-action="add-word-to-sentence" data-question-index="{{ question_index }}">
-                      {{ word }}
-                    </button>
-                  {% endfor %}
-                </div>
-                <div class="sentence-container">
-                  <div class="sentence-display" id="sentence-{{ question_index }}" data-action="clear-sentence" data-question-index="{{ question_index }}"
-                       {% if question.automatic_order_mark %}data-order-terminal="{{ question.automatic_order_mark }}"{% endif %}>
-                    <span class="placeholder-text">{{ _('Нажмите на слова выше, чтобы составить предложение') }}</span>
-                  </div>
-                </div>
+                {{ legacy_bank(question.words, question_index, question.automatic_order_mark, shuffle=true) }}
                 <button type="button" class="btn btn-primary mt-3" data-action="submit-ordering-answer" data-question-index="{{ question_index }}">
                   {{ _('Проверить') }}
                 </button>
@@ -860,16 +847,7 @@ function _renderReadingVerdict(questionIndex, type, value, correct, extra) {
     if (input) { input.value = valueStr; input.disabled = true; input.classList.add(correct ? 'correct' : 'incorrect'); }
     if (checkBtn) checkBtn.disabled = true;
   } else if (type === 'ordering') {
-    const wordsContainer = document.getElementById('words-container-' + questionIndex);
-    const sentenceDiv = document.getElementById('sentence-' + questionIndex);
-    if (wordsContainer) wordsContainer.querySelectorAll('.word-button').forEach(function(b) { b.disabled = true; });
-    if (sentenceDiv) {
-      if (!sentenceDiv.querySelector('.sentence-word')) { sentenceDiv.textContent = valueStr; }
-      sentenceDiv.onclick = null;
-      sentenceDiv.dataset.action = '';
-      sentenceDiv.style.cursor = 'default';
-      sentenceDiv.style.borderColor = correct ? '#10b981' : '#ef4444';
-    }
+    window.LLTWordBank.legacy(document.getElementById('word-bank-' + questionIndex))?.lock(valueStr);
     const submitBtn = block.querySelector('button[data-action="submit-ordering-answer"]');
     if (submitBtn) submitBtn.disabled = true;
   } else if (type === 'matching') {
@@ -939,22 +917,9 @@ function checkFillBlankAnswer(questionIndex, userAnswer) {
 
 // Ordering: the sentence built from the clicked words
 function submitOrderingAnswer(questionIndex) {
-  const sentenceDiv = document.getElementById('sentence-' + questionIndex);
-  if (!sentenceDiv || sentenceDiv.querySelector('.placeholder-text')) {
-    if (sentenceDiv) { sentenceDiv.classList.add('error'); setTimeout(function() { sentenceDiv.classList.remove('error'); }, 1000); }
-    return;
-  }
-  const words = Array.from(sentenceDiv.querySelectorAll('.sentence-word'));
-  const total = document.querySelectorAll('#words-container-' + questionIndex + ' .word-button').length;
-  const mark = words.length === total ? sentenceDiv.dataset.orderTerminal || '' : '';
-  const sentence = words.map(function(w) { return w.textContent; }).join(' ').trim() + mark;
-  sentenceDiv.querySelector('.automatic-order-ending')?.remove();
-  if (mark) {
-    const ending = document.createElement('span');
-    ending.className = 'automatic-order-ending';
-    ending.textContent = mark;
-    sentenceDiv.appendChild(ending);
-  }
+  const bank = window.LLTWordBank.legacy(document.getElementById('word-bank-' + questionIndex));
+  if (!bank?.words.length) return;
+  const sentence = bank.words.join(' ').trim() + bank.terminal;
   _answerReading(questionIndex, 'ordering', sentence);
 }
 
@@ -985,77 +950,6 @@ function matchSelect(questionIndex, side, button) {
   if (st.pairs.length >= total) {
     _answerReading(questionIndex, 'matching', st.pairs.slice());
   }
-}
-
-// Add word to sentence (for ordering questions)
-function addWordToSentence(questionIndex, word, button) {
-  const sentenceDiv = document.getElementById(`sentence-${questionIndex}`);
-  const placeholder = sentenceDiv.querySelector('.placeholder-text');
-
-  // Remove placeholder if it exists
-  if (placeholder) {
-    placeholder.remove();
-  }
-
-  // Create word element
-  const wordElement = document.createElement('span');
-  wordElement.className = 'sentence-word';
-  wordElement.textContent = word;
-  wordElement.style.cssText = 'padding: 0.5rem 1rem; background: linear-gradient(135deg, #10b981 0%, #0ea5e9 100%); color: white; border-radius: 0.375rem; font-weight: 500; cursor: pointer; transition: all 0.2s;';
-  // stopPropagation: иначе клик по слову уходит на .sentence-display
-  // (onclick="clearSentence(...)") и одиночное удаление превращается в
-  // полный сброс предложения.
-  wordElement.onclick = (e) => {
-    e.stopPropagation();
-    removeWordFromSentence(wordElement, button);
-  };
-
-  // Add word to sentence
-  sentenceDiv.appendChild(wordElement);
-
-  // Disable the word button
-  button.disabled = true;
-  button.style.opacity = '0.4';
-  button.style.cursor = 'not-allowed';
-}
-
-// Remove word from sentence (for ordering questions)
-function removeWordFromSentence(wordElement, originalButton) {
-  const sentenceDiv = wordElement.parentElement;
-
-  // Re-enable the original button
-  originalButton.disabled = false;
-  originalButton.style.opacity = '';
-  originalButton.style.cursor = '';
-
-  // Remove the word
-  wordElement.remove();
-
-  // Add placeholder if sentence is empty
-  if (sentenceDiv.children.length === 0) {
-    const placeholder = document.createElement('span');
-    placeholder.className = 'placeholder-text';
-    placeholder.style.cssText = 'color: #9ca3af; font-style: italic;';
-    placeholder.textContent = '{{ _("Нажмите на слова выше, чтобы составить предложение") }}';
-    sentenceDiv.appendChild(placeholder);
-  }
-}
-
-// Clear sentence (for ordering questions)
-function clearSentence(questionIndex) {
-  const sentenceDiv = document.getElementById(`sentence-${questionIndex}`);
-  const wordsContainer = document.getElementById(`words-container-${questionIndex}`);
-
-  // Re-enable all word buttons
-  const wordButtons = wordsContainer.querySelectorAll('.word-button');
-  wordButtons.forEach(button => {
-    button.disabled = false;
-    button.style.opacity = '';
-    button.style.cursor = '';
-  });
-
-  // Clear sentence and add placeholder
-  sentenceDiv.innerHTML = '<span class="placeholder-text placeholder-text-muted">{{ _("Нажмите на слова выше, чтобы составить предложение") }}</span>';
 }
 
 // Обновление результатов
@@ -1728,32 +1622,6 @@ function toggleListeningTranslation() {
   }
 }
 
-// Shuffle the word buttons inside every ordering exercise so the
-// "build the sentence" task is not trivially solved by clicking in
-// source order. Runs once on DOMContentLoaded; if the shuffled order
-// happens to match the source order, we re-shuffle once to avoid the
-// degenerate case on short word lists.
-function shuffleOrderingWords() {
-  document.querySelectorAll('.words-container[data-needs-shuffle="true"]').forEach(function(container) {
-    const buttons = Array.from(container.querySelectorAll('.word-button'));
-    if (buttons.length <= 1) return;
-    const original = buttons.map(function(b) { return b.getAttribute('data-word') || b.textContent.trim(); });
-    let shuffled;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      shuffled = buttons.slice();
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const tmp = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = tmp;
-      }
-      const newOrder = shuffled.map(function(b) { return b.getAttribute('data-word') || b.textContent.trim(); });
-      if (newOrder.some(function(w, idx) { return w !== original[idx]; })) break;
-    }
-    shuffled.forEach(function(b) { container.appendChild(b); });
-    container.setAttribute('data-needs-shuffle', 'done');
-  });
-}
-document.addEventListener('DOMContentLoaded', shuffleOrderingWords);
-
 // Per-line translation reveal — clicked on the small "Перевод" chip next
 // to an English row. Toggles the sibling .reading-line-translation block.
 function toggleLineTranslation(btn) {
@@ -2126,8 +1994,6 @@ document.addEventListener('click', function(e) {
         case 'toggle-vocabulary':         toggleVocabulary(); break;
         case 'check-true-false':          checkTrueFalseAnswer(qIdx, target.dataset.bool === 'true'); break;
         case 'check-fill-blank':          checkFillBlankAnswer(qIdx, target.dataset.option); break;
-        case 'add-word-to-sentence':      addWordToSentence(qIdx, target.dataset.word, target); break;
-        case 'clear-sentence':            clearSentence(qIdx); break;
         case 'submit-ordering-answer':    submitOrderingAnswer(qIdx); break;
         case 'check-answer':              checkAnswer(qIdx); break;
         case 'match-left':                matchSelect(qIdx, 'left', target); break;

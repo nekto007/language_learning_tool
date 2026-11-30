@@ -832,17 +832,26 @@ class TestP3FunctionalFixes:
             capture_output=True, text=True, check=True)
         assert json.loads(result.stdout) == ['привет мир', 'hello']
 
-    def test_final_test_word_button_apostrophe_safe(self):
-        # A11: read the Jinja-escaped data-word, not an apostrophe-breaking arg.
-        s = self._src('final_test.html')
-        assert 'addWordToSentence({{ question_index }}, this.dataset.word, this)' in s
-        assert "'{{ word }}'" not in s
+    def test_final_test_word_button_apostrophe_safe(self, app):
+        from bs4 import BeautifulSoup
+        from flask import render_template_string
+
+        assert 'legacy_bank(question.words, question_index' in self._src('final_test.html')
+        with app.app_context():
+            html = render_template_string(
+                "{% from 'components/_word_bank.html' import legacy_bank %}{{ legacy_bank(words, 0) }}",
+                words=["don't", "I'm"],
+            )
+        buttons = BeautifulSoup(html, 'html.parser').select('button[data-word]')
+        assert [button['data-word'] for button in buttons] == ["don't", "I'm"]
+        assert all('onclick' not in button.attrs for button in buttons)
 
     def test_grammar_selected_word_apostrophe_safe(self):
-        # A11: no inline onclick carrying the raw word (broke on don't / I'm).
-        s = self._src('grammar.html')
-        assert "removeSelectedWord(${exerciseIndex}, '${word}'" not in s
-        assert "removeBtn.addEventListener('click'" in s
+        assert 'legacy_bank(exercise.words, loop.index0' in self._src('grammar.html')
+        source = (REPO / 'app/static/js/word-bank.js').read_text(encoding='utf-8')
+        assert "node.textContent = text" in source
+        assert "() => remove(value)" in source
+        assert "innerHTML" not in source
 
     def test_dictation_retry_opens_fresh_attempt(self):
         # Retry must open a fresh attempt (?retry=true), not just reload the
