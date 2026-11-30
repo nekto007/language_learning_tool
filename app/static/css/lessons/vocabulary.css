@@ -45,8 +45,6 @@
 .vocabulary-cards-lesson [hidden] { display: none !important; }
 .progress-info, .vocab-starter, .word-ipa, .word-pronunciation, .example-translation { color: var(--v-muted); }
 .progress-info strong { color: var(--v-ink); }
-.progress-bar-container { height: 5px; border-radius: 4px; background: var(--v-line); margin: 10px 0 4px; overflow: hidden; }
-.progress-bar-fill { height: 100%; background: var(--v-accent); border-radius: inherit; }
 .vocab-autoplay-toggle, .vocab-starter summary {
   color: var(--v-muted); background: transparent; border: 0; padding: 8px 0;
 }

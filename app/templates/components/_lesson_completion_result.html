@@ -1,13 +1,10 @@
-<section class="lesson-result{% if result_kind == 'vocabulary' %} lesson-result--vocabulary{% endif %}" id="confirmed-lesson-result" hidden
-         aria-labelledby="confirmed-lesson-title"
-         data-feedback-url="{{ url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id) }}">
+{% from 'components/_lesson_result_shell.html' import completion_shell with context %}
+{% set result_description = _('Вы познакомились с лексикой модуля.') if result_kind == 'vocabulary' else none %}
+{% call(part) completion_shell('confirmed-lesson-result', 'confirmed-lesson-title', _('Урок завершён!'),
+                               result_kind, url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id),
+                               result_description) %}
+{% if part == 'content' %}
   {% if result_kind == 'vocabulary' %}
-  <header class="lesson-result__vocabulary-heading">
-    <img class="lesson-result__vocabulary-fox" src="{{ url_for('static', filename='media/lesson-completion-fox.webp') }}"
-         alt="" width="432" height="432">
-    <h2 id="confirmed-lesson-title" tabindex="-1" lang="en">Great start!</h2>
-    <p>{{ _('Вы познакомились с лексикой модуля.') }}</p>
-  </header>
   <dl class="lesson-result__vocabulary-metrics" data-vocabulary-stats hidden>
     <div><dt data-vocabulary-label data-current="{{ _('В колоде') }}">{{ _('Всего слов') }}</dt><dd data-vocabulary-total></dd></div>
     <div><dt data-vocabulary-label data-current="{{ _('На повторении') }}">{{ _('Уже знакомые') }}</dt><dd data-vocabulary-familiar></dd></div>
@@ -21,39 +18,42 @@
     </div>
   </div>
   {% else %}
-  {% include "components/_lesson_completion_heading.html" %}
 
   {% if result_kind == 'scored' %}
   <div data-result-summary></div>
   {% endif %}
   <div class="lesson-result__stats" data-result-stats hidden>
     <div class="lesson-result__ring" aria-hidden="true"><span data-result-share></span></div>
+    {% if result_kind == 'collocation' %}
+    <div class="cp-result-score">
+      <p class="visually-hidden" data-result-score-label></p>
+      <p data-cp-first><strong data-result-correct></strong> {{ _('из') }} <strong data-result-total></strong></p>
+      <span data-cp-first>{{ _('Верно с первого раза') }}</span>
+      <span class="cp-score-caption" data-cp-first>{{ _('Балл учитывает, с какой попытки получилась каждая пара.') }}</span>
+    </div>
+    {% else %}
     <dl>
       <div><dt>{{ _('Карточек пройдено') }}</dt><dd data-result-total></dd></div>
       <div><dt>{{ _('Верных ответов') }}</dt><dd data-result-correct></dd></div>
     </dl>
+    {% endif %}
   </div>
   {% endif %}
-  <p class="lesson-result__xp" data-result-xp hidden></p>
-
-  <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
-    {% if result_kind != 'scored' %}
-    <a data-result-link="next_slot" class="lesson-result__primary flex-column" hidden>
-      <span>{{ _('Дальше по плану') }}</span>
-      <span data-result-plan-title class="small"></span>
-    </a>
-    <a class="lesson-result__return" data-result-link="dashboard" hidden>{{ _('Вернуться на главную') }}</a>
-    <a data-result-link="next_lesson" class="lesson-result__primary flex-column" hidden>
-      <span data-result-next-label data-number-format="{{ _('Перейти к уроку №{number}') }}">{{ _('Перейти к следующему уроку') }}</span>
-      <span data-result-next-title class="small" hidden></span>
-    </a>
-    <a class="lesson-result__return" data-result-link="module" hidden>{{ _('К списку уроков') }}</a>
-    {% endif %}
-  </nav>
-
-  {% if result_kind == 'scored' %}
-  <div data-result-review></div>
+  {% if result_kind == 'collocation' %}
+  <div class="cp-distribution" data-cp-distribution hidden>
+    <h3>{{ _('С какой попытки') }}</h3>
+    <dl>
+      {% for label in (_('С первой'), _('Со второй'), _('С третьей'), _('С четвёртой и позже')) %}
+      <div>
+        <dt>{{ label }}</dt>
+        <dd><progress aria-hidden="true"></progress><span data-cp-attempt-count></span></dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </div>
+  <p class="cp-corrected" data-cp-corrected hidden>{{ _('Все ошибки исправлены') }}</p>
   {% endif %}
-
-  {% include 'components/_lesson_result_feedback.html' %}
-</section>
+{% elif part == 'review' %}
+  <div data-result-review></div>
+{% endif %}
+{% endcall %}

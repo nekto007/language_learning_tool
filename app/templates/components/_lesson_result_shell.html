@@ -1,0 +1,41 @@
+{% macro heading(title_id, title, description=none, kind=none) %}
+<header class="lesson-result__header">
+  <div>
+    <h2 id="{{ title_id }}" class="lsn-completion__title" tabindex="-1">{{ title }}</h2>
+    {% if kind == 'card' %}<p class="fc-result-praise" lang="en" data-card-praise hidden>Well done!</p>{% endif %}
+    {% if description or kind in ('card', 'collocation') %}
+      <p class="lesson-result__description"{% if kind == 'card' %} data-card-description{% elif kind == 'collocation' %} data-cp-result-intro{% endif %}>{{ description or '' }}</p>
+    {% endif %}
+  </div>
+  <img src="{{ url_for('static', filename='media/lesson-completion-fox.webp') }}" alt="" width="432" height="432"
+       {% if kind == 'card' %}data-card-fox hidden{% endif %}>
+</header>
+{% endmacro %}
+
+{% macro completion_shell(panel_id, title_id, title, kind, feedback_url=none, description=none, retry_url=none) %}
+{% set canonical = kind in ('vocabulary', 'card', 'collocation') %}
+<section class="lesson-result{% if canonical %} lesson-result--completion lesson-result--{{ kind }}{% endif %}"
+         id="{{ panel_id }}" aria-labelledby="{{ title_id }}" hidden
+         {% if feedback_url %}data-feedback-url="{{ feedback_url }}"{% endif %}>
+  {{ heading(title_id, title, description, kind) }}
+  {{ caller('content') }}
+  <p class="lesson-result__xp" data-result-xp hidden></p>
+  {% if kind == 'card' %}<p class="fc-xp-breakdown" data-card-xp-breakdown hidden></p>{% endif %}
+
+  <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
+    {% if kind != 'scored' %}
+      <a class="lesson-result__primary" data-result-primary hidden></a>
+      <a class="lesson-result__return" data-result-back hidden></a>
+      {% if retry_url or kind == 'collocation' %}
+      <button class="lesson-result__return" type="button" data-result-retry hidden
+              {% if retry_url %}id="fc-retry-btn" data-retry-url="{{ retry_url }}"{% else %}data-cp-restart{% endif %}>
+        {{ _('Пройти урок ещё раз') }}
+      </button>
+      {% endif %}
+    {% endif %}
+  </nav>
+  {% if kind == 'collocation' %}<p class="cp-status" data-cp-result-status role="status"></p>{% endif %}
+  {% if kind == 'scored' %}{{ caller('review') }}{% endif %}
+  {% if feedback_url %}{% include 'components/_lesson_result_feedback.html' %}{% endif %}
+</section>
+{% endmacro %}

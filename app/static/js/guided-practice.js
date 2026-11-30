@@ -232,6 +232,7 @@
         const next = node('a', 'Следующий урок', 'btn btn-primary me-2');
         next.href = root.dataset.courseNext;
         resultActions.append(next);
+        window.LessonCompletion?.presentNext?.(next, root.dataset.courseNextTitle, Number(root.dataset.courseNextNumber) || null);
       }
       if (!compactLayout || (readingLayout && resultActions.closest('.lesson-result') && !resultActions.childElementCount)) {
         const back = node('a', 'К урокам модуля', 'btn btn-outline-secondary');
@@ -253,12 +254,13 @@
       day_changed: 'Начался новый учебный день. Открой актуальный план.',
       unavailable: 'Не удалось обновить план. Следующий шаг можно посмотреть в плане дня.'
     };
-    if (showNext) resultActions.append(node('p', 'Следующее задание по плану', 'mb-1'));
-    else if (copy[plan.status]) resultActions.append(node('p', copy[plan.status], 'mb-1'));
+    if (!showNext && copy[plan.status]) resultActions.append(node('p', copy[plan.status], 'mb-1'));
     const controls = node('div', null, 'd-flex flex-wrap gap-2 my-3');
     if (showNext) {
-      const next = node('a', plan.title, 'btn btn-primary');
+      const presentNext = window.LessonCompletion?.presentNext;
+      const next = node('a', presentNext ? 'Дальше по плану' : plan.title, 'btn btn-primary');
       next.href = plan.url; controls.append(next);
+      presentNext?.(next, plan.title, null, true);
     }
     if (!compactLayout || ((dialogueLayout || translationQuizLayout) && !showNext) || (readingLayout && resultActions.closest('.lesson-result') && !showNext)) {
       const exit = node('a', 'К плану дня', showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');

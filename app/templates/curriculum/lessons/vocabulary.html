@@ -1,8 +1,9 @@
 {% extends "lesson_base_template.html" %}
+{% from "components/_lesson_progress.html" import lesson_progress %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-card-details">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-vocabulary-navigation') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-common-progress">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
 {% endblock %}
 
 {% set omit_current_crumb = true %}
@@ -53,9 +54,7 @@
       <span>{{ _('Знакомство со словами') }}</span>
       <strong>{{ _('Слово') }} <span id="current-card-num">1</span> {{ _('из') }} {{ words|length }}</strong>
     </div>
-    <div class="progress-bar-container" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Прогресс изучения слов">
-      <div class="progress-bar-fill" id="cards-progress-bar" style="width: 0%"></div>
-    </div>
+    {{ lesson_progress('cards-progress-bar', _('Прогресс изучения слов')) }}
     <button type="button" class="vocab-autoplay-toggle" id="btn-autoplay"
             aria-pressed="{{ 'true' if autoplay_default else 'false' }}"
             data-default="{{ '1' if autoplay_default else '0' }}"
@@ -223,6 +222,8 @@
 {% endwith %}
 
 {% endblock %}
+
+{% block lesson_completion_asset_version %}20261130-result-shell{% endblock %}
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">

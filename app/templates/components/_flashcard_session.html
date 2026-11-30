@@ -32,9 +32,11 @@
       - fc_lesson_mode: lesson-safe grading mode — bypasses daily limits once lesson started (default: false)
 #}
 
+{% from "components/_lesson_progress.html" import lesson_progress %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
 <!-- Flashcard Session CSS -->
-<link rel="stylesheet" href="{{ url_for('static', filename='css/flashcard-session.css', v='20261129-card-finish-v3') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/card.css', v='20261129-card-return') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/flashcard-session.css', v='20261129-next-card') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/card.css', v='20261130-result-shell') }}">
 <style nonce="{{ csp_nonce }}">
 .cards-page { overflow-wrap: anywhere; }
 .cards-page button, .cards-page h1 { max-width: 100%; min-width: 0; white-space: normal; }
@@ -42,7 +44,7 @@
 </style>
 
 {% if fc_tracked_round and not fc_lesson_mode %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
 {% include "components/_card_result.html" %}
 {% endif %}
 <div class="cards-page" id="flashcard-app"{% if fc_require_completion_receipt %} data-book-vocabulary-receipt{% endif %}>
@@ -70,9 +72,7 @@
             {% else %}<strong id="fc-graded-count"></strong>{% endif %}
             <span id="card-counter" aria-live="polite" aria-atomic="true"></span>
         </div>
-        <div class="cards-progress-bar" aria-hidden="true">
-            <div class="cards-progress-bar__fill" id="progress-fill"></div>
-        </div>
+        {{ lesson_progress('progress-fill', _('Прогресс карточек')) }}
         {% if fc_lesson_mode %}
         <div class="fc-queue-detail">
             <span id="fc-course-coverage" hidden></span>
@@ -469,7 +469,8 @@
 <script src="{{ url_for('static', filename='js/linear-plan-context.js', v='reading-cards-20261125') }}"></script>
 
 <!-- Flashcard Session JS -->
-<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261129-card-return') }}"></script>
+<script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261130-result-shell') }}"></script>
+<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261130-result-shell') }}"></script>
 <script nonce="{{ csp_nonce }}">
     (function() {
         var url = new URL(window.location.href);

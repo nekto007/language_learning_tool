@@ -298,7 +298,10 @@
       dashAnchor.textContent = _t('back_to_daily_plan', 'К плану дня');
 
       if (data.day_secured) {
-        if (nextAnchor) nextAnchor.style.display = 'none';
+        if (nextAnchor) {
+          nextAnchor.style.display = 'none';
+          window.LessonCompletion?.presentNext?.(nextAnchor, null);
+        }
         clear();
         return 'plan';
       }
@@ -310,7 +313,10 @@
       }
       nextAnchor.href = data.next.url;
       nextAnchor.style.display = '';
-      nextAnchor.textContent = data.next.title || _t('plan_next_slot', 'Следующий слот плана');
+      var presentNext = window.LessonCompletion?.presentNext;
+      nextAnchor.textContent = presentNext ? _t('plan_next_slot', 'Следующий слот плана')
+        : data.next.title || _t('plan_next_slot', 'Следующий слот плана');
+      presentNext?.(nextAnchor, data.next.title, null, true);
       return 'plan';
     }).catch(function() {
       return 'standalone';

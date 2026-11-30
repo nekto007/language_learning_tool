@@ -247,17 +247,7 @@ class FlashcardSession {
         if (modal) result.append(modal);
         const feedback = result.querySelector('.lesson-result__feedback');
         if (feedback) feedback.hidden = partial;
-        if (course && !partial && window.LessonCompletion?.showReceipt) {
-            window.LessonCompletion.showReceipt(result, {version: 1, xp_awarded: receipt.xp_earned}, app);
-        } else {
-            const xp = result.querySelector('[data-result-xp]');
-            xp.hidden = !(receipt.xp_earned > 0);
-            if (!xp.hidden) xp.textContent = `+${receipt.xp_earned} XP`;
-            app.hidden = true;
-            result.hidden = false;
-            title.focus({preventScroll: true});
-            result.scrollIntoView({block: 'nearest'});
-        }
+        window.LessonCompletion.showReceipt(result, {version: 1, xp_awarded: receipt.xp_earned}, app);
     }
 
     _courseResultDescription(words, bothDirections) {
@@ -267,11 +257,6 @@ class FlashcardSession {
     }
 
     _setCardResultActions(receipt, partial) {
-        const result = this.cardResult;
-        const primary = result.querySelector('[data-card-primary]');
-        const secondary = result.querySelector('[data-card-back]');
-        const retry = result.querySelector('#fc-retry-btn');
-        if (retry) retry.hidden = partial;
         const course = this.config.lessonMode;
         const plan = receipt.daily_plan_ctx ?? this.config.resultPlan;
         const next = receipt.next_lesson;
@@ -287,10 +272,11 @@ class FlashcardSession {
             destination = {href: window.location.href, label: 'Продолжить карточки'};
         } else if (planCourse) {
             destination = plan.next_slot_url
-                ? {href: plan.next_slot_url, label: 'Дальше по плану', title: plan.next_slot_title} : dashboard;
+                ? {href: plan.next_slot_url, label: 'Дальше по плану', title: plan.next_slot_title, planned: true} : dashboard;
         } else if (course) {
             destination = next?.href
-                ? {href: next.href, label: next.number ? `Перейти к уроку №${next.number}` : 'Следующий урок', title: next.title}
+                ? {href: next.href, label: 'Следующий урок →',
+                    title: next.title, number: next.number}
                 : module;
         } else if (this.config.planSrs) {
             const secured = receipt.xp_breakdown?.perfect_day > 0;
@@ -298,17 +284,7 @@ class FlashcardSession {
         } else if (this.config.onCompleteUrl !== this.config.backUrl) {
             back = {href: this.config.backUrl, label: 'К списку колод'};
         }
-        primary.href = destination.href;
-        primary.querySelector('[data-card-primary-label]').textContent = destination.label;
-        const nextTitle = primary.querySelector('[data-card-primary-title]');
-        nextTitle.hidden = !destination.title;
-        nextTitle.textContent = destination.title || '';
-        primary.hidden = false;
-        secondary.hidden = !back || back.href === destination.href;
-        if (!secondary.hidden) {
-            secondary.href = back.href;
-            secondary.textContent = back.label;
-        }
+        window.LessonCompletion.setActions(this.cardResult, destination, back, {allowRetry: !partial});
     }
 
     /**
@@ -742,7 +718,11 @@ class FlashcardSession {
         if (this.els.cardCounter) this.els.cardCounter.textContent = `Осталось: ${course ? required - covered : remaining}`;
         if (this.els.gradedCount) this.els.gradedCount.textContent = `Оценено: ${rated}`;
         const total = course ? required : rated + remaining;
-        if (this.els.progressFill) this.els.progressFill.style.width = `${total ? (course ? covered : rated) / total * 100 : 0}%`;
+        if (this.els.progressFill) {
+            const percent = total ? (course ? covered : rated) / total * 100 : 0;
+            this.els.progressFill.style.width = `${percent}%`;
+            this.els.progressFill.parentElement?.setAttribute('aria-valuenow', Math.round(percent));
+        }
         if (this.els.courseCoverage && course) {
             this.els.courseCoverage.textContent = `Пройдено: ${covered} из ${required} обязательных карточек`;
             this.els.courseCoverage.hidden = false;

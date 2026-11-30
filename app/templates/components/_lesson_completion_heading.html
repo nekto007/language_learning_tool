@@ -1,7 +1,2 @@
-<header class="lesson-result__header">
-  <div>
-    <h2 id="confirmed-lesson-title" class="lsn-completion__title" tabindex="-1"
-        {% if result_kind == 'card' %}data-saved-title="{{ _('Урок уже пройден') }}"{% endif %}>{{ _('Урок завершён!') }}</h2>
-  </div>
-  <img src="{{ url_for('static', filename='media/lesson-completion-fox.webp') }}" alt="" width="432" height="432">
-</header>
+{% from 'components/_lesson_result_shell.html' import heading with context %}
+{{ heading('confirmed-lesson-title', _('Урок завершён!')) }}

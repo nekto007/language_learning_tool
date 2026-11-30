@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% from 'components/_lesson_progress.html' import lesson_progress %}
+{% block title %}{{ lesson.title }} · LLT English{% endblock %}
+{% block styles %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation-pairs.css', v='20261130-result-shell') }}">
+{% endblock %}
+{% block content %}
+<main class="cp-shell" id="collocation-pairs"
+      data-account="{{ current_user.id }}"
+      data-open="{{ url_for('curriculum_lessons.collocation_open', lesson_id=lesson.id, mode='course' if course_practice else 'plan') }}"
+      data-check="{{ url_for('curriculum_lessons.collocation_check', lesson_id=lesson.id, mode='course' if course_practice else 'plan') }}">
+  <div class="cp-exercise" id="cp-exercise" aria-busy="true">
+    <header class="cp-header">
+      <a class="cp-quiet" href="{{ course_back }}"><span aria-hidden="true">←</span> {{ _('К списку уроков') if course_practice else _('К плану дня') }}</a>
+      <h1>{{ lesson.title }}</h1>
+    </header>
+    <div class="cp-body" hidden>
+      <h2 class="cp-instruction-title">{{ _('Подберите соответствия') }}</h2>
+      <p class="cp-instruction">{{ _('Выберите английскую фразу, затем её перевод.') }}</p>
+      <div class="cp-progress">
+        <h3 tabindex="-1" data-cp-group></h3>
+        <span data-cp-progress></span>
+      </div>
+      {{ lesson_progress('cp-progress-fill', _('Проверенные пары'), 'cp-progress-track') }}
+      <div class="cp-column-labels" aria-hidden="true"><span>English</span><span>Русский</span></div>
+      <div class="cp-board" data-cp-board></div>
+      <p class="cp-help" data-cp-help></p>
+      <div class="cp-actions">
+        <div class="cp-action-detail">
+          <span class="cp-selected-count" data-cp-group-count role="status"></span>
+          <button class="cp-quiet" data-cp-clear type="button">{{ _('Сбросить выбор') }}</button>
+        </div>
+        <button class="cp-primary" data-cp-check type="button" disabled>{{ _('Проверить пары') }}</button>
+      </div>
+    </div>
+    <p class="cp-status" data-cp-status role="status">{{ _('Открываем занятие…') }}</p>
+    <button class="cp-quiet" data-cp-retry type="button" hidden>{{ _('Попробовать ещё раз') }}</button>
+  </div>
+  {% set result_kind = 'collocation' %}
+  {% include 'components/_lesson_completion_result.html' %}
+</main>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script defer src="{{ url_for('static', filename='js/lesson-completion.js', v='20261130-result-shell') }}"></script>
+<script defer src="{{ url_for('static', filename='js/collocation-pairs.js', v='20261129-pair-rows') }}"></script>
+{% endblock %}

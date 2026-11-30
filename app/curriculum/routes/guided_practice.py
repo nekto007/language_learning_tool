@@ -34,6 +34,17 @@ def render_practice(lesson: Lessons) -> Response:
     back = url_for('learn.learn_index')
     if course and module and module.level:
         back = url_for('learn.learn_by_module', level_code=module.level.code.lower(), module_number=module.number)
+    if lesson.type == 'collocation_matching':
+        from app.curriculum.collocation_round import supports_grouped_page
+
+        if supports_grouped_page(lesson, course):
+            response = make_response(render_template(
+                'curriculum/lessons/collocation_pairs.html', lesson=lesson, course_practice=course,
+                course_back=back if course else url_for('words.dashboard'),
+            ))
+            response.cache_control.private = True
+            response.cache_control.no_store = True
+            return response
     saved_score = _saved_sentence_score(lesson)
     following = None
     if course:
@@ -46,7 +57,8 @@ def render_practice(lesson: Lessons) -> Response:
     response = make_response(render_template(
         "curriculum/lessons/guided_practice.html", lesson=lesson, course_practice=course,
         course_back=back, course_next=url_for('learn.lesson_by_id', lesson_id=following.id) if following else None,
-        saved_course_next_title=following.title if following and saved_score is not None else None,
+        course_next_title=following.title if following else None,
+        course_next_number=following.number if following else None,
         saved_sentence_score=saved_score,
     ))
     if saved_score is not None:
@@ -212,6 +224,30 @@ def practice_round_check(lesson_id: int) -> Any:
     except Exception:
         db.session.rollback()
         raise
+
+
+@lessons_bp.post("/api/lesson/<int:lesson_id>/practice/collocation-v1/open")
+@login_required
+@limiter.limit("60 per minute", key_func=get_authenticated_user_key)
+@course_errors
+def collocation_open(lesson_id: int) -> Response:
+    from app.curriculum.collocation_round import open_round
+
+    return jsonify(success=True, round=open_round(
+        lesson_id, request.get_json(silent=True), request.args.get('mode') == 'course',
+    ))
+
+
+@lessons_bp.post("/api/lesson/<int:lesson_id>/practice/collocation-v1/check")
+@login_required
+@limiter.limit("90 per minute", key_func=get_authenticated_user_key)
+@course_errors
+def collocation_check(lesson_id: int) -> Response:
+    from app.curriculum.collocation_round import check_round
+
+    return jsonify(success=True, round=check_round(
+        lesson_id, request.get_json(silent=True), request.args.get('mode') == 'course',
+    ))
 
 
 @lessons_bp.post("/api/lesson/<int:lesson_id>/practice/check")

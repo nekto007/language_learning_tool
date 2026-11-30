@@ -1092,7 +1092,8 @@ def _writing_requirements(lesson, c, value):
 
 
 def persist(lesson, progress, grade, feedback, assessment, completed, sealed, passing,
-            answers=None, questions=None, *, xp_score: float | None = None, commit: bool = True):
+            answers=None, questions=None, *, xp_score: float | None = None, commit: bool = True,
+            include_xp: bool = False):
     """Commit progress, attempt, diagnostics and repeat receipt atomically."""
     from datetime import datetime, UTC
     from flask_login import current_user
@@ -1254,8 +1255,10 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             db,
             source="grammar" if lesson.type == "grammar" else "quiz",
         )
+    award = None
     if completed:
-        maybe_award_curriculum_xp(current_user.id, lesson, db_session=db, score=score if xp_score is None else xp_score)
+        award = maybe_award_curriculum_xp(current_user.id, lesson, db_session=db,
+                                          score=score if xp_score is None else xp_score)
         if telemetry.get("listening"):
             maybe_award_listening_xp(
                 current_user.id,
@@ -1265,6 +1268,9 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             )
         if telemetry.get("writing_text"):
             maybe_award_writing_xp(current_user.id, lesson.id, db_session=db)
+    if include_xp:
+        response["xp_awarded"] = award.xp_awarded if award is not None else 0
+        progress.data = {**progress.data, "_native_submission": {"nonce": sealed["nonce"], "response": response}}
     db.session.flush()
     deferred_web = weighted and not was_completed and response["correct_count"] < response["total_count"]
     if completed and not sealed.get('web_course') and not deferred_web:

@@ -1,18 +1,8 @@
-<section class="lesson-result lesson-result--card"
-         id="{{ 'confirmed-lesson-result' if card_result_course else 'srs-confirmed-result' }}"
-         aria-labelledby="card-result-title"
-         {% if card_result_course %}data-feedback-url="{{ url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id) }}"{% endif %}
-         hidden>
-  <header class="lesson-result__header fc-result-header">
-    <div>
-      <h2 id="card-result-title" tabindex="-1"></h2>
-      <p class="fc-result-praise" lang="en" data-card-praise hidden>Well done!</p>
-      <p class="fc-result-description" data-card-description></p>
-    </div>
-    <img src="{{ url_for('static', filename='media/lesson-completion-fox.webp') }}"
-         alt="" width="432" height="432" data-card-fox hidden>
-  </header>
-
+{% from 'components/_lesson_result_shell.html' import completion_shell with context %}
+{% set card_feedback = url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id) if card_result_course else none %}
+{% set panel_id = 'confirmed-lesson-result' if card_result_course else 'srs-confirmed-result' %}
+{% call(part) completion_shell(panel_id, 'card-result-title', '', 'card', card_feedback,
+                               retry_url=fc_retry_lesson_url if card_result_course else none) %}
   {% if card_result_course %}
     <div class="fc-result-score" data-card-score hidden>
       <div class="lesson-result__ring"><span data-card-score-value></span></div>
@@ -42,20 +32,4 @@
     <strong>Расписание повторений обновлено</strong>
     <p>Ваши оценки учтены при выборе времени следующего показа.</p>
   </div>
-  <p class="lesson-result__xp" data-result-xp hidden></p>
-  <p class="fc-xp-breakdown" data-card-xp-breakdown hidden></p>
-
-  <nav class="lesson-result__actions fc-result-actions" aria-label="После карточек">
-    <a class="lesson-result__primary" data-card-primary hidden>
-      <span data-card-primary-label></span><span class="fc-result-next-title" data-card-primary-title hidden></span>
-    </a>
-    <a data-card-back hidden></a>
-    {% if card_result_course and fc_retry_lesson_url %}
-      <button type="button" id="fc-retry-btn" data-retry-url="{{ fc_retry_lesson_url }}" hidden>Пройти урок ещё раз</button>
-    {% endif %}
-  </nav>
-
-  {% if card_result_course %}
-    {% include 'components/_lesson_result_feedback.html' %}
-  {% endif %}
-</section>
+{% endcall %}

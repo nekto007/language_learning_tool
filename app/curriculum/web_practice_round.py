@@ -39,14 +39,15 @@ class WebPracticeRound(db.Model):
 
 
 def _find_round(round_id: str, lesson_id: int) -> WebPracticeRound | None:
-    return WebPracticeRound.query.filter_by(id=round_id, user_id=current_user.id, lesson_id=lesson_id).first()
+    return (WebPracticeRound.query.filter_by(id=round_id, user_id=current_user.id, lesson_id=lesson_id)
+            .filter(WebPracticeRound.state['flow'].as_string().is_(None)).first())
 
 
 def _active_round(lesson_id: int, sealed: dict) -> WebPracticeRound | None:
     return WebPracticeRound.query.filter_by(
         user_id=current_user.id, lesson_id=lesson_id, revision=sealed['revision'],
         progress_version=sealed['version'], web_course=sealed.get('web_course') is True, completed=False,
-    ).first()
+    ).filter(WebPracticeRound.state['flow'].as_string().is_(None)).first()
 
 
 def _view(state: dict, round_id: str) -> dict:

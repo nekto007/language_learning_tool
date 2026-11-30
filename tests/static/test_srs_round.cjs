@@ -151,35 +151,36 @@ test('A repeated direction contributes one course grade while every rating advan
     assert.equal(session.els.progressFill.style.width, '100%');
 });
 
-test('Card results show one source return and hide it when it is primary', () => {
+test('Card results show one source return and show only that return at course end', () => {
     const window = {location: {href: '/learn/20/?card_resume=1&card_session=42'}};
-    const proto = vm.runInNewContext(
-        readFileSync('app/static/js/flashcard-session.js', 'utf8') + '\nFlashcardSession.prototype', {window}
-    );
+    const js = readFileSync('app/static/js/lesson-completion.js', 'utf8') + '\n'
+        + readFileSync('app/static/js/flashcard-session.js', 'utf8') + '\nFlashcardSession.prototype';
+    const proto = vm.runInNewContext(js, {window});
     const moduleUrl = '/learn/a1/module-2/';
     const next = {href:'/learn/21/', number:3, title:'Следующее занятие'};
     const plan = {is_daily_plan:true, dashboard_url:'/dashboard',
         next_slot_url:'/study/cards?source=linear_plan', next_slot_title:'Повторение слов — 20'};
     const cases = [
         {partial:false, receipt:{next_lesson:next}, primary:next.href, back:[moduleUrl, 'К списку уроков']},
-        {partial:false, receipt:{}, primary:moduleUrl, back:null},
+        {partial:false, receipt:{}, primary:null, back:[moduleUrl, 'К списку уроков']},
         {partial:true, receipt:{}, primary:window.location.href, back:[moduleUrl, 'К списку уроков']},
         {partial:false, receipt:{daily_plan_ctx:plan}, primary:plan.next_slot_url, back:['/dashboard', 'К плану дня']},
         {partial:false, resultPlan:plan, receipt:{}, primary:plan.next_slot_url, back:['/dashboard', 'К плану дня']},
         {partial:true, resultPlan:plan, receipt:{}, primary:window.location.href, back:['/dashboard', 'К плану дня']},
         {partial:false, receipt:{daily_plan_ctx:{...plan, next_slot_url:null, day_secured:true}},
-            primary:'/dashboard?day_secured=1', back:null},
+            primary:null, back:['/dashboard?day_secured=1', 'К плану дня']},
     ];
     for (const example of cases) {
         const session = Object.create(proto);
-        const label = {}, title = {}, back = {};
-        const primary = {querySelector: selector => selector === '[data-card-primary-label]' ? label : title};
-        const nodes = {'[data-card-primary]': primary, '[data-card-back]': back};
+        const primary = {}, back = {}, retry = {};
+        const nodes = {'[data-result-primary]': primary, '[data-result-back]': back, '[data-result-retry]': retry};
         session.cardResult = {querySelector: selector => nodes[selector]};
         session.config = {lessonMode:true, backUrl:moduleUrl, resultDashboard:'/dashboard',
             resultPlan:example.resultPlan};
         session._setCardResultActions(example.receipt, example.partial);
-        assert.equal(primary.href, example.primary);
+        assert.equal(primary.hidden, !example.primary);
+        assert.equal(primary.href ?? null, example.primary);
+        assert.equal(retry.hidden, example.partial || !example.primary);
         assert.equal(back.hidden, !example.back);
         if (example.back) assert.deepEqual([back.href, back.textContent], example.back);
     }

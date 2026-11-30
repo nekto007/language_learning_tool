@@ -1,3 +1,4 @@
+{% from 'components/_lesson_next.html' import next_card %}
 {# Unified lesson-completion CTA block.
 
 Required jinja variables:
@@ -38,6 +39,7 @@ Catalog flow (default, no plan context):
     {% endif %}
   </a>
   {% if _dp.next_slot_url %}
+    {% call next_card(_dp.next_slot_title if fc_title is not defined else none, _('Следующее задание по плану')) %}
     <a href="{{ _dp.next_slot_url }}"
        class="lsn-btn lsn-btn--primary lsn-btn--plan-equal"
        data-plan-cta="next-slot"
@@ -46,6 +48,7 @@ Catalog flow (default, no plan context):
       {{ _('Следующий урок плана') }}
       <svg class="lsn-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
     </a>
+    {% endcall %}
   {% endif %}
 {% else %}
   {# ── Catalog flow: legacy "next lesson" + "back to module" ── #}
@@ -63,15 +66,15 @@ Catalog flow (default, no plan context):
       {{ back_label or _('К списку уроков') }}
     </a>
   {% endif %}
-  {% if next_url %}
-    <a href="{{ next_url }}" class="lsn-btn lsn-btn--primary" data-standalone-cta="next-lesson">
+  {% if next_url or next_lesson %}
+    {% set _title = next_lesson.title if next_lesson else none %}
+    {% set _caption = _('Следующий урок') ~ (' · №' ~ next_lesson.number if next_lesson and next_lesson.number else '') %}
+    {% call next_card(_title, _caption) %}
+    <a href="{{ next_url or url_for('learn.lesson_by_id', lesson_id=next_lesson.id) }}"
+       class="lsn-btn lsn-btn--primary" data-standalone-cta="next-lesson">
       {{ next_label or _('Следующий урок') }}
       <svg class="lsn-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
     </a>
-  {% elif next_lesson %}
-    <a href="/learn/{{ next_lesson.id }}/" class="lsn-btn lsn-btn--primary" data-standalone-cta="next-lesson">
-      {{ _('Следующий урок') }}
-      <svg class="lsn-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-    </a>
+    {% endcall %}
   {% endif %}
 {% endif %}

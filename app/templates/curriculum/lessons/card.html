@@ -4,12 +4,11 @@
 
 {% block styles %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
 {% endblock %}
 
 {% block content %}
 <div class="curriculum-card-lesson" data-course-card-draft="{{ current_user.get_id() }}:{{ lesson.id }}">
-<script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261129-card-finish') }}"></script>
 {% with card_result_course=true %}
 {% include "components/_card_result.html" %}
 {% endwith %}

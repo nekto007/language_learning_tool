@@ -40,6 +40,43 @@
     }
   }
 
+  function presentNext(anchor, title, number, plan = false) {
+    if (!anchor?.parentElement) return;
+    let card = anchor.parentElement.classList.contains('lesson-next') ? anchor.parentElement : null;
+    if (typeof title !== 'string' || !title.trim()) {
+      if (card) card.replaceWith(anchor);
+      return;
+    }
+    if (!card) {
+      card = document.createElement('div');
+      card.className = 'lesson-next';
+      const meta = document.createElement('div');
+      meta.className = 'lesson-next__meta';
+      const icon = document.createElement('span');
+      icon.className = 'lesson-next__icon';
+      icon.setAttribute('aria-hidden', 'true');
+      const book = document.createElement('i');
+      book.className = 'fas fa-book-open';
+      icon.append(book);
+      const copy = document.createElement('div');
+      copy.className = 'lesson-next__copy';
+      const caption = document.createElement('p');
+      caption.className = 'lesson-next__caption';
+      const name = document.createElement('p');
+      name.className = 'lesson-next__title';
+      copy.append(caption, name);
+      meta.append(icon, copy);
+      anchor.before(card);
+      card.append(meta, anchor);
+    }
+    const caption = plan ? _t('plan_next_heading', 'Следующее задание по плану') : _t('next_lesson', 'Следующий урок');
+    card.querySelector('.lesson-next__caption').textContent = !plan && Number.isInteger(number)
+      ? caption + ' · №' + number : caption;
+    const name = card.querySelector('.lesson-next__title');
+    name.title = title;
+    name.textContent = title;
+  }
+
   function show(opts) {
     opts = opts || {};
     var el = document.getElementById('lesson-completion');
@@ -104,6 +141,7 @@
       } else if (nextBtn) {
         nextBtn.style.display = 'none';
       }
+      presentNext(nextBtn, nextUrl ? nextTitle : null, null, true);
       var dashBtn = actions.querySelector('[data-plan-cta="dashboard"]');
       if (dashBtn) {
         if (dashboardUrl) {
@@ -208,6 +246,26 @@
     metrics.querySelector('[data-vocabulary-new]').textContent = values.new;
   }
 
+  function setActions(el, next, back, {allowRetry = true} = {}) {
+    const primary = el.querySelector('[data-result-primary]');
+    const secondary = el.querySelector('[data-result-back]');
+    if (!primary || !secondary) return;
+    const hasNext = Boolean(next?.href && next.href !== back?.href);
+    primary.hidden = !hasNext;
+    if (hasNext) {
+      primary.href = next.href;
+      primary.textContent = next.label;
+    }
+    presentNext(primary, hasNext ? next.title : null, next?.number, next?.planned === true);
+    secondary.hidden = !back?.href;
+    if (!secondary.hidden) {
+      secondary.href = back.href;
+      secondary.textContent = back.label;
+    }
+    const retry = el.querySelector('[data-result-retry]');
+    if (retry) retry.hidden = !allowRetry || !hasNext;
+  }
+
   function showReceipt(el, receipt, replace) {
     if (!el || !receipt || receipt.version !== 1) return false;
     const vocabularyMetrics = el.querySelector('[data-vocabulary-stats]');
@@ -221,40 +279,33 @@
         el.querySelector('[data-result-total]').textContent = stats.reviewed;
         el.querySelector('[data-result-correct]').textContent = stats.correct;
         const ring = el.querySelector('.lesson-result__ring');
-        ring.style.setProperty('--known-ratio', (stats.reviewed ? 100 * stats.correct / stats.reviewed : 0) + '%');
-        el.querySelector('[data-result-share]').textContent = stats.correct + '/' + stats.reviewed;
+        const weighted = Number.isFinite(stats.score);
+        const ratio = weighted ? stats.score : stats.reviewed ? 100 * stats.correct / stats.reviewed : 0;
+        ring.style.setProperty('--known-ratio', ratio + '%');
+        const share = weighted ? Math.trunc(ratio) + '%' : stats.correct + '/' + stats.reviewed;
+        el.querySelector('[data-result-share]').textContent = share;
+        const accessibleScore = el.querySelector('[data-result-score-label]');
+        if (accessibleScore) accessibleScore.textContent = _t('lesson_score', 'Итог урока') + ' ' + share;
       }
     }
     const xp = el.querySelector('[data-result-xp]');
     xp.hidden = !(receipt.xp_awarded > 0);
     if (!xp.hidden) xp.textContent = '+' + receipt.xp_awarded + ' XP';
-    const plan = receipt.daily_plan;
-    const links = {...receipt.links};
-    const primary = plan && !vocabularyMetrics && !plan.next_slot_url
-      ? 'dashboard' : plan ? 'next_slot' : 'next_lesson';
-    const back = plan ? 'dashboard' : 'module';
-    if (plan) {
-      links.next_slot = !vocabularyMetrics || plan.next_slot_title?.trim() ? plan.next_slot_url : null;
-      links.dashboard = plan.dashboard_url + (plan.day_secured && (!vocabularyMetrics || !links.next_slot) ? '?day_secured=1' : '');
+    if (receipt.links || receipt.daily_plan) {
+      const plan = receipt.daily_plan;
+      const links = receipt.links || {};
+      const next = plan
+        ? {href: vocabularyMetrics && !plan.next_slot_title?.trim() ? null : plan.next_slot_url,
+            title: plan.next_slot_title, planned: true,
+            label: _t('continue_plan', 'Дальше по плану')}
+        : {href: links.next_lesson, title: receipt.next_lesson_title, number: receipt.next_lesson_number,
+            label: _t('next_lesson_action', 'Следующий урок →')};
+      const back = plan
+        ? {href: plan.dashboard_url + (plan.day_secured && !next.href ? '?day_secured=1' : ''),
+            label: _t('back_to_daily_plan', 'К плану дня')}
+        : {href: links.module, label: _t('back_to_lessons', 'К списку уроков')};
+      setActions(el, next, back);
     }
-    el.querySelectorAll('[data-result-link]').forEach(link => {
-      const role = link.dataset.resultLink;
-      const path = !vocabularyMetrics || role === primary || role === back ? links[role] : null;
-      link.hidden = !path;
-      link.classList.toggle('lesson-result__primary', role === primary);
-      if (path) link.href = path;
-      const planTitle = link.querySelector('[data-result-plan-title]');
-      if (planTitle) planTitle.textContent = plan?.next_slot_title || '';
-      const nextLabel = link.querySelector('[data-result-next-label]');
-      if (nextLabel && Number.isInteger(receipt.next_lesson_number)) {
-        nextLabel.textContent = nextLabel.dataset.numberFormat.replace('{number}', receipt.next_lesson_number);
-      }
-      const nextTitle = link.querySelector('[data-result-next-title]');
-      if (nextTitle) {
-        nextTitle.hidden = !(path && receipt.next_lesson_title);
-        nextTitle.textContent = path ? receipt.next_lesson_title || '' : '';
-      }
-    });
 
     if (!el.dataset.feedbackBound && el.dataset.feedbackUrl) {
       el.dataset.feedbackBound = 'true';
@@ -286,5 +337,5 @@
     return true;
   }
 
-  window.LessonCompletion = { show: show, showReceipt: showReceipt };
+  window.LessonCompletion = { show, showReceipt, presentNext, setActions };
 })();

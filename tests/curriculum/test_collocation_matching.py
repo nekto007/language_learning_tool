@@ -481,3 +481,101 @@ class TestCollocationMatchingSubmitRoute:
 # These assertions cover the versioned legacy renderer and saved legacy drafts.
 import pytest as _legacy_pytest
 pytestmark = _legacy_pytest.mark.legacy_lesson_ui
+
+
+def test_grouped_sizes_cover_catalog_and_all_supported_totals() -> None:
+    from app.curriculum.collocation_round import group_sizes
+
+    assert [group_sizes(size) for size in (6, 16, 18, 19, 20, 21)] == [
+        [6], [4, 4, 4, 4], [5, 5, 4, 4], [5, 5, 5, 4], [5, 5, 5, 5], [6, 5, 5, 5],
+    ]
+    assert group_sizes(7) == []
+    for size in (*range(4, 7), *range(8, 101)):
+        groups = group_sizes(size)
+        assert sum(groups) == size and all(4 <= count <= 6 for count in groups)
+
+
+def test_grouped_web_checks_are_resumable_and_credit_one_attempt(
+    app, db_session, test_user, client,
+) -> None:
+    from app.achievements.models import StreakEvent
+    from app.curriculum.models import LessonAttempt
+    from app.daily_plan.items.curriculum import _lesson_meets_passing
+
+    pairs = [{'phrase': f'Phrase {i}', 'translation': f'Перевод {i}'} for i in range(20)]
+    lesson = _make_collocation_matching_lesson(db_session, pairs=pairs)
+    _login(client, test_user)
+    prefix = f'/curriculum/api/lesson/{lesson.id}/practice/collocation-v1'
+    open_path = f'{prefix}/open?mode=course'
+    check_path = f'{prefix}/check?mode=course'
+
+    def opened() -> dict:
+        response = client.post(open_path, json={})
+        assert response.status_code == 200, response.get_json()
+        return response.get_json()['round']
+
+    def check(view: dict, order: list[int]) -> tuple[dict, dict]:
+        available = {item['label']: item['id'] for item in view['right']}
+        pending = [item for item in view['left'] if item['id'] not in view['locked']]
+        assert len(order) == len(pending)
+        body = {'id': view['id'], 'step': view['step'],
+                'matches': {item['id']: available[f'Перевод {i}'] for item, i in zip(pending, order, strict=True)}}
+        response = client.post(check_path, json=body)
+        assert response.status_code == 200, response.get_json()
+        return response.get_json()['round'], body
+
+    def attempt_count() -> int:
+        return LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).count()
+
+    def xp_events() -> list:
+        return StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').all()
+
+    page = client.open(f'/learn/{lesson.id}/', method='GET')
+    assert page.status_code == 200, page.location
+    assert b'id="collocation-pairs"' in page.data
+    view = opened()
+    assert view['left'][0]['id'] == '0'
+    assert all(set(item) == {'id', 'label'} and len(item['id']) == 32 for item in view['right'])
+    assert opened() == view
+    legacy = client.get(f'/curriculum/api/lesson/{lesson.id}/practice?mode=course&weighted=1')
+    assert legacy.status_code == 200
+    legacy_round = legacy.get_json()['lesson']['web_round']
+    assert legacy_round['id'] != view['id'] and legacy_round['phase'] == 'first'
+    assert client.post(f'{prefix}/check?mode=plan', json={
+        'id': view['id'], 'step': 0, 'matches': {},
+    }).status_code == 404
+    view, first = check(view, [1, 2, 3, 4, 0])
+    assert len(view['locked']) == 0
+    assert all(set(verdict) == {'right', 'correct'} and verdict['correct'] is False
+               for verdict in view['verdicts'].values())
+    assert opened() == view
+    assert client.post(check_path, json=first).get_json()['round'] == view
+    assert client.post(check_path, json={**first, 'matches': {}}).status_code == 409
+    view, _ = check(view, [0, 1, 2, 4, 3])
+    assert len(view['locked']) == 3
+    view, _ = check(view, [3, 4])
+    assert view['group'] == 2
+    assert attempt_count() == 0
+    assert xp_events() == []
+    assert LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).first() is None
+    for start in (5, 10, 15):
+        view, last = check(view, list(range(start, start + 5)))
+    receipt = view['result']
+    assert receipt['score'] == 93.4
+    assert receipt['first_correct'] == 15
+    assert receipt['attempts'] == [15, 3, 2, 0]
+    assert receipt['xp_awarded'] == 10
+    assert len(xp_events()) == 1
+    assert attempt_count() == 1
+    assert client.post(check_path, json=last).get_json()['round']['result'] == receipt
+    assert opened()['result'] == receipt
+    progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+    assert progress.status == 'completed'
+    assert progress.last_score == 93.4
+    assert _lesson_meets_passing(lesson, 40.96, progress.data)
+    attempt = LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+    assert (attempt.correct_answers, attempt.total_questions, attempt.score) == (15, 20, 93.4)
+    with app.test_client() as second_browser:
+        _login(second_browser, test_user)
+        assert second_browser.post(open_path, json={}).get_json()['round']['result'] == receipt
+    assert attempt_count() == 1 and len(xp_events()) == 1

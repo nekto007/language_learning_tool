@@ -62,8 +62,6 @@
   margin-bottom: 18px; padding: 0; color: var(--cards-text); background: transparent;
 }
 #flashcard-app .cards-progress__top { flex-direction: row; justify-content: space-between; margin-bottom: 6px; }
-#flashcard-app .cards-progress-bar { height: 4px; background: var(--cards-border); }
-#flashcard-app .cards-progress-bar__fill { background: var(--cards-primary); }
 .fc-queue-detail { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-block: 8px; color: var(--cards-text-muted); font-size: .8125rem; }
 #flashcard-app .cards-progress__badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 #flashcard-app .cards-badge { background: transparent; color: var(--cards-text-muted); border: 0; font: 500 .8125rem/1.25 var(--cards-font); padding: 4px 0; }
@@ -153,8 +151,6 @@
   --fc-result-error-bg: #fbeaec;
   --fc-result-hesitant: #895b13;
   --fc-result-hesitant-bg: #fff3da;
-  max-width: 760px;
-  margin: clamp(16px, 4vw, 48px) auto;
 }
 [data-theme="dark"] .lesson-result--card {
   --fc-result-error: #f49aa6;
@@ -162,12 +158,10 @@
   --fc-result-hesitant: #f2c36b;
   --fc-result-hesitant-bg: #3b3020;
 }
-.fc-result-header:has([data-card-fox][hidden]) { grid-template-columns: 1fr; }
 .fc-result-praise {
   margin: 0 0 8px; color: var(--result-accent);
   font: 500 clamp(1.35rem, 4vw, 1.75rem)/1.2 Georgia, serif;
 }
-.fc-result-description { color: var(--result-muted); margin: 0; font-size: .9375rem; line-height: 1.45; }
 .fc-result-score {
   display: flex; gap: 16px; align-items: center; padding: 14px;
   border: 1px solid var(--result-line); border-radius: 16px; margin: 16px 0;
@@ -199,21 +193,6 @@
   color: var(--result-ink); border: 1px solid var(--result-line); border-radius: 12px;
 }
 .fc-result-schedule p { margin: 3px 0 0; color: var(--result-muted); }
-.fc-result-actions .lesson-result__primary { flex: 1 0 100%; flex-direction: column; }
-.fc-result-next-title { font-size: .875rem; line-height: 1.3; font-weight: 400; }
-.fc-result-actions [data-card-back] {
-  flex: 1 1 0; min-width: 0;
-}
-.fc-result-actions #fc-retry-btn {
-  flex: 1 0 100%; min-height: 44px; border: 0; border-radius: 8px;
-  color: var(--result-muted); background: transparent; padding: 8px 16px;
-  text-decoration: underline; text-underline-offset: 3px;
-}
-.lesson-result--card .lesson-result__feedback {
-  border-top: 1px solid var(--result-line); padding-top: 16px; justify-content: center;
-}
-.lesson-result--card #card-result-title:focus { outline: none; box-shadow: none; }
-
 .fc-rating-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; width: 100%; }
 .fc-rating-summary > div { padding: .65rem; border: 1px solid var(--cards-border, var(--result-control)); border-radius: .7rem; }
 .fc-rating-summary dt { font-size: .875rem; }

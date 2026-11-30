@@ -399,9 +399,11 @@ def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, c
         page = BeautifulSoup(opened.data, 'html.parser')
         panel = page.select_one('#confirmed-lesson-result')
         assert panel.select_one('[data-vocabulary-stats]')
-        fox = panel.select_one('.lesson-result__vocabulary-heading img')
+        assert panel.select_one('.lesson-result__header h2').get_text(strip=True) == 'Урок завершён!'
+        fox = panel.select_one('.lesson-result__header img')
         assert fox['src'].endswith('/lesson-completion-fox.webp') and fox['alt'] == ''
-        assert not panel.select_one('details, [data-result-link="deck"]')
+        assert not panel.select_one('details')
+        assert [link.has_attr('data-result-primary') for link in panel.select('.lesson-result__actions a')] == [True, False]
         assert not page.select_one('.vocabulary-cards-lesson')
     award = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').one()
     assert result['xp_awarded'] == award.details['xp'] > 0

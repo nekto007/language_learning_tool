@@ -174,23 +174,6 @@
     text-align: left;
 }
 
-/* Custom progress bar */
-.cards-progress-bar {
-    width: 100%;
-    height: 8px;
-    background: var(--cards-surface-alt);
-    border-radius: 99px;
-    overflow: hidden;
-}
-
-.cards-progress-bar__fill {
-    height: 100%;
-    background: var(--cards-gradient);
-    border-radius: 99px;
-    transition: width 0.35s ease;
-    width: 0%;
-}
-
 /* ========================================
    Loading spinner
    ======================================== */
@@ -1280,7 +1263,6 @@
 .cards-header__back { width: 44px; border-radius: 50%; }
 .cards-header__back:hover, .cards-header__end-btn:hover { color: var(--cards-primary); background: var(--cards-surface-alt); }
 .cards-page .cards-progress-section { border: 0; background: transparent; padding: 0 .25rem; }
-.cards-progress-bar { height: 5px; }
 .cards-page .flashcard { background: var(--cards-surface); border: 1px solid var(--cards-border); border-radius: 28px; box-shadow: 0 12px 36px rgba(38, 32, 80, .045) !important; overflow: hidden; }
 .cards-page .flashcard .card-body { padding: clamp(1.5rem, 5vw, 3rem); }
 .cards-page #card-front .card-body { min-height: min(460px, 65svh); gap: .4rem; }

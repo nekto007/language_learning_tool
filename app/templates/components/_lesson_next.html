@@ -1,0 +1,16 @@
+{% macro next_card(title, caption) %}
+{% if title %}
+<div class="lesson-next">
+  <div class="lesson-next__meta">
+    <span class="lesson-next__icon" aria-hidden="true"><i class="fas fa-book-open"></i></span>
+    <div class="lesson-next__copy">
+      <p class="lesson-next__caption">{{ caption }}</p>
+      <p class="lesson-next__title" title="{{ title }}">{{ title }}</p>
+    </div>
+  </div>
+  {{ caller() }}
+</div>
+{% else %}
+  {{ caller() }}
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,6 @@
+{% macro lesson_progress(fill_id, label, track_id=none) %}
+<div class="llt-lesson-progress" {% if track_id %}id="{{ track_id }}"{% endif %}
+     role="progressbar" aria-label="{{ label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <span id="{{ fill_id }}" class="llt-lesson-progress__fill"></span>
+</div>
+{% endmacro %}
