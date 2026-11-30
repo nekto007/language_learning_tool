@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261129-translation-quiz-design') }}">
 {% endif %}
 {% if lesson.type == 'grammar' %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-grammar-final-2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-grammar-lesson-card-3') }}">
 {% endif %}
 {% if lesson.type == 'collocation_matching' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
@@ -33,6 +33,7 @@
   padding-bottom: .8rem; margin-bottom: 1.25rem; border-bottom: 1px solid #cbd5e1;
 }
 .practice-reading-header a { display: inline-flex; align-items: center; min-height: 44px; }
+[data-grammar-layout][data-course-practice] .practice-reading-header:not(:has(button:not([hidden]))) { display: none; }
 .practice-story { margin-block: 1.1rem; }
 .practice-story h2 { margin-bottom: .65rem; }
 .practice-story p {
@@ -121,7 +122,10 @@
       {% else %}data-result-plan="{{ url_for('words.daily_plan_next_step') }}"{% endif %}
       {% if lesson.type in ('reading', 'text') %}data-reading-layout="true"{% elif listening_layout %}data-listening-layout="true"{% elif dialogue_layout %}data-dialogue-layout="true"{% elif translation_quiz_layout %}data-translation-quiz-layout="true"{% endif %}
       {% if lesson.type == 'reading' %}data-reading-lesson{% endif %}
-      {% if lesson.type == 'grammar' %}data-grammar-layout="true"{% endif %}
+      {% if lesson.type == 'grammar' %}
+      data-grammar-layout="true" data-grammar-retry-url="{{ url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true') }}"
+      {% if course_practice %}data-course-back="{{ course_back }}"{% endif %}
+      {% endif %}
       {% if lesson.type == 'collocation_matching' %}data-pair-layout="true"{% endif %}
       {% if lesson.type == 'sentence_completion' %}data-completion-layout="true"{% endif %}
       {% if lesson.type == 'audio_fill_blank' %}data-audio-blank-layout="true"{% endif %}
@@ -135,7 +139,9 @@
   {% if reading_preview_endpoint %}
   <a href="{{ url_for('curriculum_admin.view_lesson', lesson_id=lesson.id) }}" class="btn btn-outline-secondary mb-3">К карточке урока</a>
   {% elif course_practice %}
+  {% if lesson.type != 'grammar' %}
   <a href="{{ course_back }}" class="btn btn-outline-secondary mb-3">К урокам модуля</a>
+  {% endif %}
   {% else %}
   <a href="{{ url_for('words.dashboard') }}" class="btn btn-outline-secondary mb-3">К плану дня</a>
   {% endif %}
@@ -145,7 +151,7 @@
   <p id="practice-goal" class="text-secondary" hidden></p>
   <p id="practice-error" role="alert" class="text-danger" hidden></p>
   <p id="practice-storage-warning" role="status" class="alert alert-warning" hidden></p>
-  {% if not reading_preview_endpoint %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
+  {% if not reading_preview_endpoint and lesson.type != 'grammar' %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
   {% if saved_sentence_result %}
   <section class="lesson-result" id="confirmed-lesson-result" aria-labelledby="confirmed-lesson-title">
     {% include "components/_lesson_completion_heading.html" %}
@@ -172,12 +178,19 @@
   {% if grammar_explanation %}
   <details class="grammar-lesson grammar-reference" data-grammar-reference open>
     <summary>{{ _('Полная теория') }}</summary>
+    {% if lesson.content.exercises %}
     <a class="grammar-reference__practice" data-grammar-practice-link href="#practice-screen">{{ _('К практике') }}</a>
+    {% endif %}
     <div data-grammar-reference-body>
       {% with grammar_theory_navigation=true %}
         {% include "curriculum/lessons/_grammar_theory.html" %}
       {% endwith %}
     </div>
+    {% if lesson.content.exercises %}
+    <a class="btn btn-primary btn-lg grammar-reference__continue" data-grammar-practice-link href="#practice-screen">{{ _('К практике') }}</a>
+    {% else %}
+    <button class="btn btn-primary btn-lg grammar-reference__continue" type="button" data-grammar-theory-confirm disabled>{{ _('Я понял(а) правило') }}</button>
+    {% endif %}
   </details>
   <dialog class="grammar-lesson grammar-drawer" data-grammar-drawer aria-labelledby="grammar-drawer-title">
     <header class="grammar-drawer__header">
@@ -189,11 +202,12 @@
   {% if lesson.type == 'grammar' %}
   <div class="grammar-practice-bar" data-grammar-practice-bar hidden>
     <span data-grammar-position></span>
-    {% if grammar_explanation %}<button type="button" class="grammar-reference__action" data-grammar-open>{{ _('Полная теория') }}</button>{% endif %}
+    {% if grammar_explanation %}<button type="button" class="grammar-reference__action" data-grammar-open aria-haspopup="dialog">{{ _('Полная теория') }}</button>{% endif %}
     {{ lesson_progress('grammar-progress-fill', _('Прогресс заданий'), 'grammar-progress-track') }}
   </div>
   {% endif %}
   <section id="practice-screen" aria-live="polite" aria-atomic="false"><p data-practice-loading>Открываем занятие…</p></section>
+  {% if lesson.type == 'grammar' %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
   {% if branded_practice %}
   <template data-practice-result>
     {% with result_kind='scored' %}
@@ -213,8 +227,8 @@
 {% endif %}
 <script src="{{ url_for('static', filename='js/practice-drafts.js', v='20261124-resume') }}" defer></script>
 {% if lesson.type == 'grammar' %}
-<script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-final') }}" defer></script>
+<script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-grammar-final-3') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261130-grammar-lesson-card-2') }}" defer></script>
 {% endif %}
 {% endblock %}

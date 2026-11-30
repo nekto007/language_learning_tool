@@ -77,6 +77,112 @@ def test_grammar_round_reports_confirmed_xp_and_web_only_input_size(web_round: d
     assert StreakEvent.query.filter_by(user_id=user.id, event_type='xp_linear').count() == 1
 
 
+def test_grammar_web_fields_match_answer_contract_and_authored_rule(web_round: dict[str, Any]) -> None:
+    lesson = web_round['lesson']
+    lesson.type = 'grammar'
+    lesson.content = {
+        'legacy_content': {'external_key': 'curriculum:grammar:A1:01:to_be', 'sections': [{
+            'subtitle': 'Формы глагола BE', 'table': [
+                {'pronoun': 'I (я)', 'form': 'am'}, {'pronoun': 'He/She/It (он/она/оно)', 'form': 'is'},
+                {'pronoun': 'You (ты/вы)', 'form': 'are'}, {'pronoun': 'They (они)', 'form': 'are'},
+                {'pronoun': 'We (мы)', 'form': 'are'},
+            ],
+        }]},
+        'exercises': [
+            {'type': 'fill_blank', 'question': 'I ___ a student.', 'instruction': 'Впиши одно слово.',
+             'guided_rule_id': 'forms', 'guided_key': 'forms:fixture', 'answer': 'am', 'correct_answer': 'am'},
+            {'type': 'fill_blank', 'question': 'They ___ ready.', 'instruction': 'Впиши одно слово.',
+             'answer': 'are', 'correct_answer': 'are', 'exact_answer': True},
+            {'type': 'fill_blank', 'question': 'You ___ welcome.', 'instruction': 'Впиши только пропущенное слово.',
+             'answer': 'are', 'correct_answer': 'are'},
+            {'type': 'fill_blank', 'question': 'We ___ ready.',
+             'instruction': 'Для краткого ответа: впиши только пропущенное слово.', 'answer': 'are'},
+        ],
+    }
+    db.session.commit()
+    doc = document(web_round)
+    first, exact, short, already_qualified = doc['questions']
+    assert first['web_instruction'] == 'Заполните пропуск правильной формой be.'
+    assert first['web_answer_format'] == 'Введите одно слово или предложение целиком.'
+    assert first['web_grammar_forms'] == [
+        {'pronouns': ['I'], 'form': 'am'}, {'pronouns': ['He', 'She', 'It'], 'form': 'is'},
+        {'pronouns': ['You', 'We', 'They'], 'form': 'are'},
+    ]
+    assert 'expected' not in first and 'answer' not in first
+    assert exact.get('web_instruction', exact['instruction']) == 'Впиши одно слово.'
+    assert 'web_answer_format' not in exact and 'web_grammar_forms' not in exact
+    assert short['web_instruction'] == 'Для краткого ответа: Впиши только пропущенное слово.'
+    assert short['web_answer_format'] == first['web_answer_format']
+    assert already_qualified.get('web_instruction', already_qualified['instruction']) == (
+        'Для краткого ответа: впиши только пропущенное слово.'
+    )
+    assert send(web_round, doc, 0, '0', 'I am a student.').json['feedback']['correct'] is True
+    assert send(web_round, doc, 1, '1', 'They are ready.').json['feedback']['correct'] is False
+
+
+@pytest.fixture
+def completed_grammar(web_round: dict[str, Any]) -> dict[str, Any]:
+    lesson = web_round['lesson']
+    lesson.type = 'grammar'
+    lesson.content = {'exercises': [{'type': 'fill_blank', 'question': 'I ___ home.', 'answer': 'am'}]}
+    db.session.commit()
+    original = document(web_round)
+    assert send(web_round, original, 0, '0', 'am').json['round']['result']['score'] == 100
+    return {**web_round, 'original': original}
+
+
+def test_grammar_retry_resumes_active_round_without_rewriting_first_result(completed_grammar: dict[str, Any]) -> None:
+    r = completed_grammar
+    original_id = r['original']['web_round']['id']
+    lookup = '&round=' + original_id
+    assert document(r, lookup)['web_round']['result']['score'] == 100
+    retry = document(r, lookup + '&retry=true')
+    assert retry['web_round']['id'] != original_id
+    assert retry['web_round']['step'] == 0
+    assert send(r, retry, 0, '0', 'is').json['round']['phase'] == 'correction'
+    resumed = document(r, lookup + '&retry=true')
+    assert resumed['web_round']['id'] == retry['web_round']['id']
+    assert resumed['web_round']['step'] == 1
+    final = send(r, resumed, 1, '0', 'am').json
+    assert final['round']['result']['score'] == 80
+    assert final['round']['result']['xp_awarded'] == 0
+    assert send(r, resumed, 1, '0', 'am').json == final
+    assert document(r, lookup)['web_round']['result']['score'] == 100
+    query = {'user_id': r['user'].id, 'lesson_id': r['lesson'].id}
+    progress = LessonProgress.query.filter_by(**query).one()
+    assert (progress.status, progress.best_score, progress.last_score) == ('completed', 100, 80)
+    attempts = LessonAttempt.query.filter_by(**query).order_by(LessonAttempt.attempt_number).all()
+    assert [(row.attempt_number, row.score) for row in attempts] == [(1, 100), (2, 80)]
+    assert StreakEvent.query.filter_by(user_id=r['user'].id, event_type='xp_linear').count() == 1
+
+
+@pytest.mark.parametrize('reset', ['not_started', 'delete'])
+def test_old_grammar_receipt_requires_current_completion(completed_grammar: dict[str, Any], reset: str) -> None:
+    r = completed_grammar
+    original_id = r['original']['web_round']['id']
+    query = {'user_id': r['user'].id, 'lesson_id': r['lesson'].id}
+    progress = LessonProgress.query.filter_by(**query).one()
+    if reset == 'delete':
+        # Keep a historical attempt detached from the removed progress record.
+        LessonAttempt.query.filter_by(**query).update({'lesson_progress_id': None})
+        db.session.delete(progress)
+    else:
+        progress.status = reset
+        progress.score = 0
+        progress.completed_at = None
+        progress.data = {}
+    db.session.commit()
+
+    fresh = document(r, '&round=' + original_id)
+    assert fresh['web_round']['id'] != original_id
+    assert fresh['web_round']['step'] == 0 and fresh['web_round']['result'] is None
+    g.pop('_login_user', None)
+    assert r['client'].get(r['web'] + '?result_identity=1').json['lesson']['completed'] is False
+    assert send(r, r['original'], 0, '0', 'am').status_code == 409
+    assert WebPracticeRound.query.filter_by(**query, completed=True).count() == 1
+    assert LessonAttempt.query.filter_by(**query).one().score == 100
+
+
 def test_collocations_report_only_graded_pair_states_and_keep_first_pass_totals(web_round: dict[str, Any]) -> None:
     from app.api.native_content import check_course_answer
 

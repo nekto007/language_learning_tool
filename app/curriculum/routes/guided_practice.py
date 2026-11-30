@@ -101,6 +101,80 @@ def course_errors(view):
     return wrapped
 
 
+def _grammar_be_forms(content: dict) -> list[dict[str, Any]]:
+    """Group the authored To Be table for its related practice questions."""
+    legacy = content.get('legacy_content')
+    if not isinstance(legacy, dict) or legacy.get('external_key') != 'curriculum:grammar:A1:01:to_be':
+        return []
+    sections = (guided_grammar_theory(content) or {}).get('sections', [])
+    table = next((section.get('table') for section in sections if section.get('subtitle') == 'Формы глагола BE'), None)
+    if not isinstance(table, list):
+        return []
+    groups = {'am': ['I'], 'is': ['He', 'She', 'It'], 'are': ['You', 'We', 'They']}
+    found: dict[str, set[str]] = {}
+    for row in table:
+        form = row.get('form') if isinstance(row, dict) else None
+        if not isinstance(form, str) or form not in groups:
+            return []
+        pronouns = str(row.get('pronoun') or '').partition(' (')[0].split('/')
+        found.setdefault(form, set()).update(pronouns)
+    if any(found.get(form) != set(pronouns) for form, pronouns in groups.items()):
+        return []
+    return [{'pronouns': pronouns, 'form': form} for form, pronouns in groups.items()]
+
+
+def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
+    from app.api.native_content import content_for, rows_for
+    from app.api.native_lessons import plain
+    from app.curriculum.blank_answers import (
+        BLANK_TYPES, blank_instruction, canonical_blank_key, completed_blank_answers, has_blank_format_conflict,
+        normalize_completed_blank,
+    )
+
+    content = content_for(lesson)
+    rows = rows_for(lesson, content)
+    forms = _grammar_be_forms(content)
+    for question in questions:
+        row = rows[int(question['id'])]
+        if forms and row.get('guided_rule_id') == 'forms':
+            question['web_grammar_forms'] = forms
+        if question['input'] != 'text':
+            continue
+        authored = plain(row.get('instruction'))
+        instruction = authored.casefold()
+        one_gap = row.get('type') in BLANK_TYPES and len(re.findall(r'_{2,}', question['prompt'])) == 1
+        if one_gap and re.search(r'одно слово|одним словом|только форму', instruction):
+            question['web_answer_size'] = 'word'
+        elif re.search(r'(?:кратк\w+|коротк\w+)\s+(?:фраз\w+|ответ\w+)', instruction) or (
+            one_gap and re.search(r'кратк\w+|коротк\w+|фраз\w+', instruction)
+        ):
+            question['web_answer_size'] = 'phrase'
+        elif one_gap and not re.search(r'предложени\w+|целиком', instruction):
+            question['web_answer_size'] = 'word'
+        if row.get('type') not in BLANK_TYPES:
+            continue
+        key = row.get('correct_answer') if row.get('guided_key') else canonical_blank_key(row)
+        projected = plain(blank_instruction(row))
+        remainder = ''
+        if projected != authored and question['instruction'].startswith(projected):
+            remainder = question['instruction'][len(projected):]
+            question['web_instruction'] = (authored or 'Заполните пропуск.') + remainder
+        if row.get('exact_answer') is True or not completed_blank_answers(row, key):
+            continue
+        if question.get('web_grammar_forms') and question['prompt'] == 'I ___ a student.':
+            question['web_instruction'] = 'Заполните пропуск правильной формой be.' + remainder
+        elif has_blank_format_conflict(row):
+            short_instruction = question.get('web_instruction', question['instruction'])
+            if not short_instruction.casefold().startswith('для краткого ответа:'):
+                question['web_instruction'] = 'Для краткого ответа: ' + short_instruction
+        word = question.get('web_answer_size') == 'word' and isinstance(key, str) and (
+            len(normalize_completed_blank(key).split()) == 1
+        )
+        question['web_answer_format'] = ('Введите одно слово или предложение целиком.'
+                                         if word
+                                         else 'Можно ввести пропущенную часть или предложение целиком.')
+
+
 @lessons_bp.get("/api/lesson/<int:lesson_id>/practice")
 @login_required
 @limiter.limit("60 per minute", key_func=get_authenticated_user_key)
@@ -115,24 +189,7 @@ def practice_document(lesson_id):
     value["account_id"] = str(current_user.id)
     value["lesson"]["study_day"] = get_user_local_date(current_user.id).isoformat()
     if value["lesson"]["type"] == "grammar" and value["lesson"]["questions"]:
-        from app.api.native_content import rows_for
-        from app.curriculum.blank_answers import BLANK_TYPES
-
-        rows = rows_for(Lessons.query.get(lesson_id))
-        for question in value["lesson"]["questions"]:
-            if question["input"] != 'text':
-                continue
-            row = rows[int(question["id"])]
-            instruction = str(row.get('instruction') or '').casefold()
-            if row.get('type') in BLANK_TYPES and len(re.findall(r'_{2,}', question["prompt"])) == 1:
-                if re.search(r'одно слово|одним словом|только форму', instruction):
-                    question["web_answer_size"] = 'word'
-                elif re.search(r'кратк\w+|коротк\w+|фраз\w+', instruction):
-                    question["web_answer_size"] = 'phrase'
-                elif not re.search(r'предложени\w+|целиком', instruction):
-                    question["web_answer_size"] = 'word'
-            elif re.search(r'(?:кратк\w+|коротк\w+)\s+(?:фраз\w+|ответ\w+)', instruction):
-                question["web_answer_size"] = 'phrase'
+        _project_web_grammar(Lessons.query.get(lesson_id), value["lesson"]["questions"])
     if value["lesson"]["type"] == "final_test":
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
         lesson = Lessons.query.get(lesson_id)
@@ -148,10 +205,12 @@ def _practice_result_identity(lesson_id: int) -> Any:
     """Revalidate a read-only browser result even when the plan is paused."""
     from app.api.native_lessons import _content, _digest, _lesson_and_progress
 
-    lesson, _ = _lesson_and_progress(lesson_id)
+    lesson, progress = _lesson_and_progress(lesson_id)
+    identity = {"id": lesson.id, "type": lesson.type, "content_revision": _digest(_content(lesson))}
+    if lesson.type == 'grammar':
+        identity["completed"] = getattr(progress, 'status', None) == 'completed'
     return jsonify(
-        success=True, account_id=str(current_user.id),
-        lesson={"id": lesson.id, "type": lesson.type, "content_revision": _digest(_content(lesson))},
+        success=True, account_id=str(current_user.id), lesson=identity,
     )
 
 

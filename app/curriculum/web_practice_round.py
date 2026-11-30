@@ -98,6 +98,12 @@ def attach_round(value: dict, lesson_id: int) -> None:
     if row and (row.revision != sealed['revision'] or row.web_course != bool(sealed.get('web_course'))
                 or (not row.completed and row.progress_version != sealed['version'])):
         row = None
+    if row and row.completed and lesson['type'] == 'grammar':
+        completed = LessonProgress.query.filter_by(
+            user_id=current_user.id, lesson_id=lesson_id, status='completed',
+        ).first()
+        if request.args.get('retry') == 'true' or completed is None:
+            row = None
     row = row or _active_round(lesson_id, sealed)
     round_id = row.id if row else sealed['nonce']
     question_ids = [q['id'] for q in lesson['questions']]
@@ -201,6 +207,8 @@ def check_round(lesson_id: int, body: object) -> dict:
     lesson, progress = _lesson_and_progress(lesson_id)
     qid, answer, step = body['question_id'], body['answer'], body['step']
     row = _find_round(sealed['nonce'], lesson_id)
+    if row and row.completed and lesson.type == 'grammar' and getattr(progress, 'status', None) != 'completed':
+        raise NativeLessonError('lesson_changed', 409)
     if row and step < len(row.state['events']):
         event = row.state['events'][step]
         if (qid, answer) != (event['question_id'], event['answer']):

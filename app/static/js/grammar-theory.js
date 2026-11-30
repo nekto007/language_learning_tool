@@ -37,6 +37,7 @@
   const reference = root?.querySelector('[data-grammar-reference]');
   if (!reference) return;
   const body = reference.querySelector('[data-grammar-reference-body]');
+  const afterBody = body.nextElementSibling;
   const drawer = root.querySelector('[data-grammar-drawer]');
   const open = root.querySelector('[data-grammar-open]');
   const key = `llt:grammar-section:${root.dataset.account}:${root.dataset.lesson}`;
@@ -68,7 +69,7 @@
   });
   drawer.addEventListener('close', () => {
     if (currentAudio && body.contains(currentAudio)) currentAudio.pause();
-    reference.append(body);
+    reference.insertBefore(body, afterBody);
     if (!open.closest('[hidden]')) open.focus({preventScroll: true});
   });
   reference.addEventListener('toggle', () => {
