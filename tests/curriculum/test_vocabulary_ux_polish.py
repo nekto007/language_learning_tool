@@ -186,10 +186,10 @@ class TestRender:
         assert action['data-label-finish'] == 'Завершить'
         assert not action.has_attr('disabled')
         assert action.get_text(strip=True) == 'Вперёд'
-        # The banner is a sibling of the deck, hidden until the click.
-        deck_end = html.index('id="cards-container"')
-        assert html.index('id="no-cards-message"') > deck_end
-        assert 'id="no-cards-message" hidden' in html
+        # The result stays hidden until the server confirms the completion.
+        result = page.select_one('#confirmed-lesson-result')
+        assert result.has_attr('hidden')
+        assert page.select_one('.vocabulary-cards-lesson').find_next_sibling(id=result['id'])
         assert 'resume: null' in html
 
     def test_vocabulary_card_front_back_and_navigation(
@@ -238,7 +238,7 @@ class TestRender:
         src = TEMPLATE.read_text(encoding='utf-8')
         assert 'setTimeout(completeLesson' not in src
         assert 'allViewed' not in src
-        assert 'flipped_count: cardsState.flippedCards.size' in src
+        assert 'flipped: Array.from(cardsState.flippedCards)' in src
         assert "status: 'in_progress'" in src and 'keepalive: !!keepalive' in src
         assert "err.name === 'NotAllowedError'" in src
 
@@ -351,3 +351,47 @@ def test_vocabulary_only_offers_existing_recordings(app, db_session, test_user, 
     assert not cards[0].select_one('.audio-btn-card')
     assert cards[1].select_one('.audio-btn-card')['data-audio'].endswith('/dictionary.mp3')
     assert cards[2].select_one('.audio-btn-card')['data-audio'].endswith('/' + names[2] + '.mp3')
+
+
+def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, client) -> None:
+    from app.achievements.models import StreakEvent, UserStatistics
+    from app.curriculum.models import LessonGrade
+    from app.study.models import UserCardDirection, UserWord
+
+    known, fresh, old = [_unique(name) for name in ('known', 'fresh', 'old')]
+    lesson = _lesson(db_session, 'A1', [_word_item(term, '') for term in (known, fresh, old)])
+    old_word = _db_word(db_session, old, None)
+    existing = UserWord.get_or_create(test_user.id, old_word.id)
+    direction = UserCardDirection.get_or_create(existing.id, 'rus-eng')
+    direction.repetitions = 3
+    due = direction.next_review
+    db_session.commit()
+    _login(client, test_user)
+    with app.test_request_context():
+        url = url_for('curriculum_lessons.vocabulary_result', lesson_id=lesson.id)
+
+    assert client.get(url).status_code == 404
+    choices = {known: 'known', fresh: 'new'}
+    incomplete = {'presented': [0], 'flipped': [], 'vocabulary_choices': choices}
+    assert client.post(url, json=incomplete).status_code == 409
+    confirmed = {'presented': [0, 1, 2], 'flipped': [0], 'vocabulary_choices': choices}
+    response = client.post(url, json=confirmed)
+    assert response.status_code == 200
+    result = response.get_json()['result']
+    assert result['stats'] == {'familiar': 2, 'new': 1, 'previously_studied': 1}
+    assert result['links']['next_lesson'] is None
+    progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+    assert progress.data['flipped_count'] == 1 and progress.data['cards_viewed'] == 3
+    award = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').one()
+    assert result['xp_awarded'] == award.details['xp'] > 0
+    xp = UserStatistics.query.filter_by(user_id=test_user.id).one().total_xp
+    assert client.post(url, json=confirmed).get_json()['result'] == result
+    assert client.get(url).get_json()['result'] == result
+    db_session.expire_all()
+    assert UserStatistics.query.filter_by(user_id=test_user.id).one().total_xp == xp
+    assert LessonGrade.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one().attempts_count == 1
+    assert direction.repetitions == 3 and direction.next_review == due
+    assert UserWord.query.filter_by(user_id=test_user.id).count() == 3
+    assert client.post(_progress_url(app, lesson), json={
+        'status': 'in_progress', 'data': {'_vocabulary_completion': {}},
+    }).status_code == 400

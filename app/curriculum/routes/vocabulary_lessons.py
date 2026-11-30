@@ -5,7 +5,7 @@ import random
 from pathlib import Path
 
 import bleach
-from flask import current_app, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Response, current_app, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
 from sqlalchemy.orm import joinedload
@@ -332,6 +332,38 @@ def render_vocabulary_lesson(lesson):
         next_lesson=next_lesson,
     )
 
+
+
+@lessons_bp.route('/api/lesson/<int:lesson_id>/vocabulary/result', methods=['GET', 'POST'])
+@login_required
+@require_lesson_access
+def vocabulary_result(lesson_id: int) -> Response | tuple[Response, int]:
+    from app.curriculum.services.vocabulary_completion import completion_result, finish_vocabulary
+
+    lesson = Lessons.query.get_or_404(lesson_id)
+    if lesson.type not in ('vocabulary', 'flashcards'):
+        abort(404)
+    if request.method == 'GET':
+        progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id,
+                                                  status='completed').first_or_404()
+    else:
+        try:
+            progress, first = finish_vocabulary(current_user.id, lesson, request.get_json(silent=True))
+        except (ValueError, ValidationError) as error:
+            db.session.rollback()
+            return jsonify(success=False, error=str(error)), 409
+        if first:
+            try:
+                from app.achievements.services import process_lesson_completion
+
+                process_lesson_completion(current_user.id, lesson_id, 100)
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+                logger.exception('Vocabulary completion statistics failed for lesson %s', lesson_id)
+    response = jsonify(success=True, result=completion_result(current_user.id, lesson, progress))
+    response.cache_control.no_store = True
+    return response
 
 def render_matching_lesson(lesson):
     """Рендер matching урока"""

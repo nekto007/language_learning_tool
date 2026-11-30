@@ -2,6 +2,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/vocabulary.css') }}?v=20261129-card-details">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
 {% endblock %}
 
 {% set omit_current_crumb = true %}
@@ -207,19 +208,15 @@
     </button>
   </div>
 
+  <p id="vocab-result-error" class="text-danger mt-2" role="alert" hidden>
+    {{ _('Не удалось сохранить результат. Нажмите «Завершить» ещё раз.') }}
+  </p>
   {% else %}
   <p>{{ _('В этом уроке пока нет слов.') }}</p>
   {% endif %}
 
-  <!-- Completion banner: shown under the deck, which stays browsable (item 9) -->
-  <div class="no-cards-message vocab-complete-banner" id="no-cards-message" hidden>
-    <div class="completion-icon">
-      <i class="fas fa-check-circle"></i>
-    </div>
-    <h3>{{ _('Урок завершён') }}</h3>
-    <p>{{ _('Оценки слов сохранены.') }}</p>
-  </div>
 </div>
+{% include "components/_lesson_completion_result.html" %}
 
 {% endblock %}
 
@@ -234,6 +231,7 @@ const lessonConfig = {
   csrfToken: '{{ csrf_token() }}',
   autoplayDefault: {{ 'true' if autoplay_default else 'false' }},
   resume: {{ resume_state|tojson }},
+  resultUrl: {{ url_for("curriculum_lessons.vocabulary_result", lesson_id=lesson.id)|tojson }},
   progressUrl: {{ url_for("curriculum_lessons.update_lesson_progress", lesson_id=lesson.id)|tojson }}
 };
 
@@ -265,7 +263,8 @@ const btnPrev = document.getElementById('btn-prev');
 const btnNext = document.getElementById('btn-next');
 const progressBar = document.getElementById('cards-progress-bar');
 const currentCardNum = document.getElementById('current-card-num');
-const noCardsMessage = document.getElementById('no-cards-message');
+const resultPanel = document.getElementById('confirmed-lesson-result');
+const resultError = document.getElementById('vocab-result-error');
 const draftKey = `llt:vocabulary:${lessonConfig.accountId}:${lessonConfig.lessonId}`;
 const deckTerms = JSON.stringify(Array.from(cards, card => card.dataset.term));
 
@@ -676,21 +675,21 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => { audioPlayer.pause(); flushSnapshotOnLeave(); });
 
-function showCompletionBanner() {
-  if (!noCardsMessage) return;
-  noCardsMessage.hidden = false;
-  noCardsMessage.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+async function readCompletedVocabulary() {
+  const response = await fetch(lessonConfig.resultUrl, {headers: {'Accept': 'application/json'}});
+  if (!response.ok) throw new Error('result_load');
+  return (await response.json()).result;
 }
 
-// Complete lesson: explicit, on the learner's click; cards and navigation stay.
+function showVocabularyResult(result) {
+  if (!window.LessonCompletion.showReceipt(resultPanel, result, document.querySelector('.vocabulary-cards-lesson'))) {
+    throw new Error('result_render');
+  }
+}
+
 async function completeLesson() {
   if (cardsState.completing || !allPresented()) return;
-  if (cardsState.completed) {
-    // Saved already (this visit or an earlier one): just show the way forward.
-    showCompletionBanner();
-    if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: 100 });
-    return;
-  }
+  resultError.hidden = true;
   const ratings = Object.fromEntries(Array.from(cards)
     .filter(card => card.querySelector('[data-familiarity]'))
     .map(card => [card.dataset.term, choices.get(card.dataset.term) ?? 'new']));
@@ -699,44 +698,24 @@ async function completeLesson() {
   updateUI();
 
   try {
-    const resp = await fetch(lessonConfig.progressUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': lessonConfig.csrfToken
-      },
-      body: JSON.stringify({
-        score: 100,
-        status: 'completed',
-        data: {
-          vocabulary_choices: ratings,
-          presented: Array.from(cardsState.viewedCards).sort((a, b) => a - b),
-          flipped: Array.from(cardsState.flippedCards).sort((a, b) => a - b),
-          card_index: cardsState.currentIndex,
-          cards_viewed: cardsState.viewedCards.size,
-          total_cards: cardsState.totalCards,
-          flipped_count: cardsState.flippedCards.size
-        }
-      })
-    });
-
-    if (!resp.ok) {
-      throw new Error('Save failed: ' + resp.status);
-    }
-    cardsState.completed = true;
-    choices.clear();
-    cards.forEach(card => card.querySelector('.vocab-rating')?.remove());
-    showCompletionBanner();
-    if (typeof showSaveToast === 'function') showSaveToast();
-    if (typeof showLessonCompletion === 'function') showLessonCompletion({ score: 100 });
-  } catch (error) {
-    console.error('Error completing lesson:', error);
-    const msg = {{ _('Не удалось сохранить прогресс. Попробуйте ещё раз.')|tojson }};
-    if (typeof showSaveError === 'function') {
-      showSaveError(msg);
+    let result;
+    if (cardsState.completed) {
+      result = await readCompletedVocabulary();
     } else {
-      alert(msg);
+      const response = await fetch(lessonConfig.resultUrl, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': lessonConfig.csrfToken},
+        body: JSON.stringify({...snapshotPayload().data, vocabulary_choices: ratings}),
+      });
+      if (!response.ok) throw new Error('Save failed: ' + response.status);
+      const data = await response.json();
+      if (!data.success || !data.result) throw new Error('missing_result');
+      result = data.result;
+      cardsState.completed = true;
     }
+    showVocabularyResult(result);
+  } catch (error) {
+    resultError.hidden = false;
   } finally {
     cardsState.completing = false;
     updateUI();

@@ -11,7 +11,7 @@ _SERVER_FIELDS = frozenset({
     'status', 'completed_at', 'completion', 'completion_state', 'feedback',
     'item_results', 'correct_words', 'total_words', 'correct_items', 'total_items',
     'failed_by_attempt_limit', 'studied_cards', 'cards_studied', 'accuracy',
-    'dictation_attempts', 'card_progress',
+    'dictation_attempts', 'card_progress', '_vocabulary_completion',
 })
 
 

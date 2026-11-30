@@ -41,10 +41,14 @@ def studied_words(user_id: int, word_ids: list[int]) -> set[int]:
     )}
 
 
-def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> None:
-    """Called under the progress writer lock; the caller commits progress and deck together."""
+def vocabulary_items(lesson: Lessons) -> list[dict]:
     _, _, content = LessonContentValidator.validate('vocabulary', lesson.content)
-    items = next((content[key] for key in ('words', 'items', 'cards', 'vocabulary') if content.get(key)), [])
+    return next((content[key] for key in ('words', 'items', 'cards', 'vocabulary') if content.get(key)), [])
+
+
+def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> dict[str, int]:
+    """Called under the progress writer lock; the caller commits progress and deck together."""
+    items = vocabulary_items(lesson)
     translations = {}
     for item in items:
         term = (item.get('english') or item.get('word') or item.get('front') or '').strip().lower()
@@ -54,6 +58,7 @@ def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> None:
         value not in ('known', 'new') for value in choices.values()
     ):
         raise ValueError('invalid_vocabulary_choices')
+    counts = {'familiar': 0, 'new': 0, 'previously_studied': 0}
     words = dictionary_words(list(translations))
     for term in sorted(translations):
         word = words.get(term)
@@ -76,10 +81,13 @@ def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> None:
             continue
         ensure_word_in_default_deck(user_id, word.id, uw.id)
         if word.id in studied_words(user_id, [word.id]):
+            counts['familiar'] += 1
+            counts['previously_studied'] += 1
             continue
         if term not in choices:
             raise ValueError('missing_vocabulary_choice')
         known = choices[term] == 'known'
+        counts['familiar' if known else 'new'] += 1
         uw.status = 'review' if known else 'learning'
         for way in ('eng-rus', 'rus-eng'):
             card = UserCardDirection.get_or_create(uw.id, way, source='lesson_vocab')
@@ -87,3 +95,4 @@ def enroll_vocabulary(user_id: int, lesson: Lessons, choices: dict) -> None:
             card.state = uw.status
             card.interval = EASY_INTERVAL if known else 0
             card.next_review = day_to_naive_utc(user_id, db, days_ahead=card.interval)
+    return counts

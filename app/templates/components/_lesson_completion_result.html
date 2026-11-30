@@ -1,0 +1,38 @@
+<section class="lesson-result" id="confirmed-lesson-result" hidden
+         aria-labelledby="confirmed-lesson-title"
+         data-feedback-url="{{ url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id) }}">
+  <header class="lesson-result__header">
+    <div>
+      <h2 id="confirmed-lesson-title" tabindex="-1">{{ _('Урок завершён!') }}</h2>
+    </div>
+    <img src="{{ url_for('static', filename='media/lesson-completion-fox.webp') }}" alt="" width="432" height="432">
+  </header>
+
+  <div class="lesson-result__stats" data-result-stats hidden>
+    <div class="lesson-result__ring" aria-hidden="true"><span data-result-share></span></div>
+    <dl>
+      <div><dt>{{ _('Знакомые слова') }}</dt><dd data-result-familiar></dd></div>
+      <div><dt>{{ _('Новые слова') }}</dt><dd data-result-new></dd></div>
+    </dl>
+  </div>
+  <p class="lesson-result__xp" data-result-xp hidden></p>
+
+  <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
+    <a data-result-link="next_slot" class="lesson-result__primary" hidden>{{ _('Следующий урок плана') }}</a>
+    <a data-result-link="dashboard" hidden>{{ _('На дашборд') }}</a>
+    <a data-result-link="next_lesson" class="lesson-result__primary" hidden>{{ _('Следующий урок') }}</a>
+    <a data-result-link="deck" hidden>{{ _('К колоде') }}</a>
+    <a data-result-link="module" hidden>{{ _('К списку уроков') }}</a>
+  </nav>
+
+  <div class="lesson-result__feedback">
+    <p>{{ _('Урок понравился?') }}</p>
+    <button type="button" data-result-rating="5" aria-pressed="false" aria-label="{{ _('Понравился') }}">
+      <i class="far fa-thumbs-up" aria-hidden="true"></i>
+    </button>
+    <button type="button" data-result-rating="1" aria-pressed="false" aria-label="{{ _('Не понравился') }}">
+      <i class="far fa-thumbs-down" aria-hidden="true"></i>
+    </button>
+    <span data-result-feedback role="status"></span>
+  </div>
+</section>

@@ -189,5 +189,66 @@
     });
   }
 
-  window.LessonCompletion = { show: show };
+  function showReceipt(el, receipt, replace) {
+    if (!el || !receipt || receipt.version !== 1) return false;
+    const stats = receipt.stats;
+    const total = stats ? stats.familiar + stats.new : 0;
+    const statsEl = el.querySelector('[data-result-stats]');
+    statsEl.hidden = !stats;
+    if (stats) {
+      el.querySelector('[data-result-familiar]').textContent = stats.familiar;
+      el.querySelector('[data-result-new]').textContent = stats.new;
+      const ring = el.querySelector('.lesson-result__ring');
+      ring.style.setProperty('--known-ratio', (total ? 100 * stats.familiar / total : 0) + '%');
+      el.querySelector('[data-result-share]').textContent = stats.familiar + '/' + total;
+    }
+    const xp = el.querySelector('[data-result-xp]');
+    xp.hidden = !(receipt.xp_awarded > 0);
+    if (!xp.hidden) xp.textContent = '+' + receipt.xp_awarded + ' XP';
+    const plan = receipt.daily_plan;
+    const links = {...receipt.links};
+    const primary = plan ? (plan.next_slot_url ? 'next_slot' : 'dashboard') : 'next_lesson';
+    if (plan) {
+      links.next_slot = plan.next_slot_url;
+      links.dashboard = plan.dashboard_url + (plan.day_secured ? '?day_secured=1' : '');
+    }
+    el.querySelectorAll('[data-result-link]').forEach(link => {
+      const role = link.dataset.resultLink;
+      const path = links[role];
+      link.hidden = !path;
+      link.classList.toggle('lesson-result__primary', role === primary);
+      if (path) link.href = path;
+    });
+
+    if (!el.dataset.feedbackBound && el.dataset.feedbackUrl) {
+      el.dataset.feedbackBound = 'true';
+      const buttons = [...el.querySelectorAll('[data-result-rating]')];
+      const status = el.querySelector('[data-result-feedback]');
+      buttons.forEach(button => button.addEventListener('click', async () => {
+        buttons.forEach(item => { item.disabled = true; });
+        try {
+          const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+          const response = await fetch(el.dataset.feedbackUrl, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf || ''},
+            body: JSON.stringify({rating: Number(button.dataset.resultRating)}),
+          });
+          if (!response.ok || !(await response.json()).success) throw new Error('feedback_save');
+          button.setAttribute('aria-pressed', 'true');
+          status.textContent = _t('thanks_feedback', 'Спасибо за отзыв!');
+        } catch (_) {
+          buttons.forEach(item => { item.disabled = false; });
+          status.textContent = _t('feedback_error', 'Отзыв не сохранился. Попробуйте ещё раз.');
+        }
+      }));
+    }
+
+    if (replace) replace.hidden = true;
+    el.hidden = false;
+    el.querySelector('h2')?.focus({preventScroll: true});
+    el.scrollIntoView({block: 'nearest'});
+    return true;
+  }
+
+  window.LessonCompletion = { show: show, showReceipt: showReceipt };
 })();
