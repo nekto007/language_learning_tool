@@ -9,6 +9,10 @@
 {% endif %}
 {% set block_description = _('Практика письменного английского') %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-writing-design') }}">
+{% endblock %}
+
 {% block lesson_content %}
 {% set _use_sentences = min_sentences is defined and min_sentences %}
 {% set _total = (min_sentences if _use_sentences else min_words) | default(0) %}
@@ -188,6 +192,7 @@
   <div class="lesson-shell__result writing-prompt-result" id="writing-result"
        role="status" aria-live="polite" aria-atomic="true" hidden>
     <div id="result-message"></div>
+    <p id="writing-grammar-unavailable" class="text-secondary mb-0" hidden>{{ _('Автоматическая проверка грамматики не выполнялась.') }}</p>
     <div id="grammar-feedback" class="wp-grammar" hidden></div>
     <div id="writing-next-area" style="margin-top: 1rem;"></div>
   </div>
@@ -735,14 +740,15 @@ function renderGrammarFeedback(grammar) {
 
 function showResult(data) {
   const resultArea = document.getElementById('writing-result');
-  const nextArea = document.getElementById('writing-next-area');
+  const grammarUnavailable = document.getElementById('writing-grammar-unavailable');
+  grammarUnavailable.hidden = !(data.completed && data.grammar?.checked === false);
 
   if (data.completed) {
     const stat = useSentences
       ? ((data.sentence_count || countSentences(document.getElementById('writing-response').value)) + ' {{ _("предложений") }}')
       : ((data.word_count || 0) + ' {{ _("слов") }}');
     _setResultBadge('correct', '<i class="fas fa-check-circle"></i>',
-      '{{ _("Отлично! Письменная практика выполнена.") }}', stat);
+      '{{ _("Письменная практика выполнена.") }}', stat);
     // Прячем actions-row с серой disabled-кнопкой «Завершено» и
     // диагностику readiness, чтобы рядом с зелёной плашкой не висели
     // легаси-элементы из in-progress состояния.
@@ -756,7 +762,7 @@ function showResult(data) {
     // «К списку уроков» / «Следующий урок», как у всех остальных уроков.
     if (typeof window.showLessonCompletion === 'function') {
       const dpCtx = data.daily_plan_ctx || {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
-      window.showLessonCompletion({ grade_name: '{{ _("Практика выполнена") }}', daily_plan_ctx: dpCtx });
+      window.showLessonCompletion({ grade_name: '{{ _("Работа сохранена") }}', daily_plan_ctx: dpCtx });
     }
   } else {
     let hint = '';
@@ -815,7 +821,7 @@ document.addEventListener('DOMContentLoaded', function _restoreCompleted() {
   if (readiness) readiness.hidden = true;
   if (typeof window.showLessonCompletion === 'function') {
     const dpCtx = {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
-    window.showLessonCompletion({ grade_name: '{{ _("Практика выполнена") }}', silent: true, daily_plan_ctx: dpCtx });
+    window.showLessonCompletion({ grade_name: '{{ _("Работа сохранена") }}', silent: true, daily_plan_ctx: dpCtx });
   }
 });
 {% endif %}

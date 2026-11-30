@@ -1,4 +1,4 @@
-:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .lsn-page:has(.afb-lesson)) {
+:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .writing-prompt-lesson, .lsn-page:has(.afb-lesson)) {
   --sentence-card: #fff;
   --sentence-ink: #161b2b;
   --sentence-border: #858b9b;
@@ -8,7 +8,7 @@
   --sentence-hover: #4335cc;
   --sentence-note: #eceefb;
 }
-:is([data-theme="dark"], .dark-theme) :is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .lsn-page:has(.afb-lesson)) {
+:is([data-theme="dark"], .dark-theme) :is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .writing-prompt-lesson, .lsn-page:has(.afb-lesson)) {
   --sentence-card: #1d2032;
   --sentence-ink: #f2f1fa;
   --sentence-border: #72778b;
@@ -65,7 +65,7 @@
 }
 #guided-practice:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) .btn-primary:hover,
 .sentence-completion-lesson .lesson-result .lsn-btn--primary:hover { background: var(--sentence-hover); }
-:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .lsn-page:has(.afb-lesson)) :is(input, textarea, button, summary):focus-visible {
+:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .writing-prompt-lesson, .lsn-page:has(.afb-lesson)) :is(input, textarea, button, summary):focus-visible {
   outline: 2px solid var(--sentence-accent);
   outline-offset: 3px;
 }
@@ -131,3 +131,22 @@
   color: var(--sentence-ink);
   border-color: var(--sentence-border);
 }
+
+.writing-prompt-lesson :is(.writing-prompt-text, #writing-response, #checklist-section) {
+  color: var(--sentence-ink);
+  overflow-wrap: anywhere;
+}
+.writing-prompt-lesson #writing-response {
+  min-height: 10rem;
+  background: var(--sentence-card);
+  border-color: var(--sentence-border);
+  border-radius: .75rem;
+  resize: vertical;
+}
+.writing-prompt-lesson .writing-prompt-checkbox { accent-color: var(--sentence-accent); }
+.writing-prompt-lesson #submit-btn:not(:disabled) {
+  background: var(--sentence-action);
+  border-color: var(--sentence-action);
+  color: #fff;
+}
+.writing-prompt-lesson #submit-btn:not(:disabled):hover { background: var(--sentence-hover); }
