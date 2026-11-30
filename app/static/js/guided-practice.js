@@ -224,7 +224,7 @@
         next.href = root.dataset.courseNext;
         resultActions.append(next);
       }
-      if (!compactLayout || (resultActions.closest('.lesson-result') && !resultActions.childElementCount)) {
+      if (!compactLayout || (readingLayout && resultActions.closest('.lesson-result') && !resultActions.childElementCount)) {
         const back = node('a', 'К урокам модуля', 'btn btn-outline-secondary');
         back.href = root.querySelector('a').href;
         resultActions.append(back);
@@ -251,7 +251,7 @@
       const next = node('a', plan.title, 'btn btn-primary');
       next.href = plan.url; controls.append(next);
     }
-    if (!compactLayout || (resultActions.closest('.lesson-result') && !showNext)) {
+    if (!compactLayout || (readingLayout && resultActions.closest('.lesson-result') && !showNext)) {
       const exit = node('a', 'К плану дня', showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
       exit.href = root.querySelector('a').href; controls.append(exit);
     }
@@ -435,6 +435,14 @@
     if (!source) return;
     const player = node('audio'); player.controls = true; player.preload = 'metadata'; player.src = source;
     player.className = 'w-100 my-3'; screen.append(player);
+    if (listeningLayout) {
+      player.setAttribute('aria-label', 'Аудиозапись');
+      player.addEventListener('error', () => {
+        const status = node('p', 'Не удалось загрузить аудиозапись.', 'text-secondary');
+        status.setAttribute('role', 'status');
+        player.after(status);
+      }, {once: true});
+    }
   };
   const input = q => {
     const box = node('div', null, 'my-3 practice-answer-input');
@@ -707,7 +715,10 @@
     } else {
       screen.append(node('h2', q.instruction, 'h5'), node('p', q.prompt, 'fs-4 fw-bold'));
     }
-    if (q.context) screen.append(node('p', q.context)); audio(q.audio_url || lesson.audio_url);
+    if (q.context) screen.append(node('p', q.context));
+    const recording = q.audio_url || lesson.audio_url;
+    if (recording) audio(recording);
+    else if (listeningLayout) screen.append(node('p', 'К этому вопросу нет аудиозаписи.', 'text-secondary'));
     if (q.image_url) { const img = node('img'); img.src = q.image_url; img.alt = 'Иллюстрация к заданию'; img.className = 'img-fluid my-3'; screen.append(img); }
     if (q.video_url || lesson.video_url) { const video = node('video'); video.controls = true; video.src = q.video_url || lesson.video_url; video.className = 'w-100 my-3'; screen.append(video); }
     if (!isFinal() && q.translation && lesson.support_mode === 'inline') screen.append(node('p', q.translation, 'text-secondary'));

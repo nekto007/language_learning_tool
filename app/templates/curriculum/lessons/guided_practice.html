@@ -2,8 +2,8 @@
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
 {% block styles %}
 {{ super() }}
-{% if lesson.type == 'reading' %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261129-reading-design') }}">
+{% if lesson.type in ('reading', 'listening_quiz') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261129-listening-design') }}">
 {% if not reading_preview_endpoint %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
 {% endif %}
@@ -112,7 +112,7 @@
   <p id="practice-storage-warning" role="status" class="alert alert-warning" hidden></p>
   {% if not reading_preview_endpoint %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
   <section id="practice-screen" aria-live="polite" aria-atomic="false"><p data-practice-loading>Открываем занятие…</p></section>
-  {% if lesson.type == 'reading' and not reading_preview_endpoint %}
+  {% if lesson.type in ('reading', 'listening_quiz') and not reading_preview_endpoint %}
   <template data-practice-result>
     {% with result_kind='scored' %}
       {% include "components/_lesson_completion_result.html" %}
@@ -124,9 +124,9 @@
 {% endblock %}
 {% block scripts %}
 {{ super() }}
-{% if lesson.type == 'reading' and not reading_preview_endpoint %}
+{% if lesson.type in ('reading', 'listening_quiz') and not reading_preview_endpoint %}
 <script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261129-course-card-result') }}" defer></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/practice-drafts.js', v='20261124-resume') }}" defer></script>
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-reading-result-v2') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261129-listening-result') }}" defer></script>
 {% endblock %}

@@ -261,7 +261,7 @@
    Используем :has() — оба блока далеко друг от друга в дереве,
    sibling-комбинатор не подходит. JS-fallback ниже для совсем
    старых браузеров (~2022). */
-body:has(.quiz-results-compact) #lesson-completion {
+body:has(.quiz-results-compact) #lesson-completion:not(.lesson-result) {
   display: none !important;
 }
 

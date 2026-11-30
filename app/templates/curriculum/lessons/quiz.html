@@ -7,7 +7,7 @@
 {% set question_support_mode = question_support_mode|default('off') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz.css', v='20261129-listening-result') }}">
 <style nonce="{{ csp_nonce }}">
   /* A11Y: respect prefers-reduced-motion — suppress quiz result/modal animations */
   @media (prefers-reduced-motion: reduce) {
@@ -95,11 +95,13 @@
            only carries correct_answers/total/score/feedback), so it always read
            "+0". Real quiz XP lives in UserStatistics.total_xp (idempotent,
            score-scaled) and isn't surfaced here. #}
+        {% if lesson.type != 'listening_quiz' %}
         <div class="stat-card percentage">
           <div class="stat-icon">🎯</div>
           <div class="stat-value">{{ (previous_data.get('score', 0))|round(0)|int }}%</div>
           <div class="stat-label">правильно</div>
         </div>
+        {% endif %}
 
         {% if previous_data.get('time_spent') %}
         <div class="stat-card time">
@@ -508,6 +510,8 @@
                     <i class="fas fa-play"></i> {{ _('Прослушать') }}
                   </button>
                 </div>
+              {% elif lesson.type == 'listening_quiz' %}
+                <p class="text-secondary">{{ _('К этому вопросу нет аудиозаписи.') }}</p>
               {% endif %}
               <div class="answer-options">
                 {% for option in question.options %}
@@ -1745,7 +1749,8 @@ document.addEventListener('DOMContentLoaded', () => {
   {% endif %}
 
   {% if is_completed %}
-    const completionScore = {{ (previous_data.get('score', 0))|round(0)|int if previous_data else 0 }};
+    {% set saved_score = previous_data.get('score', 0) if previous_data else 0 %}
+    const completionScore = {{ saved_score|int if lesson.type == 'listening_quiz' else saved_score|round(0)|int }};
     // Reveal the legacy curriculum-next buttons first so the standalone
     // branch has somewhere to fall through to; ``showLessonCompletion``
     // hides them again the moment plan-aware mode wins.
