@@ -2,6 +2,10 @@
 # ruff: noqa: F401,F811 -- imported pytest fixtures are discovered by name.
 
 import re
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
 from tests.api.test_quiz_corrections import course, native_app
 
 
@@ -77,3 +81,57 @@ def test_started_browser_draft_stays_in_compatible_editor(course):
         progress.data = {**saved, "_native_submission": {"nonce": "same-engine"}}
         assert not uses_legacy_practice(lesson)
     assert progress.data["answers"] == saved["answers"]
+
+
+@pytest.mark.parametrize('plan_entry', [False, True], ids=['course', 'plan'])
+def test_legacy_sentence_completion_opens_its_saved_result(
+    course: tuple[Any, ...], monkeypatch: pytest.MonkeyPatch, plan_entry: bool,
+) -> None:
+    from app.achievements.models import StreakEvent, UserStatistics
+    from app.curriculum.models import LessonAttempt, LessonProgress, Lessons
+    from app.curriculum.web_practice_round import WebPracticeRound
+    from app.utils.db import db
+
+    client, lesson = cookie_client(course)
+    user = course[0]
+    lesson.type = 'sentence_completion'
+    lesson.content = {'items': [{'prompt': 'The door is', 'answer': 'open'}]}
+    following = Lessons(module_id=lesson.module_id, number=2, title='The next available lesson',
+                        type='sentence_completion', content=lesson.content)
+    db.session.add(following)
+    completed_at = datetime.now(UTC) - timedelta(days=180)
+    progress = LessonProgress(user_id=user.id, lesson_id=lesson.id, status='completed', data={},
+                              score=100, best_score=100, last_score=100, completed_at=completed_at)
+    db.session.add(progress)
+    db.session.flush()
+    db.session.add(LessonAttempt(user_id=user.id, lesson_id=lesson.id, lesson_progress_id=progress.id,
+                                 attempt_number=1, score=100, passed=True, completed_at=completed_at))
+    db.session.commit()
+    last_activity = progress.last_activity
+    next_url = '/study/cards?source=linear_plan&from=linear_plan&slot=srs'
+    monkeypatch.setattr('app.daily_plan.plan.get_daily_plan', lambda *_: {
+        'required': [
+            {'id': 'curriculum:test', 'kind': 'curriculum', 'completed': True, 'data': {'lesson_id': lesson.id}},
+            {'id': 'srs:global', 'kind': 'srs', 'url': next_url, 'title': 'The next plan activity'},
+        ],
+    })
+    path = f'/learn/{lesson.id}/'
+    if plan_entry:
+        path += '?from=linear_plan&slot=curriculum'
+    for _ in range(2):
+        result = client.get(path)
+        assert result.status_code == 200
+        assert result.cache_control.private and result.cache_control.no_store
+        assert 'Итог 100%' in result.text and 'id="confirmed-lesson-result"' in result.text
+        assert ('data-plan-cta="next-slot"' if plan_entry else 'data-standalone-cta="back-to-lessons"') in result.text
+        assert ('The next plan activity' if plan_entry else 'The next available lesson') in result.text
+        assert 'guided-practice.js' not in result.text and 'data-practice-loading' not in result.text
+    retry = client.get(path + ('&' if plan_entry else '?') + 'retry=true')
+    assert retry.status_code == 200 and 'guided-practice.js' in retry.text
+    assert 'Итог 100%' not in retry.text
+    db.session.refresh(progress)
+    assert progress.status == 'completed' and progress.last_activity == last_activity and progress.data == {}
+    assert LessonAttempt.query.filter_by(user_id=user.id, lesson_id=lesson.id).count() == 1
+    assert WebPracticeRound.query.filter_by(user_id=user.id, lesson_id=lesson.id).count() == 0
+    assert not UserStatistics.query.filter_by(user_id=user.id).first()
+    assert StreakEvent.query.filter_by(user_id=user.id).count() == 0

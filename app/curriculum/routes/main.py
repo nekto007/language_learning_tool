@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-from app.curriculum.security import check_lesson_access, check_module_access, require_lesson_access
+from app.curriculum.security import require_lesson_access
 from app.utils.db import db
 
 logger = logging.getLogger(__name__)
@@ -539,14 +539,9 @@ def _plan_entry_redirect(lesson: Lessons, *, completed: bool) -> Response | None
 
 def _course_entry_redirect(lesson: Lessons) -> Response | None:
     """Find the module's first unfinished lesson with ordinary course access."""
-    if not check_module_access(lesson.module_id):
-        return None
-    completed = db.select(LessonProgress.lesson_id).where(
-        LessonProgress.user_id == current_user.id, LessonProgress.status == 'completed',
-    )
-    unfinished = (Lessons.query.filter(Lessons.module_id == lesson.module_id, Lessons.id.notin_(completed))
-                  .order_by(Lessons.number, Lessons.id))
-    current = next((candidate for candidate in unfinished if check_lesson_access(candidate.id)), None)
+    from app.curriculum.service import current_course_lesson
+
+    current = current_course_lesson(lesson.module_id, current_user.id)
     if current is not None and current.id != lesson.id:
         return redirect(url_for('learn.lesson_by_id', lesson_id=current.id))
     return None

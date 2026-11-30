@@ -3,29 +3,52 @@
 from functools import wraps
 import re
 from typing import Any
-from flask import jsonify, redirect, render_template, request, url_for
+from flask import Response, jsonify, make_response, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import limiter
 from app.curriculum.models import Lessons, LessonProgress
 from app.curriculum.constants import is_objective_practice
-from app.curriculum.routes.lessons import lessons_bp
+from app.curriculum.routes.lessons import is_lesson_retry_requested, lessons_bp
 from app.curriculum import web_practice_round
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 
 
-def render_practice(lesson: Lessons) -> str:
-    from app.curriculum.service import get_next_lesson
+def _saved_sentence_score(lesson: Lessons) -> float | None:
+    """Read completions that predate a resumable practice receipt."""
+    if lesson.type != 'sentence_completion' or is_lesson_retry_requested():
+        return None
+    progress = LessonProgress.query.filter_by(
+        user_id=current_user.id, lesson_id=lesson.id, status='completed',
+    ).first()
+    if progress is None or (isinstance(progress.data, dict) and progress.data.get('_native_submission')):
+        return None
+    return progress.last_score if progress.last_score is not None else progress.score
+
+
+def render_practice(lesson: Lessons) -> Response:
+    from app.curriculum.service import current_course_lesson, get_next_lesson
 
     course = request.args.get('from') != 'linear_plan'
     module = lesson.module
     back = url_for('learn.learn_index')
     if course and module and module.level:
         back = url_for('learn.learn_by_module', level_code=module.level.code.lower(), module_number=module.number)
-    following = get_next_lesson(lesson.id) if course else None
-    return render_template("curriculum/lessons/guided_practice.html", lesson=lesson, course_practice=course,
-                           course_back=back, course_next=url_for('learn.lesson_by_id', lesson_id=following.id)
-                           if following else None)
+    saved_score = _saved_sentence_score(lesson)
+    following = None
+    if course:
+        following = (current_course_lesson(lesson.module_id, current_user.id)
+                     if saved_score is not None else get_next_lesson(lesson.id))
+    response = make_response(render_template(
+        "curriculum/lessons/guided_practice.html", lesson=lesson, course_practice=course,
+        course_back=back, course_next=url_for('learn.lesson_by_id', lesson_id=following.id) if following else None,
+        saved_course_next_title=following.title if following and saved_score is not None else None,
+        saved_sentence_score=saved_score,
+    ))
+    if saved_score is not None:
+        response.cache_control.private = True
+        response.cache_control.no_store = True
+    return response
 
 
 def uses_legacy_practice(lesson):
@@ -52,8 +75,6 @@ def course_errors(view):
             response = view(*args, **kwargs)
         except NativeLessonError as error:
             response = native_error(error)
-        from flask import make_response
-
         response = make_response(response)
         response.headers["Cache-Control"] = "private, no-store"
         return response

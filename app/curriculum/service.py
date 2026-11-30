@@ -136,6 +136,20 @@ def get_user_active_lessons(user_id: int, limit: int = 5) -> List[Dict[str, Any]
     return active_lessons
 
 
+def current_course_lesson(module_id: int, user_id: int) -> Lessons | None:
+    """Find the first unfinished lesson the signed-in learner can open."""
+    from app.curriculum.security import check_lesson_access, check_module_access
+
+    if not check_module_access(module_id):
+        return None
+    completed = db.select(LessonProgress.lesson_id).where(
+        LessonProgress.user_id == user_id, LessonProgress.status == 'completed',
+    )
+    unfinished = (Lessons.query.filter(Lessons.module_id == module_id, Lessons.id.notin_(completed))
+                  .order_by(Lessons.number, Lessons.id))
+    return next((candidate for candidate in unfinished if check_lesson_access(candidate.id)), None)
+
+
 def get_next_lesson(current_lesson_id: int) -> Optional[Lessons]:
     """
     Находит следующий урок после текущего в рамках модуля
