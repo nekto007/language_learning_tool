@@ -216,7 +216,9 @@
   {% endif %}
 
 </div>
-{% include "components/_lesson_completion_result.html" %}
+{% with result_kind="vocabulary" %}
+  {% include "components/_lesson_completion_result.html" %}
+{% endwith %}
 
 {% endblock %}
 

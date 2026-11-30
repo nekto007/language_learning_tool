@@ -25,6 +25,8 @@ def completion_result(user_id: int, lesson: Lessons, progress: LessonProgress) -
     if next_lesson and lesson.number is not None and next_lesson.number <= lesson.number:
         next_lesson = None
 
+    can_open_next = next_lesson is not None and check_lesson_access(next_lesson.id)
+
     from app.daily_plan.linear.lesson_context import build_lesson_context
 
     plan = build_lesson_context(user_id, db, current_lesson_id=lesson.id)
@@ -35,11 +37,12 @@ def completion_result(user_id: int, lesson: Lessons, progress: LessonProgress) -
         'stats': saved['stats'] if saved else None,
         'xp_awarded': saved['xp_awarded'] if saved else None,
         'daily_plan': plan.to_dict() if plan.is_daily_plan else None,
+        'next_lesson_title': next_lesson.title if can_open_next else None,
         'links': {
             'deck': url_for('study.cards_deck', deck_id=deck.id) if deck and deck.user_id == user_id
             else url_for('study.index'),
             'next_lesson': url_for('learn.lesson_by_id', lesson_id=next_lesson.id)
-            if next_lesson and check_lesson_access(next_lesson.id) else None,
+            if can_open_next else None,
             'module': url_for('learn.learn_by_module', level_code=module.level.code.lower(),
                               module_number=module.number) if module and module.level else url_for('learn.learn_index'),
         },

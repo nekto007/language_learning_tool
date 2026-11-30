@@ -207,7 +207,16 @@
       }
       const ring = el.querySelector('.lesson-result__ring');
       ring.style.setProperty('--known-ratio', (total ? 100 * numerator / total : 0) + '%');
-      el.querySelector('[data-result-share]').textContent = numerator + '/' + total;
+      const share = el.querySelector('[data-result-share]');
+      if (share.dataset.wordsMany) {
+        const plural = new Intl.PluralRules(document.documentElement.lang || 'ru').select(total);
+        const label = {one: share.dataset.wordsOne, few: share.dataset.wordsFew}[plural] || share.dataset.wordsMany;
+        share.textContent = total + ' ' + label;
+      } else {
+        share.textContent = numerator + '/' + total;
+      }
+      const deckState = el.querySelector('[data-result-deck-state]');
+      if (deckState) deckState.hidden = total === 0;
     }
     const xp = el.querySelector('[data-result-xp]');
     xp.hidden = !(receipt.xp_awarded > 0);
@@ -225,6 +234,11 @@
       link.hidden = !path;
       link.classList.toggle('lesson-result__primary', role === primary);
       if (path) link.href = path;
+      const nextTitle = link.querySelector('[data-result-next-title]');
+      if (nextTitle) {
+        nextTitle.hidden = !(path && receipt.next_lesson_title);
+        nextTitle.textContent = path ? receipt.next_lesson_title || '' : '';
+      }
     });
 
     if (!el.dataset.feedbackBound && el.dataset.feedbackUrl) {

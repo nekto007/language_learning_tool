@@ -7,7 +7,9 @@
   <div data-result-summary></div>
   {% endif %}
   <div class="lesson-result__stats" data-result-stats hidden>
-    <div class="lesson-result__ring" aria-hidden="true"><span data-result-share></span></div>
+    <div class="lesson-result__ring"{% if result_kind != 'vocabulary' %} aria-hidden="true"{% endif %}>
+      <span data-result-share{% if result_kind == 'vocabulary' %} data-words-one="{{ _('слово') }}" data-words-few="{{ _('слова') }}" data-words-many="{{ _('слов') }}"{% endif %}></span>
+    </div>
     <dl>
       {% if result_kind == 'card' %}
       <div><dt>{{ _('Карточек пройдено') }}</dt><dd data-result-total></dd></div>
@@ -18,13 +20,19 @@
       {% endif %}
     </dl>
   </div>
+  {% if result_kind == 'vocabulary' %}
+  <p data-result-deck-state class="mt-3 mb-0" hidden>{{ _('Слова сохранены для повторения') }}</p>
+  {% endif %}
   <p class="lesson-result__xp" data-result-xp hidden></p>
 
   <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
     {% if result_kind not in ('card', 'scored') %}
     <a data-result-link="next_slot" class="lesson-result__primary" hidden>{{ _('Следующий урок плана') }}</a>
     <a data-result-link="dashboard" hidden>{{ _('На дашборд') }}</a>
-    <a data-result-link="next_lesson" class="lesson-result__primary" hidden>{{ _('Следующий урок') }}</a>
+    <a data-result-link="next_lesson" class="lesson-result__primary flex-column" hidden>
+      <span>{{ _('Следующий урок') }}</span>
+      <span data-result-next-title class="small" hidden></span>
+    </a>
     <a data-result-link="deck" hidden>{{ _('К колоде') }}</a>
     <a data-result-link="module" hidden>{{ _('К списку уроков') }}</a>
     {% endif %}

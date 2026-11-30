@@ -380,6 +380,7 @@ def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, c
     result = response.get_json()['result']
     assert result['stats'] == {'familiar': 2, 'new': 1, 'previously_studied': 1}
     assert result['links']['next_lesson'] is None
+    assert result['next_lesson_title'] is None
     progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
     assert progress.data['flipped_count'] == 1 and progress.data['cards_viewed'] == 3
     award = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').one()
