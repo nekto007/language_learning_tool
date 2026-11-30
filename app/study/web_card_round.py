@@ -1,0 +1,110 @@
+"""Server-owned grade receipts for the web Card and SRS screens."""
+
+from collections import Counter
+from datetime import UTC, datetime
+from hashlib import sha256
+from typing import Any
+
+from flask import request
+
+from app.study.models import StudySession
+from app.utils.db import db
+
+COURSE_CARD_SESSION = 'course_cards'
+
+
+def owned_round(user_id: int, session_id: object, *, lock: bool = False) -> StudySession | None:
+    if type(session_id) is not int or not 0 < session_id < 2**31:
+        return None
+    query = StudySession.query.filter_by(id=session_id, user_id=user_id).populate_existing()
+    if lock:
+        query = query.with_for_update()
+    return query.first()
+
+
+def open_round(
+    user_id: int, session_type: str, *, scope: dict[str, Any],
+    lesson_id: int | None = None, required: dict[str, list] | None = None,
+) -> tuple[StudySession, bool]:
+    """Resume only the learner's round for the same entry and material."""
+    session = owned_round(user_id, request.args.get('card_session', type=int))
+    if (session and session.session_type == session_type and session.course_lesson_id == lesson_id
+            and session.card_round and session.card_round['scope'] == scope
+            and session.card_round.get('required') == required):
+        return session, False
+    session = StudySession(
+        user_id=user_id, session_type=session_type, course_lesson_id=lesson_id,
+        start_time=datetime.now(UTC), card_round={'scope': scope, 'required': required, 'grades': {}},
+    )
+    db.session.add(session)
+    db.session.flush()
+    return session, True
+
+
+def card_key(word_id: int, direction: str) -> str:
+    return f'{word_id}:{direction}'
+
+
+def course_cards(cards: list[dict]) -> dict[str, list]:
+    """Freeze the required identities and mark the corresponding browser cards."""
+    required = {}
+    for index, card in enumerate(cards):
+        word_id = card.get('word_id')
+        direction = card['direction']
+        key = card_key(word_id, direction) if word_id else f'authored:{index}'
+        card['round_card_key'] = key
+        # Keep the issued source text in the contract digest, not the session.
+        signature = sha256(f'{card["front"]}\x00{card["back"]}'.encode()).hexdigest()
+        required[key] = [word_id, direction, signature]
+    return required
+
+
+def store_grade(
+    session: StudySession, grade_id: str, key: str, word_id: int | None, rating: int, response: dict,
+    *, schedule_updated: bool = False,
+) -> None:
+    state = session.card_round
+    grade = {'key': key, 'word_id': word_id, 'rating': rating, 'response': response,
+             'ordinal': len(state['grades']), 'schedule_updated': schedule_updated}
+    session.card_round = {**state, 'grades': {**state['grades'], grade_id: grade}}
+
+
+def round_stats(session: StudySession) -> dict:
+    """Project distinct words/directions and all accepted presentations."""
+    first: dict[str, int] = {}
+    words = set()
+    ratings: Counter = Counter()
+    for grade in sorted(session.card_round['grades'].values(), key=lambda item: item['ordinal']):
+        first.setdefault(grade['key'], grade['rating'])
+        words.add(grade['word_id'] or grade['key'])
+        ratings[grade['rating']] += 1
+    return {
+        'words': len(words), 'directions': len(first), 'presentations': sum(ratings.values()),
+        'unknown': ratings[1], 'hesitant': ratings[2], 'known': ratings[3],
+        'first_known': sum(rating == 3 for rating in first.values()),
+    }
+
+
+def round_covers_both_directions(session: StudySession) -> bool:
+    """Check that each evaluated word was presented in both SRS directions."""
+    keys_by_word: dict[int, set[str]] = {}
+    for grade in session.card_round['grades'].values():
+        word_id = grade['word_id']
+        if word_id is None:
+            return False
+        keys_by_word.setdefault(word_id, set()).add(grade['key'])
+    return bool(keys_by_word) and all(
+        keys == {card_key(word_id, 'eng-rus'), card_key(word_id, 'rus-eng')}
+        for word_id, keys in keys_by_word.items()
+    )
+
+
+def round_schedule_updated(session: StudySession) -> bool:
+    return any(grade.get('schedule_updated') is True for grade in session.card_round['grades'].values())
+
+
+def has_course_coverage(session: StudySession) -> bool:
+    required = session.card_round['required']
+    return bool(required) and required.keys() <= {
+        grade['key'] for grade in session.card_round['grades'].values()
+    }

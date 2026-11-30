@@ -1,5 +1,6 @@
 import logging
 import random
+import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,6 +18,7 @@ from app.srs.counting import (
     get_review_batch_budget,
     learning_budget_after_reserve,
     interleave_old_debt,
+    mastered_word_ids_subquery,
     multi_day_rest_filter,
     old_debt_cutoff,
     old_debt_quota,
@@ -29,6 +31,7 @@ from app.study.models import (
     PLAN_SRS_SESSION_TYPE, CardGradeEvent, QuizDeck, StudySession, StudySettings, UserCardDirection, UserWord,
 )
 from app.study.services import DeckService, SRSService
+from app.study.web_card_round import COURSE_CARD_SESSION, card_key, owned_round, round_schedule_updated, round_stats, store_grade
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 from app.words.models import CollectionWords
@@ -598,6 +601,29 @@ def build_study_items_response(*, native_plan=False):
         ).limit(1).first()
         has_more_reviews = more_reviews is not None
 
+    review_ids = {item['word_id'] for item in result_items if item['state'] == CardState.REVIEW.value}
+    if review_ids:
+        mastered_ids = {
+            word_id for (word_id,) in mastered_word_ids_subquery(current_user.id, db)
+            .filter(UserWord.word_id.in_(review_ids))
+        }
+        for item in result_items:
+            item['is_mastered'] = item['word_id'] in mastered_ids
+
+    if not native_plan and 'web_card_session' in request.args:
+        session = owned_round(current_user.id, request.args.get('web_card_session', type=int), lock=True)
+        if (not session or session.session_type not in ('cards', PLAN_SRS_SESSION_TYPE)
+                or not session.card_round or session.end_time is not None
+                or session.card_round['scope'] != {
+                    key: request.args[key] for key in ('source', 'deck_id', 'word_id', 'list_id', 'extra_study', 'from', 'slot')
+                    if key in request.args
+                }):
+            return api_error('wrong_round', 'Этот проход карточек недоступен.', 409)
+        issued = {card_key(item['word_id'], item['direction']) for item in result_items}
+        session.card_round = {**session.card_round,
+                              'issued': sorted(issued | set(session.card_round.get('issued', [])))}
+        db.session.commit()
+
     return jsonify({
         'status': 'success',
         'stats': {
@@ -621,38 +647,75 @@ def update_study_item():
 
     if not request.is_json:
         return jsonify({'success': False, 'error': 'Content-Type must be application/json'}), 415
-    data = request.json or {}
+    data = request.json
+    if not isinstance(data, dict):
+        return api_error('invalid_input', 'Invalid card grade', 400)
     word_id = data.get('word_id')
-    if not word_id:
-        return jsonify({'success': False, 'error': 'word_id is required'}), 400
     direction_str = data.get('direction', 'eng-rus')
     try:
         quality = int(data.get('quality', 0))
     except (ValueError, TypeError):
-        return jsonify({'success': False, 'error': 'Invalid quality value'}), 400
+        return api_error('invalid_input', 'Invalid quality value', 400)
     session_id = data.get('session_id')
-    data.get('is_new', False)
+    grade_id = data.get('grade_id')
     deck_id = data.get('deck_id')
-
     extra_study = request.args.get('extra_study') == 'true' or data.get('extra_study', False)
-    # lesson_mode bypasses new-card daily limits: once a lesson has started it must be completable
     lesson_mode = data.get('lesson_mode', False)
 
-    session = None
-    if session_id:
-        session = (StudySession.query.filter_by(id=session_id, user_id=current_user.id)
-                   .populate_existing().with_for_update().first())
-        if session and session.session_type == PLAN_SRS_SESSION_TYPE and session.end_time is not None:
-            return jsonify(success=False, error='session_completed', message='Это повторение уже завершено.'), 409
+    if grade_id is not None:
+        from app.curriculum.services.progress_service import _lock_progress_writer
 
-    user_word = UserWord.get_or_create(current_user.id, word_id)
+        if (not isinstance(grade_id, str) or not re.fullmatch(r'[0-9a-f]{32}', grade_id)
+                or type(data.get('quality')) is not int or quality not in (1, 2, 3)
+                or (word_id is not None and not _is_valid_word_id(word_id))
+                or direction_str not in ('eng-rus', 'rus-eng')):
+            return api_error('invalid_input', 'Invalid card grade', 400)
+        _lock_progress_writer(current_user.id)
+    session = owned_round(current_user.id, session_id, lock=True)
+    modern = bool(session and session.card_round is not None)
+    course_round = modern and session.session_type == COURSE_CARD_SESSION
+    if modern != (grade_id is not None):
+        return api_error('card_round_required', 'Откройте актуальный проход карточек.', 409)
 
-    if user_word.srs_excluded:
-        return jsonify({
-            'success': False,
-            'error': 'word_excluded',
-            'message': 'This word is excluded from SRS',
-        }), 409
+    key = None
+    if modern:
+        if course_round:
+            from app.curriculum.security import check_lesson_access
+
+            if not check_lesson_access(session.course_lesson_id):
+                return api_error('lesson_locked', 'Урок недоступен.', 403)
+            key = data.get('round_card_key')
+            required = session.card_round['required']
+            if not isinstance(key, str) or key not in required or required[key][:2] != [word_id, direction_str]:
+                return api_error('wrong_card', 'Карточка не принадлежит этому уроку.', 409)
+        elif _is_valid_word_id(word_id):
+            key = card_key(word_id, direction_str)
+            if key not in session.card_round.get('issued', []):
+                return api_error('wrong_card', 'Карточка не принадлежит этому повторению.', 409)
+        else:
+            return api_error('invalid_input', 'word_id is required', 400)
+        earlier = session.card_round['grades'].get(grade_id)
+        if earlier:
+            if earlier['key'] != key or earlier['rating'] != quality:
+                return api_error('grade_changed', 'Эта оценка уже сохранена.', 409)
+            return jsonify(earlier['response'])
+        if session.end_time is not None:
+            return api_error('session_completed', 'Это повторение уже завершено.', 409)
+        lesson_mode = course_round
+    elif session and session.session_type == PLAN_SRS_SESSION_TYPE and session.end_time is not None:
+        return api_error('session_completed', 'Это повторение уже завершено.', 409)
+
+    if not word_id and not course_round:
+        return jsonify({'success': False, 'error': 'word_id is required'}), 400
+    user_word = UserWord.get_or_create(current_user.id, word_id) if word_id else None
+    if user_word is None or user_word.srs_excluded:
+        if not course_round:
+            return api_error('word_excluded', 'This word is excluded from SRS', 409)
+        # The course still requires this answer, independently of personal SRS.
+        response = {'success': True, 'rating': quality}
+        store_grade(session, grade_id, key, word_id, quality, response)
+        db.session.commit()
+        return jsonify(response)
 
     direction = UserCardDirection.query.filter_by(
         user_word_id=user_word.id,
@@ -707,30 +770,22 @@ def update_study_item():
     # let quality=0 be graded as a failure but re-queued as a success.
     rating = quality_to_rating(quality)
 
+    previous_review = direction.next_review
     interval = direction.update_after_review(quality, context='study', session_id=session_id)
 
     if session:
         session.words_studied += 1
-        if quality >= 2:
+        if quality >= (3 if modern else 2):
             session.correct_answers += 1
         else:
             session.incorrect_answers += 1
 
     try:
         from app.achievements.streak_service import earn_daily_coin
-        earn_daily_coin(current_user.id)
-    except (SQLAlchemyError, ValueError, AttributeError) as e:
-        logger.exception("Failed to award daily coin for user %s: %s", current_user.id, e)
-
-    db.session.commit()
-
-    # Card achievements — best-effort, fired after commit.
-    try:
-        from app.achievements.services import AchievementService, StatisticsService
-        _stats = StatisticsService.get_or_create_statistics(current_user.id)
-        AchievementService.check_card_achievements(current_user.id, _stats)
-    except Exception:
-        logger.exception("Card achievement check failed for user %s", current_user.id)
+        with db.session.begin_nested():
+            earn_daily_coin(current_user.id)
+    except (SQLAlchemyError, ValueError, AttributeError):
+        logger.exception("Failed to award daily coin for user %s", current_user.id)
 
     from app.srs.constants import (
         LEARNING_STEPS,
@@ -761,7 +816,6 @@ def update_study_item():
         direction.bury_for_session(session_duration_hours=4)
         requeue_position = None
         is_buried = True
-        db.session.commit()
     elif direction.is_buried:
         # The grade just earned this card an automatic multi-day rest — keep it
         # out of the in-session requeue too, otherwise the rest starts only
@@ -779,7 +833,7 @@ def update_study_item():
         if rest_end is not None:
             resting_until_local = naive_utc_to_user_local_date(current_user.id, rest_end, db).isoformat()
 
-    return jsonify({
+    response = {
         'success': True,
         'card_id': direction.id,
         'interval': interval,
@@ -796,24 +850,51 @@ def update_study_item():
         'recovery_target': RECOVERY_SUCCESSFUL_RECALLS,
         'is_buried': is_buried,
         'resting_until': resting_until_local,
-    })
+    }
+    if modern:
+        response['rating'] = rating
+        store_grade(session, grade_id, key, word_id, rating, response,
+                    schedule_updated=direction.next_review is not None and direction.next_review != previous_review)
+    db.session.commit()
+
+    try:
+        from app.achievements.services import AchievementService, StatisticsService
+        _stats = StatisticsService.get_or_create_statistics(current_user.id)
+        AchievementService.check_card_achievements(current_user.id, _stats)
+    except Exception:
+        db.session.rollback()
+        logger.exception("Card achievement check failed for user %s", current_user.id)
+    return jsonify(response)
 
 
 @study.route('/api/exclude-word', methods=['POST'])
 @login_required
 def exclude_word_from_srs():
     """Keep a word out of all personal SRS queues without deleting history."""
-    data = request.get_json(silent=True) or {}
-    word_id = data.get('word_id')
+    data = request.get_json(silent=True)
+    word_id = data.get('word_id') if isinstance(data, dict) else None
     if not _is_valid_word_id(word_id):
         return api_error('invalid_input', 'word_id is required', 400)
+    session = None
+    if 'session_id' in data:
+        from app.curriculum.services.progress_service import _lock_progress_writer
 
+        _lock_progress_writer(current_user.id)
+        session = owned_round(current_user.id, data['session_id'], lock=True)
+        if (not session or session.session_type not in ('cards', PLAN_SRS_SESSION_TYPE)
+                or not session.card_round or session.end_time is not None):
+            return api_error('exclusion_unavailable', 'Это действие доступно в личном повторении.', 409)
+        if not any(card_key(word_id, direction) in session.card_round.get('issued', [])
+                   for direction in ('eng-rus', 'rus-eng')):
+            return api_error('wrong_card', 'Карточка не принадлежит этому повторению.', 409)
     user_word = (
         UserWord.query
         .filter_by(user_id=current_user.id, word_id=word_id)
         .with_for_update()
         .first()
     )
+    if user_word is None and session:
+        user_word = UserWord.get_or_create(current_user.id, word_id)
     if not user_word:
         return api_error('not_found', 'word is not in the user SRS', 404)
 
@@ -827,8 +908,8 @@ def exclude_word_from_srs():
 @login_required
 def include_word_in_srs():
     """Undo an exclusion and put the word back into the SRS queues."""
-    data = request.get_json(silent=True) or {}
-    word_id = data.get('word_id')
+    data = request.get_json(silent=True)
+    word_id = data.get('word_id') if isinstance(data, dict) else None
     if not _is_valid_word_id(word_id):
         return api_error('invalid_input', 'word_id is required', 400)
 
@@ -874,16 +955,31 @@ def _plan_session_ratings(session: StudySession) -> dict[str, int] | None:
 def complete_session():
     if not request.is_json:
         return jsonify({'error': 'Content-Type must be application/json'}), 415
-    data = request.json or {}
-    session_id = data.get('session_id')
-    is_linear_plan_srs = _is_linear_plan_srs_completion(data)
+    data = request.json
+    if not isinstance(data, dict):
+        return api_error('invalid_input', 'Invalid card session', 400)
+    from app.curriculum.services.progress_service import _lock_progress_writer
 
-    session = StudySession.query.filter_by(id=session_id, user_id=current_user.id).populate_existing().with_for_update().first()
+    session_id = data.get('session_id')
+    _lock_progress_writer(current_user.id)
+    session = owned_round(current_user.id, session_id, lock=True)
+    if session and session.session_type == COURSE_CARD_SESSION:
+        return api_error('wrong_round', 'Завершите карточки через урок.', 409)
     if session:
+        modern = session.card_round is not None
+        if modern and (receipt := session.card_round.get('receipt')):
+            return jsonify(receipt)
+        is_linear_plan_srs = (session.session_type == PLAN_SRS_SESSION_TYPE if modern
+                              else _is_linear_plan_srs_completion(data))
+        ratings = round_stats(session) if modern else None
         was_already_completed = session.end_time is not None
         if not was_already_completed:
+            if modern:
+                session.words_studied = ratings['presentations']
+                session.correct_answers = ratings['known']
+                session.incorrect_answers = ratings['presentations'] - ratings['known']
             session.complete_session()
-        db.session.commit()
+        db.session.flush()
 
         logger.info(
             'study_session_complete user=%s session=%s session_type=%s duration=%s words_studied=%s',
@@ -897,10 +993,19 @@ def complete_session():
         from app.achievements.models import UserStatistics as _UserStats
         from app.achievements.xp_service import award_xp as _award_xp_unified
         from app.achievements.xp_service import get_level_info
-        xp_award = None
+        earned = {'session': 0, 'slot': 0, 'perfect_day': 0}
         if xp_breakdown['total_xp'] > 0 and not was_already_completed:
-            xp_award = _award_xp_unified(current_user.id, xp_breakdown['total_xp'], 'study_cards_session')
-            db.session.commit()
+            award = _award_xp_unified(current_user.id, xp_breakdown['total_xp'], 'study_cards_session')
+            earned['session'] = award.xp_awarded
+            if modern:
+                from app.achievements.models import StreakEvent
+                from app.utils.time_utils import get_user_local_date
+
+                db.session.add(StreakEvent(
+                    user_id=current_user.id, event_type='xp_card_session',
+                    event_date=get_user_local_date(current_user.id),
+                    details={'session_id': session.id, 'xp': award.xp_awarded},
+                ))
 
         if is_linear_plan_srs:
             try:
@@ -938,9 +1043,12 @@ def complete_session():
                 )
                 total_remaining = new_remaining + learning_remaining + review_remaining
                 if total_remaining <= 0:
-                    if maybe_award_srs_global_xp(current_user.id, db_session=db) is not None:
-                        maybe_award_linear_perfect_day(current_user.id, db_session=db)
-                        db.session.commit()
+                    with db.session.begin_nested():
+                        slot_award = maybe_award_srs_global_xp(current_user.id, db_session=db)
+                        perfect = (maybe_award_linear_perfect_day(current_user.id, db_session=db)
+                                   if slot_award is not None else None)
+                    earned['slot'] = slot_award.xp_awarded if slot_award else 0
+                    earned['perfect_day'] = perfect.xp_awarded if perfect else 0
                 else:
                     logger.info(
                         "linear_xp: srs-session incomplete user=%s remaining=%s "
@@ -953,22 +1061,19 @@ def complete_session():
                     "linear_xp: srs-session award failed user=%s",
                     current_user.id, exc_info=True,
                 )
-                db.session.rollback()
 
-        try:
-            from app.achievements.services import AchievementService as _AchSvc
-            _AchSvc.check_perfect_session_achievements(
-                current_user.id,
-                correct_answers=session.correct_answers or 0,
-                total_answered=(session.correct_answers or 0) + (session.incorrect_answers or 0),
-            )
-            db.session.commit()
-        except Exception:
-            db.session.rollback()
-            logger.warning(
-                'perfect_session: achievement check failed user=%s',
-                current_user.id, exc_info=True,
-            )
+        if not was_already_completed:
+            try:
+                from app.achievements.services import AchievementService as _AchSvc
+                with db.session.begin_nested():
+                    _AchSvc.check_perfect_session_achievements(
+                        current_user.id,
+                        correct_answers=ratings['known'] if modern else session.correct_answers or 0,
+                        total_answered=ratings['presentations'] if modern else
+                        (session.correct_answers or 0) + (session.incorrect_answers or 0),
+                    )
+            except Exception:
+                logger.exception('perfect_session: achievement check failed user=%s', current_user.id)
 
         _stats = _UserStats.query.filter_by(user_id=current_user.id).first()
         _total_xp = int(_stats.total_xp or 0) if _stats else 0
@@ -978,21 +1083,27 @@ def complete_session():
         user_stats = UserStatistics.query.filter_by(user_id=current_user.id).first()
         current_streak = user_stats.current_streak_days if user_stats else 0
 
-        return jsonify({
+        result = {
             'success': True,
             'stats': {
                 'duration': session.duration,
                 'words_studied': session.words_studied,
                 'correct': session.correct_answers,
                 'incorrect': session.incorrect_answers,
-                'percentage': session.performance_percentage,
-                **({'ratings': _plan_session_ratings(session)} if session.session_type == PLAN_SRS_SESSION_TYPE else {}),
+                **({'ratings': ratings} if modern else {'percentage': session.performance_percentage}),
+                **({'ratings': _plan_session_ratings(session)} if not modern and session.session_type == PLAN_SRS_SESSION_TYPE else {}),
             },
-            'xp_earned': xp_award.xp_awarded if xp_award else 0,
+            'xp_earned': sum(earned.values()) if modern else earned['session'],
             'total_xp': _total_xp,
             'level': _level,
             'streak': current_streak,
-        })
+        }
+        if modern:
+            result['xp_breakdown'] = earned
+            result['schedule_updated'] = round_schedule_updated(session)
+            session.card_round = {**session.card_round, 'receipt': result}
+        db.session.commit()
+        return jsonify(result)
 
     return jsonify({'success': False, 'message': 'Invalid session'})
 

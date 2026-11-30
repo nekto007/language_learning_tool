@@ -78,6 +78,7 @@ class FlashcardSession {
             review_cards: 0
         };
         this.hintTimeout = null;
+        this.courseGrades = {};
 
         // Anti-repeat: track recently shown card IDs
         this.recentCardIds = [];
@@ -91,12 +92,10 @@ class FlashcardSession {
         this.sessionAttempts = {};
         this.MAX_SESSION_ATTEMPTS = 3;
 
-        // State configuration for display
-        this.STATE_CONFIG = {
-            'new': { label: 'НОВАЯ', class: 'bg-info', color: '#17a2b8' },
-            'learning': { label: 'ИЗУЧЕНИЕ', class: 'bg-warning text-dark', color: '#ffc107' },
-            'review': { label: 'ПОВТОР', class: 'bg-success', color: '#28a745' },
-            'relearning': { label: 'ПЕРЕУЧИВАНИЕ', class: 'bg-danger', color: '#dc3545' }
+        this.STATE_LABELS = {
+            new: 'Новое слово', learning: 'В изучении', review: 'На повторении',
+            relearning: 'Повторное изучение', recovery: 'Дополнительное закрепление',
+            resting: 'Временно отложено', mastered: 'Освоено', excluded: 'Исключено из повторений',
         };
 
         // Fun completion messages
@@ -132,25 +131,34 @@ class FlashcardSession {
         this._cacheDom();
         const course = document.getElementById('flashcard-app')?.closest('[data-course-card-draft]');
         this.courseDraftKey = course ? `llt:course-cards:${course.dataset.courseCardDraft}` : null;
-        this.courseResult = course?.querySelector('#confirmed-lesson-result');
+        this.browserDraftKey = this.courseDraftKey || (this.config.trackedRound
+            ? `llt:study-cards:${this.config.sessionId}` : null);
+        this.cardResult = document.getElementById(course ? 'confirmed-lesson-result' : 'srs-confirmed-result');
         this._bindEvents();
         this._bindRetryModal();
         this.els.bookSaveRetry?.addEventListener('click', () => this._saveBookVocabulary());
         this._removeTapDelay();
 
-        // If lesson already completed — skip loading the flashcard flow
-        // entirely and show the celebration screen straight away using the
-        // saved stats. The «Начать заново» button lets the user re-do the
-        // lesson via a confirm-modal → retry=true reload.
         if (this.config.isCompleted && this.config.completedStats) {
-            this._showCelebrationFromSavedStats(this.config.completedStats);
             const saved = this.config.completedStats;
-            this._showCourseResult(saved.cards_studied, saved.correct, 0, true);
+            this._showCardResult({
+                stats: {ratings: saved.ratings, percentage: saved.accuracy},
+                xp_earned: saved.xp_awarded,
+                xp_breakdown: saved.xp_breakdown,
+                schedule_updated: saved.schedule_updated,
+                both_directions: saved.both_directions,
+                next_lesson: saved.next_lesson,
+            }, {saved: true});
+            return;
+        }
+
+        if (this.config.savedRound) {
+            this._showCardResult(this.config.savedRound, {saved: true});
             return;
         }
 
         // If nothing to study, show message immediately
-        if (this.config.nothingToStudy) {
+        if (this.config.nothingToStudy && !(this.config.trackedRound && this._readRoundDraft())) {
             this.els.loadingSpinner.style.display = 'none';
             const progressSection = this.els.progressSection;
             if (progressSection) progressSection.style.display = 'none';
@@ -199,84 +207,107 @@ class FlashcardSession {
         });
     }
 
-    _showCourseResult(reviewed, correct, xp, saved = false) {
-        const result = this.courseResult;
-        if (!result || !window.LessonCompletion?.showReceipt) return;
+    _showCardResult(receipt, {saved = false, partial = false} = {}) {
+        const result = this.cardResult;
+        if (!result) return;
         const app = document.getElementById('flashcard-app');
-        result.querySelector('.lesson-result__actions').append(
-            app.querySelector('[data-celebration-actions]')
-        );
+        const course = this.config.lessonMode;
+        const ratings = receipt.stats?.ratings;
+        const title = result.querySelector('h2');
+        title.textContent = partial ? 'Прогресс сохранён' : course
+            ? (saved && !ratings ? 'Урок уже пройден' : 'Урок завершён!') : 'Итог повторения';
+        result.querySelector('[data-card-praise]').hidden = partial || !course || !ratings;
+        result.querySelector('[data-card-fox]').hidden = partial;
+        result.querySelector('[data-card-description]').textContent = partial
+            ? `Пройдено: ${ratings.directions} из ${receipt.required_directions} обязательных карточек. Можно продолжить с того же места.`
+            : course && ratings ? this._courseResultDescription(ratings.words, receipt.both_directions)
+            : course ? 'Результат предыдущего прохождения.' : 'Ваши оценки за повторение сохранены.';
+
+        if (partial) result.querySelector('[data-card-directions-label]').textContent = 'Карточек оценено';
+        this._showRatingSummary(result.querySelector('[data-card-metrics]'), ratings);
+        this._showRatingSummary(result.querySelector('[data-card-answers]'), ratings);
+        const score = result.querySelector('[data-card-score]');
+        const percentage = receipt.stats?.percentage;
+        if (!partial && score && Number.isFinite(percentage)) {
+            score.hidden = false;
+            score.querySelector('.lesson-result__ring').style.setProperty('--known-ratio', `${percentage}%`);
+            score.querySelector('[data-card-score-value]').textContent = `${Math.trunc(percentage)}%`;
+            score.querySelector('[data-card-score-ratio]').textContent = ratings
+                ? `${ratings.first_known} из ${ratings.directions}` : '';
+            score.querySelector('[data-card-score-label]').textContent = ratings
+                ? 'Уверенно с первого раза' : 'Сохранённый результат';
+            score.querySelector('[data-card-score-source]').hidden = !ratings;
+        }
+
+        result.querySelector('[data-card-schedule]').hidden = receipt.schedule_updated !== true;
+        this._showXpBreakdown(result.querySelector('[data-card-xp-breakdown]'), receipt.xp_breakdown);
+        this._setCardResultActions(receipt, partial);
+
         const modal = app.querySelector('#fc-retry-modal');
         if (modal) result.append(modal);
-        if (saved) {
-            const title = result.querySelector('h2');
-            title.textContent = title.dataset.savedTitle;
+        const feedback = result.querySelector('.lesson-result__feedback');
+        if (feedback) feedback.hidden = partial;
+        if (course && !partial && window.LessonCompletion?.showReceipt) {
+            window.LessonCompletion.showReceipt(result, {version: 1, xp_awarded: receipt.xp_earned}, app);
+        } else {
+            const xp = result.querySelector('[data-result-xp]');
+            xp.hidden = !(receipt.xp_earned > 0);
+            if (!xp.hidden) xp.textContent = `+${receipt.xp_earned} XP`;
+            app.hidden = true;
+            result.hidden = false;
+            title.focus({preventScroll: true});
+            result.scrollIntoView({block: 'nearest'});
         }
-        window.LessonCompletion.showReceipt(result, {
-            version: 1,
-            xp_awarded: xp,
-            stats: {reviewed, correct},
-        }, app);
     }
 
-    /**
-     * Replay the celebration screen for an already-completed lesson — no
-     * cards re-played, just the same final numbers the learner saw last time.
-     */
-    _showCelebrationFromSavedStats(saved) {
-        // Hide the in-progress UI bits.
-        const loader = this.els.loadingSpinner;
-        if (loader) loader.style.display = 'none';
-        const progressSection = this.els.progressSection;
-        if (progressSection) progressSection.style.display = 'none';
-        if (this.els.endSessionBtn) this.els.endSessionBtn.style.display = 'none';
-        // Hide the actual card faces (they live inside #flashcard-view
-        // alongside #session-complete) — иначе обе стороны карты вылезут
-        // сверху celebration-экрана. Сам #flashcard-view ОСТАВЛЯЕМ
-        // видимым, потому что #session-complete лежит внутри него.
-        const cardFront = document.getElementById('card-front');
-        const cardBack = document.getElementById('card-back');
-        if (cardFront) cardFront.style.display = 'none';
-        if (cardBack) cardBack.style.display = 'none';
-        if (this.els.flashcardView) this.els.flashcardView.style.display = 'block';
+    _courseResultDescription(words, bothDirections) {
+        const forms = {one: 'слово', few: 'слова', many: 'слов'};
+        const form = forms[new Intl.PluralRules('ru').select(words)];
+        return `Вы потренировали ${words} ${form}${bothDirections ? ' в обоих направлениях' : ''}.`;
+    }
 
-        const sessionComplete = document.getElementById('session-complete');
-        if (sessionComplete) sessionComplete.style.display = 'flex';
-
-        const titleEl = document.getElementById('celebration-title');
-        if (titleEl) titleEl.textContent = 'Урок уже пройден';
-
-        const studied = Math.max(0, Number(saved.cards_studied) || 0);
-        const correct = Math.max(0, Number(saved.correct) || 0);
-        const percentage = Math.max(0, Number(saved.accuracy) || 0);
-        // Без анимации: на re-view не имеет смысла дёргать счётчики.
-        const setText = (id, val) => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = String(val);
+    _setCardResultActions(receipt, partial) {
+        const result = this.cardResult;
+        const primary = result.querySelector('[data-card-primary]');
+        const secondary = result.querySelector('[data-card-back]');
+        const retry = result.querySelector('#fc-retry-btn');
+        if (retry) retry.hidden = partial;
+        const course = this.config.lessonMode;
+        const plan = receipt.daily_plan_ctx ?? this.config.resultPlan;
+        const next = receipt.next_lesson;
+        const dashboard = {
+            href: (plan?.dashboard_url || this.config.resultDashboard) + (!partial && plan?.day_secured ? '?day_secured=1' : ''),
+            label: 'К плану дня',
         };
-        setText('stats-words', studied);
-        setText('stats-correct', correct);
-        setText('stats-total', studied);
-        setText('stats-score', Math.round(percentage));
-
-        const ring = document.querySelector('.accuracy-progress');
-        if (ring) {
-            const circumference = 213.6;
-            ring.style.strokeDashoffset = circumference - (percentage / 100) * circumference;
+        const module = {href: this.config.backUrl, label: 'К списку уроков'};
+        let destination = {href: this.config.onCompleteUrl, label: this.config.onCompleteText};
+        const planCourse = course && plan?.is_daily_plan;
+        let back = course ? (planCourse ? dashboard : module) : null;
+        if (partial) {
+            destination = {href: window.location.href, label: 'Продолжить карточки'};
+        } else if (planCourse) {
+            destination = plan.next_slot_url
+                ? {href: plan.next_slot_url, label: 'Дальше по плану', title: plan.next_slot_title} : dashboard;
+        } else if (course) {
+            destination = next?.href
+                ? {href: next.href, label: next.number ? `Перейти к уроку №${next.number}` : 'Следующий урок', title: next.title}
+                : module;
+        } else if (this.config.planSrs) {
+            const secured = receipt.xp_breakdown?.perfect_day > 0;
+            destination = {href: this.config.backUrl + (secured ? '?day_secured=1' : ''), label: 'К плану дня'};
+        } else if (this.config.onCompleteUrl !== this.config.backUrl) {
+            back = {href: this.config.backUrl, label: 'К списку колод'};
         }
-
-        // XP/level — берём актуальные (мог вырасти от других уроков).
-        setText('xp-earned-amount', 0);
-        const xpBadge = document.querySelector('.xp-badge');
-        if (xpBadge) xpBadge.style.display = 'none'; // на re-view не показываем «+0 XP»
-        setText('current-level', saved.level || 1);
-
-        const continueBtn = document.getElementById('fc-continue-btn');
-        if (continueBtn) {
-            continueBtn.href = this.config.onCompleteUrl;
-            const span = continueBtn.querySelector('span');
-            if (span) span.textContent = this.config.onCompleteText;
-            else continueBtn.textContent = this.config.onCompleteText;
+        primary.href = destination.href;
+        primary.querySelector('[data-card-primary-label]').textContent = destination.label;
+        const nextTitle = primary.querySelector('[data-card-primary-title]');
+        nextTitle.hidden = !destination.title;
+        nextTitle.textContent = destination.title || '';
+        primary.hidden = false;
+        secondary.hidden = !back || back.href === destination.href;
+        if (!secondary.hidden) {
+            secondary.href = back.href;
+            secondary.textContent = back.label;
         }
     }
 
@@ -297,8 +328,16 @@ class FlashcardSession {
             exampleText: document.getElementById('example-text'),
             exampleTranslation: document.getElementById('example-translation'),
             hintText: document.getElementById('hint-text'),
-            leechHint: document.getElementById('leech-hint'),
-            leechHintText: document.getElementById('leech-hint-text'),
+            hintToggle: document.getElementById('hint-toggle'),
+            frontDirection: document.getElementById('front-direction'),
+            backDirection: document.getElementById('back-direction'),
+            frontInstruction: document.getElementById('front-instruction'),
+            gradedCount: document.getElementById('fc-graded-count'),
+            courseCoverage: document.getElementById('fc-course-coverage'),
+            gradeHelp: document.getElementById('fc-grade-help'),
+            gradeHelpToggle: document.getElementById('fc-grade-help-toggle'),
+            answerVariants: document.getElementById('fc-answer-variants'),
+            source: document.getElementById('card-source-badge'),
             cardCounter: document.getElementById('card-counter'),
             newCardsCounter: document.getElementById('new-cards-counter'),
             studiedCardsCounter: document.getElementById('studied-cards-counter'),
@@ -316,15 +355,11 @@ class FlashcardSession {
             newCardsStats: document.getElementById('new-cards-stats'),
             reviewsStats: document.getElementById('reviews-stats'),
             stateBadge: document.getElementById('state-badge'),
-            lapsesBadge: document.getElementById('lapses-badge'),
-            recoveryBadge: document.getElementById('recovery-badge'),
-            recoveryHint: document.getElementById('recovery-hint'),
+            backStateBadge: document.getElementById('back-state-badge'),
             progressSection: document.querySelector('.cards-progress-section'),
             bookContext: document.getElementById('book-context'),
             bookContextText: document.getElementById('book-context-text'),
-            unitTypeBadge: document.getElementById('unit-type-badge'),
             freqBandBadge: document.getElementById('freq-band-badge'),
-            cardSourceBadge: document.getElementById('card-source-badge'),
             cardNote: document.getElementById('card-note'),
             cardNoteText: document.getElementById('card-note-text'),
             recoveryTools: document.getElementById('recovery-tools'),
@@ -354,6 +389,8 @@ class FlashcardSession {
             if (this.els.wordAudio) this.els.wordAudio.pause();
         });
 
+        this.els.hintToggle?.addEventListener('click', () => this._revealHint());
+        this.els.gradeHelpToggle?.addEventListener('click', () => this._setRatingHelp(this.els.gradeHelp.hidden));
         if (this.els.excludeWordBtn) {
             this.els.excludeWordBtn.addEventListener('click', () => self.excludeCurrentWord());
         }
@@ -369,8 +406,12 @@ class FlashcardSession {
         // End session button
         if (this.els.endSessionBtn) {
             this.els.endSessionBtn.addEventListener('click', () => {
-                if (self._rateInFlight) return;
-                if (confirm('Вы уверены, что хотите завершить сессию?')) {
+                if (self._rateInFlight || self.pendingGrade) return;
+                if (!self.sessionStats.total) {
+                    window.location.href = self.config.backUrl;
+                    return;
+                }
+                if (self.currentCardIndex >= self.cards.length || confirm('Завершить текущий проход? Учитываются только сохранённые оценки.')) {
                     try {
                         self.completeSession();
                     } catch (e) {
@@ -398,7 +439,7 @@ class FlashcardSession {
      * Handle keyboard shortcuts.
      */
     _handleKeydown(e) {
-        if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+        if (e.target?.closest?.('dialog[open]') || (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName))) {
             return;
         }
         const { cardBack, cardFront } = this.els;
@@ -417,7 +458,8 @@ class FlashcardSession {
             }
         }
         // Show answer when front card is visible and spacebar is pressed
-        else if (cardFront && cardFront.style.display === 'flex' && e.code === 'Space') {
+        else if (cardFront && cardFront.style.display === 'flex' && e.code === 'Space'
+            && !e.target?.closest?.('button, a, summary')) {
             e.preventDefault();
             this.flipCard();
         }
@@ -433,7 +475,8 @@ class FlashcardSession {
     async _loadCards() {
         try {
             if (this.config.fetchCardsUrl) {
-                this.originalCards = await this.fetchCards();
+                const saved = this._readRoundDraft();
+                this.originalCards = saved?.originalCards || await this.fetchCards();
             } else {
                 // Use pre-loaded cards from config
                 this.originalCards = (this.config.cards || []).filter(
@@ -469,36 +512,6 @@ class FlashcardSession {
                 }
             }
 
-            // Count cards by state
-            let newCount = 0;
-            let learningCount = 0;
-            let reviewCount = 0;
-
-            for (const card of this.cards) {
-                if (card.state === 'new') {
-                    newCount++;
-                } else if (card.state === 'learning' || card.state === 'relearning') {
-                    learningCount++;
-                } else if (card.state === 'review') {
-                    reviewCount++;
-                }
-            }
-
-            this.sessionStats.new_cards = newCount;
-            this.sessionStats.learning_cards = learningCount;
-            this.sessionStats.review_cards = reviewCount;
-
-            // Update counters
-            if (this.els.newCardsCounter) {
-                this.els.newCardsCounter.textContent = `Новых: ${newCount}`;
-            }
-            if (this.els.studiedCardsCounter) {
-                this.els.studiedCardsCounter.textContent = `В изучении: ${learningCount}`;
-            }
-            if (this.els.reviewCardsCounter) {
-                this.els.reviewCardsCounter.textContent = `На повтор: ${reviewCount}`;
-            }
-
             // Update UI
             this.els.loadingSpinner.style.display = 'none';
             this.els.flashcardView.style.display = 'block';
@@ -506,14 +519,17 @@ class FlashcardSession {
             if (draft) {
                 Object.assign(this.sessionStats, draft.stats);
                 this.sessionAttempts = draft.attempts;
+                this.pendingGrade = draft.pendingGrade;
+                this.courseGrades = draft.grades || Object.fromEntries(
+                    draft.queue.slice(0, Math.min(draft.index, draft.stats.total)).map(item => [item.key, null])
+                );
                 this.currentCardIndex = draft.index;
-                this._recountRemaining(draft.index);
+                this._updateQueueProgress(draft.index);
                 if (draft.index === this.cards.length) {
                     // All grades were acknowledged before reload. The visible
                     // end button can retry saving the result without grading.
                     this.els.cardFront.style.display = 'none';
                     this.els.cardBack.style.display = 'none';
-                    this.els.progressFill.style.width = '100%';
                     return;
                 }
             }
@@ -543,6 +559,8 @@ class FlashcardSession {
                     params.append(key, value);
                 }
             }
+
+            if (this.config.trackedRound) params.set('web_card_session', this.config.sessionId);
 
             // Anti-repeat: exclude recently shown card IDs
             if (this.recentCardIds.length > 0) {
@@ -697,7 +715,7 @@ class FlashcardSession {
     /**
      * Display a card at the given index.
      */
-    _recountRemaining(startIndex = this.currentCardIndex + 1) {
+    _updateQueueProgress(startIndex) {
         // Recount remaining cards ahead in the queue by state (Anki-style)
         let newCount = 0, learningCount = 0, reviewCount = 0;
         for (let i = startIndex; i < this.cards.length; i++) {
@@ -715,40 +733,58 @@ class FlashcardSession {
         if (this.els.studiedCardsCounter) {
             this.els.studiedCardsCounter.textContent = `В изучении: ${learningCount}`;
         }
-        if (this.els.reviewCardsCounter) {
-            this.els.reviewCardsCounter.textContent = `На повтор: ${reviewCount}`;
+        if (this.els.reviewCardsCounter) this.els.reviewCardsCounter.textContent = `На повтор: ${reviewCount}`;
+        const rated = this.sessionStats.total;
+        const remaining = this.cards.length - startIndex;
+        const course = Boolean(this.courseDraftKey);
+        const covered = Object.keys(this.courseGrades).length;
+        const required = course ? new Set(this.originalCards.map(card => this._courseCardKey(card))).size : 0;
+        if (this.els.cardCounter) this.els.cardCounter.textContent = `Осталось: ${course ? required - covered : remaining}`;
+        if (this.els.gradedCount) this.els.gradedCount.textContent = `Оценено: ${rated}`;
+        const total = course ? required : rated + remaining;
+        if (this.els.progressFill) this.els.progressFill.style.width = `${total ? (course ? covered : rated) / total * 100 : 0}%`;
+        if (this.els.courseCoverage && course) {
+            this.els.courseCoverage.textContent = `Пройдено: ${covered} из ${required} обязательных карточек`;
+            this.els.courseCoverage.hidden = false;
         }
+        const exit = this.els.endSessionBtn?.querySelector('[data-fc-exit-label]');
+        if (exit) exit.textContent = remaining ? 'Выйти' : 'Открыть итог';
     }
 
     _courseCardKey(card) {
         return JSON.stringify([card.word_id || null, card.direction, card.front, card.back]);
     }
 
-    _loadCourseDraft() {
-        if (!this.courseDraftKey) return null;
+    _readRoundDraft() {
+        const key = this.browserDraftKey || this.courseDraftKey;
+        if (!key) return null;
         try {
             const url = new URL(window.location.href);
             if (url.searchParams.get('card_resume') !== '1') return null;
-            const draft = JSON.parse(sessionStorage.getItem(this.courseDraftKey));
-            const originals = new Map(this.originalCards.map(card => [this._courseCardKey(card), card]));
-            const signature = JSON.stringify([...originals.keys()].sort());
-            if (draft?.signature !== signature || !Array.isArray(draft.queue)
-                || !Number.isInteger(draft.index) || draft.index < 0 || draft.index > draft.queue.length
-                || draft.queue.some(item => !originals.has(item.key))) return null;
-            return {
-                ...draft,
-                cards: draft.queue.map(item => ({
-                    ...originals.get(item.key),
-                    ...item.requeue,
-                })),
-            };
+            const draft = JSON.parse(sessionStorage.getItem(key));
+            if (this.config.trackedRound && draft?.sessionId !== this.config.sessionId) return null;
+            return draft;
         } catch (_) {
             return null;
         }
     }
 
+    _loadCourseDraft() {
+        const draft = this._readRoundDraft();
+        const originals = new Map(this.originalCards.map(card => [this._courseCardKey(card), card]));
+        const signature = JSON.stringify([...originals.keys()].sort());
+        if (draft?.signature !== signature || !Array.isArray(draft.queue)
+            || !Number.isInteger(draft.index) || draft.index < 0 || draft.index > draft.queue.length
+            || draft.queue.some(item => !originals.has(item.key))) return null;
+        return {
+            ...draft,
+            cards: draft.queue.map(item => ({...originals.get(item.key), ...item.requeue})),
+        };
+    }
+
     _saveCourseDraft(index, revealed = false) {
-        if (!this.courseDraftKey) return;
+        const draftKey = this.browserDraftKey || this.courseDraftKey;
+        if (!draftKey) return;
         try {
             const signature = JSON.stringify([...new Set(this.originalCards.map(card => this._courseCardKey(card)))].sort());
             const queue = this.cards.map(card => ({
@@ -759,13 +795,18 @@ class FlashcardSession {
                 } : undefined,
             }));
             const {total, correct, incorrect} = this.sessionStats;
-            sessionStorage.setItem(this.courseDraftKey, JSON.stringify({
+            sessionStorage.setItem(draftKey, JSON.stringify({
                 signature, queue, index, revealed, stats: {total, correct, incorrect},
-                attempts: this.sessionAttempts,
+                attempts: this.sessionAttempts, grades: this.courseGrades, pendingGrade: this.pendingGrade,
+                sessionId: this.config.sessionId,
+                originalCards: this.config.fetchCardsUrl ? this.originalCards : undefined,
             }));
             const url = new URL(window.location.href);
-            if (url.searchParams.get('card_resume') !== '1') {
+            const changed = url.searchParams.get('card_resume') !== '1'
+                || (this.config.trackedRound && url.searchParams.get('card_session') !== String(this.config.sessionId));
+            if (changed) {
                 url.searchParams.set('card_resume', '1');
+                if (this.config.trackedRound) url.searchParams.set('card_session', this.config.sessionId);
                 window.history.replaceState(window.history.state, '', url);
             }
         } catch (_) {
@@ -774,12 +815,14 @@ class FlashcardSession {
     }
 
     _clearCourseDraft() {
-        if (!this.courseDraftKey) return;
+        const draftKey = this.browserDraftKey || this.courseDraftKey;
+        if (!draftKey) return;
         try {
-            sessionStorage.removeItem(this.courseDraftKey);
+            sessionStorage.removeItem(draftKey);
             const url = new URL(window.location.href);
             url.searchParams.delete('card_resume');
             url.searchParams.delete('retry');
+            if (this.courseDraftKey) url.searchParams.delete('card_session');
             window.history.replaceState(window.history.state, '', url);
         } catch (_) {
             // The accepted server result still takes precedence on reload.
@@ -792,7 +835,9 @@ class FlashcardSession {
             return;
         }
 
+        this._updateQueueProgress(index);
         this._saveCourseDraft(index);
+        this.currentCardIndex = index;
         if (index >= this.cards.length) {
             if (this.els.cardFront) this.els.cardFront.style.display = 'none';
             if (this.els.cardBack) this.els.cardBack.style.display = 'none';
@@ -802,25 +847,22 @@ class FlashcardSession {
         }
 
         const card = this.cards[index];
-        this.currentCardIndex = index;
+
+        if (this.els.source) {
+            const sources = {lesson_vocab: 'Урок курса', book_reading: 'Чтение книги',
+                custom_list: 'Личный список', manual: 'Добавлено вручную'};
+            this.els.source.textContent = this.els.source.dataset.sessionSource || sources[card.source] || 'Повторение слов';
+        }
 
         // Update state badge
         this._updateStateDisplay(card);
-
-        // Update progress
-        const progress = ((index + 1) / this.cards.length) * 100;
-        if (this.els.progressFill) {
-            this.els.progressFill.style.width = `${progress}%`;
-        }
-        if (this.els.cardCounter) {
-            this.els.cardCounter.textContent = `Карточка ${index + 1} из ${this.cards.length}`;
-        }
 
         // Reset card state
         if (this.els.cardFront) this.els.cardFront.style.display = 'flex';
         if (this.els.cardBack) this.els.cardBack.style.display = 'none';
         if (this.els.showAnswerBtn) this.els.showAnswerBtn.style.display = 'block';
-        if (this.els.hintText) this.els.hintText.classList.remove('visible');
+        if (this.els.hintText) this.els.hintText.hidden = true;
+        this._setRatingHelp(false);
 
         // Clear previous hint timeout
         if (this.hintTimeout) {
@@ -830,46 +872,16 @@ class FlashcardSession {
         if (this.els.frontAudioBtn) this.els.frontAudioBtn.hidden = true;
         if (this.els.backAudioBtn) this.els.backAudioBtn.hidden = true;
 
-        // Unit type badge (WORD / PHRASE / PATTERN)
-        if (this.els.unitTypeBadge) {
-            const unitType = card.unit_type;
-            if (unitType) {
-                this.els.unitTypeBadge.textContent = unitType.toUpperCase();
-                this.els.unitTypeBadge.className = 'fc-unit-type fc-unit-type--' + unitType;
-                this.els.unitTypeBadge.style.display = '';
-            } else {
-                this.els.unitTypeBadge.style.display = 'none';
-            }
-        }
-
         // Frequency band badge
         if (this.els.freqBandBadge) {
-            const freqLabels = { 1: 'Топ 1000', 2: 'Топ 3000', 3: 'Редкое' };
+            const freqLabels = { 1: 'ТОП 1000', 2: 'ТОП 3000', 3: 'Редкое' };
             const band = card.frequency_band;
             if (band && freqLabels[band]) {
                 this.els.freqBandBadge.textContent = freqLabels[band];
                 this.els.freqBandBadge.className = 'freq-badge freq-badge--' + band;
-                this.els.freqBandBadge.style.display = '';
+                this.els.freqBandBadge.hidden = false;
             } else {
-                this.els.freqBandBadge.style.display = 'none';
-            }
-        }
-
-        // Source badge
-        if (this.els.cardSourceBadge) {
-            const sourceLabels = {
-                'lesson_vocab': '📖 Урок',
-                'book_reading': '📚 Книга',
-                'custom_list': '✏️ Список',
-                'manual': '✋ Вручную',
-            };
-            const src = card.source;
-            if (src && sourceLabels[src]) {
-                this.els.cardSourceBadge.textContent = sourceLabels[src];
-                this.els.cardSourceBadge.className = 'card-source-badge card-source-badge--' + src.replace('_', '-');
-                this.els.cardSourceBadge.style.display = '';
-            } else {
-                this.els.cardSourceBadge.style.display = 'none';
+                this.els.freqBandBadge.hidden = true;
             }
         }
 
@@ -884,32 +896,36 @@ class FlashcardSession {
         }
 
         if (this.els.recoveryTools) {
-            this.els.recoveryTools.style.display = card.is_recovery ? 'block' : 'none';
+            this.els.recoveryTools.hidden = !this.config.allowExclusion || !card.word_id || card.srs_excluded;
+            this.els.recoveryTools.open = false;
             if (this.els.recoveryStatus) this.els.recoveryStatus.textContent = '';
         }
 
-        // Set card content
-        if (this.els.frontWord) this.els.frontWord.textContent = card.word;
-        if (this.els.backWord) this.els.backWord.textContent = card.word;
-        if (this.els.translationText) this.els.translationText.textContent = card.translation;
-
-        // Hint
-        const hint = this.formatHint(card.translation);
-        if (this.els.hintText) {
-            this.els.hintText.textContent = hint;
-            this.els.hintText.style.display = hint ? '' : 'none';
+        const englishPrompt = card.direction === 'eng-rus';
+        const direction = englishPrompt ? 'EN → RU' : 'RU → EN';
+        for (const label of [this.els.frontDirection, this.els.backDirection]) {
+            if (label) label.textContent = direction;
         }
-
-        // Leech hint
-        if (this.els.leechHint) {
-            if (card.is_leech && card.leech_hint) {
-                this.els.leechHint.style.display = 'block';
-                if (this.els.leechHintText) this.els.leechHintText.textContent = card.leech_hint;
-            } else {
-                this.els.leechHint.style.display = 'none';
-                if (this.els.leechHintText) this.els.leechHintText.textContent = '';
+        if (this.els.frontInstruction) {
+            this.els.frontInstruction.textContent = englishPrompt
+                ? 'Вспомните перевод на русский.' : 'Вспомните, как это сказать по-английски.';
+        }
+        for (const prompt of [this.els.frontWord, this.els.backWord]) {
+            if (prompt) {
+                prompt.textContent = card.word;
+                prompt.lang = englishPrompt ? 'en' : 'ru';
             }
         }
+        if (this.els.translationText) {
+            this.els.translationText.textContent = card.translation;
+            this.els.translationText.lang = englishPrompt ? 'ru' : 'en';
+        }
+
+        const variants = this._answerVariants(card.translation);
+        if (this.els.answerVariants) this.els.answerVariants.hidden = variants.length < 2;
+        const hint = this.formatHint(card.translation);
+        if (this.els.hintText) this.els.hintText.textContent = hint;
+        if (this.els.hintToggle) this.els.hintToggle.hidden = !hint;
 
         // Book context (for book-course cards)
         if (this.config.showBookContext && this.els.bookContext) {
@@ -925,15 +941,13 @@ class FlashcardSession {
 
         // Show hint after 7 seconds
         if (hint) {
-            this.hintTimeout = setTimeout(() => {
-                if (this.els.hintText) this.els.hintText.classList.add('visible');
-            }, 7000);
+            this.hintTimeout = setTimeout(() => this._revealHint(), 7000);
         }
 
         // Examples
         const example = (this.config.showExamples || card.is_recovery) ? this._extractExampleParts(card) : null;
         if (example && (example.en || example.ru)) {
-            if (this.els.exampleText) this.els.exampleText.textContent = example.en;
+            this._showExampleText(example.en, englishPrompt ? card.word : card.translation);
             if (this.els.exampleTranslation) this.els.exampleTranslation.textContent = example.ru;
             if (this.els.examplesContainer) this.els.examplesContainer.style.display = 'block';
         } else {
@@ -956,38 +970,55 @@ class FlashcardSession {
         }
 
         const card = this.cards[this.currentCardIndex];
-        if (card && (card.direction === 'rus-eng' || this.audioBlocked)) {
-            this._playWordAudio();
-        }
+        if (card?.direction === 'rus-eng') this._setCardAudio(card, true);
+        else if (card && this.audioBlocked) this._playWordAudio();
     }
 
-    _setCardAudio(card) {
+    _setRatingHelp(open) {
+        if (this.els.gradeHelp) this.els.gradeHelp.hidden = !open;
+        this.els.gradeHelpToggle?.setAttribute('aria-expanded', String(open));
+    }
+
+    _setCardAudio(card, revealed = false) {
         const { wordAudio, frontAudioBtn, backAudioBtn } = this.els;
-        const url = typeof card.audio_url === 'string' && card.audio_url.trim();
-        const enabled = Boolean(this.config.showAudio && url && wordAudio);
+        if (frontAudioBtn) frontAudioBtn.hidden = true;
+        if (backAudioBtn) backAudioBtn.hidden = true;
         this.audioBlocked = false;
-        if (frontAudioBtn) frontAudioBtn.hidden = !enabled || card.direction !== 'eng-rus';
-        if (backAudioBtn) backAudioBtn.hidden = !enabled;
         if (!wordAudio) return;
+
+        // Each presentation owns a media element, so a delayed event from an
+        // earlier recording cannot expose or hide controls for the new card.
+        const player = wordAudio.cloneNode(false);
+        player.removeAttribute('src');
+        this.els.wordAudio = player;
+        wordAudio.replaceWith(player);
         wordAudio.pause();
-        if (!enabled) {
-            wordAudio.removeAttribute('src');
-            return;
-        }
-        wordAudio.src = url;
-        if (card.direction === 'eng-rus') this._playWordAudio();
+        wordAudio.removeAttribute('src');
+        wordAudio.load();
+
+        const url = typeof card.audio_url === 'string' && card.audio_url.trim();
+        if (!this.config.showAudio || !url || (card.direction !== 'eng-rus' && !revealed)) return;
+        player.addEventListener('loadedmetadata', () => {
+            if (this.els.wordAudio !== player || player.error) return;
+            if (frontAudioBtn) frontAudioBtn.hidden = card.direction !== 'eng-rus';
+            if (backAudioBtn) backAudioBtn.hidden = false;
+        }, {once: true});
+        player.addEventListener('error', () => {
+            if (this.els.wordAudio !== player) return;
+            if (frontAudioBtn) frontAudioBtn.hidden = true;
+            if (backAudioBtn) backAudioBtn.hidden = true;
+        }, {once: true});
+        player.src = url;
+        this._playWordAudio();
     }
 
     _playWordAudio(restart = false) {
         const player = this.els.wordAudio;
-        if (!player || !player.getAttribute('src') || document.hidden) return;
-        const card = this.cards[this.currentCardIndex];
-        const attempt = (this.audioAttempt || 0) + 1;
-        this.audioAttempt = attempt;
+        if (!player || !player.getAttribute('src') || player.error || document.hidden) return;
         this.audioBlocked = false;
         if (restart) player.currentTime = 0;
         player.play().catch(error => {
-            if (this.audioAttempt === attempt && this.cards[this.currentCardIndex] === card && error.name === 'NotAllowedError') {
+            if (this.els.wordAudio === player && error.name === 'NotAllowedError') {
                 // A tap on «Показать ответ» can unlock the first recording.
                 this.audioBlocked = true;
             }
@@ -1040,9 +1071,16 @@ class FlashcardSession {
 
     async excludeCurrentWord() {
         const card = this.cards[this.currentCardIndex];
-        if (!card || !card.is_recovery) return;
-        if (this._rateInFlight) return;
-        if (!window.confirm('Убрать это слово из повторений?')) return;
+        if (!this.config.allowExclusion || !card?.word_id || this._rateInFlight || this.pendingGrade) return;
+        const dialog = document.getElementById('fc-exclude-modal');
+        if (!dialog) return;
+        dialog.querySelector('[data-exclude-word]').textContent = card.direction === 'eng-rus' ? card.word : card.translation;
+        const confirmed = await new Promise(resolve => {
+            dialog.addEventListener('close', () => resolve(dialog.returnValue === 'exclude'), {once: true});
+            dialog.returnValue = 'cancel';
+            dialog.showModal();
+        });
+        if (!confirmed) return;
 
         const button = this.els.excludeWordBtn;
         if (button) button.disabled = true;
@@ -1052,7 +1090,7 @@ class FlashcardSession {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: this._csrfHeaders(),
-                body: JSON.stringify({ word_id: card.word_id }),
+                body: JSON.stringify({word_id: card.word_id, session_id: this.config.sessionId}),
             });
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || 'exclude failed');
@@ -1064,7 +1102,6 @@ class FlashcardSession {
                 .filter(item => item.word_id === card.word_id).length;
             const nextIndex = this.currentCardIndex - removedBefore;
             this.cards = this.cards.filter(item => item.word_id !== card.word_id);
-            this._recountRemaining();
             this.showCard(nextIndex);
         } catch (error) {
             console.error('Failed to exclude word from SRS:', error);
@@ -1078,35 +1115,44 @@ class FlashcardSession {
     /**
      * Generate hint text from word.
      */
+    _answerVariants(word) {
+        return (word || '').split(/[,;|/\n]/).map(answer => answer.trim()).filter(Boolean);
+    }
+
     formatHint(word) {
-        if (!word || word.length === 0) return '';
+        const [answer] = this._answerVariants(word);
+        if (!answer) return '';
+        const letters = answer.match(/\p{L}\p{M}*/gu) || [];
+        const count = letters.length;
+        if (count < 3) return '';
+        let first = true;
+        const mask = answer.replace(/\p{L}\p{M}*/gu, letter => {
+            if (!first) return '_';
+            first = false;
+            return letter.toLowerCase();
+        });
+        const last = count % 10;
+        const form = count % 100 >= 11 && count % 100 <= 14
+            ? 'букв' : last === 1 ? 'буква' : last >= 2 && last <= 4 ? 'буквы' : 'букв';
+        return `${mask} · ${count} ${form}`;
+    }
 
-        let targetWord = word;
-        if (word.includes(',')) {
-            targetWord = word.split(',')[0].trim();
+    _revealHint() {
+        if (!this.els.hintText?.textContent) return;
+        clearTimeout(this.hintTimeout);
+        const focused = document.activeElement === this.els.hintToggle;
+        this.els.hintText.hidden = false;
+        if (this.els.hintToggle) this.els.hintToggle.hidden = true;
+        if (focused) this.els.hintText.focus({preventScroll: true});
+    }
+
+    _recordGrade(card, correct) {
+        this.sessionStats.total++;
+        this.sessionStats[correct ? 'correct' : 'incorrect']++;
+        if (this.courseDraftKey) {
+            const key = this._courseCardKey(card);
+            if (!Object.hasOwn(this.courseGrades, key)) this.courseGrades[key] = correct;
         }
-
-        if (targetWord.length <= 2) {
-            return '';
-        }
-
-        const firstChar = targetWord.charAt(0).toLowerCase();
-        const underscores = '_'.repeat(Math.min(targetWord.length - 1, 8));
-        const letterCount = targetWord.length;
-
-        // Russian declension for "буква"
-        let letterForm = 'букв';
-        const lastDigit = letterCount % 10;
-
-        if (letterCount % 100 >= 11 && letterCount % 100 <= 19) {
-            letterForm = 'букв';
-        } else if (lastDigit === 1) {
-            letterForm = 'буква';
-        } else if (lastDigit >= 2 && lastDigit <= 4) {
-            letterForm = 'буквы';
-        }
-
-        return `Подсказка: ${firstChar}${underscores} (${letterCount} ${letterForm})`;
     }
 
     /**
@@ -1128,14 +1174,8 @@ class FlashcardSession {
         const cardKey = `${card.word_id}_${card.direction}`;
         this.sessionAttempts[cardKey] = (this.sessionAttempts[cardKey] || 0) + 1;
 
-        if (!this.config.gradeUrl || !card.word_id) {
-            if (rating >= 3) {
-                this.sessionStats.correct++;
-            } else {
-                this.sessionStats.incorrect++;
-            }
-            this.sessionStats.total++;
-            this._recountRemaining();
+        if (!this.config.gradeUrl || (!card.word_id && !this.config.trackedRound)) {
+            this._recordGrade(card, rating >= 3);
             this.showCard(this.currentCardIndex + 1);
             this._rateInFlight = false;
             return;
@@ -1147,7 +1187,20 @@ class FlashcardSession {
                 extraStudy: this.config.extraStudy,
                 lessonMode: this.config.lessonMode
             };
-            const body = this.config.gradePayload(card, rating, this.config.sessionId, extraParams);
+            let body = this.config.gradePayload(card, rating, this.config.sessionId, extraParams);
+            if (this.config.trackedRound) {
+                const pending = this.pendingGrade;
+                if (pending && pending.index === this.currentCardIndex) {
+                    body = pending.body;
+                    rating = body.quality;
+                    this.sessionAttempts[cardKey]--;
+                } else {
+                    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+                    body = {...body, grade_id: id, round_card_key: card.round_card_key};
+                    this.pendingGrade = {index: this.currentCardIndex, body};
+                    this._saveCourseDraft(this.currentCardIndex, true);
+                }
+            }
 
             const response = await fetch(this.config.gradeUrl, {
                 method: 'POST',
@@ -1179,6 +1232,7 @@ class FlashcardSession {
             if (!response.ok) {
                 console.error('Server error:', response.status, 'Content-Type:', contentType, 'Body:', data);
 
+                if (response.status < 500) this.pendingGrade = null;
                 if (response.status === 429 && data.error === 'daily_limit_exceeded') {
                     // In lesson mode the backend should never return 429, but if it does, continue silently
                     if (!this.config.lessonMode) {
@@ -1202,6 +1256,7 @@ class FlashcardSession {
                 return;
             }
 
+            this.pendingGrade = null;
             // Anti-repeat: track card_id
             if (data.card_id) {
                 this.recentCardIds.push(data.card_id);
@@ -1228,6 +1283,11 @@ class FlashcardSession {
             if (data.resting_until) {
                 this._showRestNotice(card.word, data.resting_until);
             }
+            if (card.is_mastered && data.state && data.state !== 'review') {
+                for (const item of this.cards) {
+                    if (item.word_id === card.word_id) item.is_mastered = false;
+                }
+            }
 
             // Handle requeue
             let shouldRequeue = false;
@@ -1241,7 +1301,6 @@ class FlashcardSession {
             }
 
             if (shouldRequeue && requeuePosition !== null) {
-                const oldState = card.state;
                 const newState = data.state || card.state;
 
                 const cardCopy = {
@@ -1257,25 +1316,10 @@ class FlashcardSession {
                 this.cards.splice(insertAt, 0, cardCopy);
                 console.log(`Card requeued at position +${requeuePosition}, state: ${newState} (session attempt ${this.sessionAttempts[cardKey]})`);
 
-                // Update counters for state transitions
-                if (oldState === 'new' && (newState === 'learning' || newState === 'relearning')) {
-                    this.sessionStats.learning_cards++;
-                    if (this.els.studiedCardsCounter) {
-                        this.els.studiedCardsCounter.textContent = `В изучении: ${this.sessionStats.learning_cards}`;
-                    }
-                } else if (oldState === 'review' && newState === 'relearning') {
-                    this.sessionStats.learning_cards++;
-                    if (this.els.studiedCardsCounter) {
-                        this.els.studiedCardsCounter.textContent = `В изучении: ${this.sessionStats.learning_cards}`;
-                    }
-                }
             }
 
-            // Update session stats
-            this.sessionStats.total++;
-
-            // Recount remaining cards in queue (like Anki)
-            this._recountRemaining();
+            // Match the shared grading endpoint and count only confirmed responses.
+            this._recordGrade(card, this.courseDraftKey ? rating === 3 : rating >= 2);
 
             // Move to next card
             this.showCard(this.currentCardIndex + 1);
@@ -1292,6 +1336,7 @@ class FlashcardSession {
      * Complete the study session.
      */
     async completeSession() {
+        if (this._completeInFlight || this._roundComplete) return;
         if (this.els.wordAudio) this.els.wordAudio.pause();
         // If no completeUrl, show celebration with local stats
         if (!this.config.completeUrl) {
@@ -1321,13 +1366,14 @@ class FlashcardSession {
             return;
         }
 
+        this._completeInFlight = true;
         try {
             const csrfMeta = document.querySelector('meta[name="csrf-token"]');
             const csrfToken = csrfMeta && csrfMeta.content;
 
             const body = this.config.completePayload
                 ? this.config.completePayload(this.config.sessionId, this.sessionStats)
-                : { session_id: this.config.sessionId };
+                : {session_id: this.config.sessionId};
 
             const response = await fetch(this.config.completeUrl, {
                 method: 'POST',
@@ -1359,9 +1405,16 @@ class FlashcardSession {
             }
 
             if (data.success) {
-                this._clearCourseDraft();
+                if (!this.courseDraftKey || data.lesson_completed) this._clearCourseDraft();
                 const stats = data.stats || {};
                 const inDailyPlan = !!(data.daily_plan_ctx && data.daily_plan_ctx.is_daily_plan);
+                if (this.cardResult) {
+                    const partial = this.config.lessonMode && data.lesson_completed === false;
+                    this._roundComplete = !partial;
+                    this._showCardResult(data, {partial});
+                    return;
+                }
+                this._roundComplete = true;
 
                 // UI-009: the celebration screen becoming visible also wakes the
                 // MutationObserver in _flashcard_session.html, which asks
@@ -1381,7 +1434,8 @@ class FlashcardSession {
                     data.xp_earned || 0,
                     data.level || 1,
                     data.total_xp || 0,
-                    data.streak || 0
+                    data.streak || 0,
+                    data.xp_breakdown
                 );
 
                 // Show extra study button if more cards available (and we're
@@ -1433,10 +1487,6 @@ class FlashcardSession {
                     }
                 }
 
-                if (data.lesson_completed) {
-                    this._showCourseResult(stats.words_studied, stats.correct, data.xp_earned);
-                }
-
                 // Mark lesson complete if URL provided
                 if (this.config.markLessonCompleteUrl) {
                     this._markLessonComplete();
@@ -1453,6 +1503,8 @@ class FlashcardSession {
             // Warn and let them retry the «Завершить» action.
             console.warn('Error completing session:', error);
             alert('Не удалось завершить сессию. Попробуйте ещё раз.');
+        } finally {
+            this._completeInFlight = false;
         }
     }
 
@@ -1511,7 +1563,28 @@ class FlashcardSession {
     /**
      * Show celebration/completion screen.
      */
-    _showCelebration(stats, xpEarned, level, totalXp, streak) {
+    _showRatingSummary(element, ratings) {
+        if (!element || !ratings) return;
+        for (const count of element.querySelectorAll('[data-count]')) {
+            const value = ratings[count.dataset.count];
+            const tile = count.closest('.fc-result-metrics > div') || count.parentElement;
+            tile.hidden = value == null;
+            if (value != null) count.textContent = value;
+        }
+        element.hidden = false;
+    }
+
+    _showXpBreakdown(target, xp) {
+        if (!target || !xp) return;
+        const labels = {lesson:'за урок', session:'за сессию', slot:'за повторение по плану',
+            perfect_day:'за выполнение плана'};
+        const parts = Object.entries(labels).filter(([key]) => xp[key] > 0)
+            .map(([key, label]) => `+${xp[key]} XP ${label}`);
+        target.textContent = parts.join(' · ');
+        target.hidden = parts.length < 2;
+    }
+
+    _showCelebration(stats, xpEarned, level, totalXp, streak, xpBreakdown = null) {
         // Hide progress bar and cards
         if (this.els.progressSection) this.els.progressSection.style.display = 'none';
         if (this.els.cardFront) this.els.cardFront.style.display = 'none';
@@ -1528,7 +1601,8 @@ class FlashcardSession {
         // Set random completion message
         const titleEl = document.getElementById('celebration-title');
         if (titleEl) {
-            titleEl.textContent = this.config.planSrs ? 'Итог повторения' : this._getRandomCompletionMessage();
+            titleEl.textContent = this.config.planSrs || this.config.trackedRound
+                ? 'Итог повторения' : this._getRandomCompletionMessage();
             if (this.config.planSrs) titleEl.focus({ preventScroll: true });
         }
 
@@ -1537,13 +1611,8 @@ class FlashcardSession {
         const correct = stats.correct || 0;
         const percentage = stats.percentage || 0;
 
-        const ratings = document.getElementById('srs-round-ratings');
-        if (ratings && stats.ratings) {
-            for (const count of ratings.querySelectorAll('[data-count]')) {
-                count.textContent = stats.ratings[count.dataset.count];
-            }
-            ratings.hidden = false;
-        }
+        this._showRatingSummary(document.getElementById('srs-round-ratings'), stats.ratings);
+        this._showXpBreakdown(this.els.sessionComplete.querySelector('[data-card-xp-breakdown]'), xpBreakdown);
 
         // Animate stats
         this.animateValue('stats-words', 0, wordsStudied, 800);
@@ -1714,30 +1783,34 @@ class FlashcardSession {
     }
 
     _updateStateDisplay(card) {
-        const state = card.state || 'new';
-        const lapses = card.lapses || 0;
+        const state = card.srs_excluded ? 'excluded' : (card.resting_until || card.is_resting) ? 'resting'
+            : card.is_recovery ? 'recovery' : card.state === 'review' && card.is_mastered ? 'mastered' : card.state;
+        const text = this.STATE_LABELS[state] || this.STATE_LABELS.new;
+        for (const badge of [this.els.stateBadge, this.els.backStateBadge]) {
+            if (badge) badge.textContent = text;
+        }
+    }
 
-        if (this.els.stateBadge) {
-            const config = this.STATE_CONFIG[state] || this.STATE_CONFIG['new'];
-            this.els.stateBadge.textContent = config.label;
-            this.els.stateBadge.className = 'badge ' + config.class;
+    _showExampleText(text, term) {
+        const element = this.els.exampleText;
+        if (!element) return;
+        if (!term?.trim()) {
+            element.textContent = text;
+            return;
         }
-
-        if (this.els.lapsesBadge) {
-            if (lapses > 0) {
-                this.els.lapsesBadge.textContent = `Провалов: ${lapses}`;
-                this.els.lapsesBadge.style.display = 'inline-block';
-            } else {
-                this.els.lapsesBadge.style.display = 'none';
-            }
+        const literal = term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const pattern = new RegExp('(?<![\\p{L}\\p{M}\\p{N}])' + literal + '(?![\\p{L}\\p{M}\\p{N}])', 'giu');
+        const fragment = document.createDocumentFragment();
+        let offset = 0;
+        for (const match of text.matchAll(pattern)) {
+            fragment.append(text.slice(offset, match.index));
+            const highlight = document.createElement('strong');
+            highlight.textContent = match[0];
+            fragment.append(highlight);
+            offset = match.index + match[0].length;
         }
-
-        if (this.els.recoveryBadge) {
-            this.els.recoveryBadge.style.display = card.is_recovery ? 'inline-block' : 'none';
-        }
-        if (this.els.recoveryHint) {
-            this.els.recoveryHint.style.display = card.is_recovery ? 'block' : 'none';
-        }
+        fragment.append(text.slice(offset));
+        element.replaceChildren(fragment);
     }
 
     _extractExampleParts(card) {

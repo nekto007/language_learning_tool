@@ -84,6 +84,10 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           {{ _(summary.primary_action_label or 'Изучать') }}
         </button>
+        {% elif summary.primary_action_kind == 'include' %}
+        <button class="wdet-hero__btn wdet-hero__btn--white" onclick="returnWordToReviews(this)">
+          {{ _('Вернуть в повторения') }}
+        </button>
         {% elif summary.primary_action_kind == 'study' %}
         <a href="{{ primary_study_url }}" class="wdet-hero__btn wdet-hero__btn--white">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -273,7 +277,7 @@
 <audio id="audioPlayer" style="display:none;"></audio>
 
 <!-- Deck Select Modal JS -->
-<script src="{{ url_for('static', filename='js/deck-select-modal.js') }}"></script>
+<script src="{{ url_for('static', filename='js/deck-select-modal.js') }}" defer></script>
 
 <script nonce="{{ csp_nonce }}">
 const currentWordStatus = '{{ word.user_status or "new" }}';
@@ -326,6 +330,25 @@ async function saveDefaultDeck(deckId, deckName) {
         }
     } catch (error) {
         console.error('Error saving default deck:', error);
+    }
+}
+
+async function returnWordToReviews(button) {
+    button.disabled = true;
+    try {
+        const response = await fetch({{ url_for('study.include_word_in_srs')|tojson }}, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': document.querySelector('meta[name="csrf-token"]')?.content || ''
+            },
+            body: JSON.stringify({word_id: wordId})
+        });
+        if (!response.ok || !(await response.json()).success) throw new Error('include failed');
+        window.location.reload();
+    } catch (error) {
+        button.disabled = false;
+        window.alert({{ _('Не удалось вернуть слово в повторения. Попробуйте ещё раз.')|tojson }});
     }
 }
 

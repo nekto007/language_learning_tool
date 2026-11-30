@@ -7,10 +7,11 @@ import uuid
 import pytest
 from flask_login import login_user
 
-from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.achievements.models import StreakEvent, UserStatistics
+from app.curriculum.models import CEFRLevel, LessonAttempt, LessonProgress, Lessons, Module
 from app.curriculum.routes.card_lessons import _lesson_deck_size, _resolve_lesson_deck
 from app.srs.constants import DIRECTION_ENG_RUS
-from app.study.models import UserCardDirection, UserWord
+from app.study.models import StudySession, UserCardDirection, UserWord
 from app.words.models import Collection, CollectionWordLink, CollectionWords
 from tests.conftest import unique_level_code
 
@@ -124,27 +125,138 @@ def test_both_render_paths_keep_six_words_and_existing_srs_ids(
             result = card_lessons.card_lesson(lesson_id=first.id)
     assert result == 'ok'
     assert {card['word_id'] for card in captured['fc_cards']} == {word.id for word in words[:6]}
-    assert stable_id in {card['direction_id'] for card in captured['fc_cards']}
+    first_pair = [card for card in captured['fc_cards'] if card['word_id'] == words[0].id]
+    assert {card['direction']: card['state'] for card in first_pair} == {
+        'eng-rus': 'review', 'rus-eng': 'new',
+    }
+    assert stable_id in {card['direction_id'] for card in first_pair}
     db_session.refresh(direction)
     assert direction.id == stable_id and direction.interval == 17 and direction.repetitions == 4
     assert {item.word_id for item in UserWord.query.filter_by(user_id=admin_user.id)} == {
         word.id for word in words[:6]}
 
 
-def test_six_card_lesson_can_complete_below_default_ten(app, client, db_session, split_deck, admin_user):
-    first, _, _, _ = split_deck
+def test_card_lesson_requires_each_direction_and_scores_the_first_rating(
+    client, db_session, split_deck, admin_user,
+) -> None:
+    first, _, words, _ = split_deck
+    user_id = admin_user.id
+    lesson_id = first.id
+    first.type = 'card'
     admin_user.onboarding_completed = True
+    predecessor = Lessons.query.filter_by(module_id=first.module_id, number=1).one()
+    db_session.add(LessonProgress(user_id=user_id, lesson_id=predecessor.id, status='completed'))
+    excluded = UserWord(user_id=user_id, word_id=words[0].id)
+    excluded.srs_excluded = True
+    db_session.add(excluded)
     db_session.commit()
-    partial = client.post(f'/curriculum/lessons/{first.id}/complete-srs',
-                          json={'cards_studied': 5, 'accuracy': 100})
+
+    assert client.get(f'/learn/{lesson_id}/').status_code == 200
+    session = StudySession.query.filter_by(user_id=user_id, course_lesson_id=lesson_id).one()
+    session_id = session.id
+    required = list(session.card_round['required'].items())
+    assert len(required) == 12
+    excluded_keys = [key for key, (word_id, _, _) in required if word_id == excluded.word_id]
+    assert len(excluded_keys) == 2
+    grade_url = '/study/api/update-study-item'
+    finish_url = f'/curriculum/lessons/{lesson_id}/complete-srs'
+    assert client.post(finish_url, json={'cards_studied': 12, 'accuracy': 100}).status_code == 409
+    assert client.post(f'/curriculum/api/lesson/{lesson_id}/card/review', json={
+        'word_id': words[1].id, 'direction': 'eng-rus', 'quality': 3,
+    }).status_code == 409
+    assert client.post('/curriculum/api/rate-card', json={
+        'lesson_id': lesson_id, 'word_id': words[1].id, 'direction': 'eng-rus', 'rating': 3,
+    }).status_code == 409
+    assert client.post('/study/api/exclude-word', json={
+        'word_id': excluded.word_id, 'session_id': session_id,
+    }).status_code == 409
+
+    def grade(key: str, word_id: int, direction: str, rating: int, grade_id: str) -> dict:
+        return {'session_id': session_id, 'round_card_key': key, 'word_id': word_id,
+                'direction': direction, 'quality': rating, 'grade_id': grade_id}
+
+    key, (word_id, direction, _) = required[0]
+    initial = grade(key, word_id, direction, 2, uuid.uuid4().hex)
+    acknowledged = client.post(grade_url, json=initial)
+    assert acknowledged.status_code == 200, acknowledged.get_json()
+    assert client.post(grade_url, json=initial).get_json() == acknowledged.get_json()
+    assert client.post(grade_url, json={**initial, 'quality': 3}).status_code == 409
+    repeated = client.post(grade_url, json=grade(key, word_id, direction, 3, uuid.uuid4().hex))
+    assert repeated.status_code == 200, repeated.get_json()
+    partial = client.post(finish_url, json={'session_id': session_id, 'cards_studied': 99, 'accuracy': 100})
     assert partial.status_code == 200
     assert partial.get_json()['lesson_completed'] is False
-    assert LessonProgress.query.filter_by(
-        user_id=admin_user.id, lesson_id=first.id,
-    ).one().status == 'in_progress'
-    response = client.post(f'/curriculum/lessons/{first.id}/complete-srs',
-                           json={'cards_studied': 6, 'accuracy': 100})
+    assert partial.get_json()['xp_earned'] == 0
+    assert partial.get_json()['stats']['ratings']['directions'] == 1
+    assert LessonAttempt.query.filter_by(user_id=user_id, lesson_id=lesson_id).count() == 0
+    xp_before = UserStatistics.query.filter_by(user_id=user_id).one_or_none()
+    before = int(xp_before.total_xp) if xp_before else 0
+
+    for key, (word_id, direction, _) in required[1:]:
+        result = client.post(grade_url, json=grade(key, word_id, direction, 3, uuid.uuid4().hex))
+        assert result.status_code == 200, result.get_json()
+    response = client.post(finish_url, json={'session_id': session_id})
     assert response.status_code == 200
-    assert response.get_json()['lesson_completed'] is True
-    progress = LessonProgress.query.filter_by(user_id=admin_user.id, lesson_id=first.id).one()
-    assert progress.status == 'completed'
+    receipt = response.get_json()
+    assert receipt['lesson_completed'] is True
+    assert receipt['accuracy'] == 91
+    assert receipt['schedule_updated'] is True
+    assert receipt['both_directions'] is True
+    assert receipt['stats']['ratings'] == {
+        'words': 6, 'directions': 12, 'presentations': 13,
+        'unknown': 0, 'hesitant': 1, 'known': 12, 'first_known': 11,
+    }
+    assert client.post(finish_url, json={'session_id': session_id}).get_json() == receipt
+    assert client.post(grade_url, json=initial).get_json() == acknowledged.get_json()
+    progress = LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson_id).one()
+    assert progress.status == 'completed' and progress.last_score == 91
+    attempt = LessonAttempt.query.filter_by(user_id=user_id, lesson_id=lesson_id).one()
+    assert attempt.correct_answers == 11 and attempt.total_questions == 12
+    assert UserStatistics.query.filter_by(user_id=user_id).one().total_xp - before == receipt['xp_earned']
+    assert receipt['xp_earned'] > 0
+    events = StreakEvent.query.filter(
+        StreakEvent.user_id == user_id, StreakEvent.event_type.in_(('xp_linear', 'xp_perfect_day')),
+    ).all()
+    split = receipt['xp_breakdown']
+    assert sum(event.details['xp'] for event in events) == sum(split.values())
+    assert split['lesson'] == next(event.details['xp'] for event in events
+                                   if event.details.get('lesson_id') == lesson_id)
+    db_session.refresh(excluded)
+    assert excluded.srs_excluded
+    assert all(item.repetitions == 0 for item in UserCardDirection.query.filter_by(user_word_id=excluded.id))
+
+
+def test_single_authored_card_finishes_below_legacy_threshold(
+    client, db_session, split_deck, admin_user,
+) -> None:
+    from app.daily_plan.linear.xp import maybe_award_srs_global_xp
+    from app.utils.db import db
+
+    first, _, _, _ = split_deck
+    first.type = 'card'
+    first.content = {'cards': [{'front': f'new phrase {uuid.uuid4().hex}', 'back': 'учебная фраза'}]}
+    admin_user.onboarding_completed = True
+    user_id = admin_user.id
+    predecessor = Lessons.query.filter_by(module_id=first.module_id, number=1).one()
+    db_session.add(LessonProgress(user_id=user_id, lesson_id=predecessor.id, status='completed'))
+    previous_xp = maybe_award_srs_global_xp(user_id, db_session=db)
+    assert previous_xp is not None
+    db_session.commit()
+
+    assert client.get(f'/learn/{first.id}/').status_code == 200
+    session = StudySession.query.filter_by(user_id=user_id, course_lesson_id=first.id).one()
+    assert list(session.card_round['required']) == ['authored:0']
+    grade = client.post('/study/api/update-study-item', json={
+        'session_id': session.id, 'grade_id': uuid.uuid4().hex, 'quality': 3,
+        'round_card_key': 'authored:0', 'word_id': None, 'direction': 'eng-rus',
+    })
+    assert grade.status_code == 200
+    result = client.post(f'/curriculum/lessons/{first.id}/complete-srs', json={'session_id': session.id})
+    receipt = result.get_json()
+    assert result.status_code == 200 and receipt['lesson_completed'] is True
+    assert receipt['accuracy'] == 100
+    assert receipt['schedule_updated'] is False
+    assert receipt['both_directions'] is False
+    assert receipt['stats']['ratings']['presentations'] == 1
+    assert receipt['xp_breakdown']['slot'] == 0
+    assert UserWord.query.filter_by(user_id=user_id).count() == 0

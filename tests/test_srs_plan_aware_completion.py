@@ -171,25 +171,39 @@ class TestStudyCardsRouteStillRenders:
 def test_web_round_counts_repeated_answers_and_both_directions(
     authenticated_client, test_user, test_word, db_session,
 ) -> None:
-    from app.study.models import PLAN_SRS_SESSION_TYPE, StudySession
+    from uuid import uuid4
 
-    entry = authenticated_client.get('/study/cards?source=linear_plan&from=linear_plan&slot=srs')
+    from app.study.models import PLAN_SRS_SESSION_TYPE, StudySession, UserWord
+    from app.srs.cards import ensure_card_directions
+
+    ensure_card_directions(UserWord.get_or_create(test_user.id, test_word.id))
+    db_session.commit()
+    scope = 'source=linear_plan&from=linear_plan&slot=srs'
+    entry = authenticated_client.get(f'/study/cards?{scope}')
     assert entry.status_code == 200 and b'planSrs: true' in entry.data
     run = db_session.query(StudySession).filter_by(user_id=test_user.id, session_type=PLAN_SRS_SESSION_TYPE).one()
+    fetched = authenticated_client.get(f'/study/api/get-study-items?{scope}&web_card_session={run.id}')
+    assert fetched.status_code == 200
+    assert {item['direction'] for item in fetched.json['items'] if item['word_id'] == test_word.id} == {
+        'eng-rus', 'rus-eng',
+    }
     for direction, rating in [('eng-rus', 1), ('rus-eng', 2), ('eng-rus', 3)]:
         result = authenticated_client.post('/study/api/update-study-item', json={
             'session_id': run.id, 'direction': direction, 'quality': rating, 'word_id': test_word.id,
+            'grade_id': uuid4().hex,
         })
         assert result.status_code == 200 and result.json['success']
 
     result = authenticated_client.post('/study/api/complete-session', json={'session_id': run.id})
     stats = result.json['stats']
-    assert stats['words_studied'] == 3 and stats['correct'] == 2 and stats['percentage'] == 67
-    assert stats['ratings'] == {'words': 1, 'unknown': 1, 'hesitant': 1, 'known': 1}
+    assert stats['words_studied'] == 3 and stats['correct'] == 1 and 'percentage' not in stats
+    assert stats['ratings'] == {'words': 1, 'directions': 2, 'presentations': 3,
+                                'unknown': 1, 'hesitant': 1, 'known': 1, 'first_known': 0}
     db_session.refresh(run)
     finished_at = run.end_time
     late = authenticated_client.post('/study/api/update-study-item', json={
         'session_id': run.id, 'direction': 'eng-rus', 'quality': 1, 'word_id': test_word.id,
+        'grade_id': uuid4().hex,
     })
     assert late.status_code == 409 and late.json['error'] == 'session_completed'
     replay = authenticated_client.post('/study/api/complete-session', json={'session_id': run.id})

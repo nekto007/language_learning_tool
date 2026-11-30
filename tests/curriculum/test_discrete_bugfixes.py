@@ -226,12 +226,6 @@ class TestBatch3StateAndA5Tail:
         assert '_showSessionExpiredMessage' in s
         assert "contentType.includes('application/json')" in s
 
-    def test_card_deck_size_caps_threshold(self):
-        s = (REPO / 'app' / 'curriculum' / 'routes' / 'card_lessons.py').read_text(encoding='utf-8')
-        assert 'def _lesson_deck_size' in s
-        assert 'min_required = min(min_required, deck_size)' in s
-
-
 class TestStudyMatchingGameJsValid:
     """/study/matching is a STANDALONE game (study/matching.html), separate from
     the curriculum matching lesson. Its game JS had an orphaned debug call (an

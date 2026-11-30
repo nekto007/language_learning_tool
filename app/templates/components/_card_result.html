@@ -1,0 +1,61 @@
+<section class="lesson-result lesson-result--card"
+         id="{{ 'confirmed-lesson-result' if card_result_course else 'srs-confirmed-result' }}"
+         aria-labelledby="card-result-title"
+         {% if card_result_course %}data-feedback-url="{{ url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id) }}"{% endif %}
+         hidden>
+  <header class="lesson-result__header fc-result-header">
+    <div>
+      <h2 id="card-result-title" tabindex="-1"></h2>
+      <p class="fc-result-praise" lang="en" data-card-praise hidden>Well done!</p>
+      <p class="fc-result-description" data-card-description></p>
+    </div>
+    <img src="{{ url_for('static', filename='media/lesson-completion-fox.webp') }}"
+         alt="" width="432" height="432" data-card-fox hidden>
+  </header>
+
+  {% if card_result_course %}
+    <div class="fc-result-score" data-card-score hidden>
+      <div class="lesson-result__ring"><span data-card-score-value></span></div>
+      <div>
+        <strong data-card-score-ratio></strong>
+        <p data-card-score-label></p>
+        <p class="fc-result-source" data-card-score-source>По вашей самооценке</p>
+      </div>
+    </div>
+  {% endif %}
+
+  <dl class="fc-result-metrics" data-card-metrics hidden>
+    <div><dt>Слов</dt><dd data-count="words"></dd></div>
+    <div><dt data-card-directions-label>{{ 'Карточек курса' if card_result_course else 'Карточек' }}</dt><dd data-count="directions"></dd></div>
+    <div><dt>Всего ответов</dt><dd data-count="presentations"></dd></div>
+  </dl>
+  <section class="fc-result-answers" data-card-answers hidden>
+    <h3>Ваши ответы за всё занятие</h3>
+    <dl class="fc-result-metrics">
+      <div class="fc-result-unknown"><dt>Не знаю</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">↻</span> <span data-count="unknown"></span></dd></div>
+      <div class="fc-result-hesitant"><dt>Сомневаюсь</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">◐</span> <span data-count="hesitant"></span></dd></div>
+      <div class="fc-result-known"><dt>Знаю</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">✓</span> <span data-count="known"></span></dd></div>
+    </dl>
+  </section>
+
+  <div class="fc-result-schedule" data-card-schedule hidden>
+    <strong>Расписание повторений обновлено</strong>
+    <p>Ваши оценки учтены при выборе времени следующего показа.</p>
+  </div>
+  <p class="lesson-result__xp" data-result-xp hidden></p>
+  <p class="fc-xp-breakdown" data-card-xp-breakdown hidden></p>
+
+  <nav class="lesson-result__actions fc-result-actions" aria-label="После карточек">
+    <a class="lesson-result__primary" data-card-primary hidden>
+      <span data-card-primary-label></span><span class="fc-result-next-title" data-card-primary-title hidden></span>
+    </a>
+    <a data-card-back hidden></a>
+    {% if card_result_course and fc_retry_lesson_url %}
+      <button type="button" id="fc-retry-btn" data-retry-url="{{ fc_retry_lesson_url }}" hidden>Пройти урок ещё раз</button>
+    {% endif %}
+  </nav>
+
+  {% if card_result_course %}
+    {% include 'components/_lesson_result_feedback.html' %}
+  {% endif %}
+</section>

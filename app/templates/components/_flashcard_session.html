@@ -33,13 +33,18 @@
 #}
 
 <!-- Flashcard Session CSS -->
-<link rel="stylesheet" href="{{ url_for('static', filename='css/flashcard-session.css', v='20261127-reduced-motion') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/flashcard-session.css', v='20261129-card-finish-v3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/card.css', v='20261129-card-return') }}">
 <style nonce="{{ csp_nonce }}">
 .cards-page { overflow-wrap: anywhere; }
 .cards-page button, .cards-page h1 { max-width: 100%; min-width: 0; white-space: normal; }
 .cards-header { flex-wrap: wrap; }
 </style>
 
+{% if fc_tracked_round and not fc_lesson_mode %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261129-confirmed-fox') }}">
+{% include "components/_card_result.html" %}
+{% endif %}
 <div class="cards-page" id="flashcard-app"{% if fc_require_completion_receipt %} data-book-vocabulary-receipt{% endif %}>
     <!-- Header strip -->
     <div class="cards-header">
@@ -47,28 +52,39 @@
             <a href="{{ fc_back_url }}" class="cards-header__back" title="Назад">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
             </a>
-            <span class="cards-header__title">{{ fc_title }}</span>
+            <div>
+                <span class="cards-header__title">{{ fc_title }}</span>
+                {% set session_source = 'План на сегодня' if fc_plan_srs else ('Урок курса' if fc_lesson_mode else ('Личная колода' if fc_deck_id else '')) %}
+                <span id="card-source-badge" class="fc-source" data-session-source="{{ session_source }}">{{ session_source or 'Повторение слов' }}</span>
+            </div>
         </div>
         <button id="end-session-btn" class="cards-header__end-btn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
-            Завершить
+            <span data-fc-exit-label>Выйти</span>
         </button>
     </div>
 
-    <!-- Progress bar and stats -->
-    <div class="card shadow-sm mb-4 cards-progress-section">
+    <section class="cards-progress-section" aria-label="Прогресс карточек">
         <div class="cards-progress__top">
-            <span class="cards-progress__counter" id="card-counter" aria-live="polite" aria-atomic="true">Карточка 1 из 20</span>
-            <div class="cards-progress__badges">
-                <span class="cards-badge cards-badge--new" id="new-cards-counter" title="Новые карточки (ещё не отвечали)">Новых: 0</span>
-                <span class="cards-badge cards-badge--learning" id="studied-cards-counter" title="Карточки в процессе изучения">В изучении: 0</span>
-                <span class="cards-badge cards-badge--review" id="review-cards-counter" title="Карточки на интервальном повторении">На повтор: 0</span>
-            </div>
+            {% if fc_lesson_mode %}<strong>Обязательный материал</strong>
+            {% else %}<strong id="fc-graded-count"></strong>{% endif %}
+            <span id="card-counter" aria-live="polite" aria-atomic="true"></span>
         </div>
-        <div class="cards-progress-bar">
-            <div class="cards-progress-bar__fill" id="progress-fill" style="width: 0%;"></div>
+        <div class="cards-progress-bar" aria-hidden="true">
+            <div class="cards-progress-bar__fill" id="progress-fill"></div>
         </div>
-    </div>
+        {% if fc_lesson_mode %}
+        <div class="fc-queue-detail">
+            <span id="fc-course-coverage" hidden></span>
+        </div>
+        {% else %}
+        <div class="cards-progress__badges">
+            <span class="cards-badge cards-badge--new" id="new-cards-counter"></span>
+            <span class="cards-badge cards-badge--learning" id="studied-cards-counter"></span>
+            <span class="cards-badge cards-badge--review" id="review-cards-counter"></span>
+        </div>
+        {% endif %}
+    </section>
 
     <!-- Loading spinner -->
     <div id="loading-spinner" class="cards-loading">
@@ -132,35 +148,18 @@
         <!-- Front side (question) -->
         <div id="card-front" class="card shadow-sm mb-4 text-center flashcard">
             <div class="card-body d-flex flex-column align-items-center justify-content-center">
-                <!-- State badge -->
-                <div id="front-state-badge" class="mb-2">
-                    <span id="state-badge" class="badge"></span>
-                    <span id="lapses-badge" class="badge bg-secondary ms-1" style="display: none;"></span>
-                    <span id="recovery-badge" class="badge bg-warning text-dark ms-1" style="display: none;">Закрепление</span>
+                <div class="fc-card-toolbar">
+                    <span id="front-direction"></span>
+                    <button id="front-audio-btn" type="button" hidden class="fc-audio" aria-label="Послушать">
+                        <i class="fas fa-volume-up" aria-hidden="true"></i>
+                    </button>
                 </div>
-                <!-- Unit type badge (WORD / PHRASE / PATTERN) -->
-                <div id="unit-type-badge" class="fc-unit-type" style="display: none;"></div>
-                <!-- Frequency band badge -->
-                <span id="freq-band-badge" class="freq-badge" style="display: none;"></span>
-                <!-- Source badge -->
-                <span id="card-source-badge" class="card-source-badge" style="display: none;"></span>
-                <h1 id="front-word" class="display-3 mb-4 fw-medium"></h1>
-
-                <button id="front-audio-btn" type="button" hidden class="btn btn-outline-secondary mb-4">
-                    <i class="fas fa-volume-up me-2"></i>Послушать
-                </button>
-
-                <p id="hint-text" class="text-secondary my-4 hint-text hint-text-styles"></p>
-
-                <div id="recovery-hint" class="fc-recovery-hint" style="display: none;">
-                    Вспомните ответ самостоятельно, затем сверьтесь с примером.
-                </div>
-
-                <!-- Leech hint - shows example sentences for stuck cards -->
-                <div id="leech-hint" class="alert alert-warning mt-2" style="display: none; text-align: left; font-size: 0.9rem;">
-                    <i class="fas fa-lightbulb me-2"></i><strong>Подсказка:</strong>
-                    <div id="leech-hint-text" class="mt-1" style="white-space: pre-line;"></div>
-                </div>
+                <span id="state-badge" class="fc-state"></span>
+                <h1 id="front-word" class="fc-prompt"></h1>
+                <span id="freq-band-badge" class="freq-badge" hidden></span>
+                <p id="front-instruction" class="fc-instruction"></p>
+                <button id="hint-toggle" type="button" class="fc-hint-toggle" aria-controls="hint-text" hidden>Подсказка</button>
+                <p id="hint-text" class="fc-hint" aria-live="polite" tabindex="-1" hidden></p>
 
                 <button id="show-answer-btn" class="btn btn-primary btn-lg mt-auto">
                     Показать ответ
@@ -171,17 +170,18 @@
         <!-- Back side (answer) -->
         <div id="card-back" class="card shadow-sm mb-4 text-center flashcard" style="display: none;">
             <div class="card-body">
-                <h1 id="back-word" class="display-3 mb-4 fw-medium"></h1>
-
-                <button id="back-audio-btn" type="button" hidden class="btn btn-outline-secondary mb-4">
-                    <i class="fas fa-volume-up me-2"></i>Послушать
-                </button>
-
-                <hr class="my-4 divider-centered">
-
-                <div class="mb-4">
-                    <div class="text-secondary mb-2 fw-semibold">Перевод</div>
-                    <div id="translation-text" class="fs-4 fc-translation"></div>
+                <div class="fc-card-toolbar">
+                    <span id="back-direction"></span>
+                    <button id="back-audio-btn" type="button" hidden class="fc-audio" aria-label="Послушать">
+                        <i class="fas fa-volume-up" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <span id="back-state-badge" class="fc-state"></span>
+                <h1 id="back-word" class="fc-prompt"></h1>
+                <div class="fc-answer">
+                    <p class="fc-caption">Ответ</p>
+                    <div id="translation-text" class="fc-translation"></div>
+                    <p id="fc-answer-variants" class="fc-variants" hidden>Подойдёт любой из вариантов.</p>
                 </div>
 
                 <!-- Usage note (pedagogical hint) -->
@@ -189,13 +189,6 @@
                     <div class="fc-card-note__label">Что запомнить</div>
                     <div id="card-note-text" class="fc-card-note__text"></div>
                 </div>
-
-                <section id="recovery-tools" class="fc-recovery-tools" style="display: none;">
-                    <div class="fc-recovery-tools__actions">
-                        <button type="button" id="exclude-word-btn" class="fc-recovery-tools__exclude">Не учить это слово</button>
-                    </div>
-                    <div id="recovery-status" class="fc-recovery-tools__status" aria-live="polite"></div>
-                </section>
 
                 {% if fc_show_book_context is defined and fc_show_book_context %}
                 <div class="book-context-section" id="book-context" style="display:none;">
@@ -205,14 +198,22 @@
                 </div>
                 {% endif %}
 
-                <div id="examples-container" class="mb-4">
-                    <div class="text-secondary mb-2 fw-semibold">Примеры</div>
-                    <div id="example-text" class="mb-2"></div>
-                    <div id="example-translation" class="text-secondary"></div>
+                <div id="examples-container" class="fc-examples">
+                    <p class="fc-caption">Пример</p>
+                    <div id="example-text" lang="en"></div>
+                    <div id="example-translation" lang="ru"></div>
                 </div>
 
-                <!-- Rating buttons -->
-                <div class="d-flex justify-content-center gap-2 mt-4 fc-rating-actions">
+                <div class="fc-assessment">
+                    <div class="fc-assessment-heading">
+                        <span>Как вы вспомнили ответ?</span>
+                        <button type="button" id="fc-grade-help-toggle" aria-label="Что означают оценки"
+                                aria-controls="fc-grade-help" aria-expanded="false"><span aria-hidden="true">?</span></button>
+                    </div>
+                    <div id="fc-grade-help" class="fc-grade-help" hidden>
+                        <p>«Не знаю» — не вспомнили. «Сомневаюсь» — вспомнили с трудом или с подсказкой. «Знаю» — вспомнили самостоятельно.</p>
+                    </div>
+                    <div class="fc-rating-actions">
                     <button type="button" class="rating-btn rating-btn-compact btn-danger" data-rating="1">
                         <span class="rating-icon" aria-hidden="true">↻</span> Не знаю
                     </button>
@@ -222,9 +223,31 @@
                     <button type="button" class="rating-btn rating-btn-compact btn-success" data-rating="3">
                         <span class="rating-icon" aria-hidden="true">✓</span> Знаю
                     </button>
+                    </div>
                 </div>
+                {% if fc_allow_exclusion %}
+                <details id="recovery-tools" class="fc-word-actions" hidden>
+                    <summary>Действия со словом</summary>
+                    <button type="button" id="exclude-word-btn">Исключить из повторений</button>
+                    <div id="recovery-status" aria-live="polite"></div>
+                </details>
+                {% endif %}
             </div>
         </div>
+
+        {% if fc_allow_exclusion %}
+        <dialog id="fc-exclude-modal" aria-labelledby="fc-exclude-title">
+          <form method="dialog">
+            <h2 id="fc-exclude-title" class="h4">Исключить слово из повторений?</h2>
+            <p class="fc-exclude-word" lang="en" data-exclude-word></p>
+            <p>Слово перестанет появляться в повторениях из личных колод и ежедневного плана в обоих направлениях. История сохранится. Вернуть слово можно на его странице в словаре.</p>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="submit" class="btn btn-outline-secondary" value="cancel" autofocus>Отмена</button>
+              <button type="submit" class="btn fc-exclude-confirm" value="exclude">Исключить из повторений</button>
+            </div>
+          </form>
+        </dialog>
+        {% endif %}
 
         <!-- Daily limit message -->
         <div id="daily-limit-message" class="cards-daily-limit" style="display: none;">
@@ -310,6 +333,7 @@
                 <h1 class="celebration-title" id="celebration-title" tabindex="-1">Сессия завершена!</h1>
 
                 <!-- Stats grid -->
+                {% if not fc_tracked_round or fc_lesson_mode %}
                 <div class="celebration-stats">
                     <div class="stat-card stat-cards-studied">
                         <div class="stat-value" id="stats-words">0</div>
@@ -347,12 +371,8 @@
                     </div>
                 </div>
 
-                {% if fc_plan_srs %}
-                <div id="srs-round-ratings" hidden>
-                    <p>Разных слов <strong data-count="words"></strong></p>
-                    <p>Не знаю <strong data-count="unknown"></strong> · Сомневаюсь <strong data-count="hesitant"></strong> · Знаю <strong data-count="known"></strong></p>
-                </div>
                 {% endif %}
+                {% with ratings_id='srs-round-ratings' %}{% include 'components/_card_round_ratings.html' %}{% endwith %}
 
                 <!-- XP earned with animation -->
                 <div class="xp-reward">
@@ -365,6 +385,8 @@
                         Уровень <span id="current-level">1</span>
                     </div>
                 </div>
+
+                <p class="fc-xp-breakdown" data-card-xp-breakdown hidden></p>
 
                 <!-- Streak status -->
                 <div id="streak-status" class="celebration-streak" style="display: none;">
@@ -395,14 +417,6 @@
                         <span class="btn-icon">🔥</span>
                         Ещё карточки
                     </a>
-                    {% if fc_retry_lesson_url is defined and fc_retry_lesson_url %}
-                    {# Retry — только catalog-flow. В плане дня не нужен. #}
-                    <button type="button" class="lsn-btn lsn-btn--outline" id="fc-retry-btn"
-                            data-retry-url="{{ fc_retry_lesson_url }}">
-                        <svg class="lsn-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>
-                        {{ _('Начать заново') }}
-                    </button>
-                    {% endif %}
                     {% endif %}
 
                     {# Партиал решает что показать — daily_plan_ctx picks CTAs.
@@ -425,7 +439,7 @@
                     <div class="fc-retry-modal__backdrop" data-fc-retry-cancel></div>
                     <div class="fc-retry-modal__dialog" role="document">
                         <h3 class="fc-retry-modal__title" id="fc-retry-title">
-                            ⚠️ {{ _('Начать урок заново?') }}
+                            ⚠️ {{ _('Пройти урок ещё раз?') }}
                         </h3>
                         <p class="fc-retry-modal__body">
                             {{ _('Карточки покажутся снова с начала. Лучший результат урока и ваш прогресс по словам в SRS сохранятся.') }}
@@ -449,13 +463,13 @@
 </div>
 
 <!-- Audio element (hidden) -->
-<audio id="word-audio" style="display: none;"></audio>
+<audio id="word-audio" preload="metadata" hidden></audio>
 
 <!-- Linear plan context (plan-aware completion CTAs for SRS sessions) -->
 <script src="{{ url_for('static', filename='js/linear-plan-context.js', v='reading-cards-20261125') }}"></script>
 
 <!-- Flashcard Session JS -->
-<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261129-course-card-result') }}"></script>
+<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261129-card-return') }}"></script>
 <script nonce="{{ csp_nonce }}">
     (function() {
         var url = new URL(window.location.href);
@@ -476,6 +490,11 @@
             completePayload: {{ fc_complete_payload | default('null') | safe }},
             markLessonCompleteUrl: {{ fc_mark_complete_url | tojson if fc_mark_complete_url is defined and fc_mark_complete_url else 'null' }},
             sessionId: {{ fc_session_id | tojson if fc_session_id is defined and fc_session_id else 'null' }},
+            trackedRound: {{ fc_tracked_round|default(false)|tojson }},
+            savedRound: {{ fc_saved_round|default(none)|tojson }},
+            resultDashboard: {{ url_for('words.dashboard')|tojson }},
+            resultPlan: {{ daily_plan_ctx.to_dict()|tojson if daily_plan_ctx and daily_plan_ctx.is_daily_plan else 'null' }},
+            allowExclusion: {{ fc_allow_exclusion|default(false)|tojson }},
             backUrl: {{ fc_back_url | tojson }},
             title: {{ fc_title | tojson }},
             planSrs: {{ fc_plan_srs | default(false) | tojson }},

@@ -216,8 +216,8 @@
       renderVocabularyStats(el, vocabularyMetrics, receipt);
     } else {
       const statsEl = el.querySelector('[data-result-stats]');
-      statsEl.hidden = !stats;
-      if (stats) {
+      if (statsEl) statsEl.hidden = !stats;
+      if (statsEl && stats) {
         el.querySelector('[data-result-total]').textContent = stats.reviewed;
         el.querySelector('[data-result-correct]').textContent = stats.correct;
         const ring = el.querySelector('.lesson-result__ring');

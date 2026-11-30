@@ -4,10 +4,11 @@ import json
 import logging
 from datetime import UTC, datetime
 
-from flask import jsonify, render_template, request, url_for
+from flask import Response, jsonify, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.curriculum.card_service import get_audio_filename
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.routes.lessons import (
     clear_lesson_retry,
@@ -26,7 +27,9 @@ from app.srs.constants import (
     DIRECTION_RUS_ENG,
     CardState,
 )
+from app.srs.counting import mastered_word_ids_subquery
 from app.study.models import UserCardDirection, UserWord
+from app.study.web_card_round import COURSE_CARD_SESSION, course_cards, has_course_coverage, open_round, owned_round, round_covers_both_directions, round_schedule_updated, round_stats
 from app.utils.db import db
 from app.words.models import CollectionWords
 
@@ -57,6 +60,8 @@ def _build_display_cards_from_content(content: dict) -> list[dict]:
             continue
 
         audio = card.get('audio') or card.get('audio_url')
+        if card.get('get_download', True) in (False, None):
+            audio = None
         audio_url = None
         if isinstance(audio, str) and audio:
             from app.utils.audio import parse_audio_filename
@@ -212,20 +217,16 @@ def _build_cards_for_words(
         # unique-constraint violation — see UserWord.get_or_create and
         # UserCardDirection.get_or_create. No explicit retry loop here.
         for word in word_objects:
-            if word.id not in directions_by_word:
+            directions = directions_by_word.setdefault(word.id, [])
+            present = {item.direction for item in directions}
+            for missing in (DIRECTION_ENG_RUS, DIRECTION_RUS_ENG):
+                if missing in present:
+                    continue
                 uw = user_word_map.get(word.id) or UserWord.get_or_create(user_id, word.id)
                 user_word_map[word.id] = uw
-                dir_eng_rus = UserCardDirection.get_or_create(
-                    user_word_id=uw.id,
-                    direction=DIRECTION_ENG_RUS,
-                    source='lesson_vocab',
-                )
-                dir_rus_eng = UserCardDirection.get_or_create(
-                    user_word_id=uw.id,
-                    direction=DIRECTION_RUS_ENG,
-                    source='lesson_vocab',
-                )
-                directions_by_word[word.id] = [dir_eng_rus, dir_rus_eng]
+                directions.append(UserCardDirection.get_or_create(
+                    user_word_id=uw.id, direction=missing, source='lesson_vocab',
+                ))
                 needs_flush = True
 
         if needs_flush:
@@ -238,12 +239,14 @@ def _build_cards_for_words(
                     ensure_word_in_default_deck(user_id, word.id, uw.id if uw else None)
             db.session.flush()
 
+    review_ids = {word_id for word_id, row in user_word_map.items() if row.status == CardState.REVIEW.value}
+    mastered_ids = {
+        word_id for (word_id,) in mastered_word_ids_subquery(user_id, db).filter(UserWord.word_id.in_(review_ids))
+    } if review_ids else set()
+
     cards_list = []
     for word in word_objects:
-        from app.utils.audio import parse_audio_filename
-        audio_file = parse_audio_filename(word.listening) if word.listening else None
-        if not audio_file and word.get_download == 1:
-            audio_file = f"{word.english_word.lower().replace(' ', '_')}.mp3"
+        audio_file = get_audio_filename(word)
 
         example_en, example_ru = _extract_word_example(word)
 
@@ -278,6 +281,11 @@ def _build_cards_for_words(
                     'hint': '',
                     'is_new': dir_obj.state == CardState.NEW.value,
                     'status': dir_obj.state or 'new',
+                    'is_recovery': bool(dir_obj.recovery_required),
+                    'is_mastered': word.id in mastered_ids,
+                    'is_resting': dir_obj.is_buried,
+                    'srs_excluded': bool(user_word_map[word.id].srs_excluded),
+                    'frequency_band': word.frequency_band,
                     'interval': dir_obj.interval or 0,
                     'ease_factor': dir_obj.ease_factor or 2.5,
                     'repetitions': dir_obj.repetitions or 0,
@@ -311,6 +319,7 @@ def _build_cards_for_words(
                 'hint': '',
                 'is_new': True,
                 'status': 'new',
+                'frequency_band': word.frequency_band,
                 'interval': 0,
                 'ease_factor': DEFAULT_EASE_FACTOR,
                 'repetitions': 0,
@@ -414,6 +423,56 @@ def _resolve_lesson_deck(lesson) -> tuple[list, list[dict], dict]:
     return words, _build_display_cards_from_content({'cards': missing}), content
 
 
+def _card_next_lesson(lesson: Lessons) -> dict | None:
+    from app.curriculum.security import check_lesson_access
+    from app.curriculum.service import get_next_lesson
+
+    next_lesson = get_next_lesson(lesson.id)
+    if next_lesson is None or not check_lesson_access(next_lesson.id):
+        return None
+    if (next_lesson.module_id == lesson.module_id and lesson.number is not None
+            and next_lesson.number is not None and next_lesson.number <= lesson.number):
+        return None
+    return {'href': url_for('learn.lesson_by_id', lesson_id=next_lesson.id),
+            'title': next_lesson.title, 'number': next_lesson.number}
+
+
+def _course_round_context(lesson: Lessons, cards: list[dict], progress: LessonProgress | None) -> dict:
+    from app.achievements.models import UserStatistics
+    from app.achievements.xp_service import get_level_info
+
+    display = retry_display_progress(progress)
+    resume = owned_round(current_user.id, request.args.get('card_session', type=int))
+    resuming = resume and resume.course_lesson_id == lesson.id and resume.end_time is None
+    completed = bool(display and display.status == 'completed' and not resuming)
+    stats = None
+    session_id = None
+    if completed:
+        data = progress.data if isinstance(progress.data, dict) else {}
+        user_stats = UserStatistics.query.filter_by(user_id=current_user.id).first()
+        total_xp = int(user_stats.total_xp or 0) if user_stats else 0
+        stats = {
+            'cards_studied': data.get('cards_studied'),
+            'correct': data.get('correct'),
+            'accuracy': data.get('accuracy', progress.last_score if progress.last_score is not None else progress.score),
+            'total_xp': total_xp, 'level': get_level_info(total_xp).current_level,
+            'ratings': data.get('card_ratings'), 'xp_awarded': data.get('card_xp_awarded'),
+            'xp_breakdown': data.get('card_xp_breakdown'),
+            'schedule_updated': data.get('card_schedule_updated'),
+            'both_directions': data.get('card_both_directions'),
+            'next_lesson': _card_next_lesson(lesson),
+        }
+    else:
+        required = course_cards([card for card in cards if (card.get('translation') or '').strip()])
+        if required:
+            session, _ = open_round(current_user.id, COURSE_CARD_SESSION, scope={},
+                                    lesson_id=lesson.id, required=required)
+            session_id = session.id
+            db.session.commit()
+    return {'fc_session_id': session_id, 'fc_tracked_round': session_id is not None,
+            'fc_is_completed': completed, 'fc_completed_stats': stats}
+
+
 def render_card_lesson(lesson):
     """Рендер card урока"""
     if lesson.type not in ['card', 'flashcards']:
@@ -504,7 +563,12 @@ def render_card_lesson(lesson):
             'example_translation': c.get('example_ru', ''),
             'examples': c.get('examples', ''),
             'book_context': None,
-            'status': c.get('status', 'new'),
+            'state': c.get('status', 'new'),
+            'is_recovery': c.get('is_recovery', False),
+            'is_mastered': c.get('is_mastered', False),
+            'is_resting': c.get('is_resting', False),
+            'srs_excluded': c.get('srs_excluded', False),
+            'frequency_band': c.get('frequency_band'),
             'is_new': c.get('is_new', True),
             'word': c.get('word', c['front']),
             'translation': c.get('translation', c['back']),
@@ -525,30 +589,10 @@ def render_card_lesson(lesson):
     else:
         back_url = '/learn/'
 
-    # Восстановление celebration на reload завершённого урока — те же
-    # цифры, что показывали в финале первый раз, плюс актуальный
-    # total_xp/level (могли вырасти после других уроков).
-    display_progress = retry_display_progress(progress)
-    is_completed = bool(display_progress and display_progress.status == 'completed')
-    completed_stats = None
-    if is_completed and isinstance(progress.data, dict) and progress.data:
-        from app.achievements.models import UserStatistics
-        from app.achievements.xp_service import get_level_info
-
-        ustats = UserStatistics.query.filter_by(user_id=current_user.id).first()
-        total_xp = (ustats.total_xp if ustats else 0) or 0
-        completed_stats = {
-            'cards_studied': progress.data.get('cards_studied', 0),
-            'correct': progress.data.get('correct', 0),
-            'accuracy': progress.data.get('accuracy', progress.score or 0),
-            'total_xp': total_xp,
-            'level': get_level_info(total_xp).current_level,
-        }
-
     return render_template(
         'curriculum/lessons/card.html',
         lesson=lesson,
-        progress=display_progress,
+        progress=retry_display_progress(progress),
         cards_data=cards_data,
         next_lesson=next_lesson,
         lesson_id=lesson.id,
@@ -557,19 +601,16 @@ def render_card_lesson(lesson):
         fc_cards=fc_cards,
         fc_grade_url='/study/api/update-study-item',
         fc_complete_url=f'/curriculum/lessons/{lesson.id}/complete-srs',
-        fc_complete_payload='(function(sid, stats) { var total = stats ? stats.total : 0; var incorrect = stats ? stats.incorrect : 0; return { cards_studied: total, accuracy: total > 0 ? Math.round(((total - incorrect) / total) * 100) : 0 }; })',
         fc_on_complete_url=next_lesson_url or '/learn/',
         fc_on_complete_text='Следующий урок' if next_lesson else 'К обучению',
-        fc_session_id=None,
         fc_show_examples=True,
         fc_show_audio=True,
         fc_show_book_context=False,
         fc_nothing_to_study=len(fc_cards) == 0,
         fc_extra_study=True,
         fc_lesson_mode=True,
-        fc_is_completed=is_completed,
-        fc_completed_stats=completed_stats,
         fc_retry_lesson_url=url_for('learn.lesson_by_id', lesson_id=lesson.id) + '?retry=true',
+        **_course_round_context(lesson, fc_cards, progress),
     )
 
 
@@ -668,7 +709,12 @@ def card_lesson(lesson_id):
             'example_translation': c.get('example_ru', ''),
             'examples': c.get('examples', ''),
             'book_context': None,
-            'status': c.get('status', 'new'),
+            'state': c.get('status', 'new'),
+            'is_recovery': c.get('is_recovery', False),
+            'is_mastered': c.get('is_mastered', False),
+            'is_resting': c.get('is_resting', False),
+            'srs_excluded': c.get('srs_excluded', False),
+            'frequency_band': c.get('frequency_band'),
             'is_new': c.get('is_new', True),
             'word': c.get('word', c['front']),
             'translation': c.get('translation', c['back']),
@@ -701,180 +747,127 @@ def card_lesson(lesson_id):
         fc_cards=fc_cards,
         fc_grade_url='/study/api/update-study-item',
         fc_complete_url=f'/curriculum/lessons/{lesson.id}/complete-srs',
-        fc_complete_payload='(function(sid, stats) { var total = stats ? stats.total : 0; var incorrect = stats ? stats.incorrect : 0; return { cards_studied: total, accuracy: total > 0 ? Math.round(((total - incorrect) / total) * 100) : 0 }; })',
         fc_on_complete_url=next_lesson_url or '/learn/',
         fc_on_complete_text='Следующий урок' if next_lesson else 'К обучению',
-        fc_session_id=None,
         fc_show_examples=True,
         fc_show_audio=True,
         fc_show_book_context=False,
         fc_nothing_to_study=len(fc_cards) == 0,
         fc_extra_study=True,
         fc_lesson_mode=True,
+        fc_retry_lesson_url=url_for('learn.lesson_by_id', lesson_id=lesson.id) + '?retry=true',
+        **_course_round_context(lesson, fc_cards, progress),
     )
 
 
-def _lesson_deck_size(lesson) -> int:
-    """Count the same authored words/display cards used by both render routes."""
+def _lesson_deck_size(lesson: Lessons) -> int:
+    """Count the authored words and display cards used by the render routes."""
     words, display_cards, _ = _resolve_lesson_deck(lesson)
     return len(words) + len(display_cards)
+
+
+def _srs_slot_xp(user_id: int) -> int | None:
+    from app.achievements.models import StreakEvent
+    from app.daily_plan.linear.xp import get_linear_event_local_date
+
+    event = StreakEvent.query.filter(
+        StreakEvent.user_id == user_id,
+        StreakEvent.event_type == 'xp_linear',
+        StreakEvent.event_date == get_linear_event_local_date(user_id, db),
+        StreakEvent.details['source'].as_string() == 'linear_srs_global',
+    ).one_or_none()
+    return int(event.details.get('xp') or 0) if event is not None else None
 
 
 @lessons_bp.route('/lessons/<int:lesson_id>/complete-srs', methods=['POST'])
 @login_required
 @require_lesson_access
-def complete_srs_session(lesson_id):
-    """Complete SRS card session and save progress"""
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({'success': False, 'error': 'No data provided'}), 400
+def complete_srs_session(lesson_id: int) -> tuple[Response, int] | Response:
+    """Finalize a course Card round from acknowledged grades and its original roster."""
+    from app.achievements.models import UserStatistics
+    from app.achievements.xp_service import get_level_info
+    from app.curriculum.models import LessonAttempt
+    from app.curriculum.services.progress_service import _lock_progress_writer
+    from app.daily_plan.linear.lesson_context import build_lesson_context
+    from app.daily_plan.linear.xp import maybe_award_curriculum_xp, maybe_award_linear_perfect_day
 
-        lesson = Lessons.query.get_or_404(lesson_id)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(success=False, error='invalid_input'), 400
+    user_id = current_user.id
+    _lock_progress_writer(user_id)
+    session = owned_round(user_id, data.get('session_id'), lock=True)
+    if not session or session.session_type != COURSE_CARD_SESSION or session.course_lesson_id != lesson_id:
+        return jsonify(success=False, error='card_round_required', message='Откройте актуальный проход карточек.'), 409
+    if receipt := session.card_round.get('receipt'):
+        return jsonify(receipt)
+    lesson = db.session.get(Lessons, lesson_id)
+    if lesson.type not in ('card', 'flashcards'):
+        return jsonify(success=False, error='lesson_changed'), 409
+    stats = round_stats(session)
+    directions = stats['directions']
+    score = 100 * stats['first_known'] // directions if directions else 0
+    covered = has_course_coverage(session)
+    schedule_updated = round_schedule_updated(session)
+    both_directions = covered and round_covers_both_directions(session)
+    earned = {'lesson': 0, 'slot': 0, 'perfect_day': 0}
+    previous_srs_xp = _srs_slot_xp(user_id) if covered else None
 
-        progress = LessonProgress.query.filter_by(
-            user_id=current_user.id,
-            lesson_id=lesson.id
-        ).first()
-
-        if not progress:
-            progress = LessonProgress(
-                user_id=current_user.id,
-                lesson_id=lesson.id,
-                status='in_progress'
-            )
+    progress = LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson_id).first()
+    if covered:
+        if progress is None:
+            progress = LessonProgress(user_id=user_id, lesson_id=lesson_id, status='in_progress')
             db.session.add(progress)
-
-        cards_studied = int(data.get('cards_studied', 0) or 0)
-        accuracy = float(data.get('accuracy', 0) or 0)
-
-        # Lesson is "completed" only when the session covered at least
-        # ``min_cards_required`` distinct cards (default 10 per Lessons
-        # model). The earlier `cards_studied > 0` gate flipped status on
-        # any non-empty session — a user who answered 2 cards and walked
-        # back to the dashboard would see the lesson marked done while
-        # 8+ cards were still expected. Sessions below the threshold
-        # still persist their stats in ``progress.data`` so the next
-        # open resumes correctly; the status simply stays `in_progress`.
-        min_required = max(1, int(getattr(lesson, 'min_cards_required', 0) or 10))
-        # Cap the threshold by the real deck size: a legit lesson with
-        # fewer than ``min_cards_required`` distinct cards can be fully
-        # studied yet would otherwise never flip to 'completed', stranding
-        # it in the daily plan. Fall back to ``min_required`` when the
-        # deck size cannot be determined (deck_size == 0).
-        deck_size = _lesson_deck_size(lesson)
-        if deck_size > 0:
-            min_required = min(min_required, deck_size)
-        threshold_met = cards_studied >= min_required
-        newly_completed = False
-        from sqlalchemy.orm.attributes import flag_modified
-        if cards_studied > 0:
-            correct_for_data = int(round(cards_studied * (accuracy / 100)))
-            existing = dict(progress.data or {})
-            existing.update({
-                'cards_studied': cards_studied,
-                'correct': correct_for_data,
-                'accuracy': accuracy,
-            })
-            progress.data = existing
-            flag_modified(progress, 'data')
-            if threshold_met:
-                newly_completed = progress.status != 'completed'
-                progress.status = 'completed'
-                progress.record_score(accuracy)
-                progress.completed_at = datetime.now(UTC)
-
-        db.session.commit()
-
-        if threshold_met:
-            clear_lesson_retry(lesson.id)
-            try:
-                from app.curriculum.models import LessonAttempt
-                attempt = LessonAttempt.create_attempt(
-                    user_id=current_user.id,
-                    lesson_id=lesson.id,
-                    lesson_progress_id=progress.id,
-                )
-                attempt.completed_at = datetime.now(UTC)
-                attempt.score = accuracy
-                attempt.passed = True
-                attempt.correct_answers = correct_for_data
-                attempt.total_questions = cards_studied
-                db.session.commit()
-            except Exception:
-                logger.warning(
-                    "Failed to record card LessonAttempt for user=%s lesson=%s",
-                    current_user.id, lesson.id, exc_info=True,
-                )
-                db.session.rollback()
-
-        xp_award = None
+            db.session.flush()
+        newly_completed = progress.status != 'completed'
+        progress.status = 'completed'
+        progress.record_score(score)
+        progress.completed_at = datetime.now(UTC)
+        attempt = LessonAttempt.create_attempt(user_id, lesson_id, progress.id)
+        attempt.completed_at = progress.completed_at
+        attempt.score = score
+        attempt.passed = True
+        attempt.correct_answers = stats['first_known']
+        attempt.total_questions = directions
+        session.complete_session()
         if newly_completed:
-            try:
-                from app.daily_plan.linear.xp import (
-                    maybe_award_curriculum_xp,
-                    maybe_award_linear_perfect_day,
-                )
-                xp_award = maybe_award_curriculum_xp(
-                    current_user.id, lesson, db_session=db, score=accuracy,
-                )
-                if xp_award is not None:
-                    maybe_award_linear_perfect_day(current_user.id, db_session=db)
-                    db.session.commit()
-            except Exception:
-                logger.warning(
-                    "linear_xp: card-lesson award failed user=%s lesson=%s",
-                    current_user.id, lesson.id, exc_info=True,
-                )
-                db.session.rollback()
+            award = maybe_award_curriculum_xp(user_id, lesson, db_session=db, score=score)
+            if award is not None:
+                earned['lesson'] = award.xp_awarded
+                perfect = maybe_award_linear_perfect_day(user_id, db_session=db)
+                if perfect is not None:
+                    earned['perfect_day'] = perfect.xp_awarded
+        clear_lesson_retry(lesson_id)
 
-        from app.achievements.models import UserStatistics
-        from app.achievements.xp_service import get_level_info
+    plan_context = (build_lesson_context(user_id, db, current_lesson_id=lesson_id, require_current_lesson=True)
+                    if covered else None)
+    if covered:
+        if previous_srs_xp is None:
+            # Building the plan can reconcile an exhausted SRS pool. Its persisted award
+            # belongs to the slot even when it was triggered by a course completion.
+            earned['slot'] = _srs_slot_xp(user_id) or 0
+        progress.data = {**(progress.data or {}), 'cards_studied': directions, 'correct': stats['first_known'],
+                         'accuracy': score, 'card_ratings': stats, 'card_xp_awarded': sum(earned.values()),
+                         'card_xp_breakdown': earned, 'card_schedule_updated': schedule_updated,
+                         'card_both_directions': both_directions}
 
-        stats = UserStatistics.query.filter_by(user_id=current_user.id).first()
-        total_xp = (stats.total_xp if stats else 0) or 0
-        level = get_level_info(total_xp).current_level
-
-        correct = int(round(cards_studied * (accuracy / 100))) if cards_studied > 0 else 0
-        incorrect = max(int(cards_studied) - correct, 0)
-
-        response_data = {
-            'success': True,
-            'lesson_completed': threshold_met,
-            'cards_studied': cards_studied,
-            'accuracy': accuracy,
-            'stats': {
-                'words_studied': cards_studied,
-                'correct': correct,
-                'incorrect': incorrect,
-                'percentage': accuracy,
-            },
-            'xp_earned': xp_award.xp_awarded if xp_award else 0,
-            'total_xp': total_xp,
-            'level': level,
-        }
-
-        # Attach refreshed daily_plan_ctx so the flashcard session can
-        # update completion CTAs (or trigger the day-secured dashboard
-        # redirect) right after the SRS session is committed.
-        try:
-            from app.daily_plan.linear.lesson_context import build_lesson_context
-            dp_ctx = build_lesson_context(
-                current_user.id, db, current_lesson_id=lesson_id
-            )
-            response_data['daily_plan_ctx'] = dp_ctx.to_dict()
-        except Exception as ctx_err:
-            logger.warning(
-                "daily_plan_ctx attach failed (card-srs) user=%s lesson=%s: %s",
-                current_user.id, lesson_id, ctx_err,
-            )
-
-        return jsonify(response_data)
-
-    except Exception as e:
-        logger.error(f"Error completing SRS session: {str(e)}")
-        db.session.rollback()
-        return jsonify({'success': False, 'error': 'Внутренняя ошибка сервера'}), 500
+    user_stats = UserStatistics.query.filter_by(user_id=user_id).first()
+    total_xp = int(user_stats.total_xp or 0) if user_stats else 0
+    result = {
+        'success': True, 'lesson_completed': covered, 'cards_studied': directions, 'accuracy': score,
+        'stats': {'words_studied': directions, 'correct': stats['first_known'],
+                  'incorrect': directions - stats['first_known'], 'percentage': score, 'ratings': stats},
+        'xp_earned': sum(earned.values()), 'xp_breakdown': earned,
+        'total_xp': total_xp, 'level': get_level_info(total_xp).current_level,
+        'daily_plan_ctx': plan_context.to_dict() if plan_context is not None else None,
+        'next_lesson': _card_next_lesson(lesson) if covered else None,
+        'required_directions': len(session.card_round['required']), 'schedule_updated': schedule_updated,
+        'both_directions': both_directions,
+    }
+    if covered:
+        session.card_round = {**session.card_round, 'receipt': result}
+    db.session.commit()
+    return jsonify(result)
 
 
 @lessons_bp.route('/api/lesson/<int:lesson_id>/card/review', methods=['POST'])
@@ -882,6 +875,8 @@ def complete_srs_session(lesson_id):
 @require_lesson_access
 def review_card(lesson_id):
     """Process card review with validation"""
+    if db.get_or_404(Lessons, lesson_id).type in ('card', 'flashcards'):
+        return jsonify(success=False, error='card_round_required'), 409
     try:
         data = request.get_json()
 
@@ -931,6 +926,8 @@ def rate_card_api():
         if not lesson:
             logger.error(f"Lesson {lesson_id} not found")
             return jsonify({'success': False, 'error': 'Lesson not found'}), 404
+        if lesson.type in ('card', 'flashcards'):
+            return jsonify(success=False, error='card_round_required'), 409
 
         result = process_card_review_for_lesson(
             lesson_id,

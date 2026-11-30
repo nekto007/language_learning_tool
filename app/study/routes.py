@@ -16,7 +16,7 @@ from app.study.blueprint import is_auto_deck, study
 from app.study.deck_utils import get_daily_plan_mix_word_ids
 from app.study.forms import StudySettingsForm
 from app.study.models import PLAN_SRS_SESSION_TYPE, QuizDeck, QuizDeckWord, StudySettings, UserCardDirection, UserWord
-from app.study.services import DeckService, SessionService, SRSService, StatsService
+from app.study.services import DeckService, SRSService, StatsService
 from app.utils.db import db
 
 logger = logging.getLogger(__name__)
@@ -400,9 +400,9 @@ def _reset_flashcard_attempts_for_new_session(user_id: int, word_ids=None) -> No
     try:
         from app.srs.service import unified_srs_service
 
-        unified_srs_service.reset_session_attempts(user_id, word_ids=word_ids)
+        with db.session.begin_nested():
+            unified_srs_service.reset_session_attempts(user_id, word_ids=word_ids)
     except SQLAlchemyError as exc:
-        db.session.rollback()
         logger.exception(
             "Failed to reset flashcard session attempts user=%s word_ids=%s: %s",
             user_id,
@@ -458,8 +458,13 @@ def cards():
         counts['nothing_to_study'] = False
         counts['limit_reached'] = False
 
-    _reset_flashcard_attempts_for_new_session(current_user.id, word_ids=deck_word_ids)
-    session = SessionService.start_session(current_user.id, PLAN_SRS_SESSION_TYPE if plan_srs else 'cards')
+    from app.study.web_card_round import open_round
+
+    session, created = open_round(current_user.id, PLAN_SRS_SESSION_TYPE if plan_srs else 'cards',
+                                  scope=fetch_cards_params)
+    if created:
+        _reset_flashcard_attempts_for_new_session(current_user.id, word_ids=deck_word_ids)
+    db.session.commit()
     from_word_detail = source == 'word_detail' and bool(word_id_arg)
     back_url = url_for('words.word_detail', word_id=word_id_arg) if from_word_detail else (
         url_for('words.dashboard') if from_daily_plan else url_for('study.index')
@@ -493,6 +498,9 @@ def cards():
         fc_on_complete_text='К слову' if from_word_detail else ('К плану дня' if from_daily_plan else 'К колодам'),
         fc_single_word=from_word_detail,
         fc_session_id=session.id,
+        fc_tracked_round=True,
+        fc_saved_round=session.card_round.get('receipt'),
+        fc_allow_exclusion=True,
         fc_show_examples=settings.include_examples if settings else True,
         fc_show_audio=settings.include_audio if settings else True,
         fc_show_book_context=False,
@@ -529,13 +537,18 @@ def cards_deck(deck_id):
     settings = StudySettings.get_settings(current_user.id)
     counts = SRSService.get_card_counts(current_user.id, deck_word_ids)
 
-    _reset_flashcard_attempts_for_new_session(current_user.id, word_ids=deck_word_ids)
+    from app.study.web_card_round import open_round
 
-    deck.times_played += 1
+    deck_scope = {'source': 'deck', 'deck_id': str(deck_id)}
+    session, created = open_round(current_user.id, 'cards', scope=deck_scope)
+    if created:
+        _reset_flashcard_attempts_for_new_session(current_user.id, word_ids=deck_word_ids)
+        deck.times_played += 1
     db.session.commit()
 
-    session = SessionService.start_session(current_user.id, 'cards')
-
+    deck_url = (url_for('study.edit_deck', deck_id=deck.id)
+                if deck.user_id == current_user.id and not is_auto_deck(deck.title)
+                else url_for('study.index', _anchor=f'deck-{deck.id}'))
     return render_template(
         'study/cards.html',
         session_id=session.id,
@@ -554,9 +567,12 @@ def cards_deck(deck_id):
         fc_fetch_cards_params={'source': 'deck', 'deck_id': str(deck_id)},
         fc_grade_url='/study/api/update-study-item',
         fc_complete_url='/study/api/complete-session',
-        fc_on_complete_url=url_for('study.index'),
-        fc_on_complete_text='К колодам',
+        fc_on_complete_url=deck_url,
+        fc_on_complete_text='К колоде',
         fc_session_id=session.id,
+        fc_tracked_round=True,
+        fc_saved_round=session.card_round.get('receipt'),
+        fc_allow_exclusion=True,
         fc_show_examples=settings.include_examples if settings else True,
         fc_show_audio=settings.include_audio if settings else True,
         fc_show_book_context=False,

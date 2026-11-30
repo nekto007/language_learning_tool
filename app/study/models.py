@@ -48,6 +48,12 @@ class StudySession(db.Model):
         db.Integer, db.ForeignKey('word_sets.id', ondelete='SET NULL'), nullable=True
     )
 
+    course_lesson_id = db.Column(
+        db.Integer, db.ForeignKey('lessons.id', name='fk_study_sessions_course_lesson', ondelete='CASCADE'),
+        nullable=True,
+    )
+    card_round = db.Column(db.JSON, nullable=True)
+
     start_time = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     end_time = db.Column(db.DateTime, nullable=True)
 

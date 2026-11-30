@@ -37,7 +37,7 @@
   <p class="lesson-result__xp" data-result-xp hidden></p>
 
   <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
-    {% if result_kind not in ('card', 'scored') %}
+    {% if result_kind != 'scored' %}
     <a data-result-link="next_slot" class="lesson-result__primary flex-column" hidden>
       <span>{{ _('Дальше по плану') }}</span>
       <span data-result-plan-title class="small"></span>
@@ -55,14 +55,5 @@
   <div data-result-review></div>
   {% endif %}
 
-  <div class="lesson-result__feedback">
-    <p>{{ _('Урок понравился?') }}</p>
-    <button type="button" data-result-rating="5" aria-pressed="false" aria-label="{{ _('Понравился') }}">
-      <i class="far fa-thumbs-up" aria-hidden="true"></i>
-    </button>
-    <button type="button" data-result-rating="1" aria-pressed="false" aria-label="{{ _('Не понравился') }}">
-      <i class="far fa-thumbs-down" aria-hidden="true"></i>
-    </button>
-    <span data-result-feedback role="status"></span>
-  </div>
+  {% include 'components/_lesson_result_feedback.html' %}
 </section>

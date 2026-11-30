@@ -816,6 +816,7 @@ class AchievementService:
                     StudySession.user_id == user_id,
                     StudySession.correct_answers > 0,
                     StudySession.incorrect_answers == 0,
+                    (StudySession.end_time.isnot(None) | StudySession.card_round.is_(None)),
                 ).first() is not None
             )
         if perfect_eligible:

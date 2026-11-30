@@ -144,11 +144,11 @@ class TestEmptyContentValidation:
 
     @patch('app.curriculum.security.check_lesson_access', return_value=True)
     @patch('app.curriculum.security.check_module_access', return_value=True)
-    def test_card_lesson_complete_srs_returns_flashcard_stats(
+    def test_card_lesson_rejects_unverified_completion(
         self, mock_sec_module, mock_sec_lesson,
         authenticated_client, db_session, level_and_module
-    ):
-        """Completion response must match the shared flashcard UI contract."""
+    ) -> None:
+        """An old browser aggregate cannot close a course lesson."""
         _, module = level_and_module
         card_lesson = Lessons(
             title='Card Lesson Complete',
@@ -165,17 +165,8 @@ class TestEmptyContentValidation:
             json={'cards_studied': 10, 'accuracy': 80},
         )
 
-        assert response.status_code == 200
-        data = response.get_json()
-        assert data['success'] is True
-        assert data['stats'] == {
-            'words_studied': 10,
-            'correct': 8,
-            'incorrect': 2,
-            'percentage': 80,
-        }
-        assert data['xp_earned'] >= 0
-        assert data['level'] >= 1
+        assert response.status_code == 409
+        assert response.get_json()['error'] == 'card_round_required'
 
 
 class TestBrowserActorPageIdentity:

@@ -827,6 +827,88 @@ class TestUpdateStudyItem:
         assert data['success'] is True
 
 
+def test_web_card_round_receipt_keeps_ratings_actual_xp_and_reversible_exclusion(
+    authenticated_client, test_user, user_card_directions, study_settings, db_session,
+) -> None:
+    from uuid import uuid4
+
+    from app.achievements.models import StreakEvent, UserStatistics
+    from app.achievements.seed import seed_achievements
+    from app.achievements.services import AchievementService
+    from app.modules.models import SystemModule
+    from app.modules.service import ModuleService
+    from app.study.models import Achievement, CardGradeEvent, UserAchievement
+    from app.study.web_card_round import open_round
+
+    user_id = test_user.id
+    seed_achievements()
+    module = ModuleService.get_module_by_code('words')
+    if module is None:
+        module = SystemModule(code='words', name='Словарь')
+        db_session.add(module)
+        db_session.flush()
+    ModuleService.grant_module_to_user(user_id, module.id)
+    db_session.commit()
+    with authenticated_client.application.test_request_context('/study/cards'):
+        session, _ = open_round(user_id, 'cards', scope={'source': 'auto'})
+        session_id = session.id
+        db.session.commit()
+
+    fetch_url = f'/study/api/get-study-items?source=auto&web_card_session={session_id}'
+    issued = authenticated_client.get(fetch_url).get_json()['items']
+    assert len(issued) >= 2
+    first = issued[0]
+    exclude_target = next(item for item in issued if item['word_id'] != first['word_id'])
+    word_id = exclude_target['word_id']
+    entry = UserWord.query.filter_by(user_id=user_id, word_id=word_id).one()
+    history = [(direction.id, direction.repetitions, direction.interval) for direction in entry.directions]
+    assert len(history) == 2
+    exclusion = authenticated_client.post('/study/api/exclude-word', json={
+        'session_id': session_id, 'word_id': word_id,
+    })
+    assert exclusion.status_code == 200
+    assert not any(item['word_id'] == word_id for item in authenticated_client.get(fetch_url).get_json()['items'])
+    assert 'Вернуть в повторения' in authenticated_client.get(f'/words/{word_id}').get_data(as_text=True)
+    assert authenticated_client.post('/study/api/include-word', json={'word_id': word_id}).status_code == 200
+    db_session.refresh(entry)
+    assert not entry.srs_excluded
+    assert [(direction.id, direction.repetitions, direction.interval) for direction in entry.directions] == history
+
+    grade_url = '/study/api/update-study-item'
+    grade = {'session_id': session_id, 'grade_id': uuid4().hex, 'word_id': first['word_id'],
+             'direction': first['direction'], 'quality': 3}
+    accepted = authenticated_client.post(grade_url, json=grade)
+    assert accepted.status_code == 200, accepted.get_json()
+    assert authenticated_client.post(grade_url, json=grade).get_json() == accepted.get_json()
+    assert AchievementService.check_perfect_session_achievements(user_id) == []
+    next_grade = {**grade, 'grade_id': uuid4().hex, 'quality': 2}
+    assert authenticated_client.post(grade_url, json=next_grade).status_code == 200
+    assert CardGradeEvent.query.filter_by(user_id=user_id, session_id=session_id).count() == 2
+    user_stats = UserStatistics.query.filter_by(user_id=user_id).one_or_none()
+    before = int(user_stats.total_xp) if user_stats else 0
+
+    body = {'session_id': session_id, 'source': 'linear_plan', 'from': 'linear_plan',
+            'slot': 'srs', 'accuracy': 100}
+    finish_url = '/study/api/complete-session'
+    receipt = authenticated_client.post(finish_url, json=body).get_json()
+    assert receipt['success']
+    assert 'percentage' not in receipt['stats']
+    assert receipt['schedule_updated'] is True
+    assert receipt['stats']['ratings'] == {
+        'words': 1, 'directions': 1, 'presentations': 2,
+        'known': 1, 'hesitant': 1, 'unknown': 0, 'first_known': 1,
+    }
+    assert receipt == authenticated_client.post(finish_url, json=body).get_json()
+    assert AchievementService.check_perfect_session_achievements(user_id) == []
+    assert UserAchievement.query.join(Achievement).filter(
+        UserAchievement.user_id == user_id, Achievement.code == 'perfect_session',
+    ).count() == 0
+    event = StreakEvent.query.filter_by(user_id=user_id, event_type='xp_card_session').one()
+    assert event.details == {'session_id': session_id, 'xp': receipt['xp_earned']}
+    assert receipt['xp_breakdown'] == {'session': event.details['xp'], 'slot': 0, 'perfect_day': 0}
+    assert UserStatistics.query.filter_by(user_id=user_id).one().total_xp - before == receipt['xp_earned']
+
+
 class TestCompleteSession:
     """Test /api/complete-session POST endpoint - Lines 824-859"""
 

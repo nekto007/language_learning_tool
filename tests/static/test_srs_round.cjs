@@ -10,13 +10,18 @@ function setupAudio(card) {
     );
     const session = Object.create(proto);
     const played = [];
-    session.els = {
-        frontAudioBtn: {}, backAudioBtn: {},
-        wordAudio: {
-            play() { played.push(this.src); return Promise.resolve(); }, pause() {},
+    function media() {
+        const handlers = {};
+        return {
+            play() { played.push(this.src); return Promise.resolve(); },
+            pause() {}, load() {}, replaceWith() {},
+            cloneNode: media,
             getAttribute() { return this.src; }, removeAttribute() { delete this.src; },
-        },
-    };
+            addEventListener(name, handler) { handlers[name] = handler; },
+            dispatch(name) { handlers[name]?.(); },
+        };
+    }
+    session.els = {frontAudioBtn: {}, backAudioBtn: {}, wordAudio: media()};
     session.config = { showAudio: true };
     session.currentCardIndex = 0;
     session.cards = [card];
@@ -27,18 +32,32 @@ test('English recording plays on the front once, reverse waits for reveal, missi
     const first = { direction: 'eng-rus', audio_url: '/word-a.mp3' };
     const { session, played } = setupAudio(first);
     session._setCardAudio(first);
+    assert.ok(session.els.frontAudioBtn.hidden);
+    session.els.wordAudio.dispatch('loadedmetadata');
+    assert.equal(session.els.frontAudioBtn.hidden, false);
     session.flipCard();
     assert.deepEqual(played, ['/word-a.mp3']);
     const reverse = { direction: 'rus-eng', audio_url: '/word-b.mp3' };
     session.cards = [reverse];
+    const previous = session.els.wordAudio;
     session._setCardAudio(reverse);
+    previous.dispatch('error');
     assert.ok(session.els.frontAudioBtn.hidden);
+    assert.equal(session.els.wordAudio.src, undefined);
+    assert.ok(session.els.backAudioBtn.hidden);
     assert.equal(played.length, 1);
     session.flipCard();
     session._playWordAudio(true);
+    session.els.wordAudio.dispatch('loadedmetadata');
+    assert.equal(session.els.backAudioBtn.hidden, false);
+    session.els.wordAudio.dispatch('error');
+    assert.ok(session.els.backAudioBtn.hidden);
+    assert.ok(session.els.frontAudioBtn.hidden);
     assert.deepEqual(played.slice(1), ['/word-b.mp3', '/word-b.mp3']);
     for (const url of [null, '', '  ']) {
-        session._setCardAudio({ direction: 'eng-rus', audio_url: url });
+        const missing = { direction: 'eng-rus', audio_url: url };
+        session.cards = [missing];
+        session._setCardAudio(missing);
         session.flipCard();
         assert.ok(session.els.backAudioBtn.hidden);
     }
@@ -48,8 +67,10 @@ test('English recording plays on the front once, reverse waits for reveal, missi
 test('blocked first autoplay can recover inside the reveal gesture; disabled or hidden sessions stay quiet', async () => {
     const card = { direction: 'eng-rus', audio_url: '/word.mp3' };
     const { session, document, played } = setupAudio(card);
-    const player = session.els.wordAudio;
+    const previous = session.els.wordAudio;
+    const player = previous.cloneNode();
     const play = player.play;
+    previous.cloneNode = () => player;
     player.play = () => Promise.reject({ name: 'NotAllowedError' });
     session._setCardAudio(card);
     await Promise.resolve();
@@ -93,4 +114,73 @@ test('bilingual examples retain abbreviations and punctuation across course and 
     assert.deepEqual({ ...session._extractExampleParts({example_en: authored, example_ru: ru, examples: 'old'}) },
         { en: authored, ru });
     assert.deepEqual({ ...session._extractExampleParts({example_en: en}) }, { en, ru: '' });
+});
+
+test('Card hints retain word boundaries and count letters without punctuation', () => {
+    const {session} = setupAudio({});
+    assert.equal(session.formatHint("Take it-back!"), 't___ __-____! · 10 букв');
+    assert.equal(session.formatHint('Добрый день, привет'), 'д_____ ____ · 10 букв');
+    assert.equal(session.formatHint('привет / здравствуйте'), 'п_____ · 6 букв');
+    assert.equal(session.formatHint('I.'), '');
+});
+
+test('A repeated direction contributes one course grade while every rating advances the queue', () => {
+    const {session} = setupAudio({});
+    const first = {word_id: 1, direction: 'eng-rus', front:'hi', back:'привет'};
+    const other = {word_id: 1, direction: 'rus-eng', front:'привет', back:'hi'};
+    const withRetry = {...first, isRequeue:true};
+    session.courseDraftKey = 'course';
+    session.originalCards = [first, other];
+    session.cards = [first, other, withRetry];
+    session.courseGrades = {};
+    session.sessionStats = {total:0, correct:0, incorrect:0};
+    Object.assign(session.els, {gradedCount:{}, courseCoverage:{}, cardCounter:{}, progressFill:{style:{}}});
+    session._recordGrade(first, false);
+    session._updateQueueProgress(1);
+    assert.equal(session.els.cardCounter.textContent, 'Осталось: 1');
+    assert.equal(session.els.progressFill.style.width, '50%');
+    session._recordGrade(other, true);
+    session._recordGrade(withRetry, true);
+    session._updateQueueProgress(3);
+    assert.deepEqual(Object.values(session.courseGrades), [false, true]);
+    assert.equal(session.sessionStats.total, 3);
+    assert.equal(session.sessionStats.incorrect, 1);
+    assert.equal(session.els.cardCounter.textContent, 'Осталось: 0');
+    assert.equal(session.els.gradedCount.textContent, 'Оценено: 3');
+    assert.equal(session.els.courseCoverage.textContent, 'Пройдено: 2 из 2 обязательных карточек');
+    assert.equal(session.els.progressFill.style.width, '100%');
+});
+
+test('Card results show one source return and hide it when it is primary', () => {
+    const window = {location: {href: '/learn/20/?card_resume=1&card_session=42'}};
+    const proto = vm.runInNewContext(
+        readFileSync('app/static/js/flashcard-session.js', 'utf8') + '\nFlashcardSession.prototype', {window}
+    );
+    const moduleUrl = '/learn/a1/module-2/';
+    const next = {href:'/learn/21/', number:3, title:'Следующее занятие'};
+    const plan = {is_daily_plan:true, dashboard_url:'/dashboard',
+        next_slot_url:'/study/cards?source=linear_plan', next_slot_title:'Повторение слов — 20'};
+    const cases = [
+        {partial:false, receipt:{next_lesson:next}, primary:next.href, back:[moduleUrl, 'К списку уроков']},
+        {partial:false, receipt:{}, primary:moduleUrl, back:null},
+        {partial:true, receipt:{}, primary:window.location.href, back:[moduleUrl, 'К списку уроков']},
+        {partial:false, receipt:{daily_plan_ctx:plan}, primary:plan.next_slot_url, back:['/dashboard', 'К плану дня']},
+        {partial:false, resultPlan:plan, receipt:{}, primary:plan.next_slot_url, back:['/dashboard', 'К плану дня']},
+        {partial:true, resultPlan:plan, receipt:{}, primary:window.location.href, back:['/dashboard', 'К плану дня']},
+        {partial:false, receipt:{daily_plan_ctx:{...plan, next_slot_url:null, day_secured:true}},
+            primary:'/dashboard?day_secured=1', back:null},
+    ];
+    for (const example of cases) {
+        const session = Object.create(proto);
+        const label = {}, title = {}, back = {};
+        const primary = {querySelector: selector => selector === '[data-card-primary-label]' ? label : title};
+        const nodes = {'[data-card-primary]': primary, '[data-card-back]': back};
+        session.cardResult = {querySelector: selector => nodes[selector]};
+        session.config = {lessonMode:true, backUrl:moduleUrl, resultDashboard:'/dashboard',
+            resultPlan:example.resultPlan};
+        session._setCardResultActions(example.receipt, example.partial);
+        assert.equal(primary.href, example.primary);
+        assert.equal(back.hidden, !example.back);
+        if (example.back) assert.deepEqual([back.href, back.textContent], example.back);
+    }
 });
