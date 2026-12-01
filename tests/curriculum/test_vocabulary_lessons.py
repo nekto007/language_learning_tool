@@ -153,7 +153,7 @@ class TestVocabularyLessonRoute:
         module = _make_module(db_session, level)
         lesson = _make_vocab_lesson(db_session, module, "hello_" + _unique())
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_word_with_collocations_shows_pills(self, app, db_session, test_user, client):
@@ -171,7 +171,7 @@ class TestVocabularyLessonRoute:
         db_session.commit()
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "collocation-pill" in html
         assert collocation.collocation_phrase in html
@@ -184,7 +184,7 @@ class TestVocabularyLessonRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-collocations" not in html
 
@@ -194,7 +194,7 @@ class TestVocabularyLessonRoute:
         lesson = _make_vocab_lesson(db_session, module, "unknownword_" + _unique())
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-collocations" not in html
 
@@ -202,7 +202,7 @@ class TestVocabularyLessonRoute:
         level = _make_level(db_session)
         module = _make_module(db_session, level)
         lesson = _make_vocab_lesson(db_session, module, "word_" + _unique())
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code in (302, 401, 403)
 
     def test_word_with_ipa_shows_transcription(self, app, db_session, test_user, client):
@@ -215,7 +215,7 @@ class TestVocabularyLessonRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-ipa" in html
         assert "wɜːrd" in html
@@ -228,7 +228,7 @@ class TestVocabularyLessonRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-ipa" not in html
 
@@ -307,7 +307,7 @@ class TestSynonymAntonymRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-synonyms" in html
         assert "big" in html
@@ -323,7 +323,7 @@ class TestSynonymAntonymRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-antonyms" in html
         assert "small" in html
@@ -339,7 +339,7 @@ class TestSynonymAntonymRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-synonyms" not in html
 
@@ -353,7 +353,7 @@ class TestSynonymAntonymRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-antonyms" not in html
 
@@ -418,7 +418,7 @@ class TestFrequencyBandRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "freq-badge--1" in html
 
@@ -432,7 +432,7 @@ class TestFrequencyBandRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "freq-badge--2" in html
 
@@ -446,7 +446,7 @@ class TestFrequencyBandRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "freq-badge--3" in html
 
@@ -460,7 +460,7 @@ class TestFrequencyBandRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "freq-badge--1" not in html
         assert "freq-badge--2" not in html
@@ -566,7 +566,7 @@ class TestExampleCarouselRoute:
         module = _make_module(db_session, level)
         lesson = self._make_lesson_with_examples(db_session, module, 3)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert 'class="example-carousel' in html
         assert "example-slide" in html
@@ -576,7 +576,7 @@ class TestExampleCarouselRoute:
         module = _make_module(db_session, level)
         lesson = self._make_lesson_with_examples(db_session, module, 2)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-examples-static" in html
         assert 'class="example-carousel' not in html
@@ -586,7 +586,7 @@ class TestExampleCarouselRoute:
         module = _make_module(db_session, level)
         lesson = self._make_lesson_with_examples(db_session, module, 1)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-examples-static" in html
         assert 'class="example-carousel' not in html
@@ -596,7 +596,7 @@ class TestExampleCarouselRoute:
         module = _make_module(db_session, level)
         lesson = self._make_lesson_with_examples(db_session, module, 4)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         # Each example creates one .example-slide element
         assert html.count("example-slide") >= 4
@@ -623,7 +623,7 @@ class TestExampleCarouselRoute:
         db_session.add(lesson)
         db_session.commit()
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "She is happy." in html
         assert 'class="example-carousel' not in html
@@ -673,7 +673,7 @@ class TestEtymologyRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-etymology" in html
         assert "From Latin" in html
@@ -689,7 +689,7 @@ class TestEtymologyRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-etymology" not in html
         assert "Происхождение слова" not in html
@@ -778,7 +778,7 @@ class TestAddToCustomListAPI:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f'/curriculum/lesson/{lesson.id}/vocabulary')
+        resp = client.get(f'/learn/{lesson.id}/')
         html = resp.get_data(as_text=True)
         assert resp.status_code == 200
         assert 'Interesting Words' not in html
@@ -821,7 +821,7 @@ class TestCulturalNoteRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-cultural-note" in html
         assert "Used in formal British contexts." in html
@@ -835,7 +835,7 @@ class TestCulturalNoteRoute:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "word-cultural-note" not in html
         assert "Культурный контекст" not in html
@@ -876,7 +876,7 @@ class TestAllOptionalSections:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert resp.status_code == 200
 
@@ -917,7 +917,7 @@ class TestNoEmptyLabels:
         lesson = _make_vocab_lesson(db_session, module, english)
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert resp.status_code == 200
 
@@ -958,7 +958,7 @@ class TestFlashcardFrequency:
         db_session.commit()
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert resp.status_code == 200
         assert "freq-badge--2" in html
@@ -982,7 +982,7 @@ class TestFlashcardFrequency:
         db_session.commit()
 
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/vocabulary")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert resp.status_code == 200
         assert "freq-badge--1" not in html

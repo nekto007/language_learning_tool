@@ -233,7 +233,7 @@ class TestRender:
         db_session.add(lesson)
         db_session.commit()
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/translation').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         start = html.index('id="tr-items"')
         markup = html[start:html.index('<script', start)]
         assert TRANSLATION_PAGE_SIZE == 5

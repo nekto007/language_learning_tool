@@ -388,7 +388,7 @@ window.finalTestData = {
 
 // Results page for the XHR success path (the server returns JSON, not a redirect,
 // when we submit via fetch — so the client navigates here itself).
-const FINAL_TEST_RESULTS_URL = {{ url_for('curriculum_lessons.final_test_results', lesson_id=lesson.id) | tojson }};
+const FINAL_TEST_RESULTS_URL = {{ url_for('learn.lesson_by_id', lesson_id=lesson.id, lesson_result=1) | tojson }};
 
 function submitReorderAnswer(questionIndex) {
   const bank = window.LLTWordBank.legacy(document.getElementById(`word-bank-${questionIndex}`));

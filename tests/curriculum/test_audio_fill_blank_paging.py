@@ -70,7 +70,7 @@ class TestOptionsAreShuffled:
     def test_first_option_is_not_always_the_answer(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 12)
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/audio-fill-blank').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         rendered = _rendered_options(html)
         assert len(rendered) == 12
         first_is_answer = [opts[0] == f'ans{i}' for i, opts in rendered.items()]
@@ -82,7 +82,7 @@ class TestOptionsAreShuffled:
     def test_lesson_row_is_not_mutated_by_rendering(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/audio-fill-blank')
+        client.get(f'/learn/{lesson.id}/')
         db_session.expire_all()
         stored = db_session.get(Lessons, lesson.id).content['items']
         for i, item in enumerate(stored):
@@ -94,7 +94,7 @@ class TestOptionsAreShuffled:
         _login(client, test_user)
         orders = set()
         for _ in range(6):
-            html = client.get(f'/curriculum/lesson/{lesson.id}/audio-fill-blank').get_data(as_text=True)
+            html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
             orders.add(tuple(tuple(v) for _, v in sorted(_rendered_options(html).items())))
         assert len(orders) > 1
 
@@ -127,7 +127,7 @@ class TestItemsArePaged:
     def test_twelve_items_make_three_pages_with_global_indices(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 12)
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/audio-fill-blank').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         markup = _lesson_markup(html)
         assert AFB_PAGE_SIZE == 5
         assert markup.count('class="afb-page"') == 3
@@ -143,7 +143,7 @@ class TestItemsArePaged:
     def test_short_lesson_has_one_page_and_no_pager(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 4)
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/audio-fill-blank').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         markup = _lesson_markup(html)
         assert markup.count('class="afb-page"') == 1
         assert 'id="afb-pager"' not in markup
@@ -153,7 +153,7 @@ class TestItemsArePaged:
         """Paging is a view: the answers list stays aligned with content.items."""
         lesson = _make_lesson(db_session, _module, 7)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/audio-fill-blank')
+        client.get(f'/learn/{lesson.id}/')
         answers = [f'ans{i}' for i in range(7)]
         answers[6] = 'wrong'
         resp = client.post(f'/curriculum/api/lesson/{lesson.id}/submit',
@@ -169,7 +169,7 @@ class TestItemsArePaged:
         """A completed replay expands pages; retry survives reload without reindexing."""
         lesson = _make_lesson(db_session, _module, 11)
         _login(client, test_user)
-        url = f'/curriculum/lesson/{lesson.id}/audio-fill-blank'
+        url = f'/learn/{lesson.id}/'
 
         client.get(url)
         completed = client.post(

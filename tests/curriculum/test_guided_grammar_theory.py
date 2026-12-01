@@ -90,7 +90,7 @@ def test_guided_grammar_renders_full_reference(
     db_session.add(progress)
     db_session.commit()
     for legacy_url in (url, f'/curriculum/lesson/{lesson.id}/grammar'):
-        legacy_response = client.get(legacy_url)
+        legacy_response = client.get(legacy_url, follow_redirects=True)
         assert legacy_response.status_code == 200
         legacy = BeautifulSoup(legacy_response.data, 'html.parser')
         assert legacy.select_one('#grammarForm input[name="answer_0"]')

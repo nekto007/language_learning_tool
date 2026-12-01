@@ -100,7 +100,7 @@ def state(user, lesson):
 @pytest.mark.parametrize('route', ['learn', 'form'])
 def test_get_has_all_five_inputs_and_revision(web_app, route):
     _, lesson, client = setup_lesson(web_app)
-    response = client.get(url(lesson, route))
+    response = client.get(url(lesson, route), follow_redirects=True)
     assert response.status_code == 200, (response.location, response.get_data(as_text=True))
     html = response.get_data(as_text=True)
     inputs = Inputs(html).inputs
@@ -155,7 +155,7 @@ def test_old_saved_answers_do_not_lock_new_revision(web_app, route, guided):
     db.session.add(LessonProgress(user_id=user.id, lesson_id=lesson.id, status='completed', score=100,
         data={'feedback': {'0': {'user_answer': 'STALE-ANSWER'}}, 'guided_revision': 'old-revision'}))
     db.session.commit()
-    response = client.get(url(lesson, route))
+    response = client.get(url(lesson, route), follow_redirects=True)
     assert response.status_code == 200, (response.location, response.get_data(as_text=True))
     field = next(i for i in Inputs(response.get_data(as_text=True)).inputs if i.get('name') == 'answer_0')
     assert field.get('value') == '' and 'readonly' not in field
@@ -209,7 +209,7 @@ def test_saved_current_feedback_still_renders(web_app, route):
         data={'feedback': {'0': {'user_answer': 'am', 'status': 'correct'}},
               'guided_revision': lesson.content['guided_catalog_digest']}))
     db.session.commit()
-    response = client.get(url(lesson, route))
+    response = client.get(url(lesson, route), follow_redirects=True)
     assert response.status_code == 200
     field = next(i for i in Inputs(response.get_data(as_text=True)).inputs if i.get('name') == 'answer_0')
     assert field.get('value') == 'am' and 'readonly' in field

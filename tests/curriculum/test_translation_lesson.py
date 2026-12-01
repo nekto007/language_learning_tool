@@ -203,13 +203,13 @@ class TestTranslationLessonRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_get_contains_russian_text(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session, russian="Я люблю кошек")
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert "Я люблю кошек" in resp.get_data(as_text=True)
 
     def test_get_redirects_wrong_type(self, app, db_session, test_user, client, test_lesson_vocabulary):
@@ -217,17 +217,17 @@ class TestTranslationLessonRoute:
         resp = client.get(f"/curriculum/lesson/{test_lesson_vocabulary.id}/translation")
         assert resp.status_code in (302, 400)
 
-    def test_lesson_detail_redirects_to_translation_route(self, app, db_session, test_user, client):
+    def test_lesson_detail_redirects_to_learn(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "translation" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_get_creates_lesson_progress(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
@@ -239,7 +239,7 @@ class TestTranslationLessonRoute:
             db_session, hint_words=["I", "love", "cats"]
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "translation-chips" in html
         assert "love" in html
@@ -247,7 +247,7 @@ class TestTranslationLessonRoute:
     def test_get_no_hint_section_when_no_hint_words(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         # The chips block is conditional on `item.hint_words` — when absent,
         # no actual `<div class="translation-chips-section">` is rendered.
@@ -258,7 +258,7 @@ class TestTranslationLessonRoute:
 
     def test_unauthenticated_redirects(self, app, db_session, client):
         lesson = _make_translation_lesson(db_session)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code in (302, 401, 403)
 
 
@@ -279,7 +279,7 @@ class TestTranslationSubmitRoute:
         {passed, score, correct_items, total_items, item_results}."""
         lesson = _make_translation_lesson(db_session, english="I love cats")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "I love cats")
         assert resp.status_code == 200
         data = resp.get_json()
@@ -290,7 +290,7 @@ class TestTranslationSubmitRoute:
     def test_wrong_answer_returns_passed_false(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session, english="I love cats")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "She hates dogs")
         assert resp.status_code == 200
         data = resp.get_json()
@@ -302,7 +302,7 @@ class TestTranslationSubmitRoute:
         for the client to reveal in the «правильно: …» strip."""
         lesson = _make_translation_lesson(db_session, english="I love cats")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "wrong answer here")
         data = resp.get_json()
         assert data["item_results"][0]["answer"] == "I love cats"
@@ -311,7 +311,7 @@ class TestTranslationSubmitRoute:
     def test_correct_answer_marks_progress_completed(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session, english="I love cats")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, "I love cats")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
@@ -322,7 +322,7 @@ class TestTranslationSubmitRoute:
     def test_wrong_answer_does_not_mark_completed(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session, english="I love cats")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, "totally wrong")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id

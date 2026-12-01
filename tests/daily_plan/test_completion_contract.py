@@ -123,7 +123,7 @@ class TestSubmitLessonReturnsDailyPlanCtx:
         lesson, pairs = _make_collocation_lesson(db_session)
         _login(client, test_user)
         # GET first to create the LessonProgress row the submit path expects.
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         resp = client.post(
             f'/curriculum/api/lesson/{lesson.id}/submit',
             json={'user_pairs': pairs},

@@ -248,27 +248,27 @@ class TestShadowReadingRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_get_creates_in_progress_record(self, app, db_session, test_user, client):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
         assert progress is not None
         assert progress.status == "in_progress"
 
-    def test_lesson_detail_redirects_to_shadow_reading_route(
+    def test_lesson_detail_redirects_to_learn(
         self, app, db_session, test_user, client
     ):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "shadow-reading" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_wrong_type_redirects(
         self, app, db_session, test_user, client, test_lesson_vocabulary
@@ -297,7 +297,7 @@ class TestShadowReadingSubmit:
     ):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, True)
         assert resp.status_code == 200
         data = resp.get_json()
@@ -309,7 +309,7 @@ class TestShadowReadingSubmit:
     ):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, False)
         assert resp.status_code == 200
         data = resp.get_json()
@@ -320,7 +320,7 @@ class TestShadowReadingSubmit:
     ):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, True)
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id

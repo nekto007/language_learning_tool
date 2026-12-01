@@ -316,7 +316,7 @@ class TestCollocationMatchingLessonRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_collocation_matching_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_get_contains_phrase(self, app, db_session, test_user, client):
@@ -325,20 +325,20 @@ class TestCollocationMatchingLessonRoute:
             pairs=[{"phrase": "make progress", "translation": "добиваться успеха"}],
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert "make progress" in resp.get_data(as_text=True)
 
-    def test_lesson_detail_redirects_to_collocation_route(self, app, db_session, test_user, client):
+    def test_lesson_detail_redirects_to_learn(self, app, db_session, test_user, client):
         lesson = _make_collocation_matching_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "collocation-matching" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_get_creates_lesson_progress(self, app, db_session, test_user, client):
         lesson = _make_collocation_matching_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
@@ -347,7 +347,7 @@ class TestCollocationMatchingLessonRoute:
 
     def test_unauthenticated_redirects(self, app, db_session, client):
         lesson = _make_collocation_matching_lesson(db_session)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code in (302, 401, 403)
 
 
@@ -373,7 +373,7 @@ class TestCollocationMatchingSubmitRoute:
     def test_all_correct_returns_100(self, app, db_session, test_user, client):
         lesson = _make_collocation_matching_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, self._all_correct_pairs())
         assert resp.status_code == 200
         data = resp.get_json()
@@ -390,7 +390,7 @@ class TestCollocationMatchingSubmitRoute:
         """
         lesson = _make_collocation_matching_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         submitted = {
             "make a decision": "нарушать правила",
             "break the rules": "идти на риск",
@@ -417,7 +417,7 @@ class TestCollocationMatchingSubmitRoute:
     def test_partial_score_calculated(self, app, db_session, test_user, client):
         lesson = _make_collocation_matching_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         partial_pairs = [
             {"phrase": "make a decision", "translation": "принять решение"},  # correct
             {"phrase": "break the rules", "translation": "идти на риск"},      # wrong
@@ -439,7 +439,7 @@ class TestCollocationMatchingSubmitRoute:
         """
         lesson = _make_collocation_matching_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         partial_pairs = [
             {"phrase": "make a decision", "translation": "принять решение"},  # correct
             {"phrase": "break the rules", "translation": "идти на риск"},      # wrong
@@ -461,7 +461,7 @@ class TestCollocationMatchingSubmitRoute:
     def test_correct_submission_marks_progress_completed(self, app, db_session, test_user, client):
         lesson = _make_collocation_matching_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, self._all_correct_pairs())
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id

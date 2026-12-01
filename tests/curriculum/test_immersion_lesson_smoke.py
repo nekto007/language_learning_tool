@@ -111,7 +111,7 @@ class TestDictationSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         progress = _get_progress(test_user.id, lesson.id)
         assert progress is not None
@@ -120,7 +120,7 @@ class TestDictationSmoke:
     def test_passing_answer_completes_lesson(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_text": "Hello world", "replay_count": 0, "hint_chars": 0, "lesson_type": "dictation"},
@@ -135,7 +135,7 @@ class TestDictationSmoke:
     def test_failing_answer_does_not_complete(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_text": "wrong answer here", "replay_count": 0, "hint_chars": 0, "lesson_type": "dictation"},
@@ -148,7 +148,7 @@ class TestDictationSmoke:
     def test_passing_response_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_text": "Hello world", "replay_count": 0, "hint_chars": 0, "lesson_type": "dictation"},
@@ -188,14 +188,14 @@ class TestAudioFillBlankSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_audio_fill_blank_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_all_correct_passes_lesson(self, app, db_session, test_user, client):
         lesson = _make_audio_fill_blank_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"answers": ["is", "are"], "replay_count": 0, "lesson_type": "audio_fill_blank"},
@@ -209,7 +209,7 @@ class TestAudioFillBlankSmoke:
     def test_all_wrong_fails_lesson(self, app, db_session, test_user, client):
         lesson = _make_audio_fill_blank_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"answers": ["nope", "nope"], "replay_count": 0, "lesson_type": "audio_fill_blank"},
@@ -221,7 +221,7 @@ class TestAudioFillBlankSmoke:
     def test_passing_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_audio_fill_blank_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"answers": ["is", "are"], "lesson_type": "audio_fill_blank"},
@@ -255,14 +255,14 @@ class TestTranslationSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_correct_answer_completes_lesson(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_answer": "I love cats", "lesson_type": "translation"},
@@ -278,7 +278,7 @@ class TestTranslationSmoke:
     def test_wrong_answer_does_not_complete(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_answer": "She hates dogs", "lesson_type": "translation"},
@@ -291,7 +291,7 @@ class TestTranslationSmoke:
     def test_passing_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_answer": "I love cats", "lesson_type": "translation"},
@@ -330,14 +330,14 @@ class TestSentenceCorrectionSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_sentence_correction_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_correct_answer_completes_lesson(self, app, db_session, test_user, client):
         lesson = _make_sentence_correction_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_answer": "She goes to school every day.", "lesson_type": "sentence_correction"},
@@ -352,7 +352,7 @@ class TestSentenceCorrectionSmoke:
     def test_wrong_answer_does_not_complete(self, app, db_session, test_user, client):
         lesson = _make_sentence_correction_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_answer": "She go to school every day.", "lesson_type": "sentence_correction"},
@@ -365,7 +365,7 @@ class TestSentenceCorrectionSmoke:
     def test_passing_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_sentence_correction_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_answer": "She goes to school every day.", "lesson_type": "sentence_correction"},
@@ -406,14 +406,14 @@ class TestWritingPromptSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_meets_words_and_checklist_completes_lesson(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -432,7 +432,7 @@ class TestWritingPromptSmoke:
     def test_too_short_does_not_complete(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -449,7 +449,7 @@ class TestWritingPromptSmoke:
     def test_passing_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -493,14 +493,14 @@ class TestSentenceCompletionSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_all_correct_passes_lesson(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"answers": ["home", "read"], "lesson_type": "sentence_completion"},
@@ -514,7 +514,7 @@ class TestSentenceCompletionSmoke:
     def test_all_wrong_fails_lesson(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"answers": ["nope", "wrong"], "lesson_type": "sentence_completion"},
@@ -526,7 +526,7 @@ class TestSentenceCompletionSmoke:
     def test_passing_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"answers": ["home", "read"], "lesson_type": "sentence_completion"},
@@ -565,14 +565,14 @@ class TestCollocationMatchingSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_collocation_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_all_correct_passes_lesson(self, app, db_session, test_user, client):
         lesson = _make_collocation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -592,7 +592,7 @@ class TestCollocationMatchingSmoke:
     def test_all_wrong_fails_lesson(self, app, db_session, test_user, client):
         lesson = _make_collocation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -610,7 +610,7 @@ class TestCollocationMatchingSmoke:
     def test_passing_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_collocation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/collocation-matching")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -654,14 +654,14 @@ class TestShadowReadingSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_self_assessed_true_completes_lesson(self, app, db_session, test_user, client):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"self_assessed": True, "lesson_type": "shadow_reading"},
@@ -675,7 +675,7 @@ class TestShadowReadingSmoke:
     def test_self_assessed_false_does_not_complete(self, app, db_session, test_user, client):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"self_assessed": False, "lesson_type": "shadow_reading"},
@@ -688,7 +688,7 @@ class TestShadowReadingSmoke:
     def test_passing_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_shadow_reading_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"self_assessed": True, "lesson_type": "shadow_reading"},
@@ -727,14 +727,14 @@ class TestPronunciationSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_pronunciation_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/pronunciation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_finish_true_completes_lesson(self, app, db_session, test_user, client):
         lesson = _make_pronunciation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/pronunciation")
+        client.get(f"/learn/{lesson.id}/")
         # Must submit at least one item attempt before finishing (item_index required)
         client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
@@ -754,7 +754,7 @@ class TestPronunciationSmoke:
     def test_item_attempt_self_assessed_returns_success(self, app, db_session, test_user, client):
         lesson = _make_pronunciation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/pronunciation")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"target_word": "through", "self_assessed": True, "lesson_type": "pronunciation"},
@@ -767,7 +767,7 @@ class TestPronunciationSmoke:
     def test_finish_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_pronunciation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/pronunciation")
+        client.get(f"/learn/{lesson.id}/")
         # Must submit at least one item attempt before finishing (item_index required)
         client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
@@ -815,14 +815,14 @@ class TestIdiomSmoke:
     def test_get_returns_200_and_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/idiom")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         assert _get_progress(test_user.id, lesson.id).status == "in_progress"
 
     def test_finish_true_completes_lesson(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/idiom")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"finish": True, "lesson_type": "idiom"},
@@ -836,7 +836,7 @@ class TestIdiomSmoke:
     def test_finish_false_does_not_complete(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/idiom")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"finish": False, "lesson_type": "idiom"},
@@ -849,7 +849,7 @@ class TestIdiomSmoke:
     def test_finish_includes_next_lesson_url(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/idiom")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"finish": True, "lesson_type": "idiom"},

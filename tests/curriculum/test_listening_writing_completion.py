@@ -116,22 +116,18 @@ class TestLogListeningAttemptScoreNone:
 # ---------------------------------------------------------------------------
 
 class TestListeningImmersionRouting:
-    def test_route_map_contains_listening_immersion(self, app, db_session, test_user, client):
-        """listening_immersion type is routed to its dedicated handler via the dispatcher."""
+    def test_listening_immersion_page_renders_directly(self, app, db_session, test_user, client):
         lesson = _make_lesson(
             db_session,
             lesson_type="listening_immersion",
             content={"text": "Listen carefully.", "audio_url": "/static/audio/test.mp3"},
         )
         _login(client, test_user)
-        resp = client.get(
-            f"/curriculum/lesson/{lesson.id}", follow_redirects=False
-        )
-        location = resp.headers.get("Location", "")
-        assert resp.status_code == 302
-        assert "listening-immersion" in location
+        resp = client.get(f"/learn/{lesson.id}/")
+        assert resp.status_code == 200
+        assert "/static/audio/test.mp3" in resp.text
 
-    def test_dispatcher_redirects_to_listening_immersion_route(
+    def test_dispatcher_redirects_to_learn(
         self, app, db_session, test_user, client
     ):
         lesson = _make_lesson(
@@ -144,7 +140,7 @@ class TestListeningImmersionRouting:
             f"/curriculum/lesson/{lesson.id}", follow_redirects=False
         )
         assert resp.status_code == 302
-        assert "listening-immersion" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_listening_immersion_route_returns_200(
         self, app, db_session, test_user, client
@@ -156,14 +152,14 @@ class TestListeningImmersionRouting:
         )
         _login(client, test_user)
         resp = client.get(
-            f"/curriculum/lesson/{lesson.id}/listening-immersion",
+            f"/learn/{lesson.id}/",
             follow_redirects=True,
         )
         # Either 200 (rendered) or redirect to /learn/ if content invalid —
         # the key requirement is no 500.
         assert resp.status_code in (200, 302)
 
-    def test_wrong_type_on_listening_immersion_route_returns_400(
+    def test_old_typed_address_redirects_to_the_actual_lesson(
         self, app, db_session, test_user, client
     ):
         lesson = _make_lesson(db_session, lesson_type="vocabulary")
@@ -171,7 +167,8 @@ class TestListeningImmersionRouting:
         resp = client.get(
             f"/curriculum/lesson/{lesson.id}/listening-immersion",
         )
-        assert resp.status_code == 400
+        assert resp.status_code == 302
+        assert resp.location == f"/learn/{lesson.id}/"
 
 
 # ---------------------------------------------------------------------------
@@ -252,7 +249,7 @@ class TestWritingSelfCheck:
     ):
         lesson = self._make_writing_lesson_route(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -272,7 +269,7 @@ class TestWritingSelfCheck:
     ):
         lesson = self._make_writing_lesson_route(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -293,7 +290,7 @@ class TestWritingSelfCheck:
         from app.curriculum.routes.lessons import _DEFAULT_WRITING_CHECKLIST
         lesson = self._make_writing_lesson_route(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -314,7 +311,7 @@ class TestWritingSelfCheck:
         from app.curriculum.routes.lessons import _DEFAULT_WRITING_CHECKLIST
         lesson = self._make_writing_lesson_route(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={

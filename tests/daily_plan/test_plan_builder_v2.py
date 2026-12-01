@@ -260,9 +260,7 @@ class TestFinalTestLayout:
         assert prep['data']['topic_id'] == topic.id
         assert prep['data']['pre_final_test'] is True
         assert prep['url'].startswith(f'/grammar-lab/topic/{topic.slug}')
-        # return_url must carry the /curriculum prefix — the final_test route
-        # lives under the curriculum blueprint, so a bare /lesson/... 404s.
-        assert 'return_url=/curriculum/lesson/' in prep['url']
+        assert 'return_url=/learn/' in prep['url']
 
     def test_final_test_first_warmup_layout(
         self, db_session, user_with_book, book_with_chapter,
@@ -308,5 +306,5 @@ class TestFinalTestLayout:
         assert kinds == ['srs', 'reading', 'grammar_review', 'curriculum']
         prep = items[2]
         assert prep['url'].startswith(f'/grammar-lab/topic/{topic.slug}')
-        assert 'return_url=/curriculum/lesson/' in prep['url']
+        assert 'return_url=/learn/' in prep['url']
         assert items[-1]['lesson_type'] == 'final_test'

@@ -213,7 +213,7 @@ def test_legacy_web_all_four_types_and_option_keys(
     monkeypatch.setattr('app.curriculum.routes.grammar_quiz_lessons.random.shuffle', lambda values: values.reverse())
     lesson = _lesson(db_session, module, kind, rows)
     route = f'/curriculum/lesson/{lesson.id}/{kind}?ui=legacy'
-    response = client.get(route)
+    response = client.get(route, follow_redirects=kind != 'final_test')
     if kind == 'final_test':
         assert response.status_code == 302
         active = client.get(response.location)

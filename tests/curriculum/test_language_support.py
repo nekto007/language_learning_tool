@@ -51,7 +51,7 @@ def test_quiz_support_preserves_canonical_options_and_keeps_audio_meaning_for_fe
                 'audio_text': "I haven't got a leash.", 'audio_translation': 'У меня нет поводка.'}
     lesson = _lesson(db_session, code, 'listening_quiz', {'exercises': [question]})
     _login(client, test_user)
-    response = client.get(f'/curriculum/lesson/{lesson.id}/quiz')
+    response = client.get(f'/learn/{lesson.id}/')
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     card = re.search(r'id="question-0"(.*?)id="feedback-0"', html, re.S).group(1)
@@ -80,7 +80,7 @@ def test_an_audio_utterance_is_not_shown_as_the_pre_answer_question(db_session, 
          'audio_translation': 'Я учитель.', 'options': ['Я учитель.', 'Я студент.'], 'correct': 'Я учитель.'},
     ]})
     _login(client, test_user)
-    html = client.get(f'/curriculum/lesson/{lesson.id}/quiz').get_data(as_text=True)
+    html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
     card = re.search(r'id="question-0"(.*?)id="feedback-0"', html, re.S).group(1)
     assert '<h3 class="question-text">Что вы услышали?</h3>' in card
     assert '<h3 class="question-text">I am a teacher.</h3>' not in card
@@ -94,7 +94,7 @@ def test_reading_question_support_and_passage_translation_switch(db_session, cli
                        'question_ru': 'С кем здороваются?', 'options': ['Anna', 'Emma'], 'correct': 'Anna'}],
     })
     _login(client, test_user)
-    response = client.get(f'/curriculum/lesson/{lesson.id}/text?ui=legacy')
+    response = client.get(f'/learn/{lesson.id}/?ui=legacy')
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     passage = BeautifulSoup(html, 'html.parser').select_one('#reading-legacy-passage')

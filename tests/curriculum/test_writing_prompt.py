@@ -272,50 +272,51 @@ class TestWritingPromptRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_get_contains_prompt_text(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, prompt="Talk about your favourite food.")
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert "Talk about your favourite food." in resp.get_data(as_text=True)
 
     def test_get_creates_lesson_progress(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
         assert progress is not None
         assert progress.status == "in_progress"
 
-    def test_lesson_detail_redirects_to_writing_prompt_route(self, app, db_session, test_user, client):
+    def test_lesson_detail_redirects_to_learn(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "writing-prompt" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_example_response_shown_in_template(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(
             db_session, example_response="I usually wake up at 7am..."
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "I usually wake up at 7am..." in html
 
     def test_unauthenticated_redirects(self, app, db_session, client):
         lesson = _make_writing_lesson(db_session)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code in (302, 401, 403)
 
     def test_wrong_lesson_type_redirects(self, app, db_session, test_user, client, test_lesson_vocabulary):
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{test_lesson_vocabulary.id}/writing-prompt")
-        assert resp.status_code in (302, 400)
+        assert resp.status_code == 302
+        assert resp.location == f"/learn/{test_lesson_vocabulary.id}/"
 
 
 # ---------------------------------------------------------------------------
@@ -343,7 +344,7 @@ class TestWritingPromptSubmitRoute:
     def test_submit_saves_writing_attempt(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, min_words=5)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, response_text="one two three four five six")
         from app.utils.db import db as _db
         rows = _db.session.query(UserWritingAttempt).filter_by(
@@ -354,14 +355,14 @@ class TestWritingPromptSubmitRoute:
     def test_submit_returns_200(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, min_words=5)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, response_text=self._long_text(5))
         assert resp.status_code == 200
 
     def test_checklist_completion_marks_lesson_done(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, min_words=5)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         text = " ".join(["word"] * 5)
         self._submit(client, lesson.id, response_text=text, checklist_completed=True)
         progress = LessonProgress.query.filter_by(
@@ -373,7 +374,7 @@ class TestWritingPromptSubmitRoute:
     def test_not_enough_words_does_not_complete(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, min_words=50, level_code="B1")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, response_text="too short", checklist_completed=True)
         data = resp.get_json()
         assert data["completed"] is False
@@ -382,7 +383,7 @@ class TestWritingPromptSubmitRoute:
     def test_unchecked_optional_items_do_not_block_completion(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, min_words=5)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         text = " ".join(["word"] * 5)
         # The client flag and unknown checklist items cannot affect readiness.
         resp = self._submit(
@@ -401,7 +402,7 @@ class TestWritingPromptSubmitRoute:
             db_session, min_words=3, example_response="Sample example here."
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(
             client, lesson.id,
             response_text="one two three four",
@@ -414,7 +415,7 @@ class TestWritingPromptSubmitRoute:
     def test_word_count_returned_in_response(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, min_words=3)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, response_text="one two three four five")
         data = resp.get_json()
         assert data["word_count"] == 5
@@ -442,7 +443,7 @@ class TestWritingPromptTask28:
     ):
         lesson = _make_writing_lesson(db_session)  # no checklist in content
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "Использовал(а) новые слова" in html
         assert "Структура предложений правильная" in html
@@ -455,7 +456,7 @@ class TestWritingPromptTask28:
         custom = ["My item one", "My item two"]
         lesson = _make_writing_lesson(db_session, checklist=custom)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "My item one" in html
         assert "My item two" in html
@@ -471,7 +472,7 @@ class TestWritingPromptTask28:
         ]
         lesson = _make_writing_lesson(db_session, checklist=labels, min_words=20)
         _login(client, test_user)
-        url = f"/curriculum/lesson/{lesson.id}/writing-prompt"
+        url = f"/learn/{lesson.id}/"
         html = client.get(url).get_data(as_text=True)
         assert "<span>Я поздоровался</span>" in html
         assert "<span>Я рассказал, что мне нравится</span>" in html
@@ -490,7 +491,7 @@ class TestWritingPromptTask28:
     ):
         lesson = _make_writing_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         # Count checklist inputs only; the global feedback widget can also
         # render checkboxes on authenticated pages.
@@ -509,7 +510,7 @@ class TestWritingPromptTask28:
     ):
         lesson = _make_writing_lesson(db_session, min_words=3)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={

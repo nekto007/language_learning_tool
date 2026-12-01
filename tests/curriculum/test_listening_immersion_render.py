@@ -126,36 +126,36 @@ class TestListeningImmersionRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_get_includes_audio_url(self, app, db_session, test_user, client):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        resp = client.get(f"/learn/{lesson.id}/")
         body = resp.get_data(as_text=True)
         assert "lesson_audio.mp3" in body
 
     def test_get_includes_translation(self, app, db_session, test_user, client):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        resp = client.get(f"/learn/{lesson.id}/")
         body = resp.get_data(as_text=True)
         assert "Привет" in body or "Я в порядке" in body
 
-    def test_lesson_detail_redirects_to_listening_immersion_route(
+    def test_lesson_detail_redirects_to_learn(
         self, app, db_session, test_user, client
     ):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "listening-immersion" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_get_creates_progress(self, app, db_session, test_user, client):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
@@ -164,7 +164,7 @@ class TestListeningImmersionRoute:
 
     def test_unauthenticated_redirects(self, app, db_session, client):
         lesson = _make_listening_immersion_lesson(db_session)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code in (302, 401, 403)
 
 
@@ -179,7 +179,7 @@ class TestListeningImmersionSubmit:
     ) -> None:
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        client.get(f"/learn/{lesson.id}/")
         lesson_id, user_id = lesson.id, test_user.id
 
         def failed_commit() -> None:
@@ -199,7 +199,7 @@ class TestListeningImmersionSubmit:
     def test_submit_self_assessed_completes(self, app, db_session, test_user, client):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"self_assessed": True, "lesson_type": "listening_immersion"},
@@ -212,7 +212,7 @@ class TestListeningImmersionSubmit:
     def test_submit_marks_progress_completed(self, app, db_session, test_user, client):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        client.get(f"/learn/{lesson.id}/")
         client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"self_assessed": True, "lesson_type": "listening_immersion"},
@@ -228,7 +228,7 @@ class TestListeningImmersionSubmit:
     ):
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"self_assessed": False, "lesson_type": "listening_immersion"},
@@ -246,7 +246,7 @@ class TestListeningImmersionSubmit:
         from app.curriculum.models import ListeningAttempt
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        client.get(f"/learn/{lesson.id}/")
         before = ListeningAttempt.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).count()
@@ -270,7 +270,7 @@ class TestListeningImmersionSubmit:
         from app.curriculum.models import ListeningAttempt
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/listening-immersion")
+        client.get(f"/learn/{lesson.id}/")
         client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"self_assessed": True, "lesson_type": "listening_immersion"},

@@ -13,7 +13,6 @@ from flask import (
     request, session, url_for,
 )
 from flask_login import current_user, login_required
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
 
 from app import limiter
@@ -22,6 +21,7 @@ from app.curriculum.constants import (
     PASSING_SCORE_DICTATION,
     get_lesson_passing_score,
 )
+from app.curriculum.lesson_urls import canonical_lesson_url
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.security import require_lesson_access
 from app.curriculum.grading import check_final_test_attempts_exhausted
@@ -180,88 +180,22 @@ def retry_display_progress(progress: 'LessonProgress | None', *, force: bool = F
 lessons_bp = Blueprint('curriculum_lessons', __name__)
 
 
-@lessons_bp.route('/lesson/<int:lesson_id>')
-@login_required
-@require_lesson_access
-def lesson_detail(lesson_id):
-    """Display lesson details and route to appropriate lesson type"""
-    lesson = Lessons.query.get_or_404(lesson_id)
+@lessons_bp.before_request
+def redirect_old_lesson_page() -> Response | None:
+    if request.method not in ('GET', 'HEAD'):
+        return None
+    # The listening quiz alias still checks that this is a listening quiz.
+    if request.endpoint == 'curriculum_lessons.listening_quiz_alias':
+        return None
+    location = canonical_lesson_url(request.full_path)
+    if location != request.full_path:
+        return redirect(request.script_root + location)
+    return None
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
 
-    if not progress:
-        try:
-            progress = LessonProgress(
-                user_id=current_user.id,
-                lesson_id=lesson.id,
-                status='in_progress',
-                started_at=datetime.now(UTC),
-                last_activity=datetime.now(UTC)
-            )
-            db.session.add(progress)
-            db.session.commit()
-        except IntegrityError:
-            # Concurrent request already created the row — fetch it
-            db.session.rollback()
-            progress = LessonProgress.query.filter_by(
-                user_id=current_user.id,
-                lesson_id=lesson.id,
-            ).first()
-        except Exception as e:
-            logger.error(f"Error creating lesson progress: {str(e)}")
-            db.session.rollback()
-            flash('Ошибка при создании прогресса урока', 'error')
-            return redirect('/learn/')
-    else:
-        if progress.status != 'completed':
-            progress.last_activity = datetime.now(UTC)
-            db.session.commit()
-
-    route_map = {
-        'vocabulary': 'curriculum_lessons.vocabulary_lesson',
-        'grammar': 'curriculum_lessons.grammar_lesson',
-        'matching': 'curriculum_lessons.matching_lesson',
-        'text': 'curriculum_lessons.text_lesson',
-        'reading': 'curriculum_lessons.text_lesson',
-        'card': 'curriculum_lessons.card_lesson',
-        'flashcards': 'curriculum_lessons.card_lesson',
-        'listening_immersion': 'curriculum_lessons.listening_immersion_lesson',
-        'final_test': 'curriculum_lessons.final_test_lesson',
-        'ordering_quiz': 'curriculum_lessons.quiz_lesson',
-        'translation_quiz': 'curriculum_lessons.quiz_lesson',
-        'listening_quiz': 'curriculum_lessons.quiz_lesson',
-        'dialogue_completion_quiz': 'curriculum_lessons.quiz_lesson',
-        'listening_immersion_quiz': 'curriculum_lessons.text_lesson',
-        'quiz': 'curriculum_lessons.quiz_lesson',
-        'dictation': 'curriculum_lessons.dictation_lesson',
-        'audio_fill_blank': 'curriculum_lessons.audio_fill_blank_lesson',
-        'translation': 'curriculum_lessons.translation_lesson',
-        'sentence_correction': 'curriculum_lessons.sentence_correction_lesson',
-        'writing_prompt': 'curriculum_lessons.writing_prompt_lesson',
-        'sentence_completion': 'curriculum_lessons.sentence_completion_lesson',
-        'collocation_matching': 'curriculum_lessons.collocation_matching_lesson',
-        'shadow_reading': 'curriculum_lessons.shadow_reading_lesson',
-        'pronunciation': 'curriculum_lessons.pronunciation_lesson',
-        'idiom': 'curriculum_lessons.idiom_lesson',
-    }
-
-    route_name = route_map.get(lesson.type)
-    if route_name:
-        # Preserve query string across the type-routing redirect so
-        # ?from=linear_plan&slot=... survives — otherwise the lesson page
-        # loses its daily-plan context and renders catalog-style CTAs
-        # after completion.
-        query = request.query_string.decode('utf-8') if request.query_string else ''
-        target = url_for(route_name, lesson_id=lesson.id)
-        if query:
-            target = f'{target}?{query}'
-        return redirect(target)
-    else:
-        flash(f'Неизвестный тип урока: {lesson.type}', 'error')
-        return redirect('/learn/')
+@lessons_bp.get('/lesson/<int:lesson_id>')
+def lesson_detail(lesson_id: int) -> Response:
+    return redirect(url_for('learn.lesson_by_id', lesson_id=lesson_id))
 
 
 @lessons_bp.route('/api/lesson/<int:lesson_id>/progress', methods=['POST'])

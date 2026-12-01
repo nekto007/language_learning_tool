@@ -279,7 +279,7 @@ class TestRender:
         ]
         lesson = _make_lesson(db_session, _module, many)
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/text').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         assert 'data-correct=' not in html and 'data-explanation=' not in html
         blocks = re.findall(r'data-question-index="(\d+)" data-question-type="multiple_choice"(.*?)</div>\s*<div class="answer-feedback"', html, re.S)
         assert len(blocks) == 10
@@ -294,7 +294,7 @@ class TestRender:
         lesson = _make_lesson(db_session, _module, QUESTIONS)
         _login(client, test_user)
         for _ in range(3):
-            client.get(f'/curriculum/lesson/{lesson.id}/text')
+            client.get(f'/learn/{lesson.id}/')
         db_session.expire_all()
         stored = db_session.get(Lessons, lesson.id).content['exercises']
         assert stored[0]['options'] == ['Australia', 'Canada', 'Spain', 'Peru']
@@ -303,7 +303,7 @@ class TestRender:
     def test_matching_renders_as_a_pair_widget(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, QUESTIONS)
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/text').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         assert 'id="rd-match-4"' in html
         assert html.count('data-action="match-left"') == 3 and html.count('data-action="match-right"') == 3
         right = html.split('aria-label="Перевод"', 1)[1].split('</div>', 1)[0]

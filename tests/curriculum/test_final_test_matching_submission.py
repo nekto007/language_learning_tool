@@ -144,7 +144,7 @@ class TestExhaustedAttemptsRedirect:
         )
 
         assert response.status_code == 302
-        assert '/final_test' in response.headers['Location']
+        assert response.location == f'/learn/{matching_final_test.id}/'
 
     def test_xhr_post_over_quota_returns_429(
         self, authenticated_client, db_session, matching_final_test,

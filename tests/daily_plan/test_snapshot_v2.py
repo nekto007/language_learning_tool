@@ -573,6 +573,24 @@ def _day_secured(user_id, overlaid):
     return compute_day_secured_from_activity(plan, completion)
 
 
+def test_overlay_normalizes_old_lesson_and_grammar_return_links(user: User, vocabulary_lesson: Lessons) -> None:
+    lesson_id = vocabulary_lesson.id
+    old_lesson = _curriculum_item(lesson_id)
+    old_prep = {
+        'id': 'grammar_review:prep', 'kind': 'grammar_review',
+        'url': f'/grammar-lab/topic/example?return_url=/curriculum/lesson/{lesson_id}/final_test',
+        'data': {},
+    }
+    snapshot = _snapshot_of([old_prep, old_lesson])
+    result = overlay_completion(user.id, snapshot, real_db)
+
+    assert [item['url'] for item in result] == [
+        f'/grammar-lab/topic/example?return_url=/learn/{lesson_id}/', f'/learn/{lesson_id}/',
+    ]
+    assert snapshot['items'] == [old_prep, old_lesson]
+    assert '/curriculum/lesson/' in old_prep['url'] and '/curriculum/lesson/' in old_lesson['url']
+
+
 class TestDeletedLessonSelfHeal:
     """DP-005: урок, удалённый админом среди дня, обязан покинуть required.
 

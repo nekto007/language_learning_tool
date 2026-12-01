@@ -21,6 +21,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from app.curriculum.lesson_urls import canonical_plan_url
+
 logger = logging.getLogger(__name__)
 
 # v3: bumped to invalidate v2 snapshots that froze a broken grammar-prep
@@ -306,6 +308,8 @@ def overlay_completion(
         if completed:
             merged['eta_minutes'] = 0
             merged['url'] = None
+        elif isinstance(merged.get('url'), str):
+            merged['url'] = canonical_plan_url(merged['url'])
         items_out.append(merged)
     return items_out
 
@@ -369,7 +373,7 @@ def _curriculum_lesson_unreachable(
     """True when the frozen curriculum slot points at a lesson that is gone.
 
     An admin deleting a lesson (or a module, cascading into its lessons) mid-day
-    leaves the snapshot pointing at ``/curriculum/lesson/<id>/…`` → 404, while
+    leaves the snapshot pointing at a deleted lesson → 404, while
     ``_curriculum_lesson_done_today`` can never turn True for a row that no
     longer exists and ``skip-lesson`` rejects the id as ``invalid_lesson``.
     The day then cannot be closed by any amount of work (DP-005).

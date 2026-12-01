@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import relationship
 
+from app.curriculum.lesson_urls import canonical_lesson_url
 from app.utils.db import db
 
 
@@ -34,7 +35,7 @@ class Notification(db.Model):
             'type': self.type,
             'title': self.title,
             'message': self.message,
-            'link': self.link,
+            'link': canonical_lesson_url(self.link) if self.link else self.link,
             'icon': self.icon,
             'read': self.read,
             'created_at': self.created_at.isoformat() if self.created_at else None,

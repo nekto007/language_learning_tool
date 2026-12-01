@@ -26,8 +26,7 @@ Final-test guard:
 - ``grammar_prep`` resolves the first ``type='grammar'`` lesson of the
   final test's module (ordered by ``Lessons.number``) with a non-null
   ``grammar_topic_id`` and points at the grammar-lab topic with
-  ``?return_url=/curriculum/lesson/<id>/final_test`` (the final_test route
-  lives under the ``/curriculum`` blueprint prefix).
+  ``?return_url=/learn/<id>/`` for the final test.
 - If the module has no grammar topic, the prep step is skipped.
 
 Skill kinds (listening / speaking / writing) are intentionally absent
@@ -414,11 +413,7 @@ def _grammar_prep_item_dict(
     if topic is None:
         return None
 
-    # lessons_bp is registered with url_prefix='/curriculum'
-    # (app/curriculum/__init__.py), so the final_test route resolves at
-    # /curriculum/lesson/<id>/final_test. Omitting the prefix here sent the
-    # grammar-prep return_url to a non-existent /lesson/<id>/final_test → 404.
-    final_test_url = f'/curriculum/lesson/{int(final_test_lesson.id)}/final_test'
+    final_test_url = f'/learn/{int(final_test_lesson.id)}/'
     prep_url = (
         f'/grammar-lab/topic/{topic.slug}'
         f'?return_url={final_test_url}'

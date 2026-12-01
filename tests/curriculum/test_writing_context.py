@@ -33,7 +33,7 @@ def writing(receipt: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[st
 
 def opened(client: FlaskClient, lesson: int) -> str:
     g.pop('_login_user', None)
-    response = client.get(f'/curriculum/lesson/{lesson}/writing-prompt')
+    response = client.get(f'/learn/{lesson}/')
     assert response.status_code == 200
     token = re.search(r'const WRITING_CONTEXT = ("[^"]+");', response.text)
     assert token
@@ -72,7 +72,7 @@ def test_web_opening_uses_one_revision_even_when_progress_initialization_commits
             commit()
 
     monkeypatch.setattr(db.session, 'commit', publish_after_progress_commit)
-    response = client.get(f'/curriculum/lesson/{lesson.id}/writing-prompt')
+    response = client.get(f'/learn/{lesson.id}/')
     assert response.status_code == 200 and published
     page = BeautifulSoup(response.data, 'html.parser')
     assert page.select_one('#prompt-text').text == B['prompt']

@@ -94,7 +94,7 @@ class TestProgressBarUpdates:
             ],
         })
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         assert "lesson-shell__progress-bar" in html
@@ -111,7 +111,7 @@ class TestProgressBarUpdates:
             ],
         })
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         assert "lesson-shell__progress" in html
@@ -125,7 +125,7 @@ class TestProgressBarUpdates:
             "mode": "ru_to_en",
         })
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         assert "lesson-shell__progress" in html

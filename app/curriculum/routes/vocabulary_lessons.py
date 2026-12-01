@@ -537,7 +537,9 @@ def render_text_lesson(lesson):
             return jsonify(result), (200 if result.get('success') else 400)
         if not result.get('success'):
             flash(result.get('message') or 'Ответьте на все вопросы, чтобы завершить урок.', 'error')
-            return redirect(request.path)
+            return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id,
+                                    ui=request.args.get('ui'), slot=request.args.get('slot'),
+                                    **{'from': request.args.get('from')}))
 
         flash('Урок отмечен как прочитанный!', 'success')
         return redirect(f'/learn/{lesson.id}/')
@@ -551,6 +553,7 @@ def render_text_lesson(lesson):
     if progress and progress.data:
         saved_comprehension = progress.data.get('comprehension')
 
+    vocab_js_data = _build_vocab_js_data(cleaned_content.get('vocabulary') or [])
     _prepare_reading_questions_for_display(cleaned_content)
 
     return render_template(
@@ -561,7 +564,8 @@ def render_text_lesson(lesson):
         book=book,
         progress=retry_display_progress(progress),
         next_lesson=next_lesson,
-        saved_comprehension=saved_comprehension
+        saved_comprehension=saved_comprehension,
+        vocab_js_data=vocab_js_data,
     )
 
 
@@ -991,10 +995,14 @@ def text_lesson(lesson_id):
             return jsonify(result), (200 if result.get('success') else 400)
         if not result.get('success'):
             flash(result.get('message') or 'Ответьте на все вопросы, чтобы завершить урок.', 'error')
-            return redirect(request.path)
+            return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id,
+                                    ui=request.args.get('ui'), slot=request.args.get('slot'),
+                                    **{'from': request.args.get('from')}))
 
         flash('Урок отмечен как прочитанный!', 'success')
-        return redirect(url_for('curriculum_lessons.text_lesson', lesson_id=lesson.id))
+        return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id,
+                                ui=request.args.get('ui'), slot=request.args.get('slot'),
+                                **{'from': request.args.get('from')}))
 
     book = None
     if lesson.book_id:

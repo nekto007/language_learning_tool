@@ -91,7 +91,7 @@ class TestSharedShellRendering:
             },
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         for cls in SHELL_CLASSES:
@@ -110,7 +110,7 @@ class TestSharedShellRendering:
             },
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         for cls in SHELL_CLASSES:
@@ -122,7 +122,7 @@ class TestSharedShellRendering:
             content={"items": [{"word": "hello"}, {"word": "world"}]},
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/pronunciation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         for cls in SHELL_CLASSES:
@@ -166,7 +166,7 @@ class TestOptionBtnTaxonomy:
             },
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "option-btn" in html
         assert 'aria-pressed="false"' in html
@@ -217,7 +217,7 @@ class TestSubmissionRoundTrips:
             content={"audio_url": "/a.mp3", "text": "x", "translation": "у"},
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/shadow-reading")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"self_assessed": True, "lesson_type": "shadow_reading",
@@ -244,7 +244,7 @@ class TestSubmissionRoundTrips:
             },
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -265,7 +265,7 @@ class TestSubmissionRoundTrips:
             content={"items": [{"word": "hello"}]},
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/pronunciation")
+        client.get(f"/learn/{lesson.id}/")
         # Must submit at least one item attempt before finishing
         client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
@@ -296,7 +296,7 @@ class TestSubmissionRoundTrips:
             },
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={

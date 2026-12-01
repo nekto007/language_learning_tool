@@ -272,20 +272,20 @@ class TestAudioFillBlankRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
-    def test_lesson_detail_redirects_to_afb_route(self, app, db_session, test_user, client):
+    def test_lesson_detail_redirects_to_learn(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "audio-fill-blank" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_get_creates_lesson_progress(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
@@ -308,7 +308,7 @@ class TestAudioFillBlankSubmit:
     def test_all_correct_returns_passed_true(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ["goes", "like"])
         assert resp.status_code == 200
         data = resp.get_json()
@@ -318,7 +318,7 @@ class TestAudioFillBlankSubmit:
     def test_all_wrong_returns_passed_false(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ["wrong", "wrong"])
         assert resp.status_code == 200
         data = resp.get_json()
@@ -328,7 +328,7 @@ class TestAudioFillBlankSubmit:
     def test_response_includes_item_results(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ["goes", "like"])
         data = resp.get_json()
         assert "item_results" in data
@@ -337,7 +337,7 @@ class TestAudioFillBlankSubmit:
     def test_response_hides_answers_on_failure(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         # Failed submission should NOT reveal correct answers in item_results
         fail_resp = self._submit(client, lesson.id, ["wrong", "wrong"])
         fail_data = fail_resp.get_json()
@@ -355,7 +355,7 @@ class TestAudioFillBlankSubmit:
     def test_passed_marks_progress_completed(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, ["goes", "like"])
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
@@ -373,7 +373,7 @@ class TestAudioFillBlankSubmit:
             }],
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ["goes"])
         data = resp.get_json()
         assert data["passed"] is True
@@ -388,7 +388,7 @@ class TestAudioFillBlankSubmit:
             }],
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/audio-fill-blank")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ["go"])
         data = resp.get_json()
         assert data["passed"] is False

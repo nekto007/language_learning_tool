@@ -239,7 +239,7 @@ class TestTextLessonVocabData:
             vocabulary=[{"word": word.english_word, "translation": "свобода"}],
         )
 
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/text")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         data = resp.data.decode("utf-8")
         assert "lessonVocabData" in data
@@ -254,7 +254,7 @@ class TestTextLessonVocabData:
         module = _make_module(db_session, level)
         lesson = _make_text_lesson(db_session, module, vocabulary=None)
 
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/text")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         data = resp.data.decode("utf-8")
         # With no vocabulary, the data JSON element is not rendered (the JS tag is always present)
@@ -273,7 +273,7 @@ class TestTextLessonVocabData:
             vocabulary=[{"word": word.english_word, "translation": "справедливость"}],
         )
 
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/text")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         data = resp.data.decode("utf-8")
         # Extract the JSON from the script tag

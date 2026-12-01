@@ -236,25 +236,25 @@ class TestIdiomRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f'/curriculum/lesson/{lesson.id}/idiom')
+        resp = client.get(f'/learn/{lesson.id}/')
         assert resp.status_code == 200
 
     def test_get_creates_in_progress_record(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/idiom')
+        client.get(f'/learn/{lesson.id}/')
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
         assert progress is not None
         assert progress.status == 'in_progress'
 
-    def test_lesson_detail_redirects_to_idiom_route(self, app, db_session, test_user, client):
+    def test_lesson_detail_redirects_to_learn(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f'/curriculum/lesson/{lesson.id}', follow_redirects=False)
         assert resp.status_code == 302
-        assert 'idiom' in resp.headers.get('Location', '')
+        assert resp.location == f'/learn/{lesson.id}/'
 
     def test_wrong_type_redirects(self, app, db_session, test_user, client, test_lesson_vocabulary):
         _login(client, test_user)
@@ -277,7 +277,7 @@ class TestIdiomSubmit:
     def test_finish_true_returns_completed(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/idiom')
+        client.get(f'/learn/{lesson.id}/')
         resp = self._submit(client, lesson.id, finish=True)
         assert resp.status_code == 200
         data = resp.get_json()
@@ -287,7 +287,7 @@ class TestIdiomSubmit:
     def test_finish_false_not_completed(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/idiom')
+        client.get(f'/learn/{lesson.id}/')
         resp = self._submit(client, lesson.id, finish=False)
         assert resp.status_code == 200
         data = resp.get_json()
@@ -296,7 +296,7 @@ class TestIdiomSubmit:
     def test_finish_marks_lesson_completed(self, app, db_session, test_user, client):
         lesson = _make_idiom_lesson(db_session)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/idiom')
+        client.get(f'/learn/{lesson.id}/')
         self._submit(client, lesson.id, finish=True)
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id

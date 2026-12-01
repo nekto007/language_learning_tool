@@ -93,7 +93,8 @@ def test_final_check_never_returns_feedback_and_submission_enforces_attempt_cap(
 
 
 @pytest.mark.parametrize("path", ["/learn/{id}/?ui=legacy", "/curriculum/lesson/{id}/final_test?ui=legacy",
-                                 "/curriculum/lesson/{id}?ui=legacy"])
+                                 "/curriculum/lesson/{id}?ui=legacy", "/learn/{id}/?lesson_result=1",
+                                 "/curriculum/lesson/{id}/final_test/results"])
 def test_every_final_get_uses_safe_renderer_even_with_legacy_draft(course, path):
     from tests.api.test_web_objective_practice import cookie_client
     from app.curriculum.models import LessonProgress

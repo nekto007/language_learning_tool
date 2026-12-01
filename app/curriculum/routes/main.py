@@ -9,6 +9,7 @@ from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
+from app.curriculum.lesson_urls import canonical_plan_url
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.security import require_lesson_access
 from app.utils.db import db
@@ -17,21 +18,6 @@ logger = logging.getLogger(__name__)
 
 # Create blueprint for main routes - use curriculum name for compatibility
 main_bp = Blueprint('curriculum', __name__)
-
-_CANONICAL_LESSON_ROUTE_TYPES = frozenset({
-    'dictation',
-    'audio_fill_blank',
-    'translation',
-    'sentence_correction',
-    'writing_prompt',
-    'sentence_completion',
-    'collocation_matching',
-    'shadow_reading',
-    'pronunciation',
-    'idiom',
-    'listening_immersion',
-})
-
 
 @main_bp.route('/')
 @login_required
@@ -517,7 +503,7 @@ def _plan_entry_redirect(lesson: Lessons, *, completed: bool) -> Response | None
     completion, *_ = compute_plan_steps(plan, summary)
     current = next_unified_item(plan, completion)
     path = url_for('learn.lesson_by_id', lesson_id=lesson.id)
-    href = (current or {}).get('url') or ''
+    href = canonical_plan_url((current or {}).get('url') or '')
     destination = urlsplit(href)
     same_lesson = destination.path.rstrip('/') == path.rstrip('/') and not (destination.scheme or destination.netloc)
 
@@ -550,7 +536,7 @@ def _course_entry_redirect(lesson: Lessons) -> Response | None:
 @learn_bp.route('/<int:lesson_id>/', methods=['GET', 'POST'])
 @login_required
 def lesson_by_id(lesson_id: int) -> Response | str:
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         lesson = Lessons.query.get_or_404(lesson_id)
         completed = LessonProgress.query.filter_by(
             user_id=current_user.id, lesson_id=lesson_id, status='completed',
@@ -569,27 +555,44 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
     """Прямой рендер урока: /learn/{lesson_id}/"""
     from app.curriculum.routes.card_lessons import render_card_lesson
     from app.curriculum.routes.grammar_quiz_lessons import (
+        render_final_test_results,
         render_final_test_lesson,
         render_grammar_lesson,
         render_quiz_lesson,
     )
+    from app.curriculum.routes.lessons import (
+        audio_fill_blank_lesson,
+        collocation_matching_lesson,
+        dictation_lesson,
+        idiom_lesson,
+        pronunciation_lesson,
+        sentence_completion_lesson,
+        sentence_correction_lesson,
+        shadow_reading_lesson,
+        translation_lesson,
+        writing_prompt_lesson,
+    )
     from app.curriculum.routes.vocabulary_lessons import (
+        listening_immersion_lesson,
         render_matching_lesson,
         render_text_lesson,
         render_vocabulary_lesson,
     )
 
     lesson = Lessons.query.get_or_404(lesson_id)
-    if request.method == 'GET' and not lesson.content:
+    page_request = request.method in ('GET', 'HEAD')
+    if page_request and not lesson.content:
         from app.curriculum.constants import is_objective_practice
         if lesson.type == 'final_test' or is_objective_practice(lesson):
             return render_template('curriculum/lessons/empty_content.html', lesson=lesson)
-    if request.method == 'GET' and lesson.type == 'final_test':
+    if page_request and lesson.type == 'final_test':
+        if request.args.get('lesson_result') == '1':
+            return render_final_test_results(lesson)
         # Final keys must never return through the old browser renderer, even
         # for a bookmarked ?ui=legacy URL or a pre-rollout draft.
         from app.curriculum.routes.guided_practice import render_practice
         return render_practice(lesson)
-    if request.method == 'GET' and request.args.get('ui') != 'legacy':
+    if page_request and request.args.get('ui') != 'legacy':
         from app.curriculum.constants import is_objective_practice
         if is_objective_practice(lesson):
             from app.curriculum.routes.guided_practice import render_practice, uses_legacy_practice
@@ -604,16 +607,22 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
         revision_error = _guided_grammar_revision_error(lesson, request.form)
         if revision_error:
             return revision_error
-    if lesson.type in _CANONICAL_LESSON_ROUTE_TYPES:
-        # Сохраняем query string при редиректе: иначе ?from=linear_plan&
-        # slot=... теряется и daily_plan_ctx приходит is_daily_plan=False,
-        # из-за чего на listening_immersion/quiz/final_test показывались
-        # каталожные CTA вместо «На дашборд / Следующий урок плана».
-        query = request.query_string.decode('utf-8') if request.query_string else ''
-        target = url_for('curriculum_lessons.lesson_detail', lesson_id=lesson.id)
-        if query:
-            target = f'{target}?{query}'
-        return redirect(target)
+    specialized_views = {
+        'dictation': dictation_lesson,
+        'audio_fill_blank': audio_fill_blank_lesson,
+        'translation': translation_lesson,
+        'sentence_correction': sentence_correction_lesson,
+        'writing_prompt': writing_prompt_lesson,
+        'sentence_completion': sentence_completion_lesson,
+        'collocation_matching': collocation_matching_lesson,
+        'shadow_reading': shadow_reading_lesson,
+        'pronunciation': pronunciation_lesson,
+        'idiom': idiom_lesson,
+        'listening_immersion': listening_immersion_lesson,
+    }
+    specialized_view = specialized_views.get(lesson.type)
+    if specialized_view and not page_request:
+        abort(405)
 
     # Guided POST persists progress only after revision validation and grading;
     # keep the lesson lock until that transaction commits.
@@ -627,9 +636,7 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
             lesson_id=lesson.id
         ).first()
 
-        # Кнопка «Повторить» (?retry=true) — единая пересдача для типов,
-        # которые рендерятся прямо здесь (канонические получают reset в
-        # своих view через redirect с сохранением query string).
+        # A retry starts a new presentation without resetting earned progress.
         from app.curriculum.routes.lessons import maybe_reset_lesson_progress
         maybe_reset_lesson_progress(progress)
 
@@ -660,6 +667,9 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
             if progress.status != 'completed':
                 progress.last_activity = datetime.now(UTC)
                 db.session.commit()
+
+    if specialized_view:
+        return specialized_view(lesson_id=lesson_id)
 
     # Маппинг типов уроков на render-функции
     render_map = {

@@ -83,7 +83,7 @@ def _unique(prefix: str) -> str:
 
 def _get(app, client, lesson) -> str:
     with app.test_request_context():
-        url = url_for('curriculum_lessons.vocabulary_lesson', lesson_id=lesson.id)
+        url = url_for('learn.lesson_by_id', lesson_id=lesson.id)
     resp = client.get(url)
     assert resp.status_code == 200
     return resp.get_data(as_text=True)
@@ -394,7 +394,7 @@ def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, c
         'familiar': sorted([known, old]), 'new': [fresh],
     }
     for path in (f'/learn/{lesson.id}/', f'/curriculum/lesson/{lesson.id}/vocabulary'):
-        opened = client.get(path)
+        opened = client.get(path, follow_redirects=True)
         assert opened.status_code == 200
         page = BeautifulSoup(opened.data, 'html.parser')
         panel = page.select_one('#confirmed-lesson-result')

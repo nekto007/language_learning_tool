@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import limiter
 from app.books.grammar_example import grammar_book_example
+from app.curriculum.lesson_urls import canonical_lesson_url
 from app.curriculum.routes.public import PUBLIC_CEFR_CODES
 from app.grammar_lab import grammar_lab_bp
 from app.grammar_lab.models import GrammarExercise, GrammarTopic, UserGrammarExercise
@@ -190,7 +191,7 @@ def topic_detail(slug):
 
     from app.auth.routes import get_safe_redirect_url
     raw_return_url = request.args.get('return_url', '')
-    return_url = get_safe_redirect_url(raw_return_url, fallback='grammar_lab.topics') if raw_return_url else ''
+    return_url = canonical_lesson_url(get_safe_redirect_url(raw_return_url, fallback='grammar_lab.topics')) if raw_return_url else ''
 
     example = grammar_book_example(current_user, topic_slug=slug)
     return render_template(
@@ -223,7 +224,7 @@ def practice(topic_id=None):
     # Validate return_url to prevent open redirect attacks (including backslash tricks)
     from app.auth.routes import get_safe_redirect_url
     raw_return_url = request.args.get('return_url', '')
-    return_url = get_safe_redirect_url(raw_return_url, fallback='grammar_lab.topics') if raw_return_url else ''
+    return_url = canonical_lesson_url(get_safe_redirect_url(raw_return_url, fallback='grammar_lab.topics')) if raw_return_url else ''
 
     if topic_id:
         session = grammar_service.start_topic_practice(topic_id, current_user.id, reset_session_attempts=False)

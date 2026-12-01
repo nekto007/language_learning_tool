@@ -308,52 +308,54 @@ class TestSentenceCompletionLessonRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_get_contains_prompt_text(self, app, db_session, test_user, client):
         items = [{'prompt': 'The quick brown fox', 'answer': 'jumps'}]
         lesson = _make_sentence_completion_lesson(db_session, items=items)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert "The quick brown fox" in resp.get_data(as_text=True)
 
     def test_get_creates_lesson_progress(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
         assert progress is not None
         assert progress.status == "in_progress"
 
-    def test_lesson_detail_redirects_to_completion_route(self, app, db_session, test_user, client):
+    def test_lesson_detail_redirects_to_learn(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "sentence-completion" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_unauthenticated_redirects(self, app, db_session, client):
         lesson = _make_sentence_completion_lesson(db_session)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code in (302, 401, 403)
 
     def test_wrong_lesson_type_redirects(self, app, db_session, test_user, client, test_lesson_vocabulary):
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{test_lesson_vocabulary.id}/sentence-completion")
-        assert resp.status_code in (302, 400)
+        assert resp.status_code == 302
+        assert resp.location.split('?')[0] == f"/learn/{test_lesson_vocabulary.id}/"
 
     def test_get_linear_plan_renders_daily_plan_context(
         self, app, db_session, test_user, client, monkeypatch
     ):
         lesson = _make_sentence_completion_lesson(db_session)
 
-        def fake_plan(user_id, db):
+        def fake_plan(user_id, db=None):
             return {
                 'required': [
                     {
+                        'id': f'curriculum:{lesson.id}',
                         'kind': 'curriculum',
                         'title': 'Current lesson',
                         'url': f'/learn/{lesson.id}/?from=linear_plan&slot=curriculum',
@@ -361,6 +363,7 @@ class TestSentenceCompletionLessonRoute:
                         'data': {'lesson_id': lesson.id},
                     },
                     {
+                        'id': 'srs:global',
                         'kind': 'srs',
                         'title': 'Review cards',
                         'url': '/study/cards?from=linear_plan&slot=srs',
@@ -374,7 +377,7 @@ class TestSentenceCompletionLessonRoute:
         monkeypatch.setattr('app.daily_plan.plan.get_daily_plan', fake_plan)
         _login(client, test_user)
         resp = client.get(
-            f"/curriculum/lesson/{lesson.id}/sentence-completion"
+            f"/learn/{lesson.id}/"
             "?from=linear_plan&slot=curriculum"
         )
 
@@ -403,7 +406,7 @@ class TestSentenceCompletionSubmitRoute:
         ]
         lesson = _make_sentence_completion_lesson(db_session, items=items)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ['runs', 'sings'])
         assert resp.status_code == 200
         data = resp.get_json()
@@ -418,7 +421,7 @@ class TestSentenceCompletionSubmitRoute:
         ]
         lesson = _make_sentence_completion_lesson(db_session, items=items)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ['runs', 'wrong', 'wrong'])
         data = resp.get_json()
         assert data['score'] == 33
@@ -430,7 +433,7 @@ class TestSentenceCompletionSubmitRoute:
         ]
         lesson = _make_sentence_completion_lesson(db_session, items=items)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ['xyz'])
         data = resp.get_json()
         assert data['score'] == 0
@@ -443,7 +446,7 @@ class TestSentenceCompletionSubmitRoute:
         ]
         lesson = _make_sentence_completion_lesson(db_session, items=items)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, ['runs', 'sings'])
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
@@ -457,7 +460,7 @@ class TestSentenceCompletionSubmitRoute:
         ]
         lesson = _make_sentence_completion_lesson(db_session, items=items)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, ['xyz'])
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
@@ -469,7 +472,7 @@ class TestSentenceCompletionSubmitRoute:
         items = [{'prompt': 'The cat', 'answer': 'runs'}]
         lesson = _make_sentence_completion_lesson(db_session, items=items)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, ['runs'])
         data = resp.get_json()
         assert 'item_results' in data
@@ -497,7 +500,7 @@ class TestSentenceCompletionCheckItem:
     def test_no_answer_in_rendered_page(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session, items=self._items())
         _login(client, test_user)
-        html = client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion").get_data(as_text=True)
+        html = client.get(f"/learn/{lesson.id}/").get_data(as_text=True)
         assert 'data-answer' not in html  # no passive DOM leak
 
     def test_correct_returns_answer(self, app, db_session, test_user, client):

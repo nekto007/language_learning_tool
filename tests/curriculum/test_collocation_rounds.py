@@ -70,7 +70,7 @@ class TestRender:
     def test_rounds_are_rendered_and_translations_stay_inside_their_round(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 14)
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         rows = re.findall(r'id="phrase-row-(\d+)" data-round="(\d+)"', html)
         assert [(int(a), int(b)) for a, b in rows] == [(i, i // 6) for i in range(14)]
         trans = re.findall(r'id="trans-(\d+)"\s+type="button"\s+data-index="\d+"\s+data-round="(\d+)"\s+data-translation="([^"]*)"', html)
@@ -88,13 +88,13 @@ class TestRender:
     def test_single_round_has_no_pager(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 5)
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         assert 'id="cm-pager"' not in html
 
     def test_lesson_content_is_not_mutated(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 8)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         db_session.expire_all()
         assert db_session.get(Lessons, lesson.id).content['pairs'] == _pairs(8)
 
@@ -107,14 +107,14 @@ class TestMissesAreRecordedServerSide:
     def test_wrong_picks_are_counted_and_survive_a_reload(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         assert self._check(client, lesson, 3, 'перевод 0').get_json()['correct'] is False
         assert self._check(client, lesson, 3, 'перевод 1').get_json()['correct'] is False
         assert self._check(client, lesson, 3, 'перевод 3').get_json()['correct'] is True
         assert self._check(client, lesson, 0, 'перевод 0').get_json()['correct'] is True
         progress = _progress(db_session, test_user.id, lesson.id)
         assert progress.data['cm_misses'] == {'3': 2}
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')  # reload keeps them
+        client.get(f'/learn/{lesson.id}/')  # reload keeps them
         assert _progress(db_session, test_user.id, lesson.id).data['cm_misses'] == {'3': 2}
 
     def test_other_round_correct_check_and_empty_answer_do_not_create_misses(
@@ -123,7 +123,7 @@ class TestMissesAreRecordedServerSide:
         """Global indices work across rounds; an empty probe is not an attempt."""
         lesson = _make_lesson(db_session, _module, 12)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
 
         # Round 1 is visible, but index 8 belongs to round 2 and must still be
         # interpreted as the global phrase index rather than re-based to 2.
@@ -147,7 +147,7 @@ class TestFirstTryScore:
     def test_two_misses_out_of_six_score_67_and_still_complete(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         for idx, wrong in ((1, 'перевод 4'), (5, 'перевод 0'), (5, 'перевод 2')):
             client.post(f'/curriculum/api/lesson/{lesson.id}/check-item', json={'index': idx, 'answer': wrong})
         with patch('app.daily_plan.linear.xp.maybe_award_curriculum_xp', return_value=None) as xp:
@@ -167,7 +167,7 @@ class TestFirstTryScore:
     def test_clean_run_scores_100(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         data = self._submit(client, lesson, _pairs(6)).get_json()
         assert data['score'] == 100 and data['first_try_items'] == 6 and data['mistakes'] == []
 
@@ -191,7 +191,7 @@ class TestFirstTryScore:
         """Legacy receipts agree with the ordinary 50% progress threshold."""
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         for idx in range(5):
             client.post(f'/curriculum/api/lesson/{lesson.id}/check-item', json={'index': idx, 'answer': 'перевод 5'})
         with patch('app.daily_plan.linear.xp.maybe_award_curriculum_xp', return_value=None) as xp:
@@ -204,7 +204,7 @@ class TestFirstTryScore:
         """A crafted POST with two pairs of six is still not a finished lesson."""
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         data = self._submit(client, lesson, _pairs(2)).get_json()
         assert data['passed'] is False
         assert _progress(db_session, test_user.id, lesson.id).status != 'completed'
@@ -212,19 +212,19 @@ class TestFirstTryScore:
     def test_misses_of_the_finished_attempt_do_not_leak_into_the_next(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         client.post(f'/curriculum/api/lesson/{lesson.id}/check-item', json={'index': 0, 'answer': 'перевод 5'})
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
+        client.get(f'/learn/{lesson.id}/')
         assert _progress(db_session, test_user.id, lesson.id).data['cm_misses'] == {'0': 1}
         assert self._submit(client, lesson, _pairs(6)).get_json()['score'] == 83
 
         # Retry mode survives a plain reload and starts with no misses from the
         # completed attempt. A fresh miss must be attributed only to the retake.
-        retry_url = f'/curriculum/lesson/{lesson.id}/collocation-matching?retry=true'
+        retry_url = f'/learn/{lesson.id}/?retry=true'
         retry_html = client.get(retry_url).get_data(as_text=True)
         reload_html = client.get(
-            f'/curriculum/lesson/{lesson.id}/collocation-matching'
+            f'/learn/{lesson.id}/'
         ).get_data(as_text=True)
         assert 'const isAlreadyCompleted = false;' in retry_html
         assert 'const isAlreadyCompleted = false;' in reload_html
@@ -234,7 +234,7 @@ class TestFirstTryScore:
             f'/curriculum/api/lesson/{lesson.id}/check-item',
             json={'index': 2, 'answer': 'перевод 5'},
         )
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         assert _progress(db_session, test_user.id, lesson.id).data['cm_misses'] == {'2': 1}
         retried = self._submit(client, lesson, _pairs(6)).get_json()
         assert retried['score'] == 83
@@ -261,7 +261,7 @@ class TestCraftedPartialSubmitCannotScoreFull:
     def test_five_of_six_without_any_check_scores_83_not_100(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         with patch('app.daily_plan.linear.xp.maybe_award_curriculum_xp', return_value=None) as xp:
             resp = client.post(f'/curriculum/api/lesson/{lesson.id}/submit',
                                json={'user_pairs': _pairs(5), 'lesson_type': 'collocation_matching'})
@@ -274,7 +274,7 @@ class TestCraftedPartialSubmitCannotScoreFull:
     def test_wrong_final_pair_with_no_miss_is_not_first_try(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module, 6)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/collocation-matching')
+        client.get(f'/learn/{lesson.id}/')
         pairs = _pairs(6)
         pairs[2]['translation'] = 'перевод 4'  # never checked, wrong in the final mapping
         data = client.post(f'/curriculum/api/lesson/{lesson.id}/submit',

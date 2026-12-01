@@ -284,7 +284,7 @@ class TestDictationLessonRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_get_redirects_non_dictation_lesson(self, app, db_session, test_user, client, test_lesson_vocabulary):
@@ -293,24 +293,23 @@ class TestDictationLessonRoute:
         # Either 302 redirect or 400 — route rejects non-dictation
         assert resp.status_code in (302, 400)
 
-    def test_lesson_detail_redirects_to_dictation_route(self, app, db_session, test_user, client):
+    def test_lesson_detail_redirects_to_learn(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "dictation" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
-    def test_short_learn_url_redirects_to_canonical_dictation_route(self, app, db_session, test_user, client):
+    def test_short_learn_url_renders_dictation_directly(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/learn/{lesson.id}/", follow_redirects=False)
-        assert resp.status_code == 302
-        assert f"/curriculum/lesson/{lesson.id}" in resp.headers.get("Location", "")
+        assert resp.status_code == 200
 
     def test_get_creates_lesson_progress(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
@@ -320,7 +319,7 @@ class TestDictationLessonRoute:
     def test_completed_lesson_get_restores_checked_gaps(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session, transcript="Hello world")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -332,7 +331,7 @@ class TestDictationLessonRoute:
             content_type="application/json",
         )
 
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
 
         assert resp.status_code == 200
@@ -363,7 +362,7 @@ class TestDictationSubmitRoute:
         lesson = _make_dictation_lesson(db_session, transcript="Hello world")
         _login(client, test_user)
         # GET first to create progress
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "Hello world")
         assert resp.status_code == 200
         data = resp.get_json()
@@ -426,7 +425,7 @@ class TestDictationSubmitRoute:
         db_session.commit()
 
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{current.id}/dictation")
+        client.get(f"/learn/{current.id}/")
         resp = self._submit(client, current.id, "Hello world")
         data = resp.get_json()
 
@@ -437,7 +436,7 @@ class TestDictationSubmitRoute:
     def test_wrong_answer_returns_passed_false_with_transcript(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session, transcript="Hello world")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "Goodbye earth")
         assert resp.status_code == 200
         data = resp.get_json()
@@ -447,7 +446,7 @@ class TestDictationSubmitRoute:
     def test_partial_score_40_percent_fails(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session, transcript="one two three four five")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         # 2 out of 5 correct → 40%
         resp = self._submit(client, lesson.id, "one two wrong wrong wrong")
         data = resp.get_json()
@@ -457,7 +456,7 @@ class TestDictationSubmitRoute:
     def test_word_results_returned(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session, transcript="Hello world")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "Hello world")
         data = resp.get_json()
         assert "word_results" in data
@@ -467,7 +466,7 @@ class TestDictationSubmitRoute:
     def test_replay_count_submitted_in_payload(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session, transcript="Hello world")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         # replay_count is submitted but not validated server-side — just ensure no crash
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
@@ -581,7 +580,7 @@ class TestDictationSubmitRoute:
     def test_passed_lesson_marks_progress_completed(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session, transcript="Hello world")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, "Hello world")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
@@ -592,7 +591,7 @@ class TestDictationSubmitRoute:
     def test_failed_lesson_does_not_mark_completed(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session, transcript="Hello world")
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/dictation")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, "Goodbye earth")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id

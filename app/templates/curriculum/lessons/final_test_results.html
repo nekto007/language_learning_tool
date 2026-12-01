@@ -296,7 +296,7 @@
                         {% endif %}
                       </div>
                     {% endfor %}
-                  {% elif question.pairs %}
+                  {% elif feedback_item and question.pairs %}
                     {# Фоллбэк: показываем правильные пары как образец, если
                        клиент не передал собранные пользователем. Структуры в
                        контенте: {english, russian} ИЛИ {left, right}. #}
@@ -354,7 +354,7 @@ function retryCheckpoint() {
   if (confirm('{{ _("Вы хотите пройти финальный тест заново? Лучший результат сохранится.") }}')) {
     // Preserve daily-plan context (?from=linear_plan&slot=<kind>) across the
     // retry hop so the second attempt still ends with plan-aware CTAs.
-    var url = '{{ url_for("curriculum_lessons.final_test_lesson", lesson_id=lesson.id, retry="true") }}';
+    var url = '{{ url_for("learn.lesson_by_id", lesson_id=lesson.id, retry="true") }}';
     {%- if daily_plan_ctx and daily_plan_ctx.is_daily_plan %}
     url += '&from=linear_plan';
     {%- if daily_plan_ctx.slot_kind %}

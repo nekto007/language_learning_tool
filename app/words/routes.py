@@ -638,8 +638,8 @@ def _get_next_plan_action(plan: dict, daily_summary: dict) -> tuple[str | None, 
                     title = f'Модуль {module_number} · Урок {lesson_number}'
                 return (
                     title,
-                    url_for('curriculum_lessons.lesson_detail', lesson_id=next_lesson['lesson_id'])
-                    + '?from=linear_plan_continuation',
+                    url_for('learn.lesson_by_id', lesson_id=next_lesson['lesson_id'],
+                            **{'from': 'linear_plan_continuation'}),
                 )
 
     steps = plan.get('steps') or {}

@@ -7,16 +7,15 @@ import re
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
-from flask import abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
-from sqlalchemy.orm import joinedload
 
 from app.curriculum.blank_answers import BLANK_TYPES, legacy_blank_row
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, get_lesson_passing_score
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.grading import _quiz_option_index, check_final_test_attempts_exhausted
-from app.curriculum.models import LessonProgress, Lessons, Module
+from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.order_punctuation import legacy_order_display
 from app.curriculum.language_support import language_support_mode, localized_option, question_translation
 from app.curriculum.routes.lessons import (
@@ -353,7 +352,9 @@ def _pending_correction_response(lesson, progress):
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return jsonify({'success': False, 'error': code, 'message': message}), 409
     flash(message, 'info')
-    return redirect(request.path)
+    return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id,
+                            ui=request.args.get('ui'), slot=request.args.get('slot'),
+                            **{'from': request.args.get('from')}))
 
 
 def render_grammar_lesson(lesson):
@@ -919,7 +920,7 @@ def render_final_test_lesson(lesson):
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({'success': False, **rate_limit}), 429
             flash('Достигнут лимит попыток финального теста. Попробуйте позже.', 'error')
-            return redirect(url_for('curriculum_lessons.final_test_lesson', lesson_id=lesson.id))
+            return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id))
 
         answers, pairs_by_idx = _collect_final_test_form(request.form)
 
@@ -1021,14 +1022,8 @@ def render_final_test_lesson(lesson):
                 response_data['new_achievements'] = completion_result['new_achievements']
             return jsonify(response_data)
         else:
-            _from = request.args.get('from', '')
-            _slot = request.args.get('slot', '')
-            _results_url = url_for('curriculum_lessons.final_test_results', lesson_id=lesson.id)
-            if _from:
-                _results_url += f'?from={_from}'
-                if _slot:
-                    _results_url += f'&slot={_slot}'
-            return redirect(_results_url)
+            return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id, lesson_result=1,
+                                    slot=request.args.get('slot'), **{'from': request.args.get('from')}))
 
     next_lesson = get_next_lesson(lesson.id)
 
@@ -1175,7 +1170,7 @@ def grammar_lesson(lesson_id):
                 }), 500
             else:
                 flash('Ошибка при обработке ответов', 'error')
-                return redirect(url_for('curriculum_lessons.grammar_lesson', lesson_id=lesson_id))
+                return redirect(url_for('learn.lesson_by_id', lesson_id=lesson_id))
 
         try:
             log_quiz_errors_from_result(
@@ -1250,12 +1245,12 @@ def grammar_lesson(lesson_id):
 @lessons_bp.route('/lesson/<int:lesson_id>/listening_quiz')
 @login_required
 @require_lesson_access
-def listening_quiz_alias(lesson_id):
-    """Keep type-based listening links usable via the canonical quiz route."""
+def listening_quiz_alias(lesson_id: int) -> Response:
+    """Keep old bookmarks for listening quizzes usable."""
     lesson = Lessons.query.get_or_404(lesson_id)
     if lesson.type != 'listening_quiz':
         abort(404)
-    target = url_for('curriculum_lessons.quiz_lesson', lesson_id=lesson_id)
+    target = url_for('learn.lesson_by_id', lesson_id=lesson_id)
     if request.args:
         target += '?' + urlencode(list(request.args.items(multi=True)))
     return redirect(target)
@@ -1395,26 +1390,23 @@ def final_test_lesson(lesson_id):
 @lessons_bp.route('/lesson/<int:lesson_id>/final_test/results')
 @login_required
 @require_lesson_access
-def final_test_results(lesson_id):
-    """Display final test results"""
-    lesson = (
-        db.session.query(Lessons)
-        .options(joinedload(Lessons.module).joinedload(Module.level))
-        .filter(Lessons.id == lesson_id)
-        .first_or_404()
-    )
+def final_test_results(lesson_id: int) -> Response:
+    return redirect(url_for('learn.lesson_by_id', lesson_id=lesson_id, lesson_result=1))
 
-    if lesson.type != 'final_test':
-        abort(400, "This is not a final test lesson")
+
+def render_final_test_results(lesson: Lessons) -> Response | str:
+    """Display the saved result from the legacy final test form."""
+    lesson_url = url_for('learn.lesson_by_id', lesson_id=lesson.id, slot=request.args.get('slot'),
+                         **{'from': request.args.get('from')})
 
     progress = LessonProgress.query.filter_by(
         user_id=current_user.id,
         lesson_id=lesson.id
     ).first()
 
-    if not progress or not progress.data:
+    if not progress or not isinstance(progress.data, dict) or not progress.data.get('feedback'):
         flash('Результаты теста не найдены', 'error')
-        return redirect(url_for('curriculum_lessons.final_test_lesson', lesson_id=lesson.id))
+        return redirect(lesson_url)
 
     try:
         is_valid, error_msg, cleaned_content = LessonContentValidator.validate(
@@ -1422,11 +1414,11 @@ def final_test_results(lesson_id):
         )
     except ValidationError:
         flash('Ошибка в содержимом теста', 'error')
-        return redirect(url_for('curriculum_lessons.final_test_lesson', lesson_id=lesson.id))
+        return redirect(lesson_url)
 
     if not is_valid:
         flash('Ошибка в содержимом теста', 'error')
-        return redirect(url_for('curriculum_lessons.final_test_lesson', lesson_id=lesson.id))
+        return redirect(lesson_url)
 
     sections_list = cleaned_content.get('test_sections') or cleaned_content.get('sections') or []
     if sections_list:

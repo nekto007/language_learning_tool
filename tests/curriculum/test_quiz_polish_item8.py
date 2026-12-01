@@ -79,7 +79,7 @@ def _dialogue_content(instructions: list[str]) -> dict:
 
 def _get_quiz(app, client, lesson):
     with app.test_request_context():
-        url = url_for('curriculum_lessons.quiz_lesson', lesson_id=lesson.id)
+        url = url_for('learn.lesson_by_id', lesson_id=lesson.id)
     resp = client.get(url)
     assert resp.status_code == 200
     return resp.get_data(as_text=True)

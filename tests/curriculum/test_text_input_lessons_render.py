@@ -79,7 +79,7 @@ class TestSharedShellRendering:
             content={"prompt": "Describe your day.", "min_words": 5},
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         from bs4 import BeautifulSoup
@@ -103,7 +103,7 @@ class TestSharedShellRendering:
             content={"russian": "Я люблю кошек", "english": "I love cats"},
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         for cls in SHELL_CLASSES:
@@ -116,7 +116,7 @@ class TestSharedShellRendering:
             content={"items": items},
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         for cls in SHELL_CLASSES:
@@ -133,7 +133,7 @@ class TestSharedShellRendering:
             },
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         for cls in SHELL_CLASSES:
@@ -198,7 +198,7 @@ class TestSubmissionRoundTrips:
             content={"prompt": "Describe your day.", "min_words": 3, "checklist": checklist},
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -220,7 +220,7 @@ class TestSubmissionRoundTrips:
             content={"prompt": "Describe your day.", "min_words": 3, "checklist": checklist},
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -242,7 +242,7 @@ class TestSubmissionRoundTrips:
             content={"prompt": "Describe your day.", "min_words": 3, "checklist": ["a", "b", "c"]},
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -266,7 +266,7 @@ class TestSubmissionRoundTrips:
             content={"russian": "Я люблю кошек", "english": "I love cats"},
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"user_answer": "I love cats", "lesson_type": "translation"},
@@ -284,7 +284,7 @@ class TestSubmissionRoundTrips:
             content={"items": items},
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-completion")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={"answers": ["happy"], "lesson_type": "sentence_completion"},
@@ -306,7 +306,7 @@ class TestSubmissionRoundTrips:
             },
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         resp = client.post(
             f"/curriculum/api/lesson/{lesson.id}/submit",
             json={
@@ -360,7 +360,7 @@ class TestTranslationChipTaxonomy:
             },
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/translation")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         # Reference-only chips: static, non-clickable, hidden behind toggle.
@@ -386,7 +386,7 @@ class TestSentenceCorrectionOptionTaxonomy:
             },
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         assert "option-btn" in html

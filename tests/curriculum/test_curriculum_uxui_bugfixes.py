@@ -82,7 +82,7 @@ class TestPassingScoreDefault:
         }
         lesson = _make_lesson(db_session, 'sentence_correction', content)
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/sentence-correction')
+        client.get(f'/learn/{lesson.id}/')
         resp = client.post(
             f'/curriculum/api/lesson/{lesson.id}/submit',
             json={
@@ -103,7 +103,7 @@ class TestPassingScoreDefault:
         """Single-item correct answer still marks lesson completed (regression)."""
         lesson = _make_lesson(db_session, 'sentence_correction')
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/sentence-correction')
+        client.get(f'/learn/{lesson.id}/')
         resp = client.post(
             f'/curriculum/api/lesson/{lesson.id}/submit',
             json={'lesson_type': 'sentence_correction', 'user_answer': 'She goes to school.'},
@@ -125,7 +125,7 @@ class TestPronunciationRequiresAttempt:
     def test_finish_without_attempts_returns_400(self, app, db_session, test_user, client):
         lesson = _make_lesson(db_session, 'pronunciation')
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/pronunciation')
+        client.get(f'/learn/{lesson.id}/')
         resp = client.post(
             f'/curriculum/api/lesson/{lesson.id}/submit',
             json={'lesson_type': 'pronunciation', 'finish': True},
@@ -138,7 +138,7 @@ class TestPronunciationRequiresAttempt:
     def test_finish_after_item_attempt_succeeds(self, app, db_session, test_user, client):
         lesson = _make_lesson(db_session, 'pronunciation')
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/pronunciation')
+        client.get(f'/learn/{lesson.id}/')
         client.post(
             f'/curriculum/api/lesson/{lesson.id}/submit',
             json={
@@ -160,7 +160,7 @@ class TestPronunciationRequiresAttempt:
     def test_finish_after_self_assessed_attempt_succeeds(self, app, db_session, test_user, client):
         lesson = _make_lesson(db_session, 'pronunciation')
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/pronunciation')
+        client.get(f'/learn/{lesson.id}/')
         # item_index is required so the server resolves the correct word
         client.post(
             f'/curriculum/api/lesson/{lesson.id}/submit',
@@ -350,7 +350,7 @@ class TestXPSavepointRollback:
         """LessonProgress must remain completed even when XP award raises."""
         lesson = _make_lesson(db_session, 'vocabulary', {'words': []})
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/vocabulary')
+        client.get(f'/learn/{lesson.id}/')
 
         with patch(
             'app.daily_plan.linear.xp.maybe_award_curriculum_xp',
@@ -379,7 +379,7 @@ class TestXPSavepointRollback:
 
         lesson = _make_lesson(db_session, 'vocabulary', {'words': []})
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/vocabulary')
+        client.get(f'/learn/{lesson.id}/')
 
         with patch(
             'app.daily_plan.linear.xp.maybe_award_curriculum_xp',
@@ -403,7 +403,7 @@ class TestXPSavepointRollback:
         """XP failure must not propagate as HTTP 500 to the client."""
         lesson = _make_lesson(db_session, 'vocabulary', {'words': []})
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/vocabulary')
+        client.get(f'/learn/{lesson.id}/')
 
         with patch(
             'app.daily_plan.linear.xp.maybe_award_curriculum_xp',

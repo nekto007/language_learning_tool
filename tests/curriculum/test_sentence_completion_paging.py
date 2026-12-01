@@ -230,7 +230,7 @@ class TestRender:
     def test_thirteen_items_make_three_pages_with_global_indices(self, app, db_session, test_user, client):
         lesson = _make_lesson(db_session, _module(db_session, unique_level_code()), _items(13))
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/sentence-completion').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         markup = self._markup(html)
         assert SENTENCE_COMPLETION_PAGE_SIZE == 5
         assert markup.count('class="sc-page"') == 3
@@ -242,21 +242,21 @@ class TestRender:
     def test_four_items_have_no_pager(self, app, db_session, test_user, client):
         lesson = _make_lesson(db_session, _module(db_session, unique_level_code()), _items(4))
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/sentence-completion').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         assert 'id="sc-pager"' not in html and self._markup(html).count('class="sc-page"') == 1
 
     def test_artefact_context_is_not_rendered_but_real_context_is(self, app, db_session, test_user, client):
         items = _items(2) + _items(1, context='Подберите глагол, который сочетается:')
         lesson = _make_lesson(db_session, _module(db_session, unique_level_code()), items)
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/sentence-completion').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         assert 'vocab use' not in html
         assert 'Подберите глагол, который сочетается:' in html
 
     def test_derived_instruction_is_shown_when_content_has_none(self, app, db_session, test_user, client):
         lesson = _make_lesson(db_session, _module(db_session, unique_level_code()), _items(3, mode='transformation'))
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/sentence-completion').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         assert 'Измените форму слова' in html
 
 
@@ -268,7 +268,7 @@ class TestHintPolicy:
 
         lesson = _make_lesson(db_session, _module(db_session, level_code), _items(2))
         _login(client, test_user)
-        html = client.get(f'/curriculum/lesson/{lesson.id}/sentence-completion').get_data(as_text=True)
+        html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         assert 'placeholder="ответ"' in html and 'w••••' not in html
         assert html.count('class="sc-hint"') == 2
         response = client.get(f'/curriculum/api/lesson/{lesson.id}/practice', query_string={
@@ -280,7 +280,7 @@ class TestHintPolicy:
     def test_lesson_content_is_not_mutated(self, app, db_session, test_user, client):
         lesson = _make_lesson(db_session, _module(db_session, 'C1'), _items(3))
         _login(client, test_user)
-        client.get(f'/curriculum/lesson/{lesson.id}/sentence-completion')
+        client.get(f'/learn/{lesson.id}/')
         db_session.expire_all()
         assert db_session.get(Lessons, lesson.id).content['items'][0]['context'] == 'vocab use'
 
@@ -312,7 +312,7 @@ class TestPagingStateAdversarial:
         _login(client, test_user)
 
         html = client.get(
-            f'/curriculum/lesson/{lesson.id}/sentence-completion'
+            f'/learn/{lesson.id}/'
         ).get_data(as_text=True)
         state = _run_paging_js(html, item_count=12)
 
@@ -355,7 +355,7 @@ class TestPagingStateAdversarial:
         _login(client, test_user)
 
         html = client.get(
-            f'/curriculum/lesson/{lesson.id}/sentence-completion'
+            f'/learn/{lesson.id}/'
         ).get_data(as_text=True)
         state = _run_paging_js(html, item_count=12, after_ready='_retryGivenUp();')
 

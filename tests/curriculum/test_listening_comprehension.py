@@ -58,7 +58,7 @@ def _submit(client, lesson, payload):
 
 
 def test_questions_render_without_answer_key_explanation_or_evidence(learner_client, listening_lesson):
-    response = learner_client.get(f'/curriculum/lesson/{listening_lesson.id}/listening-immersion')
+    response = learner_client.get(f'/learn/{listening_lesson.id}/')
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert 'What did they decide?' in html
@@ -147,7 +147,7 @@ def test_saved_result_restores_explanations_and_retry_clears_only_display(
     db_session, test_user, learner_client, listening_lesson, tmp_path,
 ):
     _submit(learner_client, listening_lesson, {'answers': {'0': '1', '1': '0'}})
-    url = f'/curriculum/lesson/{listening_lesson.id}/listening-immersion'
+    url = f'/learn/{listening_lesson.id}/'
     html = learner_client.get(url).get_data(as_text=True)
     assert 'showListeningResult({' in html
     assert 'PRIVATE_EXPLANATION_NOT_FOR_INITIAL_DOM' in html
@@ -179,7 +179,7 @@ def test_listening_quiz_type_link_redirects_to_canonical_quiz_preserving_query(
     response = learner_client.get(url + '?retry=true&from=linear_plan&tag=a&tag=b')
     assert response.status_code == 302
     location = urlparse(response.location)
-    assert location.path == f'/curriculum/lesson/{listening_lesson.id}/quiz'
+    assert location.path == f'/learn/{listening_lesson.id}/'
     assert parse_qs(location.query) == {'retry': ['true'], 'from': ['linear_plan'], 'tag': ['a', 'b'], 'ui':['legacy']}
     assert learner_client.get(location.path).status_code == 200
 
@@ -204,7 +204,7 @@ def test_listening_choice_displays_the_statement_or_question_above_options(
          'audio': '[sound:statement.mp3]', 'audio_text': 'PRIVATE_AUDIO_TRANSCRIPT'},
     ]}
     db_session.commit()
-    html = learner_client.get(f'/curriculum/lesson/{listening_lesson.id}/quiz').get_data(as_text=True)
+    html = learner_client.get(f'/learn/{listening_lesson.id}/').get_data(as_text=True)
     expected = f'<h3 class="question-text">{prompt}</h3>'
     assert expected in html
     assert '<h3 class="question-text">PRIVATE_AUDIO_TRANSCRIPT</h3>' not in html
@@ -250,7 +250,7 @@ def test_listening_task_russian_support_follows_actual_cefr_level(
     listening_lesson.content = content
     db_session.commit()
     with patch('app.curriculum.security.check_module_access', return_value=True):
-        response = learner_client.get(f'/curriculum/lesson/{listening_lesson.id}/listening-immersion')
+        response = learner_client.get(f'/learn/{listening_lesson.id}/')
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert 'What did they decide?' in html
@@ -284,7 +284,7 @@ def test_listening_localized_boolean_labels_preserve_original_indexes_and_gradin
     ]}
     db_session.commit()
     with patch('app.curriculum.security.check_module_access', return_value=True):
-        response = learner_client.get(f'/curriculum/lesson/{listening_lesson.id}/listening-immersion')
+        response = learner_client.get(f'/learn/{listening_lesson.id}/')
         assert response.status_code == 200
         html = response.get_data(as_text=True)
         assert f'<span>{expected}</span>' in html
@@ -308,7 +308,7 @@ def test_listening_question_translation_never_uses_answer_or_audio_translation(
     listening_lesson.content = content
     db_session.commit()
     with patch('app.curriculum.security.check_module_access', return_value=True):
-        response = learner_client.get(f'/curriculum/lesson/{listening_lesson.id}/listening-immersion')
+        response = learner_client.get(f'/learn/{listening_lesson.id}/')
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert 'PRIVATE_AUDIO_TRANSLATION_NOT_A_QUESTION' not in html

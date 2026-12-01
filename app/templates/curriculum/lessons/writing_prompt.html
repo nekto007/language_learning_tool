@@ -66,7 +66,7 @@
 
   <p id="writing-context-warning" class="writing-editor__notice" role="alert" hidden>
     {{ _('Задание обновилось. Скопируйте свой ответ, если хотите перенести его в актуальное задание.') }}
-    <a href="{{ url_for('curriculum_lessons.writing_prompt_lesson', lesson_id=lesson.id) }}">{{ _('Открыть актуальное задание') }}</a>
+    <a href="{{ url_for('learn.lesson_by_id', lesson_id=lesson.id) }}">{{ _('Открыть актуальное задание') }}</a>
   </p>
 
   <div class="writing-editor__input">

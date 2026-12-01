@@ -64,6 +64,32 @@ def test_bookmarked_type_route_leads_to_shared_practice_without_progress_write(c
     assert LessonProgress.query.filter_by(user_id=course[0].id, lesson_id=lesson.id).first() is None
 
 
+def test_typed_bookmark_preserves_query_and_reaches_the_canonical_page(course: tuple[Any, ...]) -> None:
+    client, lesson = cookie_client(course)
+    query = '?retry=true&tag=a&tag=b'
+    old_path = f'/curriculum/lesson/{lesson.id}/grammar'
+    response = client.get(old_path + query, follow_redirects=True)
+    assert response.status_code == 200 and b'guided-practice.js' in response.data
+    redirect_response, = response.history
+    assert redirect_response.location == f'/learn/{lesson.id}/' + query
+
+
+def test_opening_plan_lesson_with_an_old_saved_address_does_not_loop(
+    course: tuple[Any, ...], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, lesson = cookie_client(course)
+    query = '?from=linear_plan&slot=curriculum'
+    monkeypatch.setattr('app.daily_plan.plan.get_daily_plan', lambda *_: {
+        'required': [{
+            'id': f'curriculum:{lesson.id}', 'kind': 'curriculum',
+            'url': f'/curriculum/lesson/{lesson.id}/grammar' + query,
+            'data': {'lesson_id': lesson.id},
+        }],
+    })
+    response = client.get(f'/learn/{lesson.id}/' + query)
+    assert response.status_code == 200 and b'guided-practice.js' in response.data
+
+
 def test_started_browser_draft_stays_in_compatible_editor(course):
     from app.curriculum.models import LessonProgress
     from app.curriculum.routes.guided_practice import uses_legacy_practice

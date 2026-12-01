@@ -3,7 +3,7 @@
 from functools import wraps
 import re
 from typing import Any
-from flask import Response, jsonify, make_response, redirect, render_template, request, url_for
+from flask import Response, jsonify, make_response, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import limiter
@@ -519,35 +519,3 @@ def practice_submit(lesson_id):
     from app.api.native_lessons import course_submission
 
     return course_submission(lesson_id, allow_web_course=True)
-
-
-@lessons_bp.before_request
-def canonical_practice_entry():
-    # Old bookmarked type-specific pages lead to the same new course UI.
-    endpoints = {
-        "lesson_detail",
-        "grammar_lesson",
-        "quiz_lesson",
-        "text_lesson",
-        "dictation_lesson",
-        "audio_fill_blank_lesson",
-        "translation_lesson",
-        "sentence_correction_lesson",
-        "sentence_completion_lesson",
-        "collocation_matching_lesson",
-        "listening_immersion_lesson",
-        "final_test_lesson",
-    }
-    if (
-        request.method != "GET"
-        or not current_user.is_authenticated
-        or (request.endpoint or "").split(".")[-1] not in endpoints
-    ):
-        return None
-    lesson_id = (request.view_args or {}).get("lesson_id")
-    lesson = Lessons.query.get(lesson_id) if lesson_id else None
-    if lesson and (lesson.type == "final_test" or is_objective_practice(lesson)) and not uses_legacy_practice(lesson):
-        target = url_for("learn.lesson_by_id", lesson_id=lesson_id)
-        if request.query_string:
-            target += "?" + request.query_string.decode("utf-8")
-        return redirect(target)

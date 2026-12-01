@@ -263,7 +263,7 @@ class TestSentenceCorrectionLessonRoute:
     def test_get_returns_200(self, app, db_session, test_user, client):
         lesson = _make_sentence_correction_lesson(db_session)
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
     def test_get_contains_incorrect_sentence(self, app, db_session, test_user, client):
@@ -271,7 +271,7 @@ class TestSentenceCorrectionLessonRoute:
             db_session, incorrect_sentence="He go to the store."
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert "He go to the store." in resp.get_data(as_text=True)
 
     def test_get_redirects_wrong_type(self, app, db_session, test_user, client, test_lesson_vocabulary):
@@ -279,17 +279,17 @@ class TestSentenceCorrectionLessonRoute:
         resp = client.get(f"/curriculum/lesson/{test_lesson_vocabulary.id}/sentence-correction")
         assert resp.status_code in (302, 400)
 
-    def test_lesson_detail_redirects_to_sentence_correction_route(self, app, db_session, test_user, client):
+    def test_lesson_detail_redirects_to_learn(self, app, db_session, test_user, client):
         lesson = _make_sentence_correction_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/curriculum/lesson/{lesson.id}", follow_redirects=False)
         assert resp.status_code == 302
-        assert "sentence-correction" in resp.headers.get("Location", "")
+        assert resp.location.split("?")[0] == f"/learn/{lesson.id}/"
 
     def test_get_creates_lesson_progress(self, app, db_session, test_user, client):
         lesson = _make_sentence_correction_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
         ).first()
@@ -302,14 +302,14 @@ class TestSentenceCorrectionLessonRoute:
             options=["He go.", "He goes.", "He gone.", "He going."],
         )
         _login(client, test_user)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "sentence-correction-option-btn" in html
         assert "He goes." in html
 
     def test_unauthenticated_redirects(self, app, db_session, client):
         lesson = _make_sentence_correction_lesson(db_session)
-        resp = client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code in (302, 401, 403)
 
 
@@ -330,7 +330,7 @@ class TestSentenceCorrectionSubmitRoute:
             db_session, correct_sentence="She goes to school every day."
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "She goes to school every day.")
         assert resp.status_code == 200
         data = resp.get_json()
@@ -341,7 +341,7 @@ class TestSentenceCorrectionSubmitRoute:
             db_session, correct_sentence="She goes to school every day."
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "She go to school every day.")
         assert resp.status_code == 200
         data = resp.get_json()
@@ -352,7 +352,7 @@ class TestSentenceCorrectionSubmitRoute:
             db_session, correct_sentence="She goes to school every day."
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "wrong answer")
         data = resp.get_json()
         assert data.get("correct_sentence") == "She goes to school every day."
@@ -362,7 +362,7 @@ class TestSentenceCorrectionSubmitRoute:
             db_session, explanation="Use goes with he/she/it."
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         resp = self._submit(client, lesson.id, "wrong")
         data = resp.get_json()
         assert data.get("explanation") == "Use goes with he/she/it."
@@ -372,7 +372,7 @@ class TestSentenceCorrectionSubmitRoute:
             db_session, correct_sentence="She goes to school every day."
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, "She goes to school every day.")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
@@ -385,7 +385,7 @@ class TestSentenceCorrectionSubmitRoute:
             db_session, correct_sentence="She goes to school every day."
         )
         _login(client, test_user)
-        client.get(f"/curriculum/lesson/{lesson.id}/sentence-correction")
+        client.get(f"/learn/{lesson.id}/")
         self._submit(client, lesson.id, "totally wrong")
         progress = LessonProgress.query.filter_by(
             user_id=test_user.id, lesson_id=lesson.id
