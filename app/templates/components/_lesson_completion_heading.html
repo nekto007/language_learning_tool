@@ -1,2 +1,3 @@
 {% from 'components/_lesson_result_shell.html' import heading with context %}
-{{ heading('confirmed-lesson-title', _('Урок завершён!')) }}
+{{ heading('confirmed-lesson-title', lesson_completion_title|default(_('Урок завершён!')),
+           lesson_completion_description|default(none)) }}

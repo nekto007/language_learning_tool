@@ -219,10 +219,10 @@ class TestSaveWritingAttemptValidation:
 
 
 # ---------------------------------------------------------------------------
-# checklist_completed=False blocks submission
+# Writing self-check does not gate completion
 # ---------------------------------------------------------------------------
 
-class TestChecklistCompletionGating:
+class TestWritingSelfCheck:
     def _make_writing_lesson_route(self, db_session):
         level = CEFRLevel(code=unique_level_code(), name="Level", description="d", order=1)
         db_session.add(level)
@@ -247,7 +247,7 @@ class TestChecklistCompletionGating:
         db_session.commit()
         return lesson
 
-    def test_checklist_false_with_no_items_not_completed(
+    def test_no_checked_items_still_completes(
         self, app, db_session, test_user, client
     ):
         lesson = self._make_writing_lesson_route(db_session)
@@ -264,9 +264,10 @@ class TestChecklistCompletionGating:
             content_type="application/json",
         )
         data = resp.get_json()
-        assert data["completed"] is False
+        assert data["completed"] is True
+        assert data["checklist_completed"] is False
 
-    def test_checklist_false_single_item_not_completed(
+    def test_one_checked_item_still_completes(
         self, app, db_session, test_user, client
     ):
         lesson = self._make_writing_lesson_route(db_session)
@@ -283,7 +284,8 @@ class TestChecklistCompletionGating:
             content_type="application/json",
         )
         data = resp.get_json()
-        assert data["completed"] is False
+        assert data["completed"] is True
+        assert data["checklist_completed"] is False
 
     def test_checklist_true_with_enough_items_completed(
         self, app, db_session, test_user, client

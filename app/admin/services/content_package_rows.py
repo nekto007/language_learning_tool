@@ -183,13 +183,11 @@ def _plan_changes(lesson: Lessons, changes: list) -> tuple[dict, list[dict]]:
     except ValidationError as error:
         raise ValueError(f'Урок не прошёл штатную проверку: {error.messages}') from error
     if used.intersection({('min_sentences',), ('example_response',)}):
-        from app.api.native_content import _writing_requirements
-        from app.curriculum.routes.lessons import _DEFAULT_WRITING_CHECKLIST
+        from app.curriculum.routes.lessons import _writing_words_required
+        from app.curriculum.writing_policy import WritingPolicy
 
-        result = _writing_requirements(lesson, content, {
-            'text': content.get('example_response') or '',
-            'checked': content.get('checklist') or _DEFAULT_WRITING_CHECKLIST,
-        })
+        policy = WritingPolicy.from_content(content, words_required=_writing_words_required(lesson))
+        result = policy.evaluate(content.get('example_response'), [])
         if not result['completed']:
             raise ValueError('Образец не выполняет условия завершения письменного задания.')
     return content, summaries

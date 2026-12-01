@@ -489,8 +489,7 @@ class WritingPromptContentSchema(Schema):
     template = fields.Str(required=False, load_default=None, allow_none=True)
     hint_words = fields.List(fields.Str(), required=False, load_default=None)
     target_phrases = fields.List(fields.Str(), required=False, load_default=None)
-    # Минимум отмеченных пунктов чек-листа для завершения. Default зависит
-    # от mode: guided → 3 (структурный контроль), остальные → 2.
+    # Historical author metadata, accepted for compatibility.
     min_checklist = fields.Int(required=False, load_default=None, allow_none=True,
                                 validate=validate.Range(min=1))
     mode = fields.Str(
@@ -514,12 +513,20 @@ class WritingPromptContentSchema(Schema):
             )
 
     @validates_schema
+    def validate_writing_constructions(self, data, **kwargs):
+        if data.get('writing_mode') != 'constructions':
+            return
+        from app.curriculum.writing_policy import WritingPolicy
+
+        if not WritingPolicy.from_content(data, words_required=False).constructions:
+            raise ValidationError(
+                'Construction mode requires non-empty labels and word-sequence variants.',
+                field_name='required_constructions',
+            )
+
+    @validates_schema
     def validate_checklist_unique(self, data, **kwargs):
-        # Submission requires ≥2 distinct checked items (see
-        # _process_writing_prompt_submission, which collapses checked items to
-        # a set). A checklist with duplicate strings would render multiple
-        # checkboxes but could never satisfy the completion gate, so reject
-        # duplicates at content-validation time.
+        # Duplicate labels cannot be distinguished during self-check.
         checklist = data.get('checklist')
         if checklist and len(set(checklist)) != len(checklist):
             raise ValidationError('checklist items must be unique', field_name='checklist')

@@ -453,7 +453,7 @@ def test_self_assessment_and_writing_do_not_invent_an_exam_score(c, kind, conten
     assert c.db.query(Attempt).count() == 0
 
 
-def test_writing_missing_checks_saves_attempt_without_completion(c):
+def test_writing_no_checked_items_still_completes(c):
     c.lesson.type = "writing_prompt"
     c.lesson.content = {
         "prompt": "Introduce yourself",
@@ -461,9 +461,8 @@ def test_writing_missing_checks_saves_attempt_without_completion(c):
         "checklist": ["Greeting", "Name"],
     }
     response = submit(c, fetch(c), {"0": json.dumps({"text": "Hello. I am Anna.", "checked": []})})
-    assert response.status_code == 200 and not response.json["completed"]
-    assert c.db.query(Progress).one().status == "in_progress"
-    assert c.db.get(Account, 7).xp == 0
+    assert response.status_code == 200 and response.json["completed"]
+    assert c.db.query(Progress).one().status == "completed"
     assert c.telemetry[0][0] == "writing"
 
 
@@ -862,3 +861,17 @@ def test_retake_attempt_uses_new_server_opening_time(c):
     attempt = c.db.query(Attempt).one()
     assert attempt.started_at.date() == datetime.now(UTC).date()
     assert c.db.query(Progress).one().started_at.date() == old.date()
+
+
+def test_writing_native_rejected_template_does_not_consume_opening(c):
+    c.lesson.type = 'writing_prompt'
+    c.lesson.content = {'prompt': 'Introduce yourself', 'min_sentences': 2,
+                        'template': 'My name is ___. I am from ___.'}
+    opened = fetch(c)
+    input_for = lambda text: {'0': json.dumps({'text': text, 'checked': []})}
+    unfinished = submit(c, opened, input_for('My name is Kim. I am from ___.'))
+    assert unfinished.status_code == 200 and not unfinished.json['completed']
+    assert c.db.query(Progress).count() == 0
+    assert c.db.query(Attempt).count() == 0
+    assert c.telemetry == []
+    assert submit(c, opened, input_for('My name is Kim. I am from Poland.')).json['completed']

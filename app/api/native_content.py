@@ -469,7 +469,7 @@ def theory_for(lesson):
         for key, title in [
             ("template", "Шаблон"),
             ("hint_words", "Полезные слова"),
-            ("target_phrases", "Используй в тексте"),
+            ("target_phrases", "Полезные конструкции"),
         ]:
             value = c.get(key)
             if isinstance(value, list):
@@ -506,39 +506,21 @@ def project(lesson):
     c = content_for(lesson)
     if lesson.type == "writing_prompt":
         from app.curriculum.language_support import language_support_mode, question_translation
-        from app.curriculum.routes.lessons import (
-            _DEFAULT_WRITING_CHECKLIST,
-            _writing_words_required,
-        )
+        from app.curriculum.routes.lessons import _writing_words_required
+        from app.curriculum.writing_policy import WritingPolicy
 
-        checklist = c.get("checklist") or _DEFAULT_WRITING_CHECKLIST
+        policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson))
+        requirement = "; ".join(" / ".join(group["variants"]) for group in policy.constructions)
         q = {
             "id": "0",
             "prompt": _plain(c.get("prompt")) or lesson.title,
-            "instruction": "Напиши свой текст и проверь его по списку",
+            "instruction": "Напиши свой текст" + (f". Используй: {requirement}." if requirement else ""),
             "input": "essay",
             "options": [],
-            "checklist": list(map(_plain, checklist)),
-            "min_words": (
-                int(c.get("min_words") or (0 if c.get("min_sentences") else 50))
-                if _writing_words_required(lesson)
-                else 0
-            ),
-            "min_sentences": int(c.get("min_sentences") or 0),
-            "min_checklist": min(
-                int(
-                    c.get("min_checklist")
-                    or (
-                        3
-                        if c.get("mode") == "guided"
-                        or c.get("min_sentences")
-                        or c.get("hint_words")
-                        or c.get("template")
-                        else 2
-                    )
-                ),
-                max(2, len(checklist)),
-            ),
+            "checklist": list(map(_plain, policy.checklist)),
+            "min_words": policy.min_words,
+            "min_sentences": policy.min_sentences,
+            "min_checklist": 0,
             "translation": (
                 _plain(question_translation(c))
                 if language_support_mode(lesson) in ("inline", "toggle")
@@ -940,11 +922,20 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
             or not isinstance(value.get("checked"), list)
         ):
             _error("invalid_input", 400)
-        writing = _writing_requirements(lesson, c, value)
+        from app.curriculum.routes.lessons import _writing_words_required
+        from app.curriculum.writing_policy import WritingPolicy
+
+        policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson))
+        writing = policy.evaluate(value["text"], value["checked"])
         completed = writing["completed"]
-        text = value["text"].strip()
+        text = writing["response_text"]
         telemetry["writing_text"] = text
         telemetry["writing_checklist"] = writing
+        explanation = f"Слов: {writing['word_count']}. Предложений: {writing['sentence_count']}."
+        if writing["template_unfinished"]:
+            explanation += " Заполните все поля шаблона."
+        if writing["missing_constructions"]:
+            explanation += " Добавьте конструкции: " + ", ".join(writing["missing_constructions"]) + "."
         result = {
             "score": None,
             "passed": completed,
@@ -958,7 +949,7 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
                 completed,
                 text,
                 "",
-                f"Слов: {writing['word_count']}. Предложений: {writing['sentence_count']}. Пункты самопроверки: {writing['checked_count']}/{writing['checklist_min']}.",
+                explanation,
             )
         ]
     elif t == "pronunciation":
@@ -1042,56 +1033,6 @@ def _user_id():
     return current_user.id
 
 
-def _writing_requirements(lesson, c, value):
-    from app.curriculum.routes.lessons import _DEFAULT_WRITING_CHECKLIST, _writing_words_required
-
-    checklist = c.get("checklist") or _DEFAULT_WRITING_CHECKLIST
-    checked = {v for v in value["checked"] if isinstance(v, str) and v in checklist}
-    mode = c.get("mode") or (
-        "guided"
-        if c.get("min_sentences") or c.get("hint_words") or c.get("template")
-        else "structured"
-    )
-    minimum = min(
-        int(c.get("min_checklist") or (3 if mode == "guided" else 2)), max(len(checklist), 2)
-    )
-    min_sentences = int(c.get("min_sentences") or 0)
-    min_words = (
-        int(c.get("min_words") or (0 if min_sentences else 50))
-        if _writing_words_required(lesson)
-        else 0
-    )
-    text = value["text"].strip()
-    words = len(text.split())
-    sentences = len([x for x in re.split(r"[.!?]+", text) if x.strip()])
-    normalize = lambda v: re.sub(
-        r"[^a-z0-9]+", " ", str(v or "").lower().replace("’", "").replace("'", "")
-    ).strip()
-    targets = [p for p in c.get("target_phrases") or [] if isinstance(p, str) and p.strip()]
-    matched = [
-        p
-        for p in targets
-        if normalize(p) and " " + normalize(p) + " " in " " + normalize(text) + " "
-    ]
-    completed = bool(
-        words > 0
-        and words >= min_words
-        and sentences >= min_sentences
-        and len(checked) >= minimum
-        and (mode != "guided" or not targets or matched)
-    )
-    return {
-        "completed": completed,
-        "word_count": words,
-        "sentence_count": sentences,
-        "checked_count": len(checked),
-        "checklist_min": minimum,
-        "response_text": text,
-        "checked_items": list(checked),
-        "matched_target_phrases": matched,
-    }
-
-
 def persist(lesson, progress, grade, feedback, assessment, completed, sealed, passing,
             answers=None, questions=None, *, xp_score: float | None = None, commit: bool = True,
             include_xp: bool = False):
@@ -1132,6 +1073,12 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         > PRONUNCIATION_DAILY_LIMIT
     ):
         _error("rate_limit_exceeded", 429)
+    if lesson.type == "writing_prompt" and not completed:
+        return {
+            "success": True, "lesson_id": lesson.id, "score": None, "passed": False,
+            "completed": False, "assessment": assessment, "correct_count": 0,
+            "total_count": len(feedback), "feedback": feedback,
+        }
     now = datetime.now(UTC)
     score = grade.get("score")
     from app.api.quiz_corrections import FLOW, eligible, first_round_state, pending_state
@@ -1231,7 +1178,7 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             current_user.id,
             lesson.id,
             telemetry["writing_text"],
-            bool(completed),
+            telemetry.get("writing_checklist", {}).get("checklist_completed", bool(completed)),
             db,
             grammar_check=grammar_check,
             prompt_snapshot=sealed.get('writing_prompt_snapshot') if lesson.type == 'writing_prompt' else None,

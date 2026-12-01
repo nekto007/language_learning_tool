@@ -227,7 +227,7 @@ class TestWritingPromptTemplate:
         rather than a hidden example-section div."""
         tpl = _read_writing_template()
         assert "example_response" in tpl
-        assert "Показать пример" in tpl
+        assert "_('Пример')" in tpl
 
     def test_min_words_variable_used(self):
         tpl = _read_writing_template()
@@ -379,12 +379,12 @@ class TestWritingPromptSubmitRoute:
         assert data["completed"] is False
         assert data["meets_min_words"] is False
 
-    def test_checklist_not_completed_does_not_complete(self, app, db_session, test_user, client):
+    def test_unchecked_optional_items_do_not_block_completion(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, min_words=5)
         _login(client, test_user)
         client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
         text = " ".join(["word"] * 5)
-        # Server enforces ≥2 checked items regardless of the client flag.
+        # The client flag and unknown checklist items cannot affect readiness.
         resp = self._submit(
             client, lesson.id,
             response_text=text,
@@ -392,7 +392,9 @@ class TestWritingPromptSubmitRoute:
             checked_items=["only one item"],
         )
         data = resp.get_json()
-        assert data["completed"] is False
+        assert data["completed"] is True
+        assert data["checked_items"] == []
+        assert data["checklist_completed"] is False
 
     def test_example_shown_in_response_on_completion(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(
@@ -459,6 +461,30 @@ class TestWritingPromptTask28:
         assert "My item two" in html
         assert "Использовал(а) новые слова" not in html
 
+    def test_introduction_checklist_prompts_preserve_author_values(self, db_session, test_user, client):
+        labels = [
+            "Есть приветствие (Hello / Hi)",
+            "Указано имя (My name is …)",
+            "Указан возраст (I am … years old)",
+            "Указана страна или город (I am from …)",
+            "Указано, что вам нравится (I like …)",
+        ]
+        lesson = _make_writing_lesson(db_session, checklist=labels, min_words=20)
+        _login(client, test_user)
+        url = f"/curriculum/lesson/{lesson.id}/writing-prompt"
+        html = client.get(url).get_data(as_text=True)
+        assert "<span>Я поздоровался</span>" in html
+        assert "<span>Я рассказал, что мне нравится</span>" in html
+        for label in labels:
+            assert f'value="{label}"' in html
+
+        authored = "Соблюдена последовательность (что произошло до X)"
+        lesson.content = dict(lesson.content, checklist=[authored, *labels[1:]])
+        db_session.commit()
+        html = client.get(url).get_data(as_text=True)
+        assert f"<span>{authored}</span>" in html
+        assert "<span>Я представился</span>" not in html
+
     def test_four_default_checklist_items_rendered(
         self, app, db_session, test_user, client
     ):
@@ -470,16 +496,6 @@ class TestWritingPromptTask28:
         # render checkboxes on authenticated pages.
         assert html.count('class="writing-prompt-checkbox"') == 4
 
-    # --- Checklist threshold gating in JS ---
-
-    def test_template_js_enforces_min_checklist_threshold(self):
-        """Threshold is parametric (MIN_CHECKLIST), default 3 for guided
-        and 2 for structured. The submit gate compares checked items
-        against this constant via `< MIN_CHECKLIST`."""
-        tpl = _read_writing_template()
-        assert "MIN_CHECKLIST" in tpl
-        assert "checkboxes.length < MIN_CHECKLIST" in tpl
-
     def test_template_contains_readiness_diagnostic(self):
         """Old `checklist-hint` element replaced by a richer readiness
         block (`wp-readiness`) that lists specific missing requirements
@@ -488,11 +504,7 @@ class TestWritingPromptTask28:
         assert "wp-readiness" in tpl
         assert "wp-readiness-list" in tpl
 
-    def test_template_checklist_label_mentions_minimum_two(self):
-        tpl = _read_writing_template()
-        assert "минимум 2" in tpl.lower() or "2" in tpl
-
-    def test_submit_blocked_when_checklist_not_completed(
+    def test_manual_checklist_status_is_advisory_in_submission(
         self, app, db_session, test_user, client
     ):
         lesson = _make_writing_lesson(db_session, min_words=3)
@@ -509,7 +521,8 @@ class TestWritingPromptTask28:
             content_type="application/json",
         )
         data = resp.get_json()
-        assert data["completed"] is False
+        assert data["completed"] is True
+        assert data["checklist_completed"] is False
 
     # --- Live word count ---
 
@@ -522,7 +535,7 @@ class TestWritingPromptTask28:
 
     def test_template_textarea_has_oninput_handler(self):
         tpl = _read_writing_template()
-        assert 'oninput="updateWritingProgress()"' in tpl
+        assert "WP_EDITOR.addEventListener('input'" in tpl
 
     def test_template_update_progress_function_defined(self):
         tpl = _read_writing_template()
@@ -532,7 +545,8 @@ class TestWritingPromptTask28:
         tpl = _read_writing_template()
         # Verify the function updates the display element by ID
         assert "wp-count-display" in tpl
-        assert "display.textContent" in tpl
+        assert "getElementById('wp-word-count').textContent = words" in tpl
+        assert "getElementById('wp-sentence-count').textContent = sentences" in tpl
 
     def test_template_shows_min_target_in_counter(self):
         """Counter total may be sentences (`min_sentences`) or words

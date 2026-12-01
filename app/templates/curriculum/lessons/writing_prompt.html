@@ -1,225 +1,178 @@
 {% extends "lesson_base_template.html" %}
 
-{% set component_name = _('Письменная практика') %}
-{% set _mode = mode | default('structured') %}
-{% if _mode == 'guided' %}
-  {% set instruction_text = _('Напишите ответ на английском. При необходимости откройте подсказки, шаблон или пример.') %}
-{% else %}
-  {% set instruction_text = _('Напишите ответ на задание, затем отметьте выполненные пункты.') %}
-{% endif %}
-{% set block_description = _('Практика письменного английского') %}
+{% set lesson_completion_title = _('Работа сохранена!') %}
+{% set lesson_completion_description = _('Вы завершили письменную практику на английском.') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-writing-design') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/writing-editor.css', v='20261201-writing-result-3') }}">
+{% endblock %}
+
+{% block lesson_header %}{% endblock %}
+{% block completion_facts %}
+<div class="writing-receipt" id="writing-receipt">
+  <div class="writing-receipt__metrics" id="writing-receipt-metrics" hidden>
+    <div><strong id="writing-saved-words"></strong><span>{{ _('Слов') }}</span></div>
+    <div><strong id="writing-saved-sentences"></strong><span>{{ _('Предложений') }}</span></div>
+  </div>
+  <div class="writing-receipt__xp" id="writing-receipt-xp" hidden>
+    <i class="fas fa-bolt" aria-hidden="true"></i>
+    <div>
+      <strong>{{ _('Получено за занятие') }}</strong>
+      <p id="writing-xp-breakdown"></p>
+    </div>
+    <strong class="writing-receipt__xp-total" id="writing-xp-total"></strong>
+  </div>
+  <div class="writing-receipt__work">
+    <details id="writing-saved-answer" open hidden>
+      <summary>
+        <span><i class="fas fa-file-alt" aria-hidden="true"></i> {{ _('Ваша письменная работа') }}</span>
+        <i class="fas fa-chevron-down" aria-hidden="true"></i>
+      </summary>
+      <p class="writing-receipt__text" lang="en" id="writing-saved-text"></p>
+    </details>
+    <a class="lesson-result__return" href="{{ url_for('study.writing_history') }}">
+      <i class="fas fa-history" aria-hidden="true"></i> {{ _('История письменных работ') }}
+    </a>
+  </div>
+</div>
 {% endblock %}
 
 {% block lesson_content %}
-{% set _use_sentences = min_sentences is defined and min_sentences %}
-{% set _total = (min_sentences if _use_sentences else min_words) | default(0) %}
-<section class="lesson-shell writing-prompt-lesson" aria-labelledby="writing-prompt-title">
-  <header class="lesson-shell__header">
-    <h2 class="lesson-shell__title" id="writing-prompt-title">{{ _('Письменное задание') }}</h2>
-    <div class="lesson-shell__meta">
-      <span class="lesson-shell__type-icon" aria-hidden="true"><i class="fas fa-pen-nib"></i></span>
-      <span class="lesson-shell__progress" aria-live="polite">
-        <span id="wp-count-display" data-progress-current>0</span> / <span data-progress-total>{{ _total }}</span>
-        {% if _use_sentences %}{{ _('предложений') }}{% else %}{{ _('слов') }}{% endif %}
-      </span>
-    </div>
-    <div class="lesson-shell__progress-bar" role="progressbar"
-         aria-valuemin="0" aria-valuemax="{{ _total }}" aria-valuenow="0" id="wp-progress-bar">
-      <span class="lesson-shell__progress-fill" id="wp-progress-fill" style="width:0%"></span>
-    </div>
+{% set level = lesson.module.level.code|default('', true)|upper %}
+{% set word_space = 5 if min_words > 100 else 4 if min_words > 60 else 3 if min_words > 30 else 2 if min_words > 20 else 1 %}
+{% set sentence_space = 5 if min_sentences > 13 else 4 if min_sentences > 8 else 3 if min_sentences > 5 else 2 if min_sentences > 4 else 1 %}
+{% set editor_space = [word_space, sentence_space]|max if min_words or min_sentences else {'A2': 2, 'B1': 3, 'B2': 4, 'C1': 5, 'C2': 5}.get(level, 1) %}
+{% set introduction_checklist = {
+  'Есть приветствие (Hello / Hi)': _('Я поздоровался'),
+  'Указано имя (My name is …)': _('Я представился'),
+  'Указан возраст (I am … years old)': _('Я указал возраст'),
+  'Указана страна или город (I am from …)': _('Я рассказал, откуда я'),
+  'Указано, что вам нравится (I like …)': _('Я рассказал, что мне нравится'),
+} %}
+{% set introduction_actions = checklist|length == introduction_checklist|length and checklist|reject('in', introduction_checklist)|list|length == 0 %}
+<section class="writing-prompt-lesson writing-editor" data-editor-space="{{ editor_space }}" aria-labelledby="writing-prompt-title"{% if is_completed %} hidden{% endif %}>
+  <header class="writing-editor__heading">
+    <p class="writing-editor__eyebrow">{{ _('Письменная практика') }}</p>
+    <h1 class="lsn-title" id="writing-prompt-title">{{ writing_topic|default(lesson.title) }}</h1>
+    <p class="writing-editor__task" id="{{ 'prompt-text-ru' if prompt_ru else 'prompt-text' }}">{{ prompt_ru or prompt }}</p>
+    {% if prompt_ru %}
+      <details class="writing-editor__original">
+        <summary>{{ _('Показать на английском') }}</summary>
+        <p lang="en">{{ prompt }}</p>
+      </details>
+    {% endif %}
+    <p class="writing-editor__note">{{ _('Можно использовать вымышленные личные данные.') }}</p>
   </header>
 
-  <div class="lesson-shell__body">
-    <div class="lesson-shell__card writing-prompt-card">
-      <div class="writing-prompt-label">
-        <i class="fas fa-pen-nib"></i>
-        {{ _('Задание:') }}
-      </div>
-      {% if prompt_ru %}
-      <div class="writing-prompt-text" id="prompt-text-ru">{{ prompt_ru }}</div>
-      <details class="writing-prompt-original">
-        <summary>{{ _('Показать на английском') }}</summary>
-        <div class="writing-prompt-text-en">{{ prompt }}</div>
-      </details>
-      {% else %}
-      <div class="writing-prompt-text" id="prompt-text">{{ prompt }}</div>
-      {% endif %}
-      <div class="writing-prompt-meta">
-        {% if _use_sentences %}
-        <span class="writing-prompt-min-words">
-          <i class="fas fa-align-left"></i>
-          {{ _('Минимум %(n)s предложений', n=_total) }}
-        </span>
-        {% endif %}
-        {% if min_words and min_words > 0 %}
-        <span class="writing-prompt-min-words">
-          <i class="fas fa-font"></i>
-          {{ _('Минимум %(n)s слов', n=min_words) }}
-        </span>
-        {% endif %}
-        {% if not _use_sentences and not (min_words and min_words > 0) %}
-        <span class="writing-prompt-min-words">
-          <i class="fas fa-align-left"></i>
-          {{ _('Свободный объём') }}
-        </span>
-        {% endif %}
-      </div>
-    </div>
+  <p id="writing-context-warning" class="writing-editor__notice" role="alert" hidden>
+    {{ _('Задание обновилось. Скопируйте свой ответ, если хотите перенести его в актуальное задание.') }}
+    <a href="{{ url_for('curriculum_lessons.writing_prompt_lesson', lesson_id=lesson.id) }}">{{ _('Открыть актуальное задание') }}</a>
+  </p>
 
-    {% if hint_words %}
-    <div class="lesson-shell__card writing-prompt-hints">
-      <div class="writing-prompt-hints__label">
-        <i class="fas fa-lightbulb"></i> {{ _('Подсказки (кликните, чтобы вставить):') }}
-      </div>
-      <div class="writing-prompt-hints__chips">
-        {% for word in hint_words %}
-        <button type="button" class="chip chip--clickable wp-hint-chip"
-                onclick='insertWritingChip({{ word | tojson }})'>{{ word }}</button>
-        {% endfor %}
-      </div>
+  <div class="writing-editor__input">
+    <label for="writing-response">{{ _('Ваш ответ') }}</label>
+    <textarea class="writing-prompt-textarea" id="writing-response" maxlength="20000" lang="en" rows="8"
+              placeholder="{{ _('Напишите ответ на английском…') }}"
+              aria-describedby="wp-count-display wp-volume-status"></textarea>
+    <div class="writing-editor__counts" id="wp-count-display">
+      <span>{{ _('Слов') }} <strong id="wp-word-count">0</strong>{% if min_words %} / {{ min_words }}{% endif %}</span>
+      <span>{{ _('Предложений') }} <strong id="wp-sentence-count">0</strong>{% if min_sentences %} / {{ min_sentences }}{% endif %}</span>
     </div>
+    {% if min_words or min_sentences %}
+    <progress class="writing-editor__progress" max="{{ min_words or min_sentences }}" value="0" id="wp-progress-bar"
+              aria-label="{{ _('Объём письменной работы') }}"></progress>
     {% endif %}
-
-    {% if template_text or example_response %}
-    <div class="lesson-shell__card writing-prompt-helpers">
-      {% if template_text %}
-      <details class="writing-prompt-helper">
-        <summary><i class="fas fa-file-alt"></i> {{ _('Показать шаблон') }}</summary>
-        <pre class="writing-prompt-helper__body">{{ template_text }}</pre>
-        <button type="button" class="lsn-btn lsn-btn--outline writing-prompt-helper__insert"
-                onclick='insertTemplate({{ template_text | tojson }})'>
-          {{ _('Вставить шаблон в поле') }}
-        </button>
-      </details>
-      {% endif %}
-      {% if example_response %}
-      <details class="writing-prompt-helper">
-        <summary><i class="fas fa-eye"></i> {{ _('Показать пример') }}</summary>
-        <pre class="writing-prompt-helper__body">{{ example_response }}</pre>
-        <p class="writing-prompt-helper__caption">
-          <i class="fas fa-info-circle"></i>
-          {{ _('Посмотрите, как построен ответ. Напишите свой текст по заданию.') }}
-        </p>
-      </details>
-      {% endif %}
-    </div>
-    {% endif %}
-
-    <div class="lesson-shell__card writing-prompt-input-section">
-      <p id="writing-draft-status" role="status" hidden></p>
-      <p id="writing-storage-warning" class="alert alert-warning" role="status" hidden></p>
-      <p id="writing-context-warning" class="alert alert-warning" role="alert" hidden>
-        {{ _('Задание обновилось. Если нужно, скопируйте ответ, затем откройте актуальное задание и проверьте новые критерии.') }}
-        <a href="{{ url_for('curriculum_lessons.writing_prompt_lesson', lesson_id=lesson.id) }}">{{ _('Открыть актуальное задание') }}</a>
-      </p>
-      <div id="writing-pending-panel" class="alert alert-warning" hidden>
-        <p id="writing-pending-status" class="mb-2" role="status"></p>
-        <button id="writing-pending-retry" type="button" class="btn btn-outline-secondary" onclick="retryWritingSubmission()" hidden>
-          {{ _('Повторить прежнюю отправку') }}
-        </button>
-      </div>
-      <label class="writing-prompt-input-label" for="writing-response">
-        <i class="fas fa-keyboard"></i>
-        {{ _('Ваш ответ:') }}
-      </label>
-      <textarea
-        class="writing-prompt-textarea"
-        id="writing-response"
-        rows="8"
-        placeholder="{{ _('Введите ваш ответ на английском…') }}"
-        oninput="updateWritingProgress()"
-      ></textarea>
-    </div>
-
-    <div class="lesson-shell__card writing-prompt-checklist-section" id="checklist-section">
-      <div class="writing-prompt-checklist-label">
-        <i class="fas fa-tasks"></i>
-        {{ _('Проверочный список') }}
-        <span class="writing-prompt-checklist-target">
-          — {{ _('выполните минимум') }} {{ min_checklist }} {{ _('пункта') }}.
-          <span class="writing-prompt-checklist-auto-note">
-            {{ _('Часть пунктов отмечается автоматически по тексту.') }}
-          </span>
-        </span>
-      </div>
-      <div class="writing-prompt-checklist" id="checklist">
-        {% for item in checklist %}
-        <label class="writing-prompt-checklist-item" for="check-{{ loop.index0 }}">
-          <input
-            class="writing-prompt-checkbox"
-            id="check-{{ loop.index0 }}"
-            type="checkbox"
-            value="{{ item | e }}"
-            data-index="{{ loop.index0 }}"
-            onchange="this.dataset.manual = 'true'; updateWritingProgress()"
-          >
-          <span class="writing-prompt-checklist-text">{{ item }}</span>
-          <span class="writing-prompt-checklist-auto" data-auto-for="{{ loop.index0 }}" hidden>
-            <i class="fas fa-check-circle"></i> {{ _('авто') }}
-          </span>
-        </label>
-        {% endfor %}
-      </div>
-    </div>
+    <p id="wp-volume-status" class="writing-editor__note" hidden>
+      <i class="fas fa-check-circle" aria-hidden="true" hidden></i><span></span>
+    </p>
+    <p id="writing-draft-status" role="status" hidden></p>
+    <p id="writing-storage-warning" class="writing-editor__notice" role="status" hidden></p>
+    <button class="writing-editor__link" type="button" id="writing-undo" hidden>{{ _('Отменить изменение') }}</button>
   </div>
 
-  {# Inline-диагностика «что не хватает». Перерисовывается на каждое
-     изменение текста или галок. Кнопка завершить блокируется до тех пор,
-     пока все условия не выполнены. #}
-  <div class="lesson-shell__card writing-prompt-readiness" id="wp-readiness">
-    <div class="writing-prompt-readiness__title" id="wp-readiness-title">
-      <i class="fas fa-lock"></i> {{ _('Чтобы завершить урок:') }}
+  {% if languagetool_enabled %}
+  <div class="writing-editor__language">
+    <button type="button" class="btn writing-editor__check" id="writing-language-check"
+            aria-describedby="writing-language-note" disabled>{{ _('Проверить текст') }}</button>
+    <p id="writing-language-note" class="writing-editor__note">{{ _('Проверка грамматики и орфографии.') }}</p>
+    <div id="grammar-feedback" class="writing-editor__diagnostics" aria-live="polite" hidden></div>
+  </div>
+  {% endif %}
+
+  {% if hint_words or template_text or example_response %}
+  <div class="writing-editor__helpers">
+    {% if hint_words %}
+    <details class="writing-prompt-helper">
+      <summary><i class="fas fa-lightbulb" aria-hidden="true"></i> {{ _('Подсказки') }}</summary>
+      <div class="writing-editor__chips">
+        {% for word in hint_words %}
+        <button type="button" class="wp-hint-chip" data-word="{{ word }}">{{ word }}</button>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+    {% if template_text %}
+    <details class="writing-prompt-helper">
+      <summary><i class="fas fa-file-alt" aria-hidden="true"></i> {{ _('Шаблон') }}</summary>
+      <pre class="writing-prompt-helper__body" lang="en" id="writing-template">{{ template_text }}</pre>
+      <button type="button" class="writing-prompt-helper__insert writing-editor__link">{{ _('Вставить шаблон в поле') }}</button>
+    </details>
+    {% endif %}
+    {% if example_response %}
+    <details class="writing-prompt-helper">
+      <summary><i class="fas fa-eye" aria-hidden="true"></i> {{ _('Пример') }}</summary>
+      <pre class="writing-prompt-helper__body" lang="en">{{ example_response }}</pre>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <section class="writing-prompt-checklist-section" id="checklist-section" aria-labelledby="writing-checklist-title">
+    <h2 id="writing-checklist-title">{{ _('Самопроверка') }}</h2>
+    <p class="writing-editor__note">
+      {{ _('Проверьте, что выразили эти мысли подходящими английскими выражениями.') if introduction_actions
+         else _('Отметки помогут проверить текст перед сохранением.') }}
+    </p>
+    <div class="writing-prompt-checklist" id="checklist">
+      {% for item in checklist %}
+      <label class="writing-prompt-checklist-item" for="check-{{ loop.index0 }}">
+        <input class="writing-prompt-checkbox" id="check-{{ loop.index0 }}" type="checkbox"
+               value="{{ item | e }}" data-index="{{ loop.index0 }}"
+               onchange="this.dataset.manual = 'true'; updateWritingProgress()">
+        <span>{{ introduction_checklist[item] if introduction_actions else item }}</span>
+        <small class="writing-prompt-checklist-auto" data-auto-for="{{ loop.index0 }}" hidden>{{ _('авто') }}</small>
+      </label>
+      {% endfor %}
     </div>
+  </section>
+
+  <div class="writing-prompt-readiness writing-editor__notice" id="wp-readiness" hidden>
+    <h2 id="wp-readiness-title">{{ _('Чтобы завершить работу') }}</h2>
     <ul class="writing-prompt-readiness__list" id="wp-readiness-list"></ul>
   </div>
-
-  <div class="lesson-shell__actions writing-prompt-submit-row">
-    <button
-      class="btn btn-primary btn-lg"
-      id="submit-btn"
-      onclick="submitWriting()"
-      type="button"
-      disabled
-    >
-      <i class="fas fa-check"></i>
-      {{ _('Завершить') }}
+  <div id="writing-pending-panel" class="writing-editor__notice" hidden>
+    <p id="writing-pending-status" role="status"></p>
+    <button id="writing-pending-retry" type="button" class="writing-editor__link" onclick="retryWritingSubmission()" hidden>
+      {{ _('Повторить прежнюю отправку') }}
     </button>
   </div>
-
-  <div class="lesson-shell__result writing-prompt-result" id="writing-result"
-       role="status" aria-live="polite" aria-atomic="true" hidden>
-    <div id="result-message"></div>
-    <p id="writing-grammar-unavailable" class="text-secondary mb-0" hidden>{{ _('Автоматическая проверка грамматики не выполнялась.') }}</p>
-    <div id="grammar-feedback" class="wp-grammar" hidden></div>
-    <div id="writing-next-area" style="margin-top: 1rem;"></div>
-  </div>
+  <p id="writing-submit-status" class="writing-editor__notice" role="status" hidden></p>
+  <button class="btn btn-primary" id="submit-btn" onclick="submitWriting()" type="button" disabled>
+    {{ _('Завершить работу') }}
+  </button>
 </section>
-
-<style nonce="{{ csp_nonce }}">
-.wp-grammar { margin-top: 1rem; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.85rem 1rem; background: #fff; text-align: left; }
-.wp-grammar__title { font-weight: 700; font-size: 0.9rem; margin-bottom: 0.5rem; }
-.wp-grammar__title--clean { color: #166534; }
-.wp-grammar__text { font-size: 0.9rem; line-height: 1.6; white-space: pre-wrap; background: #f8fafc; border-radius: 8px; padding: 0.6rem 0.8rem; margin-bottom: 0.65rem; }
-.wp-grammar__mark { background: #fee2e2; color: #b91c1c; border-radius: 3px; padding: 0 2px; cursor: help; }
-.wp-grammar__list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.wp-grammar__item { font-size: 0.82rem; line-height: 1.45; border-left: 3px solid #fca5a5; padding-left: 0.6rem; }
-.wp-grammar__cat { display: inline-block; background: #f1f5f9; color: #475569; border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.7rem; font-weight: 600; margin-right: 0.35rem; }
-.wp-grammar__fix { color: #166534; }
-.wp-grammar__disclaimer { font-size: 0.72rem; color: #94a3b8; margin-top: 0.6rem; }
-</style>
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
 const minWords = {{ min_words | default(0) | int }};
 const minSentences = {{ min_sentences | default(0) | int }};
-const useSentences = minSentences > 0;
-const targetTotal = useSentences ? minSentences : minWords;
-const MIN_CHECKLIST = {{ min_checklist | default(2) | int }};
-const TARGET_PHRASES = {{ target_phrases | tojson }};
-const MODE_IS_GUIDED = {{ (mode == 'guided') | tojson }};
+const WP_TEMPLATE = {{ writing_policy.template_patterns | tojson }};
+const WP_CONSTRUCTIONS = {{ writing_policy.constructions | tojson }};
+const WP_EDITOR = document.getElementById('writing-response');
+const WP_COMPLETED = {{ saved_writing | tojson }};
+const WP_PLAN = {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
+let writingUndo = null;
+let writingCheckBusy = false;
 const WRITING_DRAFT_KEY = 'llt:writing:{{ current_user.id }}:{{ lesson.id }}';
 const WRITING_CONTEXT = {{ writing_context | default(none) | tojson }};
 const WRITING_DRAFT_REVISION = JSON.stringify({version: {{ issued_writing_version | default(lesson.content_version) | default(0, true) | tojson }}, content: {{ issued_writing_content | default(lesson.content) | tojson }}});
@@ -247,7 +200,7 @@ function showWritingPending(message = '') {
 
 function lockWritingInputs() {
   document.getElementById('writing-response').readOnly = writingBusy || writingFinished;
-  document.querySelectorAll('.writing-prompt-checkbox, .wp-hint-chip, .writing-prompt-helper__insert')
+  document.querySelectorAll('.writing-prompt-checkbox, .wp-hint-chip, .writing-prompt-helper__insert, #writing-undo')
     .forEach(control => { control.disabled = writingBusy || writingFinished; });
 }
 
@@ -280,6 +233,8 @@ function saveWritingDraft() {
     sessionStorage.setItem(WRITING_DRAFT_KEY, JSON.stringify({
       revision: WRITING_DRAFT_REVISION,
       stale: writingContextStale,
+      retry: WRITING_RETRY_REQUESTED,
+      undo: writingUndo,
       text: document.getElementById('writing-response').value,
       checked: Array.from(document.querySelectorAll('.writing-prompt-checkbox:checked')).map(cb => cb.value),
       manual: Array.from(document.querySelectorAll('.writing-prompt-checkbox[data-manual="true"]')).map(cb => cb.value),
@@ -301,15 +256,12 @@ document.addEventListener('DOMContentLoaded', () => {
   try {
     if (draft?.pending?.body?.writing_submission_id) writingPending = draft.pending;
     const retryRequested = WRITING_RETRY_REQUESTED;
-    if (writingFinished || retryRequested) {
-      if (draft?.stale) showPreviousWritingDraft(draft);
-      if (retryRequested && !writingFinished) {
-        document.getElementById('writing-response').value = '';
-        document.querySelectorAll('.writing-prompt-checkbox').forEach(cb => { cb.checked = false; });
-      }
-      if (!writingPending && (!writingFinished || !draft?.stale)) sessionStorage.removeItem(WRITING_DRAFT_KEY);
-    } else if (draft && !draft.stale && draft.revision === WRITING_DRAFT_REVISION) {
-      document.getElementById('writing-response').value = typeof draft.text === 'string' ? draft.text : '';
+    if (writingFinished) {
+      if (!writingPending) sessionStorage.removeItem(WRITING_DRAFT_KEY);
+    } else if (draft && !draft.stale && draft.revision === WRITING_DRAFT_REVISION
+               && (!retryRequested || draft.retry === true)) {
+      WP_EDITOR.value = typeof draft.text === 'string' ? draft.text : '';
+      if (typeof draft.undo?.text === 'string') writingUndo = draft.undo;
       const checked = new Set(Array.isArray(draft.checked) ? draft.checked : []);
       const manual = new Set(Array.isArray(draft.manual) ? draft.manual : []);
       document.querySelectorAll('.writing-prompt-checkbox').forEach(cb => {
@@ -317,8 +269,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (manual.has(cb.value)) cb.dataset.manual = 'true';
       });
       showPreviousWritingDraft(draft.previous);
-      status.textContent = '{{ _("Черновик восстановлен в этой вкладке.") }}'; status.hidden = false;
-    } else if (draft) {
+      if (WP_EDITOR.value.trim() || checked.size || manual.size || writingPreviousDraft) {
+        status.textContent = '{{ _("Черновик восстановлен в этой вкладке.") }}';
+        status.hidden = false;
+      }
+    } else if (draft && !retryRequested) {
       // Keep the old work available without applying it to a changed task.
       try {
         sessionStorage.setItem(WRITING_DRAFT_KEY + ':expired:' + Date.now(), JSON.stringify(draft));
@@ -331,6 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
   writingDraftReady = true;
   showWritingPending();
   updateWritingProgress();
+  if (WP_COMPLETED) showResult(WP_COMPLETED, true);
 });
 
 function countWords(text) {
@@ -344,43 +300,105 @@ function countSentences(text) {
 }
 
 function _normalizeWritingText(text) {
-  return String(text || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  return text.toLowerCase().replace(/[’‘ʼ]/g, "'").replace(/…/g, '...').trim().replace(/\s+/g, ' ');
 }
 
-function _hasTargetPhrase(text) {
-  if (!MODE_IS_GUIDED || !Array.isArray(TARGET_PHRASES) || TARGET_PHRASES.length === 0) return true;
-  const normalizedText = ' ' + _normalizeWritingText(text) + ' ';
-  return TARGET_PHRASES.some((phrase) => {
-    const normalizedPhrase = _normalizeWritingText(phrase);
-    return normalizedPhrase && normalizedText.includes(' ' + normalizedPhrase + ' ');
-  });
+function rememberWritingEdit() {
+  writingUndo = {text: WP_EDITOR.value, start: WP_EDITOR.selectionStart, end: WP_EDITOR.selectionEnd};
+}
+
+function invalidateWritingCheck() {
+  const box = document.getElementById('grammar-feedback');
+  if (box) { box.hidden = true; box.replaceChildren(); }
 }
 
 function insertWritingChip(word) {
   if (writingFinished || writingBusy) return;
-  const ta = document.getElementById('writing-response');
-  if (!ta) return;
-  const start = ta.selectionStart, end = ta.selectionEnd;
-  const before = ta.value.substring(0, start);
-  const after = ta.value.substring(end);
-  // Добавляем пробел перед словом, если перед курсором уже есть текст
-  // без trailing whitespace.
-  const prefix = (before && !/\s$/.test(before)) ? ' ' : '';
-  ta.value = before + prefix + word + ' ' + after;
-  const pos = (before + prefix + word + ' ').length;
-  ta.focus();
-  ta.setSelectionRange(pos, pos);
+  rememberWritingEdit();
+  const start = WP_EDITOR.selectionStart, end = WP_EDITOR.selectionEnd;
+  const before = WP_EDITOR.value.slice(0, start);
+  const after = WP_EDITOR.value.slice(end);
+  const prefix = before && !/\s$/.test(before) ? ' ' : '';
+  const suffix = after && !/^\s|^[.,!?;:]/.test(after) ? ' ' : '';
+  WP_EDITOR.setRangeText(prefix + word + suffix, start, end, 'end');
+  WP_EDITOR.focus();
+  invalidateWritingCheck();
   updateWritingProgress();
 }
 
 function insertTemplate(tpl) {
   if (writingFinished || writingBusy) return;
-  const ta = document.getElementById('writing-response');
-  if (!ta) return;
-  if (ta.value.trim() && !confirm('{{ _("Заменить текущий текст шаблоном?") }}')) return;
-  ta.value = tpl;
-  ta.focus();
+  if (WP_EDITOR.value.trim() && !confirm('{{ _("Заменить текущий текст шаблоном?") }}')) return;
+  rememberWritingEdit();
+  WP_EDITOR.value = tpl;
+  WP_EDITOR.focus();
+  invalidateWritingCheck();
   updateWritingProgress();
+}
+
+document.querySelectorAll('.wp-hint-chip').forEach(button => {
+  button.addEventListener('click', () => insertWritingChip(button.dataset.word));
+});
+document.querySelector('.writing-prompt-helper__insert')?.addEventListener('click', () => {
+  insertTemplate(document.getElementById('writing-template').textContent);
+});
+document.getElementById('writing-undo').addEventListener('click', () => {
+  if (!writingUndo || writingBusy || writingFinished) return;
+  WP_EDITOR.value = writingUndo.text;
+  WP_EDITOR.setSelectionRange(writingUndo.start, writingUndo.end);
+  WP_EDITOR.focus();
+  writingUndo = null;
+  invalidateWritingCheck();
+  updateWritingProgress();
+});
+WP_EDITOR.addEventListener('input', () => {
+  writingUndo = null;
+  invalidateWritingCheck();
+  updateWritingProgress();
+});
+
+const nativeEditorSizing = CSS.supports('field-sizing', 'content');
+function resizeWritingEditor() {
+  if (nativeEditorSizing || !WP_EDITOR.offsetWidth) return;
+  const scroll = WP_EDITOR.scrollTop;
+  WP_EDITOR.style.height = '0px';
+  const {borderTopWidth, borderBottomWidth} = getComputedStyle(WP_EDITOR);
+  WP_EDITOR.style.height = WP_EDITOR.scrollHeight + parseFloat(borderTopWidth) + parseFloat(borderBottomWidth) + 'px';
+  WP_EDITOR.scrollTop = scroll;
+}
+if (!nativeEditorSizing) window.addEventListener('resize', resizeWritingEditor);
+
+const writingViewport = window.visualViewport;
+function updateWritingViewport() {
+  if (writingViewport.scale !== 1) return;
+  WP_EDITOR.style.setProperty('--writing-viewport-height', writingViewport.height + 'px');
+  resizeWritingEditor();
+}
+if (writingViewport) {
+  writingViewport.addEventListener('resize', updateWritingViewport);
+  updateWritingViewport();
+}
+
+const writingPluralRules = new Intl.PluralRules('ru');
+function writingQuantity(count, forms) {
+  return count + ' ' + forms[writingPluralRules.select(count)];
+}
+
+function renderWritingVolume(state) {
+  const status = document.getElementById('wp-volume-status');
+  status.hidden = !minWords && !minSentences;
+  if (status.hidden) return;
+  const words = state.empty ? minWords : state.words;
+  const sentences = state.empty ? minSentences : state.sentences;
+  const amounts = [];
+  if (words) amounts.push(writingQuantity(words, {one: 'слово', few: 'слова', many: 'слов'}));
+  if (sentences) amounts.push(writingQuantity(sentences, {one: 'предложение', few: 'предложения', many: 'предложений'}));
+  const reached = !state.empty && !amounts.length;
+  status.classList.toggle('writing-editor__volume-reached', reached);
+  status.querySelector('i').hidden = !reached;
+  status.querySelector('span').textContent = state.empty ? 'Минимум — ' + amounts.join(' и ') + '.'
+    : amounts.length ? 'Осталось добавить ' + amounts.join(' и ') + '.'
+    : 'Минимальный объём достигнут.';
 }
 
 // Auto-check checklist items based on phrase detection.
@@ -429,124 +447,74 @@ function _autoCheckChecklist(text) {
 }
 
 function updateWritingProgress() {
-  const ta = document.getElementById('writing-response');
-  const text = ta.value;
-  const count = useSentences ? countSentences(text) : countWords(text);
-  const display = document.getElementById('wp-count-display');
-  display.textContent = count;
-  display.classList.toggle('writing-prompt-wordcount--met', count >= targetTotal);
-  // Autosize textarea
-  ta.style.height = 'auto';
-  ta.style.height = Math.min(ta.scrollHeight, 600) + 'px';
-  // Progress bar
-  const fill = document.getElementById('wp-progress-fill');
+  resizeWritingEditor();
+  const text = WP_EDITOR.value;
+  const state = _writingReadiness(text);
+  const {wordCount: words, sentenceCount: sentences} = state;
+  document.getElementById('wp-word-count').textContent = words;
+  document.getElementById('wp-sentence-count').textContent = sentences;
   const bar = document.getElementById('wp-progress-bar');
-  const pct = Math.min(100, Math.round((count / Math.max(1, targetTotal)) * 100));
-  if (fill) fill.style.width = pct + '%';
-  if (bar) bar.setAttribute('aria-valuenow', String(Math.min(targetTotal, count)));
+  if (bar) bar.value = minWords ? words : sentences;
+  renderWritingVolume(state);
+  document.getElementById('writing-undo').hidden = !writingUndo;
+  const lt = document.getElementById('writing-language-check');
+  if (lt) lt.disabled = !text.trim() || writingBusy || writingCheckBusy || writingFinished;
   _autoCheckChecklist(text);
-  _renderReadiness(text, count);
+  renderWritingReadiness(state);
   saveWritingDraft();
 }
 
-// Считает, чего не хватает для завершения. Возвращает массив сообщений;
-// пустой массив = всё готово, можно завершать.
-// Server enforces BOTH min_words AND min_sentences when both are set,
-// so the client mirrors that — checks each independently and surfaces
-// hints for whichever is below threshold.
-function _writingReadiness(text, count) {
-  const missing = [];
-  const wordCount = countWords(text);
-  const sentenceCount = countSentences(text);
-  if (minWords > 0 && wordCount < minWords) {
-    const remaining = minWords - wordCount;
-    missing.push('{{ _("Напишите ещё ") }}' + remaining + ' {{ _("слов") }}');
-  }
-  if (minSentences > 0 && sentenceCount < minSentences) {
-    const remaining = minSentences - sentenceCount;
-    missing.push('{{ _("Добавьте ещё ") }}' + remaining + ' '
-      + (remaining === 1 ? '{{ _("предложение") }}' : '{{ _("предложения") }}'));
-  }
-  const checkboxes = document.querySelectorAll('.writing-prompt-checkbox:checked');
-  if (checkboxes.length < MIN_CHECKLIST) {
-    const remaining = MIN_CHECKLIST - checkboxes.length;
-    missing.push('{{ _("Отметьте ещё ") }}' + remaining + ' '
-      + (remaining === 1 ? '{{ _("пункт чек-листа") }}' : '{{ _("пункта чек-листа") }}'));
-  }
-  // Подсказки по конкретным пропущенным пунктам — берём первые непомеченные
-  // и формулируем человечески: «Добавьте, что вам нравится (I like…)».
-  if (checkboxes.length < MIN_CHECKLIST) {
-    const unchecked = Array.from(document.querySelectorAll('.writing-prompt-checkbox:not(:checked)'));
-    const hints = [];
-    for (const cb of unchecked) {
-      const label = String(cb.value || '').toLowerCase();
-      if (/(имя|name)/.test(label)) hints.push('{{ _("Добавьте имя (My name is …)") }}');
-      else if (/(возраст|age|years)/.test(label)) hints.push('{{ _("Добавьте возраст (I am … years old)") }}');
-      else if (/(страна|город|country|city|from)/.test(label)) hints.push('{{ _("Добавьте страну или город (I am from …)") }}');
-      else if (/(нравится|like|love)/.test(label)) hints.push('{{ _("Добавьте, что вам нравится (I like …)") }}');
-      else if (/(приветствие|greeting|hello|hi)/.test(label)) hints.push('{{ _("Начните с приветствия (Hello / Hi)") }}');
-      if (hints.length >= 2) break; // не перегружаем подсказками
-    }
-    for (const h of hints) missing.push(h);
-  }
-  if (!_hasTargetPhrase(text)) {
-    missing.push('{{ _("Добавьте хотя бы одну фразу из подсказок.") }}');
-  }
-  return missing;
+function _writingReadiness(text) {
+  const words = countWords(text), sentences = countSentences(text);
+  const normalized = _normalizeWritingText(text);
+  const phraseText = normalized.replace(/\bcan not\b/g, 'cannot');
+  return {
+    empty: !text.trim(),
+    wordCount: words,
+    sentenceCount: sentences,
+    words: Math.max(0, minWords - words),
+    sentences: Math.max(0, minSentences - sentences),
+    template: WP_TEMPLATE.some(pattern => new RegExp(pattern).test(normalized)),
+    constructions: WP_CONSTRUCTIONS.filter(group =>
+      !group.patterns.some(pattern => new RegExp(pattern).test(phraseText))).map(group => group.label),
+  };
 }
 
-function _renderReadiness(text, count) {
+function writingMessages(state) {
+  const messages = [];
+  if (state.empty) messages.push('Напишите ответ на английском.');
+  if (state.words) messages.push('Слов минимум: ' + minWords + '. Осталось добавить: ' + state.words + '.');
+  if (state.sentences) messages.push('Предложений минимум: ' + minSentences + '. Осталось добавить: ' + state.sentences + '.');
+  return messages.concat(writingContentMessages(state));
+}
+
+function writingContentMessages(state) {
+  if (state.empty) return [];
+  const messages = [];
+  if (state.template) messages.push('Заполните оставшиеся поля шаблона.');
+  if (state.constructions.length) messages.push('Добавьте конструкции: ' + state.constructions.join(', ') + '.');
+  return messages;
+}
+
+function renderWritingReadiness(state) {
   const list = document.getElementById('wp-readiness-list');
-  const title = document.getElementById('wp-readiness-title');
   const wrap = document.getElementById('wp-readiness');
-  const submitBtn = document.getElementById('submit-btn');
-  if (!list || !title || !wrap || !submitBtn) return;
-  if (writingContextStale) {
-    submitBtn.disabled = true;
-    wrap.hidden = true;
-    return;
-  }
-  if (writingBusy || writingFinished) {
-    submitBtn.disabled = true;
-    return;
-  }
-  const missing = _writingReadiness(text, count);
-  list.innerHTML = '';
-  if (missing.length === 0) {
-    wrap.classList.add('writing-prompt-readiness--ready');
-    title.innerHTML = '<i class="fas fa-check-circle"></i> {{ _("Готово! Можно завершить урок.") }}';
-    submitBtn.disabled = false;
-  } else {
-    wrap.classList.remove('writing-prompt-readiness--ready');
-    title.innerHTML = '<i class="fas fa-lock"></i> {{ _("Чтобы завершить урок:") }}';
-    for (const m of missing) {
-      const li = document.createElement('li');
-      li.textContent = m;
-      list.appendChild(li);
-    }
-    submitBtn.disabled = true;
-  }
+  const messages = writingContentMessages(state);
+  wrap.hidden = !messages.length || writingFinished || writingContextStale;
+  list.replaceChildren(...messages.map(text => {
+    const item = document.createElement('li');
+    item.textContent = text;
+    return item;
+  }));
+  document.getElementById('submit-btn').disabled =
+    state.empty || !!state.words || !!state.sentences || !!messages.length
+      || writingBusy || writingFinished || writingContextStale;
 }
 
-function _setResultBadge(kind, iconHtml, message, statTextOrNull) {
-  const message_el = document.getElementById('result-message');
-  message_el.innerHTML = '';
-  const badge = document.createElement('div');
-  badge.className = 'result-badge result-badge--' + kind;
-  const icon = document.createElement('span');
-  icon.className = 'result-badge__icon';
-  icon.innerHTML = iconHtml;
-  badge.appendChild(icon);
-  const span = document.createElement('span');
-  span.textContent = message;
-  badge.appendChild(span);
-  if (statTextOrNull) {
-    const stat = document.createElement('span');
-    stat.className = 'writing-prompt-word-stat';
-    stat.textContent = ' ' + statTextOrNull;
-    badge.appendChild(stat);
-  }
-  message_el.appendChild(badge);
+function writingStatus(message) {
+  const status = document.getElementById('writing-submit-status');
+  status.textContent = message;
+  status.hidden = !message;
 }
 
 function displayedWriting() {
@@ -570,12 +538,12 @@ function submissionId() {
 function submitWriting() {
   if (writingBusy || writingFinished || writingContextStale) return;
   const current = displayedWriting();
-  if (_writingReadiness(current.response_text, countWords(current.response_text)).length) return;
+  if (writingMessages(_writingReadiness(current.response_text)).length) return;
   if (writingPending) {
     if (matchesDisplayedWriting(writingPending)) return retryWritingSubmission();
     if (!confirm('{{ _("Исход прежней отправки неизвестен. Отправить изменённый ответ как новую работу?") }}')) return;
   }
-  const body = {...current, checklist_completed: true, lesson_type: 'writing_prompt'};
+  const body = {...current, lesson_type: 'writing_prompt'};
   if (WRITING_CONTEXT) {
     body.writing_context = WRITING_CONTEXT;
     body.writing_submission_id = submissionId();
@@ -591,12 +559,13 @@ async function sendWritingSubmission(submission) {
   const submitBtn = document.getElementById('submit-btn');
   const currentAnswer = matchesDisplayedWriting(submission);
   let pendingMessage = '';
+  writingStatus('');
   writingBusy = true;
   if (submission.body.writing_submission_id) writingPending = submission;
   lockWritingInputs();
   submitBtn.disabled = true;
   submitBtn.classList.add('btn--loading');
-  submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> {{ _("Сохранение...") }}';
+  submitBtn.textContent = '{{ _("Сохраняем работу…") }}';
   saveWritingDraft();
   showWritingPending(writingPending ? '{{ _("Отправляем работу…") }}' : '');
 
@@ -641,23 +610,27 @@ async function sendWritingSubmission(submission) {
         : '{{ _("Прежняя работа не прошла проверку. Текущий текст остался в форме.") }}';
       return;
     }
-    showResult(data);
     if (data.completed) {
       writingFinished = true;
-      if (typeof showSaveToast === 'function') showSaveToast();
+      showResult({...data, response_text: data.response_text ?? submission.body.response_text});
+    } else {
+      const feedback = writingMessages({
+        empty: !data.word_count,
+        words: data.meets_min_words ? 0 : minWords - data.word_count,
+        sentences: data.meets_min_sentences ? 0 : minSentences - data.sentence_count,
+        template: data.template_unfinished,
+        constructions: data.missing_constructions || [],
+      });
+      writingStatus(feedback.join(' ') || 'Проверьте условия задания.');
     }
   } catch (err) {
     console.error('Writing prompt submit error:', err);
-    _setResultBadge('incorrect', '<i class="fas fa-times-circle"></i>',
-      '{{ _("Ошибка при отправке. Попробуйте ещё раз.") }}', null);
-    document.getElementById('writing-result').hidden = false;
+    writingStatus('Не удалось подтвердить сохранение. Ваш текст остался в редакторе.');
   } finally {
     writingBusy = false;
     lockWritingInputs();
     submitBtn.classList.remove('btn--loading');
-    submitBtn.innerHTML = writingFinished
-      ? '<i class="fas fa-check-circle"></i> {{ _("Завершено") }}'
-      : '<i class="fas fa-check"></i> {{ _("Завершить") }}';
+    submitBtn.textContent = '{{ _("Завершить работу") }}';
     if (writingFinished && !writingPending) {
       try { sessionStorage.removeItem(WRITING_DRAFT_KEY); } catch (_) {}
       updateWritingStorageWarning();
@@ -668,162 +641,108 @@ async function sendWritingSubmission(submission) {
   }
 }
 
-function renderGrammarFeedback(grammar) {
+async function checkWritingLanguage() {
+  if (!WP_EDITOR.value.trim() || writingBusy || writingCheckBusy || writingFinished) return;
+  const text = WP_EDITOR.value;
   const box = document.getElementById('grammar-feedback');
-  if (!box) return;
-  box.hidden = true;
-  box.textContent = '';
-  if (!grammar || !grammar.checked) return;
-
-  const title = document.createElement('div');
-  title.className = 'wp-grammar__title';
-
-  if (!grammar.error_count) {
-    title.classList.add('wp-grammar__title--clean');
-    title.textContent = '✓ {{ _("Грамматических замечаний не найдено — отличный текст!") }}';
-    box.appendChild(title);
-    box.hidden = false;
-    return;
-  }
-
-  title.textContent = '{{ _("Замечания по тексту") }}: ' + grammar.error_count;
-  box.appendChild(title);
-
-  // Подсветка по offset/length в том же тексте, что ушёл на сервер (trim).
-  const text = document.getElementById('writing-response').value.trim();
-  const matches = (grammar.matches || []).slice().sort((a, b) => a.offset - b.offset);
-  const para = document.createElement('div');
-  para.className = 'wp-grammar__text';
-  let pos = 0;
-  matches.forEach(m => {
-    if (m.offset < pos || m.offset + m.length > text.length) return;
-    para.appendChild(document.createTextNode(text.slice(pos, m.offset)));
-    const mark = document.createElement('mark');
-    mark.className = 'wp-grammar__mark';
-    mark.textContent = text.slice(m.offset, m.offset + m.length);
-    mark.title = m.message || '';
-    para.appendChild(mark);
-    pos = m.offset + m.length;
-  });
-  para.appendChild(document.createTextNode(text.slice(pos)));
-  box.appendChild(para);
-
-  const list = document.createElement('ul');
-  list.className = 'wp-grammar__list';
-  matches.forEach(m => {
-    const li = document.createElement('li');
-    li.className = 'wp-grammar__item';
-    if (m.category_label) {
-      const cat = document.createElement('span');
-      cat.className = 'wp-grammar__cat';
-      cat.textContent = m.category_label;
-      li.appendChild(cat);
-    }
-    li.appendChild(document.createTextNode(m.message || m.short_message || ''));
-    if (m.replacements && m.replacements.length) {
-      const fix = document.createElement('div');
-      fix.className = 'wp-grammar__fix';
-      fix.textContent = '→ ' + m.replacements.join(' / ');
-      li.appendChild(fix);
-    }
-    list.appendChild(li);
-  });
-  box.appendChild(list);
-
-  const disclaimer = document.createElement('div');
-  disclaimer.className = 'wp-grammar__disclaimer';
-  disclaimer.textContent = '{{ _("Автоматическая проверка LanguageTool — возможны ложные срабатывания.") }}';
-  box.appendChild(disclaimer);
-
+  const control = document.getElementById('writing-language-check');
+  writingCheckBusy = true;
+  control.disabled = true;
   box.hidden = false;
-}
-
-function showResult(data) {
-  const resultArea = document.getElementById('writing-result');
-  const grammarUnavailable = document.getElementById('writing-grammar-unavailable');
-  grammarUnavailable.hidden = !(data.completed && data.grammar?.checked === false);
-
-  if (data.completed) {
-    const stat = useSentences
-      ? ((data.sentence_count || countSentences(document.getElementById('writing-response').value)) + ' {{ _("предложений") }}')
-      : ((data.word_count || 0) + ' {{ _("слов") }}');
-    _setResultBadge('correct', '<i class="fas fa-check-circle"></i>',
-      '{{ _("Письменная практика выполнена.") }}', stat);
-    // Прячем actions-row с серой disabled-кнопкой «Завершено» и
-    // диагностику readiness, чтобы рядом с зелёной плашкой не висели
-    // легаси-элементы из in-progress состояния.
-    const submitBtn = document.getElementById('submit-btn');
-    const actions = submitBtn ? submitBtn.closest('.lesson-shell__actions') : null;
-    if (actions) actions.hidden = true;
-    const readiness = document.getElementById('wp-readiness');
-    if (readiness) readiness.hidden = true;
-    // Делегируем финальное завершение общему showLessonCompletion()
-    // из lesson_base_template — единая плашка «Урок завершён!» + CTA
-    // «К списку уроков» / «Следующий урок», как у всех остальных уроков.
-    if (typeof window.showLessonCompletion === 'function') {
-      const dpCtx = data.daily_plan_ctx || {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
-      window.showLessonCompletion({ grade_name: '{{ _("Работа сохранена") }}', daily_plan_ctx: dpCtx });
+  box.classList.remove('writing-editor__notice');
+  box.textContent = 'Проверяем текст…';
+  try {
+    const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const response = await fetch({{ url_for('curriculum_lessons.check_writing_text', lesson_id=lesson.id) | tojson }}, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': token},
+      body: JSON.stringify({text, writing_context: WRITING_CONTEXT}),
+    });
+    if (!response.ok) throw new Error('LanguageTool unavailable');
+    const data = await response.json();
+    if (WP_EDITOR.value === text && !writingFinished) renderWritingLanguage(data.grammar, text);
+  } catch (_) {
+    if (WP_EDITOR.value === text && !writingFinished) {
+      box.classList.add('writing-editor__notice');
+      box.textContent = 'Проверка текста сейчас недоступна. Работу можно сдать без неё.';
     }
-  } else {
-    let hint = '';
-    if (!data.meets_min_words && !data.meets_min_sentences) {
-      const unit = useSentences ? '{{ _("предложений") }}' : '{{ _("слов") }}';
-      hint = '{{ _("Добавьте ещё — минимум ") }}' + targetTotal + ' ' + unit + '.';
-    } else if (!data.checklist_completed) {
-      hint = '{{ _("Отметьте пункты проверочного списка.") }}';
-    } else if (data.target_phrases_required && !data.target_phrases_met) {
-      hint = '{{ _("Добавьте хотя бы одну фразу из подсказок.") }}';
-    }
-    _setResultBadge('neutral', '<i class="fas fa-info-circle"></i>', hint, null);
+  } finally {
+    writingCheckBusy = false;
+    control.disabled = !WP_EDITOR.value.trim() || writingBusy || writingFinished;
   }
-
-  renderGrammarFeedback(data.grammar);
-
-  resultArea.hidden = false;
-  resultArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-updateWritingProgress();
-
-{% if is_completed %}
-// На reload пройденного урока сразу:
-//   1) восстанавливаем response_text + отмеченные пункты чек-листа
-//      из progress.data, чтобы пользователь видел свою работу;
-//   2) прячем actions-row + readiness-блок (in-progress UI);
-//   3) разворачиваем глобальную плашку «Урок завершён!» (silent).
-document.addEventListener('DOMContentLoaded', function _restoreCompleted() {
-  {% if progress and progress.data %}
-  const saved = {{ progress.data | tojson }};
-  if (saved) {
-    const ta = document.getElementById('writing-response');
-    if (ta && saved.response_text) {
-      ta.value = saved.response_text;
-      ta.readOnly = true;
-      updateWritingProgress();  // пересчёт счётчика и progress-bar'а
-    }
-    if (Array.isArray(saved.checked_items)) {
-      const checkedSet = new Set(saved.checked_items);
-      document.querySelectorAll('.writing-prompt-checkbox').forEach(function(cb) {
-        if (checkedSet.has(cb.value)) cb.checked = true;
-        cb.disabled = true; // нельзя менять чек-лист после прохождения
+function renderWritingLanguage(grammar, text) {
+  const box = document.getElementById('grammar-feedback');
+  box.replaceChildren();
+  const findings = document.createElement('ul');
+  (grammar.matches || []).forEach(match => {
+    const start = match.offset, end = start + match.length;
+    if (!Number.isInteger(start) || !Number.isInteger(match.length) || start < 0 || end < start || end > text.length) return;
+    const item = document.createElement('li');
+    const original = text.slice(start, end);
+    const description = document.createElement('p');
+    description.textContent = (original ? '«' + original + '» · ' : '') + match.message;
+    item.append(description);
+    for (const replacement of match.replacements || []) {
+      const apply = document.createElement('button');
+      apply.type = 'button';
+      apply.className = 'writing-editor__link';
+      apply.textContent = replacement ? 'Применить: ' + replacement : 'Применить удаление';
+      apply.addEventListener('click', () => {
+        if (writingBusy || writingFinished || WP_EDITOR.value !== text
+            || WP_EDITOR.value.slice(start, end) !== original) return;
+        rememberWritingEdit();
+        WP_EDITOR.setRangeText(replacement, start, end, 'end');
+        WP_EDITOR.focus();
+        invalidateWritingCheck();
+        updateWritingProgress();
       });
+      item.append(apply);
     }
-    // Подсказки-чипы и шаблон-кнопка не нужны на завершённом уроке.
-    const hints = document.querySelector('.writing-prompt-hints');
-    if (hints) hints.hidden = true;
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.className = 'writing-editor__link';
+    skip.textContent = 'Пропустить';
+    skip.addEventListener('click', () => {
+      item.remove();
+      const next = findings.querySelector('button');
+      if (next) next.focus({preventScroll: true});
+      else {
+        box.textContent = 'Замечания просмотрены.';
+        document.getElementById('writing-language-check').focus({preventScroll: true});
+      }
+    });
+    item.append(skip);
+    findings.append(item);
+  });
+  if (findings.childElementCount) box.append(findings);
+  else box.textContent = grammar.error_count ? 'Проверка не вернула доступных подсказок.' : 'Автоматическая проверка не нашла ошибок.';
+}
+
+document.getElementById('writing-language-check')?.addEventListener('click', checkWritingLanguage);
+
+function showResult(data, silent = false) {
+  document.querySelector('.writing-editor').hidden = true;
+  const hasCounts = Number.isInteger(data.word_count) && Number.isInteger(data.sentence_count);
+  document.getElementById('writing-receipt-metrics').hidden = !hasCounts;
+  if (hasCounts) {
+    document.getElementById('writing-saved-words').textContent = data.word_count;
+    document.getElementById('writing-saved-sentences').textContent = data.sentence_count;
   }
-  {% endif %}
-  const submitBtn = document.getElementById('submit-btn');
-  const actions = submitBtn ? submitBtn.closest('.lesson-shell__actions') : null;
-  if (actions) actions.hidden = true;
-  document.querySelectorAll('.wp-hint-chip, .writing-prompt-helper__insert').forEach(control => { control.disabled = true; });
-  const readiness = document.getElementById('wp-readiness');
-  if (readiness) readiness.hidden = true;
-  if (typeof window.showLessonCompletion === 'function') {
-    const dpCtx = {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
-    window.showLessonCompletion({ grade_name: '{{ _("Работа сохранена") }}', silent: true, daily_plan_ctx: dpCtx });
-  }
-});
-{% endif %}
+  document.getElementById('writing-saved-text').textContent = data.response_text || '';
+  document.getElementById('writing-saved-answer').hidden = !data.response_text;
+  const awards = [
+    [data.writing_xp?.curriculum, {{ _('Курс')|tojson }}],
+    [data.writing_xp?.practice, {{ _('Письмо')|tojson }}],
+  ].filter(([amount]) => Number.isFinite(amount) && amount > 0);
+  const total = awards.reduce((sum, [amount]) => sum + amount, 0);
+  document.getElementById('writing-xp-breakdown').textContent =
+    awards.map(([amount, label]) => label + ': +' + amount).join(' · ');
+  document.getElementById('writing-xp-total').textContent = total ? '+' + total + ' XP' : '';
+  document.getElementById('writing-receipt-xp').hidden = !total;
+  const planContext = silent || !WP_PLAN.is_daily_plan ? WP_PLAN : data.daily_plan_ctx;
+  window.showLessonCompletion({silent, reviewResults: true, daily_plan_ctx: planContext});
+}
 </script>
 {% endblock %}

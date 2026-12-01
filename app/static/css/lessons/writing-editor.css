@@ -1,0 +1,334 @@
+.writing-editor, #lesson-completion:has(.writing-receipt) {
+  --writing-accent: #5143e5;
+  --writing-action: #5143e5;
+  --writing-hover: #4335cc;
+  --writing-card: #fff;
+  --writing-ink: #161b2b;
+  --writing-muted: #626979;
+  --writing-line: #e1e3eb;
+  --writing-field: #858b9b;
+  --writing-tint: #eceefb;
+  --writing-note: #fff3da;
+  --writing-note-ink: #704806;
+  --writing-success: #207a4d;
+  color: var(--writing-ink);
+}
+:is([data-theme="dark"], .dark-theme) :is(.writing-editor, #lesson-completion:has(.writing-receipt)) {
+  --writing-accent: #a49aff;
+  --writing-action: #6756e9;
+  --writing-hover: #5143e5;
+  --writing-card: #1d2032;
+  --writing-ink: #f2f1fa;
+  --writing-muted: #a4a9bc;
+  --writing-line: #35394d;
+  --writing-field: #72778b;
+  --writing-tint: #2c2948;
+  --writing-note: #3b3020;
+  --writing-note-ink: #f2c36b;
+  --writing-success: #70c99b;
+}
+.lsn-page .writing-editor {
+  --writing-editor-height: 175px;
+  --writing-editor-mobile-height: 144px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  width: min(100%, 800px);
+  margin: 0 auto;
+  padding: clamp(1rem, 3.2vw, 2rem);
+  border: 1px solid var(--writing-line);
+  border-radius: 24px;
+  background: var(--writing-card);
+}
+.writing-editor[data-editor-space="2"] { --writing-editor-height: 200px; --writing-editor-mobile-height: 160px; }
+.writing-editor[data-editor-space="3"] { --writing-editor-height: 240px; --writing-editor-mobile-height: 184px; }
+.writing-editor[data-editor-space="4"] { --writing-editor-height: 300px; --writing-editor-mobile-height: 208px; }
+.writing-editor[data-editor-space="5"] { --writing-editor-height: 352px; --writing-editor-mobile-height: 232px; }
+.lsn-page :is(.writing-editor, .writing-receipt) [hidden],
+.lsn-page .writing-editor[hidden] { display: none; }
+.writing-editor p { margin: 0; }
+.writing-editor h1 {
+  margin: .25rem 0 .75rem;
+  color: var(--writing-ink);
+  font-family: Georgia, serif;
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  font-weight: 500;
+  line-height: 1.25;
+}
+.writing-editor h2 { font-size: 1rem; line-height: 1.4; margin: 0 0 .4rem; color: inherit; }
+.writing-editor :is(.writing-editor__eyebrow, .writing-editor__note, .writing-editor__counts, #writing-draft-status) {
+  font-size: .875rem;
+  line-height: 1.5;
+  color: var(--writing-muted);
+}
+.writing-editor__task { font-size: 1.0625rem; line-height: 1.6; }
+.writing-editor__original > p { padding-bottom: .5rem; }
+.writing-editor__input { display: grid; gap: .55rem; min-width: 0; }
+.writing-editor__input label { font-weight: 600; }
+.lsn-page .writing-editor .writing-prompt-textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: var(--writing-editor-height);
+  max-height: max(var(--writing-editor-height), min(65vh, 36rem));
+  height: auto;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--writing-field);
+  border-radius: 12px;
+  background: var(--writing-card);
+  color: var(--writing-ink);
+  font-size: 1.125rem;
+  line-height: 1.6;
+  field-sizing: content;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+.writing-editor .writing-prompt-textarea::placeholder { color: var(--writing-muted); }
+.writing-editor__counts { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
+.writing-editor__counts strong { color: var(--writing-ink); }
+.writing-editor #wp-volume-status.writing-editor__volume-reached { color: var(--writing-success); }
+.writing-editor #wp-volume-status i { margin-inline-end: .4em; }
+.writing-editor__progress {
+  width: 100%;
+  height: 5px;
+  accent-color: var(--writing-action);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 0;
+  background: var(--writing-line);
+}
+.writing-editor__progress::-webkit-progress-bar { background: var(--writing-line); }
+.writing-editor__progress::-webkit-progress-value { background: var(--writing-action); }
+.writing-editor__progress::-moz-progress-bar { background: var(--writing-action); }
+.writing-editor__language { display: grid; gap: .5rem; }
+.writing-editor .writing-editor__check {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--writing-line);
+  border-radius: 12px;
+  background: var(--writing-tint);
+  color: var(--writing-accent);
+  font-weight: 600;
+}
+.writing-editor .writing-editor__check:hover:enabled { border-color: var(--writing-accent); }
+.writing-editor .writing-editor__check:disabled {
+  opacity: 1;
+  color: var(--writing-muted);
+  background: var(--writing-card);
+}
+.writing-editor :is(summary, .writing-editor__link, .wp-hint-chip),
+.writing-receipt summary {
+  min-height: 44px;
+  color: var(--writing-accent);
+  cursor: pointer;
+}
+.writing-editor :is(summary, .writing-editor__link, .wp-hint-chip, textarea):focus-visible,
+.writing-receipt summary:focus-visible {
+  outline: 2px solid var(--writing-accent);
+  outline-offset: 3px;
+}
+.writing-editor summary, .writing-receipt summary {
+  align-content: center;
+  font-weight: 600;
+}
+.writing-editor__helpers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: start;
+  gap: .55rem;
+}
+.writing-editor .writing-prompt-helper {
+  margin: 0;
+  padding: 0 .65rem;
+  border: 1px solid var(--writing-line);
+  border-radius: 12px;
+  background: transparent;
+}
+.writing-editor .writing-prompt-helper summary { display: list-item; padding: 0; color: var(--writing-accent); }
+.writing-editor .writing-prompt-helper summary i { margin-inline: .25rem; color: inherit; }
+.writing-editor :is(.writing-prompt-helper__body, #writing-previous-draft pre) {
+  padding: .8rem 1rem;
+  border-radius: 12px;
+  background: var(--writing-tint);
+  color: var(--writing-ink);
+  font: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.writing-editor__chips { display: flex; flex-wrap: wrap; gap: .45rem; padding-bottom: .75rem; }
+.writing-editor .wp-hint-chip {
+  border: 1px solid var(--writing-line);
+  border-radius: 12px;
+  padding: .4rem .7rem;
+  background: var(--writing-tint);
+  font-size: 1rem;
+}
+.writing-editor .writing-editor__link {
+  justify-self: start;
+  border: 0;
+  border-radius: 8px;
+  padding: .35rem .5rem;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.writing-editor .writing-editor__link:disabled { color: var(--writing-muted); cursor: default; }
+.writing-editor .writing-prompt-checklist-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.writing-editor .writing-prompt-checklist { margin-top: .5rem; }
+.writing-editor .writing-prompt-checklist-item {
+  min-height: 44px;
+  margin: 0;
+  padding: .35rem .5rem;
+  color: var(--writing-ink);
+  border: 1px solid transparent;
+  background: transparent;
+}
+.writing-editor .writing-prompt-checklist-item:has(input:checked) { background: var(--writing-tint); }
+.writing-editor .writing-prompt-checkbox { accent-color: var(--writing-action); }
+.writing-editor .writing-prompt-checklist-auto {
+  color: var(--writing-muted);
+  background: transparent;
+  border: 0;
+}
+.writing-editor :is(.writing-editor__notice, .writing-editor__diagnostics) {
+  margin: 0;
+  padding: .8rem 1rem;
+  border: 0;
+  border-radius: 12px;
+  color: var(--writing-ink);
+  background: var(--writing-tint);
+}
+.writing-editor .writing-editor__notice { color: var(--writing-note-ink); background: var(--writing-note); }
+.writing-editor .writing-editor__notice a { color: inherit; }
+.writing-editor :is(.writing-editor__notice, .writing-editor__diagnostics) ul { margin: 0; padding-inline-start: 1.25rem; }
+.writing-editor #submit-btn { width: 100%; min-height: 52px; border-radius: 12px; }
+.writing-editor #submit-btn:enabled { color: #fff; background: var(--writing-action); border-color: var(--writing-action); }
+.writing-editor #submit-btn:enabled:hover { background: var(--writing-hover); }
+.writing-editor #submit-btn:disabled {
+  color: var(--writing-muted);
+  opacity: 1;
+  background: var(--writing-tint);
+  border-color: var(--writing-line);
+}
+.lsn-page #lesson-completion:has(.writing-receipt) {
+  width: min(100%, 760px);
+  margin-inline: auto;
+  padding: clamp(1rem, 3.2vw, 2rem);
+}
+#lesson-completion:has(.writing-receipt) :is(#completion-grade, #completion-score):empty { display: none; }
+#lesson-completion:has(.writing-receipt) .lesson-result__header {
+  grid-template-columns: minmax(0, 1fr) clamp(76px, 24%, 136px);
+  text-align: start;
+}
+#lesson-completion:has(.writing-receipt) .lesson-result__header img { width: 100%; }
+.writing-receipt {
+  display: grid;
+  gap: .75rem;
+  margin-block: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--writing-line);
+}
+.writing-receipt__metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.writing-receipt__metrics > div {
+  display: grid;
+  align-content: center;
+  padding: .75rem;
+  border-radius: 12px;
+  background: var(--writing-tint);
+  color: var(--writing-muted);
+  overflow-wrap: anywhere;
+}
+.writing-receipt__metrics strong { color: var(--writing-accent); font-size: 1.5rem; }
+.writing-receipt__metrics span { font-size: .875rem; }
+.writing-receipt__xp {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  padding: .5rem .25rem;
+  text-align: start;
+  color: var(--writing-ink);
+}
+.writing-receipt__xp > i { color: var(--writing-accent); }
+.writing-receipt__xp p {
+  margin: 0;
+  color: var(--writing-muted);
+  font-size: .8125rem;
+}
+.writing-receipt__xp-total { color: var(--writing-success); white-space: nowrap; }
+.writing-receipt__work {
+  min-width: 0;
+  padding-top: .75rem;
+  border-top: 1px solid var(--writing-line);
+  text-align: start;
+}
+.writing-receipt summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  border-radius: 8px;
+}
+.writing-receipt summary::-webkit-details-marker { display: none; }
+.writing-receipt summary span { display: flex; align-items: center; gap: .5rem; }
+.writing-receipt details[open] summary > i { transform: rotate(180deg); }
+.writing-receipt__text {
+  margin: 0;
+  padding: .8rem 1rem;
+  border-radius: 12px;
+  background: var(--writing-tint);
+  color: var(--writing-ink);
+  font: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.writing-receipt a.lesson-result__return {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: .5rem;
+  color: var(--writing-accent);
+}
+#lesson-completion:has(.writing-receipt) #completion-actions {
+  display: grid;
+  gap: .5rem;
+}
+#lesson-completion:has(.writing-receipt) #completion-actions > [data-standalone-cta="back-to-lessons"] {
+  justify-self: stretch;
+  border: 1px solid var(--writing-action);
+  color: var(--writing-accent);
+  text-decoration: none;
+}
+#lesson-completion:has(.writing-receipt) #completion-actions > [data-standalone-cta="back-to-lessons"]:hover {
+  background: var(--writing-tint);
+}
+#lesson-completion:has(.writing-receipt) #completion-actions > :is([data-plan-cta="dashboard"], #completion-retry-lesson) {
+  justify-self: center;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--result-muted);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+#lesson-completion:has(.writing-receipt) .lsn-feedback { margin-top: 1rem; border-color: var(--writing-line); }
+#lesson-completion:has(.writing-receipt) .lsn-feedback__prompt { color: var(--writing-muted); }
+
+@media (max-width: 599px) {
+  .lsn-page .writing-editor { padding: clamp(1rem, 4vw, 1.25rem); }
+  .lsn-page .writing-editor .writing-prompt-textarea {
+    --writing-mobile-floor: min(var(--writing-editor-mobile-height), max(110px, var(--writing-viewport-height, 100svh) * .35));
+    min-height: var(--writing-mobile-floor);
+    max-height: max(var(--writing-mobile-floor), var(--writing-viewport-height, 100svh) * .5);
+    font-size: 1.0625rem;
+  }
+  .lsn-page:has(.writing-editor) { padding-bottom: 5rem; }
+}

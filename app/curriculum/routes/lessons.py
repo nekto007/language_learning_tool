@@ -33,15 +33,16 @@ from app.curriculum.service import (
 from app.curriculum.validators import ProgressUpdateSchema, validate_request_data
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
+from app.curriculum.writing_policy import DEFAULT_CHECKLIST, MAX_WRITING_LENGTH, WritingPolicy, writing_counts
+
+_DEFAULT_WRITING_CHECKLIST = list(DEFAULT_CHECKLIST)
 
 logger = logging.getLogger(__name__)
 
 PRONUNCIATION_DAILY_LIMIT = 200
 WRITING_DAILY_LIMIT = 70
 
-# Writing-prompt word-count thresholds only kick in from B1 upwards. Below that
-# level we treat min_words as 0 — the sentence/checklist/target-phrase checks
-# are enough for A1/A2 learners and avoid the «18 слов из 50 нужно» wall.
+# From B1, enforce the word minimum even when there is also a sentence minimum.
 _WRITING_WORDS_REQUIRED_LEVELS = frozenset({'B1', 'B2', 'C1', 'C2'})
 
 
@@ -739,20 +740,20 @@ def _submit_identified_writing(lesson_id: int, user_id: int, data: dict) -> Resp
     result = _process_writing_prompt_submission(
         lesson, user_id, data, prompt_snapshot=snapshot, web_submission_id=submission_id,
     )
-    if result['completed']:
-        _record_self_assessed_attempt(lesson, user_id, result, commit=False)
-        try:
-            with db.session.begin_nested():
-                _run_lesson_challenge(lesson_id, user_id, data, result)
-        except Exception as error:
-            result.pop('challenge_completed', None)
-            result.pop('challenge_bonus_xp', None)
-            logger.warning("Challenge auto-complete failed for lesson %s: %s", lesson_id, error)
+    if not result['completed']:
+        return jsonify(result)
+    _record_self_assessed_attempt(lesson, user_id, result, commit=False)
+    try:
+        with db.session.begin_nested():
+            _run_lesson_challenge(lesson_id, user_id, data, result)
+    except Exception as error:
+        result.pop('challenge_completed', None)
+        result.pop('challenge_bonus_xp', None)
+        logger.warning("Challenge auto-complete failed for lesson %s: %s", lesson_id, error)
     _attach_lesson_context(lesson_id, user_id, result)
-    if result['completed']:
-        history.one().web_submission_receipt = {'fingerprint': fingerprint, 'result': result}
-        db.session.commit()
-        clear_lesson_retry(lesson_id)
+    history.one().web_submission_receipt = {'fingerprint': fingerprint, 'result': result}
+    db.session.commit()
+    clear_lesson_retry(lesson_id)
     return jsonify(result)
 
 
@@ -889,6 +890,8 @@ def submit_lesson(lesson_id):
                 return jsonify(result), 400
         elif lesson.type == 'writing_prompt':
             result = _process_writing_prompt_submission(lesson, current_user.id, data, prompt_snapshot=prompt_snapshot)
+            if not result['completed']:
+                return jsonify(result)
         elif lesson.type == 'sentence_completion':
             result = _process_sentence_completion_submission(lesson, current_user.id, data)
         elif lesson.type == 'collocation_matching':
@@ -2140,14 +2143,6 @@ def _process_sentence_correction_submission(lesson: 'Lessons', user_id: int, dat
     return grade
 
 
-_DEFAULT_WRITING_CHECKLIST = [
-    'Использовал(а) новые слова',
-    'Структура предложений правильная',
-    'Нет пропущенных артиклей',
-    'Нет ошибок во временах',
-]
-
-
 @lessons_bp.route('/lesson/<int:lesson_id>/writing-prompt')
 @login_required
 @require_lesson_access
@@ -2189,54 +2184,13 @@ def writing_prompt_lesson(lesson_id: int):
     issued_version = lesson.content_version
     prompt = content.get('prompt', '')
     prompt_ru = content.get('prompt_ru') or None
-    min_words = content.get('min_words')
-    min_sentences = content.get('min_sentences')
-    # Default min_words=50 only if neither target is specified — preserves
-    # legacy single-target behavior.
-    if min_words is None and min_sentences is None:
-        min_words = 50
-    if min_words is not None:
-        try:
-            min_words = int(min_words)
-        except (TypeError, ValueError):
-            min_words = None
-    if min_sentences is not None:
-        try:
-            min_sentences = int(min_sentences)
-        except (TypeError, ValueError):
-            min_sentences = None
-    # Below B1 we drop the word-count gate — sentences + checklist + phrases
-    # are enough for elementary learners. The UI still surfaces the gate when
-    # it IS in effect (B1+), so the requirement is never hidden.
     words_required = _writing_words_required(lesson)
-    if not words_required:
-        min_words = 0
-    example_response = content.get('example_response') or None
-    template_text = content.get('template') or None
-    hint_words = content.get('hint_words') or []
-    target_phrases = content.get('target_phrases') or []
-    # Mode auto-derive when not specified: presence of guided-only fields
-    # (min_sentences, hint_words, template) → 'guided'; else 'structured'.
-    mode = content.get('mode')
-    if not mode:
-        mode = 'guided' if (min_sentences or hint_words or template_text) else 'structured'
-    checklist = content.get('checklist') or _DEFAULT_WRITING_CHECKLIST
-    # Threshold для чек-листа: guided требует структурный минимум 3 пункта
-    # (имя/возраст/страна/нравится/приветствие — без 3 из них writing
-    # фактически пустой). Остальные режимы — мягкий минимум 2.
-    raw_min_checklist = content.get('min_checklist')
-    try:
-        min_checklist = int(raw_min_checklist) if raw_min_checklist else None
-    except (TypeError, ValueError):
-        min_checklist = None
-    if not min_checklist:
-        min_checklist = 3 if mode == 'guided' else 2
-    # Clamp по фактическому размеру checklist — нельзя требовать больше
-    # пунктов, чем существует.
-    min_checklist = min(min_checklist, max(len(checklist), 2))
+    policy = WritingPolicy.from_content(content, words_required=words_required)
+    from app.utils.languagetool import is_languagetool_enabled
 
     display_progress = retry_display_progress(progress)
     is_completed = bool(display_progress and display_progress.status == 'completed')
+    saved_writing = _saved_writing_result(lesson.id, current_user.id, display_progress) if is_completed else None
     next_lesson = _get_next_lesson_for_completion(lesson)
     from app.curriculum.writing_context import issue_web_context, writing_snapshot
 
@@ -2251,22 +2205,68 @@ def writing_prompt_lesson(lesson_id: int):
         progress=display_progress,
         prompt=prompt,
         prompt_ru=prompt_ru,
-        min_words=min_words,
-        min_sentences=min_sentences,
-        example_response=example_response,
-        template_text=template_text,
-        hint_words=hint_words,
-        target_phrases=target_phrases,
-        mode=mode,
-        checklist=checklist,
-        min_checklist=min_checklist,
+        min_words=policy.min_words,
+        min_sentences=policy.min_sentences,
+        example_response=content.get('example_response'),
+        template_text=content.get('template'),
+        hint_words=content.get('hint_words') or [],
+        checklist=policy.checklist,
+        writing_policy=policy,
+        languagetool_enabled=is_languagetool_enabled(),
+        saved_writing=saved_writing,
         writing_context=writing_context,
         issued_writing_title=issued_title,
+        writing_topic=issued_title.removeprefix('Письмо: ').removeprefix('Письменное задание: '),
         issued_writing_content=content,
         issued_writing_version=issued_version,
         is_completed=is_completed,
         next_lesson=next_lesson,
     )
+
+
+def _saved_writing_result(lesson_id: int, user_id: int, progress: LessonProgress) -> dict:
+    data = progress.data if isinstance(progress.data, dict) else {}
+    if submission_id := data.get('writing_submission_id'):
+        from app.curriculum.models import UserWritingAttempt
+        attempt = UserWritingAttempt.query.filter_by(
+            user_id=user_id, lesson_id=lesson_id, web_submission_id=submission_id,
+        ).one_or_none()
+        if attempt and attempt.web_submission_receipt:
+            return attempt.web_submission_receipt['result']
+    text = data.get('response_text')
+    result = {'completed': True}
+    if isinstance(text, str) and text.strip():
+        words, sentences = writing_counts(text)
+        result.update(response_text=text, word_count=words, sentence_count=sentences)
+    return result
+
+
+@lessons_bp.post('/api/lesson/<int:lesson_id>/writing-check')
+@login_required
+@limiter.limit("15 per minute", key_func=get_authenticated_user_key)
+@require_lesson_access
+def check_writing_text(lesson_id: int) -> Response | tuple[Response, int]:
+    from app.curriculum.writing_context import resolve_web_context
+    from app.utils.languagetool import check_text, is_languagetool_enabled
+
+    lesson = Lessons.query.get_or_404(lesson_id)
+    if lesson.type != 'writing_prompt' or not is_languagetool_enabled():
+        return jsonify(success=False, error='writing_check_unavailable'), 404
+    data = request.get_json(silent=True)
+    text = data.get('text') if isinstance(data, dict) else None
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_WRITING_LENGTH:
+        return jsonify(success=False, error='invalid_input'), 400
+    _, error = resolve_web_context(
+        data.get('writing_context'), lesson, current_user.id, words_required=_writing_words_required(lesson),
+    )
+    if error:
+        return jsonify(success=False, error=error), {
+            'access_denied': 403, 'lesson_changed': 409, 'invalid_writing_context': 400,
+        }[error]
+    checked = check_text(text)
+    if checked is None:
+        return jsonify(success=False, error='writing_check_unavailable'), 503
+    return jsonify(success=True, grammar=checked)
 
 
 def _process_writing_prompt_submission(
@@ -2276,199 +2276,99 @@ def _process_writing_prompt_submission(
     """Save a writing prompt attempt, mark lesson complete, award XP, return result."""
     from app.curriculum.models import save_writing_attempt
 
-    def _normalize_phrase(value: str) -> str:
-        return re.sub(r'[^a-z0-9]+', ' ', str(value or '').lower().replace('\u2019', '').replace("'", '')).strip()
-
     content = lesson.content or {}
-    example_response = content.get('example_response') or None
-    response_text = (data.get('response_text') or '')[:20000].strip()
-    raw_checked_items = data.get('checked_items') or []
-    if not isinstance(raw_checked_items, list):
-        raw_checked_items = []
-    checklist = content.get('checklist') or _DEFAULT_WRITING_CHECKLIST
-    checklist_set = {str(item) for item in checklist}
-    valid_checked = {item for item in raw_checked_items if isinstance(item, str) and item in checklist_set}
-    # Threshold согласуем с тем, что вычисляется в render_writing_prompt:
-    # guided → 3, иначе → 2. Если в контенте задано явно — используем его.
-    mode = content.get('mode') or (
-        'guided' if (content.get('min_sentences') or content.get('hint_words') or content.get('template'))
-        else 'structured'
-    )
-    raw_min_checklist = content.get('min_checklist')
-    try:
-        min_checklist = int(raw_min_checklist) if raw_min_checklist else None
-    except (TypeError, ValueError):
-        min_checklist = None
-    if not min_checklist:
-        min_checklist = 3 if mode == 'guided' else 2
-    min_checklist = min(min_checklist, max(len(checklist), 2))
-    # ``checklist_completed`` is derived purely from the server-side count of
-    # validly-checked items. The historical client flag was redundant — and
-    # a JS regression that forgot to set it would silently fail a perfectly
-    # good submission. ``valid_checked`` already filters out anything not on
-    # the checklist, so the count alone is the source of truth.
-    checklist_completed = len(valid_checked) >= min_checklist
-    # min_words / min_sentences — оба опциональны, нужно хотя бы одно.
-    # Если есть min_sentences → проверяем по количеству предложений,
-    # иначе по словам. Default 50 слов сохранён для legacy-контента.
-    try:
-        min_sentences = int(content.get('min_sentences') or 0)
-    except (TypeError, ValueError):
-        min_sentences = 0
-    raw_min_words = content.get('min_words')
-    if raw_min_words is None and not min_sentences:
-        min_words = 50  # legacy default when ничего не задано
-    else:
-        try:
-            min_words = int(raw_min_words) if raw_min_words is not None else 0
-        except (TypeError, ValueError):
-            min_words = 0
-    # Mirror the route-side level gate: drop min_words below B1.
-    if not _writing_words_required(lesson):
-        min_words = 0
+    policy = WritingPolicy.from_content(content, words_required=_writing_words_required(lesson))
+    result = policy.evaluate(data.get('response_text'), data.get('checked_items'))
+    result['success'] = True
+    if not result['completed']:
+        return result
 
-    word_count = len(response_text.split()) if response_text else 0
-    # Sentence count: разделители .!? с любым whitespace вокруг.
-    sentence_count = len([s for s in re.split(r'[.!?]+', response_text) if s.strip()])
-    target_phrases = [
-        phrase for phrase in (content.get('target_phrases') or [])
-        if isinstance(phrase, str) and phrase.strip()
-    ]
-    normalized_response = f" {_normalize_phrase(response_text)} "
-    matched_target_phrases = [
-        phrase for phrase in target_phrases
-        if _normalize_phrase(phrase) and f" {_normalize_phrase(phrase)} " in normalized_response
-    ]
-    target_phrases_required = bool(target_phrases and mode == 'guided')
-    target_phrases_met = (not target_phrases_required) or bool(matched_target_phrases)
-
-    meets_min_words = (min_words == 0) or (word_count >= min_words)
-    meets_min_sentences = (min_sentences == 0) or (sentence_count >= min_sentences)
-    # Below B1 the word-count floor is dropped on purpose (see
-    # _writing_words_required), and lessons may set neither min_words nor
-    # min_sentences — which left every threshold at 0, so an empty textarea
-    # satisfied «meets_min», completed the lesson and saved a blank attempt.
-    # Whatever the level, writing nothing is not writing.
-    meets_min = meets_min_words and meets_min_sentences and word_count > 0
-
-    completed = meets_min and checklist_completed and target_phrases_met
-    writing_score = round(len(valid_checked) / len(checklist) * 100) if checklist else 100
-
+    response_text = result['response_text']
     grammar_check = None
-    if meets_min:
+    if web_submission_id is None:
         from app.utils.languagetool import check_text
-        # Best-effort: None при выключенном/упавшем LT — submit не блокируем.
         grammar_check = check_text(response_text)
-        if web_submission_id is not None:
-            if completed:
-                save_writing_attempt(user_id, lesson.id, response_text, checklist_completed, db,
-                                     grammar_check=grammar_check, prompt_snapshot=prompt_snapshot,
-                                     web_submission_id=web_submission_id)
-        else:
-            try:
-                with db.session.begin_nested():
-                    save_writing_attempt(user_id, lesson.id, response_text, checklist_completed, db,
-                                         grammar_check=grammar_check, prompt_snapshot=prompt_snapshot)
-            except Exception as save_err:
-                logger.warning(f"Writing attempt save failed for lesson {lesson.id}: {save_err}")
 
-    if completed:
-        progress = LessonProgress.query.filter_by(
-            user_id=user_id, lesson_id=lesson.id
-        ).first()
-        # Сохраняем response_text + checked_items в progress.data —
-        # на reload урок восстановит ответ и галочки, чтобы пользователь
-        # видел свою работу, а не пустую форму.
-        progress_data = {
-            'response_text': response_text,
-            'checked_items': sorted(valid_checked),
-            'word_count': word_count,
-            'sentence_count': sentence_count,
-            'matched_target_phrases': matched_target_phrases,
+    save_writing_attempt(
+        user_id, lesson.id, response_text, result['checklist_completed'], db,
+        grammar_check=grammar_check, prompt_snapshot=prompt_snapshot, web_submission_id=web_submission_id,
+    )
+    progress = LessonProgress.query.filter_by(
+        user_id=user_id, lesson_id=lesson.id
+    ).first()
+    # Сохраняем response_text + checked_items в progress.data —
+    # на reload урок восстановит ответ и галочки, чтобы пользователь
+    # видел свою работу, а не пустую форму.
+    progress_data = {key: result[key] for key in (
+        'response_text', 'checked_items', 'word_count', 'sentence_count', 'matched_target_phrases',
+    )}
+    if web_submission_id is not None:
+        progress_data['writing_submission_id'] = web_submission_id
+    if progress:
+        progress.status = 'completed'
+        if not progress.completed_at:
+            progress.completed_at = datetime.now(UTC)
+        progress.last_activity = datetime.now(UTC)
+        progress.data = progress_data
+        flag_modified(progress, 'data')
+    else:
+        progress = LessonProgress(
+            user_id=user_id,
+            lesson_id=lesson.id,
+            status='completed',
+            started_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
+            last_activity=datetime.now(UTC),
+            data=progress_data,
+        )
+        db.session.add(progress)
+    if web_submission_id is None:
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+
+    try:
+        from app.daily_plan.linear.xp import (
+            maybe_award_curriculum_xp,
+            maybe_award_writing_xp,
+        )
+        with db.session.begin_nested():
+            curriculum_award = maybe_award_curriculum_xp(user_id, lesson, db_session=db, score=None)
+            writing_award = maybe_award_writing_xp(user_id, lesson.id, db_session=db)
+        result['writing_xp'] = {
+            'curriculum': curriculum_award.xp_awarded if curriculum_award else 0,
+            'practice': writing_award.xp_awarded if writing_award else 0,
         }
-        if progress:
-            progress.status = 'completed'
-            progress.record_score(writing_score)
-            if not progress.completed_at:
-                progress.completed_at = datetime.now(UTC)
-            progress.last_activity = datetime.now(UTC)
-            progress.data = progress_data
-            flag_modified(progress, 'data')
-        else:
-            progress = LessonProgress(
-                user_id=user_id,
-                lesson_id=lesson.id,
-                status='completed',
-                score=writing_score,
-                best_score=writing_score,
-                last_score=writing_score,
-                started_at=datetime.now(UTC),
-                completed_at=datetime.now(UTC),
-                last_activity=datetime.now(UTC),
-                data=progress_data,
-            )
-            db.session.add(progress)
         if web_submission_id is None:
-            try:
-                db.session.commit()
-            except Exception:
-                db.session.rollback()
+            db.session.commit()
+    except Exception as xp_err:
+        if web_submission_id is not None:
+            raise
+        db.session.rollback()
+        logger.warning(f"Writing prompt XP award failed for lesson {lesson.id}: {xp_err}")
 
-        try:
-            from app.daily_plan.linear.xp import (
-                maybe_award_curriculum_xp,
-                maybe_award_writing_xp,
-            )
-            with db.session.begin_nested():
-                # ``writing_score`` is the share of self-checked checklist
-                # items, not a grade: paying XP by it charged 20 instead of 25
-                # for an honestly written text in 83/86 lessons (lesson audit
-                # 2026-09-05, B16-2). Honor-system completion is «not graded»
-                # → full base, the same contract as a reading without questions.
-                maybe_award_curriculum_xp(user_id, lesson, db_session=db, score=None)
-                maybe_award_writing_xp(user_id, lesson.id, db_session=db)
-            if web_submission_id is None:
-                db.session.commit()
-        except Exception as xp_err:
-            if web_submission_id is not None:
-                raise
-            db.session.rollback()
-            logger.warning(f"Writing prompt XP award failed for lesson {lesson.id}: {xp_err}")
+    try:
+        from app.achievements.services import check_writing_achievements
+        check_writing_achievements(user_id, db_session=db.session)
+        if web_submission_id is None:
+            db.session.commit()
+    except Exception as ach_err:
+        if web_submission_id is not None:
+            raise
+        db.session.rollback()
+        logger.warning(f"Writing achievements check failed for user {user_id}: {ach_err}")
 
-        try:
-            from app.achievements.services import check_writing_achievements
-            check_writing_achievements(user_id, db_session=db.session)
-            if web_submission_id is None:
-                db.session.commit()
-        except Exception as ach_err:
-            if web_submission_id is not None:
-                raise
-            db.session.rollback()
-            logger.warning(f"Writing achievements check failed for user {user_id}: {ach_err}")
-
-    result: dict = {
-        'success': True,
-        'completed': completed,
-        'word_count': word_count,
-        'sentence_count': sentence_count,
-        'meets_min_words': meets_min_words,
-        'meets_min_sentences': meets_min_sentences,
-        'checklist_completed': checklist_completed,
-        'target_phrases_required': target_phrases_required,
-        'target_phrases_met': target_phrases_met,
-        'matched_target_phrases': matched_target_phrases,
+    result['grammar'] = {
+        'checked': grammar_check is not None,
+        'error_count': grammar_check['error_count'] if grammar_check else None,
+        'matches': grammar_check['matches'] if grammar_check else [],
     }
-    if meets_min:
-        result['grammar'] = {
-            'checked': grammar_check is not None,
-            'error_count': grammar_check['error_count'] if grammar_check else None,
-            'matches': grammar_check['matches'] if grammar_check else [],
-        }
-    if completed and example_response:
+    if example_response := content.get('example_response'):
         result['example_response'] = example_response
 
     next_lesson = _get_next_lesson_for_completion(lesson)
-    if completed and next_lesson:
+    if next_lesson:
         result['next_lesson_url'] = _lesson_completion_url(next_lesson)
 
     return result

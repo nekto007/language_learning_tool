@@ -51,7 +51,8 @@ def test_exact_retry_after_new_prompt_uses_original_receipt(form: dict[str, Any]
     db.session.commit()
     replay = submit(form, checked_items=list(reversed(A['checklist'])))
     assert replay.status_code == 200 and replay.json == first.json
-    assert checks == [ANSWER]
+    assert checks == []
+    assert first.json["writing_xp"] == {"curriculum": 25, "practice": 25}
     assert effects(form) == after_first
     row, = stored(form)
     assert (row.id, row.created_at, row.response_text, row.prompt_snapshot) == before
@@ -102,7 +103,7 @@ def test_author_context_csrf_and_old_form(form: dict[str, Any], test_user: User)
 
 def test_incomplete_and_rollback_do_not_claim_receipt(form: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     before = effects(form)
-    assert not submit(form, checked_items=[]).json['completed']
+    assert not submit(form, response_text='').json['completed']
     assert not stored(form)
     assert effects(form) == before
 
@@ -169,3 +170,44 @@ def test_retry_bypasses_quota_without_new_rows_or_time_credit(form: dict[str, An
     assert seen == [77]
     assert submit(form, writing_submission_id=uuid4().hex).json['completed']
     assert seen == [77, 77]
+
+
+def test_unfilled_author_template_cannot_advance_web_or_legacy(form: dict[str, Any]) -> None:
+    lesson = form['lesson']
+    lesson.content = {**A, 'template': 'I had ___.\nI liked ___ today.'}
+    db.session.commit()
+    token = opened(form['client'], lesson.id)
+    previous = effects(form)
+    partial = 'I had tea. I liked ___ today.'
+    result = submit(form, response_text=partial, checked_items=[], writing_context=token)
+    assert result.status_code == 200 and result.json['template_unfinished'] and not result.json['completed']
+    legacy = form['client'].post(form['submit_url'], headers=form['headers'], json={'response_text': partial})
+    assert legacy.status_code == 200 and legacy.json['template_unfinished'] and not legacy.json['completed']
+    assert effects(form) == previous
+    assert not stored(form)
+    accepted = submit(form, response_text='I paused ... then wrote “___”. I liked tea today.',
+                      checked_items=[], writing_context=token)
+    assert accepted.status_code == 200 and accepted.json['completed']
+
+
+def test_explicit_language_check_checks_context_without_completing(form: dict[str, Any], monkeypatch) -> None:
+    calls = []
+
+    def result(text: str) -> dict:
+        calls.append(text)
+        return {'error_count': 0, 'matches': []}
+
+    monkeypatch.setattr(languagetool, 'is_languagetool_enabled', lambda: True)
+    monkeypatch.setattr(languagetool, 'check_text', result)
+    url = form['submit_url'].removesuffix('/submit') + '/writing-check'
+    before = effects(form)
+    client = form['client']
+    payload = {'text': '  ' + ANSWER, 'writing_context': form['body']['writing_context']}
+    assert client.post(url, json=payload).status_code != 200
+    invalid = client.post(url, headers=form['headers'], json={**payload, 'writing_context': 'bad'})
+    assert invalid.status_code == 400
+    response = client.post(url, headers=form['headers'], json=payload)
+    assert response.status_code == 200 and response.json['grammar']['error_count'] == 0
+    assert calls == [payload['text']]
+    assert effects(form) == before
+    assert not stored(form)

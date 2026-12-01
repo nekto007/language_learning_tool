@@ -82,8 +82,20 @@ class TestSharedShellRendering:
         resp = client.get(f"/curriculum/lesson/{lesson.id}/writing-prompt")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
-        for cls in SHELL_CLASSES:
-            assert cls in html, f"writing_prompt missing {cls}"
+        from bs4 import BeautifulSoup
+        page = BeautifulSoup(html, 'html.parser')
+        assert page.select_one('.writing-editor textarea#writing-response')
+        assert page.select_one('.writing-editor #checklist-section')
+        result = page.select_one('#lesson-completion')
+        assert result.select_one('.lesson-result__description').get_text(strip=True) == (
+            'Вы завершили письменную практику на английском.'
+        )
+        assert result.select_one('#writing-receipt-xp[hidden] #writing-xp-total')
+        assert result.select_one('#writing-saved-answer[open] > summary').get_text(strip=True) == (
+            'Ваша письменная работа'
+        )
+        assert result.select_one('[data-standalone-cta="back-to-lessons"]')
+        assert not result.select_one('.lesson-next')
 
     def test_translation_uses_shell(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(
@@ -146,7 +158,8 @@ class TestPayloadContracts:
     def test_writing_prompt_payload_fields(self):
         src = _read_template_source("writing_prompt.html")
         assert "response_text:" in src
-        assert "checklist_completed:" in src
+        assert "checklist_completed:" not in src
+        assert "body.writing_submission_id = submissionId()" in src
         assert "checked_items:" in src
         assert "'writing_prompt'" in src
         assert "/curriculum/api/lesson/${lessonId}/submit" in src
@@ -200,9 +213,7 @@ class TestSubmissionRoundTrips:
         assert resp.get_json()["completed"] is True
 
     def test_writing_prompt_completes_without_client_flag(self, app, db_session, _module, test_user, client):
-        # Regression: server must derive checklist_completed from the
-        # validated count alone — a JS regression that drops the flag
-        # should not silently fail an otherwise valid submission.
+        # Partial self-check annotations are recorded separately from completion.
         checklist = ["used new words", "checked tense", "added details"]
         lesson = _make_lesson(
             db_session, _module, lesson_type="writing_prompt",
@@ -222,9 +233,10 @@ class TestSubmissionRoundTrips:
         assert resp.status_code == 200
         body = resp.get_json()
         assert body["completed"] is True
-        assert body["checklist_completed"] is True
+        assert body["checklist_completed"] is False
+        assert body["checked_items"] == sorted(checklist[:2])
 
-    def test_writing_prompt_rejects_invalid_checklist_items(self, app, db_session, _module, test_user, client):
+    def test_writing_prompt_discards_invalid_advisory_items(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(
             db_session, _module, lesson_type="writing_prompt",
             content={"prompt": "Describe your day.", "min_words": 3, "checklist": ["a", "b", "c"]},
@@ -242,7 +254,9 @@ class TestSubmissionRoundTrips:
             content_type="application/json",
         )
         assert resp.status_code == 200
-        assert resp.get_json()["completed"] is False
+        assert resp.json["completed"] is True
+        assert resp.json["checked_items"] == []
+        assert resp.json["checklist_completed"] is False
 
     def test_translation_submit_correct(self, app, db_session, _module, test_user, client):
         """Legacy single-item content still accepted; response uses the new
@@ -311,10 +325,11 @@ class TestSubmissionRoundTrips:
 # ---------------------------------------------------------------------------
 
 class TestResultBadgeTaxonomy:
-    def test_writing_prompt_uses_result_badge(self):
+    def test_writing_prompt_uses_unscored_completion_receipt(self):
         src = _read_template_source("writing_prompt.html")
-        assert "result-badge" in src
-        assert "result-badge--correct" in src or "'correct'" in src
+        assert "window.showLessonCompletion({silent, reviewResults: true" in src
+        assert 'id="writing-receipt-metrics"' in src
+        assert 'data.score' not in src
 
     def test_translation_uses_result_badge(self):
         src = _read_template_source("translation.html")

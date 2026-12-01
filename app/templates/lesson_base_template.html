@@ -545,6 +545,7 @@
     {% endif %}
     <div class="lsn-completion__grade" id="completion-grade"></div>
     <div class="lsn-completion__score" id="completion-score"></div>
+    {% block completion_facts %}{% endblock %}
     <div class="lsn-completion__actions{% if has_branded_result %} lesson-result__actions{% endif %}" id="completion-actions">
       {# Daily-plan-aware completion CTAs. Server-side daily_plan_ctx (from
          the app context processor) decides whether to render the catalog
