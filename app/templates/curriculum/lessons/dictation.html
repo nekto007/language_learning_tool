@@ -1,52 +1,24 @@
 {% extends "lesson_base_template.html" %}
 
-{% set component_name = _('Диктант') %}
-{% set instruction_text = _('Прослушайте аудио и заполните пропуски. Можно прослушать запись до 3 раз. На каждое слово даётся 3 попытки.') %}
-{% set block_description = _('Тренировка восприятия речи на слух') %}
+{% from 'components/_audio_player.html' import audio_player with context %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261129-dictation-result') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261202') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261202-dictation-corrections') }}">
 {% endblock %}
 
 {% block lesson_content %}
-<div class="dictation-lesson">
-  <div class="dictation-audio-section">
-    <h3><i class="fas fa-headphones"></i> {{ _('Прослушайте аудио') }}</h3>
-    <audio id="dictation-audio" controls>
-      <source src="{{ audio_url }}" type="audio/mpeg">
-      <source src="{{ audio_url }}" type="audio/ogg">
-      {{ _('Ваш браузер не поддерживает аудио.') }}
-    </audio>
-    <div class="dictation-replay-row">
-      <button class="dictation-replay-btn" id="replay-btn" onclick="replayAudio()" type="button">
-        <i class="fas fa-redo" id="replay-btn-icon"></i>
-        <span id="replay-btn-text">{{ _('Воспроизвести') }}</span>
-        <span class="dictation-replay-count" id="replay-count-label" hidden>
-          ({{ _('осталось') }} <span id="replays-left">{{ max_replays }}</span>)
-        </span>
-      </button>
-    </div>
-  </div>
-
+<div class="dictation-lesson practice-audio listening-playback-page">
   <div class="dictation-input-section">
-    <div class="dictation-input-label">
-      <i class="fas fa-pen"></i> {{ _('Запишите услышанное') }}
+    <p class="dictation-input-label">{{ _('Прослушайте запись и заполните пропуски.') }}</p>
+    {% call audio_player(none, _('Прослушать запись'), compact=true, source=audio_url, player_id='dictation-audio') %}{% endcall %}
+    <div class="dictation-input-meta">
+      <strong>{{ _('Текст диктанта') }}</strong>
+      <span id="dictation-progress-label-wrap" aria-live="polite">
+        {{ _('Заполнено:') }}
+        <strong id="dictation-word-count">0</strong> / <span id="dictation-target-word-count">{{ word_items|length }}</span>
+      </span>
     </div>
-    {% if hint_budget > 0 %}
-    <div class="dictation-hint-panel">
-      <div class="dictation-hint-panel__text">
-        <strong><i class="fas fa-info-circle"></i> {{ _('Подсказки скрыты') }}</strong>
-        {{ _('Подсказки не снижают оценку. Их число ограничено: одна подсказка открывает первые буквы одного выбранного слова.') }}
-        <span class="dictation-hint-budget">
-          {{ _('Доступно подсказок:') }}
-          <span id="dictation-hints-left">{{ hint_budget }}</span> / {{ hint_budget }}
-        </span>
-      </div>
-      <button class="dictation-hint-toggle" id="dictation-show-hints" type="button">
-        <i class="fas fa-lightbulb"></i> {{ _('Показать подсказки') }}
-      </button>
-    </div>
-    {% endif %}
     <div class="dictation-gap-panel" aria-label="{{ _('Пропуски диктанта') }}">
       <div class="dictation-gap-list" id="dictation-gap-list">
         {% for segment in gap_segments %}
@@ -57,7 +29,6 @@
         <span
           class="dictation-gap{% if completed_value %} dictation-gap--correct{% endif %}"
           data-index="{{ segment.index }}"
-          data-attempts="{{ max_word_attempts if completed_value else 0 }}"
           data-status="{{ 'correct' if completed_value else 'pending' }}"
         >
           <input
@@ -67,42 +38,39 @@
             data-hint="{{ segment.hint }}"
             autocomplete="off"
             autocapitalize="none"
+            autocorrect="off"
             spellcheck="false"
-            placeholder="{{ _('...') }}"
-            style="width: 4ch"
+            placeholder="…"
+            aria-label="{{ _('Пропуск') }} {{ segment.index + 1 }}"
+            aria-describedby="dictation-gap-feedback-{{ segment.index }}"
+            lang="en"
+            maxlength="2000"
             value="{{ completed_value }}"
             {% if completed_value %}disabled{% endif %}
-            oninput="updateDictationInputState(); syncGapWidth(this)"
-            onkeydown="handleDictationGapKey(event, {{ segment.index }})"
-            onblur="checkDictationWord({{ segment.index }})"
           >
-          {% if hint_budget > 0 %}
-          <button
-            class="dictation-gap-hint-btn"
-            type="button"
-            data-index="{{ segment.index }}"
-            aria-label="{{ _('Показать подсказку для слова') }}"
-            title="{{ _('Показать подсказку для слова') }}"
-          >?</button>
-          {% endif %}
           <span
             class="dictation-gap-feedback{% if completed_value %} dictation-gap-feedback--correct{% endif %}"
             data-index="{{ segment.index }}"
-            title="{{ _('Осталось попыток') }}: {{ max_word_attempts }}"
-            aria-label="{{ _('Осталось попыток') }}: {{ max_word_attempts }}"
-          >{% if completed_value %}✓{% else %}<span class="pip-on">●</span><span class="pip-on">●</span><span class="pip-on">●</span>{% endif %}</span>
+            id="dictation-gap-feedback-{{ segment.index }}"
+            aria-live="polite"
+          >{% if completed_value %}✓{% endif %}</span>
         </span>
         {% endif %}
         {% endfor %}
       </div>
     </div>
-    <div class="dictation-input-meta">
-      <span id="dictation-progress-label-wrap">
-        <span id="dictation-progress-label">{{ _('Заполнено:') }}</span>
-        <strong id="dictation-word-count">0</strong> / <span id="dictation-target-word-count">{{ word_items|length }}</span>
-      </span>
+    {% if hint_budget > 0 and not completed_result %}
+    <div class="practice-dictation__hints" id="dictation-hints">
+      <button class="practice-dictation__hint-toggle" id="dictation-show-hints" type="button"
+              aria-expanded="false" aria-controls="dictation-gap-list">
+        <i class="fas fa-lightbulb" aria-hidden="true"></i> <span>{{ _('Показать подсказки') }}</span>
+      </button>
     </div>
-
+    {% endif %}
+    <p id="dictation-check-note" class="practice-audio__instruction" role="status">{{ _('Прослушайте запись полностью, чтобы проверить диктант.') if audio_url else _('Запись временно недоступна.') }}</p>
+    {% if not completed_result %}
+    <button class="lsn-btn lsn-btn--primary dictation-check" id="dictation-check" type="button" disabled>{{ _('Проверить диктант') }}</button>
+    {% endif %}
   </div>
 
   <div class="dictation-results" id="dictation-results" role="status" aria-live="polite" aria-atomic="true" style="display: none;">
@@ -115,44 +83,46 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
-const maxReplays = {{ max_replays }};
-const hintChars = {{ hint_chars }};
 const hintBudget = {{ hint_budget }};
-const maxWordAttempts = {{ max_word_attempts }};
 const wordCount = {{ word_items|length }};
 const initialDictationResult = {{ completed_result|tojson if completed_result else 'null' }};
+const draftKey = 'llt:dictation:' + {{ current_user.id|tojson }} + ':' + lessonId;
+const inputs = [...document.querySelectorAll('.dictation-gap-input')];
+const checkButton = document.getElementById('dictation-check');
+const checkNote = document.getElementById('dictation-check-note');
 let replayCount = 0;
-let failedByAttemptLimit = false;
+let listened = false;
 let submissionStarted = Boolean(initialDictationResult);
 let dictationHintsShown = false;
-let dictationHintsLeft = hintBudget;
+let hintedFields;
+let feedbackShown = Boolean(initialDictationResult);
 
-function replayAudio() {
-  if (replayCount >= maxReplays) return;
-  const audio = document.getElementById('dictation-audio');
-  audio.currentTime = 0;
-  audio.play().catch(() => {});
-  replayCount++;
-  const left = maxReplays - replayCount;
-  // После первого запуска кнопка переименовывается в «Воспроизвести ещё раз»
-  // и показывается счётчик (осталось N). До первого запуска — просто «Воспроизвести».
-  const textEl = document.getElementById('replay-btn-text');
-  if (textEl) textEl.textContent = '{{ _("Воспроизвести ещё раз") }}';
-  const countEl = document.getElementById('replay-count-label');
-  if (countEl) countEl.hidden = false;
-  document.getElementById('replays-left').textContent = left;
-  if (left === 0) {
-    const btn = document.getElementById('replay-btn');
-    btn.disabled = true;
-  }
+function saveDraft() {
+  if (initialDictationResult) return;
+  try {
+    sessionStorage.setItem(draftKey, JSON.stringify({
+      values: inputs.map(input => input.value),
+      hintsVisible: dictationHintsShown,
+      hintedFields,
+      feedbackShown,
+    }));
+  } catch (_) { /* Storage can be disabled. */ }
 }
 
+function restoreDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey));
+    if (!Array.isArray(draft?.values) || draft.values.length !== inputs.length) return;
+    inputs.forEach((input, i) => { input.value = typeof draft.values[i] === 'string' ? draft.values[i] : ''; });
+    if (Array.isArray(draft.hintedFields)) {
+      hintedFields = draft.hintedFields.filter(index => Number.isInteger(index)).slice(0, hintBudget);
+    }
+    dictationHintsShown = draft.hintsVisible === true;
+    feedbackShown = draft.feedbackShown === true;
+  } catch (_) { /* The lesson still works without a draft. */ }
+}
 function getGapCard(index) {
   return document.querySelector(`.dictation-gap[data-index="${index}"]`);
-}
-
-function getGapInput(index) {
-  return document.querySelector(`.dictation-gap-input[data-index="${index}"]`);
 }
 
 function getGapFeedback(index) {
@@ -166,199 +136,99 @@ function setGapFeedback(index, text, state) {
   feedback.className = 'dictation-gap-feedback' + (state ? ` dictation-gap-feedback--${state}` : '');
 }
 
-// Specialised renderer for the «attempts left» pip-indicator. Replaces
-// numeric «3 / 2 / 1» with «●●● / ●●○ / ●○○» — instantly readable.
-function setGapAttemptsPips(index, attemptsLeft) {
-  const feedback = getGapFeedback(index);
-  if (!feedback) return;
-  const total = maxWordAttempts;
-  const on = Math.max(0, Math.min(total, attemptsLeft));
-  let html = '';
-  for (let i = 0; i < total; i++) {
-    html += i < on
-      ? '<span class="pip-on">●</span>'
-      : '<span class="pip-off">○</span>';
-  }
-  feedback.innerHTML = html;
-  feedback.className = 'dictation-gap-feedback dictation-gap-feedback--wrong';
-  feedback.title = '{{ _("Осталось попыток") }}: ' + on;
-  feedback.setAttribute('aria-label', '{{ _("Осталось попыток") }}: ' + on);
-}
-
 function updateDictationInputState() {
-  document.querySelectorAll('.dictation-gap-input').forEach(syncGapWidth);
-  const lockedCount = document.querySelectorAll('.dictation-gap[data-status="correct"], .dictation-gap[data-status="failed"]').length;
-  const counter = document.getElementById('dictation-word-count');
-  if (counter) counter.textContent = lockedCount;
-  updateHintButtons();
-  if (wordCount > 0 && lockedCount === wordCount && !submissionStarted) {
-    submitDictation();
-  }
+  const filled = inputs.filter(input => input.value.trim()).length;
+  document.getElementById('dictation-word-count').textContent = String(filled);
+  checkNote.hidden = listened || Boolean(initialDictationResult);
+  if (checkButton) checkButton.disabled = submissionStarted || !listened || !wordCount || filled !== wordCount;
+  updateDictationHints();
 }
-
-function syncGapWidth(input) {
-  if (!input) return;
-  const len = Math.max(input.value.length, input.placeholder.length, 3);
-  input.style.width = Math.min(Math.max(len + 1, 4), 16) + 'ch';
-}
-
 function showDictationHints() {
-  if (dictationHintsShown) return;
-  dictationHintsShown = true;
-  const gapList = document.getElementById('dictation-gap-list');
-  if (gapList) gapList.classList.add('dictation-hints-enabled');
-  const btn = document.getElementById('dictation-show-hints');
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-check"></i> {{ _("Выберите слово") }}';
+  dictationHintsShown = !dictationHintsShown;
+  hintedFields ??= inputs.filter(input => !input.value.trim() && input.dataset.hint)
+    .slice(0, hintBudget).map(input => Number(input.dataset.index));
+  updateDictationHints();
+  saveDraft();
+}
+
+function updateDictationHints() {
+  const panel = document.getElementById('dictation-hints');
+  if (panel) {
+    panel.hidden = feedbackShown;
+    const toggle = panel.querySelector('button');
+    toggle.setAttribute('aria-expanded', String(dictationHintsShown && !feedbackShown));
+    toggle.querySelector('span').textContent = dictationHintsShown
+      ? {{ _('Скрыть подсказки')|tojson }} : {{ _('Показать подсказки')|tojson }};
   }
-  updateHintButtons();
-}
-
-function updateHintButtons() {
-  const leftEl = document.getElementById('dictation-hints-left');
-  if (leftEl) leftEl.textContent = String(Math.max(0, dictationHintsLeft));
-  document.querySelectorAll('.dictation-gap-hint-btn').forEach(btn => {
-    const input = getGapInput(btn.dataset.index);
-    const disabled = dictationHintsLeft <= 0 || !input || input.disabled || Boolean(input.value.trim());
-    btn.disabled = disabled;
-  });
-}
-
-function useDictationHint(index) {
-  if (!dictationHintsShown || dictationHintsLeft <= 0) return;
-  const input = getGapInput(index);
-  if (!input || input.disabled || input.value.trim()) return;
-  const hint = input.dataset.hint || '';
-  if (!hint) return;
-  input.value = hint;
-  dictationHintsLeft = Math.max(0, dictationHintsLeft - 1);
-  syncGapWidth(input);
-  updateHintButtons();
-  updateDictationInputState();
-  input.focus();
-}
-
-function handleDictationGapKey(event, index) {
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    checkDictationWord(index);
-  }
-}
-
-async function checkDictationWord(index) {
-  const card = getGapCard(index);
-  const input = getGapInput(index);
-  if (!card || !input || input.disabled) return;
-
-  // In-flight guard: Enter (onkeydown) and the subsequent blur (onblur) can
-  // both fire checkDictationWord for the same gap before the first fetch
-  // resolves — and since the input isn't disabled until the response lands,
-  // both reads see the same attempts count and POST twice, burning two
-  // attempts on one wrong answer. Bail out if a check is already in flight.
-  if (card.dataset.checking === '1') return;
-
-  const answer = input.value.trim();
-  if (!answer) {
-    setGapFeedback(index, '!', 'wrong');
-    input.focus();
-    return;
-  }
-
-  card.dataset.checking = '1';
-  const attempt = Number(card.dataset.attempts || '0') + 1;
-  card.classList.add('dictation-gap--checking');
-
-  try {
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    const response = await fetch(`/curriculum/api/lesson/${lessonId}/dictation-word`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': csrfToken
-      },
-      body: JSON.stringify({ index, answer, attempt })
-    });
-
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    card.dataset.attempts = String(attempt);
-
-    if (data.correct) {
-      card.dataset.status = 'correct';
-      card.classList.add('dictation-gap--correct');
-      input.disabled = true;
-      setGapFeedback(index, '✓', 'correct');
-      updateHintButtons();
-    } else if (data.exhausted) {
-      failedByAttemptLimit = true;
-      card.dataset.status = 'failed';
-      card.classList.add('dictation-gap--failed');
-      input.value = data.correct_word || input.value;
-      syncGapWidth(input);
-      input.disabled = true;
-      setGapFeedback(index, '×', 'failed');
-      updateHintButtons();
-    } else {
-      card.dataset.status = 'pending';
-      setGapAttemptsPips(index, Number(data.attempts_left));
-      input.focus();
-      input.select();
-    }
-  } catch (err) {
-    console.error('Dictation word check error:', err);
-    setGapFeedback(index, '!', 'wrong');
-  } finally {
-    delete card.dataset.checking;
-    card.classList.remove('dictation-gap--checking');
-    updateDictationInputState();
+  for (const input of inputs) {
+    const visible = !feedbackShown && dictationHintsShown && hintedFields?.includes(Number(input.dataset.index));
+    input.placeholder = visible ? input.dataset.hint + '…' : '…';
   }
 }
 
 async function submitDictation() {
-  if (submissionStarted) return;
-  const inputs = Array.from(document.querySelectorAll('.dictation-gap-input'));
-  const incomplete = inputs.some(input => !input.disabled || !input.value.trim());
-  if (incomplete) {
-    return;
-  }
-  const answer = inputs.map(input => input.value.trim()).join(' ');
+  if (checkButton.disabled) return;
+  const answers = Array(wordCount);
+  inputs.forEach(input => { answers[Number(input.dataset.index)] = input.value.trim(); });
   submissionStarted = true;
+  inputs.forEach(input => { input.readOnly = true; });
+  updateDictationInputState();
 
   try {
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const response = await fetch(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': csrfToken
-      },
-      body: JSON.stringify({
-        user_text: answer,
-        replay_count: replayCount,
-        hint_chars: hintChars,
-        lesson_type: 'dictation'
-      })
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+      body: JSON.stringify({answers, replay_count: replayCount, lesson_type: 'dictation'}),
     });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    showResults(data);
-
+    feedbackShown = true;
+    updateDictationHints();
     if (data.passed) {
-      if (typeof showSaveToast === 'function') showSaveToast();
+      try { sessionStorage.removeItem(draftKey); } catch (_) { /* Optional storage. */ }
+      inputs.forEach(input => {
+        const index = Number(input.dataset.index);
+        const correct = data.gap_results?.[index] === true;
+        getGapCard(index).classList.toggle('dictation-gap--correct', correct);
+        input.setAttribute('aria-invalid', String(!correct));
+        setGapFeedback(index, correct ? '✓' : '×', correct ? 'correct' : 'wrong');
+      });
+      checkButton.removeEventListener('click', submitDictation);
+      checkButton.disabled = false;
+      checkButton.textContent = {{ _('Посмотреть результат')|tojson }};
+      checkButton.addEventListener('click', () => {
+        checkButton.hidden = true;
+        showResults(data);
+      }, {once: true});
+      return;
     }
-
-  } catch (err) {
-    console.error('Dictation submit error:', err);
+    inputs.forEach(input => {
+      const index = Number(input.dataset.index);
+      const correct = data.gap_results?.[index] === true;
+      getGapCard(index).classList.toggle('dictation-gap--correct', correct);
+      input.readOnly = correct;
+      input.setAttribute('aria-invalid', String(!correct));
+      setGapFeedback(index, correct ? '✓' : {{ _('Проверьте написание')|tojson }}, correct ? 'correct' : 'wrong');
+    });
+    const firstWrong = inputs.find(input => !input.readOnly);
+    if (firstWrong) {
+      firstWrong.focus();
+      firstWrong.select();
+      checkButton.disabled = true;
+    }
     submissionStarted = false;
-    alert('{{ _("Ошибка при отправке. Попробуйте ещё раз.") }}');
+    updateDictationInputState();
+    saveDraft();
+    if (firstWrong) checkButton.disabled = true;
+  } catch (error) {
+    submissionStarted = false;
+    inputs.forEach(input => { input.readOnly = getGapCard(input.dataset.index).classList.contains('dictation-gap--correct'); });
+    updateDictationInputState();
+    checkNote.textContent = {{ _('Не удалось проверить диктант. Попробуйте ещё раз.')|tojson }};
+    checkNote.hidden = false;
   }
 }
-
 function showResults(data) {
   const resultsDiv = document.getElementById('dictation-results');
   const scoreArea = document.getElementById('dictation-score-area');
@@ -373,10 +243,6 @@ function showResults(data) {
   const passed = data.passed || false;
   // Progress-лейбл переключается на «Правильно: X / N» — после проверки
   // показываем фактический результат, а не количество заполненных полей.
-  const progLabel = document.getElementById('dictation-progress-label');
-  const wordCounter = document.getElementById('dictation-word-count');
-  if (progLabel) progLabel.textContent = '{{ _("Правильно:") }}';
-  if (wordCounter) wordCounter.textContent = String(data.correct_words || 0);
   const badgeClass = passed ? 'dictation-score-badge--pass' : 'dictation-score-badge--fail';
   const icon = passed ? 'fa-check-circle' : 'fa-times-circle';
   // ``failed_by_attempt_limit`` fires when a word hit the 3-attempts cap
@@ -407,8 +273,32 @@ function showResults(data) {
     wordArea.appendChild(span);
   });
 
-  // Correct transcript on completion or failure
-  if (!passed && data.transcript) {
+  if (passed && data.dictation_text) {
+    const section = document.createElement('section');
+    section.className = 'dictation-result-text';
+    const title = document.createElement('h3');
+    title.textContent = {{ _('Полный текст диктанта')|tojson }};
+    const passage = document.createElement('p');
+    passage.className = 'dictation-result-text__passage';
+    passage.lang = 'en';
+    passage.textContent = data.dictation_text;
+    section.append(title, passage);
+    const audio = document.getElementById('dictation-audio');
+    if (audio?.getAttribute('src')) {
+      const replay = document.createElement('button');
+      replay.type = 'button';
+      replay.className = 'practice-dictation__hint-toggle';
+      replay.textContent = {{ _('Прослушать ещё раз')|tojson }};
+      replay.addEventListener('click', () => {
+        audio.currentTime = 0;
+        audio.play().catch(() => {
+          document.querySelector('.dictation-lesson [data-audio-play]')?.focus();
+        });
+      });
+      section.append(replay);
+    }
+    transcriptArea.replaceChildren(section);
+  } else if (!passed && data.transcript) {
     transcriptArea.innerHTML = `
       <div class="dictation-transcript-reveal">
         <strong><i class="fas fa-spell-check"></i> {{ _("Правильный текст:") }}</strong><br>
@@ -481,38 +371,34 @@ function escapeHtml(str) {
   return d.innerHTML;
 }
 
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', async () => {
+  if (!initialDictationResult) restoreDraft();
   updateDictationInputState();
-  const hintsBtn = document.getElementById('dictation-show-hints');
-  if (hintsBtn) hintsBtn.addEventListener('click', showDictationHints);
-  document.querySelectorAll('.dictation-gap-hint-btn').forEach(btn => {
-    btn.addEventListener('mousedown', function(event) {
-      event.preventDefault();
+  checkButton?.addEventListener('click', submitDictation);
+  document.getElementById('dictation-show-hints')?.addEventListener('click', showDictationHints);
+  for (const input of inputs) {
+    input.addEventListener('input', () => {
+      input.removeAttribute('aria-invalid');
+      setGapFeedback(Number(input.dataset.index), '', '');
+      saveDraft();
+      updateDictationInputState();
     });
-    btn.addEventListener('click', function() {
-      useDictationHint(Number(btn.dataset.index));
-    });
-  });
-  updateHintButtons();
+  }
   if (initialDictationResult) {
-    // Restore on reload: silent=true чтобы не дёргать страницу авто-скроллом
-    // в случае уже пройденного урока.
-    showResults(Object.assign({}, initialDictationResult, {_silent: true}));
+    showResults({...initialDictationResult, _silent: true});
   }
-  const audio = document.getElementById('dictation-audio');
-  if (audio) {
-    // Первый запуск (хоть нативной play-кнопкой, хоть нашей) переключает
-    // кнопку с «Воспроизвести» на «Воспроизвести ещё раз».
-    let firstPlayDetected = false;
-    audio.addEventListener('play', function() {
-      if (firstPlayDetected) return;
-      firstPlayDetected = true;
-      const textEl = document.getElementById('replay-btn-text');
-      if (textEl) textEl.textContent = '{{ _("Воспроизвести ещё раз") }}';
-      const countEl = document.getElementById('replay-count-label');
-      if (countEl) countEl.hidden = false;
-    });
-  }
+  const root = document.querySelector('.dictation-lesson [data-llt-audio]');
+  const audio = root.querySelector('audio');
+  root.dataset.replayLabel = {{ _('Прослушать ещё раз')|tojson }};
+  audio.addEventListener('play', () => {
+    if (audio.dataset.listenStarted && audio.currentTime < .05) replayCount += 1;
+    audio.dataset.listenStarted = 'true';
+  });
+  const {mountLessonAudio} = await import({{ url_for('static', filename='js/lesson-compact-audio.js', v='20261202-dictation-corrections')|tojson }});
+  mountLessonAudio(root, () => {
+    listened = true;
+    if (!submissionStarted) updateDictationInputState();
+  }, {hideRatesThrough: 10});
 });
 </script>
 {% endblock %}

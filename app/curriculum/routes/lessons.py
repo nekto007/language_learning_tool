@@ -814,6 +814,8 @@ def submit_lesson(lesson_id):
                 return jsonify(result), 400
         elif lesson.type == 'dictation':
             result = _process_dictation_submission(lesson, current_user.id, data)
+            if result.get('success') is False:
+                return jsonify(result), 400
         elif lesson.type == 'audio_fill_blank':
             result = _process_audio_fill_blank_submission(lesson, current_user.id, data)
         elif lesson.type == 'translation':
@@ -835,7 +837,9 @@ def submit_lesson(lesson_id):
         elif lesson.type == 'listening_immersion':
             result = _process_listening_immersion_submission(lesson, current_user.id, data)
             if result.get('success') is False:
-                return jsonify(result), 400
+                return jsonify(result), 409 if result.get('error') in {
+                    'audio_unavailable', 'playback_changed', 'playback_incomplete',
+                } else 400
         elif lesson.type == 'pronunciation':
             result = _process_pronunciation_submission(lesson, current_user.id, data)
             if not result.get('success') and result.get('error') == 'requires_attempt':
@@ -850,9 +854,9 @@ def submit_lesson(lesson_id):
         if result.get('passed') or result.get('completed'):
             clear_lesson_retry(lesson_id)
             if lesson.type in {
-                'writing_prompt', 'shadow_reading', 'listening_immersion',
+                'writing_prompt', 'shadow_reading',
                 'pronunciation', 'idiom',
-            } and not (lesson.type == 'listening_immersion' and result.get('total_questions')):
+            }:
                 _record_self_assessed_attempt(lesson, current_user.id, result)
             try:
                 if _run_lesson_challenge(lesson_id, current_user.id, data, result):
@@ -1142,6 +1146,8 @@ def dictation_lesson(lesson_id: int):
         completed_result.setdefault('passed', True)
         completed_result.setdefault('score', progress.score or 100)
         completed_result.setdefault('transcript', None)
+        if transcript:
+            completed_result['dictation_text'] = transcript
         next_lesson = _get_next_lesson_for_completion(lesson)
         if next_lesson:
             completed_result['next_lesson_url'] = _lesson_completion_url(next_lesson)
@@ -1391,7 +1397,7 @@ def _process_reading_submission(lesson: 'Lessons', user_id: int, data: dict) -> 
 
 def _process_dictation_submission(lesson: 'Lessons', user_id: int, data: dict) -> dict:
     """Grade a dictation submission, update progress, award XP, and return result."""
-    from app.curriculum.grading import grade_dictation
+    from app.curriculum.grading import grade_dictation, grade_dictation_gaps
     from app.curriculum.listening_service import log_listening_attempt
     from app.curriculum.services.progress_service import ProgressService
 
@@ -1410,7 +1416,19 @@ def _process_dictation_submission(lesson: 'Lessons', user_id: int, data: dict) -
         replay_count = 0
 
     passing = get_lesson_passing_score(lesson)
-    grade = grade_dictation(user_text, reference_text, hint_chars, passing_score=passing)
+    batch_answers = data.get('answers')
+    if 'answers' in data:
+        if (not isinstance(batch_answers, list) or not word_items
+                or len(batch_answers) != len(word_items)
+                or any(not isinstance(value, str) or not value.strip() or len(value) > 2000
+                       for value in batch_answers)):
+            return {'success': False, 'error': 'invalid_dictation_answers'}
+        grade = grade_dictation_gaps(
+            batch_answers, [{'answer': item['display']} for item in word_items], passing_score=passing,
+        )
+        user_text = ' '.join(batch_answers)
+    else:
+        grade = grade_dictation(user_text, reference_text, hint_chars, passing_score=passing)
     grade['user_text'] = user_text
 
     existing_progress = LessonProgress.query.filter_by(
@@ -1437,7 +1455,7 @@ def _process_dictation_submission(lesson: 'Lessons', user_id: int, data: dict) -
     correct_words = int(grade.get('correct_words') or 0)
     total_words = int(grade.get('total_words') or 0)
     full_mastery = total_words > 0 and correct_words >= total_words
-    if failed_indices and not full_mastery:
+    if batch_answers is None and failed_indices and not full_mastery:
         grade['passed'] = False
         # Cap strictly BELOW the threshold, whatever it is — a literal 79 was
         # tied to the old 80 and would pass at 75.
@@ -1490,6 +1508,11 @@ def _process_dictation_submission(lesson: 'Lessons', user_id: int, data: dict) -
             logger.warning(f"Dictation XP award failed for lesson {lesson.id}: {xp_err}")
 
     result = {**grade, 'transcript': transcript if not grade.get('passed') else None}
+    if batch_answers is not None and not grade.get('passed'):
+        result['word_results'] = []
+        result['transcript'] = None
+    elif batch_answers is not None and transcript:
+        result['dictation_text'] = transcript
 
     next_lesson = _get_next_lesson_for_completion(lesson)
     if grade.get('passed') and next_lesson:
@@ -3023,63 +3046,18 @@ def _process_listening_immersion_submission(lesson: 'Lessons', user_id: int, dat
             logger.warning('Listening comprehension XP award failed for lesson %s: %s', lesson.id, xp_err)
         return result
 
-    self_assessed = bool(data.get('self_assessed', False))
-    if not self_assessed:
-        return {'success': True, 'completed': False}
+    from app.curriculum.listening_playback import confirm_playback
 
-    progress = LessonProgress.query.filter_by(
-        user_id=user_id, lesson_id=lesson.id
-    ).first()
-    was_already_completed = bool(progress and progress.status == 'completed')
-    if progress:
-        progress.status = 'completed'
-        progress.record_score(100.0)
-        if not progress.completed_at:
-            progress.completed_at = datetime.now(UTC)
-        progress.last_activity = datetime.now(UTC)
-    else:
-        progress = LessonProgress(
-            user_id=user_id,
-            lesson_id=lesson.id,
-            status='completed',
-            score=100.0,
-            best_score=100.0,
-            last_score=100.0,
-            started_at=datetime.now(UTC),
-            completed_at=datetime.now(UTC),
-            last_activity=datetime.now(UTC),
-        )
-        db.session.add(progress)
-    db.session.commit()
-
-    if not was_already_completed:
-        try:
-            from app.curriculum.listening_service import log_listening_attempt
-            log_listening_attempt(user_id, lesson.id, 100.0, 0, db)
-            db.session.commit()
-        except Exception as log_err:
-            logger.warning(f"Listening attempt log failed for lesson {lesson.id}: {log_err}")
-            db.session.rollback()
-
+    stream = data.get('playback_stream')
+    if not isinstance(stream, str) or not stream:
+        return {'success': False, 'completed': False, 'error': 'playback_incomplete'}
     try:
-        from app.daily_plan.linear.xp import maybe_award_curriculum_xp, maybe_award_listening_xp
-        with db.session.begin_nested():
-            maybe_award_curriculum_xp(user_id, lesson, db_session=db, score=None)
-            maybe_award_listening_xp(user_id, lesson.id, score=100.0, db_session=db)
-        db.session.commit()
-    except Exception as xp_err:
+        playback = confirm_playback(user_id, lesson, stream)
+    except ValueError as exc:
         db.session.rollback()
-        logger.warning(f"Listening immersion XP award failed for lesson {lesson.id}: {xp_err}")
+        return {'success': False, 'completed': False, 'error': str(exc)}
 
-    try:
-        from app.achievements.services import check_listening_achievements
-        check_listening_achievements(user_id, db_session=db.session)
-        db.session.commit()
-    except Exception as ach_err:
-        db.session.rollback()
-        logger.warning(f"Listening achievements check failed for user {user_id}: {ach_err}")
-
-    result: dict = {'success': True, 'completed': True}
+    result = {'success': True, 'completed': True, 'listening_playback': playback}
     next_lesson = _get_next_lesson_for_completion(lesson)
     if next_lesson:
         result['next_lesson_url'] = _lesson_completion_url(next_lesson)
@@ -3408,4 +3386,5 @@ import app.curriculum.routes.grammar_quiz_lessons  # noqa: E402, F401
 
 # Import route modules to register their routes on lessons_bp
 import app.curriculum.routes.test_out  # noqa: E402, F401
+import app.curriculum.routes.listening_playback  # noqa: E402, F401
 import app.curriculum.routes.vocabulary_lessons  # noqa: E402, F401

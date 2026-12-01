@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 from urllib.parse import urlencode, urlsplit
 
-from flask import Blueprint, Response, abort, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
@@ -591,6 +591,14 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
         # Final keys must never return through the old browser renderer, even
         # for a bookmarked ?ui=legacy URL or a pre-rollout draft.
         from app.curriculum.routes.guided_practice import render_practice
+        return render_practice(lesson)
+    from app.curriculum.constants import QUIZ_FAMILY
+
+    if lesson.type in QUIZ_FAMILY:
+        if not page_request:
+            return jsonify(success=False, error='lesson_changed'), 409
+        from app.curriculum.routes.guided_practice import render_practice
+
         return render_practice(lesson)
     if page_request and request.args.get('ui') != 'legacy':
         from app.curriculum.constants import is_objective_practice

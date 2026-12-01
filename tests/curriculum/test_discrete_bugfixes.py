@@ -122,8 +122,9 @@ class TestTemplatePatchBatch:
 
     def test_dictation_inflight_guard(self):
         s = self._src('dictation.html')
-        assert "card.dataset.checking === '1'" in s
-        assert 'delete card.dataset.checking' in s
+        assert 'submissionStarted = true' in s
+        assert 'checkButton.disabled = submissionStarted' in s
+        assert 'submissionStarted = false' in s
 
 
 class TestFetchErrorHandlingBatch:
@@ -151,8 +152,8 @@ class TestFetchErrorHandlingBatch:
 
     def test_translation_blur_does_not_burn_attempt(self):
         s = self._src('translation.html')
-        assert '_commitOnBlur' in s
-        assert 'checkTranslationItem(idx, consume)' in s
+        assert "addEventListener('focusout'" not in s
+        assert 'await checkTranslationItem(idx, true)' in s
 
 
 class TestAriaLiveResultRegions:
@@ -850,7 +851,7 @@ class TestP3FunctionalFixes:
         assert 'legacy_bank(exercise.words, loop.index0' in self._src('grammar.html')
         source = (REPO / 'app/static/js/word-bank.js').read_text(encoding='utf-8')
         assert "node.textContent = text" in source
-        assert "() => remove(value)" in source
+        assert "if (!reordering) { remove(value); return; }" in source
         assert "innerHTML" not in source
 
     def test_dictation_retry_opens_fresh_attempt(self):

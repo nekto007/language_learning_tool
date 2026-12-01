@@ -143,50 +143,14 @@ class TestDictationTemplate:
         tpl = _read_dictation_template()
         assert len(tpl) > 100
 
-    def test_audio_element_present(self):
-        tpl = _read_dictation_template()
-        assert "<audio" in tpl
-        assert 'id="dictation-audio"' in tpl
-
-    def test_replay_button_present(self):
-        tpl = _read_dictation_template()
-        assert "replay-btn" in tpl
-        assert "replayAudio()" in tpl
-
-    def test_max_replays_used_in_template(self):
-        tpl = _read_dictation_template()
-        assert "max_replays" in tpl
-
-    def test_interactive_gap_inputs_present(self):
-        tpl = _read_dictation_template()
-        assert "dictation-gap-input" in tpl
-        assert "checkDictationWord" in tpl
-        assert "<textarea" not in tpl
-
-    def test_no_manual_submit_button_present(self):
-        tpl = _read_dictation_template()
-        assert 'id="submit-btn"' not in tpl
-        assert "submissionStarted" in tpl
-        assert "lockedCount === wordCount" in tpl
-
-    def test_hint_chars_condition_present(self):
-        tpl = _read_dictation_template()
-        assert "hint_chars" in tpl
-
     def test_hints_hidden_behind_button(self):
         tpl = _read_dictation_template()
         assert 'id="dictation-show-hints"' in tpl
         assert "Показать подсказки" in tpl
         assert "showDictationHints" in tpl
         assert "data-hint" in tpl
-        assert "dictation-gap-hint-btn" in tpl
-
-    def test_hint_limit_explained(self):
-        tpl = _read_dictation_template()
-        assert "Подсказки скрыты" in tpl
-        assert "Их число ограничено" in tpl
-        assert "не снижают оценку" in tpl
-        assert "Доступно подсказок" in tpl
+        assert 'aria-controls="dictation-gap-list"' in tpl
+        assert 'input.placeholder = visible' in tpl
 
     def test_results_div_present(self):
         tpl = _read_dictation_template()
@@ -209,10 +173,6 @@ class TestDictationTemplate:
         assert "/curriculum/api/lesson/" in tpl
         assert "/learn/api/lesson/" not in tpl
 
-    def test_js_uses_dictation_word_endpoint(self):
-        tpl = _read_dictation_template()
-        assert "/dictation-word" in tpl
-
     def test_js_show_results_function_present(self):
         tpl = _read_dictation_template()
         assert "function showResults(" in tpl
@@ -220,10 +180,6 @@ class TestDictationTemplate:
     def test_replay_count_tracked_in_js(self):
         tpl = _read_dictation_template()
         assert "replayCount" in tpl
-
-    def test_replays_left_counter_present(self):
-        tpl = _read_dictation_template()
-        assert "replays-left" in tpl
 
     def test_correct_transcript_shown_when_not_passed(self):
         tpl = _read_dictation_template()
@@ -286,6 +242,18 @@ class TestDictationLessonRoute:
         _login(client, test_user)
         resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
+
+    def test_explicit_dictation_check_with_shared_audio(self, db_session, test_user, client):
+        lesson = _make_dictation_lesson(db_session)
+        _login(client, test_user)
+        response = client.get(f"/learn/{lesson.id}/")
+        html = response.get_data(as_text=True)
+        assert response.status_code == 200
+        assert 'id="dictation-audio"' in html
+        assert "data-audio-play" in html
+        assert 'id="dictation-check"' in html
+        assert 'aria-label="Пропуск 1"' in html
+        assert 'onblur="checkDictationWord' not in html
 
     def test_get_redirects_non_dictation_lesson(self, app, db_session, test_user, client, test_lesson_vocabulary):
         _login(client, test_user)
@@ -357,6 +325,21 @@ class TestDictationSubmitRoute:
             },
             content_type="application/json",
         )
+
+    def test_batch_checks_each_gap_independently_and_keeps_correction_private(
+            self, db_session, test_user, client):
+        lesson = _make_dictation_lesson(db_session, transcript="Hello world there")
+        _login(client, test_user)
+        url = f"/curriculum/api/lesson/{lesson.id}/submit"
+        assert client.post(url, json={"answers": ["Hello"]}).status_code == 400
+        feedback = client.post(url, json={"answers": ["Helo", "good", "there"]}).get_json()
+        assert feedback["passed"] is False
+        assert feedback["gap_results"] == [False, False, True]
+        assert feedback["word_results"] == []
+        assert feedback["transcript"] is None
+        corrected = client.post(url, json={"answers": ["HELLO", "world", "there"]}).get_json()
+        assert corrected["passed"] is True
+        assert corrected["score"] == 100
 
     def test_correct_answer_returns_passed_true(self, app, db_session, test_user, client):
         lesson = _make_dictation_lesson(db_session, transcript="Hello world")

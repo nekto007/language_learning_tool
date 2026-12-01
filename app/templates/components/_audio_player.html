@@ -1,0 +1,103 @@
+{% macro skip_icon(direction) %}
+<span class="llt-audio__skip-icon" aria-hidden="true"><i class="fas fa-rotate-{{ direction }}"></i><b>10</b></span>
+{% endmacro %}
+
+{% macro audio_player(recording, title, compact=false, source=none, player_id=none) %}
+{% set has_source = recording or source %}
+<div class="llt-audio{% if compact %} llt-audio--compact{% endif %}" data-llt-audio>
+  {% if not compact %}
+  <div class="llt-audio__header">
+    <span class="llt-audio__icon" aria-hidden="true"><i class="fas fa-headphones"></i></span>
+    <div><h2>{{ title }}</h2><p data-audio-duration-label>{{ _('Аудиозапись') }}</p></div>
+    {% if has_source %}
+    <label class="llt-audio__volume">
+      <i class="fas fa-volume-up" aria-hidden="true"></i>
+      <input type="range" min="0" max="100" step="1" value="100" data-audio-volume
+             aria-label="{{ _('Громкость') }}">
+    </label>
+    {% endif %}
+  </div>
+  {% else %}
+  <span class="llt-audio__compact-label" data-audio-duration-label>{{ title }}</span>
+  {% endif %}
+  {% if compact or has_source %}
+  <audio{% if player_id %} id="{{ player_id }}"{% endif %} preload="metadata"
+    {% if recording %}src="{{ recording.url }}?v={{ recording.revision[:16] }}"
+    {% elif source %}src="{{ source }}"{% endif %}></audio>
+  {% endif %}
+  <div class="llt-audio__timeline">
+    <input type="range" min="0" max="1" value="0" step="any"
+           aria-label="{{ _('Позиция воспроизведения') }}" data-audio-slider disabled>
+    <div class="llt-audio__times" aria-hidden="true">
+      <span data-audio-current>0:00</span><span data-audio-duration>–:––</span>
+    </div>
+  </div>
+  <div class="llt-audio__transport">
+    {% if not compact %}
+    <button type="button" class="llt-audio__skip" data-audio-skip="-10" aria-label="{{ _('Назад на 10 секунд') }}" disabled>
+      {{ skip_icon('left') }}<span>{{ _('Назад') }}</span>
+    </button>
+    {% endif %}
+    <button type="button" class="llt-audio__play" data-audio-play
+            data-label-play="{{ _('Воспроизвести') }}" data-label-pause="{{ _('Пауза') }}"
+            aria-label="{{ _('Воспроизвести') }}" disabled>
+      <i class="fas fa-play" aria-hidden="true"></i>
+    </button>
+    {% if not compact %}
+    <button type="button" class="llt-audio__skip" data-audio-skip="10" aria-label="{{ _('Вперёд на 10 секунд') }}" disabled>
+      {{ skip_icon('right') }}<span>{{ _('Вперёд') }}</span>
+    </button>
+    {% endif %}
+  </div>
+  {% if compact %}
+  <details class="llt-audio__rate-menu" data-audio-rate-menu>
+    <summary aria-label="{{ _('Скорость воспроизведения') }}" title="{{ _('Скорость воспроизведения') }}">
+      <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+    </summary>
+  {% endif %}
+  <fieldset class="llt-audio__rate">
+    <legend>{{ _('Скорость воспроизведения') }}</legend>
+    {% for rate, label in ((75, '0,75×'), (100, '1×'), (125, '1,25×'), (150, '1,5×')) %}
+    <label{% if compact and rate > 100 %} data-audio-fast-rate{% endif %}>
+      <input type="radio" name="{{ 'audio-playback-rate-' ~ player_id if player_id else 'audio-playback-rate' }}" data-audio-rate value="{{ rate }}" {% if rate == 100 %}checked{% endif %}>
+      <span class="llt-audio__rate-value">{{ label }}</span>
+      {% if compact and rate <= 100 %}
+      <span class="llt-audio__rate-description">{{ _('Прослушать медленнее') if rate == 75 else _('Обычная скорость') }}</span>
+      {% endif %}
+    </label>
+    {% endfor %}
+  </fieldset>
+  {% if compact %}</details>{% endif %}
+  <p class="llt-audio__status" role="status" data-audio-status
+     data-loading="{{ _('Загрузка аудио…') }}" data-buffering="{{ _('Буферизация…') }}"
+     data-error="{{ _('Не удалось загрузить запись.') }}" data-unavailable="{{ _('Запись временно недоступна.') }}">
+     {% if has_source %}{{ _('Загрузка аудио…') }}{% else %}{{ _('Запись временно недоступна.') }}{% endif %}
+  </p>
+  <button type="button" class="llt-audio__reload" data-audio-reload {% if has_source %}hidden{% endif %}>
+    {{ _('Повторить загрузку') }}
+  </button>
+  {{ caller() }}
+</div>
+{% endmacro %}
+
+{% macro audio_mini_player(title) %}
+<aside class="llt-audio-mini" data-audio-mini aria-label="{{ _('Мини-плеер') }}" hidden>
+  <div class="llt-audio-mini__track" aria-hidden="true"></div>
+  <div class="llt-audio-mini__controls">
+    <button type="button" class="llt-audio__play" data-audio-play
+            data-label-play="{{ _('Воспроизвести') }}" data-label-pause="{{ _('Пауза') }}"
+            aria-label="{{ _('Воспроизвести') }}" disabled>
+      <i class="fas fa-play" aria-hidden="true"></i>
+    </button>
+    <div class="llt-audio-mini__title">
+      <strong>{{ title }}</strong>
+      <span data-audio-mini-time></span>
+    </div>
+    <button type="button" class="llt-audio__skip" data-audio-skip="-10" aria-label="{{ _('Назад на 10 секунд') }}" disabled>
+      {{ skip_icon('left') }}
+    </button>
+    <button type="button" class="llt-audio-mini__return" data-audio-mini-return
+            aria-label="{{ _('К основному плееру') }}"><i class="fas fa-chevron-up" aria-hidden="true"></i></button>
+  </div>
+</aside>
+{% endmacro %}

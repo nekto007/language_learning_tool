@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 
 from app.daily_plan.models import DailyPlanLog
 from app.utils.db import db
+from app.utils.time_utils import get_user_local_date
 
 
 def _login(client, user) -> None:
@@ -56,7 +57,7 @@ class TestWeeklyPlanRoute:
         assert 'weekly-plan__day--current' in html
 
     def test_past_day_shows_daily_plan_log_data(self, app, db_session, test_user, client):
-        today = date.today()
+        today = get_user_local_date(test_user.id, db_session)
         yesterday = today - timedelta(days=1)
         _make_log(db_session, test_user.id, yesterday, secured=True)
         _login(client, test_user)
@@ -66,7 +67,7 @@ class TestWeeklyPlanRoute:
         assert 'data-secured="true"' in html
 
     def test_past_unsecured_day_has_activity_label(self, app, db_session, test_user, client):
-        today = date.today()
+        today = get_user_local_date(test_user.id, db_session)
         yesterday = today - timedelta(days=1)
         _make_log(db_session, test_user.id, yesterday, secured=False)
         _login(client, test_user)
@@ -108,7 +109,7 @@ class TestWeeklyPlanRoute:
         db_session.add(other)
         db_session.commit()
 
-        today = date.today()
+        today = get_user_local_date(test_user.id, db_session)
         yesterday = today - timedelta(days=1)
         _make_log(db_session, other.id, yesterday, secured=True)
         _login(client, test_user)

@@ -81,6 +81,9 @@ CSRF_EXEMPT_ALLOWLIST = {
     'app.api.native_activities.submit_activity': 'JWT-only; cookie authentication rejected',
     'app.api.native_activities.check_learning_answer': 'JWT-only read-only practice feedback; cookie authentication rejected',
     'app.api.native_lessons.check_native_learning_answer': 'JWT-only read-only practice feedback; cookie authentication rejected',
+    'app.api.native_lessons.check_native_quiz_round': 'Bearer-only; validates the signed lesson round and current step before grading',
+    'app.api.native_lessons.open_native_quiz_audio': 'Bearer-only; issues a playback receipt scoped to the signed current step',
+    'app.api.native_lessons.save_native_quiz_draft': 'Bearer-only; validates ownership and the current step before writing the draft',
     'app.api.native_lessons.dispute_native_quiz_answer': 'Bearer-only; signed receipt must belong to that account and lesson',
     'app.api.native_activities.complete_grammar_theory': 'JWT-only explicit theory completion; cookie authentication rejected',
 
@@ -148,6 +151,9 @@ SWEEP_MAY_REACH = {
     'app.api.native_activities.submit_activity',
     'app.api.native_activities.check_learning_answer',
     'app.api.native_lessons.check_native_learning_answer',
+    'app.api.native_lessons.check_native_quiz_round',
+    'app.api.native_lessons.open_native_quiz_audio',
+    'app.api.native_lessons.save_native_quiz_draft',
     'app.api.native_lessons.dispute_native_quiz_answer',
     'app.api.native_activities.complete_grammar_theory',
 

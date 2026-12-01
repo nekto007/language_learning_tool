@@ -24,6 +24,7 @@ from app.curriculum.reading_passage import reading_passage
 from app.curriculum.routes.lessons import (
     _process_reading_submission,
     clear_lesson_retry,
+    is_lesson_retry_requested,
     lessons_bp,
     maybe_reset_lesson_progress,
     retry_display_progress,
@@ -809,6 +810,13 @@ def listening_immersion_lesson(lesson_id):
 
     if lesson.type != 'listening_immersion':
         abort(400, "This is not a listening immersion lesson")
+
+    if not isinstance(lesson.content, dict) or not lesson.content.get('comprehension_questions'):
+        from app.curriculum.routes.listening_playback import render_listening_playback
+
+        progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson.id).first()
+        return render_listening_playback(lesson, get_next_lesson(lesson.id), progress,
+                                         is_lesson_retry_requested())
 
     try:
         is_valid, error_msg, cleaned_content = LessonContentValidator.validate(

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from app.grammar_lab.models import GrammarExercise
 
 
-DISPUTABLE_LESSON_TYPES = frozenset(("grammar", "quiz"))
+DISPUTABLE_LESSON_TYPES = frozenset(("grammar", "quiz", "translation_quiz"))
 # Bump when the answer acceptance or normalization rules for these lessons change.
 GRADER_VERSION = 1
 DISPUTE_IDENTITY = (
@@ -167,7 +167,7 @@ def _attribute_report(
 
 
 def _source_rows_field(lesson: "Lessons", content: dict) -> str:
-    return "questions" if lesson.type == "quiz" and content.get("questions") else "exercises"
+    return "questions" if lesson.type in ("quiz", "translation_quiz") and content.get("questions") else "exercises"
 
 
 def _question_evidence(lesson: "Lessons", question: dict) -> tuple[dict, dict]:

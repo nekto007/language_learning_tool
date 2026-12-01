@@ -1262,6 +1262,13 @@ def listening_quiz_alias(lesson_id: int) -> Response:
 def quiz_lesson(lesson_id):
     """Display quiz lesson with sanitized questions"""
     lesson = Lessons.query.get_or_404(lesson_id)
+    from app.curriculum.constants import QUIZ_FAMILY
+
+    if lesson.type in QUIZ_FAMILY:
+        if request.method == 'POST':
+            return jsonify(success=False, error='lesson_changed'), 409
+        target = url_for('learn.lesson_by_id', lesson_id=lesson_id)
+        return redirect(target + ('?' + urlencode(list(request.args.items(multi=True))) if request.args else ''))
 
     quiz_types = ['quiz', 'ordering_quiz', 'translation_quiz', 'listening_quiz',
                   'dialogue_completion_quiz', 'listening_immersion_quiz']

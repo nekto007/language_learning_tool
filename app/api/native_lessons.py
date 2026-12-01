@@ -215,14 +215,53 @@ def native_error(error):
 @api_native_lessons.route('/lessons/<int:lesson_id>', methods=['GET'])
 @api_bearer_required
 @limiter.limit('60 per minute', key_func=get_authenticated_user_key)
-def get_native_lesson(lesson_id):
-    return course_document(lesson_id)
+def get_native_lesson(lesson_id: int) -> Response:
+    from app.curriculum.web_practice_round import FLOW, attach_round
+
+    if request.args.get('quiz_flow') != FLOW:
+        return course_document(lesson_id)
+    value = course_document(lesson_id, weighted_client=True).get_json()
+    if not value['lesson'].get('quiz_family'):
+        raise NativeLessonError('not_found', 404)
+    attach_round(value, lesson_id)
+    return jsonify(value)
+
+
+@api_native_lessons.post('/lessons/<int:lesson_id>/round-check')
+@csrf.exempt
+@api_bearer_required
+@limiter.limit('90 per minute', key_func=get_authenticated_user_key)
+def check_native_quiz_round(lesson_id: int) -> Response:
+    from app.curriculum.web_practice_round import check_round
+
+    return jsonify(check_round(lesson_id, request.get_json(silent=True), native=True))
+
+
+@api_native_lessons.post('/lessons/<int:lesson_id>/round-draft')
+@csrf.exempt
+@api_bearer_required
+@limiter.limit('90 per minute', key_func=get_authenticated_user_key)
+def save_native_quiz_draft(lesson_id: int) -> Response:
+    from app.curriculum.web_practice_round import save_quiz_draft
+
+    save_quiz_draft(lesson_id, request.get_json(silent=True), native=True)
+    return jsonify(success=True)
+
+
+@api_native_lessons.post('/lessons/<int:lesson_id>/listen')
+@csrf.exempt
+@api_bearer_required
+@limiter.limit('90 per minute', key_func=get_authenticated_user_key)
+def open_native_quiz_audio(lesson_id: int) -> Response:
+    from app.curriculum.web_practice_round import open_quiz_audio
+
+    return jsonify(success=True, receipt=open_quiz_audio(lesson_id, request.get_json(silent=True), native=True))
 
 
 def project_course_document(lesson: 'Lessons', questions: list[dict], content: dict, *,
                             module_reference: bool = True) -> dict:
     """Project authored course material without consulting the learner's plan."""
-    from app.curriculum.constants import get_lesson_passing_score
+    from app.curriculum.constants import QUIZ_FAMILY, get_lesson_passing_score
     from app.curriculum.language_support import language_support_mode
     from app.api.native_content import is_extended, extras
     payload = {'id': lesson.id, 'title': plain(lesson.title), 'type': lesson.type,
@@ -230,6 +269,9 @@ def project_course_document(lesson: 'Lessons', questions: list[dict], content: d
                'passing_score': get_lesson_passing_score(lesson), 'theory': _theory(content),
                'questions': questions, 'support_mode': language_support_mode(lesson)}
     if is_extended(lesson): payload.update(extras(lesson))
+    if lesson.type in QUIZ_FAMILY:
+        payload['theory'] = []
+        payload['quiz_family'] = True
     from app.api.learning_guidance import learning_guidance
     payload.update(learning_guidance(lesson))
     from app.grammar_lab.guided_learning import learning_steps, question_help, lesson_reference
@@ -242,15 +284,17 @@ def project_course_document(lesson: 'Lessons', questions: list[dict], content: d
             help_blocks = question_help(content, row, i, len(questions))
             if help_blocks:
                 question['theory_help'] = help_blocks
-        if module_reference and not payload['theory']:
+        if (module_reference and lesson.type not in QUIZ_FAMILY
+                and lesson.type not in ('audio_fill_blank', 'dictation', 'translation') and not payload['theory']):
             payload['theory'] = lesson_reference(lesson)
     payload['immediate_feedback'] = bool(questions) and is_objective_practice(lesson)
     return payload
 
 
-def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool = False) -> Response:
+def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool = False,
+                    weighted_client: bool = False) -> Response:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
-    from app.curriculum.constants import is_objective_practice
+    from app.curriculum.constants import QUIZ_FAMILY, is_objective_practice
     from app.grammar_lab.guided_learning import lesson_reference
 
     lesson, progress = _lesson_and_progress(lesson_id)
@@ -269,15 +313,17 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
         sealed['web_course'] = True
     from app.api.quiz_corrections import FLOW, eligible, pending_state, project_correction
 
-    if questions and eligible(lesson) and (deferred or request.args.get('quiz_flow') == FLOW or pending_state(progress)):
+    if questions and eligible(lesson) and (weighted_client or deferred or request.args.get('quiz_flow') == FLOW or pending_state(progress)):
         sealed['quiz_flow'] = FLOW
         sealed['quiz_phase'] = 'first'
         payload['quiz_phase'] = 'first'
-        correction = project_correction(lesson, progress, questions, content)
+        correction = None if (deferred or weighted_client) and lesson.type in QUIZ_FAMILY else project_correction(lesson, progress, questions, content)
         if correction:
             payload.update(correction)
             # Forced review is about the failed grammar rule, independent of
             # whether this CEFR level displays translations/theory shortcuts.
+            if lesson.type in QUIZ_FAMILY:
+                correction['correction']['theory_required'] = False
             if not web_sentence and correction['correction']['theory_required'] and not payload['theory']:
                 payload['theory'] = lesson_reference(lesson)
                 if not payload['theory']:
@@ -430,7 +476,7 @@ def submit_native_lesson(lesson_id):
 def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Response | tuple[Response, int]:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
     from app.auth.models import User
-    from app.curriculum.constants import get_lesson_passing_score
+    from app.curriculum.constants import QUIZ_FAMILY, get_lesson_passing_score
     from app.curriculum.grading import process_grammar_submission, process_quiz_submission
     from app.curriculum.services.progress_service import ProgressService
     from app.utils.db import db
@@ -472,6 +518,11 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Resp
     try:
         db.session.query(User.id).filter(User.id == current_user.id).with_for_update().one()
         lesson, progress = _lesson_and_progress(lesson_id)
+        if allow_web_course and lesson.type == 'listening_immersion':
+            from app.curriculum.constants import is_objective_practice
+
+            if not is_objective_practice(lesson):
+                raise NativeLessonError('playback_required', 409)
         lesson._native_challenge = plan_kind == "challenge"
         saved = (progress.data or {}).get('_native_submission') if progress and isinstance(progress.data, dict) else None
         if isinstance(saved, dict) and saved.get('nonce') == sealed.get('nonce'):
@@ -480,6 +531,8 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Resp
         receipt = correction_saved.get('receipt') if isinstance(correction_saved, dict) else None
         if isinstance(receipt, dict) and receipt.get('nonce') == sealed.get('nonce'):
             return jsonify(receipt['response'])
+        if allow_web_course and lesson.type in QUIZ_FAMILY and plan_kind != 'challenge':
+            raise NativeLessonError('lesson_changed', 409)
         if expired:
             raise NativeLessonError('lesson_changed', 409)
         if sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:

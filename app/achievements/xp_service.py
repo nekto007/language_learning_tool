@@ -375,6 +375,8 @@ def award_xp(
     base_amount: int,
     source: str,
     score: Optional[float] = None,
+    *,
+    streak_multiplier: float | None = None,
 ) -> XPAward:
     """Award XP to a user with streak multiplier applied.
 
@@ -402,7 +404,7 @@ def award_xp(
         db.session.flush()
 
     streak_days = int(stats.current_streak_days or 0)
-    multiplier = get_streak_multiplier(streak_days)
+    multiplier = get_streak_multiplier(streak_days) if streak_multiplier is None else streak_multiplier
     awarded = max(1, round(effective_base * multiplier))
 
     previous_total = int(stats.total_xp or 0)

@@ -93,59 +93,6 @@
   {% set _is_module_end = (not next_lesson) or (next_lesson.module_id != lesson.module_id) %}
   {% set _module_url = url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) if lesson.module and lesson.module.level else '/learn/' %}
 
-  <!-- Action Buttons -->
-  <div class="result-actions">
-    {% if results.score >= passing_score %}
-      {% if daily_plan_ctx and daily_plan_ctx.is_daily_plan %}
-        {# Daily-plan-flow: тест засчитан, ведём на следующий слот плана. #}
-        {% include 'components/_lesson_completion_actions.html' %}
-      {% elif _is_module_end %}
-        <a href="{{ _module_url }}"
-           class="action-btn primary">
-          <i class="fas fa-flag-checkered"></i>
-          {{ _('Модуль завершён · к списку уроков') }}
-        </a>
-        {% if next_lesson %}
-        <a href="/learn/{{ next_lesson.id }}/"
-           class="action-btn secondary">
-          <i class="fas fa-arrow-right"></i>
-          {{ _('К следующему модулю') }}
-        </a>
-        {% endif %}
-      {% else %}
-        <a href="/learn/{{ next_lesson.id }}/"
-           class="action-btn primary">
-          <i class="fas fa-arrow-right"></i>
-          {{ _('Перейти к следующему уроку') }}
-        </a>
-      {% endif %}
-      {% if results.score < 100 and not (daily_plan_ctx and daily_plan_ctx.is_daily_plan) %}
-      <button type="button" class="action-btn secondary" onclick="retryCheckpoint()">
-        <i class="fas fa-redo"></i>
-        {{ _('Пройти ещё раз') }}
-      </button>
-      {% endif %}
-    {% else %}
-      {# Не пройдено: всегда даём ретрай (даже в daily-plan-потоке —
-         финальный тест блокирует прогрессию модуля). #}
-      <button type="button" class="action-btn secondary" onclick="retryCheckpoint()">
-        <i class="fas fa-redo"></i>
-        {{ _('Попробовать еще раз') }}
-      </button>
-      {% if daily_plan_ctx and daily_plan_ctx.is_daily_plan %}
-        <a href="{{ daily_plan_ctx.dashboard_url }}" class="action-btn tertiary">
-          <i class="fas fa-arrow-left"></i>
-          {{ _('На дашборд') }}
-        </a>
-      {% endif %}
-    {% endif %}
-
-    <button type="button" class="action-btn tertiary" onclick="toggleAnswersView()">
-      <i class="fas fa-list-check"></i>
-      <span id="toggle-text">{{ _('Показать разбор ответов') }}</span>
-    </button>
-  </div>
-
   {# Сводка ошибок: автоматически показывается, если в тесте есть
      неправильные ответы. Цель — сразу подсказать, что повторить, не
      заставляя раскрывать полный разбор. Если 100% правильно — блок
@@ -186,7 +133,7 @@
       {% endfor %}
       {% if errors_list|length > 6 %}
       <li class="test-errors-summary__more">
-        {{ _('и ещё %(n)s — см. «Показать разбор ответов»', n=errors_list|length - 6) }}
+        {{ _('и ещё %(n)s — см. «Разбор ответов»', n=errors_list|length - 6) }}
       </li>
       {% endif %}
     </ul>
@@ -247,8 +194,8 @@
   {% endif %}
 
   <!-- Detailed Review -->
-  <div class="answers-review" id="answers-review" style="display: none;">
-    <h3 class="review-title">{{ _('Разбор ответов') }}</h3>
+  <details class="answers-review" id="answers-review">
+    <summary class="review-title">{{ _('Разбор ответов') }}</summary>
 
     <div class="answers-list">
       {% for question in exercises %}
@@ -346,6 +293,54 @@
         </div>
       {% endfor %}
     </div>
+  </details>
+
+  <!-- Action Buttons -->
+  <div class="result-actions">
+    {% if results.score >= passing_score %}
+      {% if daily_plan_ctx and daily_plan_ctx.is_daily_plan %}
+        {# Daily-plan-flow: тест засчитан, ведём на следующий слот плана. #}
+        {% include 'components/_lesson_completion_actions.html' %}
+      {% elif _is_module_end %}
+        <a href="{{ _module_url }}"
+           class="action-btn primary">
+          <i class="fas fa-flag-checkered"></i>
+          {{ _('Модуль завершён · к списку уроков') }}
+        </a>
+        {% if next_lesson %}
+        <a href="/learn/{{ next_lesson.id }}/"
+           class="action-btn secondary">
+          <i class="fas fa-arrow-right"></i>
+          {{ _('К следующему модулю') }}
+        </a>
+        {% endif %}
+      {% else %}
+        <a href="/learn/{{ next_lesson.id }}/"
+           class="action-btn primary">
+          <i class="fas fa-arrow-right"></i>
+          {{ _('Перейти к следующему уроку') }}
+        </a>
+      {% endif %}
+      {% if results.score < 100 and not (daily_plan_ctx and daily_plan_ctx.is_daily_plan) %}
+      <button type="button" class="action-btn secondary" onclick="retryCheckpoint()">
+        <i class="fas fa-redo"></i>
+        {{ _('Пройти ещё раз') }}
+      </button>
+      {% endif %}
+    {% else %}
+      {# Не пройдено: всегда даём ретрай (даже в daily-plan-потоке —
+         финальный тест блокирует прогрессию модуля). #}
+      <button type="button" class="action-btn secondary" onclick="retryCheckpoint()">
+        <i class="fas fa-redo"></i>
+        {{ _('Попробовать еще раз') }}
+      </button>
+      {% if daily_plan_ctx and daily_plan_ctx.is_daily_plan %}
+        <a href="{{ daily_plan_ctx.dashboard_url }}" class="action-btn tertiary">
+          <i class="fas fa-arrow-left"></i>
+          {{ _('На дашборд') }}
+        </a>
+      {% endif %}
+    {% endif %}
   </div>
 </div>
 
@@ -362,19 +357,6 @@ function retryCheckpoint() {
     {%- endif %}
     {%- endif %}
     window.location.href = url;
-  }
-}
-
-function toggleAnswersView() {
-  const answersReview = document.getElementById('answers-review');
-  const toggleText = document.getElementById('toggle-text');
-
-  if (answersReview.style.display === 'none') {
-    answersReview.style.display = 'block';
-    toggleText.textContent = '{{ _("Скрыть разбор ответов") }}';
-  } else {
-    answersReview.style.display = 'none';
-    toggleText.textContent = '{{ _("Показать разбор ответов") }}';
   }
 }
 

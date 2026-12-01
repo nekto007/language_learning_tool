@@ -152,6 +152,7 @@ def award_linear_slot_xp_idempotent(
     db_session: Any = None,
     score: Optional[float] = None,
     extra_details: Optional[dict] = None,
+    credit_study_minutes: bool = True,
 ) -> Optional[XPAward]:
     """Award linear XP once per (user, date, source).
 
@@ -196,6 +197,8 @@ def award_linear_slot_xp_idempotent(
             details: dict = {'source': source, 'xp': result.xp_awarded}
             if extra_details:
                 details.update(extra_details)
+                if extra_details.get('submission_nonce'):
+                    details['multiplier'] = result.multiplier
             db_obj.session.add(StreakEvent(
                 user_id=user_id,
                 event_type=LINEAR_XP_EVENT_TYPE,
@@ -216,7 +219,7 @@ def award_linear_slot_xp_idempotent(
 
     # Accumulate study minutes for the day (best-effort, outside the dedup
     # savepoint; not part of the uniqueness guarantee).
-    if minutes:
+    if minutes and credit_study_minutes:
         try:
             from app.curriculum.models import add_study_minutes
             add_study_minutes(user_id, when, minutes, db_obj)
@@ -233,6 +236,8 @@ def maybe_award_curriculum_xp(
     for_date: Optional[date_cls] = None,
     db_session: Any = None,
     score: Optional[float] = None,
+    credit_study_minutes: bool = True,
+    submission_nonce: str | None = None,
 ) -> Optional[XPAward]:
     """Award linear XP for a completed curriculum lesson.
 
@@ -250,10 +255,12 @@ def maybe_award_curriculum_xp(
 
     lesson_id = getattr(lesson, 'id', None)
     extra = {'lesson_id': int(lesson_id)} if lesson_id is not None else None
+    if extra is not None and submission_nonce:
+        extra['submission_nonce'] = submission_nonce
 
     return award_linear_slot_xp_idempotent(
         user_id, source, for_date, db_session, score=score,
-        extra_details=extra,
+        extra_details=extra, credit_study_minutes=credit_study_minutes,
     )
 
 
@@ -504,6 +511,7 @@ def maybe_award_listening_xp(
     score: Optional[float] = None,
     for_date: Optional[date_cls] = None,
     db_session: Any = None,
+    credit_study_minutes: bool = True,
 ) -> Optional[XPAward]:
     """Award linear XP for completing a listening extension slot.
 
@@ -517,6 +525,7 @@ def maybe_award_listening_xp(
         return None
     return award_linear_slot_xp_idempotent(
         user_id, 'linear_listening', for_date, db_session, score=score,
+        credit_study_minutes=credit_study_minutes,
     )
 
 

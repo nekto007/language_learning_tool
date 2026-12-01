@@ -125,7 +125,7 @@ class TestListeningImmersionRouting:
         _login(client, test_user)
         resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
-        assert "/static/audio/test.mp3" in resp.text
+        assert "Запись временно недоступна" in resp.text
 
     def test_dispatcher_redirects_to_learn(
         self, app, db_session, test_user, client

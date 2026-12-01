@@ -488,8 +488,10 @@ class ListeningAttempt(db.Model):
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), nullable=False)
-    score = Column(Float, nullable=False)
+    score = Column(Float)
     replay_count = Column(Integer, nullable=False, default=0)
+    playback_ms = Column(Integer)
+    coverage_ms = Column(Integer)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     __table_args__ = (
@@ -499,6 +501,17 @@ class ListeningAttempt(db.Model):
 
     def __repr__(self) -> str:
         return f'<ListeningAttempt id={self.id} user={self.user_id} lesson={self.lesson_id} score={self.score}>'
+
+
+class ListeningPlayback(db.Model):
+    """Resumable playback and latest confirmed result for a course recording."""
+
+    __tablename__ = 'listening_playback'
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), primary_key=True)
+    draft = Column(JSON)
+    result = Column(JSON)
 
 
 class PronunciationAttempt(db.Model):

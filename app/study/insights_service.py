@@ -599,10 +599,13 @@ def get_listening_stats(user_id: int) -> dict[str, Any]:
 
     Keys:
       - total_lessons: distinct lesson_ids with at least one attempt (all time)
-      - avg_score: average score across all attempts in the last 7 days (0 if none)
+      - avg_score: average assessed audio score in the last 7 days (0 if none)
+      - comprehension_score: Listening Quiz score in the last 7 days
+      - immersion_lessons: completed Immersion lessons (all time)
+      - playback_seconds / coverage_seconds: measured Immersion totals in the last 7 days
       - total_replays: sum of replay_count in the last 7 days
     """
-    from app.curriculum.models import ListeningAttempt
+    from app.curriculum.models import LessonAttempt, LessonProgress, Lessons, ListeningAttempt
 
     seven_days_ago = datetime.now(timezone.utc) - timedelta(days=7)
 
@@ -616,9 +619,12 @@ def get_listening_stats(user_id: int) -> dict[str, Any]:
     # Last-7-days aggregates.
     row = (
         db.session.query(
-            func.avg(ListeningAttempt.score).label('avg_score'),
+            func.avg(ListeningAttempt.score).filter(Lessons.type != 'listening_immersion').label('avg_score'),
             func.coalesce(func.sum(ListeningAttempt.replay_count), 0).label('total_replays'),
+            func.coalesce(func.sum(ListeningAttempt.playback_ms), 0).label('playback_ms'),
+            func.coalesce(func.sum(ListeningAttempt.coverage_ms), 0).label('coverage_ms'),
         )
+        .join(Lessons, Lessons.id == ListeningAttempt.lesson_id)
         .filter(
             ListeningAttempt.user_id == user_id,
             ListeningAttempt.created_at >= seven_days_ago,
@@ -628,11 +634,23 @@ def get_listening_stats(user_id: int) -> dict[str, Any]:
 
     avg_score = round(float(row.avg_score), 1) if row.avg_score is not None else 0.0
     total_replays = int(row.total_replays)
+    comprehension = db.session.query(func.avg(LessonAttempt.score)).join(
+        Lessons, Lessons.id == LessonAttempt.lesson_id,
+    ).filter(LessonAttempt.user_id == user_id, Lessons.type == 'listening_quiz',
+             LessonAttempt.completed_at >= seven_days_ago).scalar()
+    completed = db.session.query(func.count(LessonProgress.id)).join(
+        Lessons, Lessons.id == LessonProgress.lesson_id,
+    ).filter(LessonProgress.user_id == user_id, Lessons.type == 'listening_immersion',
+             LessonProgress.status == 'completed').scalar()
 
     return {
         'total_lessons': int(total_lessons),
         'avg_score': avg_score,
         'total_replays': total_replays,
+        'comprehension_score': round(float(comprehension), 1) if comprehension is not None else None,
+        'immersion_lessons': int(completed or 0),
+        'playback_seconds': round(row.playback_ms / 1000, 1),
+        'coverage_seconds': round(row.coverage_ms / 1000, 1),
     }
 
 
@@ -1129,7 +1147,7 @@ def get_weak_areas(user_id: int, top_n: int = 3) -> list[dict[str, Any]]:
     listening attempts (all-time) before flagging that skill as weak, so cold-
     start users don't see spurious alerts.
     """
-    from app.curriculum.models import ListeningAttempt, UserWritingAttempt
+    from app.curriculum.models import Lessons, ListeningAttempt, UserWritingAttempt
     from app.grammar_lab.models import GrammarExercise, GrammarTopic, UserGrammarExercise
     from app.study.models import UserCardDirection, UserWord
 
@@ -1194,9 +1212,12 @@ def get_weak_areas(user_id: int, top_n: int = 3) -> list[dict[str, Any]]:
             func.count(ListeningAttempt.id).label('total'),
             func.avg(ListeningAttempt.score).label('avg_score'),
         )
+        .join(Lessons, Lessons.id == ListeningAttempt.lesson_id)
         .filter(
             ListeningAttempt.user_id == user_id,
             ListeningAttempt.created_at >= thirty_days_ago,
+            ListeningAttempt.score.isnot(None),
+            Lessons.type != 'listening_immersion',
         )
         .one()
     )

@@ -500,6 +500,26 @@
     </div>
     {% endif %}
 
+    {% if listening_stats and (listening_stats.immersion_lessons or listening_stats.comprehension_score is not none) %}
+    <div class="insights-section">
+        <div class="insights-section__header">
+            <i class="fas fa-headphones" aria-hidden="true"></i><h2>{{ _('Аудирование') }}</h2>
+        </div>
+        <dl class="listening-insights">
+            <div><dt>{{ _('Завершено прослушиваний') }}</dt><dd>{{ listening_stats.immersion_lessons }}</dd></div>
+            {% if listening_stats.playback_seconds %}
+            {% set seconds = listening_stats.playback_seconds|round|int %}
+            <div><dt>{{ _('Время аудиопрактики за 7 дней') }}</dt><dd>{{ '%d:%02d'|format(seconds // 60, seconds % 60) }}</dd></div>
+            {% set seconds = listening_stats.coverage_seconds|round|int %}
+            <div><dt>{{ _('Объём материала за 7 дней') }}</dt><dd>{{ '%d:%02d'|format(seconds // 60, seconds % 60) }}</dd></div>
+            {% endif %}
+            {% if listening_stats.comprehension_score is not none %}
+            <div><dt>{{ _('Понимание на слух за 7 дней') }}</dt><dd>{{ listening_stats.comprehension_score }}%</dd></div>
+            {% endif %}
+        </dl>
+    </div>
+    {% endif %}
+
     <!-- Comprehension by lesson type -->
     {% if comprehension_by_type %}
     <div class="insights-section">

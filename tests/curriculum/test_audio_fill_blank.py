@@ -415,10 +415,6 @@ class TestAudioFillBlankTemplate:
         tpl = _read_afb_template()
         assert len(tpl) > 100
 
-    def test_audio_element_present(self):
-        tpl = _read_afb_template()
-        assert "<audio" in tpl
-
     def test_live_grading_submits_to_api(self):
         """Audio fill-blank uses live per-item grading; the final canonical
         submit fires automatically once every item is in a terminal state.

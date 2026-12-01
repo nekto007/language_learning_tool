@@ -1,0 +1,113 @@
+{% extends "lesson_base_template.html" %}
+{% from 'components/_audio_player.html' import audio_mini_player, audio_player with context %}
+{% from 'components/_lesson_result_shell.html' import heading with context %}
+{% set cabinet_theme_enabled = true %}
+
+{% block styles %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='6') }}">
+{% endblock %}
+
+{% block body_class %}listening-playback-page{% endblock %}
+{% block lesson_completion_asset_version %}20261201-listening-playback{% endblock %}
+
+{% block lesson_header %}
+<header class="li-playback-header">
+  <p>{{ _('Погружение в язык') }}</p>
+  <h1>{{ lesson.title }}</h1>
+</header>
+{% endblock %}
+
+{% block lesson_content %}
+<section class="li-playback" data-listening-playback data-replay-label="{{ _('Послушать ещё раз') }}">
+  {% set audio_title = content.title or _('Запись урока') %}
+  <p class="li-playback__intro">{{ _('Сначала послушайте без текста. Затем при необходимости откройте английский текст и перевод.') }}</p>
+  {% call audio_player(recording, audio_title) %}
+    <div class="li-playback__coverage">
+      <div class="li-playback__coverage-label"><label for="li-playback-covered">{{ _('Прослушано') }}</label>
+        <output for="li-playback-covered" data-li-covered>—</output></div>
+      <progress class="visually-hidden" id="li-playback-covered" value="0" max="1"></progress>
+      <div class="li-playback__track" data-li-coverage-track aria-hidden="true"></div>
+      <div class="li-playback__time-marks" data-li-time-marks aria-hidden="true" hidden>
+        <span>0:00</span><span></span><span></span><span></span><span></span>
+      </div>
+      <p data-li-hint data-ready="{{ _('Первое прослушивание завершено.') }}">
+        {{ _('Для завершения урока прослушайте оставшиеся фрагменты записи.') }}
+      </p>
+      <div class="li-playback__gaps" data-li-gaps hidden>
+        <div class="li-playback__legend">
+          <span>{{ _('Прослушано') }}</span><span>{{ _('Пропущено') }}</span>
+          <span data-li-coverage-ahead>{{ _('Ещё не прослушано') }}</span>
+        </div>
+        <div class="li-playback__gap-action">
+          <p>{{ _('Пропущенный участок') }} <strong data-li-gap-time></strong></p>
+          <button type="button" data-li-gap-jump>
+            <i class="fas fa-play-circle" aria-hidden="true"></i> {{ _('Перейти к пропущенному участку') }}
+          </button>
+        </div>
+      </div>
+    </div>
+  {% endcall %}
+  {% if transcript or content.text is string %}
+  <fieldset class="llt-audio-modes">
+    <legend class="visually-hidden">{{ _('Режим прослушивания') }}</legend>
+    <label><input type="radio" name="listening-mode" value="audio" checked><span>{{ _('Только звук') }}</span></label>
+    <label><input type="radio" name="listening-mode" value="text"><span>{{ _('С текстом') }}</span></label>
+    {% if content.translation or transcript %}
+    <label><input type="radio" name="listening-mode" value="translation"><span>{{ _('С переводом') }}</span></label>
+    {% endif %}
+  </fieldset>
+  <div data-li-reader-stage hidden>
+  <section class="reading-passage li-playback__reader" data-li-text aria-label="{{ _('Текст записи') }}">
+    {% if transcript %}
+    <div class="reading-passage__lines">
+      {% for line in transcript %}
+      <div class="reading-passage__line">
+        {% if line.speaker %}<p class="reading-passage__speaker" lang="en">{{ line.speaker }}</p>{% endif %}
+        <p class="reading-passage__original reading-line-text" lang="en">{{ line.text }}</p>
+        {% if line.translation %}<p class="reading-passage__translation" lang="ru" data-li-translation hidden>{{ line.translation }}</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="reading-passage__original reading-line-text" lang="en">{{ content.text }}</p>
+    {% if content.translation %}<div data-li-translation hidden>
+      <h2>{{ _('Русский перевод') }}</h2>
+      <p class="reading-passage__translation" lang="ru">{{ content.translation }}</p>
+    </div>{% endif %}
+    {% endif %}
+  </section>
+  {% if recording %}{{ audio_mini_player(audio_title) }}{% endif %}
+  </div>
+  {% endif %}
+  <p class="li-playback__save-status" role="status" data-li-status
+     data-failed="{{ _('Не удалось сохранить прослушивание. Попробуйте ещё раз.') }}"
+     data-changed="{{ _('Прослушивание продолжено в другой вкладке или на другом устройстве. Обновите страницу.') }}"></p>
+  <button type="button" class="btn btn-primary li-playback__finish" data-li-finish disabled>
+    {{ _('Завершить урок') }}
+  </button>
+  <script type="application/json" id="listening-playback-config" nonce="{{ csp_nonce }}">{{ playback|tojson }}</script>
+</section>
+<script type="module" src="{{ url_for('static', filename='js/listening-playback.js', v='7') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}
+
+{% block completion_heading %}
+{{ heading('listening-result-title', _('Прослушивание завершено!'), _('Вы потренировались воспринимать английскую речь на слух.')) }}
+{% endblock %}
+
+{% block completion_facts %}
+<div class="li-result" data-li-result hidden>
+  <div class="li-result__summary">
+    <span class="li-result__check" aria-hidden="true"><i class="fas fa-check"></i></span>
+    <div><strong data-li-result-coverage></strong><p>{{ _('Вся запись прослушана') }}</p></div>
+  </div>
+  <dl class="li-result__facts">
+    <div><dt><i class="far fa-clock" aria-hidden="true"></i> {{ _('Время аудиопрактики') }}</dt>
+      <dd data-li-result-time data-minutes="{{ _('мин.') }}" data-seconds="{{ _('сек.') }}"></dd></div>
+  </dl>
+  <div class="li-result__xp" data-li-result-xp hidden>
+    <div><strong>{{ _('Получено за занятие') }}</strong><p data-li-result-xp-parts></p></div>
+    <strong data-li-result-xp-total></strong>
+  </div>
+</div>
+{% endblock %}

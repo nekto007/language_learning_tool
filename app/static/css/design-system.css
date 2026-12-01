@@ -25,6 +25,8 @@ main {
    ======================================== */
 
 :root {
+    --llt-reader-english: 400 clamp(1.125rem, 2vw, 1.25rem)/1.6 Georgia, serif;
+    --llt-reader-dialogue-gap: 22px;
     /* Primary Colors */
     --primary-50: #eef2ff;
     --primary-100: #e0e7ff;
@@ -19573,6 +19575,80 @@ body.feedback-modal-open { overflow: hidden; }
         flex-direction: column;
         gap: 0.25rem;
     }
+}
+
+.cabinet-theme-menu {
+    padding: 0.3rem 1rem 0.55rem;
+}
+.cabinet-theme-menu label {
+    display: block;
+    margin-bottom: 0.25rem;
+    color: var(--bs-dropdown-color);
+    font-size: 0.875rem;
+}
+.cabinet-theme-menu small {
+    display: block;
+    margin-top: 0.4rem;
+    color: var(--bs-secondary-color);
+    line-height: 1.3;
+}
+html[data-theme="dark"] .body-full-height {
+    --cabinet-surface: #1d2032;
+    --cabinet-ink: #f2f1fa;
+    --cabinet-muted: #a4a9bc;
+    --cabinet-line: #393d53;
+    --cabinet-control: #959bb1;
+    --cabinet-accent: #aea4ff;
+    --cabinet-action: #6756e9;
+    --cabinet-soft: #2c2948;
+    --text-primary: var(--cabinet-ink);
+    --text-secondary: var(--cabinet-muted);
+    --text-tertiary: var(--cabinet-muted);
+    --text-link: var(--cabinet-accent);
+    --text-link-hover: var(--cabinet-ink);
+    --public-surface: var(--cabinet-surface);
+    --public-border: var(--cabinet-line);
+    --public-text: var(--cabinet-ink);
+    --public-muted: var(--cabinet-muted);
+    --public-primary-dark: var(--cabinet-accent);
+    --border-light: var(--cabinet-line);
+    --bg-secondary: var(--cabinet-soft);
+    background-color: #141622;
+    color: var(--cabinet-ink);
+}
+html[data-theme="dark"] .body-full-height > .navbar {
+    --bs-white-rgb: 29, 32, 50;
+    --bs-navbar-color: var(--cabinet-muted);
+    --bs-navbar-hover-color: var(--cabinet-ink);
+    --bs-navbar-active-color: var(--cabinet-ink);
+    --bs-navbar-toggler-border-color: var(--cabinet-control);
+    border-bottom: 1px solid var(--cabinet-line);
+}
+html[data-theme="dark"] .body-full-height .navbar-brand-custom {
+    color: var(--cabinet-accent);
+}
+html[data-theme="dark"] .body-full-height .navbar .dropdown-menu {
+    --bs-dropdown-bg: var(--cabinet-surface);
+    --bs-dropdown-link-color: var(--cabinet-ink);
+    --bs-dropdown-link-hover-bg: var(--cabinet-soft);
+    --bs-dropdown-link-active-bg: var(--cabinet-action);
+    --bs-dropdown-border-color: var(--cabinet-line);
+    --bs-success-rgb: 112, 201, 155;
+    --bs-primary-rgb: 174, 164, 255;
+}
+html[data-theme="dark"] .body-full-height .cabinet-notif-panel {
+    --cabinet-notif-surface: var(--cabinet-surface);
+    --cabinet-notif-line: var(--cabinet-line);
+    --cabinet-notif-link: var(--cabinet-accent);
+    --cabinet-notif-ink: var(--cabinet-ink);
+    --cabinet-notif-muted: var(--cabinet-muted);
+    --cabinet-notif-unread: var(--cabinet-soft);
+}
+html[data-theme="dark"] .body-full-height :is(.bottom-nav, .bottom-nav__dropdown) {
+    background: var(--cabinet-surface);
+}
+html[data-theme="dark"] .body-full-height :is(.bottom-nav__item--active, .bottom-nav__item:hover, .bottom-nav__dropdown-item:hover) {
+    color: var(--cabinet-accent);
 }
 
 /* === Word sets (curated themed vocabulary) ===

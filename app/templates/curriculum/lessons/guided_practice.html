@@ -1,12 +1,16 @@
 {% extends 'base.html' %}
+{% from 'components/_audio_player.html' import audio_player with context %}
 {% from 'components/_word_bank.html' import assets as word_bank_assets %}
 {% from 'components/_lesson_next.html' import next_card %}
 {% from 'components/_lesson_progress.html' import lesson_progress %}
+{% from 'components/_practice_topic.html' import practice_topic %}
 {% from 'components/_lesson_result_shell.html' import heading, score_ring with context %}
 {% from 'curriculum/lessons/_sentence_topic.html' import sentence_topic %}
 {% set branded_practice = lesson.type in ('reading', 'text', 'listening_quiz', 'listening_immersion_quiz', 'grammar', 'quiz', 'collocation_matching', 'sentence_completion', 'sentence_correction', 'listening_immersion', 'audio_fill_blank', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'final_test') and not reading_preview_endpoint %}
+{% set quiz_family = lesson.type in ('listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'translation_quiz') %}
+{% set cabinet_theme_enabled = quiz_family or lesson.type in ('audio_fill_blank', 'dictation', 'translation') %}
 {% set saved_sentence_result = saved_sentence_score is defined and saved_sentence_score is not none %}
-{% block title %}{{ lesson.title }} · LLT English{% endblock %}
+{% block title %}{{ practice_topic(lesson) }} · LLT English{% endblock %}
 {% block head_extra %}
 {{ super() }}
 {% if reading_passage and reading_passage.has_translation %}
@@ -18,19 +22,25 @@
 {{ word_bank_assets() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
 {% if lesson.type in ('reading', 'listening_quiz', 'dialogue_completion_quiz', 'translation_quiz') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261201-reading-feedback-2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261201-llt-reader') }}">
 {% endif %}
-{% if lesson.type in ('grammar', 'quiz', 'sentence_completion') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-grammar-result-stats-2' if lesson.type == 'grammar' else '20261130-sentence-completion' if lesson.type == 'sentence_completion' else '20261130-quiz-lesson-card-3') }}">
+{% if quiz_family or lesson.type in ('grammar', 'quiz', 'sentence_completion', 'audio_fill_blank', 'translation') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-grammar-result-stats-2' if lesson.type == 'grammar' else '20261130-sentence-completion' if lesson.type == 'sentence_completion' else '20261202-lesson-card') }}">
+{% endif %}
+{% if quiz_family %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz-family.css', v='20261202-2') }}">
+{% endif %}
+{% if lesson.type in ('listening_quiz', 'audio_fill_blank', 'dictation') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261202') }}">
 {% endif %}
 {% if lesson.type == 'collocation_matching' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
 {% endif %}
-{% if lesson.type in ('sentence_completion', 'audio_fill_blank', 'ordering_quiz', 'translation') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261130-sentence-owner' if lesson.type == 'sentence_completion' else '20261129-translation-design') }}">
+{% if lesson.type in ('sentence_completion', 'audio_fill_blank', 'ordering_quiz', 'translation', 'dictation') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261130-sentence-owner' if lesson.type == 'sentence_completion' else '20261202-dictation-polish') }}">
 {% endif %}
 {% if lesson.type == 'dictation' %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261129-dictation-result') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261202-dictation-corrections') }}">
 {% endif %}
 {% if branded_practice %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-ring') }}">
@@ -125,13 +135,13 @@
 {% set translation_quiz_layout = lesson.type == 'translation_quiz' %}
 {% set quiz_layout = lesson.type == 'quiz' %}
 {% set sentence_layout = lesson.type == 'sentence_completion' %}
-{% set lesson_card_layout = lesson.type == 'grammar' or quiz_layout or sentence_layout %}
-{% set show_plan_return = not course_practice and not saved_sentence_result and not reading_preview_endpoint %}
+{% set lesson_card_layout = lesson.type == 'grammar' or quiz_layout or sentence_layout or quiz_family or lesson.type in ('audio_fill_blank', 'translation') %}
+{% set show_plan_return = not quiz_family and not course_practice and not saved_sentence_result and not reading_preview_endpoint %}
 {% set practice_header = (reading_preview_endpoint or show_plan_return) and
   (lesson.type in ('reading', 'text', 'grammar') or listening_layout or dialogue_layout or translation_quiz_layout or final_layout or sentence_layout) %}
 {% set result_exit = url_for('curriculum_admin.view_lesson', lesson_id=lesson.id) if reading_preview_endpoint
   else course_back if course_practice else url_for('words.dashboard') %}
-<main id="guided-practice" class="container py-4" style="max-width:{{ 752 if reading_passage else 800 }}px"
+<main id="guided-practice" class="container py-4{% if quiz_family %} quiz-family{% endif %}{% if lesson.type in ('audio_fill_blank', 'dictation') %} practice-audio listening-playback-page{% endif %}" style="max-width:{{ 752 if reading_passage else 800 }}px"
       data-endpoint="{{ reading_preview_endpoint or url_for('curriculum_lessons.practice_document', lesson_id=lesson.id) }}"
       data-result-exit="{{ result_exit }}"
       {% if reading_preview_endpoint %}data-reading-preview="true"
@@ -143,6 +153,10 @@
       data-grammar-layout="true" data-grammar-retry-url="{{ url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true') }}"
       {% endif %}
       {% if quiz_layout %}data-quiz-layout="true"{% endif %}
+      {% if quiz_family %}data-quiz-family="true"{% endif %}
+      {% if listening_layout %}data-audio-module="{{ url_for('static', filename='js/llt-audio-player.js', v='20261201-quiz') }}"{% endif %}
+      {% if lesson.type in ('audio_fill_blank', 'dictation') %}data-compact-audio-module="{{ url_for('static', filename='js/lesson-compact-audio.js', v='20261202-dictation-corrections') }}"{% endif %}
+      {% if lesson.type == 'dictation' and lesson.content %}data-dictation-text="{{ lesson.content.get('gap_text') or '' }}"{% endif %}
       {% if lesson.type == 'collocation_matching' %}data-pair-layout="true"{% endif %}
       {% if sentence_layout %}
       data-completion-layout="true"
@@ -166,10 +180,14 @@
   {% if practice_header %}</header>{% endif %}
   {% if reading_preview_endpoint %}<p class="text-secondary small">Предпросмотр ученика. Ответы и результат не сохраняются.</p>{% endif %}
   {% if sentence_layout %}<p class="sentence-practice-kind">{{ _('Завершение предложений') }}</p>{% endif %}
-  <h1 class="h3">{{ sentence_topic(lesson.title) if sentence_layout else lesson.title }}</h1>
+  {% if quiz_family %}
+  {% set quiz_kind = _('Аудирование') if listening_layout else _('Дополнение диалога') if dialogue_layout else _('Порядок слов') if lesson.type == 'ordering_quiz' else _('Перевод на английский') %}
+  {% set quiz_title = lesson.title.split(':', 1)[1]|trim if lesson.title.startswith(quiz_kind ~ ':') else lesson.title %}
+  {% endif %}
+  <h1 class="h3">{{ sentence_topic(lesson.title) if sentence_layout else (_('Дополните диалог') if dialogue_layout and quiz_title == 'Дополни диалог' else quiz_title) if quiz_family else practice_topic(lesson) }}</h1>
   <p id="practice-goal" class="text-secondary" hidden></p>
   <p id="practice-storage-warning" role="status" class="alert alert-warning" hidden></p>
-  {% if not reading_preview_endpoint and not lesson_card_layout and not reading_passage %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
+  {% if not reading_preview_endpoint and not lesson_card_layout and not reading_passage and lesson.type != 'dictation' %}<p id="practice-draft-note" class="text-secondary small" role="status"></p>{% endif %}
   {% if saved_sentence_result %}
   <section class="lesson-result lesson-result--completion" id="confirmed-lesson-result" aria-labelledby="confirmed-lesson-title">
     {{ heading('confirmed-lesson-title', _('Урок завершён!'),
@@ -222,6 +240,7 @@
   {% if lesson_card_layout %}
   <div class="grammar-practice-bar" data-grammar-practice-bar hidden>
     <span data-grammar-position></span>
+    {% if quiz_family or lesson.type in ('audio_fill_blank', 'translation') %}<span data-quiz-solved></span>{% endif %}
     {% if grammar_explanation %}<button type="button" class="grammar-reference__action" data-grammar-open aria-haspopup="dialog">{{ _('Полная теория') }}</button>{% endif %}
     {{ lesson_progress('grammar-progress-fill', _('Прогресс заданий'), 'grammar-progress-track') }}
   </div>
@@ -240,7 +259,10 @@
   </template>
   {% endif %}
   <section id="practice-screen" aria-live="polite" aria-atomic="false"{% if reading_passage %} tabindex="-1"{% endif %}><p data-practice-loading>Открываем занятие…</p></section>
-  {% if lesson_card_layout and not sentence_layout %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
+  {% if lesson_card_layout and not sentence_layout and not quiz_family and lesson.type not in ('audio_fill_blank', 'translation') %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
+  {% if listening_layout or lesson.type in ('audio_fill_blank', 'dictation') %}
+  <template data-quiz-audio>{% call audio_player(none, _('Прослушать запись'), compact=true) %}{% endcall %}</template>
+  {% endif %}
   {% if sentence_layout %}
   <template data-sentence-hint-icon>{% with icon_key='lightbulb', cls='sentence-hint-icon' %}{% include 'components/_path_icon.html' %}{% endwith %}</template>
   {% endif %}
@@ -266,6 +288,6 @@
 {% if lesson.type == 'grammar' %}
 <script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261201-word-bank') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261202-dictation-corrections') }}" defer></script>
 {% endif %}
 {% endblock %}

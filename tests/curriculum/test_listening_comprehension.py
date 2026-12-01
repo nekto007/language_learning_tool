@@ -134,13 +134,13 @@ def test_retry_retains_best_but_records_latest_real_result(db_session, test_user
     assert db_session.query(ListeningAttempt).filter_by(lesson_id=listening_lesson.id).count() == 2
 
 
-def test_legacy_lesson_without_questions_keeps_checkbox_completion(db_session, learner_client, listening_lesson):
+def test_legacy_lesson_without_questions_requires_verified_playback(db_session, learner_client, listening_lesson):
     listening_lesson.content = {'text': 'A legacy dialog.', 'audio': '[sound:legacy.mp3]'}
     db_session.commit()
     response = _submit(learner_client, listening_lesson, {'self_assessed': True})
-    assert response.status_code == 200
-    assert response.get_json()['completed'] is True
-    assert db_session.query(ListeningAttempt).filter_by(lesson_id=listening_lesson.id).count() == 1
+    assert response.status_code == 409
+    assert response.get_json()['error'] == 'playback_incomplete'
+    assert db_session.query(ListeningAttempt).filter_by(lesson_id=listening_lesson.id).count() == 0
 
 
 def test_saved_result_restores_explanations_and_retry_clears_only_display(
@@ -205,10 +205,13 @@ def test_listening_choice_displays_the_statement_or_question_above_options(
     ]}
     db_session.commit()
     html = learner_client.get(f'/learn/{listening_lesson.id}/').get_data(as_text=True)
-    expected = f'<h3 class="question-text">{prompt}</h3>'
-    assert expected in html
-    assert '<h3 class="question-text">PRIVATE_AUDIO_TRANSCRIPT</h3>' not in html
-    assert html.index(expected) < html.index('data-action="play-question-audio"')
+    assert 'data-quiz-family' in html and 'data-quiz-audio' in html
+    response = learner_client.get(f'/curriculum/api/lesson/{listening_lesson.id}/practice?mode=course')
+    assert response.status_code == 200
+    doc = response.json['lesson']
+    assert doc['questions'][0]['prompt'] == prompt
+    assert {option['label'] for option in doc['questions'][0]['options']} == set(options)
+    assert 'PRIVATE_AUDIO_TRANSCRIPT' not in str(doc)
 
 
 def _set_listening_level(db_session, lesson, code):

@@ -329,7 +329,13 @@ def practice_document(lesson_id):
         answers = _legacy_final_answers(value["lesson"]["questions"], progress, lesson=lesson)
         if answers:
             value["lesson"]["resume_answers"] = answers
-    if request.args.get("weighted") == "1":
+    if value["lesson"].get("quiz_family") and not is_lesson_retry_requested():
+        progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
+        if progress and progress.status == 'in_progress':
+            answers = _legacy_quiz_answers(value["lesson"]["questions"], progress)
+            if answers:
+                value["lesson"]["resume_answers"] = answers
+    if value["lesson"].get("quiz_family") or request.args.get("weighted") == "1":
         web_practice_round.attach_round(value, lesson_id)
     return jsonify(value)
 
@@ -426,6 +432,63 @@ def _legacy_final_answers(questions: list[dict[str, Any]], progress: LessonProgr
     return result
 
 
+def _legacy_quiz_answers(questions: list[dict], progress: LessonProgress) -> dict[str, str]:
+    """Restore prior input as editable draft, without trusting the legacy verdict."""
+    import json
+    from app.curriculum.grading import normalize_quiz_answer
+
+    data = progress.data if isinstance(progress.data, dict) else {}
+    saved = data.get('answers') or data.get('user_answers') or {}
+    if not isinstance(saved, (dict, list)):
+        return {}
+    answers = {}
+    for q in questions:
+        qid = q['id']
+        index = int(qid)
+        entry = saved.get(qid) if isinstance(saved, dict) else saved[index] if index < len(saved) else None
+        value = (entry.get('text') or entry.get('value')) if isinstance(entry, dict) else entry
+        if not isinstance(value, str) or not value.strip() or len(value) > 2000:
+            continue
+        if q['input'] == 'choice':
+            matching = [option['value'] for option in q['options'] if option['label'] == value]
+            if len(matching) != 1:
+                continue
+            value = matching[0]
+        if q['input'] == 'order':
+            available = list(q['options'])
+            order = []
+            for token in value.split():
+                match = next((option for option in available if normalize_quiz_answer(option['label'])
+                              == normalize_quiz_answer(token)), None)
+                if match is None:
+                    break
+                available.remove(match)
+                order.append(match['value'])
+            if len(order) != len(value.split()):
+                continue
+            value = json.dumps(order)
+        answers[qid] = value
+    return answers
+
+
+@lessons_bp.post("/api/lesson/<int:lesson_id>/practice/round-draft")
+@login_required
+@limiter.limit("90 per minute", key_func=get_authenticated_user_key)
+@course_errors
+def practice_round_draft(lesson_id: int) -> Response:
+    web_practice_round.save_quiz_draft(lesson_id, request.get_json(silent=True))
+    return jsonify(success=True)
+
+
+@lessons_bp.post("/api/lesson/<int:lesson_id>/practice/listen")
+@login_required
+@limiter.limit("90 per minute", key_func=get_authenticated_user_key)
+@course_errors
+def practice_listen(lesson_id: int) -> Response:
+    receipt = web_practice_round.open_quiz_audio(lesson_id, request.get_json(silent=True))
+    return jsonify(success=True, receipt=receipt)
+
+
 @lessons_bp.post("/api/lesson/<int:lesson_id>/practice/round-check")
 @login_required
 @limiter.limit("90 per minute", key_func=get_authenticated_user_key)
@@ -500,6 +563,10 @@ def practice_dispute(lesson_id: int) -> Any:
         )
         if feedback["correct"] is not False:
             raise NativeLessonError("answer_not_rejected")
+    from app.api.native_content import is_cyrillic_only_answer
+
+    if lesson.type == 'translation_quiz' and is_cyrillic_only_answer(answer):
+        raise NativeLessonError('translation_needs_english', 422)
     correction = sealed.get("correction_attempt") if sealed.get("quiz_phase") == "correction" else None
     updated_learners = record_rejected_answer(
         db.session, lesson, question, answer, user_id=current_user.id,

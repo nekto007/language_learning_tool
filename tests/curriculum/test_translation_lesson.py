@@ -89,7 +89,7 @@ class TestTranslationTemplate:
     def test_input_element_present(self):
         tpl = _read_translation_template()
         assert "class=\"translation-input\"" in tpl
-        assert 'type="text"' in tpl
+        assert '<textarea' in tpl
 
     def test_auto_finalize_present(self):
         """No manual submit button — answers are auto-submitted once every

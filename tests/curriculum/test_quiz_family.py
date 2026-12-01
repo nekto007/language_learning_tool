@@ -1,0 +1,226 @@
+"""Quiz family contracts at the normal learner entry points."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from app.curriculum.models import LessonAttempt, LessonProgress, Lessons
+
+
+@pytest.fixture
+def quiz_family_lesson(db_session, test_module, monkeypatch):
+    monkeypatch.setattr('app.curriculum.security.check_lesson_access', lambda lesson_id: True)
+    monkeypatch.setattr('app.curriculum.routes.main._course_entry_redirect', lambda lesson: None)
+
+    def create(kind, rows):
+        lesson = Lessons(
+            module_id=test_module.id, number=1, order=1, type=kind, title='Quiz',
+            content={'exercises': rows},
+        )
+        db_session.add(lesson)
+        db_session.flush()
+        return lesson
+
+    return create
+
+
+def practice(client, lesson, query='mode=course'):
+    response = client.get(f'/curriculum/api/lesson/{lesson.id}/practice?{query}')
+    assert response.status_code == 200, response.json
+    return response.json['lesson']
+
+
+def post_round(client, lesson, document, cursor, answer, **extra):
+    return client.post(f'/curriculum/api/lesson/{lesson.id}/practice/round-check', json={
+        'session_token': document['session_token'], 'question_id': cursor['question_id'],
+        'step': cursor['step'], 'answer': answer, **extra,
+    })
+
+
+def test_listening_gate_resets_on_correction_and_only_feedback_has_transcript(
+        quiz_family_lesson, authenticated_client, monkeypatch):
+    from app.curriculum import quiz_audio
+
+    now = [0]
+    monkeypatch.setattr(quiz_audio, 'time_ns', lambda: now[0] * 1_000_000)
+    monkeypatch.setattr(quiz_audio, 'quiz_recording',
+                        lambda q: SimpleNamespace(duration=2000, revision='fixture'))
+    lesson = quiz_family_lesson('listening_quiz', [{
+        'type': 'listening_choice', 'question': 'What did you hear?',
+        'audio': '[sound:A1M1L6_ex1.mp3]', 'options': ['Hi', 'Goodbye'],
+        'correct': 'Hi', 'transcript': 'Hi, Anna!', 'translation': 'Привет, Анна!',
+    }])
+    client = authenticated_client
+    doc = practice(client, lesson)
+    assert doc['theory'] == []
+    assert 'Hi, Anna!' not in str(doc)
+    current = doc['web_round']
+
+    def open_receipt(cursor):
+        response = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/listen', json={
+            'session_token': doc['session_token'], 'question_id': cursor['question_id'], 'step': cursor['step'],
+        })
+        assert response.status_code == 200, response.json
+        return response.json['receipt']
+
+    assert post_round(client, lesson, doc, current, '1').json['error'] == 'quiz_audio_required'
+    receipt = open_receipt(current)
+    now[0] = 1500
+    partial = {'receipt': receipt, 'ranges': [[0, 500]]}
+    assert post_round(client, lesson, doc, current, '1', playback=partial).json['error'] == 'quiz_audio_required'
+    playback = {'receipt': receipt, 'ranges': [[0, 2000]]}
+    wrong = post_round(client, lesson, doc, current, '1', playback=playback)
+    assert wrong.status_code == 200, wrong.json
+    current = wrong.json['round']
+    assert wrong.json['feedback']['transcript'] == 'Hi, Anna!'
+    assert wrong.json['feedback']['transcript_translation'] == 'Привет, Анна!'
+    assert current['phase'] == 'correction'
+    assert post_round(client, lesson, doc, current, '0', playback=playback).json['error'] == 'quiz_audio_required'
+    playback['receipt'] = open_receipt(current)
+    now[0] = 3000
+    done = post_round(client, lesson, doc, current, '0', playback=playback)
+    assert done.status_code == 200, done.json
+    result = done.json['round']['result']
+    assert result['score'] == 80
+    assert result['web_weighted']['first_score'] == 0
+    assert result['xp_breakdown'] == {'course': 6, 'listening': 16}
+    duplicate = post_round(client, lesson, doc, current, '0', playback=playback)
+    assert duplicate.json['round']['result'] == result
+    assert LessonAttempt.query.filter_by(lesson_id=lesson.id).count() == 1
+
+
+def test_legacy_web_uses_common_quiz_and_restores_input_as_draft(
+        quiz_family_lesson, authenticated_client, db_session, test_user):
+    lesson = quiz_family_lesson('translation_quiz', [{
+        'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
+        'target_construction': 'Форма is', 'acceptable_answers': ["She's at home."],
+    }])
+    progress = LessonProgress(user_id=test_user.id, lesson_id=lesson.id, status='in_progress', data={
+        'answers': {'0': {'text': "She's at home.", 'correct': True}},
+    })
+    db_session.add(progress)
+    db_session.flush()
+    page = authenticated_client.get(f'/learn/{lesson.id}/?ui=legacy')
+    assert page.status_code == 200
+    assert 'data-quiz-family' in page.get_data(as_text=True)
+    doc = practice(authenticated_client, lesson)
+    assert doc['resume_answers'] == {'0': "She's at home."}
+    assert doc['questions'][0]['translation_mode'] == 'targeted'
+    assert doc['questions'][0]['target_construction'] == 'Форма is'
+    assert doc['web_round']['step'] == 0
+    result = post_round(authenticated_client, lesson, doc, doc['web_round'], "She's at home.").json
+    assert result['round']['result']['score'] == 100
+    assert result['round']['result']['xp_awarded'] == 12
+
+
+def test_history_is_read_only_until_repeat(
+        quiz_family_lesson, authenticated_client, db_session, test_user):
+    lesson = quiz_family_lesson('translation_quiz', [{
+        'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
+    }])
+    progress = LessonProgress(user_id=test_user.id, lesson_id=lesson.id, status='completed', score=83)
+    db_session.add(progress)
+    db_session.flush()
+    doc = practice(authenticated_client, lesson)
+    assert doc['web_round']['result']['score'] == 83
+    assert doc['web_round']['result']['xp_awarded'] == 0
+    retry = practice(authenticated_client, lesson, 'mode=course&retry=true')
+    assert retry['web_round']['phase'] == 'first'
+    result = post_round(authenticated_client, lesson, retry, retry['web_round'], "She's at home.").json
+    assert result['round']['result']['score'] == 100
+
+
+def test_unchecked_draft_resumes_from_a_new_browser(
+        quiz_family_lesson, authenticated_client, db_session, test_user):
+    lesson = quiz_family_lesson('translation_quiz', [{
+        'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
+    }])
+    client = authenticated_client
+    first = practice(client, lesson)
+    cursor = first['web_round']
+    body = {'session_token': first['session_token'], 'question_id': cursor['question_id'],
+            'step': cursor['step'], 'answer': 'She is at'}
+    response = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/round-draft', json=body)
+    assert response.status_code == 200
+    assert LessonAttempt.query.filter_by(lesson_id=lesson.id).count() == 0
+    assert LessonProgress.query.filter_by(lesson_id=lesson.id, user_id=test_user.id).count() == 0
+    resumed = practice(client, lesson)
+    assert resumed['web_round']['id'] == cursor['id']
+    assert resumed['web_round']['draft_answer'] == 'She is at'
+    assert post_round(client, lesson, resumed, resumed['web_round'], 'She is at home.').status_code == 200
+    assert client.post(f'/curriculum/api/lesson/{lesson.id}/practice/round-draft', json=body).status_code == 409
+
+
+def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
+        quiz_family_lesson, authenticated_client, db_session, test_user):
+    from app.achievements.models import StreakEvent
+    from app.curriculum.answer_disputes import AnswerDispute
+    from app.curriculum.answer_review_editor import editor_decide, editor_version
+    from tests.answer_review_fixtures import telegram_admin
+
+    lesson = quiz_family_lesson('translation_quiz', [{
+        'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
+    }])
+    client = authenticated_client
+    doc = practice(client, lesson)
+    wrong = post_round(client, lesson, doc, doc['web_round'], 'She is home.').json
+    dispute = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/dispute?weighted=1', json={
+        'session_token': doc['session_token'], 'question_id': '0', 'answer': 'She is home.',
+    })
+    assert dispute.status_code == 200, dispute.json
+    result = post_round(client, lesson, doc, wrong['round'], 'She is at home.').json['round']['result']
+    assert result['score'] == 80 and result['xp_awarded'] == 6
+    case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    case.status = 'notified'
+    db_session.flush()
+    with telegram_admin() as editor:
+        assert editor_decide(case.id, editor.user_id, editor_version(case), 'add', 'She is home.') == 'Правка сохранена.'
+    finished = practice(client, lesson)['web_round']['result']
+    assert finished['score'] == 100
+    assert finished['web_weighted']['first_score'] == 100
+    assert finished['xp_awarded'] == 12
+    rewards = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').all()
+    assert [reward.details['xp'] for reward in rewards] == [12]
+
+
+def test_listening_prompt_keeps_the_question_and_defers_the_spoken_phrase(
+        quiz_family_lesson, authenticated_client):
+    from app.api.native_content import check_course_answer
+
+    lesson = quiz_family_lesson('listening_quiz', [
+        {'type': 'listening_choice', 'question': 'I am a teacher.',
+         'instruction': 'Прослушайте предложение и выберите перевод.',
+         'options': ['Я учитель', 'Я студент'], 'correct': 'Я учитель'},
+        {'type': 'listening_choice', 'question': 'What is her job?',
+         'transcript': 'I am a teacher.', 'audio_translation': 'Я учитель.',
+         'options': ['A teacher', 'A doctor'], 'correct': 'A teacher'},
+    ])
+    document = practice(authenticated_client, lesson)
+    first, second = document['questions']
+    assert first['prompt'] == 'Прослушайте и выберите перевод.'
+    assert second['prompt'] == 'What is her job?'
+    assert 'I am a teacher' not in str(document)
+    feedback = check_course_answer(lesson, first, '0')
+    assert feedback['transcript'] == 'I am a teacher.'
+
+
+def test_cyrillic_translation_is_an_error_and_cannot_open_a_dispute(
+        quiz_family_lesson, authenticated_client):
+    from app.curriculum.answer_disputes import AnswerDispute
+
+    lesson = quiz_family_lesson('translation_quiz', [{
+        'type': 'translation', 'question': 'Меня зовут Анна.', 'correct': 'My name is Anna.',
+    }])
+    client = authenticated_client
+    doc = practice(client, lesson)
+    checked = post_round(client, lesson, doc, doc['web_round'], 'Но')
+    assert checked.status_code == 200
+    assert checked.json['feedback']['correct'] is False
+    assert checked.json['feedback']['translation_needs_english'] is True
+    assert checked.json['round']['phase'] == 'correction'
+    response = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/dispute?weighted=1', json={
+        'session_token': doc['session_token'], 'question_id': '0', 'answer': 'Но',
+    })
+    assert response.status_code == 422
+    assert response.json['error'] == 'translation_needs_english'
+    assert AnswerDispute.query.filter_by(lesson_id=lesson.id).count() == 0

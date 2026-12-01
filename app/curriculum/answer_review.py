@@ -28,7 +28,7 @@ from app.utils.db import db
 log = logging.getLogger(__name__)
 TEXT_TYPES = {'translation', 'transformation', 'error_correction', 'fill_in_blank', 'fill_blank', 'fill-in-blank', 'fill-blank'}
 KEYS = ('correct_answer', 'correct', 'answer', 'correct_sentence')
-ROW_FIELDS = {'instruction', 'question', 'prompt', 'text', 'sentence', 'question_ru', 'translation',
+ROW_FIELDS = {'instruction', 'target_construction', 'question', 'prompt', 'text', 'sentence', 'question_ru', 'translation',
               'type', 'context', 'constraints', 'required_words', 'options', 'pairs', 'words', 'tokens',
               'explanation', 'acceptable_answers', 'alternatives',
               'alternative_answers', 'correct_index', 'answers', *KEYS}
@@ -281,8 +281,9 @@ def apply_review_patch(case: AnswerDispute, source: Lessons | GrammarExercise, p
     else:
         content = content_for(source)
         previous = _digest(content)
-        rows = content.get('questions') if source.type == 'quiz' else None
-        rows = rows or content['exercises']
+        from app.curriculum.answer_disputes import _source_rows_field
+
+        rows = content[_source_rows_field(source, content)]
         rows[int(case.question_id)].update(patch)
         source.content = content
         revisions = {'previous_revision': previous, 'updated_revision': _digest(content)}

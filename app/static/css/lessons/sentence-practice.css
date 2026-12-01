@@ -36,7 +36,7 @@
   border-color: var(--sentence-border);
   border-radius: 12px;
 }
-[data-completion-layout] .sentence-practice-kind {
+:is([data-completion-layout], [data-audio-blank-layout], [data-translation-layout]) .sentence-practice-kind {
   margin: 0 0 4px;
   color: var(--grammar-muted);
   font-size: .875rem;
@@ -236,48 +236,48 @@
   width: clamp(80px, 15vw, 120px);
 }
 
-[data-completion-layout] .sentence-result-overview {
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-overview {
   margin-block: 14px;
 }
 
-[data-completion-layout] .sentence-result-overview .lesson-result__score {
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-overview .lesson-result__score {
   margin: 0;
   gap: 16px;
 }
-[data-completion-layout] .sentence-result-score-copy {
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-score-copy {
   display: grid;
   gap: 4px;
 }
-[data-completion-layout] .sentence-result-first,
-[data-completion-layout] .sentence-result-tiles {
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-first,
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-tiles {
   margin: 0;
 }
-[data-completion-layout] :is(.sentence-result-first, .sentence-result-tiles) dt {
+:is([data-completion-layout], [data-dictation-layout]) :is(.sentence-result-first, .sentence-result-tiles) dt {
   color: var(--result-muted);
   font-size: .875rem;
   font-weight: 500;
   line-height: 1.35;
 }
-[data-completion-layout] :is(.sentence-result-first, .sentence-result-tiles) dd {
+:is([data-completion-layout], [data-dictation-layout]) :is(.sentence-result-first, .sentence-result-tiles) dd {
   margin: 0;
   color: var(--result-accent);
   font-size: 1.25rem;
   font-weight: 700;
 }
-[data-completion-layout] .sentence-result-first,
-[data-completion-layout] .sentence-result-tiles > div {
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-first,
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-tiles > div {
   display: flex;
   flex-direction: column-reverse;
   justify-content: start;
   gap: 3px;
 }
-[data-completion-layout] .sentence-result-tiles {
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-block-end: 12px;
 }
-[data-completion-layout] .sentence-result-tiles > div {
+:is([data-completion-layout], [data-dictation-layout]) .sentence-result-tiles > div {
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--result-info);
@@ -285,3 +285,55 @@
 [data-completion-layout] #confirmed-lesson-result > [data-result-xp]:not([hidden]) {
   margin-block: 0 8px;
 }
+
+:is(.practice-audio-phrase, .afb-lesson .afb-item__gap-text) {
+  margin: .8rem 0;
+  color: var(--sentence-ink);
+  font: 500 clamp(1.375rem, 3.8vw, 1.875rem)/1.45 Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
+:is(.afb-gap, .practice-audio-phrase__gap) {
+  display: inline-block;
+  min-inline-size: 4ch;
+  border-bottom: 2px solid var(--sentence-accent);
+  color: var(--sentence-accent);
+  text-align: center;
+}
+
+.afb-item__header p { margin: 0 0 .75rem; }
+.afb-lesson .afb-item__options { grid-template-columns: minmax(0, 1fr); }
+.afb-lesson .afb-option-btn { min-height: 48px; text-align: start; }
+
+:is(.afb-item__check, .translation-item__check) {
+  width: 100%;
+  min-height: 48px;
+  margin-top: .75rem;
+  background: var(--sentence-action);
+  border-color: var(--sentence-action);
+}
+
+.practice-translation-source, .translation-word-help {
+  padding: .8rem 1rem;
+  border-radius: 12px;
+  color: var(--sentence-ink);
+  background: var(--sentence-note);
+  overflow-wrap: anywhere;
+}
+
+.practice-translation-source span { font-size: .85rem; }
+.practice-translation-source p {
+  margin: .25rem 0 0;
+  font: 500 clamp(1.375rem, 3.8vw, 1.75rem)/1.35 Georgia, serif;
+}
+
+.translation-word-help summary { color: var(--sentence-accent); cursor: pointer; }
+.translation-word-help__chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; }
+.translation-word-help__chips span {
+  padding: .25em .6em;
+  border: 1px solid var(--sentence-subtle);
+  border-radius: 8px;
+  background: var(--sentence-card);
+}
+.translation-word-help p { margin: .65rem 0 0; }
+.translation-lesson textarea { min-height: 72px; resize: vertical; }

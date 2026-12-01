@@ -16,10 +16,14 @@
   const quizLayout = root.dataset.quizLayout === 'true';
   const pairLayout = root.dataset.pairLayout === 'true';
   const completionLayout = root.dataset.completionLayout === 'true';
-  const lessonCardLayout = grammarLayout || quizLayout || completionLayout;
+  const quizFamily = root.dataset.quizFamily === 'true';
   const audioBlankLayout = root.dataset.audioBlankLayout === 'true';
   const dictationLayout = root.dataset.dictationLayout === 'true';
   const translationLayout = root.dataset.translationLayout === 'true';
+  const discretePractice = audioBlankLayout || dictationLayout || translationLayout;
+  const lessonCardLayout = grammarLayout || quizLayout || completionLayout || quizFamily || audioBlankLayout || translationLayout;
+  const listenedRecordings = new Set();
+  let practiceAudio;
   const orderingLayout = root.dataset.orderingLayout === 'true';
   const dialogueLayout = root.dataset.dialogueLayout === 'true';
   const translationQuizLayout = root.dataset.translationQuizLayout === 'true';
@@ -36,7 +40,9 @@
   const activeKey = draftPrefix + 'active';
   let lesson, state, busy = false, accountInvalid = false, storageKey, refreshButton, focusAfterDraw = false;
   let browserDraftAvailable = true, storageReadable = true, unloadGuarded = false;
-  let resultPlan, resultActions;
+  let resultPlan, resultActions, quizPlayer;
+  let quizSpeed = 100, quizDraftTimer;
+  let quizDraftWrite = Promise.resolve();
   const retryLayout = grammarLayout || Boolean(root.dataset.practiceRetryUrl);
   const practicePageUrl = retryLayout ? new URL(window.location.href) : null;
   const grammarPracticeHash = '#practice-screen';
@@ -168,7 +174,8 @@
     if (readingPreview) return;
     try {
       const storedState = state.roundView?.result
-        ? {revision: state.revision, lessonType: state.lessonType, roundId: state.roundId}
+        ? {revision: state.revision, lessonType: state.lessonType, roundId: state.roundId,
+          ...(state.dictationReviewPending ? {dictationReviewPending: true} : {})}
         : state;
       draftStorage().setItem(storageKey, JSON.stringify(storedState));
       draftStorage().setItem(activeKey, storageKey);
@@ -196,7 +203,7 @@
       }
       if (!lesson && error.code === 'lesson_locked') screen.querySelector('[data-practice-loading]')?.remove();
       errorBox.textContent = error.message; errorBox.hidden = false;
-      refreshButton.hidden = accountInvalid || ['lesson_locked', 'plan_paused'].includes(error.code);
+      refreshButton.hidden = (quizFamily && !!lesson) || accountInvalid || ['lesson_locked', 'plan_paused'].includes(error.code);
       errorBox.scrollIntoView({block: 'nearest'});
     } finally {
       busy = false; screen.setAttribute('aria-busy', 'false'); draw();
@@ -228,6 +235,8 @@
           ? 'Этот урок пока недоступен. Проверь предыдущие уроки и условия доступа в модуле.'
           : 'Сначала заверши предыдущий шаг плана.',
         invalid_input: 'Проверь, что ответ заполнен полностью.',
+        quiz_audio_required: 'Прослушайте запись целиком и проверьте ответ ещё раз.',
+        quiz_audio_unavailable: 'Запись временно недоступна. Попробуйте загрузить её ещё раз.',
         round_step_changed: 'Попытка уже продвинулась. Обнови задание, чтобы продолжить.',
         plan_paused: 'План на паузе. Вернись к плану дня, чтобы продолжить.',
         authentication_required: 'Сессия завершилась. Войди в аккаунт заново.',
@@ -309,7 +318,7 @@
     return true;
   };
   const appendPracticeRetry = controls => {
-    const retry = node('a', 'Пройти урок ещё раз', 'lesson-result__return');
+    const retry = node('a', dictationLayout ? 'Пройти диктант ещё раз' : 'Пройти урок ещё раз', 'lesson-result__return');
     const url = new URL(root.dataset.practiceRetryUrl || root.dataset.grammarRetryUrl, window.location.origin);
     if (!coursePractice) {
       url.searchParams.set('from', 'linear_plan');
@@ -402,7 +411,7 @@
     renderResultActions();
   };
   const dispute = (parent, q, feedback) => {
-    if (feedback.correct || !['quiz', 'grammar'].includes(lesson.type) || root.dataset.reviewOnly === 'true') return;
+    if (feedback.correct || feedback.translation_needs_english || !['quiz', 'grammar', 'translation_quiz'].includes(lesson.type) || root.dataset.reviewOnly === 'true') return;
     const answer = state.answers[q.id];
     if (typeof answer !== 'string' || !answer.trim()) return;
     const previous = state.disputes?.[q.id];
@@ -412,7 +421,7 @@
       : entry?.status === 'failed' ? entry.message : '', 'small mb-2');
     status.setAttribute('role', 'status'); status.dataset.disputeStatus = 'true'; parent.append(status);
     if (entry?.status === 'sent') return;
-    const send = button(entry ? 'Повторить запрос' : 'Мой ответ тоже верный', () => perform(async () => {
+    const send = button(entry ? 'Повторить запрос' : translationQuizLayout ? 'Проверить мой вариант' : 'Мой ответ тоже верный', () => perform(async () => {
       const record = {answer, status: 'pending'};
       state.disputes ||= {}; state.disputes[q.id] = record;
       save(); draw();
@@ -583,11 +592,249 @@
       });
     }
   };
+  const mayCheck = q => accepted(q)
+    && (!audioBlankLayout || listenedRecordings.has(q.audio_url || lesson.audio_url)
+      || (state.roundPending?.question_id === q.id))
+    && (!listeningLayout || !lesson.web_round || Boolean(state.roundPending?.playback || quizPlayer?.proof));
+
+  const mountPracticeAudio = (source, parent, onListened, {replay = false} = {}) => {
+    const playerRoot = root.querySelector('[data-quiz-audio]').content.firstElementChild.cloneNode(true);
+    const media = playerRoot.querySelector('audio');
+    parent.append(playerRoot);
+    playerRoot.dataset.replayLabel = 'Прослушать ещё раз';
+    if (!source) {
+      playerRoot.querySelector('[data-audio-reload]').hidden = true;
+      playerRoot.querySelector('[data-audio-rate-menu]').hidden = true;
+      return;
+    }
+    if (replay || listenedRecordings.has(source)) {
+      playerRoot.querySelector('[data-audio-duration-label]').textContent = playerRoot.dataset.replayLabel;
+      playerRoot.querySelector('[data-audio-play]').dataset.labelPlay = playerRoot.dataset.replayLabel;
+    }
+    media.src = source;
+    playerRoot.querySelector('[data-audio-reload]').hidden = true;
+    const status = playerRoot.querySelector('[data-audio-status]');
+    status.textContent = status.dataset.loading;
+    practiceAudio = media;
+    import(root.dataset.compactAudioModule).then(({mountLessonAudio}) => {
+      if (!playerRoot.isConnected) return;
+      mountLessonAudio(playerRoot, () => {
+        listenedRecordings.add(source);
+        onListened?.();
+      }, {hideRatesThrough: dictationLayout ? 10 : null});
+    }).catch(() => {
+      status.textContent = status.dataset.error;
+      const retry = playerRoot.querySelector('[data-audio-reload]');
+      retry.hidden = false;
+      retry.addEventListener('click', draw, {once: true});
+    });
+  };
+
+  const audioBlankPrompt = (q, feedback) => {
+    const phrase = node('p', null, 'practice-audio-phrase');
+    phrase.lang = 'en';
+    const parts = q.prompt.split(/(_{2,})/);
+    const answer = feedback?.expected;
+    parts.forEach((text, index) => {
+      if (index % 2 === 0) phrase.append(text);
+      else {
+        const gap = node('span', answer && parts.length === 3 ? answer : '', 'practice-audio-phrase__gap');
+        if (!gap.textContent) gap.setAttribute('aria-label', 'Пропуск');
+        phrase.append(gap);
+      }
+    });
+    return phrase;
+  };
+
+  const translationSupport = (q, parent) => {
+    const support = q.instruction.split('\n').slice(1);
+    const words = support.find(line => line.startsWith('Слова для перевода: '));
+    if (words) {
+      const details = node('details', null, 'translation-word-help');
+      details.append(node('summary', 'Слова для перевода'));
+      const chips = node('div', null, 'translation-word-help__chips');
+      words.slice('Слова для перевода: '.length).split(' · ').forEach(word => chips.append(node('span', word)));
+      details.append(chips);
+      parent.append(details);
+    }
+    const hint = support.find(line => line.startsWith('Подсказка: '));
+    if (hint) {
+      const details = node('details', null, 'translation-word-help');
+      details.append(node('summary', 'Подсказка'), node('p', hint.slice('Подсказка: '.length)));
+      parent.append(details);
+    }
+  };
+
+  const mountQuizAudio = (q, parent, feedback) => {
+    const playerRoot = root.querySelector('[data-quiz-audio]').content.firstElementChild.cloneNode(true);
+    const media = playerRoot.querySelector('audio');
+    const status = playerRoot.querySelector('[data-audio-status]');
+    const playbackLabel = playerRoot.querySelector('[data-audio-duration-label]');
+    const rateMenu = playerRoot.querySelector('[data-audio-rate-menu]');
+    rateMenu.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !rateMenu.open || playerRoot.dataset.longClip === 'true') return;
+      rateMenu.open = false;
+      rateMenu.querySelector('summary').focus();
+    });
+    const instruction = node('p', 'Прослушайте запись полностью, чтобы отправить ответ.', 'quiz-family__audio-instruction');
+    if (!feedback && !state.roundPending) instruction.setAttribute('role', 'status');
+    const access = node('div', null, 'quiz-family__audio-failure');
+    const report = button('Сообщить о проблеме', () => document.getElementById('feedback-popup-new')?.click());
+    const leave = node('a', 'Продолжить позже');
+    leave.href = root.dataset.resultExit;
+    access.append(report, leave);
+    access.hidden = Boolean(q.audio_url);
+    parent.append(playerRoot, access);
+    if (!feedback && !state.roundPending) parent.append(instruction);
+    const playButton = playerRoot.querySelector('[data-audio-play]');
+    media.addEventListener('ended', () => {
+      playbackLabel.textContent = 'Прослушать ещё раз';
+      playButton.dataset.labelPlay = 'Прослушать ещё раз';
+      playButton.setAttribute('aria-label', playButton.dataset.labelPlay);
+    });
+    if (!q.audio_url) {
+      playerRoot.querySelector('[data-audio-reload]').addEventListener('click', () => openEditor());
+      return;
+    }
+
+    const cursor = {step: state.roundView?.step, question_id: q.id, session_token: lesson.session_token};
+    const roundKey = state.roundId + ':' + cursor.step;
+    let receipt = state.quizPlayback?.key === roundKey ? state.quizPlayback.proof.receipt : null;
+    let requesting = false;
+    const container = {media, proof: receipt ? state.quizPlayback.proof : null};
+    quizPlayer = container;
+    playerRoot.querySelector('[data-audio-reload]').hidden = true;
+    status.textContent = status.dataset.loading;
+    import(root.dataset.audioModule).then(({LLTAudioPlayer, rangeDuration}) => {
+      if (!playerRoot.isConnected) return;
+      media.addEventListener('error', () => { access.hidden = false; });
+      media.addEventListener('loadedmetadata', () => { access.hidden = true; });
+      const player = new LLTAudioPlayer(playerRoot, {speed: quizSpeed, seek: false});
+      media.addEventListener('loadedmetadata', () => {
+        const longClip = media.duration > 5;
+        playerRoot.dataset.longClip = String(longClip);
+        if (longClip) {
+          rateMenu.open = true;
+        } else if (media.playbackRate > 1) {
+          const normal = rateMenu.querySelector('input[value="100"]');
+          normal.checked = true;
+          normal.dispatchEvent(new Event('change'));
+        }
+      });
+      player.enable(true);
+      const syncAction = () => {
+        if (feedback || !playerRoot.isConnected) return;
+        const check = screen.querySelector('[data-check]');
+        if (check) check.disabled = busy || !mayCheck(q);
+        instruction.hidden = !lesson.web_round || !!container.proof;
+      };
+      const saveCoverage = () => {
+        if (!player.ready || !playerRoot.isConnected || feedback || !lesson.web_round || !receipt) return;
+        const {ranges} = player.snapshot();
+        if (player.duration - rangeDuration(ranges) > 25) return;
+        container.proof = {receipt, ranges};
+        state.quizPlayback = {key: roundKey, proof: container.proof};
+        save();
+        syncAction();
+      };
+      playerRoot.addEventListener('llt-audio:rate', event => { quizSpeed = event.detail; });
+      playerRoot.addEventListener('llt-audio:position', saveCoverage);
+      playerRoot.addEventListener('llt-audio:checkpoint', saveCoverage);
+      playerRoot.querySelector('[data-audio-play]').addEventListener('click', async () => {
+        if (!lesson.web_round || feedback || receipt || requesting) return;
+        requesting = true;
+        try {
+          ({receipt} = await request('/listen', cursor));
+          saveCoverage();
+        } catch (error) {
+          status.textContent = error.message;
+          if (error.code === 'quiz_audio_unavailable') access.hidden = false;
+        } finally {
+          requesting = false;
+        }
+      }, {capture: true});
+      media.src = q.audio_url;
+      syncAction();
+    }).catch(() => {
+      status.textContent = status.dataset.error;
+      access.hidden = false;
+    });
+  };
+
+  const showDialogueGap = (gap, answer, checked) => {
+    gap.dataset.state = checked ? 'checked' : answer ? 'selected' : 'empty';
+    gap.lang = answer ? 'en' : 'ru';
+    gap.textContent = answer || 'Выберите реплику ниже';
+  };
+
+  const quizDialogue = (question, feedback) => {
+    const dialogue = node('div', null, 'quiz-family__dialogue');
+    for (const line of question.prompt.split('\n').filter(text => text.trim())) {
+      const match = line.match(/^([^:]{1,60}):\s*(.*)$/);
+      const turn = node('div', null, 'quiz-family__turn');
+      const text = match ? match[2] : line;
+      if (match) turn.append(node('span', match[1], 'quiz-family__speaker'));
+      const phrase = node('p');
+      phrase.lang = 'en';
+      const parts = text.split(/(_{2,})/);
+      for (const [index, part] of parts.entries()) {
+        if (index % 2 === 0) phrase.append(document.createTextNode(part));
+        else {
+          const selected = question.options.find(option => option.value === state.answers[question.id])?.label;
+          const fill = feedback ? feedback.expected || feedback.answer_display || selected : selected;
+          const fragment = node('span', null, 'quiz-family__gap');
+          if (/^_{2,}$/.test(text.trim())) fragment.classList.add('quiz-family__gap--turn');
+          showDialogueGap(fragment, fill, Boolean(feedback));
+          phrase.append(fragment);
+        }
+      }
+      turn.append(phrase);
+      dialogue.append(turn);
+    }
+    return dialogue;
+  };
+
+  const quizContext = (parent, feedback) => {
+    for (const [key, label, lang] of [
+      ['transcript', 'Текст записи', 'en'],
+      ['transcript_translation', 'Перевод записи', 'ru'],
+      ['answer_translation', 'Перевод', 'ru'],
+    ]) {
+      if (!feedback[key]) continue;
+      const line = node('p', null, 'quiz-family__context');
+      const value = node('span', feedback[key], key === 'transcript' ? 'quiz-family__transcript' : null);
+      value.lang = lang;
+      line.append(node('strong', label), value);
+      parent.append(line);
+    }
+  };
+
+  const syncQuizDraft = (q, answer) => {
+    if (!quizFamily || !lesson.web_round) return;
+    clearTimeout(quizDraftTimer);
+    const value = {session_token: lesson.session_token, step: state.roundView.step, question_id: q.id, answer};
+    quizDraftTimer = setTimeout(() => {
+      quizDraftWrite = quizDraftWrite.then(() => request('/round-draft', value)).catch(() => {
+        // The local draft stays available when server sync fails.
+      });
+    }, 350);
+  };
+
   const input = (q, parent = screen) => {
     const box = node('div', null, 'my-3 practice-answer-input');
     if (state.roundPending) box.inert = true;
     const checked = state.checks[q.id];
-    const set = value => { state.answers[q.id] = value; save(); const check = screen.querySelector('[data-check]'); if (check) check.disabled = !accepted(q) || busy; };
+    const set = value => {
+      state.answers[q.id] = value;
+      save();
+      syncQuizDraft(q, value);
+      if (dialogueLayout && !checked) {
+        const selected = q.options.find(option => option.value === value)?.label;
+        parent.querySelectorAll('.quiz-family__gap').forEach(gap => showDialogueGap(gap, selected, false));
+      }
+      const check = screen.querySelector('[data-check]');
+      if (check) check.disabled = !mayCheck(q) || busy;
+    };
     const help = state.help[q.id] || q.correction_help;
     if (isCorrection() && help?.segments?.length) {
       const values = help.segments.map(s => s.text);
@@ -618,7 +865,7 @@
                 : correct ? (field.checked ? 'Мой ответ · верно' : 'Верный ответ') : 'Мой ответ · неверно';
               label.dataset.verdict = correct ? 'correct' : 'incorrect';
               content.append(node('small', status));
-              if (readingPassage) {
+              if (readingPassage || quizFamily) {
                 field.hidden = true;
                 const marker = grammarIcon(correct ? 'check-circle' : 'times-circle');
                 marker.classList.add('reading-answer-marker');
@@ -642,6 +889,7 @@
         onChange: values => set(JSON.stringify(values)),
         action: () => screen.querySelector('[data-check]:enabled'),
       });
+      if (checked && orderingLayout) bank.classList.add('quiz-family__bank--checked');
       box.append(bank);
     } else if (q.input === 'match') {
       let values; try { values = JSON.parse(state.answers[q.id] || '{}'); } catch (_) { values = {}; }
@@ -690,17 +938,21 @@
           check.click();
         });
       } else {
-        field.rows = q.input === 'long_text' ? 8 : translationLayout ? 3 : phraseAnswer ? 1 : 2;
+        field.rows = q.input === 'long_text' ? 8 : translationLayout || translationQuizLayout ? 3 : phraseAnswer ? 1 : 2;
         if (phraseAnswer) field.classList.add('grammar-phrase-input');
       }
       if (lessonCardLayout) {
         field.id = 'grammar-answer';
-        const label = node('label', 'Ваш ответ', 'grammar-answer-label');
+        const label = node('label', translationQuizLayout ? 'Ваш перевод' : 'Ваш ответ', 'grammar-answer-label');
         label.htmlFor = field.id;
         box.append(label);
       } else field.setAttribute('aria-label', 'Твой ответ');
       field.autocomplete = 'off'; field.spellcheck = false;
-      if (completionLayout) {
+      if (translationQuizLayout) {
+        field.placeholder = 'Напишите на английском…';
+        field.lang = 'en';
+      }
+      if (completionLayout || translationQuizLayout) {
         field.setAttribute('autocorrect', 'off');
         field.autocapitalize = 'none';
       }
@@ -788,7 +1040,7 @@
     });
     return details;
   };
-  const sentenceMetrics = (parent, result) => {
+  const practiceMetrics = (parent, result, solvedLabel = 'Заданий решено') => {
     const round = result.web_weighted;
     const total = result.total_count;
     const first = round?.first_correct_count;
@@ -812,7 +1064,7 @@
     }
     // A completed weighted round has a verified resolution for every assignment.
     const tiles = node('dl', null, 'sentence-result-tiles');
-    for (const [label, value] of [['Заданий решено', `${total} из ${total}`],
+    for (const [label, value] of [[solvedLabel, `${total} из ${total}`],
       ['Ошибок исправлено', String(total - first)]]) {
       const tile = node('div');
       tile.append(node('dt', label), node('dd', value));
@@ -958,9 +1210,43 @@
     }
     if (stats.childElementCount > 1) parent.append(stats);
   };
+  const quizResult = (summary, panel, result) => {
+    const description = panel.querySelector('.lesson-result__description');
+    if (description && !result.web_weighted) description.hidden = true;
+    const first = result.web_weighted?.first_correct_count;
+    const total = result.total_count;
+    if (Number.isInteger(first) && Number.isInteger(total) && total > 0) {
+      const firstScore = result.web_weighted.first_score ?? 100 * first / total;
+      summary.querySelector('.lesson-result__score')?.append(
+        node('p', `Верно с первого раза: ${first} из ${total} · ${firstScore.toLocaleString('ru')}%`, 'quiz-family__first'));
+      const metrics = node('dl', null, 'quiz-family__metrics');
+      for (const [label, value] of [['Заданий решено', `${total} из ${total}`], ['Ошибки исправлены', total - first]]) {
+        const item = node('div');
+        item.append(node('dt', label), node('dd', String(value)));
+        metrics.append(item);
+      }
+      summary.append(metrics);
+    }
+  };
+  const practiceRewards = (panel, result) => {
+    const rewards = [
+      ['Курс', result.xp_breakdown?.course ?? result.xp_awarded],
+      ['Аудирование', result.xp_breakdown?.listening],
+    ].filter(([, value]) => Number.isFinite(value) && value > 0);
+    if (!rewards.length) return;
+    const xp = panel.querySelector('[data-result-xp]');
+    xp.hidden = false;
+    xp.classList.add('quiz-family__xp');
+    const totalXp = rewards.reduce((sum, [, value]) => sum + value, 0);
+    xp.replaceChildren(grammarIcon('bolt'), node('span', 'Получено за урок'), node('strong', `+${totalXp} XP`));
+    if (rewards.length > 1 || rewards[0][0] === 'Аудирование') {
+      xp.append(node('small', rewards.map(([label, value]) => `${label} +${value}`).join(' · ')));
+    }
+  };
   const advanceRound = round => {
     state.roundId = round.id;
     state.roundView = round;
+    if (state.quizPlayback?.key !== round.id + ':' + round.step) delete state.quizPlayback;
     state.roundPhase = round.phase;
     state.roundRemaining = round.remaining;
     state.checks = {};
@@ -970,6 +1256,7 @@
       return;
     }
     state.index = lesson.questions.findIndex(q => q.id === round.question_id);
+    if (quizFamily && typeof round.draft_answer === 'string') state.answers[round.question_id] = round.draft_answer;
     state.intro &&= round.step === 0;
   };
   const nextRoundQuestion = () => {
@@ -980,13 +1267,26 @@
     screen.scrollIntoView({block: 'start'});
   };
   const checkRoundAnswer = async q => {
+    clearTimeout(quizDraftTimer);
     state.roundPending ||= {
-      step: state.roundView.step, question_id: q.id, answer: state.answers[q.id]
+      step: state.roundView.step, question_id: q.id, answer: state.answers[q.id],
+      ...(listeningLayout && quizPlayer?.proof ? {playback: quizPlayer.proof} : {}),
     };
-    screen.querySelector('.practice-answer-input').inert = true;
+    const editor = screen.querySelector('.practice-answer-input');
+    if (editor) editor.inert = true;
     save();
     const body = state.roundPending;
-    const response = await request('/round-check', {session_token: lesson.session_token, ...body});
+    let response;
+    try {
+      response = await request('/round-check', {session_token: lesson.session_token, ...body});
+    } catch (error) {
+      if (['quiz_audio_required', 'quiz_audio_unavailable'].includes(error.code)) {
+        delete state.roundPending;
+        delete state.quizPlayback;
+        save();
+      }
+      throw error;
+    }
     delete state.roundPending;
     state.answers[q.id] = body.answer;
     state.checks[q.id] = response.feedback;
@@ -1013,16 +1313,244 @@
       try { draftStorage().removeItem(storageKey); } catch (_) {}
     } else save();
   };
+  const submitDictationRound = async () => {
+    state.dictationReviewPending = true;
+    if (!lesson.web_round) {
+      state.first = {...state.answers};
+      return submitCurrentAnswers();
+    }
+    const initialPhase = state.roundPhase;
+    const checked = new Set();
+    while (!state.result && state.roundPhase === initialPhase) {
+      const question = lesson.questions.find(q => q.id === state.roundView.question_id);
+      if (!question || checked.has(question.id)) break;
+      checked.add(question.id);
+      await checkRoundAnswer(question);
+      advanceRound(state.roundView);
+      save();
+    }
+  };
+
+  const dictationResult = (parent, result) => {
+    const feedback = new Map((result.feedback || []).map(item => [item.id, item]));
+    const text = root.dataset.dictationText;
+    const transcript = result.dictation_text || (text
+      ? text.replace(/\{(\d+)\}/g, (original, index) => {
+        const part = feedback.get(lesson.questions?.[Number(index)]?.id);
+        return part?.expected || part?.web_resolution?.answer || original;
+      })
+      : feedback.values().next().value?.expected);
+    const section = node('section', null, 'dictation-result-text');
+    if (transcript) {
+      section.append(node('h3', 'Полный текст диктанта'), node('p', transcript, 'dictation-result-text__passage'));
+      section.lastElementChild.lang = 'en';
+    }
+    const recording = lesson.audio_url || lesson.questions?.[0]?.audio_url;
+    if (recording) mountPracticeAudio(recording, section, null, {replay: true});
+    if (section.childElementCount) parent.append(section);
+  };
+
+  const drawDictation = () => {
+    const rows = lesson.questions;
+    const previous = state.roundView?.dictation_answers || {};
+    const correcting = state.roundPhase === 'correction';
+    const reviewingErrors = correcting && !state.roundPending
+      && state.dictationCorrectionStep !== state.roundView.step;
+    const reviewed = Boolean(state.result);
+    const card = node('section', null, 'dictation-input-section practice-dictation');
+    const full = rows.length === 1 && rows[0].input === 'long_text';
+    card.append(node('p', reviewingErrors ? 'Разберите ошибки в своих ответах.'
+      : correcting ? 'Исправьте отмеченные ответы. При необходимости прослушайте запись ещё раз.'
+      : full ? 'Прослушайте запись и запишите услышанное.'
+      : 'Прослушайте запись и заполните пропуски.', 'dictation-input-label'));
+    const recording = lesson.audio_url || rows[0]?.audio_url;
+    mountPracticeAudio(recording, card, () => refresh());
+    const meta = node('div', null, 'dictation-input-meta');
+    const filled = node('span'); filled.setAttribute('aria-live', 'polite');
+    meta.append(node('strong', 'Текст диктанта'), filled);
+    card.append(meta);
+    const passage = node('div', null, 'practice-dictation__passage');
+    passage.lang = 'en';
+    const fields = new Map();
+    const editable = [];
+    const hints = new Map();
+    const allowHints = !reviewed && !Object.keys(previous).length;
+    rows.forEach((q, index) => {
+      const answer = previous[q.id];
+      const readOnly = reviewed || reviewingErrors || (correcting ? answer?.correct === true
+        : Boolean(answer && state.roundView?.question_id !== q.id));
+      if (!readOnly) editable.push(q.id);
+      const field = node(full ? 'textarea' : 'input', null, 'form-control practice-dictation__field');
+      if (full) field.rows = 6;
+      else {
+        field.type = 'text';
+        field.maxLength = 2000;
+      }
+      field.lang = 'en';
+      field.spellcheck = false;
+      field.autocomplete = 'off';
+      field.setAttribute('autocapitalize', 'none');
+      field.setAttribute('autocorrect', 'off');
+      field.setAttribute('aria-label', full ? 'Ваш диктант' : 'Пропуск ' + (index + 1));
+      if (!full) {
+        field.placeholder = '…';
+        const hint = / · подсказка: (.+)$/.exec(q.prompt)?.[1];
+        if (allowHints && hint && hint !== 'Пропущенное слово') hints.set(field, hint);
+      }
+      field.value = readOnly ? (answer?.answer ?? state.answers[q.id] ?? '') : (state.answers[q.id] ?? answer?.answer ?? '');
+      field.readOnly = readOnly;
+      const wrap = node('span', null, 'practice-dictation__field-wrap');
+      if (full) wrap.classList.add('practice-dictation__field-wrap--full');
+      const mark = node('span', null, 'practice-dictation__mark');
+      mark.setAttribute('aria-hidden', 'true');
+      const announcement = node('span', null, 'visually-hidden');
+      announcement.id = 'dictation-verdict-' + index;
+      announcement.setAttribute('aria-live', 'polite');
+      field.setAttribute('aria-describedby', announcement.id);
+      wrap.append(field, mark, announcement);
+      function showVerdict(correct) {
+        if (typeof correct === 'boolean') {
+          field.dataset.dictationVerdict = correct ? 'correct' : 'wrong';
+          if (!correct) field.setAttribute('aria-invalid', 'true');
+          else field.removeAttribute('aria-invalid');
+          mark.textContent = correct ? '✓' : '×';
+          announcement.textContent = correct ? 'Верно' : 'Пока неверно';
+        } else {
+          delete field.dataset.dictationVerdict;
+          field.removeAttribute('aria-invalid');
+          mark.textContent = '';
+          announcement.textContent = '';
+        }
+      }
+      if (answer && field.value === answer.answer) showVerdict(answer.correct);
+      if (state.dictationHintsVisible && hints.has(field)) field.placeholder = hints.get(field) + '…';
+      if (!readOnly) state.answers[q.id] = field.value;
+      field.addEventListener('input', () => {
+        state.answers[q.id] = field.value;
+        showVerdict();
+        refresh();
+        save();
+      });
+      fields.set(index, wrap);
+    });
+    const text = root.dataset.dictationText;
+    const shown = new Set();
+    if (text && !full) {
+      text.split(/(\{\d+\})/).forEach(part => {
+        const match = /^\{(\d+)\}$/.exec(part);
+        const index = match ? Number(match[1]) : -1;
+        if (fields.has(index) && !shown.has(index)) {
+          passage.append(fields.get(index));
+          shown.add(index);
+        } else if (!match) passage.append(part);
+      });
+    }
+    for (const [index, field] of fields) if (!shown.has(index)) passage.append(field, ' ');
+    card.append(passage);
+    if (hints.size) {
+      const help = node('div', null, 'practice-dictation__hints');
+      const toggle = button('', () => {
+        state.dictationHintsVisible = !state.dictationHintsVisible;
+        for (const [field, hint] of hints) field.placeholder = state.dictationHintsVisible ? hint + '…' : '…';
+        refreshHints();
+        save();
+      });
+      toggle.className = 'practice-dictation__hint-toggle';
+      passage.id = 'dictation-passage';
+      toggle.setAttribute('aria-controls', passage.id);
+      function refreshHints() {
+        toggle.replaceChildren(grammarIcon('lightbulb'),
+          document.createTextNode(state.dictationHintsVisible ? 'Скрыть подсказки' : 'Показать подсказки'));
+        toggle.setAttribute('aria-expanded', String(Boolean(state.dictationHintsVisible)));
+      }
+      refreshHints();
+      help.append(toggle);
+      card.append(help);
+    }
+    const wrong = rows.map((row, index) => ({...previous[row.id], index})).filter(answer => answer.correct === false);
+    if ((correcting || reviewed) && state.roundView) {
+      const progress = node('progress', null, 'practice-dictation__progress');
+      progress.max = rows.length;
+      progress.value = state.roundView.solved_count;
+      progress.setAttribute('aria-label', 'Верно заполненные пропуски');
+      card.append(progress);
+    }
+    if (reviewingErrors) {
+      const verdict = answerVerdict(false, 'Работа над ошибками', 'practice-reading-feedback dictation-corrections');
+      verdict.append(node('p', `Осталось исправить: ${wrong.length} из ${rows.length}.`));
+      const list = node('ul');
+      for (const answer of wrong) {
+        if (!answer.expected) continue;
+        const row = node('li');
+        row.append(node('span', 'Пропуск ' + (answer.index + 1) + ': '),
+          node('del', answer.answer), document.createTextNode(' → '), node('strong', answer.expected));
+        list.append(row);
+      }
+      if (list.childElementCount) verdict.append(list);
+      card.append(verdict);
+    }
+    const note = node('p', null, 'practice-audio__instruction');
+    note.setAttribute('role', 'status');
+    const check = reviewed ? button('Посмотреть результат', () => {
+      state.dictationReviewPending = false;
+      save();
+      draw();
+      screen.scrollIntoView({block: 'start'});
+    }, true) : reviewingErrors ? button('К исправлениям', () => {
+      state.dictationCorrectionStep = state.roundView.step;
+      save();
+      draw();
+      const field = screen.querySelector('.practice-dictation__field:not([readonly])');
+      field?.focus();
+      field?.select();
+    }, true) : button(correcting ? 'Проверить исправления' : 'Проверить диктант',
+      () => perform(submitDictationRound), true);
+    check.classList.add('practice-dictation__check');
+    check.dataset.check = 'true';
+    function refresh() {
+      const count = [...fields.values()].filter(wrap => wrap.firstElementChild.value.trim()).length;
+      const played = correcting || listenedRecordings.has(recording) || Boolean(state.roundPending);
+      const solved = state.roundView?.solved_count ?? count;
+      filled.textContent = correcting || reviewed ? `Верно: ${solved} из ${rows.length}`
+        : `Заполнено: ${count} из ${rows.length}`;
+      note.textContent = reviewed ? 'Диктант проверен. Можете просмотреть свои ответы.'
+        : !played ? (recording ? 'Прослушайте запись полностью, чтобы проверить диктант.'
+        : 'Запись временно недоступна.') : '';
+      note.hidden = !note.textContent;
+      check.disabled = busy || (!reviewed && !reviewingErrors
+        && (!played || !editable.length || editable.some(id => !state.answers[id]?.trim())));
+    }
+    refresh();
+    card.append(note, check);
+    const inputOrder = [...passage.querySelectorAll('input:not([readonly])')];
+    inputOrder.forEach((field, index) => {
+      const next = inputOrder[index + 1];
+      field.enterKeyHint = next ? 'next' : 'done';
+      field.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        if (next) next.focus();
+        else if (!check.disabled) check.focus();
+      });
+    });
+    screen.append(card);
+  };
+
   const drawContent = () => {
     if (readingPassage) readingPassage.hidden = accountInvalid || completedResult(state?.result);
     if (readingHighlight && (readingPassage.hidden || state?.checks?.[lesson?.questions?.[state.index]?.id] !== readingHighlight.feedback)) {
       clearReadingHighlight();
     }
+    quizPlayer?.media.pause();
+    practiceAudio?.pause();
+    practiceAudio = null;
+    quizPlayer = null;
     if (!lesson || !state) return;
+    if (quizFamily || discretePractice) state.intro = false;
     const q = lesson.questions?.[state.index];
     const step = q && !isFinal() && lesson.learning_steps?.find(item => item.question_ids.includes(q.id));
-    const unreadStep = !grammarLayout && !completionLayout && step && !state.readSteps.includes(step.id);
-    const correctionRule = !grammarLayout && !completionLayout && isCorrection() && lesson.correction?.theory_required && !state.theoryRead;
+    const unreadStep = !discretePractice && !grammarLayout && !completionLayout && step && !state.readSteps.includes(step.id);
+    const correctionRule = !discretePractice && !grammarLayout && !completionLayout && isCorrection() && lesson.correction?.theory_required && !state.theoryRead;
     const showGrammarTheory = grammarReference && !state.result && (
       !lesson.questions?.length || (!state.grammarTheorySeen && !state.index && !state.readSteps?.length
         && !state.roundView?.step && !isCorrection() && !state.pendingSubmission && !Object.keys(state.answers || {}).length)
@@ -1049,6 +1577,8 @@
         const position = Math.min(state.index + 1, total);
         const solved = state.roundView?.solved_count ?? Object.values(state.checks).filter(feedback => feedback.correct).length;
         const percent = Math.round(100 * solved / total);
+        const solvedLabel = grammarBar.querySelector('[data-quiz-solved]');
+        if (solvedLabel) solvedLabel.textContent = `Решено: ${solved} из ${total}`;
         positionLabel.textContent = correcting
           ? `Исправление · осталось ${state.roundView?.remaining ?? state.roundRemaining}` : `Задание ${position} из ${total}`;
         track.setAttribute('aria-valuenow', String(percent));
@@ -1059,6 +1589,10 @@
     if (finalLayout) screen.classList.remove('exam-question');
     screen.replaceChildren();
     if (showGrammarTheory) return;
+    if (dictationLayout && state.result && state.dictationReviewPending && lesson.questions.length) {
+      drawDictation();
+      return;
+    }
     if (state.result) {
       const r = state.result, first = lesson.correction;
       const renderer = window.LessonCompletion?.showReceipt;
@@ -1076,7 +1610,8 @@
       if (finalLayout && !completedResult(r)) summary.append(node('p', `Для зачёта — ${lesson.passing_score}%.`, 'text-secondary'));
       const grammarFinished = grammarLayout && completedResult(r);
       const brandedScored = Boolean(panel && retryLayout && !grammarLayout && !pairLayout);
-      const scorePresented = brandedScored && (completionLayout ? sentenceMetrics(summary, r)
+      const scorePresented = brandedScored && (completionLayout || dictationLayout
+        ? practiceMetrics(summary, r, dictationLayout ? 'Пропусков заполнено' : undefined)
         : window.LessonCompletion.presentScore?.(summary, r.score));
       if (grammarFinished && !theoryFinished) {
         grammarMetrics(summary, r, r.web_weighted ? lesson.learning_steps : [], isCorrection() ? first : null);
@@ -1116,7 +1651,12 @@
         renderResultActions();
         updateResultPlan();
       }
-      if (panel) renderer(panel, {version: 1, ...((!grammarLayout || !r.web_weighted) && {xp_awarded: r.xp_awarded})});
+      if (panel) {
+        renderer(panel, {version: 1, ...((!grammarLayout || !r.web_weighted) && {xp_awarded: r.xp_awarded})});
+        if (quizFamily) quizResult(summary, panel, r);
+        if (quizFamily || dictationLayout) practiceRewards(panel, r);
+        if (dictationLayout) dictationResult(summary, r);
+      }
       if (!grammarLayout && !(retryLayout && panel) && (!readingLayout || !completedResult(r)) && !theoryFinished && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
         screen.append(button(finalLayout ? 'Повторить тест' : 'Повторить урок', () => perform(async () => {
           if (drafts && !await drafts.acquire()) throw new Error('Занятие открыто в другой вкладке.');
@@ -1138,6 +1678,7 @@
         }
         if (readingLayout || r.web_weighted) {
           appendReadingFeedback(review, lesson.questions?.find(q => q.id === f.id), f, {title: f.prompt || 'Ответ к заданию'});
+          if (quizFamily) quizContext(review.lastElementChild, f);
           return;
         }
         const card = node('article', null, 'card card-body my-3');
@@ -1182,6 +1723,10 @@
             step: state.roundView.step, question_id: '', answer: ''});
           advanceRound(response.round); save();
         }), true));
+      return;
+    }
+    if (dictationLayout && lesson.questions.length) {
+      drawDictation();
       return;
     }
     if (state.index >= lesson.questions.length) {
@@ -1250,18 +1795,31 @@
       progress.querySelector('.llt-lesson-progress__fill').style.width = percentage + '%';
       screen.append(progress, questionCard);
     } else if (!lessonCardLayout) screen.append(position);
+    const feedback = state.checks[q.id];
     const orderPrompt = q.input === 'order' && (q.prompt === q.instruction || q.prompt === 'Собери предложение')
       ? '' : q.prompt;
     if (finalLayout) {
       if (q.instruction && q.instruction !== 'Выбери ответ') screen.append(node('p', q.instruction, 'text-secondary mb-1'));
       if (orderPrompt) screen.append(node('h2', orderPrompt, 'h4 mb-3'));
-    } else if (dialogueLayout) {
-      screen.append(node('h2', q.instruction, 'h5'));
-      const dialogue = node('div', null, 'practice-dialogue');
-      for (const line of orderPrompt.split('\n').filter(text => text.trim())) {
-        dialogue.append(node('p', line, 'practice-dialogue__turn'));
+    } else if (quizFamily) {
+      const instruction = listeningLayout ? orderPrompt || q.instruction : q.instruction;
+      questionCard.append(node('h2', instruction, 'grammar-instruction quiz-family__instruction'));
+      if (dialogueLayout) questionCard.append(quizDialogue(q, feedback));
+      if (translationQuizLayout) {
+        const source = node('div', null, 'quiz-family__source');
+        source.append(node('span', 'Русский'), node('p', orderPrompt));
+        questionCard.append(source);
+        if (q.target_construction) questionCard.append(node('p', 'Используйте конструкцию: ' + q.target_construction, 'quiz-family__target'));
       }
-      screen.append(dialogue);
+    } else if (audioBlankLayout) {
+      questionCard.append(node('h2', q.input === 'choice' ? 'Прослушайте фразу и выберите пропущенное слово.'
+        : 'Прослушайте фразу и напишите пропущенное слово.', 'grammar-instruction'));
+    } else if (translationLayout) {
+      questionCard.append(node('h2', 'Переведите на английский.', 'grammar-instruction'));
+      const source = node('div', null, 'practice-translation-source');
+      source.append(node('span', 'Русский'), node('p', orderPrompt));
+      questionCard.append(source);
+      if (!feedback) translationSupport(q, questionCard);
     } else if (lessonCardLayout) {
       const prompt = node('div', null, 'grammar-question-heading');
       prompt.append(node('h2', q.web_instruction || q.instruction, 'grammar-instruction'),
@@ -1273,19 +1831,26 @@
       questionCard.append(node('h2', readingPassage && readingBoolean(q) ? 'Верно или неверно?' : q.instruction, 'h5'));
       if (orderPrompt) questionCard.append(node('p', orderPrompt, 'fs-4 fw-bold'));
     }
-    if (q.context) questionCard.append(node('p', q.context));
+    if (q.context && !audioBlankLayout) questionCard.append(node('p', q.context));
     const recording = q.audio_url || lesson.audio_url;
-    if (recording) audio(recording, questionCard);
-    else if (listeningLayout || audioBlankLayout) screen.append(node('p', 'К этому вопросу нет аудиозаписи.', 'text-secondary'));
+    if (listeningLayout) mountQuizAudio(q, questionCard, feedback);
+    else if (audioBlankLayout) {
+      mountPracticeAudio(recording, questionCard, () => {
+        const check = questionCard.querySelector('[data-check]');
+        if (check) check.disabled = busy || !mayCheck(q);
+        const note = questionCard.querySelector('[data-audio-blank-note]');
+        if (note) note.hidden = true;
+      });
+      questionCard.append(audioBlankPrompt(q, feedback));
+    } else if (recording) audio(recording, questionCard);
     if (q.image_url) { const img = node('img'); img.src = q.image_url; img.alt = 'Иллюстрация к заданию'; img.className = 'img-fluid my-3'; questionCard.append(img); }
     if (q.video_url || lesson.video_url) { const video = node('video'); video.controls = true; video.src = q.video_url || lesson.video_url; video.className = 'w-100 my-3'; questionCard.append(video); }
-    const feedback = state.checks[q.id];
     const beNegation = grammarLayout && Array.isArray(q.web_be_negation);
     const negativeAnswer = beNegation && feedback?.correct ? (feedback.answer_display || feedback.answer || '').trim() : '';
     const showNegativeAnswer = /^(he is not tired|he isnt tired)$/.test(
       negativeAnswer.toLowerCase().replace(/ʼ|\p{P}/gu, '').replace(/\s+/g, ' '));
-    if (!isFinal() && !showNegativeAnswer && q.translation && lesson.support_mode === 'inline') questionCard.append(node('p', q.translation, 'text-secondary'));
-    if (!isFinal() && !showNegativeAnswer && q.translation && lesson.support_mode === 'toggle') {
+    if (!isFinal() && !audioBlankLayout && !showNegativeAnswer && q.translation && lesson.support_mode === 'inline') questionCard.append(node('p', q.translation, 'text-secondary'));
+    if (!isFinal() && !audioBlankLayout && !showNegativeAnswer && q.translation && lesson.support_mode === 'toggle') {
       const translation = node('details', null, 'my-2'); translation.append(node('summary', 'Показать перевод'), node('p', q.translation)); questionCard.append(translation);
     }
     let reference = readingPassage;
@@ -1297,9 +1862,9 @@
       else blocks(reference, lesson.theory);
       screen.append(reference);
     }
-    const helpBlocks = completionLayout || q.theory_help?.length ? q.theory_help : (grammarLayout && step?.theory) || lesson.theory;
+    const helpBlocks = quizFamily || completionLayout || discretePractice || q.theory_help?.length ? q.theory_help : (grammarLayout && step?.theory) || lesson.theory;
     if (!isFinal() && (!readingLayout || q.theory_help?.length)
-        && (grammarLayout || completionLayout || ['inline', 'toggle'].includes(lesson.support_mode)) && (beNegation || helpBlocks?.length)) {
+        && (quizFamily || grammarLayout || completionLayout || ['inline', 'toggle'].includes(lesson.support_mode)) && (beNegation || helpBlocks?.length)) {
       const details = node('details', null, lessonCardLayout ? 'grammar-question-help' : 'my-3');
       const summary = node('summary');
       if (lessonCardLayout) {
@@ -1338,10 +1903,20 @@
       if (lessonCardLayout) {
         const correcting = state.roundPhase === 'correction' || isCorrection();
         const acceptedTypo = completionLayout && feedback.correct && feedback.accepted_typo;
+        const disputedTranslation = translationQuizLayout && !feedback.correct && !feedback.translation_needs_english;
         const box = answerVerdict(feedback.correct,
-          feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!') : 'Пока неверно');
-        if (!feedback.correct && feedback.expected) {
-          if (completionLayout) {
+          feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!')
+            : disputedTranslation ? 'Ответ не совпал с эталоном' : 'Пока неверно');
+        if (feedback.translation_needs_english) box.append(node('p', 'Напишите перевод по-английски.'));
+        if (disputedTranslation) {
+          box.dataset.verdict = 'unmatched';
+          box.append(node('p', 'Возможно, ваш перевод тоже допустим.'));
+        }
+        if (!feedback.correct && feedback.expected && !dialogueLayout && !listeningLayout && !audioBlankLayout) {
+          if (orderingLayout || translationQuizLayout) {
+            box.append(node('p', orderingLayout ? 'Правильный порядок' : 'Авторский вариант', 'grammar-verdict__label'),
+              node('p', feedback.expected));
+          } else if (completionLayout) {
             box.append(node('p', 'Верный ответ: ' + feedback.expected));
           } else if (q.prompt.split(/_{2,}/).length === 2 && !feedback.expected.includes(' / ') && /[a-z]/i.test(feedback.expected)) {
             box.append(node('p', 'Верная фраза', 'grammar-verdict__label'),
@@ -1352,10 +1927,13 @@
           showCheckedBeNegation(box, negativeAnswer);
         } else {
           if (feedback.explanation && feedback.explanation !== feedback.expected
-              && (!completionLayout || feedback.explanation !== 'Сравни свой ответ с образцом: ' + feedback.expected)) box.append(node('p', feedback.explanation));
+              && (!(quizFamily || completionLayout)
+                || !['Сравни свой ответ с образцом: ', 'Сравни свой ответ с правильным вариантом: ']
+                  .some(prefix => feedback.explanation === prefix + feedback.expected))) box.append(node('p', feedback.explanation));
           if (grammarLayout && q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
         }
         if (!feedback.correct && !correcting && lesson.web_round) box.append(node('p', 'К этому заданию вернёмся после первого круга.'));
+        if (quizFamily) quizContext(box, feedback);
         dispute(box, q, feedback);
         questionCard.append(box);
         if (acceptedTypo) {
@@ -1383,11 +1961,17 @@
       } else questionAction('Дальше', () => { state.index += 1; save(); draw(); screen.scrollIntoView({block: 'start'}); }, true);
       // Keep the next action above the site's fixed mobile navigation.
       const action = questionCard.lastElementChild;
-      const clearFeedbackOnMobile = (completionLayout || readingPassage) && window.innerWidth <= 768;
+      const clearFeedbackOnMobile = (quizFamily || completionLayout || discretePractice || readingPassage) && window.innerWidth <= 768;
       action.style.scrollMarginBottom = clearFeedbackOnMobile
         ? 'calc(9rem + env(safe-area-inset-bottom))' : 'calc(6rem + env(safe-area-inset-bottom))';
       action.scrollIntoView(clearFeedbackOnMobile ? {block: 'end', behavior: 'instant'} : {block: 'nearest'});
     } else {
+      if (audioBlankLayout && !listenedRecordings.has(recording)) {
+        const note = node('p', recording ? 'Прослушайте запись полностью, чтобы проверить ответ.'
+          : 'Запись временно недоступна.', 'practice-audio__instruction');
+        note.dataset.audioBlankNote = '';
+        questionCard.append(note);
+      }
       const check = questionAction('Проверить ответ', () => perform(async () => {
         if (lesson.web_round) return checkRoundAnswer(q);
         const body = {session_token: lesson.session_token, question_id: q.id, answer: state.answers[q.id]};
@@ -1399,7 +1983,7 @@
         if (isCorrection() && !f.correct) state.levels[q.id] = Math.min(3, (state.levels[q.id] || 0) + 1);
         save();
       }));
-      check.dataset.check = 'true'; check.disabled = busy || !accepted(q);
+      check.dataset.check = 'true'; check.disabled = busy || !mayCheck(q);
     }
   };
   const draw = () => {
@@ -1483,9 +2067,12 @@
     );
     const params = coursePractice ? ['mode=course'] : [];
     if (retryRequested) params.push('retry=true');
-    if (root.dataset.weightedPractice === 'true' && root.dataset.reviewOnly !== 'true' && !legacy) {
+    if (root.dataset.weightedPractice === 'true' && root.dataset.reviewOnly !== 'true' && (quizFamily || !legacy)) {
       params.push('weighted=1');
-      if (!fresh && existing?.roundId) params.push('round=' + encodeURIComponent(existing.roundId));
+      if (!fresh && existing?.roundId) {
+        params.push('round=' + encodeURIComponent(existing.roundId));
+        if (quizFamily && existing.quizRetry) params.push('resume_retry=1');
+      }
     }
     const document = root.dataset.startId
       ? await request('/start', {item_id: root.dataset.startId, request_id: root.dataset.requestId})
@@ -1519,20 +2106,27 @@
     // A stored receipt can identify a server round but has no editable state.
     const editableDraft = (!retryLayout || draft?.answers) && (!newPracticeAttempt || draft?.roundId);
     state = !fresh && !expiredDraft && compatibleDraft && !draft.result && editableDraft ? draft : {
-      revision, lessonType: lesson.type, index: 0, answers: {...(isFinal() && !fresh && !newPracticeAttempt ? lesson.resume_answers : lesson.correction?.previous_answers || {})}, first: {}, checks: {},
+      revision, lessonType: lesson.type, index: 0, answers: {...((isFinal() || quizFamily) && !fresh && !newPracticeAttempt ? lesson.resume_answers : lesson.correction?.previous_answers || {})}, first: {}, checks: {},
       help: {}, fragments: {}, levels: {}, readSteps: [], theoryRead: false,
-      intro: !grammarLayout && !completionLayout && !readingPassage && !isCorrection() && (isFinal() || !(lesson.learning_steps || []).length),
+      intro: !quizFamily && !grammarLayout && !completionLayout && !readingPassage && !isCorrection() && (isFinal() || !(lesson.learning_steps || []).length),
       previousRevision: previous ? {questions: previous.draftQuestions || [], answers: {...previous.first, ...previous.answers}}
         : !fresh ? draft?.previousRevision : undefined
     };
     if (lesson.web_round) {
+      if (quizFamily) state.quizRetry = newPracticeAttempt || existing?.quizRetry === true;
       const round = lesson.web_round;
+      if (dictationLayout && !fresh && compatibleDraft && draft.roundId === round.id && draft.dictationReviewPending) {
+        state.dictationReviewPending = true;
+      }
       const sameCursor = state.roundId === round.id && state.roundView?.step === round.step
         && state.roundView?.question_id === round.question_id && state.roundView?.phase === round.phase;
       if (!sameCursor) {
         const safeUnsent = !newPracticeAttempt && round.step === 0 && state.roundView?.step === 0;
         delete state.roundPending;
-        if (!safeUnsent) state.answers = {};
+        if (!safeUnsent && !dictationLayout) {
+          state.answers = quizFamily && !newPracticeAttempt
+            ? {...lesson.resume_answers, ...(!existing?.roundId ? state.answers : {})} : {};
+        }
         advanceRound(round);
       } else if (round.result && !state.checks[lesson.questions[state.index]?.id]) {
         advanceRound(round);

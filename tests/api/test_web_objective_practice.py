@@ -64,6 +64,57 @@ def test_bookmarked_type_route_leads_to_shared_practice_without_progress_write(c
     assert LessonProgress.query.filter_by(user_id=course[0].id, lesson_id=lesson.id).first() is None
 
 
+def test_dictation_round_keeps_gap_history_and_reveals_transcript_only_on_completion(
+    course: tuple[Any, ...],
+) -> None:
+    from flask import g
+
+    from app.curriculum.models import LessonAttempt
+    from app.utils.db import db
+
+    client, lesson = cookie_client(course)
+    lesson.type = 'dictation'
+    transcript = 'Hello! My name is Anna. I am from Russia. Nice to meet you. This is my friend.'
+    lesson.content = {
+        'gap_text': 'Hello! My {0} is Anna. I {1} from Russia. Nice to {2} you. This is my {3}.',
+        'transcript': transcript,
+        'gaps': [{'answer': answer} for answer in ('name', 'am', 'meet', 'friend')],
+    }
+    db.session.commit()
+    g.pop('csrf_token', None)
+    page = client.get(f'/learn/{lesson.id}/')
+    csrf = re.search(r'<meta name="csrf-token" content="([^"]+)"', page.text).group(1)
+    headers = {'X-CSRFToken': csrf}
+    endpoint = f'/curriculum/api/lesson/{lesson.id}/practice'
+    query = '?mode=course&weighted=1'
+    document = client.get(endpoint + query).json['lesson']
+    assert transcript not in page.text and transcript not in str(document)
+    cursor = document['web_round']
+    assert cursor['dictation_answers'] == {}
+
+    def check(answer: str, view: dict) -> dict:
+        response = client.post(endpoint + '/round-check', headers=headers, json={
+            'session_token': document['session_token'], 'question_id': view['question_id'],
+            'step': view['step'], 'answer': answer,
+        })
+        assert response.status_code == 200, response.json
+        return response.json['round']
+
+    for answer in (' NAME ', 'am', 'meet', 'frend'):
+        cursor = check(answer, cursor)
+        assert cursor['result'] is None
+    assert cursor['phase'] == 'correction' and cursor['first_correct'] == 3
+    assert cursor['question_id'] == '3'
+    resumed = client.get(endpoint + query + '&round=' + cursor['id']).json['lesson']['web_round']
+    assert resumed['dictation_answers']['3'] == {'answer': 'frend', 'correct': False, 'expected': 'friend'}
+    assert LessonAttempt.query.filter_by(lesson_id=lesson.id).count() == 0
+
+    done = check('friend', resumed)['result']
+    assert done['score'] == 95 and done['dictation_text'] == transcript
+    assert [item['web_resolution']['rank'] for item in done['feedback']] == [1, 1, 1, 2]
+    assert LessonAttempt.query.filter_by(lesson_id=lesson.id).count() == 1
+
+
 def test_typed_bookmark_preserves_query_and_reaches_the_canonical_page(course: tuple[Any, ...]) -> None:
     client, lesson = cookie_client(course)
     query = '?retry=true&tag=a&tag=b'

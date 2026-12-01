@@ -844,3 +844,17 @@
         font-size: 0.5rem;
     }
 }
+
+.listening-insights {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 8px;
+    margin: 0;
+}
+.listening-insights > div {
+    padding: 10px 12px;
+    border-radius: var(--ins-radius-sm);
+    background: var(--ins-surface-alt);
+}
+.listening-insights dt { font-size: .85rem; color: var(--ins-text-muted); }
+.listening-insights dd { margin: 3px 0 0; color: var(--ins-text); font-size: 1.15rem; font-weight: 650; }

@@ -1,17 +1,16 @@
 {% extends "lesson_base_template.html" %}
 
-{% set component_name = _('Аудио: заполните пропуски') %}
-{% set instruction_text = _('Прослушайте аудио. Затем вставьте слова, которые вы услышали.') %}
-{% set block_description = _('Тренировка восприятия речи и лексики') %}
+{% from 'components/_audio_player.html' import audio_player with context %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-audio-blank-result') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261202') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261202') }}">
 {% endblock %}
 
 {% block lesson_content %}
-<section class="lesson-shell afb-lesson" aria-labelledby="afb-title">
+<section class="lesson-shell afb-lesson practice-audio listening-playback-page" aria-labelledby="afb-title">
   <header class="lesson-shell__header">
-    <h2 class="lesson-shell__title" id="afb-title">{{ _('Аудио: заполните пропуски') }}</h2>
+    <h2 class="visually-hidden" id="afb-title">{{ _('Задания на слух') }}</h2>
     <div class="lesson-shell__meta">
       <span class="lesson-shell__type-icon" aria-hidden="true"><i class="fas fa-volume-up"></i></span>
       <span class="lesson-shell__progress" aria-live="polite" id="afb-progress-label">
@@ -29,47 +28,13 @@
 
     {% set afb_page_size = page_size if page_size else 5 %}
     {% set afb_page_count = ((items|length) + afb_page_size - 1) // afb_page_size %}
-    {% if audio_url %}
-    {# The player sticks while the learner pages through the items: one
-       listening gate per lesson, replays voluntary (audit B9, round 4). #}
-    <article class="lesson-shell__card afb-master-audio{% if afb_page_count > 1 %} afb-master-audio--sticky{% endif %}" data-audio-state="loading">
-      <h3 class="afb-master-audio__title">
-        <i class="fas fa-headphones"></i>
-        {{ _('Аудио к заданию') }}
-      </h3>
-      {# Аудио рендерится сразу, чтобы браузер тянул metadata без задержки.
-         Поверх него на время загрузки лежит лёгкий оверлей. На error/timeout
-         показываем красный alert вместо плеера. #}
-      <div class="afb-audio-wrapper">
-        <audio id="afb-main-audio" controls preload="auto"
-               aria-label="{{ _('Аудио к заданию') }}">
-          <source src="{{ audio_url }}" type="audio/mpeg">
-          <source src="{{ audio_url }}" type="audio/ogg">
-          {{ _('Ваш браузер не поддерживает аудио.') }}
-        </audio>
-        <div class="afb-audio-loading" id="afb-audio-loading">
-          <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
-          {{ _('Загрузка аудио…') }}
-        </div>
-      </div>
-      <div class="afb-audio-error" id="afb-audio-error" hidden>
-        <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
-        {{ _('Аудио не загрузилось. Попробуйте обновить страницу.') }}
-      </div>
+    {% if audio_url and items|rejectattr('audio_clip_url')|list %}
+    <article class="lesson-shell__card afb-master-audio{% if afb_page_count > 1 %} afb-master-audio--sticky{% endif %}">
+      {% call audio_player(none, _('Общая запись'), compact=true, source=audio_url, player_id='afb-main-audio') %}{% endcall %}
     </article>
-    {% elif not items|selectattr('audio_clip_url')|list %}
-    <p class="text-secondary">{{ _('К этому заданию нет аудиозаписи.') }}</p>
     {% endif %}
 
-    {% if audio_url %}
-    <div class="afb-listen-gate" id="afb-listen-gate" role="note">
-      <i class="fas fa-lock"></i>
-      {{ _('Прослушайте не менее 30 процентов записи, чтобы открыть задания.') }}
-    </div>
-    {% endif %}
-
-    <div class="afb-items{% if audio_url %} afb-items--locked{% endif %}" id="afb-items"
-         data-page-size="{{ afb_page_size }}" data-page-count="{{ afb_page_count }}">
+    <div class="afb-items" id="afb-items" data-page-size="{{ afb_page_size }}" data-page-count="{{ afb_page_count }}">
     {# Захватываем индекс родительского цикла в локальную переменную —
        внутри вложенного {% for opt %} `loop.index0` означал бы индекс
        опции, а не урока, и onclick дёргал бы чужой item. #}
@@ -91,20 +56,12 @@
              data-index="{{ item_idx }}"
              data-mode="{{ 'options' if item.options else 'input' }}">
       <header class="afb-item__header">
-        <span class="afb-item__num">{{ loop.index }}</span>
-        {% if item.audio_clip_url %}
-        <button class="afb-item__clip-btn" type="button"
-          onclick="playClip({{ item_idx }})"
-          aria-label="{{ _('Прослушать фрагмент') }}"
-          title="{{ _('Прослушать фрагмент') }}">
-          <i class="fas fa-play" id="clip-icon-{{ item_idx }}"></i>
-        </button>
-        <audio id="clip-audio-{{ item_idx }}" preload="none">
-          <source src="{{ item.audio_clip_url }}" type="audio/mpeg">
-        </audio>
-        {% endif %}
-        <span class="afb-item__gap-text">{{ item.text_with_gap }}</span>
+        <p>{{ _('Прослушайте фразу и выберите пропущенное слово.') if item.options else _('Прослушайте фразу и напишите пропущенное слово.') }}</p>
       </header>
+      {% if item.audio_clip_url %}
+        {% call audio_player(none, _('Прослушать запись'), compact=true, source=item.audio_clip_url, player_id='clip-audio-' ~ item_idx) %}{% endcall %}
+      {% endif %}
+      <p class="afb-item__gap-text" lang="en">{% if '___' in (item.text_with_gap or '') %}{% set parts = item.text_with_gap.split('___', 1) %}{{ parts[0] }}<span class="afb-gap" data-afb-gap aria-label="{{ _('Пропуск') }}"></span>{{ parts[1] }}{% else %}{{ item.text_with_gap }}{% endif %}</p>
 
       {% if item.options %}
       <div class="afb-item__options" id="afb-options-{{ item_idx }}" role="group"
@@ -138,6 +95,9 @@
 
       <div class="afb-item__feedback" id="afb-feedback-{{ item_idx }}" role="status"></div>
       <div class="afb-item__reveal" id="afb-reveal-{{ item_idx }}" role="note"></div>
+      <p class="practice-audio__instruction" data-afb-listen-note>{{ _('Прослушайте запись полностью, чтобы проверить ответ.') if item.audio_clip_url or audio_url else _('Запись временно недоступна.') }}</p>
+      <button class="lsn-btn lsn-btn--primary afb-item__check" type="button" disabled
+              data-afb-check="{{ item_idx }}">{{ _('Проверить ответ') }}</button>
     </article>
     {% endfor %}
     {% if items %}</div>{% endif %}
@@ -235,161 +195,64 @@ document.addEventListener('DOMContentLoaded', function _wirePager() {
 });
 
 let replayCount = 0;
-let mainAudioHasPlayed = false;
-let mainAudioConsumed = false;
-
-function playClip(idx) {
-  const audio = document.getElementById('clip-audio-' + idx);
-  if (!audio) return;
-  audio.currentTime = 0;
-  audio.play().catch(() => {});
-}
+const listenedItems = new Set();
+const checkingItems = new Set();
 
 function unlockAfbItems() {
-  const items = document.getElementById('afb-items');
-  if (items) items.classList.remove('afb-items--locked');
-  const gate = document.getElementById('afb-listen-gate');
-  if (gate) gate.hidden = true;
+  for (let idx = 0; idx < totalItems; idx++) listenedItems.add(idx);
 }
 
-function _showAudioError() {
-  const card = document.querySelector('.afb-master-audio');
-  if (!card || card.dataset.audioState === 'error') return;
-  card.dataset.audioState = 'error';
-  const loading = document.getElementById('afb-audio-loading');
-  if (loading) loading.hidden = true;
-  const wrap = document.querySelector('.afb-audio-wrapper');
-  if (wrap) wrap.hidden = true;
-  const err = document.getElementById('afb-audio-error');
-  if (err) err.hidden = false;
-  // Если аудио не загрузилось, не блокируем ученика навсегда — открываем
-  // задания через 1 сек, чтобы хотя бы можно было пройти урок руками.
-  setTimeout(unlockAfbItems, 1000);
+function syncAfbCheck(idx) {
+  const item = document.getElementById('afb-item-' + idx);
+  if (!item) return;
+  const button = item.querySelector('[data-afb-check]');
+  const note = item.querySelector('[data-afb-listen-note]');
+  const resolved = itemState[idx] !== 'pending';
+  note.hidden = resolved || listenedItems.has(idx);
+  button.hidden = resolved;
+  button.disabled = !listenedItems.has(idx) || checkingItems.has(idx)
+    || !document.getElementById('afb-answer-' + idx).value.trim();
 }
 
-function _showAudioReady() {
-  const card = document.querySelector('.afb-master-audio');
-  if (card) card.dataset.audioState = 'ready';
-  const loading = document.getElementById('afb-audio-loading');
-  if (loading) loading.hidden = true;
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-  const mainAudio = document.getElementById('afb-main-audio');
-  if (!mainAudio) {
-    // Нет аудио вовсе — задания доступны сразу.
-    unlockAfbItems();
-    return;
+document.addEventListener('DOMContentLoaded', async () => {
+  const {mountLessonAudio} = await import({{ url_for('static', filename='js/lesson-compact-audio.js', v='20261202')|tojson }})
+    .catch(() => ({mountLessonAudio: root => {
+      root.querySelector('[data-audio-status]').textContent = {{ _('Не удалось загрузить плеер. Обновите страницу.')|tojson }};
+    }}));
+  const clipItems = new Set();
+  for (const root of document.querySelectorAll('.afb-item [data-llt-audio]')) {
+    const idx = Number(root.closest('.afb-item').dataset.index);
+    clipItems.add(idx);
+    root.dataset.replayLabel = {{ _('Прослушать ещё раз')|tojson }};
+    mountLessonAudio(root, () => {
+      listenedItems.add(idx);
+      syncAfbCheck(idx);
+    });
   }
-
-  // Состояние загрузки: показываем «Загрузка…» пока браузер не подтянул
-  // метаданные. Если событие уже отстрелило до того, как мы навесили
-  // listener — проверяем readyState напрямую.
-  function _checkAudioReady() {
-    if (Number.isFinite(mainAudio.duration) && mainAudio.duration > 0) {
-      _showAudioReady();
-      return true;
-    }
-    return false;
-  }
-  mainAudio.addEventListener('error', _showAudioError);
-  mainAudio.querySelector('source:last-of-type')?.addEventListener('error', _showAudioError);
-  if (mainAudio.readyState >= 1 && _checkAudioReady()) {
-    // Уже готов — ничего больше делать не нужно.
-  } else {
-    mainAudio.addEventListener('loadedmetadata', _checkAudioReady);
-    mainAudio.addEventListener('canplay', _checkAudioReady);
-    // Fallback — если за 15 сек метаданные не пришли, считаем сломанным.
-    setTimeout(function() {
-      const card = document.querySelector('.afb-master-audio');
-      if (card && card.dataset.audioState === 'loading') _showAudioError();
-    }, 15000);
-  }
-
-  // Gate: разблокируем задания, как только пользователь прослушал хотя бы
-  // 30% длительности (по реально воспроизведённым сегментам — seek-баром
-  // не накрутишь).
-  const THRESHOLD = 0.3;
-  let covered = 0;
-  let lastTime = 0;
-  mainAudio.addEventListener('seeking', () => { lastTime = mainAudio.currentTime; });
-  mainAudio.addEventListener('timeupdate', () => {
-    const dur = mainAudio.duration;
-    if (!Number.isFinite(dur) || dur <= 0) return;
-    const t = mainAudio.currentTime;
-    const delta = t - lastTime;
-    if (delta > 0 && delta <= 2) covered += delta;
-    lastTime = t;
-    if (covered / dur >= THRESHOLD) unlockAfbItems();
-  });
-
-  // Replay-счётчик: считаем только реальные перезапуски (после ended или
-  // seek в начало), а не каждый pause/resume.
-  mainAudio.addEventListener('play', function() {
-    if (!mainAudioHasPlayed) {
-      mainAudioHasPlayed = true;
-    } else if (mainAudioConsumed) {
-      replayCount += 1;
-      mainAudioConsumed = false;
-    }
-  });
-  mainAudio.addEventListener('ended', function() {
-    mainAudioConsumed = true;
-    unlockAfbItems();  // дослушал полностью → точно открываем
-  });
-  mainAudio.addEventListener('seeked', function() {
-    if (mainAudio.currentTime < 0.5) {
-      if (mainAudioHasPlayed && !mainAudio.paused) {
-        replayCount += 1;
-        mainAudioConsumed = false;
-      } else {
-        mainAudioConsumed = true;
+  const master = document.querySelector('.afb-master-audio [data-llt-audio]');
+  if (master) {
+    master.dataset.replayLabel = {{ _('Прослушать ещё раз')|tojson }};
+    mountLessonAudio(master, () => {
+      for (let idx = 0; idx < totalItems; idx++) {
+        if (!clipItems.has(idx)) listenedItems.add(idx);
+        syncAfbCheck(idx);
       }
-    }
-  });
+    });
+  }
+  for (const media of document.querySelectorAll('.afb-lesson audio')) {
+    media.addEventListener('play', () => {
+      if (media.dataset.listenStarted && media.currentTime < .05) replayCount += 1;
+      media.dataset.listenStarted = 'true';
+    });
+  }
 });
 
-// === Live-flow grading ===================================================
-// Каждый ответ проверяется мгновенно после клика/blur, как в sentence_completion.
-// Когда все 5 заданий в terminal-стейте (correct / given-up), автоматически
-// отправляем финальный submit на сервер для каноничной оценки + XP.
-
-const MAX_ATTEMPTS = 3;
 const itemState = new Array(totalItems).fill('pending');  // pending | correct | given-up
 const itemAttempts = new Array(totalItems).fill(0);
 let _finalizing = false;
 
 function _normalize(s) {
   return String(s || '').trim().toLowerCase().replace(/[.,!?;:'"„""«»]/g, '');
-}
-
-function _levenshtein(a, b) {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-  const dp = Array.from({length: a.length + 1}, () => new Array(b.length + 1).fill(0));
-  for (let i = 0; i <= a.length; i++) dp[i][0] = i;
-  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i-1] === b[j-1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i-1][j] + 1, dp[i][j-1] + 1, dp[i-1][j-1] + cost);
-    }
-  }
-  return dp[a.length][b.length];
-}
-
-function _matches(user, expected) {
-  const u = _normalize(user);
-  const e = _normalize(expected);
-  if (!u || !e) return false;
-  if (u === e) return true;
-  // Levenshtein ≤1 только для одиночных слов длиной ≥4 (typo tolerance,
-  // как в server-side _strict_text_match).
-  if (!u.includes(' ') && !e.includes(' ') && e.length >= 4) {
-    return _levenshtein(u, e) <= 1;
-  }
-  return false;
 }
 
 function _setFeedback(idx, kind, label) {
@@ -401,10 +264,18 @@ function _setFeedback(idx, kind, label) {
     : '<i class="fas fa-times-circle"></i> ') + label;
 }
 
+function fillAfbGap(item, expected) {
+  const gap = item?.querySelector('[data-afb-gap]');
+  if (!gap || !expected) return;
+  gap.textContent = expected;
+  gap.removeAttribute('aria-label');
+}
+
 function _showCorrect(idx, expected) {
   itemState[idx] = 'correct';
   const itemEl = document.getElementById('afb-item-' + idx);
   if (itemEl) itemEl.classList.add('afb-item--correct');
+  fillAfbGap(itemEl, expected);
   const inp = document.getElementById('afb-answer-' + idx);
   const mode = itemEl ? itemEl.dataset.mode : 'input';
   if (mode === 'input' && inp) {
@@ -416,7 +287,7 @@ function _showCorrect(idx, expected) {
   if (opts) {
     opts.querySelectorAll('.option-btn').forEach(btn => {
       btn.disabled = true;
-      if (_matches(btn.dataset.option, expected)) {
+      if (_normalize(btn.dataset.option) === _normalize(expected)) {
         btn.classList.add('option-btn--correct');
       }
     });
@@ -430,6 +301,7 @@ function _showGivenUp(idx, userAttempt, expected) {
   itemState[idx] = 'given-up';
   const itemEl = document.getElementById('afb-item-' + idx);
   if (itemEl) itemEl.classList.add('afb-item--wrong');
+  fillAfbGap(itemEl, expected);
   const inp = document.getElementById('afb-answer-' + idx);
   const mode = itemEl ? itemEl.dataset.mode : 'input';
   if (mode === 'input' && inp) {
@@ -440,7 +312,7 @@ function _showGivenUp(idx, userAttempt, expected) {
   if (opts) {
     opts.querySelectorAll('.option-btn').forEach(btn => {
       btn.disabled = true;
-      if (_matches(btn.dataset.option, expected)) {
+      if (_normalize(btn.dataset.option) === _normalize(expected)) {
         btn.classList.add('option-btn--correct');
       }
     });
@@ -490,14 +362,19 @@ async function _serverCheck(idx, value, isFinalTry) {
 }
 
 async function checkInputAnswer(idx) {
-  if (itemState[idx] !== 'pending') return;
+  if (itemState[idx] !== 'pending' || !listenedItems.has(idx) || checkingItems.has(idx)) return;
   const itemEl = document.getElementById('afb-item-' + idx);
   const inp = document.getElementById('afb-answer-' + idx);
   if (!itemEl || !inp) return;
   const val = String(inp.value || '').trim();
   if (!val) return;  // ничего не введено — не дёргаемся
   const isFinalTry = (itemAttempts[idx] + 1) >= MAX_ATTEMPTS;
+  checkingItems.add(idx);
+  syncAfbCheck(idx);
   const res = await _serverCheck(idx, val, isFinalTry);
+  checkingItems.delete(idx);
+  syncAfbCheck(idx);
+  if (inp.value.trim() !== val) return;
   if (!res || res.success === false) {
     // Сеть/валидация подвели — не сжигаем попытку, даём повторить.
     _setFeedback(idx, 'wrong', '{{ _("Не удалось проверить. Попробуйте ещё раз.") }}');
@@ -512,11 +389,18 @@ async function checkInputAnswer(idx) {
   if (itemAttempts[idx] >= MAX_ATTEMPTS) {
     _showGivenUp(idx, val, res.answer || '');
   } else {
+    const wrongBtn = [...itemEl.querySelectorAll('.option-btn')].find(btn => btn.dataset.option === val);
+    if (wrongBtn) {
+      wrongBtn.classList.add('option-btn--wrong');
+      wrongBtn.disabled = true;
+      inp.value = '';
+      syncAfbCheck(idx);
+    }
     _markTryAgain(idx, MAX_ATTEMPTS - itemAttempts[idx]);
   }
 }
 
-async function selectOption(itemIdx, option) {
+function selectOption(itemIdx, option) {
   if (itemState[itemIdx] !== 'pending') return;
   const itemEl = document.getElementById('afb-item-' + itemIdx);
   if (!itemEl) return;
@@ -534,36 +418,14 @@ async function selectOption(itemIdx, option) {
       clicked.setAttribute('aria-pressed', 'true');
     }
   }
-  const isFinalTry = (itemAttempts[itemIdx] + 1) >= MAX_ATTEMPTS;
-  const res = await _serverCheck(itemIdx, option, isFinalTry);
-  if (!res || res.success === false) {
-    _setFeedback(itemIdx, 'wrong', '{{ _("Не удалось проверить. Попробуйте ещё раз.") }}');
-    return;
-  }
-  if (itemState[itemIdx] !== 'pending') return;
-  if (res.correct) {
-    _showCorrect(itemIdx, res.answer || option);
-  } else {
-    itemAttempts[itemIdx] += 1;
-    const wrongBtn = container && container.querySelector(`.option-btn[data-option="${CSS.escape(option)}"]`);
-    if (wrongBtn) {
-      wrongBtn.classList.add('option-btn--wrong');
-      wrongBtn.disabled = true;
-    }
-    if (itemAttempts[itemIdx] >= MAX_ATTEMPTS) {
-      _showGivenUp(itemIdx, option, res.answer || '');
-    } else {
-      _setFeedback(itemIdx, 'wrong',
-        `{{ _("Не то слово. Послушайте ещё раз.") }} ` +
-        `<span class="afb-item__attempts">{{ _("Попыток осталось:") }} ${MAX_ATTEMPTS - itemAttempts[itemIdx]}</span>`);
-    }
-  }
+  syncAfbCheck(itemIdx);
 }
 
 function _updateProgress() {
   let resolved = 0;
   let correct = 0;
   for (let i = 0; i < totalItems; i++) {
+    syncAfbCheck(i);
     if (itemState[i] !== 'pending') resolved++;
     if (itemState[i] === 'correct') correct++;
   }
@@ -646,23 +508,15 @@ function showResults(data, silent = false) {
   }
 }
 
-// Live-input wiring: на blur и Enter — мгновенная проверка. Edit во время
-// pending-стейта чистит подсветку wrong (как в sentence_completion).
-document.addEventListener('focusout', function(e) {
-  const el = e.target;
-  if (!el.classList || !el.classList.contains('afb-input')) return;
-  if (el.readOnly || el.disabled) return;
-  const idx = parseInt(el.getAttribute('data-index') || '-1');
-  if (idx < 0) return;
-  checkInputAnswer(idx);
+document.querySelectorAll('[data-afb-check]').forEach(button => {
+  button.addEventListener('click', () => checkInputAnswer(Number(button.dataset.afbCheck)));
 });
 
 document.addEventListener('keydown', function(e) {
-  if (e.key !== 'Enter') return;
-  const el = e.target;
-  if (!el.classList || !el.classList.contains('afb-input')) return;
+  const input = e.target;
+  if (e.key !== 'Enter' || e.isComposing || !input.classList?.contains('afb-input')) return;
   e.preventDefault();
-  el.blur();  // вызовет focusout → checkInputAnswer
+  document.querySelector('[data-afb-check="' + input.dataset.index + '"]')?.click();
 });
 
 document.addEventListener('input', function(e) {
@@ -670,6 +524,7 @@ document.addEventListener('input', function(e) {
   if (!el.classList || !el.classList.contains('afb-input')) return;
   const idx = parseInt(el.getAttribute('data-index') || '-1');
   if (idx < 0 || itemState[idx] !== 'pending') return;
+  syncAfbCheck(idx);
   el.classList.remove('input--wrong', 'afb-input--wrong');
   const fb = document.getElementById('afb-feedback-' + idx);
   if (fb) { fb.className = 'afb-item__feedback'; fb.innerHTML = ''; }

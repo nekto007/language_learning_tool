@@ -90,6 +90,7 @@ class User(db.Model, UserMixin):
     # Shape: {utm_source, utm_medium, utm_campaign, utm_content, utm_term,
     #         referrer, landing_path, captured_at_iso}
     acquisition_meta = Column(JSONBCompat, nullable=True)
+    listening_playback_rate = Column(Integer, nullable=False, default=100, server_default='100')
 
     referred_by = relationship('User', remote_side='User.id', foreign_keys=[referred_by_id])
 

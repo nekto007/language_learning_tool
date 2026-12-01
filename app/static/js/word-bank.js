@@ -33,6 +33,8 @@
     const labels = new Map(options.map(({value, label}) => [value, label]));
     let values = [...new Set(initial.filter(value => labels.has(value)))];
     let savedText = '';
+    let additionOrder = [...values];
+    let reordering = false, picked = null;
     root.classList.add('word-bank');
 
     const instruction = element('p', 'Нажимайте на слова в правильном порядке.', 'word-bank__hint');
@@ -52,6 +54,7 @@
     const bank = new Map(options.map(({value, label}, index) => {
       const pick = button(label, 'word-bank__tile', () => {
         if (locked || values.includes(value)) return;
+        additionOrder.push(value);
         update([...values, value]);
         const buttons = [...bank.values()];
         const nextTile = buttons.slice(index + 1).find(tile => !tile.disabled)
@@ -70,28 +73,67 @@
     pool.append(...bank.values());
 
     function remove(value) {
+      additionOrder = additionOrder.filter(added => added !== value);
+      if (picked === value) picked = null;
       update(values.filter(selected => selected !== value));
       focusTile(bank.get(value));
     }
 
-    const undo = button('Отменить', 'word-bank__tool', () => remove(values.at(-1)));
+    function focusSelected(value) {
+      focusTile([...sentence.querySelectorAll('[data-selected-word]')].find(tile => tile.dataset.selectedWord === value));
+    }
+
+    function move(value, offset) {
+      const index = values.indexOf(value);
+      const destination = index + offset;
+      if (index < 0 || destination < 0 || destination >= values.length) return;
+      const next = [...values];
+      [next[index], next[destination]] = [next[destination], next[index]];
+      update(next);
+      focusSelected(value);
+    }
+
+    const undo = button('Отменить', 'word-bank__tool', () => remove(additionOrder.at(-1)));
     const clear = button('Очистить', 'word-bank__tool', () => {
+      additionOrder = [];
+      picked = null;
       update([]);
       focusTile(bank.values().next().value);
     });
-    tools.append(undo, clear);
+    const reorder = button('Переставить', 'word-bank__tool', () => {
+      reordering = !reordering;
+      picked = reordering ? values[0] : null;
+      render();
+      if (picked !== null) focusSelected(picked);
+    });
+    const earlier = button('← Раньше', 'word-bank__tool', () => move(picked, -1));
+    const later = button('Позже →', 'word-bank__tool', () => move(picked, 1));
+    tools.append(reorder, earlier, later, undo, clear);
     area.append(heading, sentence, tools);
     root.replaceChildren(instruction, area, element('strong', 'Доступные слова', 'word-bank__pool-heading'), pool);
 
     function render() {
+      if (values.length < 2) reordering = false;
       count.textContent = savedText ? '' : values.length + ' из ' + options.length;
       count.hidden = !!savedText;
       const selection = values.map(value => {
         const label = labels.get(value);
         if (locked) return element('span', label, 'word-bank__tile word-bank__selected');
-        const chip = button(label, 'word-bank__tile word-bank__selected', () => remove(value));
-        chip.setAttribute('aria-label', 'Убрать «' + label + '»');
-        const icon = element('span', '×');
+        const chip = button(label, 'word-bank__tile word-bank__selected', () => {
+          if (!reordering) { remove(value); return; }
+          picked = value;
+          render();
+          focusSelected(value);
+        });
+        chip.dataset.selectedWord = value;
+        chip.setAttribute('aria-label', (reordering ? 'Переставить «' : 'Убрать «') + label + '»');
+        if (reordering) chip.setAttribute('aria-pressed', String(picked === value));
+        chip.addEventListener('keydown', event => {
+          if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+          event.preventDefault();
+          move(value, event.key === 'ArrowLeft' ? -1 : 1);
+        });
+        const icon = element('span', reordering ? '↔' : '×');
         icon.setAttribute('aria-hidden', 'true');
         chip.append(icon);
         return chip;
@@ -108,6 +150,12 @@
       instruction.hidden = locked;
       tools.hidden = locked;
       undo.disabled = clear.disabled = !values.length;
+      reorder.disabled = values.length < 2;
+      reorder.setAttribute('aria-pressed', String(reordering));
+      const position = values.indexOf(picked);
+      earlier.hidden = later.hidden = !reordering;
+      earlier.disabled = position <= 0;
+      later.disabled = position < 0 || position >= values.length - 1;
     }
 
     function update(next) {
@@ -129,6 +177,9 @@
       reset() {
         locked = false;
         savedText = '';
+        additionOrder = [];
+        reordering = false;
+        picked = null;
         update([]);
       },
     };

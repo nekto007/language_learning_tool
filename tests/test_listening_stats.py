@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.curriculum.models import CEFRLevel, ListeningAttempt, Lessons, Module
+from app.curriculum.models import CEFRLevel, LessonAttempt, ListeningAttempt, Lessons, Module
 from app.study.insights_service import get_listening_stats
 from tests.conftest import unique_level_code
 
@@ -44,6 +44,25 @@ def _make_lesson(db_session, lesson_type: str = 'dictation') -> Lessons:
 
 
 class TestGetListeningStats:
+    def test_comprehension_uses_quiz_scores_and_measured_playback_is_separate(self, db_session, test_user):
+        immersion = _make_lesson(db_session, 'listening_immersion')
+        quiz = _make_lesson(db_session, 'listening_quiz')
+        now = datetime.now(timezone.utc)
+        db_session.add_all([
+            ListeningAttempt(user_id=test_user.id, lesson_id=immersion.id, score=100),
+            ListeningAttempt(user_id=test_user.id, lesson_id=immersion.id,
+                             playback_ms=40000, coverage_ms=60000),
+            ListeningAttempt(user_id=test_user.id, lesson_id=quiz.id, score=60),
+            LessonAttempt(user_id=test_user.id, lesson_id=quiz.id, attempt_number=1,
+                          completed_at=now, score=60, passed=True),
+        ])
+        db_session.flush()
+
+        stats = get_listening_stats(test_user.id)
+        assert stats['avg_score'] == stats['comprehension_score'] == 60
+        assert stats['playback_seconds'] == 40
+        assert stats['coverage_seconds'] == 60
+
     def test_empty_state_returns_zeros(self, db_session, app, test_user):
         with app.app_context():
             result = get_listening_stats(test_user.id)

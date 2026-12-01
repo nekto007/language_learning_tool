@@ -1,6 +1,4 @@
 """Language support helps understand tasks without changing answers or grades."""
-import json
-import re
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -54,19 +52,18 @@ def test_quiz_support_preserves_canonical_options_and_keeps_audio_meaning_for_fe
     response = client.get(f'/learn/{lesson.id}/')
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    card = re.search(r'id="question-0"(.*?)id="feedback-0"', html, re.S).group(1)
-    assert 'У меня нет поводка.' not in card
-    if mode == 'off':
-        assert 'У говорящего есть поводок.' not in html
-    else:
-        assert 'У говорящего есть поводок.' in card
-        assert 'Неверно / False' in card and 'Верно / True' in card
-        assert ('<details class="quiz-question-translation">' in card) is (mode == 'toggle')
-    payload = json.loads(re.search(r'questions: (.*),  // Options already shuffled', html).group(1))
-    assert set(payload[0]['options']) == {'True', 'False'}
-    from app.curriculum.grading import process_quiz_submission
-    assert process_quiz_submission(payload, {'0': 'False'})['score'] == 100
-    assert 'data-text="False"' in card and 'data-text="True"' in card
+    document = client.get(f'/curriculum/api/lesson/{lesson.id}/practice?mode=course').json['lesson']
+    assert document['support_mode'] == mode
+    actual = document['questions'][0]
+    assert actual['translation'] == ('У говорящего есть поводок.' if mode != 'off' else None)
+    assert 'У меня нет поводка.' not in str(document)
+    assert "I haven't got a leash." not in str(document)
+    assert {option['label'] for option in actual['options']} == {'True', 'False'}
+    from app.api.native_content import check_course_answer
+    answer = next(option['value'] for option in actual['options'] if option['label'] == 'False')
+    feedback = check_course_answer(lesson, actual, answer)
+    assert feedback['correct'] is True
+    assert feedback['transcript_translation'] == 'У меня нет поводка.'
     # Rendering is presentation-only: it cannot redefine the persisted source.
     db_session.refresh(lesson)
     assert lesson.content['exercises'][0] == question
@@ -80,10 +77,10 @@ def test_an_audio_utterance_is_not_shown_as_the_pre_answer_question(db_session, 
          'audio_translation': 'Я учитель.', 'options': ['Я учитель.', 'Я студент.'], 'correct': 'Я учитель.'},
     ]})
     _login(client, test_user)
-    html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
-    card = re.search(r'id="question-0"(.*?)id="feedback-0"', html, re.S).group(1)
-    assert '<h3 class="question-text">Что вы услышали?</h3>' in card
-    assert '<h3 class="question-text">I am a teacher.</h3>' not in card
+    document = client.get(f'/curriculum/api/lesson/{lesson.id}/practice?mode=course').json['lesson']
+    assert document['questions'][0]['prompt'] == 'Что вы услышали?'
+    assert 'I am a teacher.' not in str(document)
+
 
 
 @pytest.mark.parametrize('code', ['A1', 'A2', 'B1'])

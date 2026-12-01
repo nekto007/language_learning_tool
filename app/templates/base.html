@@ -20,9 +20,10 @@
     <!-- Font Awesome (local) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fontawesome.min.css') }}">
     <!-- Design System (unified CSS) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261124-placement">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261201-llt-reader">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% if current_user.is_authenticated %}
+    <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='1') }}"{% if cabinet_theme_enabled %} data-cabinet-theme-enabled{% endif %}></script>
     <meta name="llt-account-id" content="{{ current_user.id }}">
     <style nonce="{{ csp_nonce }}">
       body.llt-account-invalid > :not(#llt-account-notice) { display: none !important; }
@@ -272,10 +273,10 @@
                            and overlap the right-rail widgets when the bell sat
                            in the hamburger sidebar. z-index lifts above the
                            dashboard cards (which sit on z-index 1000 default). #}
-                        <div id="notif-panel" class="cabinet-notif-panel" style="display:none; position:absolute; right:0; top:100%; width:320px; max-width: calc(100vw - 1.5rem); max-height:60vh; overflow-y:auto; background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,0.12); z-index:1080; padding:0.5rem 0;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 1rem; border-bottom:1px solid #e2e8f0;">
+                        <div id="notif-panel" class="cabinet-notif-panel" style="display:none; position:absolute; right:0; top:100%; width:320px; max-width: calc(100vw - 1.5rem); max-height:60vh; overflow-y:auto; background:var(--cabinet-notif-surface, #fff); border:1px solid var(--cabinet-notif-line, #e2e8f0); border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,0.12); z-index:1080; padding:0.5rem 0;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 1rem; border-bottom:1px solid var(--cabinet-notif-line, #e2e8f0);">
                                 <span style="font-weight:600; font-size:0.9rem;">Уведомления</span>
-                                <a href="#" id="notif-mark-all-read" style="font-size:0.75rem; color:#2563eb; text-decoration:none;">Прочитать все</a>
+                                <a href="#" id="notif-mark-all-read" style="font-size:0.75rem; color:var(--cabinet-notif-link, #2563eb); text-decoration:none;">Прочитать все</a>
                             </div>
                             <div id="notif-list" style="padding:0.25rem 0;">
                                 <div style="text-align:center; color:#94a3b8; padding:1rem; font-size:0.85rem;">Загрузка...</div>
@@ -300,7 +301,7 @@
                     </li>
                     <!-- User Menu -->
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside">
                             <i class="fas fa-user-circle me-1"></i><span class="cabinet-nav__username" title="{{ current_user.username }}">{{ current_user.username }}</span>
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
@@ -319,6 +320,15 @@
                             <li><a class="dropdown-item" href="{{ url_for('feedback.my_feedback_list') }}"><i class="fas fa-comment-dots me-2"></i>Мои обращения</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('study.settings') }}"><i class="fas fa-cog me-2"></i>Настройки</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('modules.settings') }}"><i class="fas fa-puzzle-piece me-2"></i>Модули</a></li>
+                            <li class="cabinet-theme-menu" hidden>
+                                <label for="cabinet-theme-choice">{{ _('Тема') }}</label>
+                                <select class="form-select form-select-sm" id="cabinet-theme-choice"{% if not cabinet_theme_enabled %} aria-describedby="cabinet-theme-scope"{% endif %}>
+                                    <option value="system">{{ _('Как в системе') }}</option>
+                                    <option value="light">{{ _('Светлая') }}</option>
+                                    <option value="dark">{{ _('Тёмная') }}</option>
+                                </select>
+                                {% if not cabinet_theme_enabled %}<small id="cabinet-theme-scope">{{ _('Для уроков с поддержкой темы') }}</small>{% endif %}
+                            </li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt me-2"></i>Выход</a></li>
                         </ul>
@@ -623,7 +633,7 @@ function loadNotifications() {
                 // align-items:flex-start so the icon sits at the top of a
                 // wrapping title (was center → icon floated mid-line when
                 // the title spanned two lines on iPad/tablet).
-                a.style.cssText = 'display:flex;gap:0.625rem;padding:0.75rem 1rem;text-decoration:none;align-items:flex-start;' + (n.read ? '' : 'background:#f0f7ff;');
+                a.style.cssText = 'display:flex;gap:0.625rem;padding:0.75rem 1rem;text-decoration:none;align-items:flex-start;' + (n.read ? '' : 'background:var(--cabinet-notif-unread, #f0f7ff);');
                 var icon = document.createElement('span');
                 icon.style.cssText = 'font-size:1.25rem;flex-shrink:0;line-height:1.2;';
                 icon.textContent = n.icon;
@@ -631,12 +641,12 @@ function loadNotifications() {
                 var body = document.createElement('div');
                 body.style.cssText = 'min-width:0;flex:1;';
                 var title = document.createElement('div');
-                title.style.cssText = 'font-size:0.85rem;font-weight:' + (n.read ? '400' : '600') + ';color:#0f172a;line-height:1.35;word-break:break-word;';
+                title.style.cssText = 'font-size:0.85rem;font-weight:' + (n.read ? '400' : '600') + ';color:var(--cabinet-notif-ink, #0f172a);line-height:1.35;word-break:break-word;';
                 title.textContent = n.title;
                 body.appendChild(title);
                 if (n.message) {
                     var msg = document.createElement('div');
-                    msg.style.cssText = 'font-size:0.75rem;color:#64748b;line-height:1.4;word-break:break-word;margin-top:0.125rem;white-space:pre-line;';
+                    msg.style.cssText = 'font-size:0.75rem;color:var(--cabinet-notif-muted, #64748b);line-height:1.4;word-break:break-word;margin-top:0.125rem;white-space:pre-line;';
                     msg.textContent = n.message;
                     body.appendChild(msg);
                 }

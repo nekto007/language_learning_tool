@@ -19,6 +19,9 @@ from typing import Any
 PASSING_SCORE_DEFAULT = 70
 PASSING_SCORE_QUIZ = 50
 PASSING_SCORE_FINAL_TEST = 75
+QUIZ_FAMILY = frozenset({
+    'listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'translation_quiz',
+})
 QUIZ_LESSON_TYPES = frozenset({
     'grammar', 'quiz', 'ordering_quiz', 'translation_quiz',
     'listening_quiz', 'dialogue_completion_quiz',

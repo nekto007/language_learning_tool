@@ -204,7 +204,7 @@
       retry.id = 'completion-retry-lesson';
       retry.className = branded ? 'lesson-result__return' : 'lsn-btn lsn-btn--outline';
       retry.href = retryUrl.toString();
-      retry.textContent = branded ? _t('retry_full_lesson', 'Пройти урок ещё раз')
+      retry.textContent = branded ? opts.brandedRetryLabel || _t('retry_full_lesson', 'Пройти урок ещё раз')
         : opts.retry_label || _t('retry_lesson', 'Пройти ещё раз');
       if (branded) actions.append(retry);
       else actions.insertBefore(retry, actions.firstChild);

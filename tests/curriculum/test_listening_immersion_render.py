@@ -5,11 +5,6 @@ import uuid
 from pathlib import Path
 
 import pytest
-from flask import Flask
-from flask.testing import FlaskClient
-from sqlalchemy.orm import scoped_session
-
-from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from tests.conftest import unique_level_code
 
@@ -129,7 +124,10 @@ class TestListeningImmersionRoute:
         resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
 
-    def test_get_includes_audio_url(self, app, db_session, test_user, client):
+    def test_get_includes_audio_url(self, app, db_session, test_user, client, monkeypatch):
+        from app.curriculum.listening_playback import Recording
+        monkeypatch.setattr("app.curriculum.routes.listening_playback.recording_for",
+                            lambda _: Recording("/static/audio/lesson_audio.mp3", 60000, "audio"))
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
         resp = client.get(f"/learn/{lesson.id}/")
@@ -173,119 +171,102 @@ class TestListeningImmersionRoute:
 # ---------------------------------------------------------------------------
 
 class TestListeningImmersionSubmit:
-    def test_failed_progress_commit_does_not_claim_completion(
-        self, app: Flask, db_session: scoped_session, test_user: User,
-        client: FlaskClient, monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
+    @pytest.fixture
+    def playback(self, db_session, test_user, client, monkeypatch):
+        from app.curriculum import listening_playback as engine
+        from app.curriculum.routes import listening_playback as routes
+
         lesson = _make_listening_immersion_lesson(db_session)
         _login(client, test_user)
-        client.get(f"/learn/{lesson.id}/")
-        lesson_id, user_id = lesson.id, test_user.id
+        recording = engine.Recording('/static/audio/lesson_audio.mp3', 60000, 'fixed-audio')
+        monkeypatch.setattr(engine, 'recording_for', lambda _: recording)
+        monkeypatch.setattr(routes, 'recording_for', lambda _: recording)
+        self.clock = 1000000
+        monkeypatch.setattr(engine, '_now_ms', lambda: self.clock)
+        self.endpoint = f'/curriculum/api/lesson/{lesson.id}/listening-playback'
+        self.submit = f'/curriculum/api/lesson/{lesson.id}/submit'
+        self.client = client
+        response = client.post(self.endpoint, json={'action': 'open'})
+        assert response.status_code == 200
+        self.stream = response.json['stream']
+        return lesson
 
-        def failed_commit() -> None:
-            raise RuntimeError("test commit failure")
+    def save(self, sequence: int, elapsed: int, ranges: list, stream: str | None = None):
+        return self.client.post(self.endpoint, json={
+            'action': 'save', 'stream': stream or self.stream, 'sequence': sequence,
+            'elapsed_ms': elapsed, 'ranges': ranges, 'position_ms': 58000, 'mode': 'translation',
+        })
 
-        with monkeypatch.context() as context:
-            context.setattr(db_session, "commit", failed_commit)
-            response = client.post(
-                f"/curriculum/api/lesson/{lesson_id}/submit",
-                json={"self_assessed": True, "lesson_type": "listening_immersion"},
-            )
-        assert response.status_code == 500
-        assert response.json["success"] is False
-        progress = LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson_id).one()
-        assert progress.status == "in_progress"
+    def finish(self):
+        return self.client.post(self.submit, json={'playback_stream': self.stream})
 
-    def test_submit_self_assessed_completes(self, app, db_session, test_user, client):
-        lesson = _make_listening_immersion_lesson(db_session)
-        _login(client, test_user)
-        client.get(f"/learn/{lesson.id}/")
-        resp = client.post(
-            f"/curriculum/api/lesson/{lesson.id}/submit",
-            json={"self_assessed": True, "lesson_type": "listening_immersion"},
-            content_type="application/json",
-        )
-        assert resp.status_code == 200
-        data = resp.get_json()
-        assert data.get("completed") is True
+    def test_seek_repeats_and_incomplete_coverage_do_not_complete(self, playback):
+        assert self.client.post(self.submit, json={'self_assessed': True}).status_code == 409
+        assert self.save(1, 0, []).json['covered_ms'] == 0
+        self.clock += 35000
+        assert self.save(2, 30000, [[0, 3000]] * 10).json['covered_ms'] == 3000
+        assert self.finish().status_code == 409
 
-    def test_submit_marks_progress_completed(self, app, db_session, test_user, client):
-        lesson = _make_listening_immersion_lesson(db_session)
-        _login(client, test_user)
-        client.get(f"/learn/{lesson.id}/")
-        client.post(
-            f"/curriculum/api/lesson/{lesson.id}/submit",
-            json={"self_assessed": True, "lesson_type": "listening_immersion"},
-        )
-        progress = LessonProgress.query.filter_by(
-            user_id=test_user.id, lesson_id=lesson.id
-        ).first()
-        assert progress is not None
-        assert progress.status == "completed"
+    def test_full_at_1_5x_grants_xp_once_and_replay_starts_fresh(self, playback, test_user):
+        from app.curriculum.models import DailyStudyMinutes, ListeningAttempt
 
-    def test_submit_without_self_assess_does_not_complete(
-        self, app, db_session, test_user, client
-    ):
-        lesson = _make_listening_immersion_lesson(db_session)
-        _login(client, test_user)
-        client.get(f"/learn/{lesson.id}/")
-        resp = client.post(
-            f"/curriculum/api/lesson/{lesson.id}/submit",
-            json={"self_assessed": False, "lesson_type": "listening_immersion"},
-        )
-        assert resp.status_code == 200
-        data = resp.get_json()
-        assert data.get("completed") is False
-        progress = LessonProgress.query.filter_by(
-            user_id=test_user.id, lesson_id=lesson.id
-        ).first()
-        # Still in_progress, not completed
-        assert progress.status != "completed"
+        self.clock += 40000
+        assert self.save(1, 40000, [[0, 60000]]).json['ready'] is True
+        first = self.finish()
+        assert first.status_code == 200 and first.json['completed'] is True
+        result = first.json['listening_playback']
+        assert result['covered_ms'] == 60000 and result['played_ms'] == 40000
+        assert result['course_xp'] > 0 and result['listening_xp'] > 0
+        assert self.finish().json['listening_playback'] == result
+        attempts = ListeningAttempt.query.filter_by(user_id=test_user.id, lesson_id=playback.id)
+        assert attempts.count() == 1 and attempts.one().score is None
+        assert attempts.one().playback_ms == 40000
+        assert DailyStudyMinutes.query.filter_by(user_id=test_user.id).count() == 0
 
-    def test_submit_logs_listening_attempt(self, app, db_session, test_user, client):
-        from app.curriculum.models import ListeningAttempt
-        lesson = _make_listening_immersion_lesson(db_session)
-        _login(client, test_user)
-        client.get(f"/learn/{lesson.id}/")
-        before = ListeningAttempt.query.filter_by(
-            user_id=test_user.id, lesson_id=lesson.id
-        ).count()
-        client.post(
-            f"/curriculum/api/lesson/{lesson.id}/submit",
-            json={"self_assessed": True, "lesson_type": "listening_immersion"},
-        )
-        after = ListeningAttempt.query.filter_by(
-            user_id=test_user.id, lesson_id=lesson.id
-        ).count()
-        assert after == before + 1
+        opened = self.client.post(self.endpoint, json={'action': 'open', 'replay': True})
+        assert opened.json['covered_ms'] == 0
+        previous = self.stream
+        self.stream = opened.json['stream']
+        assert previous != self.stream
+        self.clock += 60000
+        self.save(1, 60000, [[0, 60000]])
+        second = self.finish().json['listening_playback']
+        assert second['course_xp'] == second['listening_xp'] == 0
+        assert attempts.count() == 2
 
-    def test_resubmit_does_not_duplicate_listening_attempt(
-        self, app, db_session, test_user, client
-    ):
-        """Re-submitting after completion must not log a second ListeningAttempt.
+    def test_removed_course_progress_invalidates_finished_playback(self, playback, test_user, db_session):
+        self.clock += 40000
+        assert self.save(1, 40000, [[0, 60000]]).json['ready'] is True
+        assert self.finish().json['completed'] is True
+        progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=playback.id).one()
+        db_session.delete(progress)
+        db_session.commit()
 
-        Verifies the `was_already_completed` idempotency guard in
-        _process_listening_immersion_submission.
-        """
-        from app.curriculum.models import ListeningAttempt
-        lesson = _make_listening_immersion_lesson(db_session)
-        _login(client, test_user)
-        client.get(f"/learn/{lesson.id}/")
-        client.post(
-            f"/curriculum/api/lesson/{lesson.id}/submit",
-            json={"self_assessed": True, "lesson_type": "listening_immersion"},
-        )
-        count_after_first = ListeningAttempt.query.filter_by(
-            user_id=test_user.id, lesson_id=lesson.id
-        ).count()
-        client.post(
-            f"/curriculum/api/lesson/{lesson.id}/submit",
-            json={"self_assessed": True, "lesson_type": "listening_immersion"},
-        )
-        count_after_second = ListeningAttempt.query.filter_by(
-            user_id=test_user.id, lesson_id=lesson.id
-        ).count()
-        assert count_after_second == count_after_first
+        assert self.finish().json['error'] == 'playback_changed'
+        reopened = self.client.post(self.endpoint, json={'action': 'open'}).json
+        assert reopened['ready'] is False
+        assert reopened['covered_ms'] == 0
+        assert reopened['stream'] != self.stream
+
+    def test_resume_restores_position_mode_and_unique_coverage(self, playback):
+        self.clock += 20000
+        assert self.save(1, 20000, [[0, 15000]]).json['covered_ms'] == 15000
+        reopened = self.client.post(self.endpoint, json={'action':'open'})
+        assert reopened.json['position_ms'] == 58000
+        assert reopened.json['mode'] == 'translation'
+        assert reopened.json['played_ms'] == 20000
+        assert self.save(2, 20000, []).status_code == 409
+        self.stream = reopened.json['stream']
+        self.clock += 30000
+        result = self.save(1, 30000, [[15000,60000]])
+        assert result.json['ready'] is True and result.json['played_ms'] == 50000
+
+    def test_server_rejects_bad_ranges_and_client_clock_jump(self, playback):
+        assert self.save(1, 0, [[0, 60000]]).status_code == 400
+        assert self.save(1, 40000, [[0, 60000]]).status_code == 400
+        self.clock += 1000
+        assert self.save(1, 1000, [[-7, 1000]]).status_code == 400
+        assert self.save(1, 1000, [[0, 1000]]).json['covered_ms'] == 1000
 
 
 # ---------------------------------------------------------------------------

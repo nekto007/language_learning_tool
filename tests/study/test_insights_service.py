@@ -1631,7 +1631,10 @@ class TestInsightsWidgetsFallback:
 
     def test_listening_stats_empty_user_all_zeros(self, app, db_session, test_user):
         result = get_listening_stats(test_user.id)
-        assert result == {'total_lessons': 0, 'avg_score': 0.0, 'total_replays': 0}
+        assert result == {
+            'total_lessons': 0, 'avg_score': 0.0, 'total_replays': 0,
+            'comprehension_score': None, 'immersion_lessons': 0, 'playback_seconds': 0.0, 'coverage_seconds': 0.0,
+        }
 
     def test_writing_stats_empty_user_all_zeros(self, app, db_session, test_user):
         result = get_writing_stats(test_user.id)

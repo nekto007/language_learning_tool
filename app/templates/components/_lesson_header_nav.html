@@ -11,6 +11,7 @@ back to the plan view in one click without bouncing through the module list.
 Catalog flow falls back to the standard 4-level breadcrumb (Курсы → Level
 → Module → Lesson) so the in-catalog browsing experience is unchanged.
 #}
+{% from 'components/_practice_topic.html' import practice_topic %}
 {% set _dp = daily_plan_ctx %}
 {% if _dp and _dp.is_daily_plan %}
   <nav class="breadcrumb-nav breadcrumb-nav--plan" aria-label="Навигация">
@@ -19,7 +20,7 @@ Catalog flow falls back to the standard 4-level breadcrumb (Курсы → Level
     <span class="breadcrumb-nav__plan-label">План дня</span>
     {% if lesson and lesson.title and not omit_current_crumb %}
       <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
-      <span class="breadcrumb-nav__current">{{ lesson.title }}</span>
+      <span class="breadcrumb-nav__current">{{ practice_topic(lesson) }}</span>
     {% endif %}
   </nav>
 {% elif lesson and lesson.module %}
@@ -33,7 +34,7 @@ Catalog flow falls back to the standard 4-level breadcrumb (Курсы → Level
     <a href="{{ url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) }}">Модуль {{ lesson.module.number }}</a>
     {% if not omit_current_crumb %}
     <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
-    <span class="breadcrumb-nav__current">{{ lesson.title }}</span>
+    <span class="breadcrumb-nav__current">{{ practice_topic(lesson) }}</span>
     {% endif %}
   </nav>
 {% endif %}

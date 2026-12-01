@@ -783,6 +783,7 @@ def insights():
         get_grammar_weaknesses,
         get_learning_summary,
         get_level_eta,
+        get_listening_stats,
         get_personal_bests,
         get_reading_speed_trend,
         get_skills_balance,
@@ -859,6 +860,11 @@ def insights():
         logger.exception("comprehension_by_type failed for user %s", current_user.id)
         comprehension_by_type = []
     try:
+        listening_stats = get_listening_stats(current_user.id)
+    except Exception:
+        logger.exception("listening_stats failed for user %s", current_user.id)
+        listening_stats = None
+    try:
         from config.settings import DEFAULT_TIMEZONE
         tz = getattr(current_user, 'timezone', None) or DEFAULT_TIMEZONE
         study_time_dist = get_study_time_distribution(current_user.id, tz=tz)
@@ -884,6 +890,7 @@ def insights():
         level_eta=level_eta,
         accuracy_trend=acc_trend,
         comprehension_by_type=comprehension_by_type,
+        listening_stats=listening_stats,
         study_time_dist=study_time_dist,
         personal_bests=personal_bests,
     )

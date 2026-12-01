@@ -1,0 +1,5 @@
+{% macro practice_topic(lesson) -%}
+  {%- set title = lesson.title -%}
+  {%- set prefix = {'audio_fill_blank': 'Аудио:', 'translation': 'Перевод:', 'dictation': 'Диктант:'}.get(lesson.type) -%}
+  {{- (title.removeprefix(prefix)|trim or title) if prefix else title -}}
+{%- endmacro %}

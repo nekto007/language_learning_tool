@@ -111,3 +111,6 @@
     scroll-margin-bottom: calc(9rem + env(safe-area-inset-bottom));
   }
 }
+
+.word-bank__selected[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
+.word-bank__tools [hidden] { display: none; }

@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% from 'components/_practice_topic.html' import practice_topic %}
+{% set cabinet_theme_enabled = lesson.type in ('audio_fill_blank', 'dictation', 'translation') %}
 {% set has_branded_result = lesson.type in ('reading', 'quiz', 'listening_immersion_quiz', 'listening_quiz', 'grammar', 'listening_immersion', 'audio_fill_blank', 'shadow_reading', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'writing_prompt') %}
 
 {% block styles %}
@@ -467,6 +469,7 @@
   <div class="lsn-header">
     <div class="lsn-header__top">
       <div class="lsn-header__left">
+        {% if lesson.type not in ('audio_fill_blank', 'translation', 'dictation') %}
         <span class="lsn-badge">
           {% if lesson.type == 'vocabulary' %}
             <svg class="lsn-badge__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 016.5 2H20v20H6.5a2.5 2.5 0 010-5H20"/></svg>
@@ -487,7 +490,8 @@
           {% endif %}
           {{ component_name|default(translate_lesson_type(lesson.type)) }}
         </span>
-        <h1 class="lsn-title">{{ issued_writing_title if issued_writing_title is defined else lesson_display_title|default(lesson.title) }}</h1>
+        {% endif %}
+        <h1 class="lsn-title">{{ issued_writing_title if issued_writing_title is defined else lesson_display_title|default(practice_topic(lesson)) }}</h1>
       </div>
       {# Derive the module's lesson count from the lesson's parent module
          when the calling route does not pass ``total_lessons``. The legacy
@@ -515,7 +519,9 @@
   {% endif %}
 
   {% endblock %}
+  {% if lesson.type not in ('audio_fill_blank', 'translation', 'dictation') %}
   {% include 'curriculum/lessons/_grammar_digest.html' %}
+  {% endif %}
   <!-- Main Content -->
   <div class="lsn-body lesson-content">
     {% block lesson_content %}{% endblock %}
@@ -532,6 +538,7 @@
      lesson is graded (UI-010) — without it focus stayed on the button the
      learner just pressed, which the plan mode then hid. #}
   <div class="lsn-completion{% if has_branded_result %} lesson-result{% endif %}{% if lesson.type == 'reading' %} lesson-result--legacy-reading{% endif %}" id="lesson-completion" data-completion-mode="standalone" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" style="display: none;">
+    {% block completion_heading %}
     {% if has_branded_result %}
       {% include "components/_lesson_completion_heading.html" %}
     {% else %}
@@ -543,6 +550,7 @@
     </div>
     <h3 class="lsn-completion__title">{{ _('Урок завершён!') }}</h3>
     {% endif %}
+    {% endblock %}
     <div class="lsn-completion__grade" id="completion-grade"></div>
     <div class="lsn-completion__score" id="completion-score"></div>
     {% block completion_facts %}{% endblock %}

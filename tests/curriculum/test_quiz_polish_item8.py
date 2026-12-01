@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import pytest
-from flask import url_for
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.routes.grammar_quiz_lessons import (
@@ -78,11 +77,14 @@ def _dialogue_content(instructions: list[str]) -> dict:
 
 
 def _get_quiz(app, client, lesson):
+    from flask_login import login_user
+    from app.curriculum.routes.grammar_quiz_lessons import render_quiz_lesson
+
+    with client.session_transaction() as session:
+        learner_id = session['_user_id']
     with app.test_request_context():
-        url = url_for('learn.lesson_by_id', lesson_id=lesson.id)
-    resp = client.get(url)
-    assert resp.status_code == 200
-    return resp.get_data(as_text=True)
+        login_user(app.login_manager._user_callback(learner_id))
+        return render_quiz_lesson(lesson)
 
 
 # ---------------------------------------------------------------------------

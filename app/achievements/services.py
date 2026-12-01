@@ -1010,7 +1010,7 @@ def check_listening_achievements(user_id: int, db_session=None) -> List[Achievem
     from sqlalchemy import func
 
     from app.achievements.streak_service import get_listening_streak
-    from app.curriculum.models import ListeningAttempt
+    from app.curriculum.models import Lessons, ListeningAttempt
 
     session = db_session if db_session is not None else db.session
 
@@ -1031,13 +1031,15 @@ def check_listening_achievements(user_id: int, db_session=None) -> List[Achievem
         from sqlalchemy import select
         subq = (
             select(ListeningAttempt.score.label('score'))
-            .where(ListeningAttempt.user_id == user_id)
+            .join(Lessons, Lessons.id == ListeningAttempt.lesson_id)
+            .where(ListeningAttempt.user_id == user_id, ListeningAttempt.score.isnot(None),
+                   Lessons.type != 'listening_immersion')
             .order_by(ListeningAttempt.created_at.desc())
             .limit(10)
             .subquery()
         )
-        last_10_avg = session.query(func.avg(subq.c.score)).scalar() or 0.0
-        if last_10_avg >= 90.0:
+        count, last_10_avg = session.query(func.count(subq.c.score), func.avg(subq.c.score)).one()
+        if count == 10 and last_10_avg >= 90.0:
             codes_to_award.add('listening_master')
 
     return AchievementService._award_badges(user_id, codes_to_award)

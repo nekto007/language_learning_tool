@@ -1,26 +1,13 @@
 {% extends "lesson_base_template.html" %}
 
-{% set component_name = _('Перевод') %}
-{% set _mode = mode | default('guided') %}
-{% if _mode == 'guided' %}
-  {% set instruction_text = _('Переведите предложения с русского на английский и впишите ответ. Сначала попробуйте сами; если нужна поддержка — нажмите «Показать опорные слова» (это ключевая лексика, а не готовый ответ). На каждое — 3 попытки.') %}
-  {% set block_description = _('Тренировка письменного перевода с опорными словами') %}
-{% elif _mode == 'open' %}
-  {% set instruction_text = _('Переведите предложения. Известные варианты проверяются автоматически; другую формулировку сверьте с образцом и критериями смысла и грамматики. Опорные слова доступны по кнопке.') %}
-  {% set block_description = _('Перевод с минимальной опорой — для B1+') %}
-{% else %}
-  {% set instruction_text = _('Переведите предложения, сохраняя смысл и стиль. Известные варианты проверяются автоматически. Другую формулировку сверьте с образцом: смысл, грамматика, тон. Это практика с самопроверкой, без автоматической оценки смысла.') %}
-  {% set block_description = _('Свободный перевод с самопроверкой') %}
-{% endif %}
-
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261129-translation-design') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261202-translation') }}">
 {% endblock %}
 
 {% block lesson_content %}
 <section class="lesson-shell translation-lesson" aria-labelledby="translation-lesson-title">
   <header class="lesson-shell__header">
-    <h2 class="lesson-shell__title" id="translation-lesson-title">{{ _('Перевод предложений') }}</h2>
+    <h2 class="visually-hidden" id="translation-lesson-title">{{ _('Задания по переводу') }}</h2>
     <div class="lesson-shell__meta">
       <span class="lesson-shell__type-icon" aria-hidden="true"><i class="fas fa-language"></i></span>
       <span class="lesson-shell__progress" aria-live="polite" id="tr-progress-label">
@@ -55,11 +42,11 @@
       <article class="lesson-shell__card translation-item" id="tr-item-{{ item_idx }}"
                data-index="{{ item_idx }}">
         <header class="translation-item__head">
-          <span class="translation-item__num">{{ loop.index }}</span>
-          <span class="translation-item__label">{{ _('Переведите на английский') }}</span>
+          <span class="translation-item__label">{{ _('Переведите на английский.') }}</span>
         </header>
         <div class="translation-source-card">
-          <div class="translation-source-text">{{ item.russian }}</div>
+          <span class="translation-source-label">{{ _('Русский') }}</span>
+          <div class="translation-source-text" lang="ru">{{ item.russian }}</div>
         </div>
 
         {% if item.hint_words %}
@@ -72,12 +59,9 @@
                   aria-expanded="false"
                   onclick="toggleHints({{ item_idx }}, this)">
             <i class="fas fa-lightbulb"></i>
-            <span>{{ _('Показать опорные слова') }}</span>
+            <span>{{ _('Слова для перевода') }}</span>
           </button>
           <div class="translation-chips-body" hidden>
-            <div class="translation-chips-label">
-              <i class="fas fa-lightbulb"></i> {{ _('Опорные слова (впишите перевод сами):') }}
-            </div>
             <div class="translation-chips">
               {% for word in item.hint_words %}
               {# Опорный словарь, НЕ конструктор: некликабельные подсказки.
@@ -93,19 +77,21 @@
           <label class="translation-input-label" for="tr-answer-{{ item_idx }}">
             <i class="fas fa-pen"></i> {{ _('Ваш перевод:') }}
           </label>
-          <input
+          <textarea
             class="translation-input"
             id="tr-answer-{{ item_idx }}"
             data-index="{{ item_idx }}"
-            type="text"
-            placeholder="{{ _('Введите перевод…') }}"
+            rows="2"
+            placeholder="{{ _('Напишите на английском…') }}"
             autocomplete="off"
             autocorrect="off"
-            spellcheck="false">
+            spellcheck="false"></textarea>
         </div>
 
         <div class="translation-item__feedback" id="tr-feedback-{{ item_idx }}" role="status"></div>
         <div class="translation-item__reveal" id="tr-reveal-{{ item_idx }}" role="note"></div>
+        <button class="lsn-btn lsn-btn--primary translation-item__check" type="button" disabled
+                data-translation-check="{{ item_idx }}">{{ _('Проверить ответ') }}</button>
       </article>
       {% endfor %}
       {% if items %}</div>{% endif %}
@@ -255,7 +241,7 @@ function toggleHints(itemIdx, btn) {
     section.classList.add('translation-chips-section--collapsed');
     btn.setAttribute('aria-expanded', 'false');
     const lbl = btn.querySelector('span');
-    if (lbl) lbl.textContent = '{{ _("Показать опорные слова") }}';
+    if (lbl) lbl.textContent = '{{ _("Слова для перевода") }}';
   }
 }
 
@@ -494,7 +480,13 @@ async function checkTranslationItem(idx, consume) {
   // Final try only when the user is committing (Enter) AND has used the earlier
   // attempts — only then does the server reveal the answer for the correction.
   const isFinalTry = consume === true && (itemAttempts[idx] + 1) >= MAX_ATTEMPTS;
+  if (itemEl.dataset.checking) return;
+  itemEl.dataset.checking = 'true';
+  syncTranslationCheck(idx);
   const res = await _serverCheck(idx, val, isFinalTry);
+  delete itemEl.dataset.checking;
+  syncTranslationCheck(idx);
+  if (inp.value.trim() !== val) return;
   if (!res || res.success === false) {
     // Сеть/валидация подвели — не сжигаем попытку, даём повторить.
     _setFeedback(idx, 'review', res && res.error === 'invalid_answer'
@@ -571,6 +563,7 @@ function _showReviewChoice(idx, value, res) {
 }
 
 function _updateProgress() {
+  for (let idx = 0; idx < totalItems; idx++) syncTranslationCheck(idx);
   let resolved = 0;
   for (let i = 0; i < totalItems; i++) {
     if (itemState[i] !== 'pending') resolved++;
@@ -767,27 +760,28 @@ function _softRetryGivenUp() {
 }
 
 // Live-input wiring
-// `_commitOnBlur` отмечает, что предстоящий blur — это явный commit
-// (Enter), а не случайный уход фокуса. Только commit тратит попытку.
-let _commitOnBlur = false;
-document.addEventListener('focusout', function(e) {
-  const el = e.target;
-  if (!el.classList || !el.classList.contains('translation-input')) return;
-  if (el.readOnly || el.disabled) { _commitOnBlur = false; return; }
-  const idx = parseInt(el.getAttribute('data-index') || '-1');
-  if (idx < 0) { _commitOnBlur = false; return; }
-  const consume = _commitOnBlur;
-  _commitOnBlur = false;
-  checkTranslationItem(idx, consume);
+function syncTranslationCheck(idx) {
+  const button = document.querySelector('[data-translation-check="' + idx + '"]');
+  const input = document.getElementById('tr-answer-' + idx);
+  if (!button || !input) return;
+  button.hidden = itemState[idx] !== 'pending';
+  button.disabled = !input.value.trim() || Boolean(button.closest('article').dataset.checking);
+}
+
+document.querySelectorAll('[data-translation-check]').forEach(button => {
+  button.addEventListener('click', async () => {
+    const idx = Number(button.dataset.translationCheck);
+    await checkTranslationItem(idx, true);
+    syncTranslationCheck(idx);
+  });
 });
 
 document.addEventListener('keydown', function(e) {
-  if (e.key !== 'Enter') return;
-  const el = e.target;
-  if (!el.classList || !el.classList.contains('translation-input')) return;
+  const input = e.target;
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.isComposing
+      || !input.classList?.contains('translation-input')) return;
   e.preventDefault();
-  _commitOnBlur = true;
-  el.blur();
+  document.querySelector('[data-translation-check="' + input.dataset.index + '"]')?.click();
 });
 
 document.addEventListener('input', function(e) {
@@ -795,6 +789,7 @@ document.addEventListener('input', function(e) {
   if (!el.classList || !el.classList.contains('translation-input')) return;
   const idx = parseInt(el.getAttribute('data-index') || '-1');
   if (idx < 0 || itemState[idx] !== 'pending') return;
+  syncTranslationCheck(idx);
   el.classList.remove('input--wrong');
   const fb = document.getElementById('tr-feedback-' + idx);
   if (fb) {fb.className = 'translation-item__feedback'; fb.innerHTML = '';}

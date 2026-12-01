@@ -562,6 +562,8 @@ def grade_dictation_gaps(user_answers: list, items: list, passing_score: int = P
     total = sum(row["total_words"] for row in checked)
     return {**_dictation_accuracy(correct, total, passing_score),
             "correct_words": correct, "total_words": total,
+            "gap_results": [row["total_words"] > 0 and row["correct_words"] == row["total_words"]
+                            for row in checked],
             "word_results": [word for row in checked for word in row["word_results"]]}
 
 

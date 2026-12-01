@@ -8,6 +8,7 @@ from copy import deepcopy
 import json
 import random
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
 from app.curriculum.blank_answers import BLANK_TYPES as FILL_BLANKS, blank_instruction
@@ -244,12 +245,33 @@ def _prompt(row):
     # authored question remains visible; transcripts/audio_text never become a
     # fallback question simply because another display field is empty. Reading
     # questions retain their explicitly authored text.
+    if row.get("type") == "listening_choice" and row.get("prompt_role") == "audio":
+        return _plain(row.get("question_ru")) or "Что вы услышали?"
     keys = ("question", "prompt") if row.get("type") == "listening_choice" else (
         "question", "prompt", "text", "sentence", "incorrect_sentence",
         "dialogue", "russian", "statement",
     )
     values = (_dialogue_text(row.get(key)) if key == "dialogue" else _plain(row.get(key)) for key in keys)
     return "\n".join(dict.fromkeys(filter(None, values)))
+
+
+def _listening_spoken_prompt(row: dict, prompt: str) -> bool:
+    """Identify authored audio text that was entered as a question."""
+    from app.utils.normalization import normalize_quiz_answer
+
+    if row.get('prompt_role') == 'audio':
+        return True
+    transcript = normalize_quiz_answer(row.get('transcript') or row.get('audio_text'))
+    shown = normalize_quiz_answer(prompt)
+    if transcript and shown == transcript:
+        return True
+    if (transcript and transcript == normalize_quiz_answer(row.get('correct'))
+            and transcript not in {'true', 'false'} and '?' not in prompt and '__' not in prompt
+            and re.search(r'[a-z]', prompt, re.I) and not re.search(r'[а-яё]', prompt, re.I)
+            and f' {transcript} ' in f' {shown} '):
+        return True
+    return bool(not transcript and 'перевод' in str(row.get('instruction') or '').casefold()
+                and re.search(r'[a-z]', prompt, re.I) and not re.search(r'[а-яё]', prompt, re.I))
 
 
 def _sentence_prompt(row):
@@ -315,9 +337,16 @@ def _question(lesson, row, index):
         "video_url": media_url(row.get("video_url") or row.get("video"), "video"),
         "section": row.get("_section_label"),
     }
-    if (lesson.type == "listening_quiz" and kind == "listening_choice"
-            and question["translation"] and question["translation"] == question["prompt"]):
-        question["translation"] = None
+    if lesson.type == 'listening_quiz' and kind == 'listening_choice':
+        spoken = _listening_spoken_prompt(row, question['prompt'])
+        if spoken:
+            question['prompt'] = ('Прослушайте и выберите перевод.'
+                                  if 'перевод' in question['instruction'].casefold()
+                                  else _plain(row.get('question_ru')) if row.get('prompt_role') == 'audio'
+                                  else 'Прослушайте и выберите правильный вариант.')
+            question['prompt'] = question['prompt'] or 'Что вы услышали?'
+        if spoken or question['translation'] == question['prompt']:
+            question['translation'] = None
     if kind in CHOICE or (kind in FILL_BLANKS and row.get("options")):
         choices = row.get("options")
         if (
@@ -394,6 +423,11 @@ def _question(lesson, row, index):
         question["prompt"] = f"Пропуск {index+1}" + (
             f' · подсказка: {question["prompt"]}' if question["prompt"] else ""
         )
+    if lesson.type == 'translation_quiz':
+        target = _plain(row.get('target_construction'))
+        question['translation_mode'] = 'targeted' if target else 'free'
+        if target:
+            question['target_construction'] = target
     context = _visible_context(row)
     if context and "context" not in question:
         question["context"] = context
@@ -401,6 +435,9 @@ def _question(lesson, row, index):
         _error()
     if not question["instruction"]:
         question["instruction"] = {
+            'dialogue_completion_quiz': 'Дополните диалог подходящей репликой.',
+            'ordering_quiz': 'Расположите слова в правильном порядке.',
+            'translation_quiz': 'Переведите на английский.',
             'audio_fill_blank': ('Прослушай фразу и выбери слово для пропуска.' if question['input']=='choice'
                                  else 'Прослушай фразу и впиши пропущенное слово.'),
             'dictation': ('Прослушай запись и запиши весь текст.' if question['input']=='long_text'
@@ -699,6 +736,11 @@ def _order_feedback(question: dict, value: str, feedback: dict) -> dict:
     return feedback
 
 
+def is_cyrillic_only_answer(answer: str) -> bool:
+    letters = [char for char in answer if char.isalpha()]
+    return bool(letters) and all(unicodedata.name(char, '').startswith('CYRILLIC ') for char in letters)
+
+
 def check_course_answer(lesson, question, answer, *, include_pair_results: bool = False,
                         include_sentence_match: bool = False) -> dict:
     """Use the submit grader for feedback without writing learner state."""
@@ -719,7 +761,25 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
         raise NativeLessonError("invalid_input") from None
     if lesson.type == 'grammar' or lesson.type in QUIZZES:
         from app.grammar_lab.guided_learning import check_answer
-        return _order_feedback(question, answer, check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
+        result = _order_feedback(question, answer, check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
+        if lesson.type == 'translation_quiz' and not result['correct'] and is_cyrillic_only_answer(answer):
+            result['translation_needs_english'] = True
+        if lesson.type == 'listening_quiz':
+            transcript = _plain(row.get('transcript') or row.get('audio_text'))
+            authored_prompt = _plain(row.get('question') or row.get('prompt'))
+            if _listening_spoken_prompt(row, authored_prompt):
+                transcript = authored_prompt or transcript
+            if transcript.rstrip('.').casefold() not in {'', 'true', 'false'}:
+                result['transcript'] = transcript
+            translation = _plain(row.get('audio_translation') or row.get('translation'))
+            if translation:
+                result['transcript_translation'] = translation
+        if lesson.type in {'listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'translation_quiz'}:
+            if result['explanation'] == 'Сравни свой ответ с правильным вариантом: ' + result['expected']:
+                result['explanation'] = ''
+        if lesson.type == 'ordering_quiz' and (translation := _plain(row.get('translation'))):
+            result['answer_translation'] = translation
+        return result
     scored, feedback, _, _ = grade(lesson, [question], {question['id']: answer}, 50,
                                   selected_rows=[row], include_sentence_match=include_sentence_match)
     result = feedback[0]
@@ -1159,7 +1219,9 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         attempt.total_questions = grade.get(
             "total_questions", grade.get("total_items", len(feedback))
         )
-        if lesson.type in ("quiz", "grammar") and questions is not None:
+        from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES
+
+        if lesson.type in DISPUTABLE_LESSON_TYPES and questions is not None:
             from app.curriculum.dispute_credit import submitted_mistakes
 
             attempt.submission_nonce = sealed["nonce"]
@@ -1203,12 +1265,15 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             db,
             source="grammar" if lesson.type == "grammar" else "quiz",
         )
-    award = None
+    award = listening_award = None
     if completed:
-        award = maybe_award_curriculum_xp(current_user.id, lesson, db_session=db,
-                                          score=score if xp_score is None else xp_score)
+        reward_details = {'submission_nonce': sealed['nonce']} if weighted and lesson.type == 'translation_quiz' else {}
+        award = maybe_award_curriculum_xp(
+            current_user.id, lesson, db_session=db, score=score if xp_score is None else xp_score,
+            **reward_details,
+        )
         if telemetry.get("listening"):
-            maybe_award_listening_xp(
+            listening_award = maybe_award_listening_xp(
                 current_user.id,
                 lesson.id,
                 score=score if score is not None else 100.0,
@@ -1218,6 +1283,11 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             maybe_award_writing_xp(current_user.id, lesson.id, db_session=db)
     if include_xp:
         response = {**response, "xp_awarded": award.xp_awarded if award is not None else 0}
+        if lesson.type in ('listening_quiz', 'dictation'):
+            response['xp_breakdown'] = {
+                'course': award.xp_awarded if award else 0,
+                'listening': listening_award.xp_awarded if listening_award else 0,
+            }
         progress.data = {**progress.data, "_native_submission": {"nonce": sealed["nonce"], "response": response}}
     db.session.flush()
     deferred_web = weighted and not was_completed and response["correct_count"] < response["total_count"]
