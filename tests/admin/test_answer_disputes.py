@@ -19,6 +19,7 @@ from app.curriculum.answer_disputes import AnswerDispute, AnswerDisputeReport, r
 from app.curriculum.models import Lessons, Module
 from app.grammar_lab.answer_review import effective_content
 from app.grammar_lab.models import GrammarExercise, GrammarTopic
+from app.notifications.models import Notification
 from app.utils.db import db
 
 INDEX = '/admin/answer-disputes'
@@ -130,6 +131,7 @@ def test_real_preview_apply_and_open_next(
     assert applied.status_code == 303 and urlsplit(applied.location).path == f'{INDEX}/{other.id}'
     assert case.status == 'applied'
     assert effective_content(ex)['alternatives'] == ['Pretty shoes']
+    assert Notification.query.filter_by(user_id=test_user.id, type='answer_review').one().popup_pending
     assert admin_client.post(path + '/decide', data={'preview_token': token}).status_code == 409
     assert AdminAuditLog.query.filter_by(action='answer_dispute.add', target_type='answer_dispute',
                                          target_id=case.id).count() == 1
@@ -286,3 +288,64 @@ def test_confirmation_requires_same_actor_fresh_source_and_csrf(
     assert case.status == 'pending'
     assert 'alternatives' not in effective_content(ex)
     assert AnswerDisputeReport.query.filter_by(dispute_id=case.id).one().thanked_at is None
+
+
+def test_rejection_previews_and_notifies_only_its_reporters_once(
+    admin_client: FlaskClient, client: FlaskClient, admin_user: User, test_user: User,
+    db_session: scoped_session, lab_case: tuple[AnswerDispute, GrammarExercise],
+) -> None:
+    case, exercise = lab_case
+    path = f'{INDEX}/{case.id}'
+    case.review = {'reason': 'Служебное замечание модератора'}
+    db_session.commit()
+    form = {'action': 'reject', 'version': _field(_page(admin_client.get(path)), 'version')}
+    preview = admin_client.post(path + '/preview', data=form | {'rejection_explanation': '   '})
+    assert preview.status_code == 400
+    assert 'Укажите объяснение' in preview.get_data(as_text=True)
+    explanation = 'В задании нужно перевести фразу.\nУточните значение прилагательного.'
+    preview = _page(admin_client.post(path + '/preview', data=form | {'rejection_explanation': explanation}))
+    assert preview.select_one('#preview-rejection-explanation').get_text() == explanation
+    assert Notification.query.filter_by(type='answer_review').count() == 0
+
+    data = {'preview_token': _field(preview, 'preview_token'), 'rejection_explanation': 'Другой текст'}
+    assert admin_client.post(path + '/decide', data=data).status_code == 303
+    assert admin_client.post(path + '/decide', data=data).status_code == 409
+    assert case.status == 'dismissed'
+    assert effective_content(exercise)['correct_answer'] == 'Nice shoes'
+    report = AnswerDisputeReport.query.filter_by(dispute_id=case.id).one()
+    assert report.credited_at is None
+    notification = Notification.query.filter_by(type='answer_review').one()
+    assert notification.user_id == test_user.id
+    assert notification.link == f'/grammar-lab/topic/{exercise.topic.slug}'
+    assert notification.message.endswith(explanation)
+    assert 'Служебное' not in notification.message
+    assert _page(admin_client.get(path)).select_one('.disputes-message').get_text() == explanation
+
+    headers = {'Accept': 'application/json'}
+    _login(client, admin_user)
+    assert client.post('/api/notifications/answer-review-popup', headers=headers).get_json()['notification'] is None
+    _login(client, test_user)
+    assert client.get('/api/notifications/unread-count').get_json()['answer_review_pending'] is True
+    assert client.post('/api/notifications/answer-review-popup').get_json()['notification']['id'] == notification.id
+    assert client.post('/api/notifications/answer-review-popup').get_json()['notification'] is None
+    unread = client.get('/api/notifications/unread-count').get_json()
+    assert unread['answer_review_pending'] is False
+    assert unread['count'] == 1
+    assert client.get('/api/notifications/list').get_json()['notifications'][0]['message'] == notification.message
+
+
+def test_legacy_rejection_without_reporters_can_close(
+    admin_client: FlaskClient, db_session: scoped_session, lab_case: tuple[AnswerDispute, GrammarExercise],
+) -> None:
+    _, exercise = lab_case
+    record_lab_rejected_answer(db_session, exercise, 'Other shoes', 'other shoes')
+    db_session.commit()
+    case = AnswerDispute.query.filter_by(grammar_exercise_id=exercise.id).order_by(AnswerDispute.id.desc()).first()
+    path = f'{INDEX}/{case.id}'
+    form = {'action': 'reject', 'version': _field(_page(admin_client.get(path)), 'version')}
+    preview = _page(admin_client.post(path + '/preview', data=form))
+    assert 'У обращения нет сохранённого автора.' in preview.get_text()
+    data = {'preview_token': _field(preview, 'preview_token')}
+    assert admin_client.post(path + '/decide', data=data).status_code == 303
+    assert case.status == 'dismissed'
+    assert Notification.query.filter_by(type='answer_review').count() == 0

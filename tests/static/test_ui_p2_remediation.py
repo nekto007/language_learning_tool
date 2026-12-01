@@ -173,7 +173,7 @@ class TestKeyboardReachability:
         assert source.count("modal.style.display = 'flex'") == 1
         helper = source[source.index('function openLevelupModal()'):]
         assert "modal.style.display = 'flex'" in helper[:400]
-        assert source.count('openLevelupModal();') == 2, 'both celebration paths go through it'
+        assert source.count('openLevelupModal();') == 3, 'celebrations and dispute replies share the accessible opener'
 
 
 class TestReducedMotion:

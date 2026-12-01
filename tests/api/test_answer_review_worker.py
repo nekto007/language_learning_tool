@@ -135,8 +135,10 @@ def test_decisions(flow: SimpleNamespace, label: str, action: str, state: str) -
     before = deepcopy(f.lesson.content)
     f.classify.return_value['label'] = label
     assert worker.process_one() and worker.process_one()
-    preview = editor_preview(case, action, f.body['answer'])
-    editor_decide(case.id, f.admin_user_id, editor_version(case), preview['action'], preview['answer'])
+    explanation = 'Здесь нужно дать полный перевод.' if action == 'reject' else ''
+    preview = editor_preview(case, action, f.body['answer'], rejection_explanation=explanation)
+    editor_decide(case.id, f.admin_user_id, editor_version(case), preview['action'], preview['answer'],
+                  rejection_explanation=explanation)
     db.session.refresh(f.lesson)
     assert case.status == state
     if state == 'applied':

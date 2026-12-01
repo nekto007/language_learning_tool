@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/components.html' import breadcrumb %}
 {% block title %}Спор №{{ case.id }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/answer-disputes.css', v='20261126-1') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/answer-disputes.css', v='20261201-1') }}">{% endblock %}
 {% block breadcrumb %}
 {{ breadcrumb(([('Админка', url_for('dashboard_admin.dashboard'))] if can_see_reporters else []) + [('Спорные ответы', url_for('.index')), ('Спор №' ~ case.id, '')]) }}
 {% endblock %}
@@ -34,8 +34,8 @@
     <div id="dispute-form-error" class="alert alert-danger" role="alert" tabindex="-1" autofocus data-persist="true" data-admin-focus>
         {{ error }}
         {% if editable %}
-        <a class="alert-link" href="{{ '#dispute-answer' if action in ('add', 'replace') else '#decision' }}">
-            {{ 'К варианту ответа' if action in ('add', 'replace') else 'К полям решения' }}
+        <a class="alert-link" href="{{ '#dispute-rejection-explanation' if action == 'reject' and case.reporter_count else '#dispute-answer' if action in ('add', 'replace') else '#decision' }}">
+            {{ 'К объяснению' if action == 'reject' and case.reporter_count else 'К варианту ответа' if action in ('add', 'replace') else 'К полям решения' }}
         </a>
         {% endif %}
     </div>
@@ -59,7 +59,13 @@
         {% endif %}
         {% if preview.accepts_report is sameas true %}<p class="disputes-verdict">Проверка засчитает ответ ученика.</p>
         {% elif preview.accepts_report is sameas false %}<p class="disputes-warning">Проверка по-прежнему отклонит исходный ответ ученика.</p>{% endif %}
-        {% elif preview.action == 'reject' %}<p>Спор будет закрыт. Правило проверки сохранится.</p>
+        {% elif preview.action == 'reject' %}
+        <p>Спор будет закрыт. Правило проверки сохранится.</p>
+        {% if case.reporter_count %}
+        <h3>Объяснение для ученика</h3>
+        <p class="disputes-message" id="preview-rejection-explanation">{{ preview.rejection_explanation }}</p>
+        <p class="disputes-note">После подтверждения объяснение придёт авторам обращения в уведомлениях сайта.</p>
+        {% else %}<p class="disputes-note">У обращения нет сохранённого автора.</p>{% endif %}
         {% elif preview.action == 'revise' %}<p>Спор появится в очереди «На доработке». Правило проверки сохранится.</p>{% endif %}
         <form method="post" action="{{ url_for('.decide', case_id=case.id) }}" class="disputes-actions">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -129,6 +135,15 @@
         <textarea id="dispute-answer" class="form-control" name="answer" rows="2" maxlength="500" data-admin-focus
                   aria-describedby="{% if error and action in ('add', 'replace') %}dispute-form-error {% endif %}dispute-answer-help">{{ answer if answer is not none else case.answer }}</textarea>
         <p id="dispute-answer-help" class="disputes-note">Для добавления варианта или замены ключа можно отредактировать ответ ученика.</p>
+        {% if case.reporter_count %}
+        <div class="disputes-rejection-fields">
+            <label for="dispute-rejection-explanation" class="disputes-label">Объяснение для ученика</label>
+            <textarea id="dispute-rejection-explanation" class="form-control" name="rejection_explanation" rows="3"
+                      maxlength="{{ max_rejection_explanation }}" data-admin-focus
+                      aria-describedby="{% if error and action == 'reject' %}dispute-form-error {% endif %}dispute-rejection-help">{{ rejection_explanation }}</textarea>
+            <p id="dispute-rejection-help" class="disputes-note">Кратко объясните, почему ответ не засчитан. Этот текст получат авторы обращения.</p>
+        </div>
+        {% endif %}
         <button class="btn btn-primary" type="submit">Предпросмотр решения</button>
     </form>
     {% endif %}
@@ -137,6 +152,7 @@
         {% if case.editor_action == 'add' %}<p><strong>Добавлен допустимый ответ</strong> · {{ value_text(case.editor_answer) }}</p>
         {% elif case.editor_action == 'replace' %}<p><strong>Новый ключ</strong> · {{ value_text(case.resulting_key or case.editor_answer) }}</p>{% endif %}
         <p>{{ case.status_label }}{% if case.decided_at %} · <time datetime="{{ case.decided_at }}">{{ (case.decided_at|string)[:16]|replace('T', ' ') }} UTC</time>{% endif %}{% if case.decided_by %} · {{ case.decided_by }}{% endif %}</p>
+        {% if case.rejection_explanation %}<h3>Объяснение для ученика</h3><p class="disputes-message">{{ case.rejection_explanation }}</p>{% endif %}
     </section>
     {% endif %}
     <a href="{{ url_for('.index') }}">← К очереди</a>

@@ -636,7 +636,7 @@ function loadNotifications() {
                 body.appendChild(title);
                 if (n.message) {
                     var msg = document.createElement('div');
-                    msg.style.cssText = 'font-size:0.75rem;color:#64748b;line-height:1.4;word-break:break-word;margin-top:0.125rem;';
+                    msg.style.cssText = 'font-size:0.75rem;color:#64748b;line-height:1.4;word-break:break-word;margin-top:0.125rem;white-space:pre-line;';
                     msg.textContent = n.message;
                     body.appendChild(msg);
                 }
@@ -658,8 +658,8 @@ function markAllRead() {
     });
 }
 // Poll unread count
-(function() {
-    fetch('/api/notifications/unread-count')
+var answerReviewPending = (function() {
+    return fetch('/api/notifications/unread-count')
         .then(function(r) { return r.json(); })
         .then(function(data) {
             if (data.success && data.count > 0) {
@@ -667,7 +667,8 @@ function markAllRead() {
                 badge.textContent = data.count > 99 ? '99+' : data.count;
                 badge.style.display = 'block';
             }
-        }).catch(function() {});
+            return data.success && data.answer_review_pending;
+        }).catch(function() { return false; });
 })();
 // Close panel on outside click
 document.addEventListener('click', function(e) {
@@ -684,10 +685,11 @@ document.addEventListener('click', function(e) {
   <div style="background:#fff; border-radius:16px; padding:2rem; max-width:380px; width:90%; text-align:center; animation: land-slideUp .4s ease-out;">
     <div style="font-size:3rem; margin-bottom:0.5rem;" id="levelup-icon">🎉</div>
     <h2 style="font-size:1.5rem; font-weight:800; margin:0 0 0.5rem;" id="levelup-title">Новый уровень!</h2>
-    <p style="font-size:1rem; color:#64748b; margin:0 0 1rem;" id="levelup-desc"></p>
+    <p style="font-size:1rem; color:#64748b; margin:0 0 1rem; white-space:pre-line; overflow-wrap:anywhere; max-height:50vh; overflow:auto;" id="levelup-desc"></p>
     <div style="display:flex; gap:0.5rem; justify-content:center; flex-wrap:wrap;">
       <button type="button" id="levelup-modal-close" style="padding:0.625rem 1.5rem; background:linear-gradient(135deg,#2563eb,#0ea5e9); color:#fff; border:none; border-radius:10px; font-weight:600; cursor:pointer; font-size:0.9rem;">Отлично!</button>
       <a href="#" id="levelup-modal-share" data-share-url="{{ url_for('landing.index', _external=True) }}" style="padding:0.625rem 1.5rem; border:1px solid #e2e8f0; background:#fff; color:#475569; border-radius:10px; font-weight:600; text-decoration:none; font-size:0.9rem;">Поделиться</a>
+      <a id="answer-review-open" class="btn btn-outline-primary" hidden>К заданию</a>
     </div>
   </div>
 </div>
@@ -699,6 +701,39 @@ document.addEventListener('click', function(e) {
     // focus move, no Escape, and closing left focus on <body>. A screen-reader
     // user got no announcement and a keyboard user was stranded behind it.
     var levelupOpener = null;
+    var celebrationsChecked = false;
+    var answerReviewChecked = false;
+
+    function showAnswerReview() {
+        var modal = document.getElementById('levelup-modal');
+        if (!celebrationsChecked || answerReviewChecked || document.hidden || !modal || modal.style.display !== 'none') return;
+        answerReviewChecked = true;
+        answerReviewPending.then(function(pending) {
+            if (!pending) return;
+            var csrf = document.querySelector('meta[name=csrf-token]');
+            return fetch('/api/notifications/answer-review-popup', {
+                method: 'POST',
+                headers: {'Accept': 'application/json', 'X-CSRFToken': csrf ? csrf.content : ''}
+            }).then(function(response) {
+                if (!response.ok) return null;
+                return response.json();
+            }).then(function(data) {
+                if (!data || !data.notification) return;
+                var notification = data.notification;
+                document.getElementById('levelup-icon').textContent = '💬';
+                document.getElementById('levelup-title').textContent = 'Есть ответ по вашему спору';
+                document.getElementById('levelup-desc').textContent = notification.message || notification.title;
+                document.getElementById('levelup-modal-close').textContent = 'Понятно';
+                document.getElementById('levelup-modal-share').hidden = true;
+                var link = document.getElementById('answer-review-open');
+                if (typeof notification.link === 'string' && /^\/(?![\/\\])/.test(notification.link)) {
+                    link.href = notification.link;
+                    link.hidden = false;
+                }
+                openLevelupModal();
+            });
+        }).catch(function() {});
+    }
 
     function openLevelupModal() {
         var modal = document.getElementById('levelup-modal');
@@ -719,6 +754,7 @@ document.addEventListener('click', function(e) {
             levelupOpener.focus();
         }
         levelupOpener = null;
+        showAnswerReview();
     }
 
     document.addEventListener('keydown', function(e) {
@@ -731,7 +767,8 @@ document.addEventListener('click', function(e) {
         }
         if (e.key !== 'Tab') return;
         // Keep Tab inside the dialog while it is open.
-        var focusable = modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        var focusable = Array.from(modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+            .filter(function(element) { return !element.hidden && !element.disabled; });
         if (!focusable.length) return;
         var first = focusable[0];
         var last = focusable[focusable.length - 1];
@@ -746,7 +783,8 @@ document.addEventListener('click', function(e) {
 
     setTimeout(function() {
         // Pass last seen timestamp to avoid repeated popups
-        var lastSeen = localStorage.getItem('llt_celeb_seen') || '';
+        var lastSeen = '';
+        try { lastSeen = localStorage.getItem('llt_celeb_seen') || ''; } catch (_) {}
         var url = '/study/api/celebrations';
         if (lastSeen) url += '?after=' + encodeURIComponent(lastSeen);
 
@@ -782,8 +820,14 @@ document.addEventListener('click', function(e) {
                 // Mark as seen — store current timestamp so next page load skips these
                 localStorage.setItem('llt_celeb_seen', new Date().toISOString());
             })
-            .catch(function() {});
+            .catch(function() {})
+            .finally(function() {
+                celebrationsChecked = true;
+                showAnswerReview();
+            });
     }, CHECK_DELAY);
+
+    document.addEventListener('visibilitychange', showAnswerReview);
 
     // CSP-safe wiring for inline onclick handlers (notif bell, mark-all-read,
     // levelup modal close & share). Replaces old inline onclick="..." which
@@ -819,8 +863,7 @@ document.addEventListener('click', function(e) {
             var url = lvlShare.dataset.shareUrl || window.location.origin;
             var title = (document.getElementById('levelup-title') || {}).textContent || '';
             if (typeof shareVia === 'function') shareVia('telegram', title, url);
-            var m = document.getElementById('levelup-modal');
-            if (m) m.style.display = 'none';
+            closeLevelupModal();
         });
     });
 })();

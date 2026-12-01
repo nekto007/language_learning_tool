@@ -1,11 +1,31 @@
 """API routes for notification center."""
-from flask import jsonify, request
+from flask import Response, jsonify, request
 from flask_login import current_user, login_required
+from sqlalchemy.orm import Query
 
 from app.notifications import notifications_bp
 from app.notifications.models import Notification
 from app.notifications.services import get_unread_count
 from app.utils.db import db
+
+
+def _pending_dispute_popups(user_id: int) -> Query:
+    return Notification.query.filter_by(user_id=user_id, type='answer_review', popup_pending=True)
+
+
+@notifications_bp.post('/answer-review-popup')
+@login_required
+def claim_answer_review_popup() -> Response:
+    notification = (_pending_dispute_popups(current_user.id).order_by(Notification.id)
+                    .with_for_update(skip_locked=True).first())
+    payload = None
+    if notification is not None:
+        notification.popup_pending = False
+        payload = notification.to_dict()
+        db.session.commit()
+    response = jsonify(success=True, notification=payload)
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @notifications_bp.route('/list')
@@ -56,4 +76,5 @@ def unread_count():
     return jsonify({
         'success': True,
         'count': get_unread_count(current_user.id),
+        'answer_review_pending': _pending_dispute_popups(current_user.id).first() is not None,
     })

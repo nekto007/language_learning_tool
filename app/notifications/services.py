@@ -38,7 +38,8 @@ def _user_allows(user_id: int, notif_type: str) -> bool:
 
 
 def create_notification(user_id: int, type: str, title: str,
-                        message: str = '', link: str = '', icon: str = '🔔') -> Notification | None:
+                        message: str = '', link: str = '', icon: str = '🔔', *,
+                        popup_pending: bool = False) -> Notification | None:
     """Create a notification for a user, respecting their preferences."""
     if not _user_allows(user_id, type):
         return None
@@ -50,6 +51,7 @@ def create_notification(user_id: int, type: str, title: str,
         message=message,
         link=link,
         icon=icon,
+        popup_pending=popup_pending,
     )
     db.session.add(notif)
     return notif

@@ -18,6 +18,7 @@ class Notification(db.Model):
     link = Column(String(500), nullable=True)
     icon = Column(String(10), default='🔔')
     read = Column(Boolean, default=False, nullable=False)
+    popup_pending = Column(Boolean, default=False, server_default=db.false(), nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     user = relationship('User', backref=db.backref('notifications', cascade='all, delete-orphan', passive_deletes=True))

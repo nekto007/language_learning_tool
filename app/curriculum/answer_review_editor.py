@@ -9,8 +9,9 @@ from functools import partial
 from app.admin.audit import log_admin_action
 from app.auth.models import User
 from app.curriculum import answer_review as worker
-from app.curriculum.answer_disputes import AnswerDispute, current_dispute_row
+from app.curriculum.answer_disputes import AnswerDispute, AnswerDisputeReport, current_dispute_row
 from app.curriculum.answer_review_edits import answer_aliases
+from app.curriculum.dispute_credit import notify_rejected_reports
 from app.curriculum.grading import _quiz_option_index
 from app.curriculum.models import Lessons
 from app.grammar_lab import answer_review as lab
@@ -20,6 +21,7 @@ from app.utils.db import db
 
 EDITABLE = frozenset({'pending', 'ready', 'notified', 'manual', 'revise', 'closed'})
 _CONTENT_ACTIONS = {'add': 'valid_variant', 'replace': 'wrong_key'}
+MAX_REJECTION_EXPLANATION = 1000
 
 
 def editor_version(case: AnswerDispute) -> str:
@@ -114,15 +116,28 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
     return source, patch, candidate, shown, preview
 
 
-def editor_preview(case: AnswerDispute, action: str, answer: str) -> dict:
+def _rejection_explanation(case: AnswerDispute, value: str) -> str:
+    value = value.replace('\r\n', '\n').replace('\r', '\n').strip()
+    if len(value) > MAX_REJECTION_EXPLANATION or any(not (char.isprintable() or char in '\n\t') for char in value):
+        raise ValueError(f'Введите объяснение обычным текстом до {MAX_REJECTION_EXPLANATION} символов.')
+    if not value and AnswerDisputeReport.query.filter_by(dispute_id=case.id).first() is not None:
+        raise ValueError('Укажите объяснение отклонения для ученика.')
+    return value
+
+
+def editor_preview(case: AnswerDispute, action: str, answer: str, *, rejection_explanation: str = '') -> dict:
     _check_action(case, action)
     if action in _CONTENT_ACTIONS:
         return _content_edit(case, action, answer, lock=False)[-1]
-    return {'action': action, 'answer': '', 'before': '', 'after': '', 'aliases': [],
-            'removed_answers': [], 'accepts_report': False}
+    preview = {'action': action, 'answer': '', 'before': '', 'after': '', 'aliases': [],
+               'removed_answers': [], 'accepts_report': False}
+    if action == 'reject':
+        preview['rejection_explanation'] = _rejection_explanation(case, rejection_explanation)
+    return preview
 
 
-def editor_decide(case_id: int, user_id: int, version: str, action: str, answer: str) -> str:
+def editor_decide(case_id: int, user_id: int, version: str, action: str, answer: str, *,
+                  rejection_explanation: str = '') -> str:
     """Recheck access, the preview and the real grader before committing any writes."""
     actor = User.query.filter_by(id=user_id).populate_existing().with_for_update(key_share=True).one_or_none()
     if actor is None or not actor.can_edit_content:
@@ -141,9 +156,15 @@ def editor_decide(case_id: int, user_id: int, version: str, action: str, answer:
         case.review = review
         worker.apply_review_patch(case, source, patch)
         message = 'Правка сохранена.'
+    elif action == 'reject':
+        explanation = _rejection_explanation(case, rejection_explanation)
+        case.status = 'dismissed'
+        case.review = {**review, 'rejection_explanation': explanation}
+        notify_rejected_reports(case, explanation)
+        message = 'Спор отклонён.'
     else:
-        case.status = 'dismissed' if action == 'reject' else 'revise'
-        message = 'Спор отклонён.' if action == 'reject' else 'Спор сохранён на доработку.'
+        case.status = 'revise'
+        message = 'Спор сохранён на доработку.'
     case.review = {**(case.review or {}), 'decided_by_user_id': actor.id,
                    'editor_action': action, 'decided_at': datetime.now(UTC).isoformat()}
     case.next_attempt_at = None

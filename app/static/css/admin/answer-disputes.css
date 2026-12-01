@@ -66,6 +66,8 @@
 .disputes-preview { border-left: 4px solid var(--dispute-accent); }
 .disputes :is(#decision, #preview-heading, #learners-heading) { scroll-margin-top: 5.5rem; }
 .disputes-preview-action { font-weight: 600; }
+.disputes-message { white-space: pre-line; }
+#decision:not(:has(input[value="reject"]:checked)) .disputes-rejection-fields { display: none; }
 .disputes-verdict { color: #19503c; }
 .disputes-warning { color: #783e0a; }
 @media (max-width: 880px) {

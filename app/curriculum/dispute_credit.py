@@ -193,6 +193,28 @@ def _credit_course(report: AnswerDisputeReport, case: AnswerDispute, lesson: Les
     return result + (' Урок пройден.' if progress.status == 'completed' else '')
 
 
+def _notification_target(source: GrammarExercise | Lessons) -> tuple[str, str]:
+    if isinstance(source, GrammarExercise):
+        return source.topic.title_ru, '/grammar-lab/topic/' + quote(source.topic.slug, safe='')
+    return source.title, f'/learn/{source.id}/'
+
+
+def notify_rejected_reports(case: AnswerDispute, explanation: str) -> None:
+    """Queue one message per reporter in the transaction closing the case."""
+    if not explanation:
+        return
+    recipients = db.session.query(AnswerDisputeReport.user_id).filter_by(dispute_id=case.id).all()
+    if not recipients:
+        return
+    source = (db.session.get(GrammarExercise, case.grammar_exercise_id) if case.grammar_exercise_id is not None
+              else db.session.get(Lessons, case.lesson_id))
+    title, link = _notification_target(source)
+    for (user_id,) in recipients:
+        create_notification(user_id, 'answer_review', title='Ответ по спору',
+                            message=f'После проверки ваш ответ в «{title}» не зачтён.\n\n{explanation}',
+                            link=link, icon='💬', popup_pending=True)
+
+
 def credit_approved_reports(case: AnswerDispute, *, previous_revision: str | None = None) -> set[int]:
     """Settle reports atomically; callers invalidate the returned owners after commit."""
     course_owners = set()
@@ -204,14 +226,9 @@ def credit_approved_reports(case: AnswerDispute, *, previous_revision: str | Non
     if not reports:
         return course_owners
     previous_revision = previous_revision or case.review.get('previous_revision')
-    if case.grammar_exercise_id is not None:
-        exercise = db.session.get(GrammarExercise, case.grammar_exercise_id)
-        title = exercise.topic.title_ru
-        link = '/grammar-lab/topic/' + quote(exercise.topic.slug, safe='')
-    else:
-        lesson = db.session.get(Lessons, case.lesson_id)
-        title = lesson.title
-        link = f'/learn/{lesson.id}/'
+    source = (db.session.get(GrammarExercise, case.grammar_exercise_id) if case.grammar_exercise_id is not None
+              else db.session.get(Lessons, case.lesson_id))
+    title, link = _notification_target(source)
     now = datetime.now(UTC)
     for report in reports:
         if case.review.get('accepts_report') is False:
@@ -219,16 +236,16 @@ def credit_approved_reports(case: AnswerDispute, *, previous_revision: str | Non
                 create_notification(
                     report.user_id, 'answer_review', title='Спасибо за внимательность!',
                     message=f'Мы исправили задание в «{title}». После повторной проверки оценка твоего ответа остаётся прежней.',
-                    link=link, icon='💬',
+                    link=link, icon='💬', popup_pending=True,
                 )
                 report.thanked_at = now
             continue
         if report.credited_at is not None:
             result = 'Ответ зачтён.'
-        elif case.grammar_exercise_id is not None:
-            result = 'Ответ в упражнении зачтён.' if _credit_lab(report, exercise) else None
+        elif isinstance(source, GrammarExercise):
+            result = 'Ответ в упражнении зачтён.' if _credit_lab(report, source) else None
         else:
-            result = _credit_course(report, case, lesson, previous_revision)
+            result = _credit_course(report, case, source, previous_revision)
             if result is not None:
                 course_owners.add(report.user_id)
         if result is not None:
@@ -237,6 +254,7 @@ def credit_approved_reports(case: AnswerDispute, *, previous_revision: str | Non
             continue
         result = result or 'Теперь проверка принимает твой вариант.'
         create_notification(report.user_id, 'answer_review', title='Спасибо за уточнение ответа!',
-                            message=f'Мы приняли твой ответ в «{title}». {result}', link=link, icon='💬')
+                            message=f'Мы приняли твой ответ в «{title}». {result}', link=link, icon='💬',
+                            popup_pending=True)
         report.thanked_at = now
     return course_owners

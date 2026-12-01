@@ -145,6 +145,7 @@ def _case_data(row: Any, *, is_admin: bool) -> dict:
                 ai_label=ai_label, ai_reason=review.get('reason') if ai_label else None, created_at=case.created_at,
                 processing_note=None if ai_label else review.get('reason'),
                 editor_action=outcome_action, editor_answer=_display(editor_answer), resulting_key=_display(resulting_key),
+                rejection_explanation=review.get('rejection_explanation'),
                 decided_at=review.get('decided_at'), decided_by=None)
 
 
@@ -217,8 +218,8 @@ def _decision_author(review: dict) -> str | None:
 
 
 def _detail(case_id: int, *, error: str | None = None, preview: dict | None = None, preview_token: str | None = None,
-            action: str = '', answer: str | None = None) -> str:
-    from app.curriculum.answer_review_editor import EDITABLE, editor_version
+            action: str = '', answer: str | None = None, rejection_explanation: str = '') -> str:
+    from app.curriculum.answer_review_editor import EDITABLE, MAX_REJECTION_EXPLANATION, editor_version
 
     row = _joined_cases().filter(AnswerDispute.id == case_id).first_or_404()
     dispute = row[0]
@@ -252,7 +253,8 @@ def _detail(case_id: int, *, error: str | None = None, preview: dict | None = No
                            reporters_page=page, reporters_pages=pages, version=version, can_see_reporters=is_admin,
                            next_case_id=_next_case_id(case_id), editable=editable, preview=preview,
                            preview_token=preview_token, error=error, action=action, answer=answer if answer is not None
-                           else case['answer'])
+                           else case['answer'], rejection_explanation=rejection_explanation,
+                           max_rejection_explanation=MAX_REJECTION_EXPLANATION)
 
 
 @answer_disputes_bp.get('/answer-disputes/<int:case_id>')
@@ -279,16 +281,20 @@ def preview(case_id: int) -> tuple[str, int] | str:
     version = request.form.get('version', '')
     action = request.form.get('action', '')
     answer = request.form.get('answer', '')
+    explanation = request.form.get('rejection_explanation', '') if action == 'reject' else ''
     if version != editor_version(case):
         return _detail(case_id, error='За это время спор изменился. Проверьте его ещё раз.'), 409
     if action not in ('add', 'replace', 'reject', 'revise') or len(answer) > 2000:
         return _detail(case_id, error='Проверьте действие и длину ответа.'), 400
     try:
-        change = editor_preview(case, action, answer)
+        change = editor_preview(case, action, answer, rejection_explanation=explanation)
     except ValueError as exc:
-        return _detail(case_id, error=str(exc), action=action, answer=answer), 400
-    token = _signer().dumps([current_user.id, case.id, version, action, answer, _preview_digest(change)])
-    return _detail(case_id, preview=change, preview_token=token, action=action, answer=answer)
+        return _detail(case_id, error=str(exc), action=action, answer=answer, rejection_explanation=explanation), 400
+    # Keep the signed value the moderator previewed, regardless of later form edits.
+    value = change['rejection_explanation'] if action == 'reject' else answer
+    token = _signer().dumps([current_user.id, case.id, version, action, value, _preview_digest(change)])
+    return _detail(case_id, preview=change, preview_token=token, action=action, answer=answer,
+                   rejection_explanation=explanation)
 
 
 @answer_disputes_bp.post('/answer-disputes/<int:case_id>/decide')
@@ -301,14 +307,15 @@ def decide(case_id: int) -> Response | tuple[str, int]:
     if len(token) > 16000:
         abort(400)
     try:
-        actor, target, version, action, answer, digest = _signer().loads(token, max_age=_PREVIEW_TTL)
+        actor, target, version, action, value, digest = _signer().loads(token, max_age=_PREVIEW_TTL)
+        answer, explanation = ('', value) if action == 'reject' else (value, '')
         if actor != current_user.id or target != case.id:
             raise ValueError('Предпросмотр принадлежит другому администратору или спору.')
         if version != editor_version(case):
             raise ValueError('За это время спор изменился. Проверьте его ещё раз.')
-        if digest != _preview_digest(editor_preview(case, action, answer)):
+        if digest != _preview_digest(editor_preview(case, action, answer, rejection_explanation=explanation)):
             raise ValueError('Содержимое задания изменилось. Откройте новый предпросмотр.')
-        result = editor_decide(case.id, current_user.id, version, action, answer)
+        result = editor_decide(case.id, current_user.id, version, action, answer, rejection_explanation=explanation)
     except BadData:
         return _detail(case_id, error='Предпросмотр недействителен или истёк. Подготовьте его ещё раз.'), 409
     except ValueError as exc:
