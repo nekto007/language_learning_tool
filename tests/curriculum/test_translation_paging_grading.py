@@ -195,6 +195,19 @@ def _translation_lesson(db_session, module, english: str) -> Lessons:
 
 class TestCheckItemReveal:
 
+    def test_verified_omission_does_not_reveal_answer_early(self, db_session, _module, test_user, client):
+        lesson = _translation_lesson(db_session, _module, 'Good afternoon! How are you?')
+        lesson.content = {'items': [{'english': 'Good afternoon! How are you?',
+                                     'russian': 'Добрый день! Как дела?'}]}
+        db_session.commit()
+        _login(client, test_user)
+        url = f'/curriculum/api/lesson/{lesson.id}/check-item'
+        pending = client.post(url, json={'index': 0, 'answer': 'Hello'}).get_json()
+        assert pending == {'success': True, 'correct': False,
+                           'web_translation_feedback': {'issue': 'missing_how_are_you'}}
+        final = client.post(url, json={'index': 0, 'answer': 'Hello', 'final': True}).get_json()
+        assert final == {**pending, 'answer': 'Good afternoon! How are you?'}
+
     def test_contractions_do_not_change_final_reveal_contract(
         self, app, db_session, _module, test_user, client
     ):

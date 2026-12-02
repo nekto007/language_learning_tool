@@ -27,6 +27,7 @@
   const orderingLayout = root.dataset.orderingLayout === 'true';
   const dialogueLayout = root.dataset.dialogueLayout === 'true';
   const translationQuizLayout = root.dataset.translationQuizLayout === 'true';
+  const translationPractice = translationLayout || translationQuizLayout;
   const compactLayout = readingLayout || listeningLayout || dialogueLayout || translationQuizLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
   const compactHeader = compactLayout || finalLayout;
@@ -648,12 +649,12 @@
 
   const translationSupport = (q, parent) => {
     const support = q.instruction.split('\n').slice(1);
-    const words = support.find(line => line.startsWith('Слова для перевода: '));
-    if (words) {
+    const words = q.web_hint_words || [];
+    if (words.length) {
       const details = node('details', null, 'translation-word-help');
       details.append(node('summary', 'Слова для перевода'));
       const chips = node('div', null, 'translation-word-help__chips');
-      words.slice('Слова для перевода: '.length).split(' · ').forEach(word => chips.append(node('span', word)));
+      words.forEach(word => chips.append(node('span', word)));
       details.append(chips);
       parent.append(details);
     }
@@ -943,16 +944,16 @@
       }
       if (lessonCardLayout) {
         field.id = 'grammar-answer';
-        const label = node('label', translationQuizLayout ? 'Ваш перевод' : 'Ваш ответ', 'grammar-answer-label');
+        const label = node('label', translationPractice ? 'Ваш перевод' : 'Ваш ответ', 'grammar-answer-label');
         label.htmlFor = field.id;
         box.append(label);
       } else field.setAttribute('aria-label', 'Твой ответ');
       field.autocomplete = 'off'; field.spellcheck = false;
-      if (translationQuizLayout) {
+      if (translationPractice) {
         field.placeholder = 'Напишите на английском…';
         field.lang = 'en';
       }
-      if (completionLayout || translationQuizLayout) {
+      if (completionLayout || translationPractice) {
         field.setAttribute('autocorrect', 'off');
         field.autocapitalize = 'none';
       }
@@ -1676,6 +1677,25 @@
           if (theme && theme !== previousTheme) review.append(node('h3', theme, 'grammar-review-topic'));
           previousTheme = theme;
         }
+        if (translationPractice) {
+          const question = lesson.questions?.find(q => q.id === f.id);
+          const answer = readingAnswerLabel(question, f.answer_display || f.answer);
+          const resolution = f.web_resolution;
+          const corrected = resolution?.rank > 1 ? readingAnswerLabel(question, resolution.answer) : null;
+          const reference = f.correct ? null : f.expected;
+          const card = node('section', null, 'practice-reading-feedback');
+          card.append(node('h3', f.prompt || 'Ответ к заданию', 'h5'),
+            node('p', `${resolution ? 'Первый перевод' : 'Ваш перевод'}: ${answer}`));
+          if (corrected && corrected !== reference) card.append(node('p', 'Ваш исправленный перевод: ' + corrected));
+          card.append(window.TranslationFeedback.render(node('div'), {
+            correct: f.correct,
+            issue: !f.correct && question && isChoiceQuestion(question) ? 'choice' : null,
+            reference,
+            followup: corrected ? `Исправлено ${resolution.rank === 2 ? 'со' : 'с'} ${resolution.rank}-й попытки.` : null,
+          }));
+          review.append(card);
+          return;
+        }
         if (readingLayout || r.web_weighted) {
           appendReadingFeedback(review, lesson.questions?.find(q => q.id === f.id), f, {title: f.prompt || 'Ответ к заданию'});
           if (quizFamily) quizContext(review.lastElementChild, f);
@@ -1802,7 +1822,8 @@
       if (q.instruction && q.instruction !== 'Выбери ответ') screen.append(node('p', q.instruction, 'text-secondary mb-1'));
       if (orderPrompt) screen.append(node('h2', orderPrompt, 'h4 mb-3'));
     } else if (quizFamily) {
-      const instruction = listeningLayout ? orderPrompt || q.instruction : q.instruction;
+      const instruction = listeningLayout ? orderPrompt || q.instruction
+        : translationQuizLayout ? q.instruction.split('\n')[0] : q.instruction;
       questionCard.append(node('h2', instruction, 'grammar-instruction quiz-family__instruction'));
       if (dialogueLayout) questionCard.append(quizDialogue(q, feedback));
       if (translationQuizLayout) {
@@ -1810,6 +1831,7 @@
         source.append(node('span', 'Русский'), node('p', orderPrompt));
         questionCard.append(source);
         if (q.target_construction) questionCard.append(node('p', 'Используйте конструкцию: ' + q.target_construction, 'quiz-family__target'));
+        if (!feedback) translationSupport(q, questionCard);
       }
     } else if (audioBlankLayout) {
       questionCard.append(node('h2', q.input === 'choice' ? 'Прослушайте фразу и выберите пропущенное слово.'
@@ -1849,8 +1871,8 @@
     const negativeAnswer = beNegation && feedback?.correct ? (feedback.answer_display || feedback.answer || '').trim() : '';
     const showNegativeAnswer = /^(he is not tired|he isnt tired)$/.test(
       negativeAnswer.toLowerCase().replace(/ʼ|\p{P}/gu, '').replace(/\s+/g, ' '));
-    if (!isFinal() && !audioBlankLayout && !showNegativeAnswer && q.translation && lesson.support_mode === 'inline') questionCard.append(node('p', q.translation, 'text-secondary'));
-    if (!isFinal() && !audioBlankLayout && !showNegativeAnswer && q.translation && lesson.support_mode === 'toggle') {
+    if (!isFinal() && !translationPractice && !audioBlankLayout && !showNegativeAnswer && q.translation && lesson.support_mode === 'inline') questionCard.append(node('p', q.translation, 'text-secondary'));
+    if (!isFinal() && !translationPractice && !audioBlankLayout && !showNegativeAnswer && q.translation && lesson.support_mode === 'toggle') {
       const translation = node('details', null, 'my-2'); translation.append(node('summary', 'Показать перевод'), node('p', q.translation)); questionCard.append(translation);
     }
     let reference = readingPassage;
@@ -1900,21 +1922,31 @@
       return;
     }
     if (feedback) {
-      if (lessonCardLayout) {
+      if (translationPractice) {
+        const detail = feedback.web_translation_feedback || {};
+        const issue = detail.issue || (feedback.translation_needs_english ? 'english_required'
+          : !feedback.correct && isChoiceQuestion(q) ? 'choice' : null);
+        const canReport = translationQuizLayout && !feedback.correct && !issue
+          && /[a-z]/i.test(feedback.answer || '') && root.dataset.reviewOnly !== 'true';
+        const box = window.TranslationFeedback.render(node('div'), {
+          correct: feedback.correct, issue, punctuation: detail.punctuation,
+          reference: !feedback.correct && !(isChoiceQuestion(q)
+            && correctReadingOption(q, state.answers[q.id], feedback) !== undefined) ? feedback.expected : null,
+          message: canReport ? 'Возможно, ваш перевод тоже допустим.' : null,
+          followup: !feedback.correct && state.roundPhase === 'first' && lesson.web_round
+            ? 'К этому заданию вернёмся после первого круга.' : null,
+        });
+        if (canReport) dispute(box, q, feedback);
+        questionCard.append(box);
+      } else if (lessonCardLayout) {
         const correcting = state.roundPhase === 'correction' || isCorrection();
         const acceptedTypo = completionLayout && feedback.correct && feedback.accepted_typo;
-        const disputedTranslation = translationQuizLayout && !feedback.correct && !feedback.translation_needs_english;
         const box = answerVerdict(feedback.correct,
           feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!')
-            : disputedTranslation ? 'Ответ не совпал с эталоном' : 'Пока неверно');
-        if (feedback.translation_needs_english) box.append(node('p', 'Напишите перевод по-английски.'));
-        if (disputedTranslation) {
-          box.dataset.verdict = 'unmatched';
-          box.append(node('p', 'Возможно, ваш перевод тоже допустим.'));
-        }
+            : 'Пока неверно');
         if (!feedback.correct && feedback.expected && !dialogueLayout && !listeningLayout && !audioBlankLayout) {
-          if (orderingLayout || translationQuizLayout) {
-            box.append(node('p', orderingLayout ? 'Правильный порядок' : 'Авторский вариант', 'grammar-verdict__label'),
+          if (orderingLayout) {
+            box.append(node('p', 'Правильный порядок', 'grammar-verdict__label'),
               node('p', feedback.expected));
           } else if (completionLayout) {
             box.append(node('p', 'Верный ответ: ' + feedback.expected));

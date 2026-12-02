@@ -224,3 +224,27 @@ def test_cyrillic_translation_is_an_error_and_cannot_open_a_dispute(
     assert response.status_code == 422
     assert response.json['error'] == 'translation_needs_english'
     assert AnswerDispute.query.filter_by(lesson_id=lesson.id).count() == 0
+
+
+def test_translation_feedback_uses_matching_alias_and_keeps_replay_stable(
+        quiz_family_lesson, authenticated_client) -> None:
+    lesson = quiz_family_lesson('translation_quiz', [
+        {'type': 'translation', 'question': 'Привет! Как тебя зовут?',
+         'correct': "Hello! What's your name?", 'alternatives': ['Hi! What is your name?']},
+        {'type': 'translation', 'question': 'Добрый день! Как дела?',
+         'correct': 'Good afternoon! How are you?'},
+    ])
+    doc = practice(authenticated_client, lesson)
+    assert 'Hi! What is your name?' not in str(doc)
+    first = post_round(authenticated_client, lesson, doc, doc['web_round'], 'Hi What is your name').json
+    assert first['feedback']['correct'] is True
+    assert first['feedback']['web_translation_feedback'] == {'punctuation': 'Hi! What is your name?'}
+    second = post_round(authenticated_client, lesson, doc, first['round'], 'Hello').json
+    assert second['feedback']['correct'] is False
+    assert second['feedback']['web_translation_feedback'] == {'issue': 'missing_how_are_you'}
+    assert second['feedback']['expected'] == 'Good afternoon! How are you?'
+    repeated = post_round(authenticated_client, lesson, doc, first['round'], 'Hello').json
+    assert repeated['feedback'] == second['feedback']
+    correction = post_round(authenticated_client, lesson, doc, second['round'], "Hey! How's it going?").json
+    assert correction['feedback']['correct'] is False
+    assert correction['feedback']['web_translation_feedback'] == {}

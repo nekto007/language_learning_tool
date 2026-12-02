@@ -1,6 +1,7 @@
 """Cookie/CSRF transport for the same course engine used by native clients."""
 
 from functools import wraps
+from random import Random
 import re
 from typing import Any
 from flask import Response, jsonify, make_response, render_template, request, url_for
@@ -11,6 +12,7 @@ from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theo
 from app.curriculum.models import Lessons, LessonProgress
 from app.curriculum.reading_passage import reading_feedback, reading_passage
 from app.curriculum.constants import is_objective_practice
+from app.curriculum.translation_feedback import TRANSLATION_TYPES, project_translation_feedback
 from app.curriculum.routes.lessons import is_lesson_retry_requested, lessons_bp, maybe_reset_lesson_progress
 from app.curriculum import web_practice_round
 from app.utils.rate_limit_helpers import get_authenticated_user_key
@@ -323,6 +325,25 @@ def practice_document(lesson_id):
         _project_web_grammar(Lessons.query.get(lesson_id), value["lesson"]["questions"])
     if value["lesson"]["type"] == "sentence_completion":
         _project_web_sentence(Lessons.query.get(lesson_id), value["lesson"])
+    if value["lesson"]["type"] in TRANSLATION_TYPES:
+        from app.api.native_content import rows_for
+        from app.curriculum.routes.lessons import _translation_key_hint_words
+
+        lesson = Lessons.query.get(lesson_id)
+        rows = rows_for(lesson)
+        for question in value["lesson"]["questions"]:
+            row = rows[int(question["id"])]
+            question['instruction'] = '\n'.join(
+                line for line in question['instruction'].splitlines()
+                if not line.startswith('Слова для перевода: ')
+            )
+            if (lesson.content or {}).get('mode') not in ('open', 'rubric'):
+                words = row.get('hint_words')
+                if isinstance(words, list):
+                    support_words = _translation_key_hint_words(words, None)
+                    Random(f'web:translation:{lesson_id}:{question["id"]}').shuffle(support_words)
+                    if support_words:
+                        question['web_hint_words'] = support_words
     if value["lesson"]["type"] == "final_test" and not is_lesson_retry_requested():
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
         lesson = Lessons.query.get(lesson_id)
@@ -535,6 +556,8 @@ def practice_check(lesson_id):
     from app.api.native_lessons import checked_course_answer
 
     lesson, question, _, feedback, _ = checked_course_answer(lesson_id, allow_web_course=True)
+    if lesson.type in TRANSLATION_TYPES:
+        feedback = project_translation_feedback(lesson, question['id'], feedback)
     return jsonify(success=True, feedback=reading_feedback(lesson, question['id'], feedback))
 
 

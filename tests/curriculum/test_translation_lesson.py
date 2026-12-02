@@ -104,9 +104,11 @@ class TestTranslationTemplate:
         assert "translation-chips" in tpl
 
     def test_correct_answer_reveal_present(self):
-        """Wrong-answer reveal block uses translation-item__reveal class."""
+        """Only the shared verdict panel contains an authorized reference."""
         tpl = _read_translation_template()
-        assert "translation-item__reveal" in tpl
+        assert "window.TranslationFeedback.render(panel, options)" in tpl
+        assert 'id="tr-feedback-{{ item_idx }}" role="status"' in tpl
+        assert 'id="tr-reveal-' not in tpl
 
     def test_js_show_result_function_present(self):
         tpl = _read_translation_template()
@@ -143,11 +145,10 @@ class TestTranslationTemplate:
         assert "translation-chips-section--collapsed" in tpl
         assert "toggleHints(" in tpl
 
-    def test_near_miss_hint_on_first_error(self):
-        """Near-miss diff («Не хватает: …») показывается уже на первой
-        ошибке, а не только после исчерпания попыток."""
+    def test_first_error_uses_server_evidence(self):
         tpl = _read_translation_template()
-        assert "_showNearMissHint(" in tpl
+        assert "issue: res.web_translation_feedback?.issue" in tpl
+        assert "_diffWords(" not in tpl
 
 
 # ---------------------------------------------------------------------------

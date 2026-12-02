@@ -469,7 +469,9 @@
   <div class="lsn-header">
     <div class="lsn-header__top">
       <div class="lsn-header__left">
-        {% if lesson.type not in ('audio_fill_blank', 'translation', 'dictation') %}
+        {% if lesson.type == 'translation' %}
+        <p class="translation-practice-kind">{{ _('Перевод') }}</p>
+        {% elif lesson.type not in ('audio_fill_blank', 'dictation') %}
         <span class="lsn-badge">
           {% if lesson.type == 'vocabulary' %}
             <svg class="lsn-badge__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 016.5 2H20v20H6.5a2.5 2.5 0 010-5H20"/></svg>

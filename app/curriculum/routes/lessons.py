@@ -503,10 +503,19 @@ def check_sentence_completion_item(lesson_id):
     item = items[idx]
     if lesson.type == 'translation' and content.get('mode') in ('open', 'rubric'):
         from app.curriculum.translation_review import review_item
-        return jsonify(review_item(
+        from app.curriculum.translation_feedback import translation_verdict
+        outcome = review_item(
             lesson, current_user.id, idx, str(data.get('answer', '')),
             review_token=data.get('review_token'), confirm=data.get('confirm_review') is True,
-        ))
+        )
+        if outcome.get('success'):
+            details = translation_verdict(
+                str(item.get('russian') or ''), outcome['answer'], outcome.get('correct'),
+                [outcome['reference_answer'], *outcome['alternatives']],
+            )
+            if details:
+                outcome['web_translation_feedback'] = details
+        return jsonify(outcome)
     is_collocation = lesson.type == 'collocation_matching'
     # Canonical answer field varies by lesson type. collocation_matching grades
     # a (phrase, translation) pair: the canonical is the phrase's `translation`
@@ -545,6 +554,12 @@ def check_sentence_completion_item(lesson_id):
     else:
         is_correct = _strict_text_match(user_answer, candidates)
     resp = {'success': True, 'correct': is_correct}
+    if lesson.type == 'translation':
+        from app.curriculum.translation_feedback import translation_verdict
+
+        details = translation_verdict(russian, user_answer, is_correct, candidates)
+        if details:
+            resp['web_translation_feedback'] = details
     # Reveal the canonical answer when solved, or on a final (give-up) try. The
     # `final` give-up reveal does NOT apply to collocation_matching: that client
     # never sends `final` and has no give-up UX, so honoring it would just leak

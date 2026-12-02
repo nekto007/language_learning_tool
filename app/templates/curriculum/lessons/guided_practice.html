@@ -21,6 +21,9 @@
 {{ super() }}
 {{ word_bank_assets() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
+{% if lesson.type in ('translation', 'translation_quiz') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/translation-feedback.css', v='20261202') }}">
+{% endif %}
 {% if lesson.type in ('reading', 'listening_quiz', 'dialogue_completion_quiz', 'translation_quiz') %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261201-llt-reader') }}">
 {% endif %}
@@ -180,6 +183,7 @@
   {% if practice_header %}</header>{% endif %}
   {% if reading_preview_endpoint %}<p class="text-secondary small">Предпросмотр ученика. Ответы и результат не сохраняются.</p>{% endif %}
   {% if sentence_layout %}<p class="sentence-practice-kind">{{ _('Завершение предложений') }}</p>{% endif %}
+  {% if lesson.type in ('translation', 'translation_quiz') %}<p class="translation-practice-kind">{{ _('Перевод') }}</p>{% endif %}
   {% if quiz_family %}
   {% set quiz_kind = _('Аудирование') if listening_layout else _('Дополнение диалога') if dialogue_layout else _('Порядок слов') if lesson.type == 'ordering_quiz' else _('Перевод на английский') %}
   {% set quiz_title = lesson.title.split(':', 1)[1]|trim if lesson.title.startswith(quiz_kind ~ ':') else lesson.title %}
@@ -288,6 +292,9 @@
 {% if lesson.type == 'grammar' %}
 <script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261202-dictation-corrections') }}" defer></script>
+{% if lesson.type in ('translation', 'translation_quiz') %}
+<script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261202') }}" defer></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261202-translation-feedback') }}" defer></script>
 {% endif %}
 {% endblock %}

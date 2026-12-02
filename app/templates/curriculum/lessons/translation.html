@@ -2,6 +2,8 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261202-translation') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/translation-feedback.css', v='20261202') }}">
+<script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261202') }}" defer></script>
 {% endblock %}
 
 {% block lesson_content %}
@@ -75,7 +77,7 @@
 
         <div class="translation-input-section">
           <label class="translation-input-label" for="tr-answer-{{ item_idx }}">
-            <i class="fas fa-pen"></i> {{ _('Ваш перевод:') }}
+            <i class="fas fa-pen"></i> {{ _('Ваш перевод') }}
           </label>
           <textarea
             class="translation-input"
@@ -89,7 +91,6 @@
         </div>
 
         <div class="translation-item__feedback" id="tr-feedback-{{ item_idx }}" role="status"></div>
-        <div class="translation-item__reveal" id="tr-reveal-{{ item_idx }}" role="note"></div>
         <button class="lsn-btn lsn-btn--primary translation-item__check" type="button" disabled
                 data-translation-check="{{ item_idx }}">{{ _('Проверить ответ') }}</button>
       </article>
@@ -184,44 +185,6 @@ const reviewTokens = new Array(totalItems).fill(null);
 const itemAttempts = new Array(totalItems).fill(0);
 let _finalizing = false;
 
-function _normalize(s) {
-  return String(s || '').trim().toLowerCase().replace(/[.,!?;:'"„""«»]/g, '').replace(/\s+/g, ' ');
-}
-function _levenshtein(a, b) {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-  const dp = Array.from({length: a.length + 1}, () => new Array(b.length + 1).fill(0));
-  for (let i = 0; i <= a.length; i++) dp[i][0] = i;
-  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i-1] === b[j-1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i-1][j] + 1, dp[i][j-1] + 1, dp[i-1][j-1] + cost);
-    }
-  }
-  return dp[a.length][b.length];
-}
-function _matchesOne(user, expected) {
-  const u = _normalize(user);
-  const e = _normalize(expected);
-  if (!u || !e) return false;
-  if (u === e) return true;
-  // Levenshtein ≤1 только для одиночных слов длиной ≥4 — same policy
-  // as server-side _strict_text_match. Multi-word требует exact.
-  if (!u.includes(' ') && !e.includes(' ') && e.length >= 4) {
-    return _levenshtein(u, e) <= 1;
-  }
-  return false;
-}
-function _matches(user, expected, alternatives) {
-  if (_matchesOne(user, expected)) return true;
-  for (const alt of (alternatives || [])) {
-    if (typeof alt === 'string' && _matchesOne(user, alt)) return true;
-  }
-  return false;
-}
-
 // Раскрытие/скрытие блока подсказок (используется в open/rubric-режимах).
 // В guided-режиме подсказки видны сразу и toggle не рендерится.
 function toggleHints(itemIdx, btn) {
@@ -245,213 +208,45 @@ function toggleHints(itemIdx, btn) {
   }
 }
 
-function _setFeedback(idx, kind, label) {
-  const el = document.getElementById('tr-feedback-' + idx);
-  if (!el) return;
-  el.className = 'translation-item__feedback translation-item__feedback--' + kind;
-  el.innerHTML = (kind === 'correct'
-    ? '<i class="fas fa-check-circle"></i> '
-    : (kind === 'review' ? '<i class="fas fa-book-open"></i> ' : '<i class="fas fa-times-circle"></i> ')) + label;
+function _translationPanel(idx, options) {
+  const panel = document.getElementById('tr-feedback-' + idx);
+  if (!panel) return null;
+  panel.className = 'translation-item__feedback';
+  return window.TranslationFeedback.render(panel, options);
 }
 
-function _showCorrect(idx, canonical) {
+function _setFeedback(idx, message) {
+  const panel = document.getElementById('tr-feedback-' + idx);
+  if (!panel) return;
+  panel.className = 'translation-item__feedback translation-item__feedback--review';
+  delete panel.dataset.translationVerdict;
+  panel.textContent = message;
+}
+
+function _showCorrect(idx, details) {
   itemState[idx] = 'correct';
-  const itemEl = document.getElementById('tr-item-' + idx);
-  if (itemEl) {
-    itemEl.classList.remove('translation-item--wrong');
-    itemEl.classList.add('translation-item--correct');
+  const item = document.getElementById('tr-item-' + idx);
+  item?.classList.remove('translation-item--wrong');
+  item?.classList.add('translation-item--correct');
+  const input = document.getElementById('tr-answer-' + idx);
+  if (input) {
+    input.classList.remove('input--wrong', 'translation-input--incorrect');
+    input.classList.add('input--correct', 'translation-input--correct');
+    input.readOnly = true;
   }
-  const inp = document.getElementById('tr-answer-' + idx);
-  if (inp) {
-    // Сбросить состояние «неверно» от предыдущих попыток, иначе
-    // зелёная плашка «Правильно!» соседствует с красной рамкой инпута.
-    inp.classList.remove('input--wrong', 'translation-input--incorrect');
-    inp.classList.add('input--correct', 'translation-input--correct');
-    inp.readOnly = true;
-  }
-  // Мягкая стилистическая подсказка: если ответ принят, но у пользователя
-  // в исходнике есть отличия по регистру для I/proper nouns — показываем
-  // жёлтую заметку, не валим за это.
-  const userVal = inp ? String(inp.value || '').trim() : '';
-  const styleTip = _styleHint(userVal, canonical);
-  const reveal = document.getElementById('tr-reveal-' + idx);
-  if (reveal) {
-    // Снимаем wrong-reveal (мог остаться от предыдущей given-up попытки).
-    reveal.innerHTML = '';
-    reveal.classList.remove('visible', 'translation-item__reveal--tip');
-    if (styleTip) {
-      reveal.classList.add('visible', 'translation-item__reveal--tip');
-      const head = document.createElement('span');
-      head.className = 'translation-item__reveal-label';
-      head.innerHTML = '<i class="fas fa-lightbulb"></i> {{ _("Совет:") }} ';
-      reveal.appendChild(head);
-      reveal.appendChild(document.createTextNode(styleTip));
-      const full = document.createElement('div');
-      full.className = 'translation-item__reveal-full';
-      full.textContent = '{{ _("Лучше:") }} ' + canonical;
-      reveal.appendChild(full);
-    }
-  }
-  _setFeedback(idx, 'correct', '{{ _("Правильно!") }}');
+  _translationPanel(idx, {correct: true, punctuation: details?.punctuation});
   _updateProgress();
   _maybeFinalize();
 }
 
-// Возвращает короткую подсказку для accepted-ответа с мелкой стилистикой.
-// Сейчас покрывает два частых случая для A1:
-//   * местоимение I написано со строчной буквы;
-//   * имя собственное в ответе со строчной (если в эталоне с заглавной).
-// Если стилистика чистая — возвращает ''.
-function _styleHint(userVal, canonical) {
-  if (!userVal || !canonical) return '';
-  // I как pronoun в нижнем регистре.
-  // Ищем " i " или начало строки "i " или "i," etc.
-  if (/(^|\s|[^a-z])i(\s|[,.!?])/.test(' ' + userVal + ' ')) {
-    return '{{ _("В английском местоимение I всегда пишется с большой буквы.") }}';
-  }
-  // Имена собственные: токен в canonical начинается с заглавной (и это
-  // не первое слово), а у пользователя — со строчной. Берём первый такой.
-  const userTokens = userVal.split(/\s+/);
-  const canonTokens = canonical.replace(/[.,!?;:]$/g, '').split(/\s+/);
-  for (let i = 1; i < canonTokens.length && i < userTokens.length; i++) {
-    const c = canonTokens[i].replace(/[.,!?;:]/g, '');
-    const u = userTokens[i].replace(/[.,!?;:]/g, '');
-    if (!c || !u) continue;
-    if (c[0] === c[0].toUpperCase() && c[0] !== c[0].toLowerCase()
-        && u[0] === u[0].toLowerCase() && u.toLowerCase() === c.toLowerCase()) {
-      return '{{ _("Имена и названия пишутся с большой буквы:") }} «' + c + '».';
-    }
-  }
-  return '';
-}
-
-function _tokenize(s) {
-  return _normalize(s).split(' ').filter(Boolean);
-}
-
-function _diffWords(userVal, canonical) {
-  // Возвращает {missing: [...], extra: [...]} — что отсутствует в ответе
-  // пользователя из эталона, и что лишнее. Считаем без регистра, без
-  // пунктуации. Сохраняем порядок и оригинальное написание из canonical.
-  const userTokens = _tokenize(userVal);
-  const userBag = new Set(userTokens);
-  const canonTokensNorm = _tokenize(canonical);
-  const canonTokensOriginal = String(canonical || '')
-    .replace(/[.,!?;:'"„""«»]/g, '')
-    .split(/\s+/)
-    .filter(Boolean);
-  const canonBag = new Set(canonTokensNorm);
-  const missing = [];
-  for (let i = 0; i < canonTokensNorm.length; i++) {
-    if (!userBag.has(canonTokensNorm[i])) {
-      const orig = canonTokensOriginal[i] || canonTokensNorm[i];
-      if (!missing.includes(orig)) missing.push(orig);
-    }
-  }
-  const extra = [];
-  for (const t of userTokens) {
-    if (!canonBag.has(t) && !extra.includes(t)) extra.push(t);
-  }
-  return { missing, extra };
-}
-
-// Подсказка на НЕфинальной ошибке (остались попытки): объясняем «почему
-// неверно», не раскрывая полный эталон. Для near-miss (≤2 missing, ≤1 extra)
-// показываем конкретные слова — отвечает на «почему ошибка?» сразу, но
-// сохраняет вызов. Для большого расхождения — без спойлеров (общий фидбэк).
-function _showNearMissHint(idx, userVal, canonical) {
-  const reveal = document.getElementById('tr-reveal-' + idx);
-  if (!reveal) return;
-  reveal.innerHTML = '';
-  reveal.classList.remove('visible', 'translation-item__reveal--tip');
-  const diff = _diffWords(userVal || '', canonical || '');
-  const minor = (diff.missing.length <= 2 && diff.extra.length <= 1
-    && (diff.missing.length + diff.extra.length) > 0);
-  if (!minor) return;
-  reveal.classList.add('visible', 'translation-item__reveal--tip');
-  if (diff.missing.length) {
-    const lbl = document.createElement('span');
-    lbl.className = 'translation-item__reveal-label';
-    lbl.textContent = '{{ _("Не хватает:") }} ';
-    reveal.appendChild(lbl);
-    const ans = document.createElement('strong');
-    ans.textContent = diff.missing.map(w => '«' + w + '»').join(', ');
-    reveal.appendChild(ans);
-  }
-  if (diff.extra.length) {
-    if (diff.missing.length) reveal.appendChild(document.createTextNode(' · '));
-    const lbl2 = document.createElement('span');
-    lbl2.className = 'translation-item__reveal-label';
-    lbl2.textContent = '{{ _("Лишнее:") }} ';
-    reveal.appendChild(lbl2);
-    const ex = document.createElement('strong');
-    ex.textContent = diff.extra.map(w => '«' + w + '»').join(', ');
-    reveal.appendChild(ex);
-  }
-}
-
-function _showGivenUp(idx, userVal, canonical) {
+function _showGivenUp(idx, reference, details) {
   itemState[idx] = 'given-up';
-  const itemEl = document.getElementById('tr-item-' + idx);
-  if (itemEl) itemEl.classList.add('translation-item--wrong');
-  const inp = document.getElementById('tr-answer-' + idx);
-  if (inp) {
-    inp.classList.add('input--wrong');
-    inp.readOnly = true;
-  }
-  const reveal = document.getElementById('tr-reveal-' + idx);
-  if (reveal) {
-    reveal.innerHTML = '';
-    // 1) Diff-подсказка: что именно не хватает / лишнее. Для A1 это
-    // полезнее, чем просто «Правильно: X», потому что подсвечивает
-    // конкретные слова. Если ответ слишком далёк от эталона (≥2 missing
-    // + extra), показываем стандартный reveal «Правильно: …».
-    const diff = _diffWords(userVal || '', canonical || '');
-    const minor = (diff.missing.length <= 2 && diff.extra.length <= 1 && (diff.missing.length + diff.extra.length) > 0);
-    if (minor) {
-      if (diff.missing.length) {
-        const lbl = document.createElement('span');
-        lbl.className = 'translation-item__reveal-label';
-        lbl.textContent = '{{ _("Не хватает:") }} ';
-        reveal.appendChild(lbl);
-        const ans = document.createElement('strong');
-        ans.textContent = diff.missing.map(w => '«' + w + '»').join(', ');
-        reveal.appendChild(ans);
-      }
-      if (diff.extra.length) {
-        if (diff.missing.length) reveal.appendChild(document.createTextNode(' · '));
-        const lbl2 = document.createElement('span');
-        lbl2.className = 'translation-item__reveal-label';
-        lbl2.textContent = '{{ _("Лишнее:") }} ';
-        reveal.appendChild(lbl2);
-        const extra = document.createElement('strong');
-        extra.textContent = diff.extra.map(w => '«' + w + '»').join(', ');
-        reveal.appendChild(extra);
-      }
-      // Дополнительно полный эталон мелким шрифтом — чтобы был на виду.
-      const full = document.createElement('div');
-      full.className = 'translation-item__reveal-full';
-      full.textContent = '{{ _("Правильно:") }} ' + canonical;
-      reveal.appendChild(full);
-    } else {
-      const lbl = document.createElement('span');
-      lbl.className = 'translation-item__reveal-label';
-      lbl.textContent = '{{ _("Правильно:") }} ';
-      const ans = document.createElement('strong');
-      ans.textContent = canonical;
-      reveal.appendChild(lbl);
-      reveal.appendChild(ans);
-    }
-    reveal.classList.add('visible');
-  }
-  _setFeedback(idx, 'wrong', '{{ _("Неверно") }}');
+  document.getElementById('tr-item-' + idx)?.classList.add('translation-item--wrong');
+  const input = document.getElementById('tr-answer-' + idx);
+  if (input) input.readOnly = true;
+  _translationPanel(idx, {reference, issue: details?.issue});
   _updateProgress();
   _maybeFinalize();
-}
-
-function _markTryAgain(idx, remaining) {
-  _setFeedback(idx, 'wrong',
-    `{{ _("Не то, попробуйте ещё.") }} <span class="translation-item__attempts">{{ _("Попыток осталось:") }} ${remaining}</span>`);
 }
 
 // A6: per-item grading is server-side — the answer is never in the DOM.
@@ -489,7 +284,7 @@ async function checkTranslationItem(idx, consume) {
   if (inp.value.trim() !== val) return;
   if (!res || res.success === false) {
     // Сеть/валидация подвели — не сжигаем попытку, даём повторить.
-    _setFeedback(idx, 'review', res && res.error === 'invalid_answer'
+    _setFeedback(idx, res && res.error === 'invalid_answer'
       ? '{{ _("Введите перевод на английском: хотя бы два слова.") }}'
       : '{{ _("Не удалось проверить ответ. Попробуйте ещё раз.") }}');
     return;
@@ -500,7 +295,7 @@ async function checkTranslationItem(idx, consume) {
     return;
   }
   if (res.correct) {
-    _showCorrect(idx, res.answer || val);
+    _showCorrect(idx, res.web_translation_feedback);
     return;
   }
   // Incidental blur (consume !== true): пользователь кликнул вне инпута, чтобы
@@ -510,56 +305,59 @@ async function checkTranslationItem(idx, consume) {
   if (consume !== true) return;
   itemAttempts[idx] += 1;
   if (itemAttempts[idx] >= MAX_ATTEMPTS) {
-    _showGivenUp(idx, val, res.answer || '');
+    _showGivenUp(idx, res.answer, res.web_translation_feedback);
   } else {
-    inp.classList.add('input--wrong');
-    _markTryAgain(idx, MAX_ATTEMPTS - itemAttempts[idx]);
+    _translationPanel(idx, {
+      issue: res.web_translation_feedback?.issue,
+      followup: '{{ _("Попыток осталось:") }} ' + (MAX_ATTEMPTS - itemAttempts[idx]),
+    });
   }
 }
 
-function _showReviewed(idx, token) {
+function _showReviewed(idx, token, reference) {
   itemState[idx] = 'reviewed';
   reviewTokens[idx] = token || reviewTokens[idx];
-  const inp = document.getElementById('tr-answer-' + idx);
-  if (inp) inp.readOnly = true;
-  _setFeedback(idx, 'review', '{{ _("Сверено самостоятельно — без автоматической оценки") }}');
+  const input = document.getElementById('tr-answer-' + idx);
+  if (input) input.readOnly = true;
+  _translationPanel(idx, {reviewed: true, reference});
   _updateProgress();
   _maybeFinalize();
 }
 
 function _showReviewChoice(idx, value, res) {
-  const reveal = document.getElementById('tr-reveal-' + idx);
-  if (!reveal) return;
-  reveal.replaceChildren();
-  reveal.classList.add('visible');
-  const model = document.createElement('p');
-  model.textContent = '{{ _("Вариант для сравнения:") }} ' + (res.reference_answer || res.answer || '');
-  reveal.appendChild(model);
-  const criteria = document.createElement('p');
-  criteria.textContent = '{{ _("Сверьте участников и действия, числа и отрицания, время и стиль. Другая формулировка сама по себе не ошибка.") }}';
-  reveal.appendChild(criteria);
-  const confirm = document.createElement('button');
-  confirm.type = 'button';
-  confirm.className = 'btn btn-outline-primary';
-  confirm.textContent = '{{ _("Сверил(а): смысл, грамматика и стиль сохранены") }}';
-  confirm.addEventListener('click', async function () {
-    const inp = document.getElementById('tr-answer-' + idx);
-    if (!inp || String(inp.value || '').trim() !== value) {
-      reveal.replaceChildren();
-      return;
-    }
-    confirm.disabled = true;
-    const result = await _serverCheck(idx, value, false, res.review_token, true);
-    if (result && result.success && result.status === 'self_reviewed') {
-      reveal.replaceChildren(model, criteria);
-      _showReviewed(idx, result.review_token || res.review_token);
-    } else {
-      confirm.disabled = false;
-      _setFeedback(idx, 'review', '{{ _("Не удалось сохранить сверку. Проверьте ответ ещё раз.") }}');
-    }
+  const options = {reference: res.reference_answer, issue: res.web_translation_feedback?.issue};
+  const panel = _translationPanel(idx, options);
+  if (!panel || options.issue) return;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'btn translation-feedback__action';
+  open.textContent = '{{ _("Проверить мой вариант") }}';
+  panel.append(open);
+  open.addEventListener('click', () => {
+    const criteria = document.createElement('p');
+    criteria.textContent = '{{ _("Сверьте участников и действия, числа и отрицания, время и стиль. Другая формулировка сама по себе не ошибка.") }}';
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'btn translation-feedback__action';
+    confirm.textContent = '{{ _("Сверил(а): смысл, грамматика и стиль сохранены") }}';
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    open.replaceWith(criteria, confirm, status);
+    confirm.focus();
+    confirm.addEventListener('click', async () => {
+      const input = document.getElementById('tr-answer-' + idx);
+      if (!input || input.value.trim() !== value) return;
+      confirm.disabled = true;
+      const result = await _serverCheck(idx, value, false, res.review_token, true);
+      if (input.value.trim() !== value || !panel.contains(confirm)) return;
+      if (result?.success && result.status === 'self_reviewed') {
+        _showReviewed(idx, result.review_token || res.review_token, result.reference_answer);
+      } else {
+        confirm.disabled = false;
+        status.textContent = '{{ _("Не удалось сохранить сверку. Проверьте ответ ещё раз.") }}';
+      }
+    });
   });
-  reveal.appendChild(confirm);
-  _setFeedback(idx, 'review', '{{ _("Формулировка отличается от известных вариантов — нужна сверка") }}');
 }
 
 function _updateProgress() {
@@ -729,12 +527,7 @@ function _softRetryGivenUp() {
       inp.readOnly = false;
       inp.value = '';
     }
-    const fb = document.getElementById('tr-feedback-' + i);
-    if (fb) { fb.className = 'translation-item__feedback'; fb.innerHTML = ''; }
-    // Reveal оставляем — это hint «Правильно: …», к которому пользователь
-    // может обращаться, пока вводит исправленный ответ. Финальный
-    // showCorrect его перерисует на «Совет:…» (если есть стилистика)
-    // или просто проигнорирует.
+    // Keep the authorized reference visible until the learner edits the answer.
     resetAny = true;
   }
   if (!resetAny) return;
@@ -791,12 +584,12 @@ document.addEventListener('input', function(e) {
   if (idx < 0 || itemState[idx] !== 'pending') return;
   syncTranslationCheck(idx);
   el.classList.remove('input--wrong');
-  const fb = document.getElementById('tr-feedback-' + idx);
-  if (fb) {fb.className = 'translation-item__feedback'; fb.innerHTML = '';}
-  // Снять near-miss подсказку («Не хватает: …») при правке — в pending-стейте
-  // reveal может быть только нашим tip'ом (given-up уводит из pending).
-  const rv = document.getElementById('tr-reveal-' + idx);
-  if (rv) { rv.innerHTML = ''; rv.classList.remove('visible', 'translation-item__reveal--tip'); }
+  const panel = document.getElementById('tr-feedback-' + idx);
+  if (panel) {
+    panel.className = 'translation-item__feedback';
+    delete panel.dataset.translationVerdict;
+    panel.replaceChildren();
+  }
 });
 
 _updateProgress();
@@ -822,12 +615,12 @@ document.addEventListener('DOMContentLoaded', function _restoreSaved() {
     if (idx >= totalItems) return;
     const itemEl = document.getElementById('tr-item-' + idx);
     if (!itemEl) return;
-    const expected = res.answer || itemEl.dataset.answer || '';
+    const expected = res.reference_answer || res.answer || '';
     const inp = document.getElementById('tr-answer-' + idx);
     if (inp) inp.value = res.user_answer || '';
-    if (res.status === 'self_reviewed') _showReviewed(idx, null);
-    else if (res.correct || res.status === 'matched') _showCorrect(idx, expected);
-    else _showGivenUp(idx, res.user_answer || '', expected);
+    if (res.status === 'self_reviewed') _showReviewed(idx, null, res.reference_answer);
+    else if (res.correct || res.status === 'matched') _showCorrect(idx, res.web_translation_feedback);
+    else _showGivenUp(idx, expected, res.web_translation_feedback);
   });
   const progLabel = document.getElementById('tr-progress-label');
   if (progLabel) {
