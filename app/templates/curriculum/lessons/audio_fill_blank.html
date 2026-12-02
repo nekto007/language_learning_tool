@@ -3,7 +3,7 @@
 {% from 'components/_audio_player.html' import audio_player with context %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261202') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261203-shadow') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261202') }}">
 {% endblock %}
 
@@ -216,7 +216,7 @@ function syncAfbCheck(idx) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const {mountLessonAudio} = await import({{ url_for('static', filename='js/lesson-compact-audio.js', v='20261202')|tojson }})
+  const {mountLessonAudio} = await import({{ url_for('static', filename='js/lesson-compact-audio.js', v='20261203-shadow')|tojson }})
     .catch(() => ({mountLessonAudio: root => {
       root.querySelector('[data-audio-status]').textContent = {{ _('Не удалось загрузить плеер. Обновите страницу.')|tojson }};
     }}));
@@ -228,7 +228,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     mountLessonAudio(root, () => {
       listenedItems.add(idx);
       syncAfbCheck(idx);
-    });
+    }, {seekFrom: 15});
   }
   const master = document.querySelector('.afb-master-audio [data-llt-audio]');
   if (master) {
@@ -238,7 +238,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!clipItems.has(idx)) listenedItems.add(idx);
         syncAfbCheck(idx);
       }
-    });
+    }, {seekFrom: 15});
   }
   for (const media of document.querySelectorAll('.afb-lesson audio')) {
     media.addEventListener('play', () => {

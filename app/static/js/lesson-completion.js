@@ -299,7 +299,7 @@
       primary.href = next.href;
       primary.textContent = next.label;
     }
-    presentNext(primary, hasNext ? next.title : null, next?.number, next?.planned === true);
+    presentNext(primary, hasNext ? next.title : null, next?.number, next?.planned === true, next?.icon);
     secondary.hidden = !back?.href;
     if (!secondary.hidden) {
       secondary.href = back.href;

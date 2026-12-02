@@ -335,3 +335,75 @@ class TestShadowReadingSubmit:
             json={"self_assessed": True, "lesson_type": "shadow_reading"},
         )
         assert resp.status_code in (302, 401, 403)
+
+
+@pytest.mark.parametrize('rating', ['easy', 'ok', 'hard'])
+def test_verified_shadow_round(client, db_session, test_user, second_user, monkeypatch, rating):
+    from app.curriculum import shadow_playback
+    from app.curriculum.models import LessonAttempt
+
+    lesson = _make_shadow_reading_lesson(db_session)
+    _login(client, test_user)
+    base = f'/curriculum/api/lesson/{lesson.id}'
+    clock = [10_000]
+    recording = shadow_playback.Recording('/static/audio/test.mp3', 8000, 'test-recording')
+    monkeypatch.setattr(shadow_playback, 'recording_for', lambda _: recording)
+    monkeypatch.setattr(shadow_playback, '_now_ms', lambda: clock[0])
+
+    def post(action: str, stream: dict | None = None, status: int = 200, **details: object) -> dict:
+        if stream is not None:
+            details.update(attempt=stream['attempt'], stream=stream['stream'])
+        response = client.post(base + '/shadow-playback', json={'action': action, **details})
+        assert response.status_code == status, response.get_json()
+        return response.get_json()
+
+    direct = client.post(base + '/submit', json={'self_assessed': True})
+    assert direct.status_code == 409
+    assert direct.json['error'] == 'shadow_playback_required'
+    first = post('open')
+    assert post('move', first, status=409, target=2)['error'] == 'playback_incomplete'
+    assert post('save', first, status=400, step=1, elapsed_ms=8000, position_ms=8000,
+                sequence=1, full_plays=1, ranges=[[0, 8000]])['error'] == 'invalid_playback'
+    clock[0] += 4000
+    partial = post('save', first, step=1, elapsed_ms=4000, position_ms=4000, sequence=1,
+                   full_plays=0, ranges=[[0, 4000]])
+    assert not partial['phases'][0]['ready']
+    second_tab = post('open')
+    assert second_tab['phases'][0]['position_ms'] == 4000
+    assert post('move', first, status=409, target=2)['error'] == 'playback_changed'
+
+    with pytest.raises(ValueError, match='playback_changed'):
+        shadow_playback.handle(lesson, second_user.id, {
+            'action': 'move', 'target': 2, 'attempt': second_tab['attempt'], 'stream': second_tab['stream'],
+        })
+
+    clock[0] += 3900
+    before_end = post('save', second_tab, step=1, elapsed_ms=3900, position_ms=7900, sequence=1,
+                      full_plays=0, ranges=[[4000, 7900]])
+    assert not before_end['phases'][0]['ready']
+    assert post('move', second_tab, status=409, target=2)['error'] == 'playback_incomplete'
+    clock[0] += 100
+    post('save', second_tab, step=1, elapsed_ms=4000, position_ms=8000, sequence=2,
+         full_plays=0, ranges=[[4000, 8000]])
+    phase2 = post('move', second_tab, target=2)
+    assert [phase['ready'] for phase in phase2['phases']] == [True, False]
+    assert post('finish', phase2, status=409, rating=rating)['error'] == 'playback_incomplete'
+    clock[0] += 8000
+    post('save', phase2, step=2, elapsed_ms=8000, position_ms=8000, sequence=1,
+         full_plays=1, ranges=[[0, 8000]])
+    back = post('move', phase2, target=1)
+    assert [phase['ready'] for phase in back['phases']] == [True, True]
+    phase3 = post('move', post('move', back, target=2), target=3)
+
+    result = post('finish', phase3, rating=rating)
+    assert result['xp_awarded'] == 25
+    assert result['played_ms'] == 16_000
+    assert result['full_plays'] == 1
+    assert 'score' not in result
+    assert post('finish', phase3, rating=rating) == result
+    assert LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).count() == 1
+    assert LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one().last_score is None
+    assert post('open', status=409)['error'] == 'playback_changed'
+    reopened = post('open', replay=True)
+    assert reopened['attempt'] != phase3['attempt']
+    assert [phase['ready'] for phase in reopened['phases']] == [False, False]

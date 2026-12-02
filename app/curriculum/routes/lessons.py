@@ -855,6 +855,10 @@ def submit_lesson(lesson_id):
         elif lesson.type == 'collocation_matching':
             result = _process_collocation_matching_submission(lesson, current_user.id, data)
         elif lesson.type == 'shadow_reading':
+            from app.curriculum.shadow_playback import recording_for
+
+            if recording_for(lesson):
+                return jsonify(success=False, error='shadow_playback_required'), 409
             result = _process_shadow_reading_submission(lesson, current_user.id, data)
         elif lesson.type == 'listening_immersion':
             result = _process_listening_immersion_submission(lesson, current_user.id, data)
@@ -2917,6 +2921,18 @@ def shadow_reading_lesson(lesson_id: int):
     display_progress = retry_display_progress(progress)
     next_lesson = _get_next_lesson_for_completion(lesson)
     is_completed = bool(display_progress and display_progress.status == 'completed')
+    from app.curriculum.shadow_playback import view_context
+
+    shadow = view_context(lesson, current_user.id, progress, is_lesson_retry_requested(lesson.id))
+    if shadow['recording']:
+        from app.curriculum.path_view import LESSON_TYPE_ICONS
+
+        return render_template(
+            'curriculum/lessons/shadow_playback.html', lesson=lesson, progress=display_progress,
+            next_lesson=next_lesson, recording=shadow.pop('recording'), shadow=shadow,
+            text=text, translation=translation, words=words,
+            next_icon=LESSON_TYPE_ICONS.get(next_lesson.type) if next_lesson else None,
+        )
 
     return render_template(
         'curriculum/lessons/shadow_reading.html',
@@ -2929,6 +2945,33 @@ def shadow_reading_lesson(lesson_id: int):
         next_lesson=next_lesson,
         is_completed=is_completed,
     )
+
+
+@lessons_bp.post('/api/lesson/<int:lesson_id>/shadow-playback')
+@login_required
+@limiter.limit('45 per minute', key_func=get_authenticated_user_key)
+@require_lesson_access
+def shadow_playback(lesson_id: int) -> Response | tuple[Response, int]:
+    from app.curriculum.shadow_playback import handle
+
+    lesson = Lessons.query.filter_by(id=lesson_id).populate_existing().with_for_update(read=True).first_or_404()
+    if lesson.type != 'shadow_reading':
+        return jsonify(error='not_found'), 404
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error='invalid_playback'), 400
+    try:
+        result = handle(lesson, current_user.id, body)
+    except ValueError as error:
+        db.session.rollback()
+        code = str(error)
+        return jsonify(error=code), 400 if code == 'invalid_playback' else 409
+    if result.get('completed'):
+        result = dict(result)
+        _attach_lesson_context(lesson_id, current_user.id, result)
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
 
 
 SHADOW_READING_RATINGS = frozenset(('easy', 'ok', 'hard'))

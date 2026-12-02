@@ -1,27 +1,23 @@
-import {LLTAudioPlayer, rangeDuration} from './llt-audio-player.js?v=20261202';
+import {LLTAudioPlayer, rangeDuration} from './llt-audio-player.js?v=20261203-shadow';
 
 const mountedPlayers = new Set();
 
-export function mountLessonAudio(root, onListened, {hideRatesThrough = null} = {}) {
+export function mountLessonAudio(root, onListened, {seekFrom = Infinity, inlineRates = false} = {}) {
   const media = root.querySelector('audio');
   if (!media?.getAttribute('src')) {
     root.querySelector('[data-audio-reload]').hidden = true;
     root.querySelector('[data-audio-rate-menu]').hidden = true;
     return;
   }
-  const player = new LLTAudioPlayer(root, {seek: false});
+  const player = new LLTAudioPlayer(root, {seek: false, pitch: true});
   const menu = root.querySelector('[data-audio-rate-menu]');
-  menu.hidden = hideRatesThrough !== null;
   let listened = false;
 
   function setRateMenu() {
-    const hideRates = hideRatesThrough !== null
-      && (!Number.isFinite(media.duration) || Math.round(media.duration) <= hideRatesThrough);
-    const longClip = hideRatesThrough !== null ? !hideRates : media.duration > 5;
-    menu.hidden = hideRates;
-    root.dataset.ratesHidden = String(hideRates);
-    root.dataset.longClip = String(longClip);
-    menu.open = longClip;
+    root.dataset.longClip = String(inlineRates);
+    root.dataset.rateAll = String(!inlineRates && media.duration > 5);
+    menu.open = inlineRates;
+    player.setSeek(media.duration >= seekFrom);
   }
 
   media.addEventListener('loadedmetadata', setRateMenu);
@@ -34,8 +30,8 @@ export function mountLessonAudio(root, onListened, {hideRatesThrough = null} = {
 
   media.addEventListener('play', () => {
     for (const other of mountedPlayers) {
-      if (!other.isConnected) mountedPlayers.delete(other);
-      if (other !== media && !other.paused) other.pause();
+      if (other !== player) other.pause();
+      if (!other.audio.isConnected) mountedPlayers.delete(other);
     }
   });
   media.addEventListener('ended', () => {
@@ -50,7 +46,12 @@ export function mountLessonAudio(root, onListened, {hideRatesThrough = null} = {
       onListened();
     }
   });
-  for (const other of mountedPlayers) if (!other.isConnected) mountedPlayers.delete(other);
-  mountedPlayers.add(media);
+  for (const other of mountedPlayers) {
+    if (!other.audio.isConnected) {
+      other.pause();
+      mountedPlayers.delete(other);
+    }
+  }
+  mountedPlayers.add(player);
   player.enable(true);
 }

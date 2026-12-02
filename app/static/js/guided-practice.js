@@ -628,7 +628,7 @@
       mountLessonAudio(playerRoot, () => {
         listenedRecordings.add(source);
         onListened?.();
-      }, {hideRatesThrough: dictationLayout ? 10 : null});
+      }, {seekFrom: 15, inlineRates: dictationLayout});
     }).catch(() => {
       status.textContent = status.dataset.error;
       const retry = playerRoot.querySelector('[data-audio-reload]');
@@ -736,10 +736,8 @@
       const player = new LLTAudioPlayer(playerRoot, {speed: quizSpeed, seek: false});
       media.addEventListener('loadedmetadata', () => {
         const longClip = media.duration > 5;
-        playerRoot.dataset.longClip = String(longClip);
-        if (longClip) {
-          rateMenu.open = true;
-        } else if (media.playbackRate > 1) {
+        playerRoot.dataset.rateAll = String(longClip);
+        if (!longClip && media.playbackRate > 1) {
           const normal = rateMenu.querySelector('input[value="100"]');
           normal.checked = true;
           normal.dispatchEvent(new Event('change'));

@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz-family.css', v='20261202-2') }}">
 {% endif %}
 {% if lesson.type in ('listening_quiz', 'audio_fill_blank', 'dictation') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261202') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261203-shadow') }}">
 {% endif %}
 {% if lesson.type == 'collocation_matching' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
@@ -160,8 +160,8 @@
       {% endif %}
       {% if quiz_layout %}data-quiz-layout="true"{% endif %}
       {% if quiz_family %}data-quiz-family="true"{% endif %}
-      {% if listening_layout %}data-audio-module="{{ url_for('static', filename='js/llt-audio-player.js', v='20261201-quiz') }}"{% endif %}
-      {% if lesson.type in ('audio_fill_blank', 'dictation') %}data-compact-audio-module="{{ url_for('static', filename='js/lesson-compact-audio.js', v='20261202-dictation-corrections') }}"{% endif %}
+      {% if listening_layout %}data-audio-module="{{ url_for('static', filename='js/llt-audio-player.js', v='20261203-shadow') }}"{% endif %}
+      {% if lesson.type in ('audio_fill_blank', 'dictation') %}data-compact-audio-module="{{ url_for('static', filename='js/lesson-compact-audio.js', v='20261203-shadow') }}"{% endif %}
       {% if lesson.type == 'dictation' and lesson.content %}data-dictation-text="{{ lesson.content.get('gap_text') or '' }}"{% endif %}
       {% if lesson.type == 'collocation_matching' %}data-pair-layout="true"{% endif %}
       {% if sentence_layout %}
@@ -266,7 +266,7 @@
   <section id="practice-screen" aria-live="polite" aria-atomic="false"{% if reading_passage %} tabindex="-1"{% endif %}><p data-practice-loading>Открываем занятие…</p></section>
   {% if lesson_card_layout and not sentence_layout and not quiz_family and lesson.type not in ('audio_fill_blank', 'translation') %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
   {% if listening_layout or lesson.type in ('audio_fill_blank', 'dictation') %}
-  <template data-quiz-audio>{% call audio_player(none, _('Прослушать запись'), compact=true) %}{% endcall %}</template>
+  <template data-quiz-audio>{% call audio_player(none, _('Прослушать запись'), compact=true, loop=lesson.type == 'dictation') %}{% endcall %}</template>
   {% endif %}
   {% if sentence_layout %}
   <template data-sentence-hint-icon>{% with icon_key='lightbulb', cls='sentence-hint-icon' %}{% include 'components/_path_icon.html' %}{% endwith %}</template>
@@ -304,6 +304,6 @@
 {% if lesson.type == 'audio_fill_blank' %}
 <script src="{{ url_for('static', filename='js/answer-review.js', v='20261203-audio-blank') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261203-audio-blank') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261203-shadow') }}" defer></script>
 {% endif %}
 {% endblock %}

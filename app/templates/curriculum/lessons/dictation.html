@@ -3,7 +3,7 @@
 {% from 'components/_audio_player.html' import audio_player with context %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261202') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261203-shadow') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261202-dictation-corrections') }}">
 {% endblock %}
 
@@ -11,7 +11,7 @@
 <div class="dictation-lesson practice-audio listening-playback-page">
   <div class="dictation-input-section">
     <p class="dictation-input-label">{{ _('Прослушайте запись и заполните пропуски.') }}</p>
-    {% call audio_player(none, _('Прослушать запись'), compact=true, source=audio_url, player_id='dictation-audio') %}{% endcall %}
+    {% call audio_player(none, _('Прослушать запись'), compact=true, source=audio_url, player_id='dictation-audio', loop=true) %}{% endcall %}
     <div class="dictation-input-meta">
       <strong>{{ _('Текст диктанта') }}</strong>
       <span id="dictation-progress-label-wrap" aria-live="polite">
@@ -394,11 +394,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (audio.dataset.listenStarted && audio.currentTime < .05) replayCount += 1;
     audio.dataset.listenStarted = 'true';
   });
-  const {mountLessonAudio} = await import({{ url_for('static', filename='js/lesson-compact-audio.js', v='20261202-dictation-corrections')|tojson }});
+  const {mountLessonAudio} = await import({{ url_for('static', filename='js/lesson-compact-audio.js', v='20261203-shadow')|tojson }});
   mountLessonAudio(root, () => {
     listened = true;
     if (!submissionStarted) updateDictationInputState();
-  }, {hideRatesThrough: 10});
+  }, {seekFrom: 15, inlineRates: true});
 });
 </script>
 {% endblock %}

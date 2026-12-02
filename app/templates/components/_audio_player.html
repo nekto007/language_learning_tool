@@ -2,7 +2,7 @@
 <span class="llt-audio__skip-icon" aria-hidden="true"><i class="fas fa-rotate-{{ direction }}"></i><b>10</b></span>
 {% endmacro %}
 
-{% macro audio_player(recording, title, compact=false, source=none, player_id=none) %}
+{% macro audio_player(recording, title, compact=false, source=none, player_id=none, rates=(75, 100, 125, 150), loop=false) %}
 {% set has_source = recording or source %}
 <div class="llt-audio{% if compact %} llt-audio--compact{% endif %}" data-llt-audio>
   {% if not compact %}
@@ -49,15 +49,23 @@
     </button>
     {% endif %}
   </div>
+  {% if loop %}
+  <button type="button" class="llt-audio__loop" data-audio-loop aria-pressed="false"
+          data-label-on="{{ _('Повтор вкл.') }}" data-label-off="{{ _('Повтор выкл.') }}" disabled>
+    <i class="fas fa-sync-alt" aria-hidden="true"></i> <span>{{ _('Повтор выкл.') }}</span>
+  </button>
+  {% endif %}
   {% if compact %}
   <details class="llt-audio__rate-menu" data-audio-rate-menu>
     <summary aria-label="{{ _('Скорость воспроизведения') }}" title="{{ _('Скорость воспроизведения') }}">
+      {% if loop %}<span data-audio-rate-label>1×</span>{% else %}
       <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+      {% endif %}
     </summary>
   {% endif %}
   <fieldset class="llt-audio__rate">
     <legend>{{ _('Скорость воспроизведения') }}</legend>
-    {% for rate, label in ((75, '0,75×'), (100, '1×'), (125, '1,25×'), (150, '1,5×')) %}
+    {% for rate, label in ((75, '0,75×'), (100, '1×'), (125, '1,25×'), (150, '1,5×')) if rate in rates %}
     <label{% if compact and rate > 100 %} data-audio-fast-rate{% endif %}>
       <input type="radio" name="{{ 'audio-playback-rate-' ~ player_id if player_id else 'audio-playback-rate' }}" data-audio-rate value="{{ rate }}" {% if rate == 100 %}checked{% endif %}>
       <span class="llt-audio__rate-value">{{ label }}</span>

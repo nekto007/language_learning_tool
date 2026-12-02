@@ -33,7 +33,8 @@ export function firstSkippedRange(ranges, position, duration, edge, tail) {
 }
 
 export class LLTAudioPlayer {
-  constructor(root, {duration, position = 0, speed = 100, seek = true, mini = null} = {}) {
+  constructor(root, {duration, position = 0, speed = 100, seek = true, mini = null, loopDelay = 2000,
+    pitch = false, countFullPlays = false} = {}) {
     this.root = root;
     this.audio = root.querySelector('audio');
     this.duration = duration || 0;
@@ -48,8 +49,16 @@ export class LLTAudioPlayer {
     this.skipButtons = [...root.querySelectorAll('[data-audio-skip]')];
     if (mini) this.skipButtons.push(...mini.querySelectorAll('[data-audio-skip]'));
     this.retry = root.querySelector('[data-audio-reload]');
+    this.loopButton = root.querySelector('[data-audio-loop]');
+    this.loopDelay = loopDelay;
+    this.replayLabel = root.dataset.replayLabel;
+    this.playLabel = this.playButton.dataset.labelPlay;
+    this.recordingLabel = root.querySelector('[data-audio-duration-label]').textContent;
+    this.loopButton?.addEventListener('click', () => this.setLoop(!this.loop));
     this.rateInputs = [...root.querySelectorAll('input[data-audio-rate], input[name="audio-playback-rate"]')];
     this.played = [];
+    this.passRanges = countFullPlays ? [] : null;
+    this.reachedEnd = false;
     this.elapsed = 0;
     this.anchor = 0;
     this.tracking = false;
@@ -74,13 +83,19 @@ export class LLTAudioPlayer {
         if (!input.checked) return;
         this.capture();
         this.rate = Number(input.value) / 100;
-        if (this.audio) this.audio.playbackRate = this.rate;
+        if (this.audio) this.audio.defaultPlaybackRate = this.audio.playbackRate = this.rate;
+        this.reflectRate();
         this.reflectMiniPosition();
         this.emit('rate', Number(input.value));
       });
     });
     if (!this.audio) return;
-    this.audio.playbackRate = this.rate;
+    this.audio.defaultPlaybackRate = this.audio.playbackRate = this.rate;
+    if (pitch) {
+      this.audio.preservesPitch = true;
+      if ('webkitPreservesPitch' in this.audio) this.audio.webkitPreservesPitch = true;
+    }
+    this.reflectRate();
     this.bindVolume(root.querySelector('[data-audio-volume]'));
     if (mini) this.bindMini();
     this.bind();
@@ -147,6 +162,7 @@ export class LLTAudioPlayer {
       this.status.textContent = this.status.dataset.buffering;
     });
     audio.addEventListener('playing', () => {
+      this.cancelLoop();
       this.anchor = audio.currentTime;
       this.tracking = true;
       this.status.textContent = '';
@@ -168,17 +184,42 @@ export class LLTAudioPlayer {
     });
     for (const name of ['pause', 'ended']) {
       audio.addEventListener(name, () => {
+        if (name === 'ended') this.reachedEnd = true;
         this.capture();
         this.tracking = false;
         this.reflectPosition();
         this.reflectPlay();
-        this.emit('checkpoint');
+        if (name === 'pause') this.emit('checkpoint');
       });
     }
+    audio.addEventListener('ended', () => {
+      if (this.passRanges) {
+        const ranges = this.passRanges;
+        if (ranges[0]?.[0] <= 50 && ranges.at(-1)?.[1] >= this.duration - 500
+            && this.duration - rangeDuration(ranges) <= 550
+            && ranges.every((range, i) => !i || range[0] - ranges[i - 1][1] <= 50)) {
+          this.emit('full-play');
+        }
+        this.passRanges = [];
+      }
+      this.emit('checkpoint');
+      if (!this.loopButton) return;
+      if (this.replayLabel) {
+        this.root.querySelector('[data-audio-duration-label]').textContent = this.replayLabel;
+        this.playButton.dataset.labelPlay = this.replayLabel;
+        this.reflectPlay();
+      }
+      if (this.loop && this.enabled) {
+        this.loopTimer = window.setTimeout(() => {
+          this.loopTimer = null;
+          if (this.loop && this.enabled) this.play();
+        }, this.loopDelay);
+      }
+    });
     this.playButtons.forEach(button => {
       button.addEventListener('click', () => {
-        if (!audio.paused) { audio.pause(); return; }
-        audio.play().catch(() => this.error());
+        if (!audio.paused) { this.pause(); return; }
+        this.play();
       });
     });
     this.slider.addEventListener('input', () => this.seek(Number(this.slider.value)));
@@ -187,17 +228,76 @@ export class LLTAudioPlayer {
     }));
   }
 
+  reflectRate() {
+    const label = this.root.querySelector('[data-audio-rate-label]');
+    if (label) label.textContent = String(this.rate).replace('.', ',') + '×';
+  }
+
+  cancelLoop() {
+    window.clearTimeout(this.loopTimer);
+    this.loopTimer = null;
+  }
+
+  setLoop(enabled) {
+    if (!this.loopButton) return;
+    this.loop = enabled;
+    if (!enabled) this.cancelLoop();
+    this.loopButton.setAttribute('aria-pressed', String(enabled));
+    this.loopButton.querySelector('span').textContent = enabled
+      ? this.loopButton.dataset.labelOn : this.loopButton.dataset.labelOff;
+  }
+
+  play() {
+    this.cancelLoop();
+    return this.audio.play().catch(error => {
+      if (error?.name !== 'AbortError') this.error();
+    });
+  }
+
+  pause() {
+    this.cancelLoop();
+    this.audio?.pause();
+  }
+
+  resetRecording(position = 0) {
+    this.pause();
+    this.position = position;
+    this.played = [];
+    if (this.passRanges) this.passRanges = [];
+    this.reachedEnd = false;
+    this.elapsed = 0;
+    this.anchor = 0;
+    this.tracking = false;
+    this.ready = false;
+    this.reconciled = false;
+    this.playButton.dataset.labelPlay = this.playLabel;
+    this.root.querySelector('[data-audio-duration-label]').textContent = this.recordingLabel;
+    this.status.textContent = this.status.dataset.loading;
+    this.refreshControls();
+    this.audio.load();
+  }
+
   capture() {
     const audio = this.audio;
     if (!audio) return;
     const time = audio.currentTime;
+    const recordedEnd = this.passRanges && this.reachedEnd && audio.ended
+      && Math.abs(Math.round(time * 1000) - this.duration) <= 500 ? this.duration : null;
+    const rangeLimit = this.passRanges && !this.reachedEnd ? this.duration - 1 : this.duration;
     if (this.tracking && !audio.seeking && time > this.anchor) {
       this.elapsed += ((time - this.anchor) * 1000) / this.rate;
+      if (this.passRanges) {
+        this.passRanges = mergePlayedRanges([...this.passRanges,
+          [Math.round(this.anchor * 1000), Math.min(this.duration, Math.round(time * 1000))]]);
+      }
     }
     this.anchor = time;
     const ranges = [];
     for (let i = 0; i < audio.played.length; i++) {
-      ranges.push([Math.round(audio.played.start(i) * 1000), Math.min(this.duration, Math.round(audio.played.end(i) * 1000))]);
+      const end = audio.played.end(i);
+      ranges.push([Math.round(audio.played.start(i) * 1000),
+        recordedEnd !== null && Math.abs(end - time) <= 0.01
+          ? recordedEnd : Math.min(rangeLimit, Math.round(end * 1000))]);
     }
     this.played = mergePlayedRanges([...this.played, ...ranges]);
   }
@@ -232,6 +332,7 @@ export class LLTAudioPlayer {
   }
 
   error() {
+    this.cancelLoop();
     this.capture();
     this.tracking = false;
     this.ready = false;
@@ -242,12 +343,20 @@ export class LLTAudioPlayer {
 
   enable(active) {
     this.enabled = active;
+    if (!active) this.cancelLoop();
+    this.refreshControls();
+  }
+
+  setSeek(allowed) {
+    this.seekEnabled = allowed;
+    this.root.dataset.audioSeek = String(allowed);
     this.refreshControls();
   }
 
   refreshControls() {
     const active = this.ready && this.enabled;
     this.playButtons.forEach(button => { button.disabled = !active; });
+    if (this.loopButton) this.loopButton.disabled = !active;
     this.slider.disabled = !active || !this.seekEnabled;
     this.skipButtons.forEach(button => { button.disabled = this.slider.disabled; });
     this.reflectPlay();
@@ -256,6 +365,7 @@ export class LLTAudioPlayer {
 
   seek(time) {
     if (!this.ready || !this.seekEnabled) return;
+    this.cancelLoop();
     this.capture();
     this.tracking = false;
     this.audio.currentTime = Math.max(0, Math.min(this.audio.duration, time));

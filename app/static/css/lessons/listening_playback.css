@@ -298,3 +298,24 @@ html:has(.llt-audio-mini:not([hidden])) { scroll-padding-bottom: 90px; }
 
 .practice-audio .llt-audio--compact { background: var(--li-soft); color: var(--li-ink); }
 .practice-audio .practice-audio__instruction { color: var(--li-muted); font-size: .9rem; }
+
+:is(.quiz-family, .practice-audio) [data-rate-all="true"] .llt-audio__rate :is([data-audio-fast-rate], .llt-audio__rate-value) {
+  display: grid;
+}
+:is(.quiz-family, .practice-audio) [data-rate-all="true"] .llt-audio__rate-description { display: none; }
+:is(.quiz-family, .practice-audio) .llt-audio--compact[data-audio-seek="true"] .llt-audio__timeline input {
+  height: 28px;
+  background: transparent;
+}
+:is(.quiz-family, .practice-audio) .llt-audio--compact[data-audio-seek="true"] input::-webkit-slider-thumb { opacity: 1; }
+:is(.quiz-family, .practice-audio) .llt-audio--compact[data-audio-seek="true"] input::-moz-range-thumb { opacity: 1; }
+.llt-audio__loop {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  background: var(--li-surface);
+  color: var(--li-accent);
+  border: 1px solid var(--li-control);
+  border-radius: 10px;
+}
+.llt-audio__loop[aria-pressed="true"] { border-color: var(--li-accent); font-weight: 600; }
+.llt-audio__loop i { margin-inline-end: .25rem; }
