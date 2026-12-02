@@ -329,6 +329,10 @@
     retry.href = url;
     controls.append(retry);
   };
+  const nextLessonIcon = key => audioBlankLayout && key
+    ? [...root.querySelectorAll('template[data-answer-review-next-icon]')]
+      .find(template => template.dataset.answerReviewNextIcon === key)?.content.firstElementChild.cloneNode(true)
+    : null;
   const renderResultActions = () => {
     if (!resultActions || !state?.result) return;
     const brandedReceipt = retryLayout && resultActions.classList.contains('lesson-result__actions');
@@ -339,7 +343,8 @@
         const next = node('a', 'Следующий урок', brandedReceipt ? 'lesson-result__primary' : 'btn btn-primary me-2');
         next.href = root.dataset.courseNext;
         resultActions.append(next);
-        window.LessonCompletion?.presentNext?.(next, root.dataset.courseNextTitle, Number(root.dataset.courseNextNumber) || null);
+        window.LessonCompletion?.presentNext?.(next, root.dataset.courseNextTitle, Number(root.dataset.courseNextNumber) || null,
+          false, nextLessonIcon(root.dataset.courseNextIcon));
       }
       if (brandedReceipt || !compactLayout || (readingLayout && resultActions.closest('.lesson-result') && !resultActions.childElementCount)) {
         const back = brandedReceipt ? node('a', 'К списку уроков', 'lesson-result__return')
@@ -369,7 +374,7 @@
       const presentNext = window.LessonCompletion?.presentNext;
       const next = node('a', presentNext ? 'Дальше по плану' : plan.title, brandedReceipt ? 'lesson-result__primary' : 'btn btn-primary');
       next.href = plan.url; controls.append(next);
-      presentNext?.(next, plan.title, null, true);
+      presentNext?.(next, plan.title, null, true, nextLessonIcon(plan.icon));
     }
     if (brandedReceipt || !compactLayout || ((dialogueLayout || translationQuizLayout) && !showNext) || (readingLayout && resultActions.closest('.lesson-result') && !showNext)) {
       const exit = node('a', 'К плану дня', brandedReceipt ? 'lesson-result__return' : showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
@@ -387,7 +392,8 @@
     renderResultActions();
     const isCurrent = () => resultPlan === lookup && state?.result === result;
     try {
-      const plan = await fetchJson(root.dataset.resultPlan + '?result_day=' + encodeURIComponent(lesson.study_day));
+      const plan = await fetchJson(root.dataset.resultPlan + '?result_day=' + encodeURIComponent(lesson.study_day)
+        + (audioBlankLayout ? '&lesson_icon=1' : ''));
       if (!isCurrent()) return;
       if (String(plan.account_id) !== root.dataset.account) {
         const error = new Error('Аккаунт изменился. Открой план заново.');
@@ -397,7 +403,7 @@
           && (plan.quiz_phase !== 'correction' || result.correction_pending !== true)) {
         plan.status = 'plan';
       }
-      Object.assign(lookup, {status: plan.status, title: plan.title, url: plan.url});
+      Object.assign(lookup, {status: plan.status, title: plan.title, url: plan.url, icon: plan.lesson_icon});
     } catch (error) {
       if (!isCurrent()) return;
       if (['access_denied', 'authentication_required'].includes(error.code)) {
@@ -1075,6 +1081,7 @@
       const caption = score.querySelector('.lesson-result__score p');
       const details = node('div', null, 'sentence-result-score-copy');
       caption.replaceWith(details);
+      if (audioBlankLayout) details.append(node('strong', 'Итоговый результат', 'audio-blank-result-title'));
       details.append(caption, firstPass);
     } else {
       score.append(firstPass);
@@ -1285,11 +1292,12 @@
       summary.append(metrics);
     }
   };
-  const practiceRewards = (panel, result) => {
-    const rewards = [
+  const practiceRewardParts = result => [
       ['Курс', result.xp_breakdown?.course ?? result.xp_awarded],
       ['Аудирование', result.xp_breakdown?.listening],
-    ].filter(([, value]) => Number.isFinite(value) && value > 0);
+    ];
+  const practiceRewards = (panel, result) => {
+    const rewards = practiceRewardParts(result).filter(([, value]) => Number.isFinite(value) && value > 0);
     if (!rewards.length) return;
     const xp = panel.querySelector('[data-result-xp]');
     xp.hidden = false;
@@ -1300,6 +1308,22 @@
       xp.append(node('small', rewards.map(([label, value]) => `${label} +${value}`).join(' · ')));
     }
   };
+  const audioBlankReview = result => window.AnswerReview?.render(result.feedback.map(feedback => {
+    const question = lesson.questions?.find(q => q.id === feedback.id);
+    const prompt = feedback.prompt || '';
+    const [before, after, ...extra] = prompt.split(/_{2,}/);
+    const answer = feedback.expected;
+    const parts = after !== undefined && !extra.length && answer
+      ? [{text: before}, {text: answer, highlight: true}, {text: after}]
+      : [{text: prompt}];
+    return {
+      lang: 'en', parts,
+      audio: question ? [question.audio_url, lesson.audio_url] : [],
+      rank: feedback.web_resolution?.rank,
+      wrong: result.web_answer_history?.[feedback.id],
+      accepted: feedback.web_resolution?.answer,
+    };
+  }));
   const advanceRound = round => {
     state.roundId = round.id;
     state.roundView = round;
@@ -1644,6 +1668,7 @@
     }
     resultActions = null;
     if (finalLayout) screen.classList.remove('exam-question');
+    if (audioBlankLayout) screen.querySelector('.answer-review')?.stopAudio();
     screen.replaceChildren();
     if (showGrammarTheory) return;
     if (dictationLayout && state.result && state.dictationReviewPending && lesson.questions.length) {
@@ -1660,6 +1685,7 @@
       const theoryFinished = grammarLayout && completedResult(r) && !r.total_count && r.score == null;
       if (panel) {
         if (retryLayout) panel.classList.add('lesson-result--completion');
+        if (audioBlankLayout) panel.classList.add('lesson-result--audio-blank');
         screen.append(panel);
       }
       else screen.append(node('h2', r.correction_pending ? 'Первая попытка сохранена'
@@ -1668,7 +1694,7 @@
       const grammarFinished = grammarLayout && completedResult(r);
       const brandedScored = Boolean(panel && retryLayout && !grammarLayout && !pairLayout);
       const translationMetrics = translationPractice && translationResult(summary, r);
-      const scorePresented = translationMetrics || brandedScored && (completionLayout || dictationLayout
+      const scorePresented = translationMetrics || brandedScored && (completionLayout || dictationLayout || audioBlankLayout
         ? practiceMetrics(summary, r, dictationLayout ? 'Пропусков заполнено' : undefined)
         : window.LessonCompletion.presentScore?.(summary, r.score));
       if (grammarFinished && !theoryFinished) {
@@ -1710,7 +1736,8 @@
         updateResultPlan();
       }
       if (panel) {
-        renderer(panel, {version: 1, ...((!grammarLayout || !r.web_weighted) && {xp_awarded: r.xp_awarded})});
+        renderer(panel, {version: 1, ...((!grammarLayout || !r.web_weighted) && {xp_awarded: r.xp_awarded}),
+          ...(audioBlankLayout && {xp_rewards: practiceRewardParts(r)})});
         if (quizFamily && !translationMetrics) quizResult(summary, panel, r);
         if (quizFamily || dictationLayout) practiceRewards(panel, r);
         if (dictationLayout) dictationResult(summary, r);
@@ -1724,6 +1751,11 @@
         })));
       }
       if (!r.feedback?.length) return;
+      if (audioBlankLayout && panel) {
+        const review = audioBlankReview(r);
+        if (review) panel.querySelector('[data-result-review]').append(review);
+        return;
+      }
       const review = node('details', null, 'my-3');
       review.append(node('summary', 'Разбор ответов'));
       (panel?.querySelector('[data-result-review]') || screen).append(review);
@@ -2161,7 +2193,7 @@
       if (translationPractice) params.push('translation_help=1');
       if (!fresh && existing?.roundId) {
         params.push('round=' + encodeURIComponent(existing.roundId));
-        if (quizFamily && existing.quizRetry) params.push('resume_retry=1');
+        if ((quizFamily || audioBlankLayout) && existing.quizRetry) params.push('resume_retry=1');
       }
     }
     const document = root.dataset.startId
@@ -2203,7 +2235,7 @@
         : !fresh ? draft?.previousRevision : undefined
     };
     if (lesson.web_round) {
-      if (quizFamily) state.quizRetry = newPracticeAttempt || existing?.quizRetry === true;
+      if (quizFamily || audioBlankLayout) state.quizRetry = newPracticeAttempt || existing?.quizRetry === true;
       const round = lesson.web_round;
       if (translationPractice && state.roundId !== round.id) {
         delete state.translationHelp;

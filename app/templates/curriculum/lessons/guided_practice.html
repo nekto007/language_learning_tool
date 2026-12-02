@@ -40,13 +40,16 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation_matching.css', v='20261129-pair-result') }}">
 {% endif %}
 {% if lesson.type in ('sentence_completion', 'audio_fill_blank', 'ordering_quiz', 'translation', 'dictation') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261130-sentence-owner' if lesson.type == 'sentence_completion' else '20261202-dictation-polish') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261130-sentence-owner' if lesson.type == 'sentence_completion' else '20261203-audio-blank' if lesson.type == 'audio_fill_blank' else '20261202-dictation-polish') }}">
 {% endif %}
 {% if lesson.type == 'dictation' %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/dictation.css', v='20261202-dictation-corrections') }}">
 {% endif %}
+{% if lesson.type == 'audio_fill_blank' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/answer-review.css', v='20261203-audio-blank-2') }}">
+{% endif %}
 {% if branded_practice %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-ring') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261203-audio-blank') }}">
 {% endif %}
 <style nonce="{{ csp_nonce }}">
 #guided-practice button, #guided-practice .practice-result-actions .btn { max-width: 100%; min-height: 44px; white-space: normal; }
@@ -167,7 +170,7 @@
       {% if branded_practice and practice_retry_url %}
       data-practice-retry-url="{{ practice_retry_url }}"
       {% endif %}
-      {% if lesson.type == 'audio_fill_blank' %}data-audio-blank-layout="true"{% endif %}
+      {% if lesson.type == 'audio_fill_blank' %}data-audio-blank-layout="true" data-course-next-icon="{{ course_next_icon or '' }}"{% endif %}
       {% if lesson.type == 'translation' %}data-translation-layout="true"{% endif %}
       {% if lesson.type == 'ordering_quiz' %}data-ordering-layout="true"{% endif %}
       {% if lesson.type == 'dictation' %}data-dictation-layout="true"{% endif %}
@@ -183,6 +186,7 @@
   {% if practice_header %}</header>{% endif %}
   {% if reading_preview_endpoint %}<p class="text-secondary small">Предпросмотр ученика. Ответы и результат не сохраняются.</p>{% endif %}
   {% if sentence_layout %}<p class="sentence-practice-kind">{{ _('Завершение предложений') }}</p>{% endif %}
+  {% if lesson.type == 'audio_fill_blank' %}<p class="sentence-practice-kind">{{ _('Пропуск на слух') }}</p>{% endif %}
   {% if lesson.type in ('translation', 'translation_quiz') %}<p class="translation-practice-kind">{{ _('Перевод') }}</p>{% endif %}
   {% if quiz_family %}
   {% set quiz_kind = _('Аудирование') if listening_layout else _('Дополнение диалога') if dialogue_layout else _('Порядок слов') if lesson.type == 'ordering_quiz' else _('Перевод на английский') %}
@@ -277,6 +281,11 @@
     {% endwith %}
   </template>
   {% endif %}
+  {% if lesson.type == 'audio_fill_blank' %}
+  {% for key in lesson_icons %}
+  <template data-answer-review-next-icon="{{ key }}">{% with icon_key=key %}{% include 'components/_path_icon.html' %}{% endwith %}</template>
+  {% endfor %}
+  {% endif %}
   <p id="practice-error" role="alert" class="text-danger" hidden></p>
   <noscript>Для пошаговой практики включи JavaScript.</noscript>
   {% endif %}
@@ -286,7 +295,7 @@
 {{ super() }}
 {% if not saved_sentence_result %}
 {% if branded_practice %}
-<script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261130-result-ring') }}" defer></script>
+<script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261203-audio-blank') }}" defer></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/practice-drafts.js', v='20261124-resume') }}" defer></script>
 {% if lesson.type == 'grammar' %}
@@ -295,6 +304,9 @@
 {% if lesson.type in ('translation', 'translation_quiz') %}
 <script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261202-help') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261202-translation-help') }}" defer></script>
+{% if lesson.type == 'audio_fill_blank' %}
+<script src="{{ url_for('static', filename='js/answer-review.js', v='20261203-audio-blank') }}" defer></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261203-audio-blank') }}" defer></script>
 {% endif %}
 {% endblock %}

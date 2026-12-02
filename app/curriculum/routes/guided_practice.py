@@ -35,6 +35,7 @@ def _saved_sentence_score(lesson: Lessons) -> float | None:
 
 
 def render_practice(lesson: Lessons) -> Response:
+    from app.curriculum.path_view import LESSON_TYPE_ICONS
     from app.curriculum.service import current_course_lesson, get_next_lesson
 
     course = request.args.get('from') != 'linear_plan'
@@ -69,6 +70,8 @@ def render_practice(lesson: Lessons) -> Response:
         course_back=back, course_next=url_for('learn.lesson_by_id', lesson_id=following.id) if following else None,
         course_next_title=following.title if following else None,
         course_next_number=following.number if following else None,
+        course_next_icon=LESSON_TYPE_ICONS.get(following.type) if following and lesson.type == 'audio_fill_blank' else None,
+        lesson_icons=sorted(set(LESSON_TYPE_ICONS.values())) if lesson.type == 'audio_fill_blank' else (),
         saved_sentence_score=saved_score, practice_retry_url=practice_retry_url,
         reading_passage=reading_passage(lesson),
         grammar_explanation=guided_grammar_theory(lesson.content) if lesson.type == 'grammar' else None,

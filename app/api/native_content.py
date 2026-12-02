@@ -1297,7 +1297,7 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             maybe_award_writing_xp(current_user.id, lesson.id, db_session=db)
     if include_xp:
         response = {**response, "xp_awarded": award.xp_awarded if award is not None else 0}
-        if lesson.type in ('listening_quiz', 'dictation'):
+        if lesson.type in ('listening_quiz', 'dictation') or (lesson.type == 'audio_fill_blank' and weighted):
             response['xp_breakdown'] = {
                 'course': award.xp_awarded if award else 0,
                 'listening': listening_award.xp_awarded if listening_award else 0,

@@ -236,48 +236,48 @@
   width: clamp(80px, 15vw, 120px);
 }
 
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-overview {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-overview {
   margin-block: 14px;
 }
 
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-overview .lesson-result__score {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-overview .lesson-result__score {
   margin: 0;
   gap: 16px;
 }
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-score-copy {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-score-copy {
   display: grid;
   gap: 4px;
 }
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-first,
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-tiles {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-first,
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-tiles {
   margin: 0;
 }
-:is([data-completion-layout], [data-dictation-layout]) :is(.sentence-result-first, .sentence-result-tiles) dt {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) :is(.sentence-result-first, .sentence-result-tiles) dt {
   color: var(--result-muted);
   font-size: .875rem;
   font-weight: 500;
   line-height: 1.35;
 }
-:is([data-completion-layout], [data-dictation-layout]) :is(.sentence-result-first, .sentence-result-tiles) dd {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) :is(.sentence-result-first, .sentence-result-tiles) dd {
   margin: 0;
   color: var(--result-accent);
   font-size: 1.25rem;
   font-weight: 700;
 }
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-first,
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-tiles > div {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-first,
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-tiles > div {
   display: flex;
   flex-direction: column-reverse;
   justify-content: start;
   gap: 3px;
 }
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-tiles {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-block-end: 12px;
 }
-:is([data-completion-layout], [data-dictation-layout]) .sentence-result-tiles > div {
+:is([data-completion-layout], [data-dictation-layout], [data-audio-blank-layout]) .sentence-result-tiles > div {
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--result-info);

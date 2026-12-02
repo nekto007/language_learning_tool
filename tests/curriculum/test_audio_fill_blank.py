@@ -305,6 +305,48 @@ class TestAudioFillBlankSubmit:
             content_type="application/json",
         )
 
+    def test_completed_web_round_exposes_checked_history_with_exact_replay(self, db_session, test_user, client):
+        lesson = _make_afb_lesson(db_session, items=[
+            {'text_with_gap': f'Example {i}: She ___ to school.', 'answer': 'goes',
+             'options': ['goes', 'walk', 'running']}
+            for i in range(5)
+        ])
+        _login(client, test_user)
+        path = f'/curriculum/api/lesson/{lesson.id}/practice'
+        document = client.get(path + '?mode=course&weighted=1').get_json()['lesson']
+        cursor = document['web_round']
+        assert cursor['result'] is None
+        token = document['session_token']
+        for answer in ['0', '0', '1', '0', '1', '0', '2', '0']:
+            body = {'session_token': token, 'step': cursor['step'], 'question_id': cursor['question_id'], 'answer': answer}
+            response = client.post(path + '/round-check', json=body)
+            assert response.status_code == 200
+            cursor = response.get_json()['round']
+        result = cursor['result']
+        assert result['score'] == 88
+        assert result['web_weighted']['first_correct_count'] == 3
+        assert result['web_answer_history'] == {'2': ['walk'], '4': ['walk', 'running']}
+        assert [row['web_resolution']['rank'] for row in result['feedback']] == [1, 1, 2, 1, 3]
+        assert result['feedback'][2]['expected'] == 'goes'
+        assert result['xp_breakdown']['course'] == result['xp_awarded']
+
+        assert client.post(path + '/round-check', json=body).get_json()['round']['result'] == result
+        reloaded = client.get(path + '?mode=course&weighted=1').get_json()['lesson']['web_round']
+        assert reloaded['result'] == result
+
+    def test_old_web_completion_has_score_without_inferred_attempt_history(self, db_session, test_user, client):
+        lesson = _make_afb_lesson(db_session)
+        _login(client, test_user)
+        client.get(f'/learn/{lesson.id}/')
+        self._submit(client, lesson.id, ['goes', 'like'])
+        path = f'/curriculum/api/lesson/{lesson.id}/practice?mode=course&weighted=1'
+        result = client.get(path).get_json()['lesson']['web_round']['result']
+        assert result['completed'] is True
+        assert result['score'] == 100
+        assert 'web_answer_history' not in result and 'feedback' not in result
+        fresh = client.get(path + '&retry=true').get_json()['lesson']['web_round']
+        assert fresh['result'] is None and fresh['step'] == 0
+
     def test_all_correct_returns_passed_true(self, app, db_session, test_user, client):
         lesson = _make_afb_lesson(db_session)
         _login(client, test_user)

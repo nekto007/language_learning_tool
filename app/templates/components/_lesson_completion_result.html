@@ -2,9 +2,11 @@
 {% set quiz_result = result_kind == 'scored' and lesson.type in ('listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'translation_quiz') %}
 {% set dictation_result = result_kind == 'scored' and lesson.type == 'dictation' %}
 {% set sentence_result = result_kind == 'scored' and lesson.type == 'sentence_completion' %}
+{% set audio_blank_result = result_kind == 'scored' and lesson.type == 'audio_fill_blank' %}
 {% set result_description = _('Вы познакомились с лексикой модуля.') if result_kind == 'vocabulary'
   else _('Вы потренировались использовать слова и выражения в контексте.') if sentence_result
   else _('Вы потренировались распознавать английские слова на слух и правильно записывать их.') if dictation_result
+  else _('Вы потренировались распознавать английские слова на слух.') if audio_blank_result
   else _('Все задания выполнены, ошибки исправлены.') if quiz_result else none %}
 {% call(part) completion_shell('confirmed-lesson-result', 'confirmed-lesson-title', _('Диктант завершён!') if dictation_result else _('Урок завершён!'),
                                result_kind, url_for('curriculum_lessons.lesson_feedback', lesson_id=lesson.id),

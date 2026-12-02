@@ -40,7 +40,7 @@
     }
   }
 
-  function presentNext(anchor, title, number, plan = false) {
+  function presentNext(anchor, title, number, plan = false, iconContent = null) {
     if (!anchor?.parentElement) return;
     let card = anchor.parentElement.classList.contains('lesson-next') ? anchor.parentElement : null;
     if (typeof title !== 'string' || !title.trim()) {
@@ -75,6 +75,7 @@
     const name = card.querySelector('.lesson-next__title');
     name.title = title;
     name.textContent = title;
+    if (iconContent) card.querySelector('.lesson-next__icon').replaceChildren(iconContent);
   }
 
   function presentScore(parent, score, label = _t('result_score', 'Итоговый результат')) {
@@ -331,8 +332,24 @@
       }
     }
     const xp = el.querySelector('[data-result-xp]');
-    xp.hidden = !(receipt.xp_awarded > 0);
-    if (!xp.hidden) xp.textContent = '+' + receipt.xp_awarded + ' XP';
+    const rewards = receipt.xp_rewards?.filter(([, value]) => Number.isFinite(value) && value > 0);
+    xp.hidden = !(rewards?.length || receipt.xp_awarded > 0);
+    if (rewards?.length) {
+      const icon = document.createElement('i');
+      icon.className = 'fas fa-bolt';
+      icon.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.textContent = 'Получено за урок';
+      const total = document.createElement('strong');
+      total.textContent = '+' + rewards.reduce((sum, [, value]) => sum + value, 0) + ' XP';
+      xp.classList.add('lesson-result__xp--summary');
+      xp.replaceChildren(icon, label, total);
+      if (rewards.length > 1 || rewards[0][0] === 'Аудирование') {
+        const detail = document.createElement('small');
+        detail.textContent = rewards.map(([name, value]) => name + ' +' + value).join(' · ');
+        xp.append(detail);
+      }
+    } else if (!xp.hidden) xp.textContent = '+' + receipt.xp_awarded + ' XP';
     if (receipt.links || receipt.daily_plan) {
       const plan = receipt.daily_plan;
       const links = receipt.links || {};

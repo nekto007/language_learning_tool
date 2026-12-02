@@ -59,6 +59,20 @@
   margin: 16px 0 0; width: fit-content; padding: 4px 12px; border-radius: 999px;
   color: var(--result-success); background: var(--result-success-bg); font-weight: 600;
 }
+.lesson-result__xp--summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .2rem .6rem;
+  align-items: baseline;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  color: var(--result-ink);
+}
+.lesson-result__xp--summary i { color: var(--result-accent); }
+.lesson-result__xp--summary strong { color: var(--result-success); white-space: nowrap; }
+.lesson-result__xp--summary small { grid-column: 2 / -1; color: var(--result-muted); font-weight: 400; }
+.lesson-next__icon svg { width: 1.25rem; height: 1.25rem; }
 .lesson-result__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .lesson-result__actions a, .lesson-result__feedback button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 48px;

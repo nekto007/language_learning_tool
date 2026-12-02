@@ -480,6 +480,13 @@ Backend reads `answers` (required) and `replay_count` (capped at 3).
 reveals; `data.score`, `data.passed`, `data.correct_items`,
 `data.total_items` for the summary badge.
 
+**Audio lesson review:** After confirmed completion, show the full authored
+correct text when available and let the learner replay the original recording
+beside it. Prefer the recording for that item and fall back to the original
+lesson recording when appropriate. Review playback never unlocks the listening
+requirement for a new attempt or changes the score or XP. The first web
+implementation of the shared AnswerReview is Audio Fill Blank.
+
 **Edge cases:** no master audio ⇒ master card omitted (route nullable);
 item missing `audio_clip_url` ⇒ clip button hidden.
 

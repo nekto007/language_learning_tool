@@ -1,0 +1,149 @@
+(function () {
+  'use strict';
+
+  function node(tag, name, text) {
+    const element = document.createElement(tag);
+    if (name) element.className = name;
+    if (text) element.textContent = text;
+    return element;
+  }
+
+  function icon(name) {
+    const element = node('i', 'fas fa-' + name);
+    element.setAttribute('aria-hidden', 'true');
+    return element;
+  }
+
+  function audioControls() {
+    let active;
+
+    function reset(button) {
+      button.setAttribute('aria-pressed', 'false');
+      button.replaceChildren(icon('volume-up'));
+    }
+
+    function stop() {
+      if (!active) return;
+      const {media, button} = active;
+      active = null;
+      media.pause();
+      media.removeAttribute('src');
+      media.load();
+      reset(button);
+    }
+
+    function bind(button, urls, status) {
+      const sources = [...new Set(urls.filter(Boolean))];
+      button.addEventListener('click', async () => {
+        if (active?.button === button) { stop(); return; }
+        stop();
+        status.textContent = '';
+        const media = new Audio();
+        const playback = {media, button};
+        active = playback;
+        button.setAttribute('aria-pressed', 'true');
+        button.replaceChildren(icon('pause'));
+        for (const source of sources) {
+          media.src = source;
+          try {
+            await media.play();
+            if (active !== playback) return;
+            media.addEventListener('ended', () => {
+              if (active === playback) stop();
+            }, {once: true});
+            media.addEventListener('error', () => {
+              if (active !== playback) return;
+              stop();
+              status.textContent = 'Не удалось воспроизвести запись.';
+            }, {once: true});
+            return;
+          } catch (error) {
+            if (active !== playback) return;
+            if (error?.name === 'NotAllowedError') break;
+          }
+        }
+        stop();
+        status.textContent = 'Не удалось воспроизвести запись. Попробуйте ещё раз.';
+      });
+    }
+    return {bind, stop};
+  }
+
+  function render(rows) {
+    if (!rows.length) return null;
+    const details = node('details', 'answer-review');
+    const summary = node('summary', 'answer-review__heading');
+    summary.append(icon('clipboard-list'), node('span', null, 'Разбор ответов'), icon('chevron-down'));
+    details.append(summary);
+    const counts = rows.filter(row => row.rank > 1).length;
+    const filters = node('div', 'answer-review__filters');
+    const list = node('ol', 'answer-review__list');
+    const audio = audioControls();
+    for (const row of rows) {
+      const item = node('li', 'answer-review__item');
+      item.dataset.corrected = String(row.rank > 1);
+      const header = node('div', 'answer-review__row');
+      const sentence = node('p', 'answer-review__sentence');
+      if (row.lang) sentence.lang = row.lang;
+      for (const part of row.parts) {
+        sentence.append(part.highlight ? node('strong', 'answer-review__answer', part.text) : part.text);
+      }
+      header.append(sentence);
+      if (row.audio?.some(Boolean)) {
+        const sound = node('button', 'answer-review__audio');
+        const label = 'Прослушать запись к заданию ' + (list.childElementCount + 1);
+        sound.setAttribute('aria-label', label);
+        sound.setAttribute('aria-pressed', 'false');
+        sound.type = 'button';
+        sound.append(icon('volume-up'));
+        const status = node('p', 'answer-review__audio-status');
+        status.setAttribute('role', 'status');
+        audio.bind(sound, row.audio, status);
+        header.append(sound);
+        item.append(header, status);
+      } else item.append(header);
+      const history = row.wrong?.length ? node('div', 'answer-review__history') : item;
+      if (history !== item) {
+        const answers = node('p', 'answer-review__attempts');
+        row.wrong.forEach((value, index) => {
+          if (index) answers.append(' → ');
+          answers.append(node('s', null, value));
+        });
+        if (row.accepted) answers.append(' → ', node('strong', null, row.accepted));
+        history.append(node('p', 'answer-review__history-label', row.wrong.length === 1 ? 'Первый ответ' : 'История ответов'), answers);
+        item.append(history);
+      }
+      const status = row.rank === 1 ? 'Верно с первого раза'
+        : row.rank > 1 ? `Исправлено ${row.rank === 2 ? 'со' : 'с'} ${row.rank}-й попытки` : row.status;
+      if (status) {
+        const verdict = node('p', row.rank ? 'answer-review__success' : 'answer-review__status');
+        if (row.rank) verdict.append(icon('check-circle'));
+        verdict.append(status);
+        history.append(verdict);
+      }
+      list.append(item);
+    }
+    const empty = node('p', 'answer-review__empty', 'Исправленных заданий нет.');
+    empty.hidden = true;
+    for (const [label, count, corrected] of [['Все', rows.length, false], ['Исправленные', counts, true]]) {
+      const filter = node('button', 'answer-review__filter', `${label} · ${count}`);
+      filter.type = 'button';
+      filter.setAttribute('aria-pressed', String(!corrected));
+      filter.addEventListener('click', () => {
+        audio.stop();
+        Array.from(filters.children).forEach(button => button.setAttribute('aria-pressed', String(button === filter)));
+        for (const item of list.children) item.hidden = corrected && item.dataset.corrected !== 'true';
+        empty.hidden = !corrected || counts > 0;
+      });
+      filters.append(filter);
+    }
+    details.append(filters, list, empty);
+    details.addEventListener('toggle', () => {
+      if (!details.open) audio.stop();
+    });
+    details.stopAudio = audio.stop;
+    return details;
+  }
+
+  window.AnswerReview = {render};
+})();

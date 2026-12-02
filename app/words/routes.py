@@ -1828,6 +1828,7 @@ def daily_plan_next_step() -> tuple:
 def _course_result_next_step(user_id: int, result_day: str) -> tuple:
     """Resolve only required work for the study day shown on a course result."""
     from app.achievements.streak_service import compute_plan_steps
+    from app.curriculum.path_view import LESSON_TYPE_ICONS
     from app.daily_plan.action_selection import next_unified_item
     from app.daily_plan.service import compute_day_secured_from_activity, get_daily_plan_unified
     from app.telegram.queries import get_daily_summary
@@ -1858,8 +1859,9 @@ def _course_result_next_step(user_id: int, result_day: str) -> tuple:
                 and url.startswith('/') and not url.startswith('//') and '\\' not in url
                 and not any(ord(ch) < 32 for ch in url)):
             data = item.get('data') or {}
+            icon = LESSON_TYPE_ICONS.get(item.get('lesson_type')) if request.args.get('lesson_icon') == '1' else None
             return respond('next', title=title, url=url, lesson_id=data.get('lesson_id'),
-                           quiz_phase=data.get('quiz_phase'))
+                           quiz_phase=data.get('quiz_phase'), **({'lesson_icon': icon} if icon else {}))
     return respond('plan')
 
 

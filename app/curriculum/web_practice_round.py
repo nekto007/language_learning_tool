@@ -54,7 +54,18 @@ def _active_round(lesson_id: int, sealed: dict) -> WebPracticeRound | None:
     ).filter(WebPracticeRound.state['flow'].as_string().is_(None)).first()
 
 
-def _view(state: dict, round_id: str, *, dictation: bool = False) -> dict:
+def _audio_blank_result(state: dict) -> dict | None:
+    result = state.get('result')
+    if not result or not result.get('web_weighted'):
+        return result
+    history: dict[str, list[str]] = {}
+    for event in state['events']:
+        if not event['feedback']['correct']:
+            history.setdefault(event['question_id'], []).append(event['feedback']['answer'])
+    return {**result, 'web_answer_history': history}
+
+
+def _view(state: dict, round_id: str, *, dictation: bool = False, audio_blank: bool = False) -> dict:
     first = state['first']
     queued = state['queue']
     phase = 'final' if state.get('result') else 'first' if len(first) < len(state['question_ids']) else 'correction'
@@ -65,7 +76,7 @@ def _view(state: dict, round_id: str, *, dictation: bool = False) -> dict:
         'id': round_id, 'step': len(state['events']), 'phase': phase, 'question_id': question_id,
         'remaining': len(queued), 'first_correct': sum(event['feedback']['correct'] for event in first.values()),
         'solved_count': len(state['solved']),
-        'result': state.get('result'),
+        'result': _audio_blank_result(state) if audio_blank else state.get('result'),
         **({'draft_answer': state['draft_answer']} if 'draft_answer' in state else {}),
         **({'dictation_answers': {
             item['question_id']: {
@@ -78,7 +89,7 @@ def _view(state: dict, round_id: str, *, dictation: bool = False) -> dict:
 
 
 def _saved_round_view(row: WebPracticeRound, progress: LessonProgress | None = None,
-                      *, dictation: bool = False) -> dict:
+                      *, dictation: bool = False, audio_blank: bool = False) -> dict:
     state = row.state
     if row.completed and not state.get('result'):
         # Earlier one-question rounds could commit their attempt and receipt
@@ -91,7 +102,7 @@ def _saved_round_view(row: WebPracticeRound, progress: LessonProgress | None = N
             result = receipt.get('response')
             if isinstance(result, dict) and result.get('completed') is True:
                 state = {**state, 'result': result}
-    return _view(state, row.id, dictation=dictation)
+    return _view(state, row.id, dictation=dictation, audio_blank=audio_blank)
 
 
 def _initial(question_ids: list[str]) -> dict:
@@ -104,7 +115,16 @@ def _quiz_initial_state(lesson_id: int, sealed: dict, questions: list[dict],
     from app.curriculum.constants import QUIZ_FAMILY
 
     state = _initial([q['id'] for q in questions])
-    if retry or sealed['lesson_type'] not in QUIZ_FAMILY or progress is None:
+    if retry or progress is None:
+        return state
+    if sealed['lesson_type'] == 'audio_fill_blank':
+        if progress.status == 'completed':
+            state['result'] = {
+                'success': True, 'lesson_id': lesson_id, 'completed': True, 'passed': True,
+                'score': progress.last_score if progress.last_score is not None else progress.score,
+            }
+        return state
+    if sealed['lesson_type'] not in QUIZ_FAMILY:
         return state
     if progress.status == 'completed':
         data = progress.data if isinstance(progress.data, dict) else {}
@@ -144,7 +164,9 @@ def attach_round(value: dict, lesson_id: int) -> None:
         return
     requested = request.args.get('round')
     retry = request.args.get('retry') == 'true' or request.args.get('reset') == 'true'
-    retry_started = request.args.get('resume_retry') == '1' and bool(requested) and lesson.get('quiz_family')
+    audio_blank = lesson['type'] == 'audio_fill_blank'
+    retryable = lesson.get('quiz_family') or audio_blank
+    retry_started = request.args.get('resume_retry') == '1' and bool(requested) and retryable
     row = _find_round(requested, lesson_id) if requested and len(requested) == 32 else None
     if row and (row.revision != sealed['revision'] or row.web_course != bool(sealed.get('web_course'))
                 or (not row.completed and row.progress_version != sealed['version'])):
@@ -171,7 +193,7 @@ def attach_round(value: dict, lesson_id: int) -> None:
     round_id = row.id if row else sealed['nonce']
     if row:
         state = row.state
-    elif lesson.get('quiz_family'):
+    elif retryable:
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
         state = _quiz_initial_state(lesson_id, sealed, lesson['questions'], progress, retry=retry or retry_started)
     else:
@@ -179,7 +201,7 @@ def attach_round(value: dict, lesson_id: int) -> None:
     sealed.update(web_round=FLOW, nonce=round_id)
     if lesson['type'] in TRANSLATION_TYPES and request.args.get('translation_help') == '1':
         sealed['translation_help'] = True
-    if lesson.get('quiz_family'):
+    if retryable:
         sealed['quiz_retry'] = bool(retry or retry_started)
     if row:
         sealed['started_at'] = state['started_at']
@@ -188,7 +210,8 @@ def attach_round(value: dict, lesson_id: int) -> None:
     lesson['session_token'] = _signer().dumps(sealed)
     dictation = sealed['lesson_type'] == 'dictation'
     lesson['web_round'] = (
-        _saved_round_view(row, dictation=dictation) if row else _view(state, round_id, dictation=dictation)
+        _saved_round_view(row, dictation=dictation, audio_blank=audio_blank)
+        if row else _view(state, round_id, dictation=dictation, audio_blank=audio_blank)
     )
 
 
@@ -405,6 +428,7 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
     if 'playback' in body and lesson.type != 'listening_quiz':
         raise NativeLessonError('invalid_input')
     qid, answer, step = body['question_id'], body['answer'], body['step']
+    view_options = {'dictation': lesson.type == 'dictation', 'audio_blank': lesson.type == 'audio_fill_blank'}
     row = _find_round(sealed['nonce'], lesson_id)
     if (row and row.completed and lesson.type in ('grammar', 'sentence_completion')
             and getattr(progress, 'status', None) != 'completed'):
@@ -418,10 +442,10 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
             feedback = reading_feedback(lesson, qid, feedback)
         if not native and lesson.type in TRANSLATION_TYPES and row.revision == _digest(_content(lesson)):
             feedback = project_translation_feedback(lesson, qid, feedback)
-        return {'success': True, 'feedback': feedback, 'round': _saved_round_view(row, progress, dictation=lesson.type == 'dictation')}
+        return {'success': True, 'feedback': feedback, 'round': _saved_round_view(row, progress, **view_options)}
 
     if row and row.completed and step == len(row.state['events']) and not qid and not answer and row.state.get('explicit_finish'):
-        return {'success': True, 'feedback': None, 'round': _view(row.state, row.id, dictation=lesson.type == 'dictation')}
+        return {'success': True, 'feedback': None, 'round': _view(row.state, row.id, **view_options)}
 
     if (expired or sealed['lesson_type'] != lesson.type or not is_objective_practice(lesson)
             or sealed['projection_version'] != NATIVE_PROJECTION_VERSION
@@ -483,7 +507,7 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
             clear_lesson_retry(lesson_id)
     if not native:
         feedback = project_translation_feedback(lesson, qid, feedback)
-    return {'success': True, 'feedback': reading_feedback(lesson, qid, feedback), 'round': _view(state, row.id, dictation=lesson.type == 'dictation')}
+    return {'success': True, 'feedback': reading_feedback(lesson, qid, feedback), 'round': _view(state, row.id, **view_options)}
 
 
 def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, str, dict]:
