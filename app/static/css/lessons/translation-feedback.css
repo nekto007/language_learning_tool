@@ -98,3 +98,63 @@
 }
 .translation-lesson .translation-feedback:empty { display: none; }
 .translation-lesson .translation-item__feedback.translation-feedback:not(:empty) { display: grid; }
+
+.translation-result-stats {
+  display: grid;
+  gap: 1rem;
+  margin-block: 1rem;
+  padding: clamp(.85rem, 3vw, 1.5rem);
+  border: 1px solid var(--result-line, #e1e3eb);
+  border-radius: 16px;
+  color: var(--result-ink, #161b2b);
+  text-align: start;
+}
+.translation-result-stats__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .35rem .65rem;
+}
+.translation-result-stats__group p { margin: 0; }
+.translation-result-stats__group progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 8px;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  color: var(--result-action);
+  background: var(--result-line);
+}
+.translation-result-stats__group:nth-child(2) progress { color: var(--result-accent); }
+.translation-result-stats__group:nth-child(3) progress { color: var(--result-muted); }
+.translation-result-stats__group progress::-webkit-progress-bar { background: var(--result-line); }
+.translation-result-stats__group progress::-webkit-progress-value { background: currentColor; }
+.translation-result-stats__group progress::-moz-progress-bar { background: currentColor; }
+.translation-result-stats__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem 1rem;
+  margin: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--result-line, #e1e3eb);
+}
+.translation-result-stats__metrics dt { color: var(--result-muted); font-weight: 400; }
+.translation-result-stats__metrics dd {
+  margin: .25rem 0 0;
+  font-size: clamp(1.25rem, 4vw, 2rem);
+  font-weight: 650;
+}
+.translation-result-stats__metrics > :first-child dd { color: var(--result-accent); }
+@media (max-width: 420px) {
+  .translation-result-stats__metrics { grid-template-columns: minmax(0, 1fr); }
+  .translation-result-stats__metrics > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .75rem;
+  }
+  .translation-result-stats__metrics dt { overflow-wrap: normal; word-break: normal; }
+  .translation-result-stats__metrics dd { margin: 0; white-space: nowrap; }
+}

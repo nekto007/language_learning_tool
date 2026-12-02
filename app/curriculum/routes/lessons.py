@@ -491,6 +491,8 @@ def check_sentence_completion_item(lesson_id):
     # phrase index maps directly onto items[index].
     items_key = 'pairs' if lesson.type == 'collocation_matching' else 'items'
     items = content.get(items_key, [])
+    if lesson.type == 'translation' and not items and content.get('russian') and content.get('english'):
+        items = [content]
     data = request.get_json(silent=True) or {}
     try:
         idx = int(data.get('index'))
@@ -504,11 +506,13 @@ def check_sentence_completion_item(lesson_id):
     if lesson.type == 'translation' and content.get('mode') in ('open', 'rubric'):
         from app.curriculum.translation_review import review_item
         from app.curriculum.translation_feedback import translation_verdict
+        from app.curriculum.translation_help import mark_legacy_check
         outcome = review_item(
             lesson, current_user.id, idx, str(data.get('answer', '')),
             review_token=data.get('review_token'), confirm=data.get('confirm_review') is True,
         )
         if outcome.get('success'):
+            mark_legacy_check(lesson, idx, data.get('translation_help_token'))
             details = translation_verdict(
                 str(item.get('russian') or ''), outcome['answer'], outcome.get('correct'),
                 [outcome['reference_answer'], *outcome['alternatives']],
@@ -556,10 +560,13 @@ def check_sentence_completion_item(lesson_id):
     resp = {'success': True, 'correct': is_correct}
     if lesson.type == 'translation':
         from app.curriculum.translation_feedback import translation_verdict
+        from app.curriculum.translation_help import mark_legacy_check
 
         details = translation_verdict(russian, user_answer, is_correct, candidates)
         if details:
             resp['web_translation_feedback'] = details
+        if user_answer.strip():
+            mark_legacy_check(lesson, idx, data.get('translation_help_token'))
     # Reveal the canonical answer when solved, or on a final (give-up) try. The
     # `final` give-up reveal does NOT apply to collocation_matching: that client
     # never sends `final` and has no give-up UX, so honoring it would just leak
@@ -1732,7 +1739,7 @@ def _translation_key_hint_words(hint_words, english, limit: int = TRANSLATION_HI
     return [cleaned[i] for i in keep]
 
 
-def _translation_items_from_content(content: dict) -> list:
+def _translation_items_from_content(content: dict, *, web_help: bool = False) -> list:
     """Normalise translation content into a list of items.
 
     Multi-item is the new shape (preferred for guided practice). Legacy
@@ -1747,9 +1754,12 @@ def _translation_items_from_content(content: dict) -> list:
         reference, russian = translation_reference(english, russian)
         alternatives = [translation_reference(str(alt), str(item['russian']).strip())[0]
                         for alt in (item.get('alternatives') or []) if isinstance(alt, str)]
-        return {'russian': russian, 'english': reference,
-                'hint_words': item.get('hint_words') or [],
-                'alternatives': list(dict.fromkeys([*alternatives, *variants]))}
+        projected = {'russian': russian, 'english': reference,
+                     'hint_words': item.get('hint_words') or [],
+                     'alternatives': list(dict.fromkeys([*alternatives, *variants]))}
+        if web_help:
+            projected.update({key: item[key] for key in ('hint', 'target_construction') if key in item})
+        return projected
 
     items = content.get('items') if isinstance(content, dict) else None
     if isinstance(items, list) and items:
@@ -1794,21 +1804,11 @@ def translation_lesson(lesson_id: int):
         return redirect('/learn/')
 
     content = lesson.content or {}
-    items = _translation_items_from_content(content)
+    items = _translation_items_from_content(content, web_help=True)
+    from app.curriculum.translation_help import legacy_help_context, translation_help
 
-    # Чипы-подсказки — это опорный словарь, а НЕ конструктор ответа: они
-    # некликабельны (ученик печатает сам). Перемешиваем, чтобы убрать
-    # ловушку «слова стоят в порядке ответа → натыкал слева направо».
-    # Порядок ответа не утекает; на грейдинг (по item.english) не влияет.
-    # Only 2-3 KEY words survive (lesson audit 2026-09-05, A7): the authored
-    # hint_words were the whole answer in 1 154/1 154 items, so the "show
-    # hint words" button handed out the sentence, shuffled.
-    import random as _random
-    for _it in items:
-        _hw = _translation_key_hint_words(_it.get('hint_words'), _it.get('english'))
-        if len(_hw) > 1:
-            _random.shuffle(_hw)
-        _it['hint_words'] = _hw
+    for index, item in enumerate(items):
+        item['help_label'] = translation_help(lesson, item, index).get('label')
 
     progress = LessonProgress.query.filter_by(
         user_id=current_user.id,
@@ -1842,6 +1842,9 @@ def translation_lesson(lesson_id: int):
     is_completed = bool(display_progress and display_progress.status == 'completed')
     next_lesson = _get_next_lesson_for_completion(lesson)
     mode = _translation_mode(content, items)
+    help_token = None if is_completed else legacy_help_context(
+        lesson, request.args.get('retry') == 'true' or request.args.get('reset') == 'true',
+    )
 
     return render_template(
         'curriculum/lessons/translation.html',
@@ -1852,6 +1855,7 @@ def translation_lesson(lesson_id: int):
         is_completed=is_completed,
         next_lesson=next_lesson,
         mode=mode,
+        translation_help_token=help_token,
     )
 
 
@@ -1908,6 +1912,13 @@ def _process_translation_submission(lesson: 'Lessons', user_id: int, data: dict)
             }],
         }
         combined_text = user_answer
+
+    if passed and data.get('translation_help_token'):
+        from app.curriculum.translation_help import finish_legacy_help
+
+        used = finish_legacy_help(lesson, data['translation_help_token'], len(items))
+        if used is not None:
+            grade['translation_help_count'] = used
 
     try:
         if combined_text:

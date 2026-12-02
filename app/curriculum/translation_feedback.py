@@ -12,6 +12,7 @@ _BETWEEN_DIGITS = re.compile(r'(?<=\d)[.,:](?=\d)')
 _PUNCTUATION_SPACING = re.compile(r'\s*([.!?,;:])\s*')
 _GREETING_SOURCE = re.compile(r'(?:добрый день|привет|здравствуйте)[!.]\s*как дела\?', re.IGNORECASE)
 _GREETING_ONLY = re.compile(r'(?:hello|hi|hey|good afternoon)[!.]?', re.IGNORECASE)
+_TEACHER_ANSWER = re.compile(r"she(?: is|'s|’s) a teacher[.!]?", re.IGNORECASE)
 
 
 def _words_without_punctuation(text: str) -> str:
@@ -41,6 +42,8 @@ def translation_verdict(source: str, answer: str, correct: bool | None,
         return {'issue': 'english_required'}
     if _GREETING_SOURCE.fullmatch(source.strip()) and _GREETING_ONLY.fullmatch(answer.strip()):
         return {'issue': 'missing_how_are_you'}
+    if source.strip() == 'Она моя одноклассница.' and _TEACHER_ANSWER.fullmatch(answer.strip()):
+        return {'issue': 'classmate_and_possessive'}
     return {}
 
 

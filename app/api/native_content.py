@@ -177,13 +177,27 @@ def rows_for(lesson, content=None):
     if lesson.type in READINGS:
         return c.get("comprehension_questions") or c.get("exercises") or c.get("questions") or []
     if lesson.type in QUIZZES:
-        return [
+        rows = [
             {
                 **r,
                 "type": "true_false" if r.get("type") == "tf" else r.get("type", "multiple_choice"),
             }
             for r in c.get("questions") or c.get("exercises") or []
         ]
+        if lesson.type == 'translation_quiz':
+            from app.curriculum.translation_variants import reviewed_teacher_variants
+
+            for row in rows:
+                if row['type'] != 'translation' or row.get('target_construction'):
+                    continue
+                english = next((row[key] for key in ('answer', 'correct_answer', 'correct') if key in row), None)
+                russian = row.get('russian') or row.get('question') or row.get('prompt')
+                if approved := reviewed_teacher_variants(english, russian):
+                    authored = row.get('acceptable_answers')
+                    row['acceptable_answers'] = [
+                        *(authored if isinstance(authored, list) else []), *approved,
+                    ]
+        return rows
     if lesson.type == "dictation":
         from app.curriculum.routes.lessons import _dictation_items_from_content
 

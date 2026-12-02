@@ -160,9 +160,14 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
 
     lesson = quiz_family_lesson('translation_quiz', [{
         'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
+        'hint': 'Проверьте предлог места.',
     }])
     client = authenticated_client
-    doc = practice(client, lesson)
+    doc = practice(client, lesson, 'mode=course&translation_help=1')
+    help_open = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/translation-help', json={
+        'session_token': doc['session_token'], 'question_id': '0', 'step': 0,
+    })
+    assert help_open.status_code == 200, help_open.json
     wrong = post_round(client, lesson, doc, doc['web_round'], 'She is home.').json
     dispute = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/dispute?weighted=1', json={
         'session_token': doc['session_token'], 'question_id': '0', 'answer': 'She is home.',
@@ -170,6 +175,9 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
     assert dispute.status_code == 200, dispute.json
     result = post_round(client, lesson, doc, wrong['round'], 'She is at home.').json['round']['result']
     assert result['score'] == 80 and result['xp_awarded'] == 6
+    assert result['web_weighted']['translation_help'] == {
+        'independent_first': 0, 'assisted_first': 0, 'corrected': 1,
+    }
     case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
     case.status = 'notified'
     db_session.flush()
@@ -178,6 +186,9 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
     finished = practice(client, lesson)['web_round']['result']
     assert finished['score'] == 100
     assert finished['web_weighted']['first_score'] == 100
+    assert finished['web_weighted']['translation_help'] == {
+        'independent_first': 0, 'assisted_first': 1, 'corrected': 0,
+    }
     assert finished['xp_awarded'] == 12
     rewards = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').all()
     assert [reward.details['xp'] for reward in rewards] == [12]
@@ -248,3 +259,49 @@ def test_translation_feedback_uses_matching_alias_and_keeps_replay_stable(
     correction = post_round(authenticated_client, lesson, doc, second['round'], "Hey! How's it going?").json
     assert correction['feedback']['correct'] is False
     assert correction['feedback']['web_translation_feedback'] == {}
+
+
+def test_translation_help_survives_reload_without_changing_score_or_xp(
+        quiz_family_lesson, authenticated_client) -> None:
+    rows = [
+        {'type': 'translation', 'question': f'Фраза {i}.', 'correct': f'This is phrase {i}.',
+         'hint': 'В английском нужен глагол.'}
+        for i in range(12)
+    ]
+    lesson = quiz_family_lesson('translation_quiz', rows)
+    client = authenticated_client
+    query = 'mode=course&translation_help=1'
+    doc = practice(client, lesson, query)
+    cursor = doc['web_round']
+    url = f'/curriculum/api/lesson/{lesson.id}/practice/translation-help'
+    assert all(q['web_translation_help_label'] for q in doc['questions'])
+    assert 'В английском нужен глагол' not in str(doc)
+    for index, row in enumerate(rows):
+        if 6 <= index < 9:
+            body = {'session_token': doc['session_token'], 'question_id': cursor['question_id'], 'step': cursor['step']}
+            for _ in range(2):
+                response = client.post(url, json=body)
+                assert response.status_code == 200, response.json
+            doc = practice(client, lesson, query + '&round=' + cursor['id'])
+            cursor = doc['web_round']
+        answer = row['correct'] if index < 9 else 'Another answer.'
+        response = post_round(client, lesson, doc, cursor, answer)
+        assert response.status_code == 200, response.json
+        if index == 0:
+            stale = client.post(url, json={'session_token': doc['session_token'],
+                                           'question_id': cursor['question_id'], 'step': cursor['step']})
+            assert stale.status_code == 409
+        cursor = response.json['round']
+    for row in rows[9:]:
+        assert client.post(url, json={'session_token': doc['session_token'],
+                                      'question_id': cursor['question_id'], 'step': cursor['step']}).status_code == 200
+        cursor = post_round(client, lesson, doc, cursor, row['correct']).json['round']
+    result = cursor['result']
+    assert result['score'] == 95
+    assert result['web_weighted']['first_score'] == 75
+    assert result['web_weighted']['translation_help'] == {
+        'independent_first': 6, 'assisted_first': 3, 'corrected': 3,
+    }
+    assert result['xp_awarded'] == 10
+    restored = practice(client, lesson, query + '&round=' + cursor['id'])['web_round']['result']
+    assert restored == result

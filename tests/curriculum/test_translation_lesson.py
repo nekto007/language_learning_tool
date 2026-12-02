@@ -100,7 +100,7 @@ class TestTranslationTemplate:
 
     def test_hint_words_section_conditionally_rendered(self):
         tpl = _read_translation_template()
-        assert "hint_words" in tpl
+        assert "item.help_label and translation_help_token" in tpl
         assert "translation-chips" in tpl
 
     def test_correct_answer_reveal_present(self):
@@ -136,7 +136,7 @@ class TestTranslationTemplate:
         tpl = _read_translation_template()
         assert "function insertChip(" not in tpl
         assert "chip--clickable" not in tpl
-        assert "translation-chip--static" in tpl
+        assert "window.TranslationFeedback.helpContent(value.hint)" in tpl
 
     def test_hints_hidden_behind_button_in_all_modes(self):
         """Опорные слова скрыты по умолчанию во всех режимах и раскрываются
@@ -235,7 +235,7 @@ class TestTranslationLessonRoute:
         assert progress is not None
         assert progress.status == "in_progress"
 
-    def test_get_shows_hint_words_when_present(self, app, db_session, test_user, client):
+    def test_get_offers_hint_words_without_embedding_them(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(
             db_session, hint_words=["I", "love", "cats"]
         )
@@ -243,7 +243,7 @@ class TestTranslationLessonRoute:
         resp = client.get(f"/learn/{lesson.id}/")
         html = resp.get_data(as_text=True)
         assert "translation-chips" in html
-        assert "love" in html
+        assert "love" not in html
 
     def test_get_no_hint_section_when_no_hint_words(self, app, db_session, test_user, client):
         lesson = _make_translation_lesson(db_session)

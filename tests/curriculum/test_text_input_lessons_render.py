@@ -345,12 +345,15 @@ class TestResultBadgeTaxonomy:
 
 
 # ---------------------------------------------------------------------------
-# Translation hint chips taxonomy — reference-only `.translation-chip--static`
-# behind a force-reveal toggle (not a tap-to-build word bank).
+# Translation help — reference-only chips rendered after an explicit request.
 # ---------------------------------------------------------------------------
 
 class TestTranslationChipTaxonomy:
-    def test_chip_classes_present_when_hints(self, app, db_session, _module, test_user, client):
+    def test_hint_toggle_controls_empty_panel_until_requested(
+        self, app, db_session, _module, test_user, client,
+    ):
+        from bs4 import BeautifulSoup
+
         lesson = _make_lesson(
             db_session, _module, lesson_type="translation",
             content={
@@ -362,11 +365,15 @@ class TestTranslationChipTaxonomy:
         _login(client, test_user)
         resp = client.get(f"/learn/{lesson.id}/")
         assert resp.status_code == 200
-        html = resp.get_data(as_text=True)
-        # Reference-only chips: static, non-clickable, hidden behind toggle.
-        assert "translation-chip--static" in html
-        assert "chip--clickable" not in html
-        assert "translation-chips-section--collapsed" in html
+        page = BeautifulSoup(resp.get_data(as_text=True), "html.parser")
+        section = page.select_one(".translation-chips-section--collapsed")
+        assert section is not None
+        toggle = section.select_one("button[aria-expanded=false]")
+        assert toggle is not None
+        panel = section.find(id=toggle["aria-controls"])
+        assert panel is not None and panel.has_attr("hidden")
+        assert not panel.contents
+        assert not section.select(".chip--clickable, .translation-word-help__chips")
 
 
 # ---------------------------------------------------------------------------

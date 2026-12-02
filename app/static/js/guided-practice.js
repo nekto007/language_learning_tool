@@ -648,22 +648,39 @@
   };
 
   const translationSupport = (q, parent) => {
-    const support = q.instruction.split('\n').slice(1);
-    const words = q.web_hint_words || [];
-    if (words.length) {
-      const details = node('details', null, 'translation-word-help');
-      details.append(node('summary', 'Слова для перевода'));
-      const chips = node('div', null, 'translation-word-help__chips');
-      words.forEach(word => chips.append(node('span', word)));
-      details.append(chips);
-      parent.append(details);
-    }
-    const hint = support.find(line => line.startsWith('Подсказка: '));
+    if (!q.web_translation_help_label) return;
+    const hint = state.translationHelp?.[q.id] || q.web_untracked_translation_help;
+    const details = node('details', null, 'translation-word-help');
+    const summary = node('summary', q.web_translation_help_label);
+    details.append(summary);
     if (hint) {
-      const details = node('details', null, 'translation-word-help');
-      details.append(node('summary', 'Подсказка'), node('p', hint.slice('Подсказка: '.length)));
-      parent.append(details);
-    }
+      details.open = Boolean(state.translationHelpOpen?.[q.id]);
+      details.append(window.TranslationFeedback.helpContent(hint));
+      details.addEventListener('toggle', () => {
+        if (!details.isConnected || state.translationHelpOpen?.[q.id] === details.open) return;
+        state.translationHelpOpen ||= {};
+        state.translationHelpOpen[q.id] = details.open;
+        save();
+      });
+    } else if (lesson.web_round) {
+      summary.addEventListener('click', event => {
+        event.preventDefault();
+        if (busy) return;
+        perform(async () => {
+          const value = await request('/translation-help', {
+            session_token: lesson.session_token,
+            question_id: q.id,
+            step: state.roundView.step,
+          });
+          state.translationHelp ||= {};
+          state.translationHelpOpen ||= {};
+          state.translationHelp[q.id] = value.hint;
+          state.translationHelpOpen[q.id] = true;
+          save();
+        });
+      });
+    } else return;
+    parent.append(details);
   };
 
   const mountQuizAudio = (q, parent, feedback) => {
@@ -1211,6 +1228,45 @@
     }
     if (stats.childElementCount > 1) parent.append(stats);
   };
+  const translationResult = (parent, result) => {
+    const stats = result.web_weighted?.translation_help;
+    const total = result.total_count;
+    if (!stats || !Number.isInteger(total) || total < 1 || !Number.isFinite(result.score)) return false;
+    const groups = [
+      ['Самостоятельно с первого раза', stats.independent_first],
+      ['С подсказкой с первого раза', stats.assisted_first],
+      ['После исправления ошибок', stats.corrected],
+    ];
+    if (groups.some(([, count]) => !Number.isInteger(count) || count < 0)
+        || groups.reduce((sum, [, count]) => sum + count, 0) !== total) return false;
+    const section = node('section', null, 'translation-result-stats');
+    section.setAttribute('aria-label', 'Самостоятельность в переводе');
+    for (const [label, count] of groups) {
+      const group = node('div', null, 'translation-result-stats__group');
+      const bar = node('progress');
+      bar.max = total;
+      bar.value = count;
+      bar.setAttribute('aria-label', label);
+      group.append(node('p', label), node('strong', String(count)), bar);
+      section.append(group);
+    }
+    const percent = count => (count * 100 / total).toLocaleString('ru', {maximumFractionDigits: 2}) + '%';
+    const metrics = node('dl', null, 'translation-result-stats__metrics');
+    for (const [label, value] of [
+      ['Итог с исправлениями', result.score + '%'],
+      ['Верно с первого раза', percent(stats.independent_first + stats.assisted_first)],
+      ['Самостоятельно с первого раза', percent(stats.independent_first)],
+      ['Прямой штраф за подсказки', '0 XP'],
+    ]) {
+      const item = node('div');
+      item.append(node('dt', label), node('dd', value));
+      metrics.append(item);
+    }
+    section.append(metrics);
+    parent.append(section);
+    return true;
+  };
+
   const quizResult = (summary, panel, result) => {
     const description = panel.querySelector('.lesson-result__description');
     if (description && !result.web_weighted) description.hidden = true;
@@ -1611,12 +1667,13 @@
       if (finalLayout && !completedResult(r)) summary.append(node('p', `Для зачёта — ${lesson.passing_score}%.`, 'text-secondary'));
       const grammarFinished = grammarLayout && completedResult(r);
       const brandedScored = Boolean(panel && retryLayout && !grammarLayout && !pairLayout);
-      const scorePresented = brandedScored && (completionLayout || dictationLayout
+      const translationMetrics = translationPractice && translationResult(summary, r);
+      const scorePresented = translationMetrics || brandedScored && (completionLayout || dictationLayout
         ? practiceMetrics(summary, r, dictationLayout ? 'Пропусков заполнено' : undefined)
         : window.LessonCompletion.presentScore?.(summary, r.score));
       if (grammarFinished && !theoryFinished) {
         grammarMetrics(summary, r, r.web_weighted ? lesson.learning_steps : [], isCorrection() ? first : null);
-      } else if (r.web_weighted && !brandedScored) {
+      } else if (r.web_weighted && !brandedScored && !translationMetrics) {
         summary.append(node('p', `Итог: ${r.score}%`, 'fs-3 fw-bold practice-reading-result'));
         if (pairLayout && r.units_total != null) {
           summary.append(node('p', `С первого раза: ${r.units_correct} из ${r.units_total} пар`));
@@ -1654,7 +1711,7 @@
       }
       if (panel) {
         renderer(panel, {version: 1, ...((!grammarLayout || !r.web_weighted) && {xp_awarded: r.xp_awarded})});
-        if (quizFamily) quizResult(summary, panel, r);
+        if (quizFamily && !translationMetrics) quizResult(summary, panel, r);
         if (quizFamily || dictationLayout) practiceRewards(panel, r);
         if (dictationLayout) dictationResult(summary, r);
       }
@@ -2101,6 +2158,7 @@
     if (retryRequested) params.push('retry=true');
     if (root.dataset.weightedPractice === 'true' && root.dataset.reviewOnly !== 'true' && (quizFamily || !legacy)) {
       params.push('weighted=1');
+      if (translationPractice) params.push('translation_help=1');
       if (!fresh && existing?.roundId) {
         params.push('round=' + encodeURIComponent(existing.roundId));
         if (quizFamily && existing.quizRetry) params.push('resume_retry=1');
@@ -2147,6 +2205,10 @@
     if (lesson.web_round) {
       if (quizFamily) state.quizRetry = newPracticeAttempt || existing?.quizRetry === true;
       const round = lesson.web_round;
+      if (translationPractice && state.roundId !== round.id) {
+        delete state.translationHelp;
+        delete state.translationHelpOpen;
+      }
       if (dictationLayout && !fresh && compatibleDraft && draft.roundId === round.id && draft.dictationReviewPending) {
         state.dictationReviewPending = true;
       }

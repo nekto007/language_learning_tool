@@ -1,7 +1,6 @@
 """Cookie/CSRF transport for the same course engine used by native clients."""
 
 from functools import wraps
-from random import Random
 import re
 from typing import Any
 from flask import Response, jsonify, make_response, render_template, request, url_for
@@ -321,29 +320,26 @@ def practice_document(lesson_id):
     value = course_document(lesson_id, deferred=True, web_course=request.args.get('mode') == 'course').get_json()
     value["account_id"] = str(current_user.id)
     value["lesson"]["study_day"] = get_user_local_date(current_user.id).isoformat()
+    translation_hints = {}
     if value["lesson"]["type"] == "grammar" and value["lesson"]["questions"]:
         _project_web_grammar(Lessons.query.get(lesson_id), value["lesson"]["questions"])
     if value["lesson"]["type"] == "sentence_completion":
         _project_web_sentence(Lessons.query.get(lesson_id), value["lesson"])
     if value["lesson"]["type"] in TRANSLATION_TYPES:
-        from app.api.native_content import rows_for
-        from app.curriculum.routes.lessons import _translation_key_hint_words
+        from app.curriculum.translation_help import help_rows, translation_help
 
         lesson = Lessons.query.get(lesson_id)
-        rows = rows_for(lesson)
+        rows = help_rows(lesson)
         for question in value["lesson"]["questions"]:
             row = rows[int(question["id"])]
             question['instruction'] = '\n'.join(
                 line for line in question['instruction'].splitlines()
-                if not line.startswith('Слова для перевода: ')
+                if not line.startswith(('Слова для перевода: ', 'Подсказка: '))
             )
-            if (lesson.content or {}).get('mode') not in ('open', 'rubric'):
-                words = row.get('hint_words')
-                if isinstance(words, list):
-                    support_words = _translation_key_hint_words(words, None)
-                    Random(f'web:translation:{lesson_id}:{question["id"]}').shuffle(support_words)
-                    if support_words:
-                        question['web_hint_words'] = support_words
+            hint = translation_help(lesson, row, int(question['id']))
+            if hint:
+                question['web_translation_help_label'] = hint['label']
+                translation_hints[question['id']] = hint
     if value["lesson"]["type"] == "final_test" and not is_lesson_retry_requested():
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
         lesson = Lessons.query.get(lesson_id)
@@ -358,6 +354,12 @@ def practice_document(lesson_id):
                 value["lesson"]["resume_answers"] = answers
     if value["lesson"].get("quiz_family") or request.args.get("weighted") == "1":
         web_practice_round.attach_round(value, lesson_id)
+    if translation_hints and not value["lesson"].get("web_round"):
+        # A browser already in the pre-round editor can continue to use help.
+        # These attempts cannot establish independence from the first check.
+        for question in value["lesson"]["questions"]:
+            if question['id'] in translation_hints:
+                question['web_untracked_translation_help'] = translation_hints[question['id']]
     return jsonify(value)
 
 
@@ -522,6 +524,22 @@ def practice_round_check(lesson_id: int) -> Any:
     except Exception:
         db.session.rollback()
         raise
+
+
+@lessons_bp.post("/api/lesson/<int:lesson_id>/practice/translation-help")
+@login_required
+@limiter.limit("90 per minute", key_func=get_authenticated_user_key)
+@course_errors
+def practice_translation_help(lesson_id: int) -> Response:
+    from app.api.native_lessons import _lesson_and_progress
+    from app.curriculum.translation_help import open_legacy_help
+
+    body = request.get_json(silent=True)
+    if isinstance(body, dict) and set(body) == {'legacy_token', 'index'}:
+        lesson, _ = _lesson_and_progress(lesson_id)
+        if lesson.type == 'translation':
+            return jsonify(success=True, hint=open_legacy_help(lesson, body['index'], body['legacy_token']))
+    return jsonify(success=True, hint=web_practice_round.open_translation_help(lesson_id, body))
 
 
 @lessons_bp.post("/api/lesson/<int:lesson_id>/practice/collocation-v1/open")

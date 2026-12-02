@@ -2,8 +2,8 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261202-translation') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/translation-feedback.css', v='20261202') }}">
-<script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261202') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/translation-feedback.css', v='20261202-help') }}">
+<script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261202-help') }}" defer></script>
 {% endblock %}
 
 {% block lesson_content %}
@@ -18,6 +18,7 @@
         <span data-progress-total>{{ items|length }}</span>
       </span>
     </div>
+    <p id="tr-help-count" hidden></p>
     <div class="lesson-shell__progress-bar" role="progressbar"
          aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <span class="lesson-shell__progress-fill" id="tr-progress-fill" style="width:0%"></span>
@@ -51,27 +52,15 @@
           <div class="translation-source-text" lang="ru">{{ item.russian }}</div>
         </div>
 
-        {% if item.hint_words %}
-        {# Опорные слова скрыты во ВСЕХ режимах и раскрываются только по
-           кнопке — сначала пробуем сам (active recall), подсматриваем
-           лексику лишь при необходимости. Так одинаково для guided/open/rubric. #}
-        <div class="translation-chips-section translation-chips-section--collapsed"
-             data-item="{{ item_idx }}">
-          <button class="translation-chips-toggle" type="button"
-                  aria-expanded="false"
-                  onclick="toggleHints({{ item_idx }}, this)">
-            <i class="fas fa-lightbulb"></i>
-            <span>{{ _('Слова для перевода') }}</span>
+        {% if item.help_label and translation_help_token %}
+        <div class="translation-chips-section translation-chips-section--collapsed" data-item="{{ item_idx }}">
+          <button class="translation-chips-toggle" type="button" aria-expanded="false"
+                  aria-controls="translation-help-{{ item_idx }}" onclick="toggleHints({{ item_idx }}, this)">
+            <i class="fas fa-lightbulb" aria-hidden="true"></i>
+            <span>{{ item.help_label }}</span>
           </button>
-          <div class="translation-chips-body" hidden>
-            <div class="translation-chips">
-              {% for word in item.hint_words %}
-              {# Опорный словарь, НЕ конструктор: некликабельные подсказки.
-                 Перемешаны на сервере, ответ печатается вручную. #}
-              <span class="chip translation-chip translation-chip--static">{{ word }}</span>
-              {% endfor %}
-            </div>
-          </div>
+          <div class="translation-chips-body" id="translation-help-{{ item_idx }}" hidden></div>
+          <p class="translation-help-status" role="status"></p>
         </div>
         {% endif %}
 
@@ -123,6 +112,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const translationHelpToken = {{ translation_help_token|default(none)|tojson }};
 const totalItems = {{ items|length }};
 const MAX_ATTEMPTS = 3;
 const PAGE_SIZE = {{ tr_page_size }};
@@ -185,27 +175,39 @@ const reviewTokens = new Array(totalItems).fill(null);
 const itemAttempts = new Array(totalItems).fill(0);
 let _finalizing = false;
 
-// Раскрытие/скрытие блока подсказок (используется в open/rubric-режимах).
-// В guided-режиме подсказки видны сразу и toggle не рендерится.
-function toggleHints(itemIdx, btn) {
-  const section = document.querySelector('.translation-chips-section[data-item="' + itemIdx + '"]');
-  if (!section) return;
+async function toggleHints(itemIdx, button) {
+  const section = button.closest('.translation-chips-section');
   const body = section.querySelector('.translation-chips-body');
-  if (!body) return;
-  const open = body.hasAttribute('hidden');
-  if (open) {
-    body.removeAttribute('hidden');
-    section.classList.remove('translation-chips-section--collapsed');
-    btn.setAttribute('aria-expanded', 'true');
-    const lbl = btn.querySelector('span');
-    if (lbl) lbl.textContent = '{{ _("Скрыть опорные слова") }}';
-  } else {
-    body.setAttribute('hidden', '');
-    section.classList.add('translation-chips-section--collapsed');
-    btn.setAttribute('aria-expanded', 'false');
-    const lbl = btn.querySelector('span');
-    if (lbl) lbl.textContent = '{{ _("Слова для перевода") }}';
+  const status = section.querySelector('[role="status"]');
+  if (body.hidden && !body.childElementCount) {
+    button.disabled = true;
+    const article = button.closest('article');
+    article.dataset.hinting = 'true';
+    const check = document.querySelector('[data-translation-check="' + itemIdx + '"]');
+    check.disabled = true;
+    try {
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+      const response = await fetch('/curriculum/api/lesson/' + lessonId + '/practice/translation-help', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+        body: JSON.stringify({legacy_token: translationHelpToken, index: itemIdx}),
+      });
+      if (!response.ok) throw new Error('help_unavailable');
+      const value = await response.json();
+      body.append(window.TranslationFeedback.helpContent(value.hint));
+      status.textContent = '';
+    } catch (_) {
+      status.textContent = '{{ _("Подсказка пока недоступна. Можно продолжить или попробовать ещё раз.") }}';
+      return;
+    } finally {
+      button.disabled = false;
+      delete article.dataset.hinting;
+      syncTranslationCheck(itemIdx);
+    }
   }
+  body.hidden = !body.hidden;
+  section.classList.toggle('translation-chips-section--collapsed', body.hidden);
+  button.setAttribute('aria-expanded', String(!body.hidden));
 }
 
 function _translationPanel(idx, options) {
@@ -259,7 +261,8 @@ async function _serverCheck(idx, value, isFinalTry, reviewToken, confirmReview) 
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: idx, answer: value, final: isFinalTry,
-        review_token: reviewToken || null, confirm_review: confirmReview === true }),
+        review_token: reviewToken || null, confirm_review: confirmReview === true,
+        translation_help_token: translationHelpToken }),
     });
     return r.ok ? await r.json() : null;
   } catch (e) { return null; }
@@ -275,7 +278,7 @@ async function checkTranslationItem(idx, consume) {
   // Final try only when the user is committing (Enter) AND has used the earlier
   // attempts — only then does the server reveal the answer for the correction.
   const isFinalTry = consume === true && (itemAttempts[idx] + 1) >= MAX_ATTEMPTS;
-  if (itemEl.dataset.checking) return;
+  if (itemEl.dataset.checking || itemEl.dataset.hinting) return;
   itemEl.dataset.checking = 'true';
   syncTranslationCheck(idx);
   const res = await _serverCheck(idx, val, isFinalTry);
@@ -400,7 +403,8 @@ async function _submitFinal() {
     const resp = await fetch(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
-      body: JSON.stringify({answers: answers, review_tokens: reviewTokens, lesson_type: 'translation'}),
+      body: JSON.stringify({answers: answers, review_tokens: reviewTokens, lesson_type: 'translation',
+        translation_help_token: translationHelpToken}),
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
@@ -426,8 +430,16 @@ async function _submitFinal() {
   }
 }
 
+function showHelpCount(data) {
+  if (!Number.isInteger(data.translation_help_count)) return;
+  const count = document.getElementById('tr-help-count');
+  count.textContent = '{{ _("Заданий с подсказкой до первой проверки:") }} ' + data.translation_help_count;
+  count.hidden = false;
+}
+
 function showResults(data) {
   _showAllPages();
+  showHelpCount(data);
   if (data.assessment === 'self_review' && data.passed) {
     const label = document.getElementById('tr-progress-label');
     if (label) label.textContent = '{{ _("Практика завершена с самопроверкой. Автоматическая оценка смысла не выставлялась.") }}';
@@ -558,7 +570,8 @@ function syncTranslationCheck(idx) {
   const input = document.getElementById('tr-answer-' + idx);
   if (!button || !input) return;
   button.hidden = itemState[idx] !== 'pending';
-  button.disabled = !input.value.trim() || Boolean(button.closest('article').dataset.checking);
+  const {checking, hinting} = button.closest('article').dataset;
+  button.disabled = !input.value.trim() || Boolean(checking || hinting);
 }
 
 document.querySelectorAll('[data-translation-check]').forEach(button => {
@@ -611,6 +624,7 @@ document.addEventListener('DOMContentLoaded', function _restoreSaved() {
   const isCompleted = {{ is_completed | tojson }};
   _finalizing = true;
   _showAllPages();
+  showHelpCount(saved);
   saved.item_results.forEach(function(res, idx) {
     if (idx >= totalItems) return;
     const itemEl = document.getElementById('tr-item-' + idx);

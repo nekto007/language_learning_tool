@@ -16,6 +16,7 @@ from app.curriculum.constants import get_lesson_passing_score, is_objective_prac
 from app.curriculum.models import LessonAttempt, LessonProgress, Lessons
 from app.curriculum.reading_passage import reading_feedback
 from app.curriculum.translation_feedback import TRANSLATION_TYPES, project_translation_feedback
+from app.curriculum.translation_help import help_rows, help_summary, translation_help
 from app.curriculum.services.progress_service import _invalidate_user_progress_cache, _lock_progress_writer
 from app.utils.db import db
 
@@ -176,6 +177,8 @@ def attach_round(value: dict, lesson_id: int) -> None:
     else:
         state = _initial([q['id'] for q in lesson['questions']])
     sealed.update(web_round=FLOW, nonce=round_id)
+    if lesson['type'] in TRANSLATION_TYPES and request.args.get('translation_help') == '1':
+        sealed['translation_help'] = True
     if lesson.get('quiz_family'):
         sealed['quiz_retry'] = bool(retry or retry_started)
     if row:
@@ -260,6 +263,8 @@ def _finish(lesson: Lessons, progress: Any, sealed: dict, questions: list[dict],
         'round_id': sealed['nonce'], 'completed': True,
         'first_score': first_score, 'first_correct_count': first_correct,
     })
+    if (translation := help_summary(state)) is not None:
+        scored['web_weighted']['translation_help'] = translation
     result = persist(lesson, progress, scored, feedback, assessment, True,
                      {key: value for key, value in sealed.items() if key != 'quiz_flow'}, passing,
                      answers=answers, questions=questions, xp_score=first_score, commit=False,
@@ -271,8 +276,8 @@ def _finish(lesson: Lessons, progress: Any, sealed: dict, questions: list[dict],
     return result
 
 
-def _open_quiz_cursor(lesson_id: int, body: dict, *,
-                      native: bool = False) -> tuple[dict, dict, WebPracticeRound | None, dict]:
+def _open_quiz_cursor(lesson_id: int, body: dict, *, native: bool = False,
+                      translation: bool = False) -> tuple[dict, dict, WebPracticeRound | None, dict]:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
     from app.curriculum.constants import QUIZ_FAMILY
 
@@ -282,8 +287,11 @@ def _open_quiz_cursor(lesson_id: int, body: dict, *,
     lesson, progress = _lesson_and_progress(lesson_id)
     if native and sealed.get('web_course'):
         raise NativeLessonError('access_denied', 403)
-    if lesson.type not in QUIZ_FAMILY or sealed.get('lesson_type') != lesson.type:
+    allowed = TRANSLATION_TYPES if translation else QUIZ_FAMILY
+    if lesson.type not in allowed or sealed.get('lesson_type') != lesson.type:
         raise NativeLessonError('not_found', 404)
+    if translation and sealed.get('translation_help') is not True:
+        raise NativeLessonError('lesson_changed', 409)
     if (expired or sealed['version'] != _version(progress) or sealed['revision'] != _digest(_content(lesson))
             or sealed['projection_version'] != NATIVE_PROJECTION_VERSION):
         raise NativeLessonError('lesson_changed', 409)
@@ -303,6 +311,35 @@ def _open_quiz_cursor(lesson_id: int, body: dict, *,
 
 
 _CURSOR_FIELDS = {'session_token', 'question_id', 'step'}
+
+
+def open_translation_help(lesson_id: int, body: object) -> dict:
+    """Deliver help and record it on the same first-answer cursor."""
+    if not isinstance(body, dict) or set(body) != _CURSOR_FIELDS:
+        raise NativeLessonError('invalid_input')
+    Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).first()
+    _lock_progress_writer(current_user.id)
+    sealed, question, row, state = _open_quiz_cursor(lesson_id, body, translation=True)
+    lesson = Lessons.query.get(lesson_id)
+    qid = question['id']
+    index = int(qid)
+    hint = translation_help(lesson, help_rows(lesson)[index], index)
+    if not hint:
+        raise NativeLessonError('not_found', 404)
+    state = deepcopy(state)
+    if row is None:
+        if not state['first']:
+            state['translation_hints'] = []
+        state['started_at'] = sealed['started_at']
+        row = WebPracticeRound(id=sealed['nonce'], user_id=current_user.id, lesson_id=lesson_id,
+                               revision=sealed['revision'], progress_version=sealed['version'],
+                               web_course=bool(sealed.get('web_course')), completed=False)
+        db.session.add(row)
+    if 'translation_hints' in state and qid not in state['first'] and qid not in state['translation_hints']:
+        state['translation_hints'].append(qid)
+    row.state = state
+    db.session.commit()
+    return hint
 
 
 def open_quiz_audio(lesson_id: int, body: object, *, native: bool = False) -> str:
@@ -341,6 +378,8 @@ def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> No
                                web_course=bool(sealed.get('web_course')), completed=False)
         db.session.add(row)
         next_state['started_at'] = sealed['started_at']
+        if sealed.get('translation_help') is True and not native and not state['first']:
+            next_state['translation_hints'] = []
     row.state = next_state
     db.session.commit()
 
@@ -404,6 +443,8 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
         if state.get('result'):
             raise NativeLessonError('round_step_changed', 409)
         state['started_at'] = sealed['started_at']
+        if not native and sealed.get('translation_help') is True and not state['first']:
+            state['translation_hints'] = []
     before = _view(state, sealed['nonce'])
     if before['phase'] == 'ready' and not qid and not answer and step == before['step']:
         state['explicit_finish'] = True
@@ -417,6 +458,8 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
             confirm_playback(sealed, by_id[qid], step, body.get('playback'))
         feedback = check_course_answer(lesson, by_id[qid], answer, include_pair_results=True,
                                        include_sentence_match=True)
+        if qid not in state['first'] and (native or sealed.get('translation_help') is not True):
+            state.pop('translation_hints', None)
         state.pop('draft_answer', None)
         _record(state, by_id[qid], answer, feedback)
     if row is None:
@@ -525,6 +568,8 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
             attempt.correct_answers = correct
             attempt.mistakes = [item for item in attempt.mistakes if item.get('question_id') != qid]
         result['feedback'] = _final_feedback(state)
+        if (translation := help_summary(state)) is not None:
+            result['web_weighted']['translation_help'] = translation
         attempt.score = score
         current = deepcopy(progress.data) if isinstance(progress.data, dict) else {}
         if current.get('web_weighted', {}).get('round_id') == row.id:

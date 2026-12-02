@@ -241,7 +241,7 @@ class TestCheckItemReveal:
 
 class TestRender:
 
-    def test_twelve_items_make_three_pages_and_chips_are_trimmed(self, app, db_session, _module, test_user, client):
+    def test_twelve_items_make_three_pages_and_help_stays_server_side(self, app, db_session, _module, test_user, client):
         lesson = Lessons(module_id=_module.id, number=1, title='TR', type='translation', content={'items': _items(12)})
         db_session.add(lesson)
         db_session.commit()
@@ -254,9 +254,13 @@ class TestRender:
         assert [int(x) for x in re.findall(r'id="tr-answer-(\d+)"', markup)] == list(range(12))
         assert re.search(r'data-page="1"[^>]*hidden', markup) and not re.search(r'data-page="0"[^>]*hidden', markup)
         assert 'id="tr-pager"' in html and 'из 3' in html
-        chips = re.findall(r'translation-chip--static">([^<]*)</span>', markup)
-        assert len(chips) == 12 * 3
-        assert set(chips) <= {'distant', 'relative', 'number'}
+        assert markup.count('class="translation-chips-toggle"') == 12
+        assert 'distant' not in markup and 'relative' not in markup
+        token = re.search(r'const translationHelpToken = "([^"]+)"', html)[1]
+        hint = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/translation-help',
+                           json={'legacy_token': token, 'index': 0})
+        assert hint.status_code == 200, hint.json
+        assert set(hint.json['hint']['words']) == {'relative', 'distant'}
         db_session.expire_all()
         assert db_session.get(Lessons, lesson.id).content['items'][0]['hint_words'][0] == 'He'
 
@@ -270,3 +274,26 @@ class TestRender:
 # These assertions cover the versioned legacy renderer and saved legacy drafts.
 import pytest as _legacy_pytest
 pytestmark = _legacy_pytest.mark.legacy_lesson_ui
+
+
+@pytest.mark.parametrize('answer', [
+    'Excuse me, are you the teacher?',
+    'Excuse me, are you a teacher?',
+    'Sorry, are you a teacher?',
+    'Sorry, are you the teacher?',
+])
+def test_context_free_teacher_question_accepts_four_reviewed_variants(answer: str) -> None:
+    from types import SimpleNamespace
+
+    from app.api.native_content import rows_for
+
+    canonical = 'Excuse me, are you the teacher?'
+    source = 'Извините, вы учитель?'
+    assert grade_translation_multi([answer], [{'russian': source, 'english': canonical}])['score'] == 100
+    row = {'type': 'translation', 'question': source, 'correct': canonical}
+    quiz = SimpleNamespace(type='translation_quiz', content={'questions': [row]})
+    assert process_quiz_submission(rows_for(quiz), {'0': answer})['score'] == 100
+    if answer != canonical:
+        assert process_quiz_submission([row], {'0': answer})['score'] == 0
+        quiz.content['questions'][0]['target_construction'] = 'Определённый артикль'
+        assert process_quiz_submission(rows_for(quiz), {'0': answer})['score'] == 0

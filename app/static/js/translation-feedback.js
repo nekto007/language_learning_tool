@@ -3,6 +3,7 @@
 
   const issueText = {
     missing_how_are_you: ['Перевод неполный', 'Вы перевели приветствие, но пропустили вопрос «Как дела?».'],
+    classmate_and_possessive: ['Пока неверно', 'Teacher — учитель, classmate — одноклассница или одноклассник. В переводе также пропущено «моя».'],
     english_required: ['Пока неверно', 'Напишите перевод по-английски.'],
     choice: ['Пока неверно', ''],
   };
@@ -15,6 +16,16 @@
   }
 
   window.TranslationFeedback = {
+    helpContent(hint) {
+      const body = document.createDocumentFragment();
+      if (hint.note) body.append(element('p', hint.note));
+      if (hint.words?.length) {
+        const chips = element('div', null, 'translation-word-help__chips');
+        for (const word of hint.words) chips.append(element('span', word));
+        body.append(chips);
+      }
+      return body;
+    },
     render(panel, {correct, issue, punctuation, reference, reviewed, message, followup} = {}) {
       const confirmedIssue = Object.hasOwn(issueText, issue) ? issueText[issue] : null;
       const state = correct ? 'correct' : reviewed ? 'reviewed' : confirmedIssue ? 'incorrect' : 'unmatched';

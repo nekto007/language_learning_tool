@@ -707,8 +707,26 @@ def get_translation_variants(english: str, russian: str) -> tuple[str, ...]:
     english, russian = translation_reference(english, russian)
     key = _source_key(english, russian)
     variants = list(_EXACT_BY_PAIR.get(key, ()))
+    for candidate in reviewed_teacher_variants(english, russian):
+        if candidate != english and candidate not in variants:
+            variants.append(candidate)
     for rule in _RULES_BY_PAIR.get(key, ()):
         candidate = _apply_reviewed_rule(english, rule)
         if candidate and candidate != english and candidate not in variants:
             variants.append(candidate)
     return tuple(variants)
+
+
+_TEACHER_QUESTION = (
+    'Excuse me, are you the teacher?',
+    'Excuse me, are you a teacher?',
+    'Sorry, are you a teacher?',
+    'Sorry, are you the teacher?',
+)
+
+
+def reviewed_teacher_variants(english: object, russian: object) -> tuple[str, ...]:
+    """This context-free question accepts profession and definite-role readings."""
+    if russian == 'Извините, вы учитель?' and isinstance(english, str) and english in _TEACHER_QUESTION:
+        return _TEACHER_QUESTION
+    return ()

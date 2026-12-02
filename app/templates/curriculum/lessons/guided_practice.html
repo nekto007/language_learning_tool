@@ -22,7 +22,7 @@
 {{ word_bank_assets() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
 {% if lesson.type in ('translation', 'translation_quiz') %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/translation-feedback.css', v='20261202') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/translation-feedback.css', v='20261202-help') }}">
 {% endif %}
 {% if lesson.type in ('reading', 'listening_quiz', 'dialogue_completion_quiz', 'translation_quiz') %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/reading-practice.css', v='20261201-llt-reader') }}">
@@ -293,8 +293,8 @@
 <script src="{{ url_for('static', filename='js/grammar-theory.js', v='20261130-grammar-phases-3') }}" defer></script>
 {% endif %}
 {% if lesson.type in ('translation', 'translation_quiz') %}
-<script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261202') }}" defer></script>
+<script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261202-help') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261202-translation-feedback') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261202-translation-help') }}" defer></script>
 {% endif %}
 {% endblock %}
