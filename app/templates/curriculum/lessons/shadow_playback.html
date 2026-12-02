@@ -1,18 +1,19 @@
 {% extends "lesson_base_template.html" %}
-{% from 'components/_audio_player.html' import audio_player with context %}
+{% from 'components/_audio_player.html' import audio_player, audio_mini_player with context %}
 {% from 'components/_lesson_result_shell.html' import completion_shell with context %}
 
 {% block body_class %}listening-playback-page{% endblock %}
-{% block lesson_completion_asset_version %}20261203-shadow{% endblock %}
+{% block lesson_completion_asset_version %}20261203-shadow-final{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261203-shadow') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/shadow_reading.css', v='20261203-shadow') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261203-shadow-final') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/shadow_reading.css', v='20261203-shadow-final') }}">
 {% endblock %}
 {% block lesson_header %}
 <header class="shadow-lesson-heading"><h1>{{ lesson.title }}</h1></header>
 {% endblock %}
 
 {% block lesson_content %}
+{% set step = shadow.draft.step if shadow.draft else 1 %}
 <section class="shadow-web practice-audio listening-playback-page" data-shadow-web
          data-endpoint="{{ url_for('curriculum_lessons.shadow_playback', lesson_id=lesson.id, from=request.args.get('from'), slot=request.args.get('slot')) }}"
          data-storage-key="llt:shadow:{{ current_user.id }}:{{ lesson.id }}:{{ recording.revision }}"
@@ -20,24 +21,34 @@
          data-dashboard="{{ url_for('words.dashboard') }}"
          {% if next_lesson %}data-next="{{ url_for('learn.lesson_by_id', lesson_id=next_lesson.id) }}" data-next-title="{{ next_lesson.title }}" data-next-number="{{ next_lesson.number }}"{% endif %}>
   <div data-shadow-practice {% if shadow.completed %}hidden{% endif %}>
-    <div class="shadow-web__progress">
-      <label for="shadow-progress" data-shadow-step>{{ _('Шаг 1 из 3') }}</label>
-      <progress id="shadow-progress" max="3" value="1"></progress>
-    </div>
+    <ol class="shadow-web__steps" aria-label="{{ _('Этапы урока') }}" role="list">
+      {% for label in (_('Послушайте'), _('Повторяйте'), _('Самооценка')) %}
+      {% set confirmed = shadow.draft and loop.index <= 2 and shadow.draft.phases[loop.index0].ready %}
+      <li {% if loop.index == step %}aria-current="step"{% endif %}{% if confirmed %} data-confirmed{% endif %}>
+        <span class="shadow-web__step-mark" aria-hidden="true">
+          <span>{{ loop.index }}</span><i class="fas fa-check"></i>
+        </span>
+        <span>{{ label }}</span><span class="visually-hidden" data-shadow-step-done{% if not confirmed %} hidden{% endif %}> — {{ _('пройден') }}</span>
+      </li>
+      {% endfor %}
+    </ol>
     <div class="shadow-web__card">
       <section data-shadow-phase="1" {% if shadow.draft and shadow.draft.step != 1 %}hidden{% endif %}>
         <h2 tabindex="-1">{{ _('Послушайте запись') }}</h2>
         <div data-shadow-player-slot>
           {% call audio_player(recording, _('Прослушать запись'), compact=true, player_id='shadow-audio',
-                               rates=(75, 100), loop=true) %}{% endcall %}
+                               rates=(75, 100), loop=true, rate_control_label=_('Скорость')) %}{% endcall %}
         </div>
         <p>{{ _('Слушайте ритм и интонацию. После полного прослушивания откроется следующий шаг.') }}</p>
+        <div data-shadow-coverage-slot></div>
         <button type="button" class="btn btn-primary" data-shadow-move="2" disabled>{{ _('Перейти к чтению') }}</button>
       </section>
       <section data-shadow-phase="2" {% if not shadow.draft or shadow.draft.step != 2 %}hidden{% endif %}>
         <h2 tabindex="-1">{{ _('Повторяйте за диктором') }}</h2>
+        <p>{{ _('Говорите вслух вместе с записью или с небольшим отставанием. Старайтесь сохранять ритм и интонацию.') }}</p>
         <div data-shadow-player-slot></div>
-        <div class="shadow-web__text reading-passage__original reading-line-text" lang="en" data-shadow-original>
+        <div class="shadow-web__reader">
+          <div class="shadow-web__text reading-passage__original reading-line-text" lang="en" data-shadow-original>
           {%- if words -%}
             {%- for word in words -%}
               <span data-start="{{ word.start }}" data-end="{{ word.end }}">{{ word.text }}</span>{{ ' ' if not loop.last else '' }}
@@ -45,19 +56,24 @@
           {%- else -%}
             {{ text }}
           {%- endif -%}
+          </div>
+          {% if translation %}
+          <details class="shadow-web__translation">
+            <summary><span class="shadow-web__translation-show">{{ _('Показать перевод') }}</span><span class="shadow-web__translation-hide">{{ _('Скрыть перевод') }}</span></summary>
+            <p lang="ru">{{ translation }}</p>
+          </details>
+          {% endif %}
+          {% if text and lesson.module.level.code|upper in ('B2', 'C1') and recording.duration >= 15000 %}
+          {{ audio_mini_player(_('Запись')) }}
+          {% endif %}
         </div>
-        {% if translation %}
-        <details class="shadow-web__translation">
-          <summary>{{ _('Показать перевод') }}</summary>
-          <p lang="ru">{{ translation }}</p>
-        </details>
-        {% endif %}
-        <p>{{ _('Повторяйте вслух вместе с записью, сохраняя ритм и интонацию.') }}</p>
+        <div data-shadow-coverage-slot></div>
         <button type="button" class="btn btn-primary" data-shadow-move="3" disabled>{{ _('К самооценке') }}</button>
         <button type="button" class="shadow-web__back" data-shadow-move="1">{{ _('Назад к прослушиванию') }}</button>
       </section>
       <section data-shadow-phase="3" {% if not shadow.draft or shadow.draft.step != 3 %}hidden{% endif %}>
         <h2 tabindex="-1">{{ _('Как получилось повторить за диктором?') }}</h2>
+        <p>{{ _('Здесь нет правильных или неправильных ответов.') }}</p>
         <fieldset class="shadow-web__ratings">
           <legend class="visually-hidden">{{ _('Самооценка') }}</legend>
           {% for value, label, description in (
@@ -65,15 +81,19 @@
             ('ok', _('С небольшими трудностями'), _('В нескольких местах было трудно успевать за записью.')),
             ('hard', _('Пока сложно'), _('Не всегда удавалось повторять в темпе записи.'))
           ) %}
-          <label><input type="radio" name="shadow-rating" value="{{ value }}">
+          <label><input type="radio" name="shadow-rating" autocomplete="off" value="{{ value }}">
             <span><strong>{{ label }}</strong><small>{{ description }}</small></span></label>
           {% endfor %}
         </fieldset>
         <button type="button" class="btn btn-primary" data-shadow-finish disabled>{{ _('Завершить урок') }}</button>
         <button type="button" class="shadow-web__back" data-shadow-move="2">{{ _('Назад к чтению') }}</button>
-        <button type="button" class="shadow-web__back" data-shadow-restart>{{ _('Повторить упражнение') }}</button>
+        <button type="button" class="shadow-web__back" data-shadow-restart hidden>{{ _('Повторить упражнение') }}</button>
       </section>
-      <p class="shadow-web__coverage" data-shadow-coverage hidden></p>
+      <div class="shadow-web__coverage" data-shadow-coverage hidden>
+        <label for="shadow-listened">{{ _('Прослушано') }}</label><span data-shadow-covered></span>
+        <progress id="shadow-listened" value="0" max="{{ recording.duration }}"></progress>
+        <button type="button" class="shadow-web__back" data-shadow-gap hidden>{{ _('К пропущенному фрагменту') }}</button>
+      </div>
       <p class="shadow-web__status" data-shadow-status role="status"></p>
       <button type="button" class="shadow-web__back" data-shadow-reconnect hidden>{{ _('Повторить подключение') }}</button>
     </div>
@@ -86,19 +106,27 @@
                                _('Вы послушали запись и потренировались повторять за диктором.'), retry_url=retry_url,
                                review_before_actions=true) %}
     {% if part == 'content' %}
+    <div class="shadow-web__assessment" data-shadow-assessment hidden>
+      <p>{{ _('Ваша самооценка') }}</p>
+      <strong data-shadow-rating-name></strong>
+      <span>{{ _('Продолжайте практиковаться, чтобы закрепить естественный ритм английской речи.') }}</span>
+    </div>
+    <p class="shadow-web__confirmed" data-shadow-confirmed hidden><i class="far fa-check-circle" aria-hidden="true"></i> {{ _('Все этапы пройдены') }}</p>
     <dl class="shadow-web__metrics" data-shadow-metrics hidden>
       <div><dt>{{ _('Время воспроизведения') }}</dt><dd data-shadow-time></dd></div>
       <div><dt>{{ _('Полных воспроизведений') }}</dt><dd data-shadow-full-plays></dd></div>
     </dl>
-    <p data-shadow-assessment hidden></p>
+    <template data-shadow-zero-xp>
+      <i class="fas fa-bolt" aria-hidden="true"></i><span>{{ _('Получено за урок') }}</span><strong>0 XP</strong>
+    </template>
     {% elif part == 'review' %}
     <details class="shadow-web__review" data-shadow-review>
-      <summary>{{ _('Переслушать запись') }}</summary>
+      <summary><i class="fas fa-headphones" aria-hidden="true"></i> {{ _('Переслушать запись') }}</summary>
       <div data-shadow-review-player></div>
       <p class="shadow-web__text reading-passage__original reading-line-text" lang="en">{{ text }}</p>
       {% if translation %}
       <details class="shadow-web__translation">
-        <summary>{{ _('Показать перевод') }}</summary>
+        <summary><span class="shadow-web__translation-show">{{ _('Показать перевод') }}</span><span class="shadow-web__translation-hide">{{ _('Скрыть перевод') }}</span></summary>
         <p lang="ru">{{ translation }}</p>
       </details>
       {% endif %}
@@ -113,5 +141,5 @@
   <script type="application/json" id="shadow-web-plan" nonce="{{ csp_nonce }}">{{
     (daily_plan_ctx.to_dict() if daily_plan_ctx else none)|tojson }}</script>
 </section>
-<script type="module" src="{{ url_for('static', filename='js/shadow-playback.js', v='20261203-shadow') }}" nonce="{{ csp_nonce }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/shadow-playback.js', v='20261203-shadow-final') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

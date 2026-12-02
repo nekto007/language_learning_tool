@@ -2,7 +2,7 @@
 <span class="llt-audio__skip-icon" aria-hidden="true"><i class="fas fa-rotate-{{ direction }}"></i><b>10</b></span>
 {% endmacro %}
 
-{% macro audio_player(recording, title, compact=false, source=none, player_id=none, rates=(75, 100, 125, 150), loop=false) %}
+{% macro audio_player(recording, title, compact=false, source=none, player_id=none, rates=(75, 100, 125, 150), loop=false, rate_control_label=none) %}
 {% set has_source = recording or source %}
 <div class="llt-audio{% if compact %} llt-audio--compact{% endif %}" data-llt-audio>
   {% if not compact %}
@@ -57,8 +57,10 @@
   {% endif %}
   {% if compact %}
   <details class="llt-audio__rate-menu" data-audio-rate-menu>
-    <summary aria-label="{{ _('Скорость воспроизведения') }}" title="{{ _('Скорость воспроизведения') }}">
-      {% if loop %}<span data-audio-rate-label>1×</span>{% else %}
+    <summary{% if not rate_control_label %} aria-label="{{ _('Скорость воспроизведения') }}" title="{{ _('Скорость воспроизведения') }}"{% endif %}>
+      {% if loop %}
+      {% if rate_control_label %}<i class="fas fa-tachometer-alt" aria-hidden="true"></i> {{ rate_control_label }}{% endif %}
+      <span data-audio-rate-label>1×</span>{% else %}
       <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
       {% endif %}
     </summary>

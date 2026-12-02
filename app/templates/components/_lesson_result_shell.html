@@ -41,7 +41,7 @@
       <a class="lesson-result__primary" data-result-primary hidden></a>
       <a class="lesson-result__return" data-result-back hidden></a>
       {% if kind in ('vocabulary', 'shadow') and retry_url %}
-      <a class="lesson-result__return" href="{{ retry_url }}" data-result-retry hidden>{{ _('Пройти урок ещё раз') }}</a>
+      <a class="lesson-result__return" href="{{ retry_url }}" data-result-retry hidden>{{ _('Повторить речевую практику') if kind == 'shadow' else _('Пройти урок ещё раз') }}</a>
       {% elif retry_url or kind == 'collocation' %}
       <button class="lesson-result__return" type="button" data-result-retry hidden
               {% if retry_url %}id="fc-retry-btn" data-retry-url="{{ retry_url }}"{% else %}data-cp-restart{% endif %}>

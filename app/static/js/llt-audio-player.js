@@ -163,8 +163,13 @@ export class LLTAudioPlayer {
     });
     audio.addEventListener('playing', () => {
       this.cancelLoop();
-      this.anchor = audio.currentTime;
       this.tracking = true;
+      if (this.passRanges) {
+        // Media may have advanced since the last pause before 'playing' is delivered.
+        this.capture();
+      } else {
+        this.anchor = audio.currentTime;
+      }
       this.status.textContent = '';
       this.reflectPlay();
     });
@@ -249,6 +254,7 @@ export class LLTAudioPlayer {
 
   play() {
     this.cancelLoop();
+    if (this.passRanges && this.audio.ended) this.anchor = 0;
     return this.audio.play().catch(error => {
       if (error?.name !== 'AbortError') this.error();
     });

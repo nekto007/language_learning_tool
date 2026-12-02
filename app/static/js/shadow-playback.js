@@ -1,4 +1,4 @@
-import {LLTAudioPlayer, audioTime, firstSkippedRange} from './llt-audio-player.js?v=20261203-shadow';
+import {LLTAudioPlayer, audioTime, firstSkippedRange} from './llt-audio-player.js?v=20261203-shadow-final';
 
 const root = document.querySelector('[data-shadow-web]');
 if (root) setup(root);
@@ -15,18 +15,19 @@ function setup(root) {
     duration: config.draft?.duration_ms,
     position: config.draft?.phases[config.draft.step - 1]?.position_ms || 0,
     seek: false, pitch: true, countFullPlays: true,
+    mini: root.querySelector('[data-audio-mini]'),
   });
   const resultPanel = root.querySelector('#shadow-confirmed-result');
   const status = root.querySelector('[data-shadow-status]');
   const coverage = root.querySelector('[data-shadow-coverage]');
+  const stepper = root.querySelector('.shadow-web__steps');
+  const steps = [...stepper.children];
+  const covered = coverage.querySelector('[data-shadow-covered]');
+  const coverageBar = coverage.querySelector('progress');
   const finish = root.querySelector('[data-shadow-finish]');
   const reconnect = root.querySelector('[data-shadow-reconnect]');
-  const gap = document.createElement('button');
-  gap.type = 'button';
-  gap.className = 'shadow-web__back';
-  gap.textContent = 'К пропущенному фрагменту';
-  gap.hidden = true;
-  coverage.after(gap);
+  const gap = root.querySelector('[data-shadow-gap]');
+  const restart = root.querySelector('[data-shadow-restart]');
   let snapshot = config.draft;
   let sequence = 0;
   let fullPlays = 0;
@@ -81,13 +82,21 @@ function setup(root) {
 
   function display() {
     const step = snapshot?.step ?? 1;
-    root.querySelector('[data-shadow-step]').textContent = 'Шаг ' + step + ' из 3';
-    root.querySelector('#shadow-progress').value = step;
+    steps.forEach((element, index) => {
+      const confirmed = Boolean(snapshot?.phases[index]?.ready);
+      element.toggleAttribute('data-confirmed', confirmed);
+      element.querySelector('[data-shadow-step-done]').hidden = !confirmed;
+      if (step === index + 1) element.setAttribute('aria-current', 'step');
+      else element.removeAttribute('aria-current');
+    });
     const current = step <= 2 ? snapshot?.phases[step - 1] : null;
     coverage.hidden = !current;
     if (current) {
-      coverage.textContent = current.ready ? 'Запись прослушана полностью.'
-        : 'Прослушано ' + audioTime(Math.floor(current.covered_ms / 1000)) + ' из ' + audioTime(snapshot.duration_ms / 1000);
+      const duration = Math.round(snapshot.duration_ms / 1000);
+      const seconds = current.ready ? duration : Math.floor(current.covered_ms / 1000);
+      coverageBar.value = current.covered_ms;
+      covered.textContent = seconds + ' из ' + duration + ' сек.';
+      coverageBar.setAttribute('aria-valuetext', covered.textContent);
     }
     selectedGap = current && !current.ready && player.seekEnabled
       ? firstSkippedRange(current.ranges, Math.round(player.audio.currentTime * 1000), snapshot.duration_ms, 50, 0)
@@ -96,8 +105,10 @@ function setup(root) {
     for (const button of root.querySelectorAll('[data-shadow-move]')) {
       button.disabled = busy || invalid || !activity || (Number(button.dataset.shadowMove) > step && !current?.ready);
     }
-    finish.disabled = busy || invalid || !activity || !snapshot?.phases.every(phase => phase.ready)
-      || !root.querySelector('[name="shadow-rating"]:checked');
+    const rating = root.querySelector('[name="shadow-rating"]:checked')?.value;
+    finish.disabled = busy || invalid || !activity || !snapshot?.phases.every(phase => phase.ready) || !rating;
+    restart.hidden = rating !== 'hard';
+    restart.disabled = busy || invalid;
   }
 
   function presentStep(focus = false) {
@@ -107,6 +118,7 @@ function setup(root) {
     const target = phases[step - 1];
     if (step <= 2) {
       target.querySelector('[data-shadow-player-slot]').append(audioRoot);
+      target.querySelector('[data-shadow-coverage-slot]').append(coverage);
       player.duration = snapshot.duration_ms;
       player.setSeek(snapshot.duration_ms >= 15000);
       audioRoot.hidden = false;
@@ -124,7 +136,7 @@ function setup(root) {
     if (focus) {
       const heading = target.querySelector('h2');
       heading.focus({preventScroll:true});
-      heading.scrollIntoView({block:'start', behavior:'instant'});
+      stepper.scrollIntoView({block:'start', behavior:'instant'});
     }
   }
 
@@ -226,7 +238,8 @@ function setup(root) {
     const assessment = resultPanel.querySelector('[data-shadow-assessment]');
     const rating = ratings[receipt.rating];
     assessment.hidden = !rating;
-    if (rating) assessment.textContent = 'Самооценка: ' + rating;
+    if (rating) assessment.querySelector('[data-shadow-rating-name]').textContent = rating;
+    resultPanel.querySelector('[data-shadow-confirmed]').hidden = !receipt.attempt;
     const planMode = plan?.is_daily_plan === true;
     const next = planMode
       ? {href:plan.next_slot_url,title:plan.next_slot_title,label:'Дальше по плану',planned:true}
@@ -238,12 +251,18 @@ function setup(root) {
     completion?.setActions(resultPanel,next,back);
     completion?.showReceipt(resultPanel,{version:1,
       xp_rewards:[['Курс',receipt.xp_awarded],['Челлендж',receipt.challenge_bonus_xp]]});
+    if (receipt.xp_awarded === 0 && !(receipt.challenge_bonus_xp > 0)) {
+      const xp = resultPanel.querySelector('[data-result-xp]');
+      xp.replaceChildren(resultPanel.querySelector('[data-shadow-zero-xp]').content.cloneNode(true));
+      xp.classList.add('lesson-result__xp--summary', 'shadow-web__xp--zero');
+      xp.hidden = false;
+    }
   }
 
   for (const button of root.querySelectorAll('[data-shadow-move]')) {
     button.addEventListener('click', () => move(Number(button.dataset.shadowMove)));
   }
-  root.querySelector('[data-shadow-restart]').addEventListener('click', async () => {
+  restart.addEventListener('click', async () => {
     if (busy || invalid || !activity) return;
     busy = true;
     display();
