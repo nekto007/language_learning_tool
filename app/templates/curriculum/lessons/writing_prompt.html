@@ -52,7 +52,6 @@
 {% set introduction_actions = checklist|length == introduction_checklist|length and checklist|reject('in', introduction_checklist)|list|length == 0 %}
 <section class="writing-prompt-lesson writing-editor" data-editor-space="{{ editor_space }}" aria-labelledby="writing-prompt-title"{% if is_completed %} hidden{% endif %}>
   <header class="writing-editor__heading">
-    <p class="writing-editor__eyebrow">{{ _('Письменная практика') }}</p>
     <h1 class="lsn-title" id="writing-prompt-title">{{ writing_topic|default(lesson.title) }}</h1>
     <p class="writing-editor__task" id="{{ 'prompt-text-ru' if prompt_ru else 'prompt-text' }}">{{ prompt_ru or prompt }}</p>
     {% if prompt_ru %}

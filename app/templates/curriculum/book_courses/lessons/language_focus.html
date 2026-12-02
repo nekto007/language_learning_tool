@@ -3,14 +3,12 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/bc_language_focus.css') }}?v=1">
 {% endblock %}
 
-{% block lesson_type %}Language Focus{% endblock %}
 
 {% block lesson_content %}
 <div class="lf-container">
 
   <!-- Title & Intro -->
   <div class="lf-hero">
-    <div class="lf-hero__badge">Language Focus</div>
     <h1 class="lf-hero__title">{{ lf.title }}</h1>
     {% if lf.intro %}
     <p class="lf-hero__intro">{{ lf.intro }}</p>

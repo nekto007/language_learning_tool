@@ -3,14 +3,12 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/bc_context_review.css') }}?v=1">
 {% endblock %}
 
-{% block lesson_type %}Key Phrases{% endblock %}
 
 {% block lesson_content %}
 <div class="cr-container">
 
   <!-- Hero -->
   <div class="cr-hero">
-    <div class="cr-hero__badge">Key Phrases in Context</div>
     <h1 class="cr-hero__title">{{ cr.title }}</h1>
     {% if cr.intro %}
     <p class="cr-hero__intro">{{ cr.intro }}</p>

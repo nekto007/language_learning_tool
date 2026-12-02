@@ -1,7 +1,6 @@
 {% extends "lesson_base_template.html" %}
 {% from 'curriculum/lessons/_sentence_topic.html' import sentence_topic %}
 
-{% set component_name = _('Завершение предложений') %}
 {% set lesson_display_title = sentence_topic(lesson.title) %}
 {# Per-lesson instruction. If content.instruction is set in the source JSON
    (e.g. "Вставьте недостающую форму глагола BE: am, is или are.") it wins;

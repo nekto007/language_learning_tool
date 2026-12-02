@@ -3,7 +3,6 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/bc_final_test.css') }}?v=1">
 {% endblock %}
 
-{% block lesson_type %}{{ 'Тест модуля' if nav_lang == 'ru' else 'Module Test' }}{% endblock %}
 
 {% block lesson_content %}
 <div class="mt-container">
@@ -11,7 +10,6 @@
   <!-- Start screen -->
   <div id="test-info" class="mt-info">
     <div class="mt-hero">
-      <div class="mt-hero__badge">{{ 'Тест модуля' if nav_lang == 'ru' else 'Module Test' }}</div>
       <h1 class="mt-hero__title">{{ test_data.title if test_data and test_data.title else ('Тест модуля ' ~ module.module_number if instr_lang == 'ru' else 'Module ' ~ module.module_number ~ ' Test') }}</h1>
       {% if test_data and test_data.intro %}
       <p class="mt-hero__intro">{{ test_data.intro }}</p>

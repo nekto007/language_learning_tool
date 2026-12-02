@@ -3,14 +3,12 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/bc_comprehension_check.css') }}?v=1">
 {% endblock %}
 
-{% block lesson_type %}Comprehension Check{% endblock %}
 
 {% block lesson_content %}
 <div class="cc-container">
 
   <!-- Header -->
   <div class="cc-hero">
-    <div class="cc-hero__badge">Comprehension Check</div>
     <h1 class="cc-hero__title">{{ cc.title }}</h1>
     {% if cc.intro %}
     <p class="cc-hero__intro">{{ cc.intro }}</p>

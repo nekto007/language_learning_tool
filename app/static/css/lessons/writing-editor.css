@@ -56,7 +56,7 @@
   line-height: 1.25;
 }
 .writing-editor h2 { font-size: 1rem; line-height: 1.4; margin: 0 0 .4rem; color: inherit; }
-.writing-editor :is(.writing-editor__eyebrow, .writing-editor__note, .writing-editor__counts, #writing-draft-status) {
+.writing-editor :is(.writing-editor__note, .writing-editor__counts, #writing-draft-status) {
   font-size: .875rem;
   line-height: 1.5;
   color: var(--writing-muted);

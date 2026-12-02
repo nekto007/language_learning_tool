@@ -185,9 +185,6 @@
   {% endif %}
   {% if practice_header %}</header>{% endif %}
   {% if reading_preview_endpoint %}<p class="text-secondary small">Предпросмотр ученика. Ответы и результат не сохраняются.</p>{% endif %}
-  {% if sentence_layout %}<p class="sentence-practice-kind">{{ _('Завершение предложений') }}</p>{% endif %}
-  {% if lesson.type == 'audio_fill_blank' %}<p class="sentence-practice-kind">{{ _('Пропуск на слух') }}</p>{% endif %}
-  {% if lesson.type in ('translation', 'translation_quiz') %}<p class="translation-practice-kind">{{ _('Перевод') }}</p>{% endif %}
   {% if quiz_family %}
   {% set quiz_kind = _('Аудирование') if listening_layout else _('Дополнение диалога') if dialogue_layout else _('Порядок слов') if lesson.type == 'ordering_quiz' else _('Перевод на английский') %}
   {% set quiz_title = lesson.title.split(':', 1)[1]|trim if lesson.title.startswith(quiz_kind ~ ':') else lesson.title %}

@@ -1,10 +1,3 @@
-.translation-practice-kind {
-  margin: 0 0 .25rem;
-  color: var(--grammar-muted, var(--lsn-text-muted));
-  font-size: .875rem;
-  line-height: 1.4;
-}
-
 .translation-lesson .translation-source-text {
   font-family: Georgia, serif;
   font-weight: 500;

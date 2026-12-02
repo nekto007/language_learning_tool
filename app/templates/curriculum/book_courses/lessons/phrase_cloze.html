@@ -3,14 +3,12 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/bc_phrase_cloze.css') }}?v=1">
 {% endblock %}
 
-{% block lesson_type %}Phrase Cloze{% endblock %}
 
 {% block lesson_content %}
 <div class="pc-container">
 
   <!-- Hero -->
   <div class="pc-hero">
-    <div class="pc-hero__badge">Phrase Cloze</div>
     <h1 class="pc-hero__title">{{ pc.title }}</h1>
     {% if pc.intro %}
     <p class="pc-hero__intro">{{ pc.intro }}</p>

@@ -11,11 +11,9 @@
 {% endblock %}
 
 {% if text_content and text_content.is_listening_immersion %}
-  {% set component_name = _('Аудирование') %}
   {% set instruction_text = _('Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё раз. Перевод откройте, только если что-то осталось непонятным.') %}
   {% set block_description = _('Развитие навыков восприятия речи на слух') %}
 {% else %}
-  {% set component_name = _('Чтение') %}
   {% if is_advanced %}
     {% set instruction_text = _('Внимательно прочитайте текст. Нажимайте на незнакомые слова для перевода.') %}
   {% else %}

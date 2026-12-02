@@ -36,12 +36,6 @@
   border-color: var(--sentence-border);
   border-radius: 12px;
 }
-:is([data-completion-layout], [data-audio-blank-layout], [data-translation-layout]) .sentence-practice-kind {
-  margin: 0 0 4px;
-  color: var(--grammar-muted);
-  font-size: .875rem;
-}
-
 [data-completion-layout] .grammar-prompt {
   font-size: clamp(1.5rem, 4vw, 2rem);
   overflow-wrap: anywhere;

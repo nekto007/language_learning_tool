@@ -3,14 +3,12 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/bc_retelling.css') }}?v=1">
 {% endblock %}
 
-{% block lesson_type %}Retelling{% endblock %}
 
 {% block lesson_content %}
 <div class="rt-container">
 
   <!-- Hero -->
   <div class="rt-hero">
-    <div class="rt-hero__badge">Guided Retelling</div>
     <h1 class="rt-hero__title">{{ rt.title }}</h1>
     {% if rt.intro %}
     <p class="rt-hero__intro">{{ rt.intro }}</p>

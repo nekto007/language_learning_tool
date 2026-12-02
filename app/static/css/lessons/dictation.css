@@ -322,12 +322,6 @@
 .lsn-page:has(.dictation-lesson) .lesson-result .lsn-completion__actions { justify-content: start; }
 .lsn-page:has(.dictation-lesson) .lesson-result :is(.lsn-completion__grade, .lsn-completion__score) { color: var(--dictation-ink); }
 
-[data-dictation-layout] .sentence-practice-kind {
-  margin-bottom: .35rem;
-  color: var(--li-muted);
-  font-size: .85rem;
-}
-
 .dictation-input-section.practice-dictation,
 .dictation-lesson .dictation-input-section {
   color: var(--dictation-ink);

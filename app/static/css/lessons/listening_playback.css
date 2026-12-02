@@ -21,10 +21,6 @@
   --li-soft: var(--cabinet-soft);
 }
 .li-playback-header { margin: 20px 0 16px; }
-.li-playback-header p {
-  margin: 0 0 8px; color: var(--li-muted); font-weight: 500;
-  font-size: .79rem; letter-spacing: .045em; text-transform: uppercase;
-}
 .li-playback-header h1 {
   margin: 0; color: var(--li-ink); font: 500 clamp(2rem, 4vw, 2.25rem)/1.15 Georgia, serif;
   overflow-wrap: anywhere;
