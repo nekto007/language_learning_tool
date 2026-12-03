@@ -199,6 +199,14 @@ def attach_round(value: dict, lesson_id: int) -> None:
     else:
         state = _initial([q['id'] for q in lesson['questions']])
     sealed.update(web_round=FLOW, nonce=round_id)
+    if lesson['type'] == 'translation':
+        from app.curriculum.translation_disputes import dispute_row
+
+        source = db.session.get(Lessons, lesson_id)
+        for question in lesson['questions']:
+            if source is not None and dispute_row(source, question['id']) is not None:
+                question['web_translation_dispute'] = True
+                sealed['translation_dispute'] = True
     if lesson['type'] in TRANSLATION_TYPES and request.args.get('translation_help') == '1':
         sealed['translation_help'] = True
     if retryable:
@@ -518,18 +526,40 @@ def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, st
     lesson, _ = _lesson_and_progress(lesson_id)
     if not sealed.get('web_course'):
         _guard_plan(lesson_id)
-    if expired or lesson.type not in DISPUTABLE_LESSON_TYPES:
+    guided_translation = lesson.type == 'translation' and sealed.get('translation_dispute') is True
+    if expired or (lesson.type not in DISPUTABLE_LESSON_TYPES and not guided_translation):
         raise NativeLessonError('not_found', 404)
     row = _find_round(sealed['nonce'], lesson_id)
     qid, answer = body.get('question_id'), body.get('answer')
-    if not isinstance(qid, str) or not isinstance(answer, str) or not row or row.revision != _digest(_content(lesson)):
+    revision = _digest(_content(lesson))
+    if (not isinstance(qid, str) or not isinstance(answer, str) or not row or row.revision != revision
+            or (guided_translation and sealed.get('revision') != revision)):
         raise NativeLessonError('lesson_changed', 409)
     question = next((q for q in project_questions(lesson) if q['id'] == qid), None)
-    if question is None or not any(
-        event['question_id'] == qid and event['answer'] == answer and not event['feedback']['correct']
-        and event['answer_hash'] == course_answer_hash(question, answer) for event in row.state['events']
-    ):
+    event = next((
+        event for event in row.state['events'] if question is not None
+        and event['question_id'] == qid and event['answer'] == answer and not event['feedback']['correct']
+        and event['answer_hash'] == course_answer_hash(question, answer)
+    ), None)
+    if question is None or event is None:
         raise NativeLessonError('answer_not_rejected')
+    if guided_translation:
+        from app.api.native_content import check_course_answer
+        from app.curriculum.translation_disputes import dispute_row
+
+        if dispute_row(lesson, qid) is None:
+            raise NativeLessonError('not_found', 404)
+        if row.completed and not LessonAttempt.query.filter_by(
+            user_id=row.user_id, lesson_id=lesson_id, submission_nonce=row.id,
+        ).first():
+            raise NativeLessonError('answer_not_rejected')
+        detail = project_translation_feedback(lesson, qid, event['feedback'])
+        if (len(answer) > 500 or not answer.isprintable() or '<' in answer or '>' in answer
+                or not any('a' <= ch <= 'z' for ch in answer.lower())
+                or detail.get('web_translation_feedback', {}).get('issue')):
+            raise NativeLessonError('invalid_input')
+        if check_course_answer(lesson, question, answer)['correct']:
+            raise NativeLessonError('answer_not_rejected')
     return lesson, question, answer, sealed
 
 
@@ -552,6 +582,7 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
         return True, None
     event = next((item for item in state['events'] if item['question_id'] == qid
                   and not item['feedback']['correct']
+                  and (lesson.type != 'translation' or item['answer'] == report.course_web_answer)
                   and item['answer_hash'] == case.normalized_answer_hash), None)
     if not event or not check_course_answer(lesson, question, event['answer'])['correct']:
         return True, None
@@ -566,7 +597,6 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
         # judgement used in the first-pass review and weighted history.
         first = state['first'][qid]
         first['feedback'] = {**first['feedback'], 'correct': True, 'expected': first['feedback']['answer']}
-    row.revision = revision
     if row.completed:
         progress = LessonProgress.query.filter_by(user_id=report.user_id, lesson_id=lesson.id).populate_existing().first()
         attempt = LessonAttempt.query.filter_by(
@@ -574,19 +604,23 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
         ).populate_existing().one_or_none()
         if progress is None or attempt is None:
             return True, None
+        row.revision = revision
         result = state['result']
         correct = sum(entry['feedback']['correct'] for entry in state['first'].values())
         score = weighted_score(solved, len(state['question_ids']))
         result['score'] = score
         if event['rank'] == 1:
             result['correct_count'] = correct
-            result['web_weighted'].update(first_correct_count=correct,
-                                          first_score=round(100 * correct / len(state['question_ids']), 2))
+            first_score = 100 * correct / len(state['question_ids'])
+            result['web_weighted'].update(first_correct_count=correct, first_score=(
+                round(first_score) if lesson.type == 'translation' else round(first_score, 2)))
 
-            if lesson.type == 'translation_quiz':
+            if lesson.type in TRANSLATION_TYPES:
                 from app.curriculum.quiz_dispute_rewards import restore_quiz_xp
 
-                updated_xp = restore_quiz_xp(row.user_id, row.id, result['web_weighted']['first_score'])
+                updated_xp = restore_quiz_xp(
+                    row.user_id, row.id, result['web_weighted']['first_score'], lesson_type=lesson.type,
+                )
                 if updated_xp is not None:
                     result['xp_awarded'] = updated_xp
             attempt.correct_answers = correct
@@ -608,5 +642,6 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
             progress.score = progress.best_score
         row.state = state
         return True, f'Ответ зачтён. Результат попытки — {score}%.'
+    row.revision = revision
     row.state = state
     return True, 'Ответ зачтён в текущей попытке.'

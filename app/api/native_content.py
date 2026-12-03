@@ -1214,6 +1214,8 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             unit_label="Слов" if lesson.type == "dictation" else "Пар",
         )
     legacy_archive = legacy_final_input_archive(progress) if lesson.type == 'final_test' else None
+    weighted_translation_dispute = bool(weighted and lesson.type == 'translation'
+                                        and sealed.get('translation_dispute') is True)
     progress.data = {
         **grade,
         "_native_submission": {"nonce": sealed["nonce"], "response": response},
@@ -1235,7 +1237,7 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         )
         from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES
 
-        if lesson.type in DISPUTABLE_LESSON_TYPES and questions is not None:
+        if (lesson.type in DISPUTABLE_LESSON_TYPES or weighted_translation_dispute) and questions is not None:
             from app.curriculum.dispute_credit import submitted_mistakes
 
             attempt.submission_nonce = sealed["nonce"]
@@ -1281,7 +1283,8 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         )
     award = listening_award = None
     if completed:
-        reward_details = {'submission_nonce': sealed['nonce']} if weighted and lesson.type == 'translation_quiz' else {}
+        trace_translation_reward = lesson.type == 'translation_quiz' or weighted_translation_dispute
+        reward_details = {'submission_nonce': sealed['nonce']} if weighted and trace_translation_reward else {}
         award = maybe_award_curriculum_xp(
             current_user.id, lesson, db_session=db, score=score if xp_score is None else xp_score,
             **reward_details,

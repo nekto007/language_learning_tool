@@ -6,8 +6,9 @@ from app.daily_plan.linear.xp import LINEAR_XP_EVENT_TYPE, get_source_for_lesson
 from app.utils.db import db
 
 
-def restore_quiz_xp(user_id: int, submission_nonce: str, score: float) -> int | None:
-    source = get_source_for_lesson_type('translation_quiz')
+def restore_quiz_xp(user_id: int, submission_nonce: str, score: float,
+                    *, lesson_type: str = 'translation_quiz') -> int | None:
+    source = get_source_for_lesson_type(lesson_type)
     event = StreakEvent.query.filter(
         StreakEvent.user_id == user_id,
         StreakEvent.event_type == LINEAR_XP_EVENT_TYPE,

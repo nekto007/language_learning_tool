@@ -418,7 +418,8 @@
     renderResultActions();
   };
   const dispute = (parent, q, feedback) => {
-    if (feedback.correct || feedback.translation_needs_english || !['quiz', 'grammar', 'translation_quiz'].includes(lesson.type) || root.dataset.reviewOnly === 'true') return;
+    if (feedback.correct || feedback.translation_needs_english || root.dataset.reviewOnly === 'true'
+        || (!q.web_translation_dispute && !['quiz', 'grammar', 'translation_quiz'].includes(lesson.type))) return;
     const answer = state.answers[q.id];
     if (typeof answer !== 'string' || !answer.trim()) return;
     const previous = state.disputes?.[q.id];
@@ -428,7 +429,7 @@
       : entry?.status === 'failed' ? entry.message : '', 'small mb-2');
     status.setAttribute('role', 'status'); status.dataset.disputeStatus = 'true'; parent.append(status);
     if (entry?.status === 'sent') return;
-    const send = button(entry ? 'Повторить запрос' : translationQuizLayout ? 'Проверить мой вариант' : 'Мой ответ тоже верный', () => perform(async () => {
+    const send = button(entry ? 'Повторить запрос' : translationPractice ? 'Проверить мой вариант' : 'Мой ответ тоже верный', () => perform(async () => {
       const record = {answer, status: 'pending'};
       state.disputes ||= {}; state.disputes[q.id] = record;
       save(); draw();
@@ -2024,7 +2025,9 @@
         const detail = feedback.web_translation_feedback || {};
         const issue = detail.issue || (feedback.translation_needs_english ? 'english_required'
           : !feedback.correct && isChoiceQuestion(q) ? 'choice' : null);
-        const canReport = translationQuizLayout && !feedback.correct && !issue
+        const supportedReport = translationQuizLayout || (q.web_translation_dispute && lesson.web_round
+          && (feedback.answer || '').length <= 500 && !/[<>\x00-\x1f]/.test(feedback.answer || ''));
+        const canReport = supportedReport && !feedback.correct && !issue
           && /[a-z]/i.test(feedback.answer || '') && root.dataset.reviewOnly !== 'true';
         const box = window.TranslationFeedback.render(node('div'), {
           correct: feedback.correct, issue, punctuation: detail.punctuation, answer: feedback.answer,

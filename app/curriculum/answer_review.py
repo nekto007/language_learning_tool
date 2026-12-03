@@ -19,6 +19,7 @@ from app.curriculum.answer_disputes import (
 )
 from app.curriculum.answer_review_edits import replace_text_key
 from app.curriculum.models import Lessons
+from app.curriculum.translation_disputes import grade_item as grade_translation_item
 from app.grammar_lab import answer_review as lab
 from app.grammar_lab.guided_learning import check_answer
 from app.grammar_lab.models import GrammarExercise
@@ -73,6 +74,11 @@ def proposed_edit(lesson: Lessons, row: dict, question: dict, answer: str, label
             or '<' in answer or '>' in answer or not answer.isprintable()
             or row.get('guided_key') or content_for(lesson).get('learning_steps')):
         return None
+    if lesson.type == 'translation':
+        if label != 'valid_variant' or grade_translation_item(row, answer)['correct']:
+            return None
+        patch = {'alternatives': [*row.get('alternatives', []), answer]}
+        return patch if grade_translation_item({**row, **patch}, answer)['correct'] else None
     grammar = lesson.type == 'grammar'
     if question.get('input') == 'choice' and label == 'wrong_key':
         return _choice_key_edit(row, question, answer, grammar=grammar)
@@ -151,9 +157,12 @@ def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
             _finish_without_verdict(case, 'stale', 'Версия задания изменилась после отправки.')
             return
         question = _question(lesson, case)
-        feedback = check_answer(row, question, answer, grammar=lesson.type == 'grammar')
+        feedback = (grade_translation_item(row, answer) if lesson.type == 'translation'
+                    else check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
         correct, shown, expected = feedback['correct'], feedback['answer'], feedback['expected']
         model_row = {k: v for k, v in row.items() if k in ROW_FIELDS}
+        if lesson.type == 'translation':
+            model_row.update(type='translation', question=row['russian'], correct_answer=row['english'])
     if correct:
         _finish_without_verdict(case, 'stale', 'Актуальная проверка уже принимает этот ответ.')
         return

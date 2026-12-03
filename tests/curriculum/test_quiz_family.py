@@ -305,3 +305,88 @@ def test_translation_help_survives_reload_without_changing_score_or_xp(
     assert result['xp_awarded'] == 10
     restored = practice(client, lesson, query + '&round=' + cursor['id'])['web_round']['result']
     assert restored == result
+
+
+@pytest.mark.parametrize('authored_scope', ['learning_steps', 'guided_key'])
+def test_web_translation_does_not_offer_dispute_for_unsupported_authoring(
+    quiz_family_lesson, authenticated_client, db_session, authored_scope: str,
+) -> None:
+    lesson = quiz_family_lesson('translation', [])
+    item = {'russian': 'Я дома.', 'english': 'I am at home.'}
+    lesson.content = {
+        'mode': 'guided', 'items': [{**item, 'guided_key': 'home'}] if authored_scope == 'guided_key' else [item],
+        **({'learning_steps': [{'title': 'Дом'}]} if authored_scope == 'learning_steps' else {}),
+    }
+    db_session.flush()
+    doc = practice(authenticated_client, lesson, 'mode=course&weighted=1&translation_help=1')
+    assert doc['questions']
+    assert all(not question.get('web_translation_dispute') for question in doc['questions'])
+
+
+def test_objective_web_translation_dispute_credits_the_confirmed_attempt(
+    quiz_family_lesson, authenticated_client, db_session, second_user,
+) -> None:
+    from app.achievements.models import StreakEvent
+    from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES, AnswerDispute, AnswerDisputeReport
+    from app.curriculum.answer_review_editor import editor_decide, editor_preview, editor_version
+    from app.curriculum.translation_disputes import grade_item
+
+    client = authenticated_client
+    lesson = quiz_family_lesson('translation', [])
+    first = {'russian': 'Привет! Как тебя зовут?', 'english': 'Hi! What is your name?'}
+    second = {'russian': 'Доброе утро, учитель!', 'english': 'Good morning, teacher!'}
+    lesson.content = {'mode': 'guided', 'items': [first, second]}
+    db_session.flush()
+    query = 'mode=course&weighted=1&translation_help=1'
+    doc = practice(client, lesson, query)
+    assert 'translation' not in DISPUTABLE_LESSON_TYPES
+    assert doc['questions'][0]['web_translation_dispute'] is True
+    assert grade_item({**first, 'alternatives': ['“Hi! What is your name?”']}, first['english'])['correct']
+    url = f'/curriculum/api/lesson/{lesson.id}/practice/dispute?weighted=1'
+    candidate = 'Hello! What is your name?'
+    request_body = {'session_token': doc['session_token'], 'question_id': '0', 'answer': candidate}
+    assert client.post(url, json=request_body).status_code in (400, 409)
+    rejected = post_round(client, lesson, doc, doc['web_round'], candidate).json
+    assert rejected['feedback']['correct'] is False
+    assert client.post(url, json={**request_body, 'answer': 'Another answer.'}).status_code == 400
+    assert client.post(url, json=request_body).json == {'success': True}
+    assert client.post(url, json=request_body).json == {'success': True}
+    case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    report = AnswerDisputeReport.query.filter_by(dispute_id=case.id).one()
+    assert case.status == 'pending'
+    assert report.course_web_answer == candidate
+
+    checked = post_round(client, lesson, doc, rejected['round'], second['english']).json
+    finished = post_round(client, lesson, doc, checked['round'], first['english']).json['round']['result']
+    assert finished['score'] == 90
+    assert finished['xp_awarded'] == 9
+    ledger = StreakEvent.query.filter_by(user_id=report.user_id, event_type='xp_linear').filter(
+        StreakEvent.details['source'].astext == 'linear_curriculum_quiz',
+    )
+    award = ledger.one()
+    assert award.details['xp'] == 9
+    assert award.details['submission_nonce'] == report.course_nonce
+    assert LessonAttempt.query.filter_by(lesson_id=lesson.id, submission_nonce=report.course_nonce).count() == 1
+
+    assert editor_preview(case, 'add', candidate)['accepts_report']
+    with pytest.raises(ValueError, match='только отправленный'):
+        editor_preview(case, 'replace', candidate)
+    with pytest.raises(ValueError, match='только отправленный'):
+        editor_preview(case, 'add', 'A different translation.')
+    with pytest.raises(ValueError, match='Нет права'):
+        editor_decide(case.id, second_user.id, editor_version(case), 'add', candidate)
+    second_user.is_admin = True
+    db_session.flush()
+    editor_decide(case.id, second_user.id, editor_version(case), 'add', candidate)
+    assert client.post(url, json=request_body).status_code == 409
+    updated = practice(client, lesson, query)
+    assert client.post(url, json={**request_body, 'session_token': updated['session_token']}).status_code == 400
+    result = updated['web_round']['result']
+    assert result['score'] == 100
+    assert result['xp_awarded'] == 12
+    assert result['web_weighted']['translation_help'] == {
+        'independent_first': 2, 'assisted_first': 0, 'corrected': 0,
+    }
+    assert ledger.one().details['xp'] == 12
+    assert LessonAttempt.query.filter_by(lesson_id=lesson.id).one().score == 100
+    assert lesson.content['items'][0]['alternatives'] == [candidate]

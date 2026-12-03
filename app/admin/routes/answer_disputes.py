@@ -56,7 +56,8 @@ def private_response(response: Response) -> Response:
 
 def _joined_cases() -> Query:
     return (
-        db.session.query(AnswerDispute, Lessons.title.label('lesson_title'), Module.title.label('module_title'),
+        db.session.query(AnswerDispute, Lessons.title.label('lesson_title'), Lessons.type.label('lesson_type'),
+                         Module.title.label('module_title'),
                          Module.number.label('module_number'), CEFRLevel.code.label('course_level'),
                          GrammarTopic.level.label('lab_level'), GrammarTopic.title_ru.label('topic_ru'),
                          GrammarTopic.title.label('topic_en'), GrammarTopic.id.label('topic_id'))
@@ -112,6 +113,9 @@ def _case_data(row: Any, *, is_admin: bool) -> dict:
     options = raw.get('options') or []
     key = next((raw[k] for k in ('correct_answer', 'correct', 'answer', 'correct_sentence', 'correct_index', 'answers')
                 if raw.get(k) is not None), None)
+    translation_only = row.lesson_type == 'translation'
+    if translation_only:
+        key = raw.get('english')
     answer = evidence.get('answer')
     if options:
         if type(key) is int and 0 <= key < len(options):
@@ -141,7 +145,7 @@ def _case_data(row: Any, *, is_admin: bool) -> dict:
                 question=_display(prompt), instruction='\n'.join(dict.fromkeys(_display(s) for s in instructions if s)),
                 words=raw.get('words') or [], options=[_display(o) for o in options], pairs=raw.get('pairs') or [],
                 answer=_display(answer if editor_action in ('add', 'replace') else review.get('shown_answer', answer)),
-                key=_display(review.get('shown_key', key)), aliases=aliases,
+                key=_display(review.get('shown_key', key)), aliases=aliases, translation_only=translation_only,
                 ai_label=ai_label, ai_reason=review.get('reason') if ai_label else None, created_at=case.created_at,
                 processing_note=None if ai_label else review.get('reason'),
                 editor_action=outcome_action, editor_answer=_display(editor_answer), resulting_key=_display(resulting_key),

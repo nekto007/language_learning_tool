@@ -125,16 +125,16 @@
         <input type="hidden" name="version" value="{{ version }}">
         <fieldset><legend>Решение</legend>
             <div class="disputes-choices">
-            {% for code, title in decisions.items() %}
+            {% for code, title in decisions.items() if not case.translation_only or code != 'replace' %}
                 <label><input type="radio" name="action" value="{{ code }}" required{% if action == code %} checked{% endif %}>
                     <span>{{ title }}</span></label>
             {% endfor %}
             </div>
         </fieldset>
         <label for="dispute-answer" class="disputes-label">Вариант ответа для проверки</label>
-        <textarea id="dispute-answer" class="form-control" name="answer" rows="2" maxlength="500" data-admin-focus
+        <textarea id="dispute-answer" class="form-control" name="answer" rows="2" maxlength="500" data-admin-focus{% if case.translation_only %} readonly{% endif %}
                   aria-describedby="{% if error and action in ('add', 'replace') %}dispute-form-error {% endif %}dispute-answer-help">{{ answer if answer is not none else case.answer }}</textarea>
-        <p id="dispute-answer-help" class="disputes-note">Для добавления варианта или замены ключа можно отредактировать ответ ученика.</p>
+        <p id="dispute-answer-help" class="disputes-note">{% if case.translation_only %}Можно добавить перевод из обращения.{% else %}Для добавления варианта или замены ключа можно отредактировать ответ ученика.{% endif %}</p>
         {% if case.reporter_count %}
         <div class="disputes-rejection-fields">
             <label for="dispute-rejection-explanation" class="disputes-label">Объяснение для ученика</label>

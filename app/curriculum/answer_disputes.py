@@ -167,6 +167,8 @@ def _attribute_report(
 
 
 def _source_rows_field(lesson: "Lessons", content: dict) -> str:
+    if lesson.type == 'translation':
+        return 'items'
     return "questions" if lesson.type in ("quiz", "translation_quiz") and content.get("questions") else "exercises"
 
 
@@ -202,8 +204,14 @@ def current_dispute_row(dispute: AnswerDispute, lesson: "Lessons") -> dict | Non
     """Revalidate the source row before applying a review to the current lesson."""
     from app.api.native_lessons import NativeLessonError, project_questions
 
-    if (dispute.lesson_id != lesson.id or dispute.grader_version != GRADER_VERSION
-            or lesson.type not in DISPUTABLE_LESSON_TYPES):
+    if dispute.lesson_id != lesson.id or dispute.grader_version != GRADER_VERSION:
+        return None
+    if lesson.type == 'translation':
+        from app.curriculum.translation_disputes import dispute_row
+
+        if dispute_row(lesson, dispute.question_id) is None:
+            return None
+    elif lesson.type not in DISPUTABLE_LESSON_TYPES:
         return None
     try:
         question = next((q for q in project_questions(lesson) if q["id"] == dispute.question_id), None)
@@ -309,7 +317,7 @@ def attach_approved_lab_report(
 
 def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
     """Replay owner decisions onto an exact imported source, before it is flushed."""
-    if (lesson.type not in DISPUTABLE_LESSON_TYPES or not isinstance(lesson.content, dict)
+    if (lesson.type not in DISPUTABLE_LESSON_TYPES | {'translation'} or not isinstance(lesson.content, dict)
             or lesson.content.get("learning_steps")):
         return
     with session.no_autoflush:
