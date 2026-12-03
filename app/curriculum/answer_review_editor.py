@@ -76,11 +76,16 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
         grade = partial(lab.grade_row, source)
         correct_key = 'is_correct'
     else:
-        if source.type == 'translation' and (action != 'add' or candidate != submitted.strip()):
+        if source.type in {'translation', 'final_test'} and (action != 'add' or candidate != submitted.strip()):
             raise ValueError('Для этого перевода можно добавить только отправленный учеником вариант.')
         patch = worker.proposed_edit(source, row, question, candidate, label)
-        grade = (worker.grade_translation_item if source.type == 'translation'
-                 else partial(check_answer, question=question, grammar=source.type == 'grammar'))
+        if source.type == 'final_test':
+            from app.curriculum.final_exam import grade_variant
+
+            grade = grade_variant
+        else:
+            grade = (worker.grade_translation_item if source.type == 'translation'
+                     else partial(check_answer, question=question, grammar=source.type == 'grammar'))
         correct_key = 'correct'
     if not patch:
         raise ValueError('Такую правку проверка задания применить не может. Проверьте формат, действующий ключ и допустимые ответы.')

@@ -177,7 +177,12 @@ def _question_evidence(lesson: "Lessons", question: dict) -> tuple[dict, dict]:
     from app.api.native_lessons import _content, plain
 
     content = _content(lesson)
-    rows = content[_source_rows_field(lesson, content)]
+    if lesson.type == 'final_test':
+        from app.curriculum.final_exam import authored_rows
+
+        rows = authored_rows(lesson, content)
+    else:
+        rows = content[_source_rows_field(lesson, content)]
     row = rows[int(question["id"])]
     context = {key: question[key] for key in ("prompt", "instruction", "context") if key in question}
     instruction = plain(content.get("instruction") or content.get("instructions"))
@@ -211,7 +216,7 @@ def current_dispute_row(dispute: AnswerDispute, lesson: "Lessons") -> dict | Non
 
         if dispute_row(lesson, dispute.question_id) is None:
             return None
-    elif lesson.type not in DISPUTABLE_LESSON_TYPES:
+    elif lesson.type not in DISPUTABLE_LESSON_TYPES | {'final_test'}:
         return None
     try:
         question = next((q for q in project_questions(lesson) if q["id"] == dispute.question_id), None)
@@ -220,6 +225,11 @@ def current_dispute_row(dispute: AnswerDispute, lesson: "Lessons") -> dict | Non
         row, context = _question_evidence(lesson, question)
     except (NativeLessonError, KeyError, IndexError, TypeError):
         return None
+    if lesson.type == 'final_test':
+        from app.curriculum.final_exam import eligible_row
+
+        if not eligible_row(row):
+            return None
     return row if dispute.question_revision == _question_revision(lesson, row, context) else None
 
 
@@ -317,7 +327,7 @@ def attach_approved_lab_report(
 
 def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
     """Replay owner decisions onto an exact imported source, before it is flushed."""
-    if (lesson.type not in DISPUTABLE_LESSON_TYPES | {'translation'} or not isinstance(lesson.content, dict)
+    if (lesson.type not in DISPUTABLE_LESSON_TYPES | {'translation', 'final_test'} or not isinstance(lesson.content, dict)
             or lesson.content.get("learning_steps")):
         return
     with session.no_autoflush:
@@ -365,6 +375,13 @@ def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
         except NativeLessonError:
             continue
         if not patch or patch != dispute.review["patch"]:
+            continue
+        if lesson.type == 'final_test':
+            from app.curriculum.final_exam import authored_rows
+
+            content = deepcopy(lesson.content)
+            authored_rows(lesson, content)[int(dispute.question_id)].update(deepcopy(patch))
+            lesson.content = content
             continue
         content = lesson.content
         field = _source_rows_field(lesson, content)

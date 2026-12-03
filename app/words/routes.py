@@ -1852,7 +1852,7 @@ def _course_result_next_step(user_id: int, result_day: str) -> tuple:
     completion, *_ = compute_plan_steps(plan, get_daily_summary(user_id, tz=tz))
     if compute_day_secured_from_activity(plan, completion):
         return respond('secured')
-    item = next_unified_item({**plan, 'optional': []}, completion)
+    item = next_unified_item(plan, completion, required_only=True)
     if item:
         title, url = item.get('title'), item.get('url')
         if (isinstance(title, str) and title.strip() and isinstance(url, str)

@@ -103,6 +103,10 @@ def _credit_course(report: AnswerDisputeReport, case: AnswerDispute, lesson: Les
                    previous_revision: str | None) -> str | None:
     if not report.course_nonce:
         return None
+    if lesson.type == 'final_test':
+        from app.curriculum.final_exam import credit_variant
+
+        return credit_variant(report, case, lesson)
     # Course submission serializes on the same account. Acquire in user-id order
     # in the outer loop before reading a current receipt or historical attempt.
     db.session.query(User.id).filter_by(id=report.user_id).with_for_update(read=True, key_share=True).one()

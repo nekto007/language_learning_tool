@@ -101,7 +101,9 @@ def test_ignored_snapshot_keeps_fresh_repeat_valid_and_has_no_completion_effects
         course[2].content = {'questions': [{'type': 'multiple_choice', 'question': 'I ___ here.',
                                           'options': ['am', 'is'], 'correct': 0}]}
         db.session.commit()
-        assert submit(course, document(course), {'0': '0'}).json['completed']
+        opened = document(course)
+        answer = next(option['value'] for option in opened['questions'][0]['options'] if option['label'] == 'am')
+        assert submit(course, opened, {'0': answer}).json['completed']
     else:
         assert submit(course, document(course), {'0': 'She goes to school', '1': '1'}).json['completed']
     repeat = document(course)
@@ -120,7 +122,8 @@ def test_ignored_snapshot_keeps_fresh_repeat_valid_and_has_no_completion_effects
     db.session.refresh(progress)
     assert progress.data == before and _version(progress) == version and effects == []
     if completed_round == 'final':
-        checked = submit(course, repeat, {'0': '0'})
+        answer = next(option['value'] for option in repeat['questions'][0]['options'] if option['label'] == 'am')
+        checked = submit(course, repeat, {'0': answer})
         assert checked.status_code == 200 and checked.json['completed']
     else:
         checked = client.post(f'/api/native/lessons/{course[2].id}/check', headers=course[1], json={

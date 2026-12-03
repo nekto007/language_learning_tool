@@ -186,12 +186,11 @@ def test_legacy_sentence_completion_opens_its_saved_result(
     db.session.commit()
     last_activity = progress.last_activity
     next_url = '/study/cards?source=linear_plan&from=linear_plan&slot=srs'
-    monkeypatch.setattr('app.daily_plan.plan.get_daily_plan', lambda *_: {
-        'required': [
-            {'id': 'curriculum:test', 'kind': 'curriculum', 'completed': True, 'data': {'lesson_id': lesson.id}},
-            {'id': 'srs:global', 'kind': 'srs', 'url': next_url, 'title': 'The next plan activity'},
-        ],
-    })
+    required = [
+        {'id': 'curriculum:test', 'kind': 'curriculum', 'completed': True, 'data': {'lesson_id': lesson.id}},
+        {'id': 'srs:global', 'kind': 'srs', 'url': next_url, 'title': 'The next plan activity'},
+    ]
+    monkeypatch.setattr('app.daily_plan.plan.get_daily_plan', lambda *_: {'mode': 'unified', 'required': required})
     path = f'/learn/{lesson.id}/'
     if plan_entry:
         path += '?from=linear_plan&slot=curriculum'
@@ -205,6 +204,15 @@ def test_legacy_sentence_completion_opens_its_saved_result(
         assert ('data-plan-cta="next-slot"' if plan_entry else 'data-standalone-cta="back-to-lessons"') in result.text
         assert ('The next plan activity' if plan_entry else 'The next available lesson') in result.text
         assert 'guided-practice.js' not in result.text and 'data-practice-loading' not in result.text
+    if plan_entry:
+        next_slot = required.pop()
+        saved = client.get(path)
+        assert saved.status_code == 200
+        assert 'id="confirmed-lesson-result"' in saved.text
+        assert 'data-plan-cta="next-slot"' not in saved.text
+        assert 'class="lesson-result__primary"' in saved.text
+        assert 'data-plan-cta="dashboard">К плану дня</a>' in saved.text
+        required.append(next_slot)
     retry = client.get(path + ('&' if plan_entry else '?') + 'retry=true')
     assert retry.status_code == 200 and 'guided-practice.js' in retry.text
     assert 'aria-label="Итоговый результат: 100%"' not in retry.text

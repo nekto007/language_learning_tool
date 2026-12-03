@@ -66,7 +66,7 @@ def completion_result(
 
     plan = build_lesson_context(
         user_id, db, current_lesson_id=lesson.id, from_param=from_param, slot_param=slot_param,
-        require_current_lesson=True,
+        require_current_lesson=True, course_completion=True,
     )
     return {
         'version': 1,

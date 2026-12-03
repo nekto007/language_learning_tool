@@ -568,7 +568,8 @@ def create_app(config_class=Config):
             # and silently dies, leaving the lesson page with catalog CTAs
             # even when ?from=linear_plan is set on the URL.
             ctx = build_lesson_context(
-                current_user.id, db, current_lesson_id=lesson_id
+                current_user.id, db, current_lesson_id=lesson_id,
+                course_completion=endpoint == 'learn.lesson_by_id',
             )
         except Exception:
             logger.exception("daily_plan_ctx build failed for endpoint=%s", endpoint)

@@ -78,9 +78,9 @@
     if (iconContent) card.querySelector('.lesson-next__icon').replaceChildren(iconContent);
   }
 
-  function presentScore(parent, score, label = _t('result_score', 'Итоговый результат')) {
+  function presentScore(parent, score, label = _t('result_score', 'Итоговый результат'), format = null) {
     if (!parent || !Number.isFinite(score)) return false;
-    const value = Math.trunc(score) + '%';
+    const value = format ? format(score) : Math.trunc(score) + '%';
     const metrics = document.createElement('div');
     metrics.className = 'lesson-result__score';
     const ring = document.createElement('div');
@@ -105,6 +105,7 @@
     var gradeEl = document.getElementById('completion-grade');
     var scoreEl = document.getElementById('completion-score');
     const branded = el.classList.contains?.('lesson-result') === true;
+    const courseEntry = el.dataset?.courseEntry;
     const showRetry = opts.allowRetry === true || (branded && opts.allowRetry !== false);
     var titleEl = el.querySelector('.lsn-completion__title');
 
@@ -144,14 +145,17 @@
         const actions = document.getElementById('completion-actions');
         const next = actions?.querySelector(mode === 'plan' ? '[data-plan-cta="next-slot"]' : '[data-standalone-cta="next-lesson"]');
         const back = actions?.querySelector(mode === 'plan' ? '[data-plan-cta="dashboard"]' : '[data-standalone-cta="back-to-lessons"]');
-        if (next && next.getClientRects().length) {
+        const hasNext = next && next.getClientRects().length;
+        if (hasNext) {
           const leading = next.closest('.lesson-next') || next;
           next.classList.add('lesson-result__primary');
           actions.prepend(leading);
         }
         if (back) {
           back.classList.remove('lsn-btn', 'lsn-btn--primary', 'lsn-btn--plan-equal', 'lsn-btn--outline');
-          back.classList.add('lesson-result__return');
+          const dashboardPrimary = courseEntry === 'plan' && !hasNext;
+          back.classList.toggle('lesson-result__primary', dashboardPrimary);
+          back.classList.toggle('lesson-result__return', !dashboardPrimary);
         }
       }
       if (mode === 'plan' || branded) {
@@ -174,20 +178,32 @@
       var actions = document.getElementById('completion-actions');
       if (!actions) return;
       var nextBtn = actions.querySelector('[data-plan-cta="next-slot"]');
+      if (!nextBtn && nextUrl && courseEntry === 'plan') {
+        nextBtn = document.createElement('a');
+        nextBtn.dataset.planCta = 'next-slot';
+        actions.append(nextBtn);
+      }
       if (nextBtn && nextUrl) {
         nextBtn.setAttribute('href', nextUrl);
-        _setLeadingText(nextBtn, _t('plan_next', 'Следующий урок плана'));
+        const label = courseEntry === 'plan' ? _t('continue_plan', 'Дальше по плану') : _t('plan_next', 'Следующий урок плана');
+        _setLeadingText(nextBtn, label);
         nextBtn.style.display = '';
       } else if (nextBtn) {
         nextBtn.style.display = 'none';
       }
       presentNext(nextBtn, nextUrl ? nextTitle : null, null, true);
       var dashBtn = actions.querySelector('[data-plan-cta="dashboard"]');
+      if (!dashBtn && courseEntry === 'plan') {
+        dashBtn = document.createElement('a');
+        dashBtn.dataset.planCta = 'dashboard';
+        actions.append(dashBtn);
+      }
       if (dashBtn) {
         if (dashboardUrl) {
           dashBtn.setAttribute('href', dashboardUrl);
         }
-        _setLeadingText(dashBtn, _t('dashboard', 'На дашборд'));
+        const label = courseEntry === 'plan' ? _t('back_to_daily_plan', 'К плану дня') : _t('dashboard', 'На дашборд');
+        _setLeadingText(dashBtn, label);
         dashBtn.style.display = '';
       }
     }
@@ -223,7 +239,7 @@
     // Prefer the refreshed daily_plan_ctx from the submit response when the
     // caller hands one over — already keyed to the just-completed lesson, and
     // saves the extra fetchNextSlot round-trip.
-    if (opts.daily_plan_ctx && opts.daily_plan_ctx.is_daily_plan) {
+    if (courseEntry !== 'module' && opts.daily_plan_ctx && opts.daily_plan_ctx.is_daily_plan) {
       var dp = opts.daily_plan_ctx;
       if (dp.day_secured && !dp.next_slot_url && !opts.reviewResults && !showRetry) {
         try { if (ctx && typeof ctx.clear === 'function') { ctx.clear(); } } catch (_e) {}
@@ -236,7 +252,16 @@
       return;
     }
 
-    if (!inPlanContext) {
+    if (courseEntry === 'plan') {
+      const next = el.querySelector('[data-plan-cta="next-slot"]');
+      const dashboard = el.querySelector('[data-plan-cta="dashboard"]');
+      _renderPlanCtas(next?.dataset.planNextSlotUrl, next?.dataset.planNextSlotTitle,
+        dashboard?.getAttribute('href') || '/dashboard');
+      _revealCompletion('plan');
+      return;
+    }
+
+    if (courseEntry === 'module' || !inPlanContext) {
       if (typeof opts.score === 'number' && opts.score < 100 && opts.allowRetry !== false) {
         _renderRetryCta();
       }
@@ -304,6 +329,9 @@
     if (!secondary.hidden) {
       secondary.href = back.href;
       secondary.textContent = back.label;
+      const dashboardPrimary = !hasNext && back.plan === true;
+      secondary.classList.toggle('lesson-result__primary', dashboardPrimary);
+      secondary.classList.toggle('lesson-result__return', !dashboardPrimary);
     }
     const retry = el.querySelector('[data-result-retry]');
     if (retry) retry.hidden = !allowRetry || (!hasNext && retry.tagName !== 'A');
@@ -360,7 +388,7 @@
         : {href: links.next_lesson, title: receipt.next_lesson_title, number: receipt.next_lesson_number,
             label: _t('next_lesson_action', 'Следующий урок →')};
       const back = plan
-        ? {href: plan.dashboard_url + (plan.day_secured && !next.href ? '?day_secured=1' : ''),
+        ? {href: plan.dashboard_url + (plan.day_secured && !next.href ? '?day_secured=1' : ''), plan: true,
             label: _t('back_to_daily_plan', 'К плану дня')}
         : {href: links.module, label: _t('back_to_lessons', 'К списку уроков')};
       setActions(el, next, back);

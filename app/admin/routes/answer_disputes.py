@@ -113,8 +113,8 @@ def _case_data(row: Any, *, is_admin: bool) -> dict:
     options = raw.get('options') or []
     key = next((raw[k] for k in ('correct_answer', 'correct', 'answer', 'correct_sentence', 'correct_index', 'answers')
                 if raw.get(k) is not None), None)
-    translation_only = row.lesson_type == 'translation'
-    if translation_only:
+    translation_only = row.lesson_type in {'translation', 'final_test'}
+    if row.lesson_type == 'translation':
         key = raw.get('english')
     answer = evidence.get('answer')
     if options:

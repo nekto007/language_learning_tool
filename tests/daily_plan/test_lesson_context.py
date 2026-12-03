@@ -300,6 +300,36 @@ def test_build_lesson_context_accepts_full_db_object_not_session():
         assert ctx.is_daily_plan is True
 
 
+@pytest.mark.parametrize('state', ['next', 'secured', 'paused'])
+def test_web_course_result_context_stops_at_required_plan(
+    app, monkeypatch: pytest.MonkeyPatch, state: str,
+) -> None:
+    from app.daily_plan.linear.lesson_context import build_lesson_context
+    from app.utils.db import db
+
+    required = [
+        {'id': 'curriculum:1', 'kind': 'curriculum', 'data': {'lesson_id': 1}, 'url': '/learn/1/'},
+        {'id': 'curriculum:2', 'kind': 'curriculum', 'data': {'lesson_id': 2}, 'url': '/learn/2/'},
+    ]
+    plan = {'mode': 'paused', 'day_secured': False} if state == 'paused' else {
+        'mode': 'unified', '_plan_meta': {'effective_mode': 'unified'}, 'required': required,
+        'optional': [{'id': 'extra', 'url': '/learn/3/'}],
+    }
+    completion = {'curriculum:1': state == 'secured', 'curriculum:2': state == 'secured'}
+    monkeypatch.setattr('app.daily_plan.service.get_daily_plan_unified', lambda _user: plan)
+    monkeypatch.setattr('app.utils.time_utils.get_user_timezone_name', lambda *_args: 'UTC')
+    monkeypatch.setattr('app.telegram.queries.get_daily_summary', lambda *_args, **_kwargs: {})
+    monkeypatch.setattr('app.achievements.streak_service.compute_plan_steps',
+                        lambda *_args: (completion, {}, 0, 2))
+    with app.test_request_context('/learn/1/?from=linear_plan&slot=curriculum'):
+        ctx = build_lesson_context(1, db, current_lesson_id=1,
+                                   require_current_lesson=True, course_completion=True)
+    assert ctx.is_daily_plan
+    assert ctx.next_slot_url == ('/learn/2/' if state == 'next' else None)
+    assert ctx.day_secured == (state == 'secured')
+    assert completion['curriculum:1'] == (state == 'secured')
+
+
 def test_extension_after_baseline_chosen_as_next():
     """When baseline curriculum is complete and an extension is queued,
     the extension is the next CTA target."""

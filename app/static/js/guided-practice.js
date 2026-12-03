@@ -30,6 +30,8 @@
   const translationPractice = translationLayout || translationQuizLayout;
   const compactLayout = readingLayout || listeningLayout || dialogueLayout || translationQuizLayout;
   const finalLayout = root.dataset.finalLayout === 'true';
+  let examHistory, examHistoryReturn, refreshExamProgress, examReviewFocus, examOutdatedDraft, examDraftArchives = [];
+  const examAttempt = () => new URL(location.href).searchParams.get('attempt');
   const compactHeader = compactLayout || finalLayout;
   const grammarReference = root.querySelector('[data-grammar-reference]');
   const grammarTheoryConfirm = grammarReference?.querySelector('[data-grammar-theory-confirm]');
@@ -39,6 +41,7 @@
   const lessonKey = `llt:practice:${root.dataset.account}:${root.dataset.lesson}:`;
   const draftPrefix = coursePractice ? lessonKey + 'course:' : lessonKey;
   const activeKey = draftPrefix + 'active';
+  const examDraftArchiveKey = draftPrefix + 'final-archives';
   let lesson, state, busy = false, accountInvalid = false, storageKey, refreshButton, focusAfterDraw = false;
   let browserDraftAvailable = true, storageReadable = true, unloadGuarded = false;
   let resultPlan, resultActions, quizPlayer;
@@ -232,10 +235,14 @@
     }
     if (!response.ok || value.success === false) {
       const messages = {lesson_changed: 'Материал или попытка изменились. Открой актуальное задание.',
+        edition_unavailable: 'Не удалось открыть сохранённую версию. Повторите загрузку теста.',
         lesson_locked: coursePractice
           ? 'Этот урок пока недоступен. Проверь предыдущие уроки и условия доступа в модуле.'
           : 'Сначала заверши предыдущий шаг плана.',
         invalid_input: 'Проверь, что ответ заполнен полностью.',
+        attempts_exhausted: 'Достигнут лимит незачётов. История и разбор остаются доступны.',
+        exam_submission_conflict: 'Эта попытка уже отправлена с другими ответами.',
+        exam_variant_already_reported: 'Этот вариант уже отправлен на рассмотрение из другой попытки. Откройте её в истории.',
         quiz_audio_required: 'Прослушайте запись целиком и проверьте ответ ещё раз.',
         quiz_audio_unavailable: 'Запись временно недоступна. Попробуйте загрузить её ещё раз.',
         round_step_changed: 'Попытка уже продвинулась. Обнови задание, чтобы продолжить.',
@@ -244,7 +251,7 @@
         unsupported_lesson: 'Материал пока недоступен. Вернись к плану дня или попробуй открыть задание позже.',
         access_denied: 'Аккаунт изменился. Открой план заново.', rate_limit_exceeded: 'Слишком много запросов. Попробуй немного позже.'};
       const error = new Error(messages[value.error] || 'Не удалось сохранить ответ. Попробуй ещё раз.');
-      error.code = value.error; throw error;
+      error.code = value.error; error.retryAfter = value.retry_after; throw error;
     }
     return value;
   };
@@ -352,7 +359,7 @@
         back.href = exitHref;
         resultActions.append(back);
       }
-      if (retryLayout && brandedReceipt && completedResult(state.result)) appendPracticeRetry(resultActions);
+      if (!finalLayout && retryLayout && brandedReceipt && completedResult(state.result)) appendPracticeRetry(resultActions);
       return;
     }
     const plan = resultPlan?.result === state.result ? resultPlan : {};
@@ -376,11 +383,14 @@
       next.href = plan.url; controls.append(next);
       presentNext?.(next, plan.title, null, true, nextLessonIcon(plan.icon));
     }
-    if (brandedReceipt || !compactLayout || ((dialogueLayout || translationQuizLayout) && !showNext) || (readingLayout && resultActions.closest('.lesson-result') && !showNext)) {
-      const exit = node('a', 'К плану дня', brandedReceipt ? 'lesson-result__return' : showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
+    if (brandedReceipt || !compactLayout || !showNext) {
+      const exitStyle = brandedReceipt
+        ? (showNext ? 'lesson-result__return' : 'lesson-result__primary')
+        : (showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
+      const exit = node('a', 'К плану дня', exitStyle);
       exit.href = exitHref; controls.append(exit);
     }
-    if (retryLayout && brandedReceipt && completedResult(state.result)) appendPracticeRetry(controls);
+    if (!finalLayout && retryLayout && brandedReceipt && completedResult(state.result)) appendPracticeRetry(controls);
     if (!brandedReceipt) resultActions.append(controls);
     if (focused) (controls.querySelector('a') || root.querySelector('a'))?.focus({preventScroll: true});
   };
@@ -556,6 +566,24 @@
     }
     return answer || '';
   };
+  const examOptionLabel = label => {
+    if (label === 'Верно / True') return 'Верно';
+    if (label === 'Неверно / False') return 'Неверно';
+    return label;
+  };
+  const examDisplay = (q, answer) => {
+    const option = isChoiceQuestion(q) && q.options.find(item => item.value === answer);
+    return option ? examOptionLabel(option.label) : display(q, answer);
+  };
+  const examInstructions = new Map(Object.entries({
+    'Подбери соответствия': 'Подберите соответствия',
+    'Подбери пары': 'Подберите пары',
+    'Собери предложение': 'Соберите предложение',
+    'Расположи слова по порядку': 'Расположите слова по порядку',
+    'Выбери ответ': 'Выберите ответ',
+    'Введи ответ': 'Введите ответ',
+  }));
+  const examInstruction = value => examInstructions.get(value) ?? value;
   const accepted = q => {
     const answer = state.answers[q.id] || '';
     const help = state.help[q.id] || q.correction_help;
@@ -565,9 +593,46 @@
     }
     try {
       if (q.input === 'order') return completeOrder(q, orderValues(answer));
-      if (q.input === 'match') { const values = Object.values(JSON.parse(answer)); return values.length === q.options.length && new Set(values).size === values.length; }
+      if (q.input === 'match') {
+        const pairs = JSON.parse(answer);
+        const values = Object.values(pairs);
+        const complete = values.length === q.options.length && new Set(values).size === values.length;
+        return complete && (!finalLayout || (q.left_options.every(item => Object.hasOwn(pairs, item.value))
+          && values.every(value => q.options.some(option => option.value === value))));
+      }
     } catch (_) { return false; }
+    if (finalLayout && isChoiceQuestion(q)) return q.options.some(option => option.value === answer);
     return answer.trim().length > 0;
+  };
+  const examPairCount = q => {
+    try {
+      const pairs = JSON.parse(state.answers[q.id] || '{}');
+      const tiles = options => options.map(({value}) => ({id: value}));
+      return Object.keys(window.LLTMatchingPairs.selectionFor(tiles(q.left_options), tiles(q.options), pairs)).length;
+    } catch (_) { return 0; }
+  };
+  const examAnswerStatus = q => {
+    if (accepted(q)) return 'filled';
+    const partial = q.input === 'match' && examPairCount(q) > 0
+      || q.input === 'order' && orderValues(state.answers[q.id])
+        .some(value => q.options.some(option => option.value === value));
+    return partial ? 'partial' : 'empty';
+  };
+  const examArchivedRows = previous => {
+    const questions = previous.draftQuestions || previous.pendingLesson?.questions || previous.questions || [];
+    return Object.entries(previous.answers || {}).filter(([, answer]) => String(answer).trim()).map(([id, answer]) => {
+      const question = questions.find(q => String(q.id) === id);
+      const label = question?.prompt || (Number.isFinite(Number(id)) ? 'Задание ' + (Number(id) + 1) : 'Ответ');
+      return {prompt: label, answer: question ? display(question, answer) : answer};
+    });
+  };
+  const archiveExamRows = rows => {
+    if (!rows.length) return;
+    const snapshot = JSON.stringify(rows);
+    if (examDraftArchives.some(archive => JSON.stringify(archive) === snapshot)) return;
+    const archives = [...examDraftArchives, rows];
+    draftStorage().setItem(examDraftArchiveKey, JSON.stringify(archives));
+    examDraftArchives = archives;
   };
   const audio = (source, parent = screen) => {
     if (!source) return;
@@ -843,12 +908,64 @@
     }, 350);
   };
 
+  const examMatchingInput = (q, box, set, answer) => {
+    const tiles = options => options.map(({value, label}) => ({id: value, label}));
+    const left = tiles(q.left_options), right = tiles(q.options);
+    const language = items => {
+      if (items.every(item => /[a-z]/i.test(item.label) && !/[а-яё]/i.test(item.label))) return 'en';
+      if (items.every(item => /[а-яё]/i.test(item.label) && !/[a-z]/i.test(item.label))) return 'ru';
+      return '';
+    };
+    const languages = {en: language(left), ru: language(right)};
+    const names = {en: 'English', ru: 'Русский'};
+    const board = node('div', null, 'cp-board');
+    const counter = node('span', null, 'cp-selected-count');
+    counter.setAttribute('role', 'status');
+    const clear = button('Сбросить выбор', () => update({}, null, '[data-en]'));
+    clear.className = 'cp-quiet';
+    const footer = node('div', null, 'cp-action-detail');
+    footer.append(counter, clear);
+    const labels = {en: names[languages.en] || 'Слева', ru: names[languages.ru] || 'Справа'};
+    box.classList.add('cp-shell', 'cp-assessment');
+    box.append(board, footer);
+
+    let stored;
+    try { stored = JSON.parse(answer || '{}'); } catch (_) { stored = {}; }
+    let selection = window.LLTMatchingPairs.selectionFor(left, right, stored);
+    const paint = window.LLTMatchingPairs.create(board, {
+      surface: box, mode: 'assessment', languages, labels, canInteract: () => !busy,
+      onChange: update, completeFocus: '.exam-step-actions .btn-primary',
+    });
+    function update(matches, active, focus) {
+      selection = matches;
+      set(JSON.stringify(selection));
+      render(active);
+      const target = box.parentElement.querySelector(focus);
+      target?.focus({preventScroll: true});
+      if (target?.matches(':focus-visible') && getComputedStyle(board).gridTemplateColumns.split(' ').length === 1) {
+        target.scrollIntoView({block: 'center', behavior: 'instant'});
+      }
+    }
+    function render(active) {
+      paint({left, right, selection, active, locked: {}});
+      const selected = Object.keys(selection).length;
+      counter.textContent = 'Сопоставлено: ' + selected + ' из ' + left.length;
+      clear.disabled = !active && selected === 0;
+      const hint = box.parentElement?.querySelector('[data-exam-match-skip]');
+      if (hint) hint.hidden = selected === left.length;
+    }
+    render(null);
+  };
+
   const input = (q, parent = screen) => {
     const box = node('div', null, 'my-3 practice-answer-input');
     if (state.roundPending) box.inert = true;
     const checked = state.checks[q.id];
+    const edit = finalLayout && state.examEdit?.questionId === q.id ? state.examEdit : null;
+    const answer = edit ? edit.answer : state.answers[q.id];
     const set = value => {
-      state.answers[q.id] = value;
+      if (edit) edit.answer = value;
+      else state.answers[q.id] = value;
       save();
       syncQuizDraft(q, value);
       if (dialogueLayout && !checked) {
@@ -857,6 +974,7 @@
       }
       const check = screen.querySelector('[data-check]');
       if (check) check.disabled = !mayCheck(q) || busy;
+      if (finalLayout) refreshExamProgress?.();
     };
     const help = state.help[q.id] || q.correction_help;
     if (isCorrection() && help?.segments?.length) {
@@ -877,10 +995,11 @@
       q.options.forEach(option => {
         const label = node('label', null, compactHeader || lessonCardLayout ? 'practice-reading-choice' : 'card card-body mb-2');
         const field = node('input'); field.type = 'radio'; field.name = 'answer'; field.value = option.value;
-        field.checked = state.answers[q.id] === option.value; field.disabled = !!checked;
+        field.checked = answer === option.value; field.disabled = !!checked;
         field.addEventListener('change', () => set(option.value));
         if (styledChoice) {
-          const content = node('span', readingAnswerLabel(q, readingBoolean(q) ? option.value : option.label));
+          const labelText = finalLayout ? examOptionLabel(option.label) : readingAnswerLabel(q, readingBoolean(q) ? option.value : option.label);
+          const content = node('span', labelText);
           if (checked) {
             const correct = option.value === correctValue;
             if (correct || field.checked) {
@@ -898,7 +1017,7 @@
           }
           label.append(field, content);
         } else {
-          label.append(field, document.createTextNode(' ' + option.label));
+          label.append(field, document.createTextNode(' ' + (finalLayout ? examOptionLabel(option.label) : option.label)));
         }
         box.append(label);
       });
@@ -906,7 +1025,7 @@
       const bank = node('div');
       window.LLTWordBank.mount(bank, {
         options: q.options,
-        initial: orderTiles(q, orderValues(state.answers[q.id])),
+        initial: orderTiles(q, orderValues(answer)),
         terminal: q.order_terminal?.label,
         locked: !!checked || busy,
         onChange: values => set(JSON.stringify(values)),
@@ -914,6 +1033,8 @@
       });
       if (checked && orderingLayout) bank.classList.add('quiz-family__bank--checked');
       box.append(bank);
+    } else if (q.input === 'match' && finalLayout) {
+      examMatchingInput(q, box, set, answer);
     } else if (q.input === 'match') {
       let values; try { values = JSON.parse(state.answers[q.id] || '{}'); } catch (_) { values = {}; }
       const options = pairLayout ? [...q.options].sort((a, b) => a.label.localeCompare(b.label)) : q.options;
@@ -969,7 +1090,7 @@
         const label = node('label', translationPractice ? 'Ваш перевод' : 'Ваш ответ', 'grammar-answer-label');
         label.htmlFor = field.id;
         box.append(label);
-      } else field.setAttribute('aria-label', 'Твой ответ');
+      } else field.setAttribute('aria-label', finalLayout ? 'Ваш ответ' : 'Твой ответ');
       field.autocomplete = 'off'; field.spellcheck = false;
       if (translationPractice) {
         field.placeholder = 'Напишите на английском…';
@@ -979,7 +1100,7 @@
         field.setAttribute('autocorrect', 'off');
         field.autocapitalize = 'none';
       }
-      field.value = state.answers[q.id] || ''; field.disabled = !!checked;
+      field.value = answer || ''; field.disabled = !!checked;
       field.addEventListener('input', () => set(field.value)); box.append(field);
       if (phraseAnswer && !CSS.supports('field-sizing', 'content')) {
         const resize = () => {
@@ -1378,22 +1499,51 @@
     state.roundView = response.round;
     save();
   };
+  const submitExamOutbox = async () => {
+    try {
+      return await request('/submit', state.pendingSubmission);
+    } catch (error) {
+      if (error.code !== 'lesson_changed' || !state.pendingLesson?.exam?.edition_expires_at) throw error;
+      const refreshed = await request('/resume', {session_token: state.pendingSubmission.session_token});
+      examDocumentOwner(refreshed);
+      if (refreshed.receipt) return refreshed.receipt;
+      if (refreshed.lesson.exam.draft_revision !== state.pendingLesson.exam.draft_revision
+          || refreshed.lesson.content_revision !== state.pendingLesson.content_revision) throw error;
+      lesson = refreshed.lesson;
+      state.pendingLesson = lesson;
+      state.examEditionToken = lesson.session_token;
+      state.pendingSubmission.session_token = lesson.session_token;
+      save();
+      return request('/submit', state.pendingSubmission);
+    }
+  };
   const submitCurrentAnswers = async () => {
     const answers = isCorrection() || isFinal() ? state.answers : state.first;
     // Keep the original nonce across timeouts and a full page reload.
     state.pendingSubmission ||= {session_token: lesson.session_token, answers: {...answers}};
     state.pendingLesson ||= lesson;
     save();
-    try { state.result = await request('/submit', state.pendingSubmission); }
+    try {
+      state.result = await (exam ? submitExamOutbox() : request('/submit', state.pendingSubmission));
+    }
     catch (error) {
+      if (finalLayout && error.code === 'attempts_exhausted') {
+        lesson.exam.retry_after = error.retryAfter;
+        delete state.pendingSubmission; delete state.pendingLesson;
+        state.intro = true;
+        save();
+      }
       if (['access_denied','authentication_required'].includes(error.code)) {
         lesson = null; state = null; screen.replaceChildren();
       }
       throw error;
     }
     delete state.pendingSubmission; delete state.pendingLesson;
-    rememberResult(state.result);
+    if (finalLayout && state.result.attempt_id) setExamAttempt(state.result.attempt_id);
+    else rememberResult(state.result);
     if (state.result.correction_pending || state.result.completed || (grammarLayout && completedResult(state.result))) {
+      try { draftStorage().removeItem(storageKey); } catch (_) {}
+    } else if (finalLayout && state.result.attempt_id) {
       try { draftStorage().removeItem(storageKey); } catch (_) {}
     } else save();
   };
@@ -1623,6 +1773,169 @@
     screen.append(card);
   };
 
+  const setExamAttempt = value => {
+    const url = new URL(location.href);
+    value ? url.searchParams.set('attempt', value) : url.searchParams.delete('attempt');
+    url.searchParams.delete('retry');
+    url.searchParams.delete('retry_from');
+    history.replaceState(history.state, '', url);
+  };
+  const showExamReceipt = async id => {
+    const result = await request('/attempts/' + encodeURIComponent(id));
+    examHistory = null;
+    resultPlan = null;
+    lesson ||= {type: 'final_test'};
+    lesson.study_day = result.study_day;
+    state = {result};
+    setExamAttempt(id);
+  };
+  const openExamHistory = () => perform(async () => {
+    examHistoryReturn = state?.result?.attempt_id;
+    examHistory = await request('/attempts');
+  });
+  const examRetry = () => {
+    const url = new URL(root.dataset.practiceRetryUrl, location.origin);
+    const previous = state?.result?.attempt_id || examHistory?.attempts.find(item => item.attempt_id)?.attempt_id;
+    if (previous) url.searchParams.set('retry_from', previous);
+    location.assign(url);
+  };
+  const editExamAnswer = (index, origin) => {
+    const control = screen.querySelector(`[data-exam-review-origin="${origin}-${index}"]`);
+    const top = control?.getBoundingClientRect().top;
+    const questionId = lesson.questions[index].id;
+    state.examEdit = {index, origin, top, questionId, answer: state.answers[questionId]};
+    state.index = index;
+    save();
+    draw();
+    screen.scrollIntoView({block: 'start'});
+  };
+  const returnToExamReadiness = keepAnswer => {
+    const {index, origin, top, questionId, answer} = state.examEdit;
+    if (keepAnswer && answer !== undefined) state.answers[questionId] = answer;
+    examReviewFocus = {index, origin, top};
+    delete state.examEdit;
+    state.index = lesson.questions.length;
+    save();
+    draw();
+  };
+  const examDocumentOwner = value => {
+    if (String(value.account_id) !== root.dataset.account) {
+      const error = new Error('Аккаунт изменился. Открой план заново.');
+      error.code = 'access_denied';
+      throw error;
+    }
+  };
+  const useResumedReceipt = (receipt, key) => {
+    state = {result: receipt};
+    lesson = {type: 'final_test', study_day: receipt.study_day};
+    setExamAttempt(receipt.attempt_id);
+    try { draftStorage().removeItem(key); } catch (_) {}
+    finishRetry();
+  };
+  const pinExamEdition = async () => {
+    if (!lesson.exam.edition_expires_at) {
+      const value = await request('/start', {session_token: lesson.session_token});
+      examDocumentOwner(value);
+      if (value.receipt) { useResumedReceipt(value.receipt, storageKey); return; }
+      lesson = value.lesson;
+    }
+    state.examEditionToken = lesson.session_token;
+  };
+  const exam = finalLayout && window.LLTFinalExam?.({
+    root, screen, node, button,
+    onStart: () => perform(async () => {
+      await pinExamEdition();
+      if (state.result) return;
+      state.examStarted = true;
+      state.intro = false;
+      save();
+    }),
+    onJump: index => {
+      if (state.examEdit) return;
+      state.index = index; save(); draw();
+    },
+    onReceipt: id => perform(() => showExamReceipt(id)),
+    onBack: () => perform(async () => {
+      examHistory = null;
+      if (examHistoryReturn && !state?.result) await showExamReceipt(examHistoryReturn);
+    }),
+    onRetry: examRetry,
+    onDispute: id => perform(async () => {
+      const current = state.result.attempt_id;
+      await request('/attempts/' + encodeURIComponent(current) + '/disputes', {question_id: id});
+      await showExamReceipt(current);
+    }),
+    controls: mode => {
+      const group = node('div', null, 'exam-result-controls');
+      const historyLink = button('История попыток', openExamHistory);
+      historyLink.classList.add('exam-text-action');
+      const progress = mode === 'result' && !coursePractice && state.result.navigation?.target;
+      if (progress?.kind === 'progress') {
+        const link = node('a', progress.label, 'lesson-result__return');
+        link.href = progress.url;
+        group.append(link);
+      }
+      if (mode === 'result' && !state.result.retry_after) {
+        const retry = button('Пройти тест ещё раз', examRetry);
+        retry.classList.add('exam-text-action');
+        group.append(retry);
+      }
+      if (mode !== 'result') {
+        const back = node('a', coursePractice ? 'К списку уроков' : 'К плану дня', 'lesson-result__return');
+        back.href = root.dataset.resultExit;
+        group.append(back);
+      }
+      group.append(historyLink);
+      if (mode === 'result' && state.result.retry_after) {
+        group.append(node('p', exam.limitMessage(state.result.retry_after), 'exam-limit'));
+      }
+      return group;
+    },
+    presentActions: (actions, receipt) => {
+      if (!coursePractice) {
+        resultActions = actions;
+        renderResultActions();
+        resultActions.querySelector('a[href*="retry=true"]')?.remove();
+        updateResultPlan();
+        return;
+      }
+      const following = receipt.next_module;
+      const target = receipt.navigation?.target || (following?.url ? {
+        kind: 'module', label: following.next_level ? 'Продолжить на следующем уровне' : 'Следующий модуль',
+        url: following.url,
+      } : null);
+      const continuation = receipt.navigation?.continuation;
+      if (receipt.passed && continuation && target?.kind === 'module') {
+        const lesson = continuation.lesson;
+        if (lesson?.url) {
+          const label = continuation.started ? 'Продолжить модуль' : 'Начать следующий модуль';
+          const next = node('a', label, 'lesson-result__primary');
+          next.href = lesson.url;
+          actions.append(next);
+          window.LessonCompletion.presentNext(next, lesson.title, lesson.number);
+        }
+        const label = target.number == null ? 'Уроки следующего модуля' : 'К урокам модуля ' + target.number;
+        const overview = node('a', label, lesson?.url ? 'lesson-result__return' : 'lesson-result__primary');
+        overview.href = target.url;
+        actions.append(overview);
+      } else if (target?.url) {
+        const next = node('a', target.label, receipt.passed ? 'lesson-result__primary' : 'lesson-result__return');
+        next.href = target.url;
+        actions.append(next);
+        if (receipt.passed && following && target.kind === 'module') {
+          window.LessonCompletion.presentNext(next, following.title, null, false);
+          const caption = actions.querySelector('.lesson-next__caption');
+          if (caption) caption.textContent = following.level + ' · Модуль ' + following.number;
+        }
+      }
+      const currentModule = root.dataset.finalModuleNumber;
+      const backLabel = currentModule ? 'К урокам модуля ' + currentModule :
+        (receipt.passed ? 'Уроки пройденного модуля' : 'К списку уроков');
+      const back = node('a', backLabel, 'lesson-result__return');
+      back.href = root.dataset.resultExit;
+      actions.append(back);
+    },
+  });
   const drawContent = () => {
     if (readingPassage) readingPassage.hidden = accountInvalid || completedResult(state?.result);
     if (readingHighlight && (readingPassage.hidden || state?.checks?.[lesson?.questions?.[state.index]?.id] !== readingHighlight.feedback)) {
@@ -1673,12 +1986,48 @@
       }
     }
     resultActions = null;
-    if (finalLayout) screen.classList.remove('exam-question');
+    if (finalLayout) {
+      exam?.resetPlayer();
+      refreshExamProgress = null;
+      screen.classList.remove('exam-question');
+    }
     if (audioBlankLayout) screen.querySelector('.answer-review')?.stopAudio();
     screen.replaceChildren();
-    if (showGrammarTheory) return;
+    if (showGrammarTheory && !finalLayout) return;
     if (dictationLayout && state.result && state.dictationReviewPending && lesson.questions.length) {
       drawDictation();
+      return;
+    }
+    if (exam && examHistory) { exam.history(examHistory); return; }
+    if (exam && state.result?.attempt_id) { exam.result(state.result); return; }
+    if (exam && examOutdatedDraft) {
+      const rows = examArchivedRows(examOutdatedDraft);
+      exam.outdatedDraft(rows, () => perform(() => {
+        try {
+          archiveExamRows(rows);
+        } catch (_) {
+          throw new Error('Не удалось записать архив. Прежние ответы остаются доступны на этом экране.');
+        }
+        examOutdatedDraft = null;
+        save();
+      }), lesson.exam.has_attempts || lesson.exam.retry_after ? openExamHistory : null);
+      return;
+    }
+    if (exam && (state.intro || lesson.exam.retry_after)) {
+      exam.intro(lesson, {started: state.examStarted, count: lesson.questions.filter(accepted).length,
+        openHistory: openExamHistory, archives: examDraftArchives});
+      return;
+    }
+    if (exam && state.index >= lesson.questions.length) {
+      exam.submission(lesson.questions, {
+        status: examAnswerStatus, display: examDisplay, answers: state.answers, pairCount: examPairCount,
+        prompt: question => examInstruction(question.prompt || question.instruction),
+        pending: state.pendingSubmission, previewOpen: Boolean(state.examPreviewOpen),
+        onPreviewToggle: open => {
+          if (open !== Boolean(state.examPreviewOpen)) { state.examPreviewOpen = open; save(); }
+        },
+        onEdit: editExamAnswer, submit: () => perform(submitCurrentAnswers),
+      });
       return;
     }
     if (state.result) {
@@ -1871,6 +2220,7 @@
       }, true)); return;
     }
     const questionCard = readingPassage ? node('section', null, 'reading-question-card')
+      : finalLayout && exam ? node('section', null, 'exam-card')
       : lessonCardLayout ? node('section', null, 'grammar-lesson-card') : screen;
     if (completionLayout && (state.roundPhase === 'correction' || isCorrection())) {
       questionCard.append(node('p', 'Исправьте задания, в которых были ошибки.', 'sentence-practice-correction'));
@@ -1892,14 +2242,10 @@
     const position = node('p', state.roundPhase === 'correction'
       ? `Исправление · осталось заданий: ${state.roundRemaining}`
       : `${isCorrection() ? 'Исправление' : readingPassage ? 'Задание' : 'Вопрос'} ${state.index + 1} из ${lesson.questions.length}`, 'text-secondary');
-    if (finalLayout) {
+    if (exam) {
       screen.classList.add('exam-question');
-      const track = node('progress');
-      track.max = lesson.questions.length;
-      track.value = state.index + 1;
-      track.setAttribute('aria-hidden', 'true');
-      position.className = 'exam-position';
-      position.append(track);
+      refreshExamProgress = exam.navigator(lesson.questions, state.index, examAnswerStatus, state.examEdit);
+      screen.append(questionCard);
     }
     if (readingPassage) {
       const progress = root.querySelector('[data-reading-question]').content.firstElementChild.cloneNode(true);
@@ -1913,13 +2259,19 @@
       progress.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', String(percentage));
       progress.querySelector('.llt-lesson-progress__fill').style.width = percentage + '%';
       screen.append(progress, questionCard);
-    } else if (!lessonCardLayout) screen.append(position);
+    } else if (!lessonCardLayout && !exam) screen.append(position);
     const feedback = state.checks[q.id];
     const orderPrompt = q.input === 'order' && (q.prompt === q.instruction || q.prompt === 'Собери предложение')
       ? '' : q.prompt;
     if (finalLayout) {
-      if (q.instruction && q.instruction !== 'Выбери ответ') screen.append(node('p', q.instruction, 'text-secondary mb-1'));
-      if (orderPrompt) screen.append(node('h2', orderPrompt, 'h4 mb-3'));
+      if (q.input === 'match') {
+        questionCard.append(node('h2', examInstruction(q.instruction || orderPrompt), 'exam-match-instruction'));
+      } else {
+        if (q.instruction && q.instruction !== orderPrompt && !(orderPrompt && q.instruction === 'Выбери ответ')) {
+          questionCard.append(node('p', examInstruction(q.instruction), 'text-secondary mb-1'));
+        }
+        if (orderPrompt) questionCard.append(node('h2', examInstruction(orderPrompt), 'h4 mb-3'));
+      }
     } else if (quizFamily) {
       const instruction = listeningLayout ? orderPrompt || q.instruction
         : translationQuizLayout ? q.instruction.split('\n')[0] : q.instruction;
@@ -1963,7 +2315,7 @@
         if (note) note.hidden = true;
       });
       questionCard.append(audioBlankPrompt(q, feedback));
-    } else if (recording) audio(recording, questionCard);
+    } else if (recording) { if (exam) exam.audio(recording, questionCard); else audio(recording, questionCard); }
     if (q.image_url) { const img = node('img'); img.src = q.image_url; img.alt = 'Иллюстрация к заданию'; img.className = 'img-fluid my-3'; questionCard.append(img); }
     if (q.video_url || lesson.video_url) { const video = node('video'); video.controls = true; video.src = q.video_url || lesson.video_url; video.className = 'w-100 my-3'; questionCard.append(video); }
     const beNegation = grammarLayout && Array.isArray(q.web_be_negation);
@@ -2013,11 +2365,28 @@
     if (completionLayout && q.web_has_hint && !feedback) questionCard.append(completionHint(q));
     input(q, questionCard);
     if (isFinal()) {
+      const actions = node('div', null, 'exam-step-actions');
+      if (exam && state.examEdit) {
+        actions.classList.add('exam-edit-actions');
+        actions.append(button('Отмена', () => returnToExamReadiness(false)),
+          button('Сохранить ответ', () => returnToExamReadiness(true), true));
+        questionCard.append(actions,
+          node('p', 'После сохранения вы вернётесь к просмотру ответов.', 'exam-edit-position'));
+        return;
+      }
+      const back = button('Назад', () => { state.index -= 1; save(); draw(); });
+      back.disabled = state.index === 0;
       const next = button(state.index === lesson.questions.length - 1 ? 'К проверке ответов' : 'Дальше', () => {
         state.index += 1; save(); draw(); screen.scrollIntoView({block: 'start'});
       }, true);
-      next.dataset.check = 'true'; next.disabled = busy || !accepted(q); screen.append(next);
-      if (state.index > 0) screen.append(button('Предыдущий вопрос', () => { state.index -= 1; save(); draw(); }));
+      actions.append(back, next);
+      questionCard.append(actions);
+      if (q.input === 'match') {
+        const hint = node('p', 'Можно закончить это задание позже.', 'exam-match-skip');
+        hint.dataset.examMatchSkip = '';
+        hint.hidden = accepted(q);
+        questionCard.append(hint);
+      }
       return;
     }
     if (feedback) {
@@ -2123,7 +2492,26 @@
     const restoreFocus = focusAfterDraw || screen.contains(document.activeElement);
     drawContent(); focusAfterDraw = false;
     updateStorageWarning();
-    if (lesson && state?.previousRevision && !accountInvalid) {
+    if (examReviewFocus) {
+      const {origin, index, top} = examReviewFocus;
+      examReviewFocus = null;
+      const target = screen.querySelector(`[data-exam-review-origin="${origin}-${index}"]`);
+      if (target) {
+        target.focus({preventScroll: true});
+        const restorePosition = () => {
+          if (!target.isConnected || document.activeElement !== target) return;
+          if (Number.isFinite(top)) window.scrollBy({top: target.getBoundingClientRect().top - top, behavior: 'instant'});
+          const bounds = target.getBoundingClientRect();
+          if (bounds.top < 56 || bounds.bottom > window.innerHeight - (window.innerWidth <= 575 ? 120 : 60)) {
+            target.scrollIntoView({block: 'center', behavior: 'instant'});
+          }
+        };
+        restorePosition();
+        requestAnimationFrame(() => requestAnimationFrame(restorePosition));
+        return;
+      }
+    }
+    if (lesson && state?.previousRevision && !accountInvalid && !finalLayout) {
       const previous = state.previousRevision;
       const details = node('details', null, 'card card-body my-3');
       details.append(node('summary', 'Предыдущие ответы к обновлённому материалу'));
@@ -2135,7 +2523,7 @@
       });
       screen.append(details);
     }
-    if (restoreFocus) {
+    if (restoreFocus && !(finalLayout && document.activeElement?.closest('.exam-navigator-grid'))) {
       const target = !errorBox.hidden ? errorBox : screen.querySelector('[role="status"] h3') || screen.querySelector('h2') || screen.firstElementChild;
       if (target) { target.tabIndex = -1; target.focus({preventScroll: true}); }
     }
@@ -2155,7 +2543,7 @@
     clearGrammarPracticeRequest();
   };
   const load = async (fresh = false) => {
-    let expiredDraft;
+    let expiredDraft, examLimit;
     const memoryDraft = state;
     const newPracticeAttempt = retryLayout && !grammarLayout && retryRequested;
     if (!fresh && !newPracticeAttempt) {
@@ -2166,19 +2554,27 @@
       if (pending?.pendingSubmission && pending.pendingLesson) {
         lesson = pending.pendingLesson; state = pending; storageKey = key;
         try {
-          state.result = await request('/submit', state.pendingSubmission);
+          if (finalLayout && !pending.pendingLesson.exam) {
+            state.result = await fetchJson(root.dataset.finalLegacyEndpoint + '/submit', state.pendingSubmission);
+          } else {
+            state.result = await (exam ? submitExamOutbox() : request('/submit', state.pendingSubmission));
+          }
           delete state.pendingSubmission; delete state.pendingLesson;
-          rememberResult(state.result);
+          if (finalLayout && state.result.attempt_id) setExamAttempt(state.result.attempt_id);
+          else rememberResult(state.result);
           try { draftStorage().removeItem(storageKey); } catch (_) {}
           clearGrammarPracticeRequest();
           finishRetry();
           draw(); return;
         } catch (error) {
-          if (error.code === 'lesson_changed') {
+          if (exam && error.code === 'attempts_exhausted') {
+            examLimit = error.retryAfter;
+            expiredDraft = pending;
+          } else if (error.code === 'lesson_changed' || finalLayout && error.code === 'edition_unavailable') {
             expiredDraft = pending;
             // A changed authored revision cannot reuse checked answers. Keep
             // the old draft separately and let Refresh open the current copy.
-            try {
+            if (!finalLayout) try {
               draftStorage().setItem(storageKey + ':expired:' + Date.now(), JSON.stringify(state));
               draftStorage().removeItem(storageKey); draftStorage().removeItem(activeKey);
             } catch (_) {}
@@ -2208,19 +2604,35 @@
         if ((quizFamily || audioBlankLayout) && existing.quizRetry) params.push('resume_retry=1');
       }
     }
-    const document = root.dataset.startId
+    let document;
+    if (exam && !fresh && !newPracticeAttempt) {
+      const candidate = expiredDraft || browserFirst || (!browserDraftAvailable ? memoryDraft : null);
+      if (candidate?.examEditionToken) {
+        try {
+          document = await request('/resume', {session_token: candidate.examEditionToken});
+        } catch (error) {
+          if (error.code === 'attempts_exhausted') examLimit = error.retryAfter;
+          else if (error.code !== 'edition_unavailable') throw error;
+        }
+        if (document?.receipt) {
+          examDocumentOwner(document);
+          useResumedReceipt(document.receipt, firstDraftKey);
+          draw();
+          return;
+        }
+      }
+    }
+    document ||= root.dataset.startId
       ? await request('/start', {item_id: root.dataset.startId, request_id: root.dataset.requestId})
       : await request(params.length ? '?' + params.join('&') : '');
-    if (String(document.account_id) !== root.dataset.account) {
-      const error = new Error('Аккаунт изменился. Открой план заново.');
-      error.code = 'access_denied'; throw error;
-    }
+    examDocumentOwner(document);
     lesson = document.lesson;
+    if (exam && examLimit) lesson.exam.retry_after ||= examLimit;
     const goal = root.querySelector('#practice-goal');
     if (goal) { goal.textContent = lesson.learning_goal ? 'Цель: ' + lesson.learning_goal : ''; goal.hidden = !lesson.learning_goal; }
     const attempt = lesson.correction?.attempt_id || 'first';
     storageKey = draftPrefix + attempt;
-    const revision = lesson.content_revision || JSON.stringify(lesson.questions);
+    const revision = lesson.exam?.draft_revision || lesson.content_revision || JSON.stringify(lesson.questions);
     let draft; try { draft = JSON.parse(stored(storageKey)); } catch (_) {}
     if (!draft && !fresh && coursePractice && !retryRequested) {
       // Pre-upgrade browser drafts came from the plan-gated editor. Copy
@@ -2229,12 +2641,17 @@
       if (!previous?.pendingSubmission) draft = previous;
     }
     if (!draft && !fresh && !browserDraftAvailable && !expiredDraft) draft = memoryDraft;
+    if (finalLayout && expiredDraft?.revision === revision) {
+      draft = expiredDraft;
+      delete draft.pendingSubmission; delete draft.pendingLesson;
+      expiredDraft = null;
+    }
     const compatibleDraft = draft?.revision === revision && (!draft.lessonType || draft.lessonType === lesson.type)
       // This editor did not previously support finals. An untyped legacy
       // draft cannot be carried into an assessment without feedback.
       && (!isFinal() || draft.lessonType === 'final_test');
     const previous = expiredDraft || (!fresh && draft && !compatibleDraft ? draft : null);
-    if (previous && !expiredDraft) {
+    if (previous && !expiredDraft && !finalLayout) {
       try { draftStorage().setItem(storageKey + ':expired:' + Date.now(), JSON.stringify(previous)); } catch (_) { browserDraftAvailable = false; }
     }
     // A stored receipt can identify a server round but has no editable state.
@@ -2243,9 +2660,17 @@
       revision, lessonType: lesson.type, index: 0, answers: {...((isFinal() || quizFamily) && !fresh && !newPracticeAttempt ? lesson.resume_answers : lesson.correction?.previous_answers || {})}, first: {}, checks: {},
       help: {}, fragments: {}, levels: {}, readSteps: [], theoryRead: false,
       intro: !quizFamily && !grammarLayout && !completionLayout && !readingPassage && !isCorrection() && (isFinal() || !(lesson.learning_steps || []).length),
-      previousRevision: previous ? {questions: previous.draftQuestions || [], answers: {...previous.first, ...previous.answers}}
+      previousRevision: !finalLayout && previous ? {questions: previous.draftQuestions || [], answers: {...previous.first, ...previous.answers}}
         : !fresh ? draft?.previousRevision : undefined
     };
+    if (exam && !fresh && !newPracticeAttempt) {
+      // Older drafts marked a started test by hiding the intro, or by storing
+      // a cursor/answer. Preserve that intent even with no completed answers.
+      state.examStarted = Boolean(state.examStarted || !state.intro || state.index > 0
+        || Object.keys(state.answers).length);
+      const openingDraft = (performance.getEntriesByType('navigation')[0]?.type ?? 'navigate') !== 'reload';
+      if (lesson.exam.retry_after || (state.examStarted && openingDraft)) state.intro = true;
+    }
     if (lesson.web_round) {
       if (quizFamily || audioBlankLayout) state.quizRetry = newPracticeAttempt || existing?.quizRetry === true;
       const round = lesson.web_round;
@@ -2271,16 +2696,54 @@
       }
     }
     state.lessonType = lesson.type;
-    state.draftQuestions ||= lesson.questions.map(q => ({id: q.id, input: q.input, prompt: q.prompt, options: q.options, left_options: q.left_options}));
+    state.draftQuestions ||= lesson.questions.map(q => ({id: q.id, input: q.input, prompt: q.prompt,
+      options: q.options, left_options: q.left_options, order_terminal: q.order_terminal}));
     if (isFinal() && !draft && !fresh && !newPracticeAttempt && lesson.resume_answers && Object.keys(lesson.resume_answers).length) {
       const firstOpen = lesson.questions.findIndex(q => !state.answers[q.id]);
-      state.index = firstOpen < 0 ? lesson.questions.length : firstOpen; state.intro = false;
+      state.index = firstOpen < 0 ? lesson.questions.length : firstOpen;
+      if (!exam) state.intro = false;
+    }
+    if (exam) {
+      if (state.examEdit) {
+        const q = lesson.questions[state.index];
+        if (!q || state.examEdit.index !== state.index
+            || (state.examEdit.questionId !== undefined && state.examEdit.questionId !== q.id)) delete state.examEdit;
+        else if (state.examEdit.questionId === undefined) {
+          state.examEdit.questionId = q.id;
+          state.examEdit.answer = state.answers[q.id];
+        }
+      }
+      try {
+        const archives = JSON.parse(stored(examDraftArchiveKey) || '[]');
+        examDraftArchives = Array.isArray(archives) ? archives : [];
+      } catch (_) { examDraftArchives = []; }
+      if (state.previousRevision && !previous) {
+        const archived = examArchivedRows(state.previousRevision);
+        try {
+          archiveExamRows(archived);
+          delete state.previousRevision;
+        } catch (_) { examDraftArchives.push(archived); }
+      }
+      const old = previous?.lessonType === 'final_test' && !previous.result && previous.revision !== revision
+        && (previous.examStarted || previous.index > 0 || Object.keys(previous.answers || {}).length);
+      examOutdatedDraft = old && !lesson.exam.retry_after ? previous : null;
+      if (!examOutdatedDraft) {
+        if (lesson.exam.edition_expires_at) state.examEditionToken = lesson.session_token;
+        else {
+          delete state.examEditionToken;
+          if (state.examStarted && !state.intro && !lesson.exam.retry_after) {
+            await pinExamEdition();
+            if (state.result) { draw(); return; }
+          }
+        }
+      }
     }
     if (grammarPracticeRequested && grammarReference && !state.result && lesson.questions.length) {
       await openGrammarPractice();
     } else {
       clearGrammarPracticeRequest();
-      save(); draw();
+      if (!examOutdatedDraft && !(exam && lesson.exam.retry_after)) save();
+      draw();
     }
     finishRetry();
   };
@@ -2311,7 +2774,8 @@
     try {
       await perform(async () => {
         if (retryRequested) replaceHistoryResult(null);
-        else if (await restoreHistoryResult()) return;
+        else if (finalLayout && examAttempt()) { await showExamReceipt(examAttempt()); return; }
+        else if (!finalLayout && await restoreHistoryResult()) return;
         if (drafts && !await drafts.acquire()) {
           lesson = null; state = null; screen.replaceChildren();
           screen.append(node('h2', 'Занятие открыто в другой вкладке', 'h4'));

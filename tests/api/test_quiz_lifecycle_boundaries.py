@@ -96,7 +96,8 @@ def test_retyping_same_content_invalidates_check_and_submit_tokens(course, origi
     final = document(course)
     assert final['passing_score'] == (75 if new_type == 'final_test' else 50)
     assert final['immediate_feedback'] is (new_type == 'grammar')
-    assert submit(course, final, {'0': 'She goes to school', '1': '1'}).json['completed']
+    choice = next(option['value'] for option in final['questions'][1]['options'] if option['label'] == 'are')
+    assert submit(course, final, {'0': 'She goes to school', '1': choice}).json['completed']
 
 
 def test_retyping_same_content_invalidates_translation_review_before_external_call(course, monkeypatch):

@@ -245,7 +245,7 @@ function setup(root) {
       ? {href:plan.next_slot_url,title:plan.next_slot_title,label:'Дальше по плану',planned:true}
       : {href:root.dataset.next,title:root.dataset.nextTitle,number:Number(root.dataset.nextNumber) || null,label:'Следующий урок →',
         icon:root.querySelector('[data-shadow-next-icon]')?.content.firstElementChild.cloneNode(true)};
-    const back = planMode ? {href:root.dataset.dashboard,label:'К плану дня'}
+    const back = planMode ? {href:root.dataset.dashboard,label:'К плану дня',plan:true}
       : {href:root.dataset.exit,label:'К списку уроков'};
     const completion = window.LessonCompletion;
     completion?.setActions(resultPanel,next,back);

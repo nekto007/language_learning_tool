@@ -827,7 +827,8 @@ def complete_srs_session(lesson_id: int) -> tuple[Response, int] | Response:
                     earned['perfect_day'] = perfect.xp_awarded
         clear_lesson_retry(lesson_id)
 
-    plan_context = (build_lesson_context(user_id, db, current_lesson_id=lesson_id, require_current_lesson=True)
+    plan_context = (build_lesson_context(user_id, db, current_lesson_id=lesson_id,
+                                         require_current_lesson=True, course_completion=True)
                     if covered else None)
     if covered:
         if previous_srs_xp is None:

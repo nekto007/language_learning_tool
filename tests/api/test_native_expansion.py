@@ -387,7 +387,7 @@ def submit(c, doc, answers):
                     }
                 ]
             },
-            {"0": "0"},
+            {"0": "am"},
             100,
         ),
     ],
@@ -403,6 +403,9 @@ def test_extended_objective_lessons_grade_and_persist(c, kind, content, answers,
         )
         for q in doc["questions"]
     )
+    if kind == 'final_test':
+        answers = {'0': next(option['value'] for option in doc['questions'][0]['options']
+                             if option['label'] == answers['0'])}
     response = submit(c, doc, answers)
     assert response.status_code == 200, response.data
     assert response.json["score"] == score and response.json["completed"]

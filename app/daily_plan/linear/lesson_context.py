@@ -205,6 +205,7 @@ def build_lesson_context(
     slot_param: Optional[str] = None,
     *,
     require_current_lesson: bool = False,
+    course_completion: bool = False,
 ) -> DailyPlanLessonContext:
     """Return a ``DailyPlanLessonContext`` for the current Flask request.
 
@@ -223,6 +224,8 @@ def build_lesson_context(
             fallback rules as ``from_param``.
         require_current_lesson: require the lesson to belong to today's plan
             before using the plan UI.
+        course_completion: use the next available required step for a web
+            course result.
 
     The function never raises: if the plan can't be loaded (e.g. legacy
     user with no plan state), it falls back to a non-plan context so the
@@ -272,8 +275,12 @@ def build_lesson_context(
         return outside_plan
 
     try:
-        from app.daily_plan.plan import get_daily_plan as get_unified_plan
-        plan = get_unified_plan(user_id, db) or {}
+        if course_completion:
+            from app.daily_plan.service import get_daily_plan_unified
+            plan = get_daily_plan_unified(user_id)
+        else:
+            from app.daily_plan.plan import get_daily_plan
+            plan = get_daily_plan(user_id, db) or {}
     except Exception:
         # Defensive: if plan assembly fails, degrade to catalog flow
         # rather than 500'ing the lesson page.
@@ -287,6 +294,12 @@ def build_lesson_context(
             dashboard_url=dashboard_url,
         )
 
+    if course_completion and plan.get('mode') == 'paused':
+        return DailyPlanLessonContext(
+            is_daily_plan=True, slot_kind=slot_param, next_slot_url=None, next_slot_title=None,
+            next_slot_kind=None, day_secured=bool(plan.get('day_secured')), dashboard_url=dashboard_url,
+        )
+
     if require_current_lesson and (
         current_lesson_id is None or plan_lesson_slot(plan, current_lesson_id) is None
     ):
@@ -296,12 +309,29 @@ def build_lesson_context(
     # the chain. Both arrays carry the same shape (kind/url/data.lesson_id),
     # so the helper logic that selects "current" and "next" works as-is.
     required = plan.get('required') or []
-    optional = plan.get('optional') or []
-    all_slots = required + optional
-    baseline_slots = required
+    if course_completion:
+        from app.achievements.streak_service import compute_plan_steps
+        from app.daily_plan.action_selection import next_unified_item
+        from app.daily_plan.service import compute_day_secured_from_activity
+        from app.telegram.queries import get_daily_summary
+        from app.utils.time_utils import get_user_timezone_name
 
-    next_slot = _pick_next_slot(all_slots, slot_param, current_lesson_id)
-    day_secured = _compute_day_secured(baseline_slots, slot_param, current_lesson_id)
+        day_secured = False
+        next_slot = None
+        if plan.get('mode') == 'unified':
+            tz = get_user_timezone_name(user_id, db.session)
+            completion, *_ = compute_plan_steps(plan, get_daily_summary(user_id, tz=tz))
+            day_secured = compute_day_secured_from_activity(plan, completion)
+            if not day_secured:
+                # The hidden initial result may be rendered before the lesson
+                # is complete. Its next-step preview must not point at itself.
+                current = plan_lesson_slot(plan, current_lesson_id) if current_lesson_id is not None else None
+                if current and current.get('id'):
+                    completion = {**completion, current['id']: True}
+                next_slot = next_unified_item(plan, completion, required_only=True)
+    else:
+        next_slot = _pick_next_slot(required + (plan.get('optional') or []), slot_param, current_lesson_id)
+        day_secured = _compute_day_secured(required, slot_param, current_lesson_id)
 
     return DailyPlanLessonContext(
         is_daily_plan=True,

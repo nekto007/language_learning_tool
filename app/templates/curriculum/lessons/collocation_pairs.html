@@ -5,7 +5,7 @@
 {{ super() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation-pairs.css', v='20261130-result-shell') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation-pairs.css', v='20261203-matching-pairs') }}">
 {% endblock %}
 {% block content %}
 <main class="cp-shell" id="collocation-pairs"
@@ -47,6 +47,7 @@
 {% endblock %}
 {% block scripts %}
 {{ super() }}
-<script defer src="{{ url_for('static', filename='js/lesson-completion.js', v='20261130-result-shell') }}"></script>
-<script defer src="{{ url_for('static', filename='js/collocation-pairs.js', v='20261129-pair-rows') }}"></script>
+<script defer src="{{ url_for('static', filename='js/lesson-completion.js', v='20261203-course-plan-cta') }}"></script>
+<script defer src="{{ url_for('static', filename='js/matching-pairs.js', v='20261203-matching-pairs') }}"></script>
+<script defer src="{{ url_for('static', filename='js/collocation-pairs.js', v='20261203-matching-pairs') }}"></script>
 {% endblock %}

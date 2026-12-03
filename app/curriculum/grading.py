@@ -61,7 +61,7 @@ def check_final_test_attempts_exhausted(
             LessonAttempt.user_id == user_id,
             LessonAttempt.lesson_id == lesson_id,
             LessonAttempt.completed_at.isnot(None),
-            LessonAttempt.completed_at >= window_start_naive,
+            LessonAttempt.completed_at > window_start_naive,
             LessonAttempt.passed.is_(False),
         )
         .order_by(LessonAttempt.completed_at.asc())
@@ -71,7 +71,7 @@ def check_final_test_attempts_exhausted(
     if len(attempts) < max_attempts:
         return None
 
-    oldest = attempts[0].completed_at
+    oldest = attempts[-max_attempts].completed_at
     if oldest.tzinfo is None:
         oldest = oldest.replace(tzinfo=UTC)
     retry_after = oldest + timedelta(hours=window_hours)

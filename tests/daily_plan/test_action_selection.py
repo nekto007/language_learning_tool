@@ -35,6 +35,7 @@ class NextUnifiedItemTests(unittest.TestCase):
         optional = item('2')
         plan = {'required': [item('1', skipped=True)], 'optional': [optional]}
         self.assertIs(selection.next_unified_item(plan, {}), optional)
+        self.assertIsNone(selection.next_unified_item(plan, {}, required_only=True))
 
     def test_resume_url_and_identity_are_preserved(self):
         expected = item('12', url='/learn/12/?source=linear_plan_card&from=linear_plan&slot=curriculum&x=a%2Bb')

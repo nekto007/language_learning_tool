@@ -451,7 +451,7 @@ def update_lesson_progress(lesson_id):
         try:
             from app.daily_plan.linear.lesson_context import build_lesson_context
             response_data['daily_plan_ctx'] = build_lesson_context(
-                current_user.id, db, current_lesson_id=lesson_id
+                current_user.id, db, current_lesson_id=lesson_id, course_completion=True,
             ).to_dict()
         except Exception as ctx_err:
             logger.warning("daily_plan_ctx attach failed for lesson %s: %s", lesson_id, ctx_err)
@@ -658,7 +658,9 @@ def _attach_lesson_context(lesson_id: int, user_id: int, result: dict) -> None:
     try:
         from app.daily_plan.linear.lesson_context import build_lesson_context
 
-        result['daily_plan_ctx'] = build_lesson_context(user_id, db, current_lesson_id=lesson_id).to_dict()
+        result['daily_plan_ctx'] = build_lesson_context(
+            user_id, db, current_lesson_id=lesson_id, course_completion=True,
+        ).to_dict()
     except Exception as error:
         logger.warning("daily_plan_ctx attach failed for lesson %s: %s", lesson_id, error)
 

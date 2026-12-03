@@ -495,7 +495,8 @@
   {# tabindex="-1" so LessonCompletion.show() can move focus here after the
      lesson is graded (UI-010) — without it focus stayed on the button the
      learner just pressed, which the plan mode then hid. #}
-  <div class="lsn-completion{% if has_branded_result %} lesson-result{% endif %}{% if lesson.type == 'reading' %} lesson-result--legacy-reading{% endif %}" id="lesson-completion" data-completion-mode="standalone" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" style="display: none;">
+  <div class="lsn-completion{% if has_branded_result %} lesson-result{% endif %}{% if lesson.type == 'reading' %} lesson-result--legacy-reading{% endif %}" id="lesson-completion" data-completion-mode="standalone" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" style="display: none;"
+       {% if request.endpoint == 'learn.lesson_by_id' %}data-course-entry="{{ 'plan' if request.args.get('from') == 'linear_plan' else 'module' }}"{% endif %}>
     {% block completion_heading %}
     {% if has_branded_result %}
       {% include "components/_lesson_completion_heading.html" %}
@@ -584,7 +585,7 @@
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <script src="{{ url_for('static', filename='js/linear-plan-context.js', v='20261129-next-card') }}"></script>
 {% include 'components/_lesson_i18n.html' %}
-<script src="{{ url_for('static', filename='js/lesson-completion.js') }}?v={% block lesson_completion_asset_version %}20261130-result-ring{% endblock %}"></script>
+<script src="{{ url_for('static', filename='js/lesson-completion.js') }}?v={% block lesson_completion_asset_version %}20261130-result-ring{% endblock %}-plan-cta"></script>
 <script nonce="{{ csp_nonce }}">
 // Keep retry state server-side. The one-shot query parameter must not remain
 // in a copied or refreshed URL after the first page render.

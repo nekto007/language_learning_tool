@@ -1391,6 +1391,9 @@ def final_test_lesson(lesson_id):
     through the other. One handler, one behaviour.
     """
     lesson = Lessons.query.get_or_404(lesson_id)
+    if request.method == 'GET':
+        return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id, slot=request.args.get('slot'),
+                                **{'from': request.args.get('from')}))
     return render_final_test_lesson(lesson)
 
 

@@ -481,10 +481,11 @@ def test_completed_vocabulary_uses_current_entry_source(
     db_session.commit()
     _login(client, test_user)
     slots = [
-        {'kind': 'curriculum', 'data': {'lesson_id': lesson.id}, 'completed': True},
-        {'kind': 'srs', 'title': 'Next plan activity', 'url': '/study/', 'data': {}},
+        {'id': f'curriculum:{lesson.id}', 'kind': 'curriculum', 'data': {'lesson_id': lesson.id}, 'completed': True},
+        {'id': 'srs:global', 'kind': 'srs', 'title': 'Next plan activity', 'url': '/study/', 'data': {}},
     ]
-    monkeypatch.setattr('app.daily_plan.plan.get_daily_plan', lambda user_id, db=None: {'required': slots})
+    monkeypatch.setattr('app.daily_plan.plan.get_daily_plan',
+                        lambda user_id, db=None: {'mode': 'unified', 'required': slots})
     path = f'/learn/{lesson.id}/'
     plan_path = path + '?from=linear_plan&slot=curriculum'
     with app.test_request_context():

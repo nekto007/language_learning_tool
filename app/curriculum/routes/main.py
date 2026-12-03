@@ -496,6 +496,13 @@ def _plan_entry_redirect(lesson: Lessons, *, completed: bool) -> Response | None
     from app.telegram.queries import get_daily_summary
     from app.utils.time_utils import get_user_timezone_name
 
+    receipt_id = request.args.get('attempt') or request.args.get('retry_from')
+    if lesson.type == 'final_test' and receipt_id:
+        from app.curriculum.final_exam import has_owned_receipt
+
+        if has_owned_receipt(lesson.id, receipt_id):
+            return None
+
     tz = get_user_timezone_name(current_user.id, db.session)
     plan = get_daily_plan_unified(current_user.id, tz=tz)
     member = plan_lesson_slot(plan, lesson.id)

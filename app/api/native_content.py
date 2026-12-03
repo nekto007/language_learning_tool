@@ -153,27 +153,10 @@ def rows_for(lesson, content=None):
             for r in rows
         ]
     if lesson.type == "final_test":
-        sections = c.get("test_sections") or c.get("sections")
-        rows = []
-        if sections:
-            for section in sections:
-                for row in section.get("exercises") or section.get("questions") or []:
-                    rows.append(
-                        {
-                            **row,
-                            "_section_label": _plain(
-                                section.get("title") or section.get("section")
-                            ),
-                        }
-                    )
-        else:
-            rows = c.get("questions") or c.get("exercises") or []
-        # Same legacy low-context-cloze policy as the website final-test form.
-        from app.curriculum.routes.grammar_quiz_lessons import (
-            _filter_final_test_questions_for_student,
-        )
+        from app.curriculum.final_exam import source_questions
 
-        return _filter_final_test_questions_for_student(rows, lesson_id=lesson.id)
+        return [{**row, '_section_label': section} if section is not None else row
+                for row, section in source_questions(lesson, c)]
     if lesson.type in READINGS:
         return c.get("comprehension_questions") or c.get("exercises") or c.get("questions") or []
     if lesson.type in QUIZZES:
@@ -1237,7 +1220,7 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         )
         from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES
 
-        if (lesson.type in DISPUTABLE_LESSON_TYPES or weighted_translation_dispute) and questions is not None:
+        if (lesson.type in DISPUTABLE_LESSON_TYPES or weighted_translation_dispute or sealed.get('final_exam_v1')) and questions is not None:
             from app.curriculum.dispute_credit import submitted_mistakes
 
             attempt.submission_nonce = sealed["nonce"]
@@ -1284,7 +1267,8 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
     award = listening_award = None
     if completed:
         trace_translation_reward = lesson.type == 'translation_quiz' or weighted_translation_dispute
-        reward_details = {'submission_nonce': sealed['nonce']} if weighted and trace_translation_reward else {}
+        trace_reward = (weighted and trace_translation_reward) or sealed.get('final_exam_v1')
+        reward_details = {'submission_nonce': sealed['nonce']} if trace_reward else {}
         award = maybe_award_curriculum_xp(
             current_user.id, lesson, db_session=db, score=score if xp_score is None else xp_score,
             **reward_details,

@@ -12,7 +12,8 @@ function page(context, branded = false) {
     const node = {
       id, style: {setProperty(key, value) { this[key] = value; }}, attrs: {}, textContent: '', children: [],
       firstChild: {nodeType: 3, nodeValue: ''},
-      classList: {remove() {}, add() {}, contains(name) { return branded && id === 'lesson-completion' && name === 'lesson-result'; }},
+      classList: {remove() {}, add() {}, toggle(name, on) { node.attrs[name] = on; },
+        contains(name) { return branded && id === 'lesson-completion' && name === 'lesson-result'; }},
       append(...nodes) { this.children.push(...nodes); nodes.forEach(child => { if (child.id) elements[child.id] = child; }); },
       replaceChildren() { this.children = []; },
       getClientRects() { return []; },
@@ -70,6 +71,24 @@ test('final plan slot keeps explanations accessible until the learner navigates'
   assert.equal(p.next.style.display, 'none');
   assert.equal(p.dashboard.attrs.href, '/dashboard?day_secured=1');
   assert.ok(p.elements['completion-retry-lesson']);
+});
+
+test('a course plan result has one primary dashboard action when no required step remains', () => {
+  const p = page({isActive: () => true}, true);
+  p.panel.dataset = {courseEntry: 'plan'};
+  p.window.LessonCompletion.show({reviewResults: true,
+    daily_plan_ctx: {is_daily_plan: true, day_secured: true, dashboard_url: '/dashboard'}});
+  assert.equal(p.dashboard.attrs.href, '/dashboard?day_secured=1');
+  assert.equal(p.dashboard.firstChild.nodeValue.trim(), 'К плану дня');
+  assert.equal(p.dashboard.attrs['lesson-result__primary'], true);
+  assert.equal(p.dashboard.attrs['lesson-result__return'], false);
+});
+
+test('a module entry ignores the previous plan in the same tab', () => {
+  const p = page({isActive: () => true, fetchNextSlot: () => assert.fail('unexpected plan lookup')}, true);
+  p.panel.dataset = {courseEntry: 'module'};
+  p.window.LessonCompletion.show({daily_plan_ctx: {is_daily_plan: true, dashboard_url: '/dashboard'}});
+  assert.equal(p.panel.attrs['data-completion-mode'], 'standalone');
 });
 
 test('legacy final plan slot still redirects to day completion', () => {

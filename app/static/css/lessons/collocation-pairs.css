@@ -133,3 +133,72 @@
   }
   .cp-board :is(button, a) { scroll-margin-bottom: 168px; }
 }
+
+#guided-practice[data-final-layout] .exam-question:has(.cp-assessment) {
+  box-shadow: none;
+}
+#guided-practice[data-final-layout] .cp-assessment {
+  container: assessment-pairs / inline-size;
+  width: 100%;
+  margin: 0 0 .75rem !important;
+}
+.cp-assessment .cp-board {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 2.5vw, 20px);
+}
+.cp-assessment-lane { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.cp-assessment-label { margin: 0; color: var(--cp-muted); font-size: .875rem; font-weight: 600; }
+#guided-practice[data-final-layout] .cp-assessment .cp-tile {
+  min-height: 56px;
+  position: relative;
+}
+#guided-practice[data-final-layout] .cp-assessment .cp-tile:has(.cp-pair-number) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.cp-pair-number {
+  display: grid;
+  place-items: center;
+  min-inline-size: 1.65em;
+  min-block-size: 1.65em;
+  padding-inline: .24em;
+  border: 1px solid var(--cp-accent);
+  border-radius: 999px;
+  color: var(--cp-accent);
+  font-size: .8em;
+  font-variant-numeric: tabular-nums;
+}
+#guided-practice[data-final-layout] .cp-assessment button:focus-visible,
+#guided-practice[data-final-layout] .exam-question:has(.cp-assessment) .exam-step-actions button:focus-visible {
+  outline: 3px solid var(--cp-accent, var(--exam-accent));
+  outline-offset: 3px;
+  box-shadow: none;
+}
+#guided-practice[data-final-layout] .exam-match-instruction {
+  font: 600 1rem/1.35 var(--font-base, sans-serif);
+  margin: 0 0 .75rem;
+}
+#guided-practice[data-final-layout] .exam-question:has(.cp-assessment) .exam-step-actions {
+  padding-block-start: .5rem;
+  border-block-start: 1px solid var(--exam-track);
+}
+.exam-match-skip, .exam-draft-notice {
+  margin: .25rem 0 0;
+  color: var(--exam-muted);
+  font-size: .875rem;
+}
+.exam-match-skip { text-align: center; }
+@media (max-width: 540px) {
+  #guided-practice[data-final-layout]:has(.cp-assessment) { padding-inline: 12px; }
+  #guided-practice[data-final-layout] .exam-question:has(.cp-assessment),
+  #guided-practice[data-final-layout] .exam-card:has(> .cp-assessment) { padding-inline: 12px; }
+  #guided-practice[data-final-layout] .cp-assessment .cp-tile { min-height: 64px; }
+  .cp-assessment .cp-action-detail { flex-wrap: wrap; }
+  .cp-assessment .cp-tile:has(.cp-pair-number) .cp-pair-number {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+@container assessment-pairs (max-width: 12em) {
+  .cp-assessment .cp-board { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+}

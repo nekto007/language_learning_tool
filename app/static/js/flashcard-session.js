@@ -263,6 +263,7 @@ class FlashcardSession {
         const dashboard = {
             href: (plan?.dashboard_url || this.config.resultDashboard) + (!partial && plan?.day_secured ? '?day_secured=1' : ''),
             label: 'К плану дня',
+            plan: true,
         };
         const module = {href: this.config.backUrl, label: 'К списку уроков'};
         let destination = {href: this.config.onCompleteUrl, label: this.config.onCompleteText};

@@ -13,6 +13,8 @@ from typing import Any
 def next_unified_item(
     plan: Mapping[str, Any],
     completion: Mapping[str, bool] | None,
+    *,
+    required_only: bool = False,
 ) -> dict[str, Any] | None:
     """Return the first actionable required/optional item without mutation.
 
@@ -25,7 +27,10 @@ def next_unified_item(
         return None
 
     completion = completion or {}
-    for item in (plan.get('required') or []) + (plan.get('optional') or []):
+    items = plan.get('required') or []
+    if not required_only:
+        items = items + (plan.get('optional') or [])
+    for item in items:
         if (
             not completion.get(item.get('id', ''), False)
             and not item.get('completed', False)

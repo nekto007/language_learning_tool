@@ -34,6 +34,14 @@ def course(native_app, monkeypatch):
     return case
 
 
+def _option(doc: dict, label: str) -> str:
+    return next(option['value'] for option in doc['questions'][0]['options'] if option['label'] == label)
+
+
+def _respond(course, doc: dict, label: str):
+    return submit(course, doc, {'0': _option(doc, label)})
+
+
 def test_final_document_has_no_theory_starter_hints_or_answer_key(course):
     lesson = document(course)
     assert lesson["passing_score"] == 75
@@ -65,7 +73,18 @@ def test_untyped_old_final_document_requires_a_fresh_independent_document(course
     rejected = submit(course, opened, {'0': '0'})
     assert rejected.status_code == 409 and rejected.json['error'] == 'lesson_changed'
     assert LessonAttempt.query.filter_by(user_id=course[0].id, lesson_id=course[2].id).count() == 0
-    assert submit(course, document(course), {'0': '0'}).json['completed']
+    fresh = document(course)
+    assert _respond(course, fresh, 'am').json['completed']
+
+
+def test_previous_signed_final_transport_still_accepts_numeric_options(course):
+    from app.api.native_lessons import _signer
+
+    opened = document(course)
+    signed = _signer().loads(opened['session_token'])
+    signed.pop('final_opaque')
+    opened['session_token'] = _signer().dumps(signed)
+    assert submit(course, opened, {'0': '0'}).json['completed']
 
 
 def test_final_check_never_returns_feedback_and_submission_enforces_attempt_cap(course):
@@ -79,14 +98,14 @@ def test_final_check_never_returns_feedback_and_submission_enforces_attempt_cap(
     assert LessonAttempt.query.filter_by(user_id=course[0].id, lesson_id=model.id).count() == 0
     for attempt in range(3):
         token = first if attempt == 0 else document(course)
-        result = submit(course, token, {"0": "1"})
+        result = _respond(course, token, "is")
         assert result.status_code == 200 and result.json["score"] == 0
         assert not result.json["passed"] and not result.json.get("correction_pending")
         assert result.json["feedback"][0]["expected"] == "am"
     # A lost final response can still be replayed after consuming the cap.
-    assert submit(course, token, {"0": "0"}).json == result.json
+    assert _respond(course, token, "am").json == result.json
     saved = deepcopy(progress_and_attempts(course)[0].data)
-    rejected = submit(course, document(course), {"0": "0"})
+    rejected = _respond(course, document(course), "am")
     assert rejected.status_code == 429 and rejected.json["error"] == "rate_limit_exceeded"
     progress, attempts = progress_and_attempts(course)
     assert progress.data == saved and progress.last_score == 0 and len(attempts) == 3
@@ -180,7 +199,7 @@ def test_final_resume_requires_signed_matching_context_and_exact_input(course, m
     response = client.get(f'/curriculum/api/lesson/{lesson.id}/practice')
     assert response.status_code == 200
     if mismatch is None:
-        assert response.json['lesson']['resume_answers'] == {'0': '1'}
+        assert response.json['lesson']['resume_answers'] == {'0': _option(response.json['lesson'], 'is')}
         for param in ('retry', 'reset'):
             retake = client.get(f'/curriculum/api/lesson/{lesson.id}/practice?{param}=true')
             assert retake.status_code == 200
@@ -225,13 +244,13 @@ def test_ordinary_draft_never_seeds_final_and_private_input_archive_survives_rep
     db.session.refresh(progress)
     assert progress.data == before and _version(progress) == version
     assert '_native_legacy_draft' not in progress.data
-    for token in [opened.json['lesson']['session_token'], None]:
-        if token is None:
+    for doc in [opened.json['lesson'], None]:
+        if doc is None:
             fresh = client.get(f'/curriculum/api/lesson/{lesson.id}/practice')
             assert 'resume_answers' not in fresh.json['lesson'] and '_native_legacy' not in str(fresh.json)
-            token = fresh.json['lesson']['session_token']
+            doc = fresh.json['lesson']
         result = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/submit', headers=headers,
-                             json={'session_token': token, 'answers': {'0': '0'}})
+                             json={'session_token': doc['session_token'], 'answers': {'0': _option(doc, 'am')}})
         assert result.status_code == 200 and result.json['completed']
         db.session.refresh(progress)
         assert progress.data['_native_legacy_draft'] == {'answers': {'0': {
@@ -319,7 +338,7 @@ def test_failed_final_archive_write_preserves_original_input_atomically(course, 
             with pytest.raises(RuntimeError, match='Injected archive/attempt'):
                 ProgressService.update_progress_with_grading(course[0].id, course[2], {'score': 100})
         else:
-            response = submit(course, document(course), {'0': '0'})
+            response = _respond(course, document(course), 'am')
             assert response.status_code == 500
         db.session.rollback()
         db.session.refresh(progress)

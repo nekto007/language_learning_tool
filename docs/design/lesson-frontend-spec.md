@@ -598,6 +598,8 @@ inline `<style>` block.
 
 ### 2.8 collocation_matching
 
+Reuse the same `MatchingPairs` interaction for Collocation Matching and Final Test. In both `practice` and `assessment`, a selection maps opaque left option IDs to right option IDs, and each option belongs to one pair at most. A learner can edit or clear a selection. Practice can check a group and display its verdicts. Assessment saves selections as a draft, counts the question as filled once all pairs are linked, and shows verdicts only after the learner submits the exam. Each host keeps its existing answer encoding and scoring.
+
 **Purpose:** drag-and-drop / click-to-pair phrase ↔ translation matching.
 
 **Content schema (read in `collocation_matching_lesson`):**

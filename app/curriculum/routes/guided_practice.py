@@ -344,11 +344,7 @@ def practice_document(lesson_id):
                 question['web_translation_help_label'] = hint['label']
                 translation_hints[question['id']] = hint
     if value["lesson"]["type"] == "final_test" and not is_lesson_retry_requested():
-        progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
-        lesson = Lessons.query.get(lesson_id)
-        answers = _legacy_final_answers(value["lesson"]["questions"], progress, lesson=lesson)
-        if answers:
-            value["lesson"]["resume_answers"] = answers
+        _attach_legacy_exam_answers(value, lesson_id)
     if value["lesson"].get("quiz_family") and not is_lesson_retry_requested():
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
         if progress and progress.status == 'in_progress':
@@ -377,6 +373,18 @@ def _practice_result_identity(lesson_id: int) -> Any:
     return jsonify(
         success=True, account_id=str(current_user.id), lesson=identity,
     )
+
+
+def _attach_legacy_exam_answers(value: dict, lesson_id: int) -> None:
+    from app.api.native_lessons import project_questions
+    from app.curriculum.final_exam import encode_saved_answers
+
+    progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
+    lesson = Lessons.query.get(lesson_id)
+    questions = project_questions(lesson)
+    answers = _legacy_final_answers(questions, progress, lesson=lesson)
+    if answers:
+        value['lesson']['resume_answers'] = encode_saved_answers(lesson_id, questions, answers)
 
 
 def _legacy_final_answers(questions: list[dict[str, Any]], progress: LessonProgress | None,
@@ -630,3 +638,72 @@ def practice_submit(lesson_id):
     from app.api.native_lessons import course_submission
 
     return course_submission(lesson_id, allow_web_course=True)
+
+
+@lessons_bp.get('/api/lesson/<int:lesson_id>/practice/final-exam/v1')
+@login_required
+@course_errors
+def web_final_exam(lesson_id: int) -> Response:
+    from app.api.native_lessons import course_document
+    from app.curriculum.final_exam import web_translation_instructions
+    from app.utils.time_utils import get_user_local_date
+
+    # Keep the canonical lesson in the identity map across document projection
+    # and display enrichment, including when another session edits the lesson.
+    lesson = Lessons.query.get(lesson_id)
+    value = course_document(lesson_id, web_course=request.args.get('mode') == 'course', final_exam_v1=True).get_json()
+    web_translation_instructions(lesson, value['lesson']['questions'])
+    value['account_id'] = str(current_user.id)
+    value['lesson']['study_day'] = get_user_local_date(current_user.id).isoformat()
+    if not is_lesson_retry_requested():
+        _attach_legacy_exam_answers(value, lesson_id)
+    return jsonify(value)
+
+
+@lessons_bp.post('/api/lesson/<int:lesson_id>/practice/final-exam/v1/start', defaults={'operation': 'start'})
+@lessons_bp.post('/api/lesson/<int:lesson_id>/practice/final-exam/v1/resume', defaults={'operation': 'resume'})
+@login_required
+@limiter.limit('10 per minute', key_func=get_authenticated_user_key)
+@course_errors
+def web_final_exam_edition(lesson_id: int, operation: str) -> Response | tuple[Response, int]:
+    from app.curriculum.final_exam import edition_document
+
+    return edition_document(lesson_id, request.get_json(silent=True), start=operation == 'start', web=True)
+
+
+@lessons_bp.post('/api/lesson/<int:lesson_id>/practice/final-exam/v1/submit')
+@login_required
+@limiter.limit('30 per minute', key_func=get_authenticated_user_key)
+@course_errors
+def web_final_exam_submit(lesson_id: int) -> Response | tuple[Response, int]:
+    from app.api.native_lessons import course_submission
+
+    return course_submission(lesson_id, allow_web_course=True, require_final_exam_v1=True)
+
+
+@lessons_bp.get('/api/lesson/<int:lesson_id>/practice/final-exam/v1/attempts')
+@login_required
+@course_errors
+def web_final_exam_history(lesson_id: int) -> Response:
+    from app.curriculum.final_exam import receipt_history
+
+    return receipt_history(lesson_id)
+
+
+@lessons_bp.get('/api/lesson/<int:lesson_id>/practice/final-exam/v1/attempts/<receipt_id>')
+@login_required
+@course_errors
+def web_final_exam_receipt(lesson_id: int, receipt_id: str) -> Response:
+    from app.curriculum.final_exam import owned_receipt, receipt_payload
+
+    return jsonify(receipt_payload(owned_receipt(lesson_id, receipt_id)))
+
+
+@lessons_bp.post('/api/lesson/<int:lesson_id>/practice/final-exam/v1/attempts/<receipt_id>/disputes')
+@login_required
+@limiter.limit('10 per minute', key_func=get_authenticated_user_key)
+@course_errors
+def web_final_exam_dispute(lesson_id: int, receipt_id: str) -> Response:
+    from app.curriculum.final_exam import report_variant
+
+    return jsonify(report_variant(lesson_id, receipt_id, request.get_json(silent=True)))

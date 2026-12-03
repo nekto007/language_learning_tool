@@ -141,5 +141,5 @@
   <script type="application/json" id="shadow-web-plan" nonce="{{ csp_nonce }}">{{
     (daily_plan_ctx.to_dict() if daily_plan_ctx else none)|tojson }}</script>
 </section>
-<script type="module" src="{{ url_for('static', filename='js/shadow-playback.js', v='20261203-shadow-final') }}" nonce="{{ csp_nonce }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/shadow-playback.js', v='20261203-course-plan-cta') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

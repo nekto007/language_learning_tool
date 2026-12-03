@@ -74,6 +74,13 @@ def proposed_edit(lesson: Lessons, row: dict, question: dict, answer: str, label
             or '<' in answer or '>' in answer or not answer.isprintable()
             or row.get('guided_key') or content_for(lesson).get('learning_steps')):
         return None
+    if lesson.type == 'final_test':
+        from app.curriculum.final_exam import eligible_row, grade_variant
+
+        if label != 'valid_variant' or not eligible_row(row) or grade_variant(row, answer)['correct']:
+            return None
+        patch = {'acceptable_answers': [*row.get('acceptable_answers', []), answer]}
+        return patch if grade_variant({**row, **patch}, answer)['correct'] else None
     if lesson.type == 'translation':
         if label != 'valid_variant' or grade_translation_item(row, answer)['correct']:
             return None
@@ -157,8 +164,13 @@ def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
             _finish_without_verdict(case, 'stale', 'Версия задания изменилась после отправки.')
             return
         question = _question(lesson, case)
-        feedback = (grade_translation_item(row, answer) if lesson.type == 'translation'
-                    else check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
+        if lesson.type == 'final_test':
+            from app.curriculum.final_exam import grade_variant
+
+            feedback = grade_variant(row, answer)
+        else:
+            feedback = (grade_translation_item(row, answer) if lesson.type == 'translation'
+                        else check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
         correct, shown, expected = feedback['correct'], feedback['answer'], feedback['expected']
         model_row = {k: v for k, v in row.items() if k in ROW_FIELDS}
         if lesson.type == 'translation':
@@ -292,7 +304,12 @@ def apply_review_patch(case: AnswerDispute, source: Lessons | GrammarExercise, p
         previous = _digest(content)
         from app.curriculum.answer_disputes import _source_rows_field
 
-        rows = content[_source_rows_field(source, content)]
+        if source.type == 'final_test':
+            from app.curriculum.final_exam import authored_rows
+
+            rows = authored_rows(source, content)
+        else:
+            rows = content[_source_rows_field(source, content)]
         rows[int(case.question_id)].update(patch)
         source.content = content
         revisions = {'previous_revision': previous, 'updated_revision': _digest(content)}

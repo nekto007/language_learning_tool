@@ -148,7 +148,7 @@ def _context(lesson: Lessons, web_course: bool) -> dict:
 
     if not web_course:
         plan = build_lesson_context(current_user.id, db, current_lesson_id=lesson.id,
-                                   from_param='linear_plan', require_current_lesson=True)
+                                   from_param='linear_plan', require_current_lesson=True, course_completion=True)
         return {'links': {}, 'daily_plan': plan.to_dict() if plan.is_daily_plan else {
             'dashboard_url': url_for('words.dashboard'), 'next_slot_url': None, 'day_secured': False,
         }}

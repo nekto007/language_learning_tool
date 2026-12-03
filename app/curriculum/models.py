@@ -30,6 +30,40 @@ from config.settings import PASSING_SCORE_PERCENT
 logger = logging.getLogger(__name__)
 
 
+class FinalExamSession(db.Model):
+    """Private exam edition bound to the nonce of the signed start token."""
+
+    __tablename__ = 'final_exam_sessions'
+
+    id = Column(String(32), primary_key=True)
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), nullable=False)
+    course = Column(Boolean, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    snapshot = Column(JSON, nullable=False)
+
+    __table_args__ = (Index('ix_final_exam_sessions_user_expiry', 'user_id', 'expires_at'),)
+
+
+class FinalExamReceipt(db.Model):
+    """Private, repeatable receipt of a versioned final-exam submission."""
+
+    __tablename__ = 'final_exam_receipts'
+
+    id = Column(String(32), primary_key=True)
+    attempt_id = Column(Integer, ForeignKey('lesson_attempts.id', ondelete='CASCADE'), nullable=False, unique=True)
+    revision = Column(String(64), nullable=False)
+    answers_digest = Column(String(64), nullable=False)
+    study_day = Column(Date, nullable=False)
+    streak_multiplier = Column(Float, nullable=False)
+    original_score = Column(Float, nullable=False)
+    qualified_at = Column(DateTime(timezone=True))
+    xp_awarded = Column(Integer, nullable=False)
+    review = Column(JSON, nullable=False)
+
+    attempt = relationship('LessonAttempt')
+
+
 class CEFRLevel(db.Model):
     """Model representing a CEFR language proficiency level (A1, A2, B1, B2, C1)"""
     __tablename__ = 'cefr_levels'

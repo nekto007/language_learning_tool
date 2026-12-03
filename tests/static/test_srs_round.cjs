@@ -172,7 +172,8 @@ test('Card results show one source return and show only that return at course en
     ];
     for (const example of cases) {
         const session = Object.create(proto);
-        const primary = {}, back = {}, retry = {};
+        const primary = {}, retry = {}, backClasses = new Set();
+        const back = {classList: {toggle(name, on) { if (on) backClasses.add(name); else backClasses.delete(name); }}};
         const nodes = {'[data-result-primary]': primary, '[data-result-back]': back, '[data-result-retry]': retry};
         session.cardResult = {querySelector: selector => nodes[selector]};
         session.config = {lessonMode:true, backUrl:moduleUrl, resultDashboard:'/dashboard',
@@ -182,6 +183,7 @@ test('Card results show one source return and show only that return at course en
         assert.equal(primary.href ?? null, example.primary);
         assert.equal(retry.hidden, example.partial || !example.primary);
         assert.equal(back.hidden, !example.back);
+        assert.equal(backClasses.has('lesson-result__primary'), !example.primary && example.back[0].startsWith('/dashboard'));
         if (example.back) assert.deepEqual([back.href, back.textContent], example.back);
     }
 });

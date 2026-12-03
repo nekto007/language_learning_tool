@@ -74,20 +74,6 @@
     return node;
   }
 
-  function tile(item, lane, state, note, unavailable = false) {
-    const button = text('button', '', 'cp-tile');
-    button.type = 'button';
-    button.dataset[lane] = item.id;
-    button.dataset.state = state;
-    button.setAttribute('aria-pressed', String(lane === 'en' && active === item.id));
-    button.setAttribute('aria-disabled', String(unavailable));
-    const label = text('span', item.label, 'cp-label');
-    label.lang = lane === 'en' ? 'en' : 'ru';
-    button.append(label);
-    if (note) button.append(text('span', note, 'cp-meta'));
-    return button;
-  }
-
   function addAudio(container, item) {
     if (!item.audio) return;
     const key = item.id + ':' + item.audio;
@@ -123,23 +109,17 @@
     audio.src = item.audio;
   }
 
-  function pairRows() {
-    const used = new Set([...Object.values(round.locked), ...Object.values(selection)]);
-    const rows = round.left.map(item => {
-      const locked = round.locked[item.id];
-      const draft = selection[item.id];
-      const rejected = round.verdicts[item.id];
-      const miss = !locked && !draft && rejected?.correct === false ? rejected.right : null;
-      const target = locked || draft || (miss && !used.has(miss) ? miss : null);
-      return {item, locked, draft, miss, target};
-    });
-    const assigned = new Set(rows.map(row => row.target).filter(Boolean));
-    const free = round.right.filter(item => !assigned.has(item.id));
-    const byId = new Map(round.right.map(item => [item.id, item]));
-    return rows.map(row => ({
-      ...row, option: row.target ? byId.get(row.target) : free.shift(),
-    }));
-  }
+  const paintPairs = window.LLTMatchingPairs.create(board, {
+    surface: root, mode: 'practice', canInteract: () => !busy,
+    decorateLeft: addAudio, completeFocus: '[data-cp-check]',
+    languages: {en: 'en', ru: 'ru'},
+    onChange: (matches, selected, focus) => {
+      selection = matches;
+      active = selected;
+      saveDraft();
+      render(focus);
+    },
+  });
 
   function render(focus) {
     body.hidden = false;
@@ -149,26 +129,8 @@
     const percent = 100 * round.solved / round.total;
     find('#cp-progress-fill').style.width = percent + '%';
     find('#cp-progress-track').setAttribute('aria-valuenow', Math.round(percent));
-    root.classList.toggle('cp-long', [...round.left, ...round.right].some(item => item.label.length >= 36));
-    root.classList.toggle('cp-selecting', Boolean(active));
     const correct = new Set(Object.values(round.locked));
-    const rows = pairRows().map(({item, locked, draft, miss, target, option}) => {
-      const state = locked ? 'correct' : draft ? 'selected' : miss ? 'incorrect' : '';
-      const note = locked ? 'Верно' : draft ? 'Сопоставлено' : miss ? 'Неверно' : '';
-      const row = text('div', '', 'cp-row');
-      row.toggleAttribute('data-linked', Boolean(target));
-      const phrase = text('div', '', 'cp-pair');
-      phrase.classList.toggle('cp-pair--active', active === item.id);
-      phrase.append(tile(item, 'en', state, note, Boolean(locked) || Boolean(advance)));
-      addAudio(phrase, item);
-      row.append(phrase);
-      if (option) {
-        row.append(tile(option, 'ru', target ? state : '', target ? note : '',
-          !active || Boolean(locked || draft || advance)));
-      }
-      return row;
-    });
-    board.replaceChildren(...rows);
+    paintPairs({...round, selection, active, readOnly: Boolean(advance)});
     help.textContent = advance ? 'Все пары в этой группе верны.'
       : active ? 'Выберите перевод для выделенной фразы.'
       : Object.values(round.verdicts).some(item => !item.correct) ? 'Исправьте ошибочные пары.'
@@ -260,30 +222,6 @@
       exercise.setAttribute('aria-busy', 'false');
     }
   }
-
-  board.addEventListener('click', event => {
-    const button = event.target.closest('[data-en]');
-    if (!button || busy || button.getAttribute('aria-disabled') === 'true') return;
-    const id = button.dataset.en;
-    if (selection[id]) {
-      delete selection[id];
-      active = null;
-    } else {
-      active = active === id ? null : id;
-    }
-    saveDraft();
-    render(active && event.detail === 0 ? '[data-ru][aria-disabled="false"]' : '[data-en="' + id + '"]');
-  });
-
-  board.addEventListener('click', event => {
-    const button = event.target.closest('[data-ru]');
-    if (!active || !button || busy || button.getAttribute('aria-disabled') === 'true') return;
-    selection[active] = button.dataset.ru;
-    active = null;
-    saveDraft();
-    const next = round.left.find(item => !round.locked[item.id] && !selection[item.id]);
-    render(next ? '[data-en="' + next.id + '"]' : '[data-cp-check]');
-  });
 
   clear.addEventListener('click', () => { if (!busy) { clearDraft(); render('[data-cp-clear]'); } });
   retry.addEventListener('click', () => { if (!busy) open(); });

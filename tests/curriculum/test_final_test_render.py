@@ -229,7 +229,7 @@ class TestOptionsShuffled:
             expected = f'ans{index}' if index < 6 else f'heard{index - 6}'
             assert expected in [option['label'] for option in q['options']]
             assert not {'correct', 'correct_answer', 'answer', 'explanation'} & q.keys()
-        assert any(q['options'][0]['value'] != '0' for q in option_qs), 'options rendered in source order'
+        assert any(q['options'][0]['label'] != 'correct' for q in option_qs), 'options rendered in source order'
 
     def test_source_ids_and_shuffled_order_survive_reloading(self, app, db_session, _module, test_user, client):
         lesson = _make_lesson(db_session, _module)
@@ -279,9 +279,10 @@ class TestMatchingColumnShuffled:
         orders = set()
         for _ in range(8):
             question = _practice_document(client, lesson)['questions'][10]
-            ids = [int(option['value']) for option in question['options']]
-            assert sorted(ids) == [0, 1, 2, 3]
-            assert {o['value']: o['label'] for o in question['options']} == {'0': 'кот', '1': 'пёс', '2': 'корова', '3': 'курица'}
+            ids = [option['value'] for option in question['options']]
+            assert len(set(ids)) == 4 and all(len(value) == 24 for value in ids)
+            assert set(ids).isdisjoint(option['value'] for option in question['left_options'])
+            assert {o['label'] for o in question['options']} == {'кот', 'пёс', 'корова', 'курица'}
             orders.add(tuple(ids))
         assert len(orders) == 1
 
@@ -377,7 +378,9 @@ class TestResumeAdversarial:
         db_session.commit()
 
         document = _practice_document(client, lesson)
-        assert document['resume_answers'] == {'0': '0', '2': '0'}
+        expected = {qid: next(option['value'] for option in document['questions'][int(qid)]['options']
+                              if option['label'] == answers[int(qid)]['value']) for qid in ('0', '2')}
+        assert document['resume_answers'] == expected
         assert 'correct_answers' not in document and 'feedback' not in document
         all_answers = [{'value': q['options'][0]['label'], 'correct': True}
                        for q in document['questions'][:10]]
@@ -399,7 +402,12 @@ class TestResumeAdversarial:
 
         restored = _practice_document(client, lesson)
         assert len(restored['resume_answers']) == 11
-        assert json.loads(restored['resume_answers']['10']) == {'0': '1', '1': '0', '2': '3', '3': '2'}
+        match = restored['questions'][10]
+        left = {option['label']: option['value'] for option in match['left_options']}
+        right = {option['label']: option['value'] for option in match['options']}
+        assert json.loads(restored['resume_answers']['10']) == {
+            left[pair['left']]: right[pair['right']] for pair in all_answers[10]['pairs']
+        }
         assert 'correct_answers' not in restored and not restored['immediate_feedback']
 
 

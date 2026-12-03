@@ -292,12 +292,14 @@ def project_course_document(lesson: 'Lessons', questions: list[dict], content: d
 
 
 def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool = False,
-                    weighted_client: bool = False) -> Response:
+                    weighted_client: bool = False, final_exam_v1: bool = False) -> Response:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
     from app.curriculum.constants import QUIZ_FAMILY, is_objective_practice
     from app.grammar_lab.guided_learning import lesson_reference
 
     lesson, progress = _lesson_and_progress(lesson_id)
+    if final_exam_v1 and lesson.type != 'final_test':
+        raise NativeLessonError('not_found', 404)
     if web_course and lesson.type != 'final_test' and not is_objective_practice(lesson):
         raise NativeLessonError('not_found', 404)
     lesson._native_challenge = not web_course and _guard_plan(lesson_id) == "challenge"
@@ -342,6 +344,16 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
 
         question = questions[0]
         sealed['writing_prompt_snapshot'] = writing_snapshot(payload['title'], question['prompt'], question.get('translation'))
+    if lesson.type == 'final_test':
+        from app.curriculum.final_exam import add_exam_document, public_questions
+
+        sealed['final_opaque'] = True
+        if final_exam_v1:
+            sealed['final_exam_v1'] = True
+            add_exam_document(lesson, payload, questions)
+            sealed['draft_revision'] = payload['exam']['draft_revision']
+        else:
+            payload.update(questions=public_questions(lesson_id, questions), theory=[])
     payload['session_token'] = _signer().dumps(sealed)
     return jsonify(success=True, lesson=payload)
 
@@ -473,7 +485,7 @@ def submit_native_lesson(lesson_id):
     return course_submission(lesson_id)
 
 
-def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Response | tuple[Response, int]:
+def course_submission(lesson_id: int, *, allow_web_course: bool = False, require_final_exam_v1: bool = False) -> Response | tuple[Response, int]:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
     from app.auth.models import User
     from app.curriculum.constants import QUIZ_FAMILY, get_lesson_passing_score
@@ -500,6 +512,9 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Resp
         raise NativeLessonError('access_denied', 403)
     if sealed.get('web_round'):
         raise NativeLessonError('lesson_changed', 409)
+    final_exam_v1 = sealed.get('final_exam_v1') is True and sealed.get('lesson_type') == 'final_test'
+    if require_final_exam_v1 and not final_exam_v1:
+        raise NativeLessonError('lesson_changed', 409)
     web_course = sealed.get('web_course') is True
     if web_course and not allow_web_course:
         raise NativeLessonError('access_denied', 403)
@@ -517,6 +532,11 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Resp
     # A waiting duplicate then reads that marker instead of grading again.
     try:
         db.session.query(User.id).filter(User.id == current_user.id).with_for_update().one()
+        if final_exam_v1:
+            from app.curriculum.final_exam import replay
+
+            if versioned_receipt := replay(lesson_id, sealed['nonce'], data['answers']):
+                return jsonify(versioned_receipt)
         lesson, progress = _lesson_and_progress(lesson_id)
         if allow_web_course and lesson.type == 'listening_immersion':
             from app.curriculum.constants import is_objective_practice
@@ -525,7 +545,7 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Resp
                 raise NativeLessonError('playback_required', 409)
         lesson._native_challenge = plan_kind == "challenge"
         saved = (progress.data or {}).get('_native_submission') if progress and isinstance(progress.data, dict) else None
-        if isinstance(saved, dict) and saved.get('nonce') == sealed.get('nonce'):
+        if not final_exam_v1 and isinstance(saved, dict) and saved.get('nonce') == sealed.get('nonce'):
             return jsonify(saved['response'])
         correction_saved = (progress.data or {}).get('quiz_correction') if progress and isinstance(progress.data, dict) else None
         receipt = correction_saved.get('receipt') if isinstance(correction_saved, dict) else None
@@ -535,18 +555,35 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Resp
             raise NativeLessonError('lesson_changed', 409)
         if expired:
             raise NativeLessonError('lesson_changed', 409)
-        if sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
-            raise NativeLessonError('lesson_changed', 409)
+        if lesson.type == 'final_test' and sealed.get('lesson_type') == 'final_test':
+            from app.curriculum.final_exam import limit_state
+
+            if plan_error is not None:
+                raise plan_error
+            limit = limit_state(lesson_id)
+            if limit['retry_after']:
+                if final_exam_v1:
+                    return jsonify(success=False, error='attempts_exhausted', **limit), 429
+                raise NativeLessonError('rate_limit_exceeded', 429)
         from app.curriculum.dispute_credit import course_revision_matches, submitted_mistakes
 
-        revision = _digest(_content(lesson))
-        if (not _session_type_matches(sealed, lesson)
-                or not course_revision_matches(sealed, lesson, revision) or sealed.get('version') != _version(progress)):
+        if not _session_type_matches(sealed, lesson) or sealed.get('version') != _version(progress):
             raise NativeLessonError('lesson_changed', 409)
-        sealed['revision'] = revision
+        edition = None
+        if final_exam_v1 and sealed.get('edition') is True:
+            from app.curriculum.final_exam import edition_for_submission
+
+            edition = edition_for_submission(lesson_id, sealed)
+        else:
+            if sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
+                raise NativeLessonError('lesson_changed', 409)
+            revision = _digest(_content(lesson))
+            if not course_revision_matches(sealed, lesson, revision):
+                raise NativeLessonError('lesson_changed', 409)
+            sealed['revision'] = revision
         if plan_error is not None:
             raise plan_error
-        questions = project_questions(lesson)
+        questions = edition.snapshot['questions'] if edition is not None else project_questions(lesson)
         if sealed.get('quiz_phase') == 'correction':
             from app.api.quiz_corrections import check_correction
             correction = check_correction(lesson, progress, sealed)
@@ -554,11 +591,17 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Resp
         answers = data['answers']
         if not isinstance(answers, dict) or set(answers) != {q['id'] for q in questions}:
             raise NativeLessonError('invalid_input')
+        transport_answers = answers
         for q in questions:
             answer = answers[q['id']]
             if not isinstance(answer, str) or not answer.strip() or len(answer) > (50000 if q.get('input') in ('essay','long_text') else 20000 if q.get('input') in ('match','order','translation_review') else 2000):
                 raise NativeLessonError('invalid_input')
-            if q['options'] and q.get('input') in (None,'choice') and answer not in {o['value'] for o in q['options']}:
+        if lesson.type == 'final_test' and sealed.get('final_opaque') is True:
+            from app.curriculum.final_exam import decode_answers
+
+            answers = decode_answers(lesson_id, questions, answers, edition=edition, complete=final_exam_v1)
+        for q in questions:
+            if q['options'] and q.get('input') in (None, 'choice') and answers[q['id']] not in {o['value'] for o in q['options']}:
                 raise NativeLessonError('invalid_input')
         from app.api.native_content import is_extended, grade as grade_extended, persist as persist_extended
         if sealed.get('quiz_phase') == 'correction':
@@ -567,7 +610,15 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False) -> Resp
         from app.api.quiz_corrections import FLOW
         if is_extended(lesson) or sealed.get('quiz_flow') == FLOW:
             passing = get_lesson_passing_score(lesson)
-            grade, feedback, assessment, completed = grade_extended(lesson, questions, answers, passing)
+            grade, feedback, assessment, completed = grade_extended(
+                lesson, questions, answers, passing, selected_rows=edition.snapshot['rows'] if edition is not None else None,
+            )
+            if final_exam_v1:
+                from app.curriculum.final_exam import store_submission
+
+                result = store_submission(lesson, progress, sealed, questions, answers, grade, feedback, assessment,
+                                          transport_answers=transport_answers, edition=edition)
+                return jsonify(result), 200 if result['success'] else 429
             return jsonify(persist_extended(lesson, progress, grade, feedback, assessment, completed, sealed, passing, answers=answers, questions=questions))
         content = _content(lesson)
         rows = content.get('exercises' if lesson.type == 'grammar' else 'questions', [])
@@ -628,3 +679,65 @@ def review_native_translation(lesson_id):
     from app.curriculum.translation_review import review_item
     result = review_item(lesson,current_user.id,data['index'],data['answer'],data.get('review_token'),data.get('confirm') is True)
     return jsonify(result), 200 if result.get('success') else 400
+
+
+@api_native_lessons.get('/lessons/<int:lesson_id>/final-exam/v1')
+@api_bearer_required
+@limiter.limit('60 per minute', key_func=get_authenticated_user_key)
+def native_final_exam(lesson_id: int) -> Response:
+    return course_document(lesson_id, web_course=request.args.get('mode') == 'course', final_exam_v1=True)
+
+
+@api_native_lessons.post('/lessons/<int:lesson_id>/final-exam/v1/start', defaults={'operation': 'start'})
+@api_native_lessons.post('/lessons/<int:lesson_id>/final-exam/v1/resume', defaults={'operation': 'resume'})
+@csrf.exempt
+@api_bearer_required
+@limiter.limit('10 per minute', key_func=get_authenticated_user_key)
+def native_final_exam_edition(lesson_id: int, operation: str) -> Response | tuple[Response, int]:
+    from app.curriculum.final_exam import edition_document
+
+    return edition_document(lesson_id, request.get_json(silent=True), start=operation == 'start', web=False)
+
+
+@api_native_lessons.post('/lessons/<int:lesson_id>/final-exam/v1/submit')
+@csrf.exempt
+@api_bearer_required
+@limiter.limit('30 per minute', key_func=get_authenticated_user_key)
+def native_final_exam_submit(lesson_id: int) -> Response | tuple[Response, int]:
+    return course_submission(lesson_id, allow_web_course=True, require_final_exam_v1=True)
+
+
+@api_native_lessons.get('/lessons/<int:lesson_id>/final-exam/v1/attempts')
+@api_bearer_required
+def native_final_exam_history(lesson_id: int) -> Response:
+    from app.curriculum.final_exam import receipt_history
+
+    return receipt_history(lesson_id)
+
+
+@api_native_lessons.get('/lessons/<int:lesson_id>/final-exam/v1/attempts/<receipt_id>')
+@api_bearer_required
+def native_final_exam_receipt(lesson_id: int, receipt_id: str) -> Response:
+    from app.curriculum.final_exam import owned_receipt, receipt_payload
+
+    return jsonify(receipt_payload(owned_receipt(lesson_id, receipt_id)))
+
+
+@api_native_lessons.post('/lessons/<int:lesson_id>/final-exam/v1/attempts/<receipt_id>/disputes')
+@csrf.exempt
+@api_bearer_required
+@limiter.limit('10 per minute', key_func=get_authenticated_user_key)
+def native_final_exam_dispute(lesson_id: int, receipt_id: str) -> Response:
+    from app.curriculum.final_exam import report_variant
+
+    return jsonify(report_variant(lesson_id, receipt_id, request.get_json(silent=True)))
+
+
+@api_native_lessons.post('/lessons/<int:lesson_id>/final-exam/v1/attempts/<receipt_id>/reaction')
+@csrf.exempt
+@api_bearer_required
+@limiter.limit('20 per minute', key_func=get_authenticated_user_key)
+def native_final_exam_feedback(lesson_id: int, receipt_id: str) -> Response:
+    from app.curriculum.final_exam import rate_exam
+
+    return jsonify(rate_exam(lesson_id, receipt_id, request.get_json(silent=True)))
