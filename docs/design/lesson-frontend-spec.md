@@ -211,6 +211,12 @@ shared `.result-badge` classes; add autosize behaviour to textarea.
 **Purpose:** translate a Russian sentence into English, with optional
 clickable hint words.
 
+В веб-уроках Translation и Translation Quiz раскрытие подсказки до первой
+проверки влияет на группировку ответов по самостоятельности. Отдельного
+штрафа за подсказку и строки штрафа в итоге нет. XP рассчитывается по
+результату первых проверок. В открытом переводе и заданиях с критериями
+самопроверка сохраняется без автоматического итогового процента.
+
 **Content schema (read in `translation_lesson`):**
 
 - `russian: str` — source sentence.

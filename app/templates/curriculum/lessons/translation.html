@@ -2,8 +2,8 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/sentence-practice.css', v='20261202-translation') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/translation-feedback.css', v='20261202-help') }}">
-<script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261202-help') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/translation-feedback.css', v='20261203-translation-final') }}">
+<script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261203-translation-final') }}" defer></script>
 {% endblock %}
 
 {% block lesson_content %}
@@ -79,9 +79,9 @@
             spellcheck="false"></textarea>
         </div>
 
-        <div class="translation-item__feedback" id="tr-feedback-{{ item_idx }}" role="status"></div>
+        <div class="translation-item__feedback" data-feedback-panel id="tr-feedback-{{ item_idx }}" role="status"></div>
         <button class="lsn-btn lsn-btn--primary translation-item__check" type="button" disabled
-                data-translation-check="{{ item_idx }}">{{ _('Проверить ответ') }}</button>
+                data-feedback-action data-translation-check="{{ item_idx }}">{{ _('Проверить ответ') }}</button>
       </article>
       {% endfor %}
       {% if items %}</div>{% endif %}
@@ -236,7 +236,7 @@ function _showCorrect(idx, details) {
     input.classList.add('input--correct', 'translation-input--correct');
     input.readOnly = true;
   }
-  _translationPanel(idx, {correct: true, punctuation: details?.punctuation});
+  _translationPanel(idx, {correct: true, punctuation: details?.punctuation, answer: input?.value});
   _updateProgress();
   _maybeFinalize();
 }

@@ -5,7 +5,7 @@
 
 {% block styles %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261203-feedback-gap') }}">
 <style>
 
 /* ── Scoped Lesson Variables ── */
@@ -448,6 +448,7 @@
   <div class="lsn-header">
     <div class="lsn-header__top">
       <div class="lsn-header__left">
+        {% if lesson.type == 'translation' %}<p class="lesson-type-translation">{{ _('Перевод') }}</p>{% endif %}
         <h1 class="lsn-title">{{ issued_writing_title if issued_writing_title is defined else lesson_display_title|default(practice_topic(lesson)) }}</h1>
       </div>
       {# Derive the module's lesson count from the lesson's parent module

@@ -1240,34 +1240,38 @@
     const groups = [
       ['Самостоятельно с первого раза', stats.independent_first],
       ['С подсказкой с первого раза', stats.assisted_first],
-      ['После исправления ошибок', stats.corrected],
+      ['После исправлений', stats.corrected],
     ];
     if (groups.some(([, count]) => !Number.isInteger(count) || count < 0)
         || groups.reduce((sum, [, count]) => sum + count, 0) !== total) return false;
+
     const section = node('section', null, 'translation-result-stats');
-    section.setAttribute('aria-label', 'Самостоятельность в переводе');
+    if (!window.LessonCompletion?.presentScore?.(section, result.score)) return false;
+    const score = section.querySelector('.lesson-result__score');
+    const caption = score?.querySelector('p');
+    if (!caption || !score.querySelector('.lesson-result__ring')) return false;
+    const summary = node('div', null, 'translation-result-stats__summary');
+    score.append(summary);
+    summary.append(caption, node('span', 'С учётом исправлений'),
+      node('strong', `${stats.independent_first + stats.assisted_first} из ${total}`),
+      node('span', 'Верно с первого раза'));
+    const distribution = node('section', null, 'translation-result-stats__distribution');
+    distribution.append(node('h3', 'Как вы справились'));
+    const bar = node('div', null, 'translation-result-stats__bar');
+    bar.setAttribute('aria-hidden', 'true');
+    const counts = node('dl', null, 'translation-result-stats__counts');
     for (const [label, count] of groups) {
-      const group = node('div', null, 'translation-result-stats__group');
-      const bar = node('progress');
-      bar.max = total;
-      bar.value = count;
-      bar.setAttribute('aria-label', label);
-      group.append(node('p', label), node('strong', String(count)), bar);
-      section.append(group);
-    }
-    const percent = count => (count * 100 / total).toLocaleString('ru', {maximumFractionDigits: 2}) + '%';
-    const metrics = node('dl', null, 'translation-result-stats__metrics');
-    for (const [label, value] of [
-      ['Итог с исправлениями', result.score + '%'],
-      ['Верно с первого раза', percent(stats.independent_first + stats.assisted_first)],
-      ['Самостоятельно с первого раза', percent(stats.independent_first)],
-      ['Прямой штраф за подсказки', '0 XP'],
-    ]) {
+      const segment = node('span');
+      segment.style.flexGrow = String(count);
+      bar.append(segment);
       const item = node('div');
-      item.append(node('dt', label), node('dd', value));
-      metrics.append(item);
+      item.append(node('dt', label), node('dd', String(count)));
+      counts.append(item);
     }
-    section.append(metrics);
+    const finished = node('p', `Решено: ${total} из ${total}`, 'translation-result-stats__solved');
+    finished.prepend(grammarIcon('check-circle'));
+    distribution.append(bar, counts, finished);
+    section.append(distribution);
     parent.append(section);
     return true;
   };
@@ -1566,6 +1570,7 @@
         list.append(row);
       }
       if (list.childElementCount) verdict.append(list);
+      verdict.dataset.feedbackPanel = '';
       card.append(verdict);
     }
     const note = node('p', null, 'practice-audio__instruction');
@@ -1600,6 +1605,8 @@
         && (!played || !editable.length || editable.some(id => !state.answers[id]?.trim())));
     }
     refresh();
+    if (reviewed) note.dataset.feedbackPanel = '';
+    if (reviewed || reviewingErrors) check.dataset.feedbackAction = '';
     card.append(note, check);
     const inputOrder = [...passage.querySelectorAll('input:not([readonly])')];
     inputOrder.forEach((field, index) => {
@@ -1735,9 +1742,9 @@
       }
       if (panel) {
         renderer(panel, {version: 1, ...((!grammarLayout || !r.web_weighted) && {xp_awarded: r.xp_awarded}),
-          ...(audioBlankLayout && {xp_rewards: practiceRewardParts(r)})});
+          ...((audioBlankLayout || translationPractice) && {xp_rewards: practiceRewardParts(r)})});
         if (quizFamily && !translationMetrics) quizResult(summary, panel, r);
-        if (quizFamily || dictationLayout) practiceRewards(panel, r);
+        if ((quizFamily && !translationPractice) || dictationLayout) practiceRewards(panel, r);
         if (dictationLayout) dictationResult(summary, r);
       }
       if (!grammarLayout && !(retryLayout && panel) && (!readingLayout || !completedResult(r)) && !theoryFinished && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
@@ -1873,6 +1880,10 @@
       if (lessonCardLayout) {
         control.classList.add('grammar-lesson-card__action');
         if (next) control.append(grammarIcon('arrow-right'));
+      }
+      if (state.checks[q.id]) {
+        questionCard.lastElementChild.dataset.feedbackPanel = '';
+        control.dataset.feedbackAction = '';
       }
       questionCard.append(control);
       return control;
@@ -2016,7 +2027,7 @@
         const canReport = translationQuizLayout && !feedback.correct && !issue
           && /[a-z]/i.test(feedback.answer || '') && root.dataset.reviewOnly !== 'true';
         const box = window.TranslationFeedback.render(node('div'), {
-          correct: feedback.correct, issue, punctuation: detail.punctuation,
+          correct: feedback.correct, issue, punctuation: detail.punctuation, answer: feedback.answer,
           reference: !feedback.correct && !(isChoiceQuestion(q)
             && correctReadingOption(q, state.answers[q.id], feedback) !== undefined) ? feedback.expected : null,
           message: canReport ? 'Возможно, ваш перевод тоже допустим.' : null,

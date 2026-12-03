@@ -94,3 +94,19 @@
   color: var(--text-primary, #161b2b);
   box-shadow: none;
 }
+
+.lesson-type-translation {
+  margin: 0 0 .25rem;
+  color: var(--cabinet-muted, #626979);
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+[data-feedback-panel]:not(:empty):has(+ [data-feedback-action], + [hidden] + [data-feedback-action]) {
+  margin-block-end: 0 !important;
+}
+
+[data-feedback-panel]:not(:empty) + [data-feedback-action],
+[data-feedback-panel]:not(:empty) + [hidden] + [data-feedback-action] {
+  margin-block-start: 16px !important;
+}

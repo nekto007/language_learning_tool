@@ -195,18 +195,23 @@ def _translation_lesson(db_session, module, english: str) -> Lessons:
 
 class TestCheckItemReveal:
 
-    def test_verified_omission_does_not_reveal_answer_early(self, db_session, _module, test_user, client):
-        lesson = _translation_lesson(db_session, _module, 'Good afternoon! How are you?')
-        lesson.content = {'items': [{'english': 'Good afternoon! How are you?',
-                                     'russian': 'Добрый день! Как дела?'}]}
+    @pytest.mark.parametrize(('prompt', 'answer', 'canonical', 'issue'), [
+        ('Добрый день! Как дела?', 'Hello', 'Good afternoon! How are you?', 'missing_how_are_you'),
+        ('Привет! Как тебя зовут?', 'Hi', 'Hi! What is your name?', 'missing_name_question'),
+    ])
+    def test_verified_omission_does_not_reveal_answer_early(
+        self, db_session, _module, test_user, client, prompt: str, answer: str, canonical: str, issue: str,
+    ) -> None:
+        lesson = _translation_lesson(db_session, _module, canonical)
+        lesson.content = {'items': [{'english': canonical, 'russian': prompt}]}
         db_session.commit()
         _login(client, test_user)
         url = f'/curriculum/api/lesson/{lesson.id}/check-item'
-        pending = client.post(url, json={'index': 0, 'answer': 'Hello'}).get_json()
+        pending = client.post(url, json={'index': 0, 'answer': answer}).get_json()
         assert pending == {'success': True, 'correct': False,
-                           'web_translation_feedback': {'issue': 'missing_how_are_you'}}
-        final = client.post(url, json={'index': 0, 'answer': 'Hello', 'final': True}).get_json()
-        assert final == {**pending, 'answer': 'Good afternoon! How are you?'}
+                           'web_translation_feedback': {'issue': issue}}
+        final = client.post(url, json={'index': 0, 'answer': answer, 'final': True}).get_json()
+        assert final == {**pending, 'answer': canonical}
 
     def test_contractions_do_not_change_final_reveal_contract(
         self, app, db_session, _module, test_user, client
