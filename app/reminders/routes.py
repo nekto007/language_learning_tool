@@ -15,7 +15,8 @@ from email.utils import formatdate, make_msgid
 
 from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, url_for
 from flask_login import current_user
-from sqlalchemy import desc, func
+from sqlalchemy import func
+from sqlalchemy.orm import joinedload
 
 from app.admin.audit import log_admin_action
 from app.admin.utils.decorators import admin_required
@@ -142,6 +143,13 @@ def send_email(to_email, subject, html_content, from_email=DEFAULT_FROM_EMAIL):
 
 REMINDER_MIN_INTERVAL_HOURS = 24
 MAX_REMINDER_TARGETS = 500
+REMINDER_HISTORY_PAGE_SIZE = 20
+REMINDER_HISTORY_PERIODS = {
+    'all': ('За всё время', None),
+    '24h': ('Последние 24 часа', timedelta(hours=24)),
+    '7d': ('Последние 7 дней', timedelta(days=7)),
+    '30d': ('Последние 30 дней', timedelta(days=30)),
+}
 
 
 REMINDER_CAMPAIGNS = {
@@ -584,34 +592,76 @@ def reminder_dashboard():
             14: 'inactive_14',
             30: 'inactive_30',
         }.get(inactive_days, 'inactive_7')
-    else:
-        inactive_days = REMINDER_SEGMENTS[segment_key].get('inactive_days', 7)
-
     campaign_key = (request.args.get('campaign') or 'comeback').strip()
     if campaign_key not in REMINDER_CAMPAIGNS:
         campaign_key = 'comeback'
 
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    window_start = now_utc - timedelta(hours=24)
     inactive_users = _get_segment_users(segment_key)
-
-    # Получаем статистику по отправленным напоминаниям
-    reminders_sent = ReminderLog.query.order_by(desc(ReminderLog.sent_at)).limit(50).all()
+    cooldown = _recipient_cooldown(inactive_users, now_utc)
     campaign_stats = _campaign_engagement_stats()
-
-    now = datetime.now(timezone.utc)
+    history_campaigns = {key: campaign['label'] for key, campaign in REMINDER_CAMPAIGNS.items()}
+    history_campaigns.update({row['template']: row['label'] for row in campaign_stats})
+    history_campaign = request.args.get('history_campaign', '')
+    if history_campaign not in history_campaigns:
+        history_campaign = ''
+    history_period = request.args.get('history_period', 'all')
+    if history_period not in REMINDER_HISTORY_PERIODS:
+        history_period = 'all'
+    history = ReminderLog.query.options(joinedload(ReminderLog.user), joinedload(ReminderLog.admin))
+    if history_campaign:
+        history = history.filter(ReminderLog.template == history_campaign)
+    period = REMINDER_HISTORY_PERIODS[history_period][1]
+    if period is not None:
+        history = history.filter(ReminderLog.sent_at >= now_utc - period)
+    page_number = max(1, request.args.get('history_page', 1, type=int))
+    history = history.order_by(ReminderLog.sent_at.desc(), ReminderLog.id.desc()).paginate(
+        page=min(page_number, 1_000_000), per_page=REMINDER_HISTORY_PAGE_SIZE, error_out=False,
+    )
 
     return render_template(
         'admin/reminders/dashboard.html',
         inactive_users=inactive_users,
-        inactive_days=inactive_days,
+        cooldown=cooldown,
+        max_targets=MAX_REMINDER_TARGETS,
+        cooldown_hours=REMINDER_MIN_INTERVAL_HOURS,
         segment_key=segment_key,
         campaign_key=campaign_key,
         segment_cards=_build_segment_cards(),
         campaigns=REMINDER_CAMPAIGNS,
         selected_campaign=REMINDER_CAMPAIGNS[campaign_key],
-        reminders_sent=reminders_sent,
+        history=history,
+        history_campaigns=history_campaigns,
+        history_campaign=history_campaign,
+        history_periods=REMINDER_HISTORY_PERIODS,
+        history_period=history_period,
         campaign_stats=campaign_stats,
-        now=now
+        recent_activity=_reminder_activity(window_start),
+        smtp_configured=bool(EMAIL_HOST and DEFAULT_FROM_EMAIL),
     )
+
+
+def _recipient_cooldown(users: list[User], now_utc: datetime) -> dict[int, datetime]:
+    if not users:
+        return {}
+    interval = timedelta(hours=REMINDER_MIN_INTERVAL_HOURS)
+    rows = db.session.query(ReminderLog.user_id, func.max(ReminderLog.sent_at)).filter(
+        ReminderLog.user_id.in_([user.id for user in users]),
+        ReminderLog.sent_at >= now_utc - interval,
+    ).group_by(ReminderLog.user_id).all()
+    return {user_id: sent_at + interval for user_id, sent_at in rows}
+
+
+def _reminder_activity(window_start: datetime) -> dict:
+    recent = ReminderLog.sent_at >= window_start
+    sent, opened, clicked, last = db.session.query(
+        func.count(ReminderLog.id).filter(recent),
+        func.count(ReminderLog.opened_at).filter(recent),
+        func.count(ReminderLog.clicked_at).filter(recent),
+        func.max(ReminderLog.sent_at),
+    ).one()
+    return {'sent': sent, 'opened': opened, 'clicked': clicked, 'last': last}
 
 
 def _campaign_engagement_stats() -> list[dict]:
@@ -659,7 +709,7 @@ def send_reminders():
     if not campaign:
         flash('Недопустимый шаблон напоминания.', 'danger')
         return redirect(url_for('reminders.reminder_dashboard'))
-    custom_subject = (request.form.get('custom_subject') or campaign['subject']).strip()[:255]
+    custom_subject = (request.form.get('custom_subject', '').strip() or campaign['subject'])[:255]
 
     # Защита от path traversal — только безопасные имена шаблонов
     if not re.match(r'^[a-zA-Z0-9_-]+$', reminder_template):
@@ -690,6 +740,7 @@ def send_reminders():
     ).all()
     success_count = 0
     skipped_recent = 0
+    failed_smtp = 0
 
     from sqlalchemy.exc import IntegrityError
 
@@ -738,20 +789,27 @@ def send_reminders():
         else:
             # Release the claim so a later legitimate retry isn't blocked by a
             # transient SMTP failure.
+            failed_smtp += 1
             db.session.delete(log)
             db.session.flush()
 
     # Сохраняем изменения в базе данных
     db.session.commit()
 
-    if success_count > 0:
-        suffix = f' Пропущено по cooldown: {skipped_recent}.' if skipped_recent else ''
-        flash(f'Успешно отправлено {success_count} напоминаний из {len(users)}.{suffix}', 'success')
+    if not users:
+        flash('Среди выбранных пользователей больше нет доступных получателей.', 'warning')
     else:
+        messages = [f'Принято SMTP: {success_count}.']
         if skipped_recent:
-            flash(f'Все выбранные пользователи уже получали напоминание за последние {REMINDER_MIN_INTERVAL_HOURS} ч.', 'warning')
-        else:
-            flash('Не удалось отправить напоминания. Проверьте настройки SMTP.', 'danger')
+            messages.append(f'Временно пропущено из-за паузы между письмами: {skipped_recent}.')
+        if failed_smtp:
+            messages.append(f'Ошибка SMTP: {failed_smtp}. Проверьте настройки отправки.')
+        category = 'success'
+        if failed_smtp and not success_count:
+            category = 'danger'
+        elif failed_smtp or skipped_recent:
+            category = 'warning'
+        flash(' '.join(messages), category)
 
     # Возвращаемся на исходную страницу, если она указана (с проверкой безопасности)
     from app.auth.routes import get_safe_redirect_url
@@ -765,12 +823,8 @@ def send_reminders():
 @reminders.route('/templates', methods=['GET'])
 @admin_required
 def list_templates():
-    """
-    Отображает список доступных шаблонов напоминаний.
-    """
-    template_files = list(REMINDER_CAMPAIGNS.keys())
-
-    return render_template('admin/reminders/templates.html', templates=template_files)
+    """Keep the former templates URL pointing to the campaign selector."""
+    return redirect(url_for('reminders.reminder_dashboard', _anchor='reminder-campaign'))
 
 
 @reminders.route('/preview/<template_name>', methods=['GET'])

@@ -3,372 +3,254 @@
 
 {% block title %}Напоминания{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/reminders.css', v='20261204-console') }}">
+{% endblock %}
+
 {% block breadcrumb %}
 {{ breadcrumb([('Главная', url_for('dashboard_admin.dashboard')), ('Напоминания', '')]) }}
 {% endblock %}
 
-{% block content %}
-<style nonce="{{ csp_nonce }}">
-.rem-console { display: grid; gap: 1rem; }
-.rem-hero {
-  display: flex; justify-content: space-between; align-items: flex-start;
-  gap: 1rem; padding: 1rem 0 0.25rem;
-}
-.rem-hero h1 { margin: 0; font-size: 1.75rem; letter-spacing: 0; }
-.rem-hero p { margin: 0.35rem 0 0; color: #64748b; }
-.rem-hero__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
-.rem-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr); gap: 1rem; }
-.rem-panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 0.5rem; }
-.rem-panel__header {
-  display: flex; justify-content: space-between; align-items: center;
-  gap: 1rem; padding: 0.9rem 1rem; border-bottom: 1px solid #e5e7eb;
-}
-.rem-panel__header h2 { margin: 0; font-size: 1rem; }
-.rem-panel__body { padding: 1rem; }
-.rem-segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
-.rem-segment {
-  display: block; padding: 0.85rem; border: 1px solid #e5e7eb; border-radius: 0.5rem;
-  color: #0f172a; text-decoration: none; background: #fff;
-}
-.rem-segment:hover { border-color: #6366f1; background: #f8fafc; color: #0f172a; }
-.rem-segment--active { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb),0.12); }
-.rem-segment strong { display: block; font-size: 1.25rem; }
-.rem-segment span { display: block; color: #64748b; font-size: 0.85rem; margin-top: 0.15rem; }
-.rem-campaigns { display: grid; gap: 0.65rem; }
-.rem-campaign {
-  display: grid; grid-template-columns: auto 1fr auto; gap: 0.7rem; align-items: flex-start;
-  padding: 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.5rem;
-}
-.rem-campaign input { margin-top: 0.25rem; }
-.rem-campaign strong { display: block; }
-.rem-campaign small { color: #64748b; }
-.rem-campaign__preview { white-space: nowrap; }
-.rem-sendbar {
-  display: grid; grid-template-columns: minmax(220px, 1fr) auto auto; gap: 0.75rem;
-  align-items: end; padding: 1rem; background: #f8fafc; border-top: 1px solid #e5e7eb;
-}
-.rem-user { display: flex; align-items: center; gap: 0.65rem; }
-.rem-avatar {
-  width: 34px; height: 34px; display: grid; place-items: center;
-  border-radius: 0.5rem; background: #eef2ff; color: #4338ca; font-weight: 700;
-}
-.rem-history td, .rem-history th { vertical-align: middle; }
-@media (max-width: 1100px) {
-  .rem-grid { grid-template-columns: 1fr; }
-  .rem-segments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 768px) {
-  .rem-hero { display: block; }
-  .rem-hero__actions { justify-content: flex-start; margin-top: 0.75rem; }
-  .rem-segments { grid-template-columns: 1fr; }
-  .rem-sendbar { grid-template-columns: 1fr; }
-}
-</style>
+{% macro utc_time(value, date_only=false) %}
+  {% if value %}
+    <time datetime="{{ value.isoformat() }}Z">{{ value.strftime('%d.%m.%Y' if date_only else '%d.%m.%Y %H:%M:%S') }}</time>
+  {% else %}—{% endif %}
+{% endmacro %}
 
-<div class="rem-console">
-  <header class="rem-hero">
-    <div>
-      <h1>Напоминания</h1>
-      <p>Целевые email-кампании: вернуть пользователя, показать план дня, достижения, книги, грамматику и другие сценарии.</p>
-    </div>
-    <div class="rem-hero__actions">
-      <a href="{{ url_for('user_admin.users', email_state='ready', activity='inactive_7') }}" class="btn btn-outline-secondary">
-        <i class="fas fa-users me-1"></i> Пользователи
-      </a>
-      <a href="{{ url_for('reminders.list_templates') }}" class="btn btn-outline-secondary">
-        <i class="fas fa-layer-group me-1"></i> Шаблоны
-      </a>
+{% macro history_link(page_number) %}
+  {{ url_for('reminders.reminder_dashboard', segment=segment_key, campaign=campaign_key,
+             history_campaign=history_campaign, history_period=history_period,
+             history_page=page_number, _anchor='reminder-history') }}
+{% endmacro %}
+
+{% block content %}
+<div class="reminders" data-reminders>
+  <header class="reminders__hero">
+    <h1>Напоминания</h1>
+    <div class="reminders__links">
+      <a class="reminders__button" href="{{ url_for('user_admin.users', email_state='ready', activity='inactive_7') }}">Пользователи</a>
+      <a class="reminders__button" href="{{ url_for('reminders.list_templates') }}">Шаблоны писем</a>
     </div>
   </header>
 
-  <section class="rem-panel">
-    <div class="rem-panel__header">
-      <h2>Аудитории</h2>
-      <span class="text-muted small">Показываются только active users с email reminders и без opt-out</span>
-    </div>
-    <div class="rem-panel__body">
-      <div class="rem-segments">
-        {% for segment in segment_cards %}
-          <a class="rem-segment {% if segment.key == segment_key %}rem-segment--active{% endif %}"
-             href="{{ url_for('reminders.reminder_dashboard', segment=segment.key, campaign=campaign_key) }}">
-            <strong>{{ segment.count }}</strong>
-            {{ segment.label }}
-            <span>{{ segment.description }}</span>
-          </a>
-        {% endfor %}
-      </div>
+  <section class="reminders__panel" aria-labelledby="reminder-activity-title">
+    <header class="reminders__panel-head">
+      <h2 id="reminder-activity-title">Последние 24 часа</h2>
+      <span class="reminders__note">Время UTC</span>
+    </header>
+    <dl class="reminders__metrics">
+      <div><dt>Принято SMTP</dt><dd data-reminder-sent>{{ recent_activity.sent }}</dd></div>
+      <div><dt>Открыто</dt><dd data-reminder-opened>{{ recent_activity.opened }}</dd></div>
+      <div><dt>Клики</dt><dd data-reminder-clicked>{{ recent_activity.clicked }}</dd></div>
+    </dl>
+    <div class="reminders__smtp">
+      <p><strong>SMTP</strong> <span>{{ 'Параметры указаны' if smtp_configured else 'Требуется настройка' }}</span></p>
+      {% if recent_activity.last %}
+        <p>Последняя подтверждённая передача {{ utc_time(recent_activity.last) }} UTC</p>
+      {% endif %}
+      <p class="reminders__note">Открытия и переходы подсчитаны для писем, принятых за этот период.</p>
     </div>
   </section>
 
-  <div class="rem-grid">
-    <section class="rem-panel">
-      <div class="rem-panel__header">
-        <h2>Отправка кампании</h2>
-        <span class="badge bg-primary">{{ inactive_users|length }} в выборке</span>
-      </div>
-      <form id="reminderSendForm" method="POST" action="{{ url_for('reminders.send_reminders') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="next" value="{{ request.full_path }}">
-        <div class="rem-panel__body">
-          <h3 class="h6 text-muted">Кампания</h3>
-          <div class="rem-campaigns">
-            {% for key, campaign in campaigns.items() %}
-              <label class="rem-campaign">
-                <input type="radio" name="reminder_template" value="{{ key }}" {% if key == campaign_key %}checked{% endif %}
-                       data-subject="{{ campaign.subject }}">
-                <span>
-                  <strong>{{ campaign.label }}</strong>
-                  <small>{{ campaign.description }} · {{ campaign.best_for }}</small>
-                </span>
-                <a class="btn btn-sm btn-outline-secondary rem-campaign__preview"
-                   href="{{ url_for('reminders.preview_template', template_name=key) }}"
-                   target="_blank" rel="noopener">
-                  Превью
-                </a>
-              </label>
+  <section class="reminders__panel" aria-labelledby="reminder-compose-title">
+    <header class="reminders__panel-head">
+      <h2 id="reminder-compose-title">Подготовить рассылку</h2>
+    </header>
+    <form id="reminderSendForm" method="POST" action="{{ url_for('reminders.send_reminders') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      <div class="reminders__compose">
+        <div>
+          <label for="reminder-audience">Аудитория</label>
+          <select id="reminder-audience">
+            {% for segment in segment_cards %}
+              <option value="{{ segment.key }}"
+                      data-url="{{ url_for('reminders.reminder_dashboard', segment=segment.key, campaign=campaign_key,
+                                          history_campaign=history_campaign, history_period=history_period,
+                                          _anchor='reminder-compose-title') }}"
+                      {% if segment.key == segment_key %}selected{% endif %}>
+                {{ segment.label }} · {{ segment.count }}
+              </option>
             {% endfor %}
-          </div>
-
-          <hr>
-          {% if inactive_users %}
-            <div class="table-responsive">
-              <table class="table table-hover mb-0">
-                <thead>
-                  <tr>
-                    <th style="width: 42px;">
-                      <input type="checkbox" class="form-check-input" id="select-all" aria-label="Выбрать всех">
-                    </th>
-                    <th>Пользователь</th>
-                    <th>Последний вход</th>
-                    <th>Email</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for user in inactive_users %}
-                    <tr>
-                      <td>
-                        <input type="checkbox" name="user_ids" value="{{ user.id }}"
-                               id="user-{{ user.id }}" class="form-check-input user-checkbox">
-                      </td>
-                      <td>
-                        <div class="rem-user">
-                          <div class="rem-avatar">{{ user.username[:2].upper() }}</div>
-                          <div>
-                            <a href="{{ url_for('user_admin.user_detail', user_id=user.id) }}"><strong>{{ user.username }}</strong></a>
-                            <div class="text-muted small">#{{ user.id }}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        {% if user.last_login %}
-                          {{ user.last_login.strftime('%d.%m.%Y') }}
-                        {% else %}
-                          <span class="text-muted">Никогда</span>
-                        {% endif %}
-                      </td>
-                      <td>{{ user.email }}</td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          {% else %}
-            <div class="alert alert-info mb-0">В выбранной аудитории нет пользователей.</div>
-          {% endif %}
-        </div>
-        <div class="rem-sendbar">
-          <div>
-            <label class="form-label" for="custom_subject">Тема письма</label>
-            <input type="text" name="custom_subject" id="custom_subject" class="form-control"
-                   value="{{ selected_campaign.subject }}" maxlength="255">
-          </div>
-          <div class="text-muted" id="selected-count">Выбрано: 0</div>
-          <button type="submit" class="btn btn-primary" id="send-reminders" {% if not inactive_users %}disabled{% endif %}>
-            <i class="fas fa-paper-plane me-1"></i> Отправить
-          </button>
-        </div>
-      </form>
-    </section>
-
-    <aside class="rem-panel">
-      <div class="rem-panel__header">
-        <h2>Как использовать</h2>
-      </div>
-      <div class="rem-panel__body">
-        <div class="mb-3">
-          <h3 class="h6">Ритм</h3>
-          <p class="text-muted mb-0">3 дня — мягкий возврат. 7 дней — план дня. 14+ дней — достижения или новый раздел. 30+ дней — показать продукт заново.</p>
-        </div>
-        <div class="mb-3">
-          <h3 class="h6">Ограничения</h3>
-          <p class="text-muted mb-0">Система не отправляет письма отписанным, отключенным, без email и тем, кто уже получал reminder за последние 24 часа.</p>
+          </select>
+          <noscript>
+            <ul>
+              {% for segment in segment_cards %}
+                <li><a href="{{ url_for('reminders.reminder_dashboard', segment=segment.key, campaign=campaign_key) }}">{{ segment.label }} · {{ segment.count }}</a></li>
+              {% endfor %}
+            </ul>
+          </noscript>
         </div>
         <div>
-          <h3 class="h6">Следующие идеи</h3>
-          <p class="text-muted mb-0">Можно добавить расписания кампаний, A/B subjects и Telegram fanout, если email покажет результат.</p>
+          <label for="reminder-campaign">Кампания</label>
+          <div class="reminders__campaign-field">
+            <select id="reminder-campaign" name="reminder_template">
+              {% for key, campaign in campaigns.items() %}
+                <option value="{{ key }}" data-subject="{{ campaign.subject }}"
+                        data-preview="{{ url_for('reminders.preview_template', template_name=key) }}"
+                        {% if key == campaign_key %}selected{% endif %}>{{ campaign.label }}</option>
+              {% endfor %}
+            </select>
+            <a id="reminder-preview" class="reminders__button"
+               href="{{ url_for('reminders.preview_template', template_name=campaign_key) }}"
+               target="_blank" rel="noopener">Превью</a>
+          </div>
+        </div>
+        <div class="reminders__subject">
+          <label for="custom_subject">Тема письма</label>
+          <input type="text" name="custom_subject" id="custom_subject" value="{{ selected_campaign.subject }}" maxlength="255">
         </div>
       </div>
-    </aside>
-  </div>
 
-  <section class="rem-panel">
-    <div class="rem-panel__header">
-      <h2>Эффективность кампаний</h2>
-      <span class="text-muted small">Open и click rate за всё время</span>
-    </div>
-    <div class="table-responsive">
-      <table class="table rem-history mb-0">
-        <thead>
-          <tr>
-            <th>Кампания</th>
-            <th class="text-end">Отправлено</th>
-            <th class="text-end">Открыто</th>
-            <th class="text-end">Open rate</th>
-            <th class="text-end">Клики</th>
-            <th class="text-end">Click rate</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in campaign_stats %}
-            <tr>
-              <td>{{ row.label }}</td>
-              <td class="text-end">{{ row.sent }}</td>
-              <td class="text-end">{{ row.opened }}</td>
-              <td class="text-end">{{ row.open_rate }}%</td>
-              <td class="text-end">{{ row.clicked }}</td>
-              <td class="text-end">{{ row.click_rate }}%</td>
-            </tr>
-          {% else %}
-            <tr>
-              <td colspan="6" class="text-center text-muted py-4">Пока нет отправленных писем.</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <div class="px-3 pt-2 pb-3 text-muted small">
-      Open rate занижен/завышен из-за приватности почтовых клиентов (Apple Mail Privacy Protection, Gmail proxy). Click rate — более честный показатель.
-    </div>
+      <details class="reminders__recipients">
+        <summary>
+          <span><strong>Получатели</strong> <span class="reminders__note">{{ inactive_users|length }} в списке</span></span>
+          <span class="reminders__note">
+            {% if cooldown %}{{ cooldown|length }} на паузе{% elif inactive_users %}Доступны к выбору{% endif %}
+          </span>
+        </summary>
+        <p class="reminders__note">В списке активные пользователи с включёнными email-напоминаниями. После передачи письма действует пауза {{ cooldown_hours }} ч.</p>
+        {% if inactive_users|length == max_targets %}
+          <p class="reminders__note">В форме до {{ max_targets }} получателей из выбранной аудитории.</p>
+        {% endif %}
+        {% if not inactive_users %}
+          <p class="reminders__empty">В выбранной аудитории нет пользователей.</p>
+        {% else %}
+          <label class="reminders__select-row" for="select-all">
+            <input type="checkbox" id="select-all" {% if inactive_users|length == cooldown|length %}disabled{% endif %}>
+            Выбрать всех доступных
+          </label>
+          <ul class="reminders__people">
+            {% for user in inactive_users %}
+              <li class="reminders__person">
+                <input type="checkbox" name="user_ids" value="{{ user.id }}" id="user-{{ user.id }}" class="user-checkbox"
+                       aria-label="Выбрать {{ user.username }}" {% if user.id in cooldown %}disabled{% endif %}>
+                <span>
+                  <a href="{{ url_for('user_admin.user_detail', user_id=user.id) }}">{{ user.username }}</a>
+                  <span class="reminders__note reminders__person-email">{{ user.email }}</span>
+                </span>
+                <span class="reminders__person-time">
+                  {% if user.id in cooldown %}
+                    <span class="reminders__cooldown">Пауза до {{ utc_time(cooldown[user.id]) }} UTC</span>
+                  {% elif user.last_login %}
+                    <span class="reminders__note">Последний вход</span> {{ utc_time(user.last_login, true) }}
+                  {% else %}
+                    <span class="reminders__note">Входов ещё не было</span>
+                  {% endif %}
+                </span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </details>
+
+      <footer class="reminders__sendbar">
+        <output id="selected-count" aria-live="polite">Выбрано: 0</output>
+        <button type="submit" class="reminders__button reminders__primary" id="send-reminders" disabled>Отправить</button>
+      </footer>
+
+      <dialog class="reminders__dialog" id="reminder-confirmation" aria-labelledby="reminder-confirmation-title">
+        <h2 id="reminder-confirmation-title">Отправить рассылку?</h2>
+        <dl class="reminders__confirm-facts">
+          <div><dt>Получателей</dt><dd data-confirm-count></dd></div>
+          <div><dt>Кампания</dt><dd data-confirm-campaign></dd></div>
+          <div><dt>Тема</dt><dd data-confirm-subject></dd></div>
+        </dl>
+        <div class="reminders__links">
+          <button type="button" class="reminders__button" data-confirm-cancel autofocus>Отмена</button>
+          <button type="button" class="reminders__button reminders__primary" data-confirm-send>Отправить</button>
+        </div>
+      </dialog>
+    </form>
   </section>
 
-  <section class="rem-panel mt-4">
-    <div class="rem-panel__header">
-      <h2>История</h2>
-      <span class="text-muted small">Последние 50 отправок</span>
-    </div>
-    <div class="table-responsive">
-      <table class="table rem-history mb-0">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Пользователь</th>
-            <th>Тема</th>
-            <th>Кампания</th>
-            <th>Отправлено</th>
-            <th>Открыто</th>
-            <th>Клик</th>
-            <th>Кем</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for reminder in reminders_sent %}
-            <tr>
-              <td>{{ reminder.id }}</td>
-              <td>
-                {% if reminder.user %}
-                  <a href="{{ url_for('user_admin.user_detail', user_id=reminder.user.id) }}">{{ reminder.user.username }}</a>
-                {% else %}
-                  user #{{ reminder.user_id }}
-                {% endif %}
-              </td>
-              <td>{{ reminder.subject }}</td>
-              <td>{{ campaigns.get(reminder.template, {}).get('label', reminder.template) }}</td>
-              <td>{{ reminder.sent_at.strftime('%d.%m.%Y %H:%M') }}</td>
-              <td>
-                {% if reminder.opened_at %}
-                  <span title="{{ reminder.opened_at.strftime('%d.%m.%Y %H:%M') }} · {{ reminder.open_count }} раз">{{ reminder.opened_at.strftime('%d.%m %H:%M') }}</span>
-                {% else %}
-                  <span class="text-muted">—</span>
-                {% endif %}
-              </td>
-              <td>
-                {% if reminder.clicked_at %}
-                  <span title="{{ reminder.clicked_at.strftime('%d.%m.%Y %H:%M') }} · {{ reminder.click_count }} раз">{{ reminder.clicked_at.strftime('%d.%m %H:%M') }}</span>
-                {% else %}
-                  <span class="text-muted">—</span>
-                {% endif %}
-              </td>
-              <td>
-                {% if reminder.admin %}
-                  {{ reminder.admin.username }}
-                {% else %}
-                  Система
-                {% endif %}
-              </td>
-            </tr>
-          {% else %}
-            <tr>
-              <td colspan="8" class="text-center text-muted py-4">История пока пустая.</td>
-            </tr>
+  <section class="reminders__panel" id="reminder-history" aria-labelledby="reminder-history-title">
+    <header class="reminders__panel-head">
+      <h2 id="reminder-history-title">История отправок</h2>
+      <span class="reminders__note">Время UTC</span>
+    </header>
+    <form class="reminders__filters" method="GET" action="{{ url_for('reminders.reminder_dashboard', _anchor='reminder-history') }}">
+      <input type="hidden" name="segment" value="{{ segment_key }}">
+      <input type="hidden" name="campaign" value="{{ campaign_key }}">
+      <div>
+        <label for="reminder-history-campaign">Кампания</label>
+        <select id="reminder-history-campaign" name="history_campaign">
+          <option value="">Все кампании</option>
+          {% for key, label in history_campaigns.items() %}
+            <option value="{{ key }}" {% if key == history_campaign %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
-        </tbody>
-      </table>
-    </div>
+        </select>
+      </div>
+      <div>
+        <label for="reminder-history-period">Период</label>
+        <select id="reminder-history-period" name="history_period">
+          {% for key, details in history_periods.items() %}
+            <option value="{{ key }}" {% if key == history_period %}selected{% endif %}>{{ details[0] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="reminders__button" type="submit">Применить</button>
+    </form>
+
+    {% if history.items %}
+      <p class="reminders__history-count reminders__note">Показано {{ history.first }}–{{ history.last }} из {{ history.total }}</p>
+      <ol class="reminders__history" start="{{ history.first }}">
+        {% for reminder in history.items %}
+          <li class="reminders__history-row" data-reminder-record="{{ reminder.id }}">
+            <div class="reminders__history-message">
+              <strong>{{ reminder.subject }}</strong>
+              <span class="reminders__note">
+                {{ history_campaigns.get(reminder.template, reminder.template) }}
+                · {% if reminder.user %}<a href="{{ url_for('user_admin.user_detail', user_id=reminder.user.id) }}">{{ reminder.user.username }}</a>{% else %}Пользователь №{{ reminder.user_id }}{% endif %}
+              </span>
+              <span class="reminders__note">№{{ reminder.id }} · Инициатор: {{ reminder.admin.username if reminder.admin else 'Система' }}</span>
+            </div>
+            <dl class="reminders__events">
+              <div><dt>Принято SMTP</dt><dd>{{ utc_time(reminder.sent_at) }}</dd></div>
+              <div><dt>Открыто</dt><dd>{{ utc_time(reminder.opened_at) }}{% if reminder.opened_at and reminder.open_count > 1 %} · {{ reminder.open_count }}{% endif %}</dd></div>
+              <div><dt>Переход по ссылке</dt><dd>{{ utc_time(reminder.clicked_at) }}{% if reminder.clicked_at and reminder.click_count > 1 %} · {{ reminder.click_count }}{% endif %}</dd></div>
+            </dl>
+          </li>
+        {% endfor %}
+      </ol>
+    {% elif history.total %}
+      <p class="reminders__empty">Такой страницы нет. <a href="{{ history_link(1)|trim }}">К началу истории</a></p>
+    {% else %}
+      <p class="reminders__empty">{{ 'По этим фильтрам отправок нет.' if history_campaign or history_period != 'all' else 'История пока пустая.' }}</p>
+    {% endif %}
+
+    {% if history.items and history.pages > 1 %}
+      <nav class="reminders__pagination" aria-label="Страницы истории">
+        {% if history.has_prev %}<a class="reminders__button" href="{{ history_link(history.prev_num)|trim }}">Назад</a>{% endif %}
+        <span>Страница {{ history.page }} из {{ history.pages }}</span>
+        {% if history.has_next %}<a class="reminders__button" href="{{ history_link(history.next_num)|trim }}">Дальше</a>{% endif %}
+      </nav>
+    {% endif %}
   </section>
+
+  <details class="reminders__panel reminders__all-time">
+    <summary>Кампании за всё время</summary>
+    {% if campaign_stats %}
+      <ul class="reminders__campaign-stats">
+        {% for row in campaign_stats %}
+          <li>
+            <strong>{{ row.label }}</strong>
+            <dl class="reminders__events">
+              <div><dt>Принято SMTP</dt><dd>{{ row.sent }}</dd></div>
+              <div><dt>Открыто</dt><dd>{{ row.opened }} · {{ row.open_rate }}%</dd></div>
+              <div><dt>С переходом</dt><dd>{{ row.clicked }} · {{ row.click_rate }}%</dd></div>
+            </dl>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="reminders__note">Почтовые клиенты могут открывать письма автоматически или скрывать открытия.</p>
+    {% else %}
+      <p class="reminders__empty">Пока нет отправленных писем.</p>
+    {% endif %}
+  </details>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script nonce="{{ csp_nonce }}">
-const selectAll = document.getElementById('select-all');
-const sendButton = document.getElementById('send-reminders');
-const selectedCount = document.getElementById('selected-count');
-const subjectInput = document.getElementById('custom_subject');
-const form = document.getElementById('reminderSendForm');
-
-function checkboxes() {
-  return Array.from(document.querySelectorAll('.user-checkbox'));
-}
-
-function updateSelectedCount() {
-  const boxes = checkboxes();
-  const selected = boxes.filter(cb => cb.checked).length;
-  if (selectedCount) selectedCount.textContent = 'Выбрано: ' + selected;
-  if (sendButton) sendButton.disabled = selected === 0;
-  if (selectAll) {
-    selectAll.checked = boxes.length > 0 && selected === boxes.length;
-    selectAll.indeterminate = selected > 0 && selected < boxes.length;
-  }
-}
-
-if (selectAll) {
-  selectAll.addEventListener('change', () => {
-    checkboxes().forEach(cb => { cb.checked = selectAll.checked; });
-    updateSelectedCount();
-  });
-}
-
-checkboxes().forEach(cb => cb.addEventListener('change', updateSelectedCount));
-updateSelectedCount();
-
-document.querySelectorAll('input[name="reminder_template"]').forEach(radio => {
-  radio.addEventListener('change', () => {
-    if (subjectInput && radio.dataset.subject) subjectInput.value = radio.dataset.subject;
-  });
-});
-
-if (form) {
-  form.addEventListener('submit', (e) => {
-    const selected = checkboxes().filter(cb => cb.checked).length;
-    if (!selected) {
-      e.preventDefault();
-      alert('Выберите хотя бы одного пользователя.');
-      return;
-    }
-    if (!confirm('Отправить кампанию ' + selected + ' пользователям?')) {
-      e.preventDefault();
-    }
-  });
-}
-</script>
+<script src="{{ url_for('static', filename='js/admin/reminders.js', v='20261204-console') }}" defer></script>
 {% endblock %}

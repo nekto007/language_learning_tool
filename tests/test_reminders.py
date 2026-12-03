@@ -388,3 +388,77 @@ class TestReminderTracking:
         assert comeback['clicked'] >= 1
         assert comeback['open_rate'] > 0
         assert comeback['click_rate'] > 0
+
+
+def test_dashboard_paginates_smtp_history_and_shows_cooldown(admin_client, admin_user, db_session):
+    user = _make_user(db_session)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    db_session.add_all([
+        ReminderLog(
+            user_id=user.id, sent_by=admin_user.id, template='comeback', subject=f'Test {index}',
+            sent_at=now - timedelta(minutes=index), token=uuid.uuid4().hex,
+            opened_at=now if index < 38 else None, clicked_at=now if index < 12 else None,
+        )
+        for index in range(118)
+    ])
+    db_session.add(ReminderLog(
+        user_id=user.id, sent_by=admin_user.id, template='default', subject='Older campaign',
+        sent_at=now - timedelta(days=2), token=uuid.uuid4().hex,
+    ))
+    db_session.commit()
+
+    url = '/admin/reminders/?history_campaign=comeback&history_period=24h'
+    first = admin_client.get(url).get_data(as_text=True)
+    assert 'data-reminder-sent>118<' in first
+    assert 'data-reminder-opened>38<' in first
+    assert 'data-reminder-clicked>12<' in first
+    assert 'Показано 1–20 из 118' in first
+    assert first.count('data-reminder-record=') == 20
+    assert 'Пауза до' in first
+    assert 'history_campaign=comeback&amp;history_period=24h&amp;history_page=2' in first
+    last = admin_client.get(url + '&history_page=6').get_data(as_text=True)
+    assert 'Показано 101–118 из 118' in last
+    assert last.count('data-reminder-record=') == 18
+    assert 'Older campaign' not in last
+
+
+def test_template_link_and_preview_do_not_send(admin_client):
+    with patch('app.reminders.routes.send_email') as send:
+        former_list = admin_client.get('/admin/reminders/templates')
+        preview = admin_client.get('/admin/reminders/preview/default')
+    assert former_list.location.endswith('/admin/reminders/#reminder-campaign')
+    assert preview.status_code == 200
+    assert 'Ошибка при загрузке шаблона' not in preview.get_data(as_text=True)
+    send.assert_not_called()
+
+
+def test_old_user_form_reports_mixed_smtp_result(admin_client, admin_user, db_session):
+    from app.reminders.routes import REMINDER_CAMPAIGNS
+
+    sent, failed, recent = [_make_user(db_session) for _ in range(3)]
+    db_session.add(ReminderLog(
+        user_id=recent.id, sent_by=admin_user.id, template='default', subject='Recent',
+        sent_at=datetime.now(timezone.utc).replace(tzinfo=None), token=uuid.uuid4().hex,
+    ))
+    db_session.commit()
+    with patch('app.reminders.routes.send_email', side_effect=lambda email, *_: email == sent.email) as send:
+        response = admin_client.post('/admin/reminders/send', data={
+            'user_ids': [str(user.id) for user in (sent, failed, recent)],
+            'reminder_template': 'default',
+            'custom_subject': '   ',
+        }, headers={'Referer': 'http://localhost/admin/users'})
+
+    assert response.status_code == 302
+    assert response.location.endswith('/admin/reminders/')
+    assert {call.args[:2] for call in send.call_args_list} == {
+        (sent.email, REMINDER_CAMPAIGNS['default']['subject']),
+        (failed.email, REMINDER_CAMPAIGNS['default']['subject']),
+    }
+    assert ReminderLog.query.filter_by(user_id=sent.id).one().subject == REMINDER_CAMPAIGNS['default']['subject']
+    assert not ReminderLog.query.filter_by(user_id=failed.id).count()
+    with admin_client.session_transaction() as session:
+        category, message = session['_flashes'][-1]
+    assert category == 'warning'
+    assert 'Принято SMTP: 1.' in message
+    assert 'Временно пропущено из-за паузы между письмами: 1.' in message
+    assert 'Ошибка SMTP: 1.' in message
