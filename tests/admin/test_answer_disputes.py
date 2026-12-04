@@ -181,7 +181,7 @@ def test_stale_source_links_only_to_permitted_material_and_makes_no_writes(
     assert 'dispute-form-error' in field_page.select_one('#dispute-answer')['aria-describedby']
     token = _field(_page(client.post(path + '/preview', data=form)), 'preview_token')
 
-    lesson.content = {'exercises': [{**prompt, 'alternative_answers': ['Lovely shoes.']}]}
+    lesson.content = {'exercises': [{**prompt, 'correct': 'I like these shoes.'}]}
     db_session.commit()
     writes: list[str] = []
 
@@ -214,7 +214,7 @@ def test_stale_source_links_only_to_permitted_material_and_makes_no_writes(
 
     assert writes == []
     assert case.status == 'pending' and case.review is None
-    assert lesson.content['exercises'][0]['alternative_answers'] == ['Lovely shoes.']
+    assert lesson.content['exercises'][0]['correct'] == 'I like these shoes.'
 
 
 def test_translation_quiz_manual_add_after_explanation_edit_and_current_key_view(
@@ -264,6 +264,47 @@ def test_translation_quiz_manual_add_after_explanation_edit_and_current_key_view
     assert pretty.select_one('.text-success').get_text(strip=True) == 'Nice shoes.'
     assert 'Доп. варианты: Lovely shoes., Pretty shoes.' in pretty.get_text(' ', strip=True)
     assert 'Уточнено только пояснение.' in pretty.get_text()
+
+
+def test_translation_quiz_confirm_revalidates_signed_preview_under_lock(
+    admin_client: FlaskClient, test_user: User, test_module: Module, db_session: scoped_session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.curriculum import answer_review_editor
+
+    original = {'type': 'translation', 'question': 'Красивые туфли.', 'correct': 'Nice shoes.'}
+    lesson = Lessons(module_id=test_module.id, number=87, title='Synthetic translation', type='translation_quiz',
+                     content={'exercises': [original]})
+    db_session.add(lesson)
+    db_session.flush()
+    answer = 'Pretty shoes.'
+    record_rejected_answer(db_session, lesson, project_questions(lesson)[0], answer, user_id=test_user.id)
+    db_session.commit()
+    case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    path = f'{INDEX}/{case.id}'
+    form = {'version': _field(_page(admin_client.get(path)), 'version'), 'action': 'add', 'answer': answer}
+    signed = _field(_page(admin_client.post(path + '/preview', data=form)), 'preview_token')
+    decide = answer_review_editor.editor_decide
+
+    def update_source_before_lock(*args: object, **kwargs: object) -> str:
+        assert kwargs['expected_preview']['source_revision'] == case.question_revision
+        lesson.content = {'exercises': [{**original, 'explanation': 'Уточнено после проверки токена.'}]}
+        db_session.commit()
+        return decide(*args, **kwargs)
+
+    with monkeypatch.context() as change:
+        change.setattr(answer_review_editor, 'editor_decide', update_source_before_lock)
+        refused = admin_client.post(path + '/decide', data={'preview_token': signed})
+    assert refused.status_code == 409
+    assert 'Откройте новый предпросмотр' in refused.text
+    assert case.status == 'pending' and case.review is None
+    assert 'alternative_answers' not in lesson.content['exercises'][0]
+    assert AdminAuditLog.query.filter_by(target_type='answer_dispute', target_id=case.id).count() == 0
+    assert Notification.query.filter_by(type='answer_review', user_id=test_user.id).count() == 0
+
+    fresh = _field(_page(admin_client.post(path + '/preview', data=form)), 'preview_token')
+    assert admin_client.post(path + '/decide', data={'preview_token': fresh}).status_code == 303
+    assert lesson.content['exercises'][0]['alternative_answers'] == [answer]
 
 
 @pytest.mark.parametrize('label', ['valid_variant', 'manual'])

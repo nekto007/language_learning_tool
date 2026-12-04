@@ -122,7 +122,13 @@ def test_translation_quiz_reimport_replays_only_verified_explanation_edit(
     exact['lessons'][0]['exercises'][0]['explanation'] = 'Уточнено только пояснение.'
     lesson = imported(importer, exact)
     assert editor_decide(case.id, review_admin, editor_version(case), 'add', 'I bought a cycle.') == 'Правка сохранена.'
-    assert case.status == 'applied' and 'explanation_source_revision' in case.review
+    assert case.status == 'applied'
+    # An approval saved by the previous explanation-only workflow must still replay.
+    review = dict(case.review)
+    review['explanation_source_revision'] = review.pop('translation_quiz_source_revision')
+    review['explanation_base_revision'] = review.pop('translation_quiz_additive_base_revision')
+    case.review = review
+    db.session.commit()
     for _ in range(2):
         lesson = imported(importer, exact)
         assert lesson.id == lesson_id
@@ -133,6 +139,63 @@ def test_translation_quiz_reimport_replays_only_verified_explanation_edit(
     unrelated['lessons'][0]['exercises'][0]['explanation'] = 'Третья редакция.'
     lesson = imported(importer, unrelated)
     assert 'alternative_answers' not in lesson.content['exercises'][0]
+
+
+@pytest.mark.parametrize("importer,number,alias_field", [
+    (CurriculumImportService.import_curriculum_data, 218, 'alternative_answers'),
+    (legacy_import, 219, 'acceptable_answers'),
+], ids=["service", "legacy"])
+def test_translation_quiz_reimport_replays_exact_additive_approval_chain(
+    review_admin: int, importer: Callable[[dict], dict], number: int, alias_field: str,
+) -> None:
+    source = module_source('translation_quiz', number)
+    authored = source['lessons'][0]
+    question = 'С тех пор как он начал ходить к психотерапевту, его настроение улучшилось.'
+    key = 'His mood has improved since he started seeing a therapist.'
+    aliases = [key, 'His mood has been better since he started therapy.']
+    authored['exercises'] = [{
+        'type': 'translation', 'question': question, 'correct': key,
+        'acceptable_answers': aliases, 'explanation': '',
+    }]
+    authored['content'] = {'exercises': authored['exercises']}
+    lesson = imported(importer, source)
+    lesson_id = lesson.id
+    answers = ['His mood has improved since he started seeing a psychotherapist.',
+               'His disposition improved after he began seeing a psychotherapist.']
+    for answer in answers:
+        record_rejected_answer(db.session, lesson, project_questions(lesson)[0], answer)
+    first, second = AnswerDispute.query.filter_by(lesson_id=lesson_id, status='pending').order_by(AnswerDispute.id).all()
+    assert first.question_revision == second.question_revision
+
+    updated = deepcopy(source)
+    visible_alias = 'His mood has improved since he started his therapy'
+    edited = updated['lessons'][0]['exercises'][0]
+    edited.setdefault(alias_field, []).append(visible_alias)
+    edited['explanation'] = '«mood» здесь означает «настроение».'
+    lesson = imported(importer, updated)
+    stale_preview = editor_preview(second, 'add', answers[1])
+    assert editor_decide(first.id, review_admin, editor_version(first), 'add', answers[0]) == 'Правка сохранена.'
+    with pytest.raises(ValueError, match='Откройте новый предпросмотр'):
+        editor_decide(second.id, review_admin, editor_version(second), 'add', answers[1],
+                      expected_preview=stale_preview)
+    db.session.rollback()
+    assert second.status == 'pending'
+    fresh_preview = editor_preview(second, 'add', answers[1])
+    assert editor_decide(second.id, review_admin, editor_version(second), 'add', answers[1],
+                         expected_preview=fresh_preview) == 'Правка сохранена.'
+    assert first.review['translation_quiz_source_revision'] != second.review['translation_quiz_source_revision']
+    approved = {**edited, 'alternative_answers': [*edited.get('alternative_answers', []), *answers]}
+    for _ in range(2):
+        lesson = imported(importer, updated)
+        assert lesson.id == lesson_id
+        assert lesson.content['exercises'][0] == approved
+        for answer in [*aliases, visible_alias, *answers]:
+            assert check_answer(approved, project_questions(lesson)[0], answer)['correct']
+
+    unrelated = deepcopy(updated)
+    unrelated['lessons'][0]['exercises'][0]['acceptable_answers'] = list(reversed(edited['acceptable_answers']))
+    lesson = imported(importer, unrelated)
+    assert lesson.content['exercises'][0].get('alternative_answers', []) == edited.get('alternative_answers', [])
 
 
 @pytest.mark.parametrize("importer,number", [

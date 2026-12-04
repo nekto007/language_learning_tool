@@ -153,6 +153,7 @@ def test_unchecked_draft_resumes_from_a_new_browser(
 
 @pytest.mark.parametrize('content_edit', [
     'none', 'explanation', 'explanation_and_lesson_note', 'explanation_without_exact_web_raw',
+    'explanation_and_alias', 'alias_and_lesson_note', 'alias_without_exact_web_raw',
 ])
 def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
         quiz_family_lesson, authenticated_client, db_session, test_user, content_edit):
@@ -193,9 +194,14 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
         lesson.content = {**lesson.content, 'exercises': [
             {**lesson.content['exercises'][0], 'explanation': 'Уточнено только пояснение.'},
         ]}
-        if content_edit == 'explanation_and_lesson_note':
+        if 'alias' in content_edit:
+            row = lesson.content['exercises'][0]
+            lesson.content = {**lesson.content, 'exercises': [
+                {**row, 'acceptable_answers': ['She is at her place.']},
+            ]}
+        if 'lesson_note' in content_edit:
             lesson.content = {**lesson.content, 'editor_note': 'Изменилось другое поле урока.'}
-        if content_edit == 'explanation_without_exact_web_raw':
+        if 'without_exact_web_raw' in content_edit:
             from app.curriculum.answer_disputes import course_answer_hash
 
             report.course_web_answer = 'She is HOME.'
@@ -210,16 +216,16 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
     if content_edit != 'none':
         assert lesson.content['exercises'][0]['explanation'] == 'Уточнено только пояснение.'
     rewards = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').all()
-    if content_edit in ('explanation_and_lesson_note', 'explanation_without_exact_web_raw'):
-        assert (case.review['explanation_base_revision'] == original_revision) == (
-            content_edit == 'explanation_without_exact_web_raw')
+    if 'lesson_note' in content_edit or 'without_exact_web_raw' in content_edit:
+        assert (case.review['translation_quiz_additive_base_revision'] == original_revision) == (
+            'without_exact_web_raw' in content_edit)
         assert report.credited_at is None and round_row.state['result']['score'] == 80
         assert [reward.details['xp'] for reward in rewards] == [6]
         return
-    if content_edit == 'explanation':
-        assert case.review['explanation_base_revision'] == original_revision
+    if content_edit != 'none':
+        assert case.review['translation_quiz_additive_base_revision'] == original_revision
     else:
-        assert 'explanation_base_revision' not in case.review
+        assert 'translation_quiz_additive_base_revision' not in case.review
     assert report.credited_at is not None
     assert credit_approved_reports(case) == set()
     finished = practice(client, lesson)['web_round']['result']
@@ -230,6 +236,33 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
     }
     assert finished['xp_awarded'] == 12
     assert [reward.details['xp'] for reward in rewards] == [12]
+
+
+@pytest.mark.parametrize('mutation', [
+    {'acceptable_answers': ['I purchased a bike.']},
+    {'acceptable_answers': ['I purchased a bike.', 'I bought a bicycle.']},
+    {'acceptable_answers': [], 'alternatives': ['I bought a bicycle.', 'I purchased a bike.']},
+    {'acceptable_answers': ['I bought a bicycle.', 'I purchased a bike.', 1]},
+    {'correct': 'I sold a bike.'},
+    {'instruction': 'Use the past perfect.'},
+    {'explanation': None},
+])
+def test_translation_quiz_manual_add_rejects_non_additive_changes(quiz_family_lesson, db_session, mutation):
+    from app.api.native_lessons import project_questions
+    from app.curriculum.answer_disputes import AnswerDispute, record_rejected_answer
+    from app.curriculum.answer_review_editor import StaleDisputeSourceError, editor_preview
+
+    original = {
+        'type': 'translation', 'question': 'Я купил велосипед.', 'correct': 'I bought a bike.',
+        'acceptable_answers': ['I bought a bicycle.', 'I purchased a bike.'],
+    }
+    lesson = quiz_family_lesson('translation_quiz', [original])
+    answer = 'I purchased a bicycle.'
+    record_rejected_answer(db_session, lesson, project_questions(lesson)[0], answer)
+    case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    lesson.content = {**lesson.content, 'exercises': [{**original, **mutation}]}
+    with pytest.raises(StaleDisputeSourceError):
+        editor_preview(case, 'add', answer)
 
 
 def test_listening_prompt_keeps_the_question_and_defers_the_spoken_phrase(

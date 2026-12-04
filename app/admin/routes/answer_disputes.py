@@ -371,9 +371,11 @@ def decide(case_id: int) -> Response | tuple[str, int]:
             raise ValueError('Предпросмотр принадлежит другому администратору или спору.')
         if version != editor_version(case):
             raise ValueError('За это время спор изменился. Проверьте его ещё раз.')
-        if digest != _preview_digest(editor_preview(case, action, answer, rejection_explanation=explanation)):
+        change = editor_preview(case, action, answer, rejection_explanation=explanation)
+        if digest != _preview_digest(change):
             raise ValueError('Содержимое задания изменилось. Откройте новый предпросмотр.')
-        result = editor_decide(case.id, current_user.id, version, action, answer, rejection_explanation=explanation)
+        result = editor_decide(case.id, current_user.id, version, action, answer, rejection_explanation=explanation,
+                               expected_preview=change)
     except BadData:
         return _detail(case_id, error='Предпросмотр недействителен или истёк. Подготовьте его ещё раз.'), 409
     except ValueError as exc:

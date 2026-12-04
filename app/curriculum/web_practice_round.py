@@ -567,18 +567,20 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
     """Move only the proven response's weight, preserving every other question."""
     from app.api.native_content import check_course_answer
 
+    review = case.review or {}
+    additive_base_revision = review.get('translation_quiz_additive_base_revision')
     row = WebPracticeRound.query.filter_by(
         id=report.course_nonce, user_id=report.user_id, lesson_id=lesson.id,
     ).populate_existing().with_for_update().one_or_none()
     if row is None:
-        return False, None
-    review = case.review or {}
+        return additive_base_revision is not None, None
     revision = review.get('updated_revision')
     if not previous_revision or not revision:
         return True, None
-    uses_explanation_revision = row.revision not in (previous_revision, revision)
-    if uses_explanation_revision and (
-        lesson.type != 'translation_quiz' or row.revision != review.get('explanation_base_revision')
+    needs_original_evidence = additive_base_revision is not None or row.revision not in (previous_revision, revision)
+    if needs_original_evidence and (
+        lesson.type != 'translation_quiz'
+        or row.revision != (additive_base_revision or review.get('explanation_base_revision'))
         or report.course_web_reported is not True or not isinstance(report.course_web_answer, str)
     ):
         return True, None
@@ -589,7 +591,7 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
         return True, None
     event = next((item for item in state['events'] if item['question_id'] == qid
                   and not item['feedback']['correct']
-                  and (lesson.type != 'translation' and not uses_explanation_revision
+                  and (lesson.type != 'translation' and not needs_original_evidence
                        or item['answer'] == report.course_web_answer)
                   and item['answer_hash'] == case.normalized_answer_hash), None)
     if not event or not check_course_answer(lesson, question, event['answer'])['correct']:

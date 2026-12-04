@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
+from app.curriculum.answer_review_edits import ALIAS_FIELDS
 from app.utils.db import db
 from app.utils.normalization import normalize_quiz_answer
 
@@ -262,8 +263,8 @@ def current_dispute_row(dispute: AnswerDispute, lesson: "Lessons") -> dict | Non
     return row if dispute.question_revision == _question_revision(lesson, row, context) else None
 
 
-def translation_quiz_explanation_edit(dispute: AnswerDispute, lesson: "Lessons") -> tuple[dict, str, str] | None:
-    """Prove that a manual text variant can use the current row after an explanation edit."""
+def translation_quiz_additive_edit(dispute: AnswerDispute, lesson: "Lessons") -> tuple[dict, str, str] | None:
+    """Reconstruct the original lesson digest for a manual add over compatible changes."""
     from app.api.native_lessons import _content, _digest
 
     if lesson.type != 'translation_quiz' or not isinstance(dispute.evidence, dict):
@@ -277,10 +278,19 @@ def translation_quiz_explanation_edit(dispute: AnswerDispute, lesson: "Lessons")
             or not isinstance(original, dict) or context != dispute.evidence.get('question')
             or any('explanation' in item and not isinstance(item['explanation'], str) for item in (row, original))):
         return None
-    comparable = [{key: value for key, value in item.items() if key != 'explanation'} for item in (row, original)]
+    allowed_fields = {*ALIAS_FIELDS, 'explanation'}
+    comparable = [{key: value for key, value in item.items() if key not in allowed_fields} for item in (row, original)]
     if (_hash(comparable[0]) != _hash(comparable[1])
             or dispute.question_revision != _question_revision(lesson, original, context)):
         return None
+    for field in ALIAS_FIELDS:
+        if _hash([field in original, original.get(field)]) == _hash([field in row, row.get(field)]):
+            continue
+        before, after = original.get(field, []), row.get(field)
+        if (not isinstance(before, list) or not isinstance(after, list)
+                or not all(isinstance(value, str) for value in [*before, *after])
+                or after[:len(before)] != before):
+            return None
 
     content = _content(lesson)
     field = _source_rows_field(lesson, content)
@@ -398,6 +408,7 @@ def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
 
     approved = []
     changes_by_revision = defaultdict(set)
+    legacy_translation_changes = defaultdict(set)
     for dispute in disputes:
         review = dispute.review
         if not isinstance(review, dict):
@@ -416,23 +427,34 @@ def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
         except (KeyError, TypeError, ValueError):
             continue
         source_revisions = {dispute.question_revision}
-        current_source = review.get('explanation_source_revision')
+        legacy_source = None
         if lesson.type == 'translation_quiz':
+            current_source = review.get('translation_quiz_source_revision')
+            if not isinstance(current_source, str):
+                current_source = review.get('explanation_source_revision')
+                legacy_source = dispute.question_revision
             if review['label'] != 'valid_variant' or not isinstance(current_source, str):
                 continue
-            source_revisions.add(current_source)
+            source_revisions = {current_source}
         patch_hash = _hash(review["patch"])
         for revision in source_revisions:
             changes_by_revision[(dispute.question_id, revision)].add(patch_hash)
-        approved.append((decided_at, dispute.id, dispute, answer, source_revisions))
+        if legacy_source is not None:
+            legacy_translation_changes[(dispute.question_id, legacy_source)].add(patch_hash)
+        approved.append((decided_at, dispute.id, dispute, answer, source_revisions, legacy_source))
 
-    for _, _, dispute, answer, source_revisions in sorted(approved, key=lambda decision: decision[:2]):
+    for _, _, dispute, answer, source_revisions, legacy_source in sorted(approved, key=lambda decision: decision[:2]):
         source = _current_dispute_source(dispute, lesson)
         if source is None:
             continue
         source_row, context, question = source
         revision = _question_revision(lesson, source_row, context)
-        if revision not in source_revisions or len(changes_by_revision[(dispute.question_id, revision)]) != 1:
+        identity = (dispute.question_id, revision)
+        exact_patches = changes_by_revision[identity]
+        if revision in source_revisions:
+            if len(exact_patches) != 1:
+                continue
+        elif revision != legacy_source or exact_patches or len(legacy_translation_changes[identity]) != 1:
             continue
         try:
             patch = proposed_edit(lesson, source_row, question, answer, dispute.review["label"])
