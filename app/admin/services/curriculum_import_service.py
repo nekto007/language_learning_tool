@@ -660,7 +660,7 @@ class CurriculumImportService:
             if src_external_key and isinstance(lesson.content, dict):
                 lesson.content['external_key'] = src_external_key.strip()
 
-            if is_reimport and lesson_type in ('quiz', 'grammar'):
+            if is_reimport and lesson_type in ('quiz', 'grammar', 'translation_quiz'):
                 from app.curriculum.answer_disputes import preserve_approved_answers
 
                 preserve_approved_answers(db.session, lesson)

@@ -14,8 +14,11 @@ from werkzeug.test import TestResponse
 
 from app.admin.audit import AdminAuditLog
 from app.admin.routes import answer_disputes as routes
+from app.api.native_lessons import project_questions
 from app.auth.models import User
-from app.curriculum.answer_disputes import AnswerDispute, AnswerDisputeReport, record_lab_rejected_answer
+from app.curriculum.answer_disputes import (
+    AnswerDispute, AnswerDisputeReport, record_lab_rejected_answer, record_rejected_answer,
+)
 from app.curriculum.models import Lessons, Module
 from app.grammar_lab.answer_review import effective_content
 from app.grammar_lab.models import GrammarExercise, GrammarTopic
@@ -148,6 +151,119 @@ def test_guest_and_learner_cannot_read_or_decide(
         for response in (client.get(INDEX), client.get(path), client.post(path + '/preview'), client.post(path + '/decide')):
             assert response.status_code in (302, 403)
             assert 'Pretty shoes' not in response.text
+
+
+@pytest.mark.parametrize('is_admin', [True, False], ids=['admin', 'editor'])
+def test_stale_source_links_only_to_permitted_material_and_makes_no_writes(
+    client: FlaskClient, admin_user: User, test_user: User, test_module: Module,
+    db_session: scoped_session, is_admin: bool,
+) -> None:
+    prompt = {'type': 'translation', 'question': 'Красивые туфли.', 'correct': 'Nice shoes.'}
+    lesson = Lessons(module_id=test_module.id, number=87, title='Synthetic translation', type='translation_quiz',
+                     content={'exercises': [prompt]})
+    db_session.add(lesson)
+    if not is_admin:
+        test_user.is_moderator = True
+    db_session.flush()
+    answer = 'Pretty shoes.'
+    record_rejected_answer(db_session, lesson, project_questions(lesson)[0], answer, user_id=test_user.id)
+    db_session.commit()
+    case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    path = f'{INDEX}/{case.id}'
+    source_url = f'/curriculum/admin/lesson/{lesson.id}/view'
+    _login(client, admin_user if is_admin else test_user)
+    form = {'version': _field(_page(client.get(path)), 'version'), 'action': 'add', 'answer': answer}
+
+    field_error = client.post(path + '/preview', data={**form, 'answer': ' '})
+    assert field_error.status_code == 400
+    field_page = BeautifulSoup(field_error.data, 'html.parser')
+    assert field_page.select_one('#dispute-form-error a')['href'] == '#dispute-answer'
+    assert 'dispute-form-error' in field_page.select_one('#dispute-answer')['aria-describedby']
+    token = _field(_page(client.post(path + '/preview', data=form)), 'preview_token')
+
+    lesson.content = {'exercises': [{**prompt, 'alternative_answers': ['Lovely shoes.']}]}
+    db_session.commit()
+    writes: list[str] = []
+
+    def collect_writes(_connection: object, _cursor: object, _statement: str,
+                       _parameters: object, context: object, _executemany: bool) -> None:
+        for operation in ('insert', 'update', 'delete'):
+            if getattr(context, f'is{operation}', False):
+                writes.append(operation)
+
+    event.listen(db.engine, 'before_cursor_execute', collect_writes)
+    try:
+        for endpoint, body, status in (
+            ('preview', form, 400),
+            ('decide', {'preview_token': token}, 409),
+        ):
+            response = client.post(f'{path}/{endpoint}', data=body)
+            assert response.status_code == status
+            page = BeautifulSoup(response.data, 'html.parser')
+            error = page.select_one('#dispute-form-error')
+            assert 'Задание изменилось после обращения' in error.get_text()
+            assert not page.select_one('input[name="preview_token"]')
+            assert 'dispute-form-error' not in page.select_one('#dispute-answer')['aria-describedby']
+            if is_admin:
+                link = error.select_one('a')
+                assert link['href'] == source_url and link.get_text() == 'Открыть актуальный материал'
+            else:
+                assert not error.select_one('a') and not page.select_one(f'a[href="{source_url}"]')
+    finally:
+        event.remove(db.engine, 'before_cursor_execute', collect_writes)
+
+    assert writes == []
+    assert case.status == 'pending' and case.review is None
+    assert lesson.content['exercises'][0]['alternative_answers'] == ['Lovely shoes.']
+
+
+def test_translation_quiz_manual_add_after_explanation_edit_and_current_key_view(
+    admin_client: FlaskClient, test_user: User, test_module: Module, db_session: scoped_session,
+) -> None:
+    prompt = {'type': 'translation', 'question': 'Красивые туфли.', 'correct': 'Nice shoes.',
+              'acceptable_answers': ['Lovely shoes.'], 'explanation': ''}
+    lesson = Lessons(module_id=test_module.id, number=87, title='Synthetic translation', type='translation_quiz',
+                     content={'exercises': [prompt]})
+    db_session.add(lesson)
+    db_session.flush()
+    answer = 'Pretty shoes.'
+    record_rejected_answer(db_session, lesson, project_questions(lesson)[0], answer, user_id=test_user.id)
+    db_session.commit()
+    case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    path = f'{INDEX}/{case.id}'
+    view = f'/curriculum/admin/lesson/{lesson.id}/view'
+    form = {'version': _field(_page(admin_client.get(path)), 'version'), 'action': 'add', 'answer': answer}
+    changed = {**prompt, 'explanation': 'Уточнено только пояснение.'}
+    for rejected_content in (
+        {'exercises': [{**changed, 'correct': 'Beautiful shoes.'}]},
+        {'exercises': [{**changed, 'question': 'Удобные туфли.'}]},
+        {'exercises': [{**changed, 'acceptable_answers': ['New shoes.']}]},
+        {'exercises': [changed], 'instruction': 'Сохрани точные знаки.'},
+        {'exercises': [changed], 'audio_url': '/audio/other.mp3'},
+    ):
+        lesson.content = rejected_content
+        db_session.commit()
+        response = admin_client.post(path + '/preview', data=form)
+        assert response.status_code == 400
+        assert 'Задание изменилось после обращения' in response.text
+
+    lesson.content = {'exercises': [changed]}
+    db_session.commit()
+    for override in ({'action': 'replace'}, {'answer': 'Cute shoes.'}):
+        response = admin_client.post(path + '/preview', data={**form, **override})
+        assert response.status_code == 400
+        assert 'Задание изменилось после обращения' in response.text
+    preview = _page(admin_client.post(path + '/preview', data=form))
+    approval = admin_client.post(path + '/decide', data={'preview_token': _field(preview, 'preview_token')})
+    assert approval.status_code == 303
+    assert case.status == 'applied'
+    assert lesson.content['exercises'][0] == {**changed, 'alternative_answers': [answer]}
+
+    page = BeautifulSoup(admin_client.get(view).data, 'html.parser')
+    pretty = page.select_one('#pretty-view .card')
+    assert pretty.select_one('.text-success').get_text(strip=True) == 'Nice shoes.'
+    assert 'Доп. варианты: Lovely shoes., Pretty shoes.' in pretty.get_text(' ', strip=True)
+    assert 'Уточнено только пояснение.' in pretty.get_text()
 
 
 @pytest.mark.parametrize('label', ['valid_variant', 'manual'])

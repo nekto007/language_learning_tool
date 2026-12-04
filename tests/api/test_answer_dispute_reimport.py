@@ -102,6 +102,40 @@ def test_reimport_does_not_choose_between_conflicting_approvals(review_admin: in
 
 
 @pytest.mark.parametrize("importer,number", [
+    (CurriculumImportService.import_curriculum_data, 216),
+    (legacy_import, 217),
+], ids=["service", "legacy"])
+def test_translation_quiz_reimport_replays_only_verified_explanation_edit(
+    review_admin: int, importer: Callable[[dict], dict], number: int,
+) -> None:
+    source = module_source('translation_quiz', number)
+    authored = source['lessons'][0]
+    authored['exercises'][0]['correct_answer'] = 'I bought a bicycle.'
+    authored['exercises'][0]['explanation'] = ''
+    authored['content'] = {'exercises': authored['exercises']}
+    lesson = imported(importer, source)
+    lesson_id = lesson.id
+    before_question = project_questions(lesson)[0]
+    record_rejected_answer(db.session, lesson, before_question, 'I bought a cycle.')
+    case = AnswerDispute.query.filter_by(lesson_id=lesson_id, status='pending').one()
+    exact = deepcopy(source)
+    exact['lessons'][0]['exercises'][0]['explanation'] = 'Уточнено только пояснение.'
+    lesson = imported(importer, exact)
+    assert editor_decide(case.id, review_admin, editor_version(case), 'add', 'I bought a cycle.') == 'Правка сохранена.'
+    assert case.status == 'applied' and 'explanation_source_revision' in case.review
+    for _ in range(2):
+        lesson = imported(importer, exact)
+        assert lesson.id == lesson_id
+        assert lesson.content['exercises'][0]['alternative_answers'] == ['I bought a cycle.']
+        assert lesson.content['exercises'][0]['explanation'] == 'Уточнено только пояснение.'
+
+    unrelated = deepcopy(exact)
+    unrelated['lessons'][0]['exercises'][0]['explanation'] = 'Третья редакция.'
+    lesson = imported(importer, unrelated)
+    assert 'alternative_answers' not in lesson.content['exercises'][0]
+
+
+@pytest.mark.parametrize("importer,number", [
     (CurriculumImportService.import_curriculum_data, 211),
     (legacy_import, 213),
 ], ids=["service", "legacy"])

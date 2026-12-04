@@ -368,3 +368,8 @@ def process_answer_disputes(app: Flask) -> None:
         for _ in range(5):
             if not process_one():
                 break
+        key, model = app.config.get('OPENAI_API_KEY'), app.config.get('OPENAI_MODEL')
+        if key and model:
+            from app.curriculum.answer_dispute_reprocess import process_one as process_reanalysis
+
+            process_reanalysis(key=key, model=model)

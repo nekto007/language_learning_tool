@@ -572,8 +572,15 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
     ).populate_existing().with_for_update().one_or_none()
     if row is None:
         return False, None
-    revision = (case.review or {}).get('updated_revision')
-    if not previous_revision or not revision or row.revision not in (previous_revision, revision):
+    review = case.review or {}
+    revision = review.get('updated_revision')
+    if not previous_revision or not revision:
+        return True, None
+    uses_explanation_revision = row.revision not in (previous_revision, revision)
+    if uses_explanation_revision and (
+        lesson.type != 'translation_quiz' or row.revision != review.get('explanation_base_revision')
+        or report.course_web_reported is not True or not isinstance(report.course_web_answer, str)
+    ):
         return True, None
     qid = case.question_id
     state = deepcopy(row.state)
@@ -582,7 +589,8 @@ def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: st
         return True, None
     event = next((item for item in state['events'] if item['question_id'] == qid
                   and not item['feedback']['correct']
-                  and (lesson.type != 'translation' or item['answer'] == report.course_web_answer)
+                  and (lesson.type != 'translation' and not uses_explanation_revision
+                       or item['answer'] == report.course_web_answer)
                   and item['answer_hash'] == case.normalized_answer_hash), None)
     if not event or not check_course_answer(lesson, question, event['answer'])['correct']:
         return True, None

@@ -9,7 +9,9 @@ from functools import partial
 from app.admin.audit import log_admin_action
 from app.auth.models import User
 from app.curriculum import answer_review as worker
-from app.curriculum.answer_disputes import AnswerDispute, AnswerDisputeReport, current_dispute_row
+from app.curriculum.answer_disputes import (
+    AnswerDispute, AnswerDisputeReport, current_dispute_row, translation_quiz_explanation_edit,
+)
 from app.curriculum.answer_review_edits import answer_aliases
 from app.curriculum.dispute_credit import notify_rejected_reports
 from app.curriculum.grading import _quiz_option_index
@@ -22,6 +24,10 @@ from app.utils.db import db
 EDITABLE = frozenset({'pending', 'ready', 'notified', 'manual', 'revise', 'closed'})
 _CONTENT_ACTIONS = {'add': 'valid_variant', 'replace': 'wrong_key'}
 MAX_REJECTION_EXPLANATION = 1000
+
+
+class StaleDisputeSourceError(ValueError):
+    """The current exercise no longer matches the dispute evidence."""
 
 
 def editor_version(case: AnswerDispute) -> str:
@@ -48,6 +54,7 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
     answer = answer.strip()
     label = _CONTENT_ACTIONS[action]
     submitted = case.evidence['answer']
+    explanation_revisions: dict[str, str] = {}
     if case.grammar_exercise_id is not None:
         source = worker._current_lab_exercise(case, lock=lock)
         row = lab.effective_content(source) if source else None
@@ -57,8 +64,14 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
             query = query.populate_existing().with_for_update(key_share=True)
         source = query.one_or_none()
         row = current_dispute_row(case, source) if source else None
+        if row is None and source is not None and action == 'add' and answer == submitted.strip():
+            compatible = translation_quiz_explanation_edit(case, source)
+            if compatible is not None:
+                row, base_revision, source_revision = compatible
+                explanation_revisions = {'explanation_base_revision': base_revision,
+                                         'explanation_source_revision': source_revision}
     if row is None:
-        raise ValueError('Задание изменилось после обращения. Сверьте актуальный материал.')
+        raise StaleDisputeSourceError('Задание изменилось после обращения. Сверьте актуальный материал.')
 
     candidate = answer
     is_lab = isinstance(source, GrammarExercise)
@@ -121,7 +134,7 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
     preview = {'action': action, 'answer': answer, 'before': str(old_key), 'after': str(new_key),
                'before_aliases': before_aliases, 'aliases': answer_aliases(resulting),
                'removed_answers': removed_answers, 'accepts_report': after.get(correct_key) is True}
-    return source, patch, candidate, shown, preview
+    return source, patch, candidate, shown, explanation_revisions, preview
 
 
 def _rejection_explanation(case: AnswerDispute, value: str) -> str:
@@ -156,11 +169,12 @@ def editor_decide(case_id: int, user_id: int, version: str, action: str, answer:
     _check_action(case, action)
     review = dict(case.review or {})
     if action in _CONTENT_ACTIONS:
-        source, patch, candidate, shown, preview = _content_edit(case, action, answer, lock=True)
+        source, patch, candidate, shown, explanation_revisions, preview = _content_edit(case, action, answer, lock=True)
         if review.get('model') and 'model_label' not in review:
             review['model_label'] = review.get('label')
         review.update(label=_CONTENT_ACTIONS[action], patch=patch, editor_answer=candidate, shown_answer=shown,
                       shown_key=preview['before'], resulting_key=preview['after'], accepts_report=preview['accepts_report'])
+        review.update(explanation_revisions)
         case.review = review
         worker.apply_review_patch(case, source, patch)
         message = 'Правка сохранена.'

@@ -53,17 +53,30 @@
       </tbody></table>
     {% endif %}
 
-    {% set ans = ex.correct_answer if not ex.options else none %}
-    {% if ans is not none and ans != '' and ans is not number %}
+    {% if lesson.type == 'translation_quiz' and ex.type == 'translation' and not ex.options %}
+      {% set ans = [ex.answer, ex.correct_answer, ex.correct, ex.correct_index, ex.correct_sentence]|reject('undefined')|first|default(none) %}
+      {% if ans is not none and ans != '' %}
       <div class="mb-1"><span class="text-muted small">Ответ:</span> <span class="text-success">{{ ans }}</span></div>
-    {% elif ex.answer and not ex.options %}
-      <div class="mb-1"><span class="text-muted small">Ответ:</span> <span class="text-success">{{ ex.answer }}</span></div>
-    {% elif ex.correct_sentence %}
-      <div class="mb-1"><span class="text-muted small">Правильно:</span> <span class="text-success">{{ ex.correct_sentence }}</span></div>
+      {% endif %}
+      {% set aliases = namespace(values=[]) %}
+      {% for values in [ex.acceptable_answers, ex.alternative_answers, ex.alternatives] %}
+        {% if values is sequence and values is not string and values is not mapping %}
+          {% set aliases.values = aliases.values + (values|select('string')|reject('equalto', ans)|list) %}
+        {% endif %}
+      {% endfor %}
+      {% if aliases.values %}<div class="mb-1 small text-muted">Доп. варианты: {{ aliases.values|unique(case_sensitive=true)|join(', ') }}</div>{% endif %}
+    {% else %}
+      {% set ans = ex.correct_answer if not ex.options else none %}
+      {% if ans is not none and ans != '' and ans is not number %}
+        <div class="mb-1"><span class="text-muted small">Ответ:</span> <span class="text-success">{{ ans }}</span></div>
+      {% elif ex.answer and not ex.options %}
+        <div class="mb-1"><span class="text-muted small">Ответ:</span> <span class="text-success">{{ ex.answer }}</span></div>
+      {% elif ex.correct_sentence %}
+        <div class="mb-1"><span class="text-muted small">Правильно:</span> <span class="text-success">{{ ex.correct_sentence }}</span></div>
+      {% endif %}
+      {% set alts = ex.acceptable_answers or ex.alternatives %}
+      {% if alts %}<div class="mb-1 small text-muted">Доп. варианты: {{ alts|join(', ') }}</div>{% endif %}
     {% endif %}
-
-    {% set alts = ex.acceptable_answers or ex.alternatives %}
-    {% if alts %}<div class="mb-1 small text-muted">Доп. варианты: {{ alts|join(', ') }}</div>{% endif %}
 
     {% if ex.explanation %}<div class="small text-muted"><strong>Объяснение:</strong> {{ ex.explanation }}</div>{% endif %}
   </div>

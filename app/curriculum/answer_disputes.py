@@ -80,6 +80,27 @@ class AnswerDisputeReport(db.Model):
     thanked_at = db.Column(db.DateTime(timezone=True))
 
 
+class AnswerDisputeReprocess(db.Model):
+    """Private result for a pinned, independently requested reanalysis."""
+
+    __tablename__ = 'answer_dispute_reprocess'
+    __table_args__ = (
+        db.UniqueConstraint('dispute_id', 'question_revision', name='uq_dispute_reprocess_revision'),
+        db.Index('ix_dispute_reprocess_queue', 'status', 'next_attempt_at', 'id'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    dispute_id = db.Column(db.Integer, db.ForeignKey('answer_disputes.id', ondelete='CASCADE'), nullable=False)
+    requested_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    question_revision = db.Column(db.String(64), nullable=False)
+    status = db.Column(db.String(32), nullable=False)
+    attempts = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    next_attempt_at = db.Column(db.DateTime(timezone=True))
+    result = db.Column(db.JSON(none_as_null=True))
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False,
+                           server_default=db.func.now(), onupdate=db.func.now())
+
+
 class NativeCourseDisputeReceipt(db.Model):
     """An accepted check, separate from the shared case and its per-learner report."""
 
@@ -205,8 +226,7 @@ def _question_revision(lesson: "Lessons", row: dict, context: dict) -> str:
     })
 
 
-def current_dispute_row(dispute: AnswerDispute, lesson: "Lessons") -> dict | None:
-    """Revalidate the source row before applying a review to the current lesson."""
+def _current_dispute_source(dispute: AnswerDispute, lesson: "Lessons") -> tuple[dict, dict, dict] | None:
     from app.api.native_lessons import NativeLessonError, project_questions
 
     if dispute.lesson_id != lesson.id or dispute.grader_version != GRADER_VERSION:
@@ -230,7 +250,43 @@ def current_dispute_row(dispute: AnswerDispute, lesson: "Lessons") -> dict | Non
 
         if not eligible_row(row):
             return None
+    return row, context, question
+
+
+def current_dispute_row(dispute: AnswerDispute, lesson: "Lessons") -> dict | None:
+    """Revalidate the source row before applying a review to the current lesson."""
+    source = _current_dispute_source(dispute, lesson)
+    if source is None:
+        return None
+    row, context, _question = source
     return row if dispute.question_revision == _question_revision(lesson, row, context) else None
+
+
+def translation_quiz_explanation_edit(dispute: AnswerDispute, lesson: "Lessons") -> tuple[dict, str, str] | None:
+    """Prove that a manual text variant can use the current row after an explanation edit."""
+    from app.api.native_lessons import _content, _digest
+
+    if lesson.type != 'translation_quiz' or not isinstance(dispute.evidence, dict):
+        return None
+    source = _current_dispute_source(dispute, lesson)
+    if source is None:
+        return None
+    row, context, question = source
+    original = dispute.evidence.get('row')
+    if (row.get('type') != 'translation' or question.get('input') != 'text' or question.get('options')
+            or not isinstance(original, dict) or context != dispute.evidence.get('question')
+            or any('explanation' in item and not isinstance(item['explanation'], str) for item in (row, original))):
+        return None
+    comparable = [{key: value for key, value in item.items() if key != 'explanation'} for item in (row, original)]
+    if (_hash(comparable[0]) != _hash(comparable[1])
+            or dispute.question_revision != _question_revision(lesson, original, context)):
+        return None
+
+    content = _content(lesson)
+    field = _source_rows_field(lesson, content)
+    rows = list(content[field])
+    rows[int(dispute.question_id)] = original
+    return row, _digest({**content, field: rows}), _question_revision(lesson, row, context)
 
 
 def course_answer_hash(question: dict, answer: str) -> str:
@@ -337,7 +393,7 @@ def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
     if not disputes:
         return
 
-    from app.api.native_lessons import NativeLessonError, project_questions
+    from app.api.native_lessons import NativeLessonError
     from app.curriculum.answer_review import proposed_edit
 
     approved = []
@@ -359,18 +415,26 @@ def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
                 continue
         except (KeyError, TypeError, ValueError):
             continue
-        identity = (dispute.question_id, dispute.question_revision)
-        changes_by_revision[identity].add(_hash(review["patch"]))
-        approved.append((decided_at, dispute.id, dispute, answer))
+        source_revisions = {dispute.question_revision}
+        current_source = review.get('explanation_source_revision')
+        if lesson.type == 'translation_quiz':
+            if review['label'] != 'valid_variant' or not isinstance(current_source, str):
+                continue
+            source_revisions.add(current_source)
+        patch_hash = _hash(review["patch"])
+        for revision in source_revisions:
+            changes_by_revision[(dispute.question_id, revision)].add(patch_hash)
+        approved.append((decided_at, dispute.id, dispute, answer, source_revisions))
 
-    for _, _, dispute, answer in sorted(approved, key=lambda decision: decision[:2]):
-        if len(changes_by_revision[(dispute.question_id, dispute.question_revision)]) != 1:
+    for _, _, dispute, answer, source_revisions in sorted(approved, key=lambda decision: decision[:2]):
+        source = _current_dispute_source(dispute, lesson)
+        if source is None:
             continue
-        source_row = current_dispute_row(dispute, lesson)
-        if source_row is None:
+        source_row, context, question = source
+        revision = _question_revision(lesson, source_row, context)
+        if revision not in source_revisions or len(changes_by_revision[(dispute.question_id, revision)]) != 1:
             continue
         try:
-            question = next(q for q in project_questions(lesson) if q["id"] == dispute.question_id)
             patch = proposed_edit(lesson, source_row, question, answer, dispute.review["label"])
         except NativeLessonError:
             continue

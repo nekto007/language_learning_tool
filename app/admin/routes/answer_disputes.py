@@ -13,6 +13,7 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy import exists, func, or_
 from sqlalchemy.orm import Query
 
+from app.admin.audit import log_admin_action
 from app.admin.services.guided_disputes import guided_topic_for_dispute
 from app.admin.utils.decorators import content_editor_required
 from app.admin.utils.request_validators import escape_like
@@ -221,12 +222,17 @@ def _decision_author(review: dict) -> str | None:
     return None
 
 
-def _detail(case_id: int, *, error: str | None = None, preview: dict | None = None, preview_token: str | None = None,
-            action: str = '', answer: str | None = None, rejection_explanation: str = '') -> str:
+def _detail(case_id: int, *, error: str | None = None, stale_source: bool = False,
+            preview: dict | None = None, preview_token: str | None = None,
+            action: str = '', answer: str | None = None, rejection_explanation: str = '',
+            reanalysis: dict | None = None) -> str:
     from app.curriculum.answer_review_editor import EDITABLE, MAX_REJECTION_EXPLANATION, editor_version
 
     row = _joined_cases().filter(AnswerDispute.id == case_id).first_or_404()
     dispute = row[0]
+    original = dispute.evidence.get('row') if isinstance(dispute.evidence, dict) else None
+    can_open_reanalysis = (row.lesson_type == 'translation_quiz' and isinstance(original, dict)
+                           and original.get('type') == 'translation' and not original.get('options'))
     is_admin = bool(current_user.is_admin)
     case = _case_data(row, is_admin=is_admin)
     guided_topic = guided_topic_for_dispute(dispute)
@@ -256,7 +262,9 @@ def _detail(case_id: int, *, error: str | None = None, preview: dict | None = No
     return render_template('admin/answer_disputes/detail.html', case=case, reporters=reporters,
                            reporters_page=page, reporters_pages=pages, version=version, can_see_reporters=is_admin,
                            next_case_id=_next_case_id(case_id), editable=editable, preview=preview,
-                           preview_token=preview_token, error=error, action=action, answer=answer if answer is not None
+                           preview_token=preview_token, error=error, stale_source=stale_source,
+                           reanalysis=reanalysis, can_open_reanalysis=can_open_reanalysis,
+                           action=action, answer=answer if answer is not None
                            else case['answer'], rejection_explanation=rejection_explanation,
                            max_rejection_explanation=MAX_REJECTION_EXPLANATION)
 
@@ -271,6 +279,49 @@ def _signer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(current_app.secret_key, salt='answer-dispute-editor-preview-v1')
 
 
+def _reprocess_signer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.secret_key, salt='answer-dispute-reprocess-v1')
+
+
+@answer_disputes_bp.route('/answer-disputes/<int:case_id>/reprocess', methods=['GET', 'POST'])
+@content_editor_required
+def reprocess(case_id: int) -> Response | tuple[str, int] | str:
+    from app.curriculum.answer_dispute_reprocess import comparison, current_source, request_reprocess
+
+    joined = _joined_cases().filter(AnswerDispute.id == case_id).first_or_404()
+    if joined.lesson_type != 'translation_quiz':
+        abort(404)
+    case = joined[0]
+    ai_available = bool(current_app.config.get('OPENAI_API_KEY') and current_app.config.get('OPENAI_MODEL'))
+    found = current_source(case)
+    error = None
+    status = 200
+    if request.method == 'POST':
+        signed = request.form.get('material', '')
+        try:
+            if len(signed) > 1024:
+                raise BadData('invalid token size')
+            actor, target, revision = _reprocess_signer().loads(signed, max_age=_PREVIEW_TTL)
+            if (actor, target) != (current_user.id, case_id):
+                raise BadData('invalid token identity')
+            if request_reprocess(case, current_user.id, revision, ai_available=ai_available):
+                log_admin_action(current_user.id, 'answer_dispute.reprocess', target_type='answer_dispute',
+                                 target_id=case_id, required=True)
+                db.session.commit()
+            return redirect(url_for('.reprocess', case_id=case_id, _anchor='dispute-reprocess'), code=303)
+        except (BadData, ValueError, TypeError):
+            db.session.rollback()
+            error = 'Материал изменился или сравнение устарело. Проверьте актуальные данные.'
+            status = 409
+            found = current_source(case)
+
+    reanalysis = comparison(case, found)
+    reanalysis['ai_available'] = ai_available
+    if found is not None and reanalysis['can_request']:
+        reanalysis['token'] = _reprocess_signer().dumps([current_user.id, case_id, found[1].revision])
+    return _detail(case_id, error=error, reanalysis=reanalysis), status
+
+
 def _preview_digest(value: dict) -> str:
     material = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
     return sha256(material.encode()).hexdigest()
@@ -279,7 +330,7 @@ def _preview_digest(value: dict) -> str:
 @answer_disputes_bp.post('/answer-disputes/<int:case_id>/preview')
 @content_editor_required
 def preview(case_id: int) -> tuple[str, int] | str:
-    from app.curriculum.answer_review_editor import editor_preview, editor_version
+    from app.curriculum.answer_review_editor import StaleDisputeSourceError, editor_preview, editor_version
 
     case = AnswerDispute.query.get_or_404(case_id)
     version = request.form.get('version', '')
@@ -293,7 +344,8 @@ def preview(case_id: int) -> tuple[str, int] | str:
     try:
         change = editor_preview(case, action, answer, rejection_explanation=explanation)
     except ValueError as exc:
-        return _detail(case_id, error=str(exc), action=action, answer=answer, rejection_explanation=explanation), 400
+        return _detail(case_id, error=str(exc), stale_source=isinstance(exc, StaleDisputeSourceError),
+                       action=action, answer=answer, rejection_explanation=explanation), 400
     # Keep the signed value the moderator previewed, regardless of later form edits.
     value = change['rejection_explanation'] if action == 'reject' else answer
     token = _signer().dumps([current_user.id, case.id, version, action, value, _preview_digest(change)])
@@ -304,7 +356,9 @@ def preview(case_id: int) -> tuple[str, int] | str:
 @answer_disputes_bp.post('/answer-disputes/<int:case_id>/decide')
 @content_editor_required
 def decide(case_id: int) -> Response | tuple[str, int]:
-    from app.curriculum.answer_review_editor import editor_decide, editor_preview, editor_version
+    from app.curriculum.answer_review_editor import (
+        StaleDisputeSourceError, editor_decide, editor_preview, editor_version,
+    )
 
     case = AnswerDispute.query.get_or_404(case_id)
     token = request.form.get('preview_token', '')
@@ -324,7 +378,7 @@ def decide(case_id: int) -> Response | tuple[str, int]:
         return _detail(case_id, error='Предпросмотр недействителен или истёк. Подготовьте его ещё раз.'), 409
     except ValueError as exc:
         db.session.rollback()
-        return _detail(case_id, error=str(exc)), 409
+        return _detail(case_id, error=str(exc), stale_source=isinstance(exc, StaleDisputeSourceError)), 409
     flash(result, 'success')
     if request.form.get('next') == '1':
         next_id = _next_case_id(case.id)

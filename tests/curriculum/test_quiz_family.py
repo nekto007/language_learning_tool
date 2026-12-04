@@ -151,11 +151,17 @@ def test_unchecked_draft_resumes_from_a_new_browser(
     assert client.post(f'/curriculum/api/lesson/{lesson.id}/practice/round-draft', json=body).status_code == 409
 
 
+@pytest.mark.parametrize('content_edit', [
+    'none', 'explanation', 'explanation_and_lesson_note', 'explanation_without_exact_web_raw',
+])
 def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
-        quiz_family_lesson, authenticated_client, db_session, test_user):
+        quiz_family_lesson, authenticated_client, db_session, test_user, content_edit):
     from app.achievements.models import StreakEvent
-    from app.curriculum.answer_disputes import AnswerDispute
-    from app.curriculum.answer_review_editor import editor_decide, editor_version
+    from app.api.native_lessons import _digest
+    from app.curriculum.answer_disputes import AnswerDispute, AnswerDisputeReport, current_dispute_row
+    from app.curriculum.answer_review_editor import editor_decide, editor_preview, editor_version
+    from app.curriculum.dispute_credit import credit_approved_reports
+    from app.curriculum.web_practice_round import WebPracticeRound
     from tests.answer_review_fixtures import telegram_admin
 
     lesson = quiz_family_lesson('translation_quiz', [{
@@ -179,10 +185,43 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
         'independent_first': 0, 'assisted_first': 0, 'corrected': 1,
     }
     case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    report = AnswerDisputeReport.query.filter_by(dispute_id=case.id).one()
+    round_row = WebPracticeRound.query.filter_by(id=report.course_nonce).one()
+    original_revision = _digest(lesson.content)
     case.status = 'notified'
+    if content_edit != 'none':
+        lesson.content = {**lesson.content, 'exercises': [
+            {**lesson.content['exercises'][0], 'explanation': 'Уточнено только пояснение.'},
+        ]}
+        if content_edit == 'explanation_and_lesson_note':
+            lesson.content = {**lesson.content, 'editor_note': 'Изменилось другое поле урока.'}
+        if content_edit == 'explanation_without_exact_web_raw':
+            from app.curriculum.answer_disputes import course_answer_hash
+
+            report.course_web_answer = 'She is HOME.'
+            assert course_answer_hash(doc['questions'][0], report.course_web_answer) == case.normalized_answer_hash
+        assert current_dispute_row(case, lesson) is None  # Worker, replacement and reimport remain strict.
+    current_revision = _digest(lesson.content)
     db_session.flush()
     with telegram_admin() as editor:
+        assert editor_preview(case, 'add', 'She is home.')['accepts_report']
         assert editor_decide(case.id, editor.user_id, editor_version(case), 'add', 'She is home.') == 'Правка сохранена.'
+    assert case.review['previous_revision'] == current_revision
+    if content_edit != 'none':
+        assert lesson.content['exercises'][0]['explanation'] == 'Уточнено только пояснение.'
+    rewards = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').all()
+    if content_edit in ('explanation_and_lesson_note', 'explanation_without_exact_web_raw'):
+        assert (case.review['explanation_base_revision'] == original_revision) == (
+            content_edit == 'explanation_without_exact_web_raw')
+        assert report.credited_at is None and round_row.state['result']['score'] == 80
+        assert [reward.details['xp'] for reward in rewards] == [6]
+        return
+    if content_edit == 'explanation':
+        assert case.review['explanation_base_revision'] == original_revision
+    else:
+        assert 'explanation_base_revision' not in case.review
+    assert report.credited_at is not None
+    assert credit_approved_reports(case) == set()
     finished = practice(client, lesson)['web_round']['result']
     assert finished['score'] == 100
     assert finished['web_weighted']['first_score'] == 100
@@ -190,7 +229,6 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
         'independent_first': 0, 'assisted_first': 1, 'corrected': 0,
     }
     assert finished['xp_awarded'] == 12
-    rewards = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').all()
     assert [reward.details['xp'] for reward in rewards] == [12]
 
 

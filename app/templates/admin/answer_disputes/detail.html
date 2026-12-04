@@ -27,18 +27,78 @@
             {% endif %}
             {% if case.channels %}<p class="disputes-note" id="dispute-report-channels">Источники обращений — {{ case.channels|join(' · ') }}</p>{% endif %}
         </div>
-        {% if next_case_id %}<a href="{{ url_for('.detail', case_id=next_case_id) }}">Следующий спор →</a>{% endif %}
+        <div>
+            {% if can_open_reanalysis and not reanalysis %}
+            <a class="btn btn-outline-primary" href="{{ url_for('.reprocess', case_id=case.id, _anchor='dispute-reprocess') }}">Переобработать</a>
+            {% endif %}
+            {% if next_case_id %}<a href="{{ url_for('.detail', case_id=next_case_id) }}">Следующий спор →</a>{% endif %}
+        </div>
     </header>
 
     {% if error %}
     <div id="dispute-form-error" class="alert alert-danger" role="alert" tabindex="-1" autofocus data-persist="true" data-admin-focus>
         {{ error }}
-        {% if editable %}
+        {% if stale_source %}
+        {% if case.source_url %}<a class="alert-link" href="{{ case.source_url }}">Открыть актуальный материал</a>{% endif %}
+        {% elif editable %}
         <a class="alert-link" href="{{ '#dispute-rejection-explanation' if action == 'reject' and case.reporter_count else '#dispute-answer' if action in ('add', 'replace') else '#decision' }}">
             {{ 'К объяснению' if action == 'reject' and case.reporter_count else 'К варианту ответа' if action in ('add', 'replace') else 'К полям решения' }}
         </a>
         {% endif %}
     </div>
+    {% endif %}
+    {% if reanalysis %}
+    <section class="disputes-panel" id="dispute-reprocess" aria-labelledby="dispute-reprocess-heading"
+             tabindex="-1" data-admin-focus>
+        <h2 id="dispute-reprocess-heading">Разбор актуальной версии</h2>
+        <div class="disputes-comparison">
+            {% for title, material in [('При отправке', reanalysis.original), ('Сейчас', reanalysis.source)] %}
+            <div>
+                <h3>{{ title }}</h3>
+                {% if material %}
+                {% if material.prompt %}<p>{{ material.prompt }}</p>{% endif %}
+                {% if material.instruction and material.instruction != material.prompt %}<p>{{ material.instruction }}</p>{% endif %}
+                {% if material.key is not none %}<p>Ключ — {{ value_text(material.key) }}</p>{% endif %}
+                {% if material.aliases %}<p>Допустимые варианты — {{ value_text(material.aliases) }}</p>{% endif %}
+                {% if material.explanation %}<p>{{ material.explanation }}</p>{% endif %}
+                {% else %}<p>Текущее задание недоступно.</p>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% if reanalysis.changed %}<p>Изменённые поля — {{ reanalysis.changed|join(', ') }}.</p>{% endif %}
+        {% set job = reanalysis.job %}
+        {% if reanalysis.changed_condition %}
+        <p>Условие или контекст изменились. Требуется ручная сверка.</p>
+        {% elif not reanalysis.is_compatible %}
+        <p>Не удалось сверить это задание автоматически. Требуется ручная сверка.</p>
+        {% elif job and job.status == 'accepted' %}
+        <p>Текущая проверка принимает этот ответ.</p>
+        {% elif job and job.status == 'reviewed' %}
+        <p><strong>{{ labels.get(job.result.label, 'Заключение ИИ') }}</strong></p>
+        <p>{{ job.result.reason }}</p>
+        {% elif reanalysis.is_closed %}
+        <p>Спор закрыт. Доступно сравнение материалов.</p>
+        {% elif job and job.status == 'pending' and reanalysis.ai_available %}
+        <p>Запрос в очереди. Обновите страницу, чтобы проверить результат.</p>
+        {% elif job and job.status == 'error' %}
+        <p>ИИ не вернул заключение.{% if not reanalysis.can_request %} Проверьте ответ вручную.{% endif %}</p>
+        {% elif job and job.status in ('manual', 'stale') %}
+        <p>Требуется ручная сверка ответа.</p>
+        {% elif not reanalysis.ai_available %}
+        <p>ИИ-разбор недоступен. Результат текущей проверки можно получить вручную.</p>
+        {% endif %}
+        {% if reanalysis.token %}
+        <form method="post" action="{{ url_for('.reprocess', case_id=case.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="material" value="{{ reanalysis.token }}">
+            <button type="submit" class="btn btn-primary">
+                {{ 'Повторить запрос' if job and job.status == 'error' else 'Запустить разбор' if reanalysis.ai_available else 'Проверить ответ' }}
+            </button>
+        </form>
+        {% endif %}
+        <p class="disputes-note mt-2">Разбор не меняет решение по спору или результат попытки.</p>
+        <a href="{{ url_for('.detail', case_id=case.id) }}">К спору</a>
+    </section>
     {% endif %}
     {% if preview and preview_token %}
     <section class="disputes-panel disputes-preview" aria-labelledby="preview-heading">
@@ -133,7 +193,7 @@
         </fieldset>
         <label for="dispute-answer" class="disputes-label">Вариант ответа для проверки</label>
         <textarea id="dispute-answer" class="form-control" name="answer" rows="2" maxlength="500" data-admin-focus{% if case.translation_only %} readonly{% endif %}
-                  aria-describedby="{% if error and action in ('add', 'replace') %}dispute-form-error {% endif %}dispute-answer-help">{{ answer if answer is not none else case.answer }}</textarea>
+                  aria-describedby="{% if error and not stale_source and action in ('add', 'replace') %}dispute-form-error {% endif %}dispute-answer-help">{{ answer if answer is not none else case.answer }}</textarea>
         <p id="dispute-answer-help" class="disputes-note">{% if case.translation_only %}Можно добавить перевод из обращения.{% else %}Для добавления варианта или замены ключа можно отредактировать ответ ученика.{% endif %}</p>
         {% if case.reporter_count %}
         <div class="disputes-rejection-fields">

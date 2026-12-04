@@ -364,7 +364,7 @@ def import_curriculum_data(data) -> dict:
         else:
             lesson.content = lesson_data
 
-        if is_reimport and lesson_type in ('quiz', 'grammar') and lesson.type == lesson_type:
+        if is_reimport and lesson_type in ('quiz', 'grammar', 'translation_quiz') and lesson.type == lesson_type:
             from app.curriculum.answer_disputes import preserve_approved_answers
 
             preserve_approved_answers(db.session, lesson)
