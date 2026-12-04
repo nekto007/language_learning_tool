@@ -9,6 +9,7 @@
 
 {% block content %}
 {% set actions %}
+{% if editor_back %}<a class="btn btn-outline-secondary" href="{{ editor_back }}" id="lesson-editor-back">{{ editor_back_label }}</a>{% endif %}
 <a href="{{ url_for('admin.export_lesson', lesson_id=lesson.id) }}" class="btn btn-info">
     <i class="fas fa-download me-2"></i>Export JSON
 </a>

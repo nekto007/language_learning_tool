@@ -92,11 +92,21 @@ class TestAdminSearchEscapeLike:
             "quiz_decks.py must use escape_like() for ilike filter"
         )
 
-    def test_user_routes_uses_escape_like(self):
-        """user_routes.py must use escape_like for user search."""
-        path = os.path.join(APP_DIR, 'admin', 'routes', 'user_routes.py')
-        src = open(path).read()
-        assert 'escape_like' in src
+    def test_user_list_and_csv_search_treat_wildcards_as_literals(self, admin_client, db_session):
+        """Both endpoints must treat search characters as literal user data."""
+        from app.auth.models import User
+
+        users = [User(username=name, email=f'{index}@example.invalid', active=True)
+                 for index, name in enumerate(('sql%_filter', 'sqlXYfilter'))]
+        for user in users:
+            user.set_password('test-password')
+        db_session.add_all(users)
+        db_session.commit()
+        for endpoint in ('/admin/users', '/admin/users/export.csv'):
+            response = admin_client.get(endpoint, query_string={'search': 'sql%_filter'})
+            assert response.status_code == 200
+            assert 'sql%_filter' in response.get_data(as_text=True)
+            assert 'sqlXYfilter' not in response.get_data(as_text=True)
 
     def test_escape_like_escapes_percent(self):
         """escape_like must neutralize % wildcard."""

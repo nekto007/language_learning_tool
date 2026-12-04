@@ -68,24 +68,10 @@ class TestSystemRoutesRateLimit:
             )
         assert r.status_code == 429
 
-    @patch('app.utils.db_init.init_db')
-    def test_init_database_rate_limited_after_3(self, mock_init, admin_client, mock_admin_user):
-        """4th init-database request within 300s returns 429."""
-        with patch('app.admin.routes.system_routes.log_admin_action'):
-            for _ in range(3):
-                r = admin_client.post(
-                    '/admin/system/database/init',
-                    data={'confirm': 'INIT_DATABASE'},
-                    follow_redirects=False,
-                )
-                assert r.status_code == 302
-
-            r = admin_client.post(
-                '/admin/system/database/init',
-                data={'confirm': 'INIT_DATABASE'},
-                follow_redirects=False,
-            )
-        assert r.status_code == 429
+    def test_legacy_database_init_redirect_is_rate_limited(self, admin_client, mock_admin_user):
+        for _ in range(3):
+            assert admin_client.post('/admin/system/database/init').status_code == 303
+        assert admin_client.post('/admin/system/database/init').status_code == 429
 
     @patch('app.admin.services.system_service.SystemService.test_database_connection')
     def test_test_db_connection_rate_limited_after_30(self, mock_conn, admin_client, mock_admin_user):

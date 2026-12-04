@@ -1080,49 +1080,16 @@ def send_test_message(db_session: Session) -> tuple[bool, str]:
     return False, f'Ошибка отправки: {err}'
 
 
-def publish_due(
-    db_session: Session | None = None,
-    now: datetime | None = None,
-) -> dict:
-    """Send every queued post whose scheduled_for has arrived.
-
-    Returns a small dict with counters for telemetry/logging:
-    ``{'sent': int, 'failed': int, 'skipped_no_channel': int}``.
-    Caller (scheduler) doesn't need the return value but tests do.
-    """
-    db_session = db_session or _default_db.session
-    now = now or datetime.now(timezone.utc).replace(tzinfo=None)
-    cfg = get_channel_config(db_session)
-    channel_id = cfg['channel_id']
-
-    due = (
-        db_session.query(ChannelPost)
-        .filter(ChannelPost.status == STATUS_QUEUED)
-        .filter(ChannelPost.scheduled_for <= now)
-        .order_by(ChannelPost.scheduled_for.asc())
-        .all()
-    )
-    if not due:
-        return {'sent': 0, 'failed': 0, 'skipped_no_channel': 0}
-
+def _publish_locked_post(db_session: Session, post: ChannelPost, channel_id: str | None) -> str:
+    """Deliver one locked queue row and make its outcome durable before releasing it."""
     if not channel_id:
-        # Channel disabled: mark everything as skipped so an old queue
-        # doesn't fire days later when admin finally configures the channel.
-        for post in due:
-            post.status = STATUS_SKIPPED
-            post.error = 'telegram_channel_id not set at publish time'
-        db_session.commit()
-        return {'sent': 0, 'failed': 0, 'skipped_no_channel': len(due)}
-
-    sent = 0
-    failed = 0
-    for post in due:
+        post.status = STATUS_SKIPPED
+        post.error = 'telegram_channel_id not set at publish time'
+    else:
         if post.kind == KIND_QUIZ:
-            # Rebuild the poll payload from the live exercise so admin edits
-            # made after queueing are reflected in the post that actually
-            # ships. If the exercise was deleted or now fails validation,
-            # mark the post failed with a clear reason.
-            exercise = GrammarExercise.query.get(post.content_ref_id) if post.content_ref_id else None
+            # Rebuild the poll from the live exercise so editorial changes
+            # after queueing are reflected in the message that actually ships.
+            exercise = db_session.get(GrammarExercise, post.content_ref_id) if post.content_ref_id else None
             payload = _quiz_payload_from_exercise(exercise) if exercise else None
             if payload is None:
                 ok, message_id, err = False, None, (
@@ -1137,11 +1104,58 @@ def publish_due(
             post.published_at = datetime.now(timezone.utc).replace(tzinfo=None)
             post.message_id = message_id
             post.error = None
-            sent += 1
         else:
             post.status = STATUS_FAILED
             post.error = (err or 'unknown')[:500]
-            failed += 1
+    status = post.status
     db_session.commit()
-    logger.info('Channel publisher: sent=%d failed=%d', sent, failed)
-    return {'sent': sent, 'failed': failed, 'skipped_no_channel': 0}
+    return status
+
+
+def publish_post_now(post_id: int, db_session: Session | None = None) -> tuple[str | None, bool]:
+    """Publish exactly the selected post, including a future scheduled row."""
+    db_session = db_session or _default_db.session
+    try:
+        channel_id = get_channel_config(db_session)['channel_id']
+        post = (db_session.query(ChannelPost).filter_by(id=post_id)
+                .populate_existing().with_for_update().one_or_none())
+        status = post.status if post else None
+        if status != STATUS_QUEUED:
+            db_session.commit()
+            return status, False
+        return _publish_locked_post(db_session, post, channel_id), True
+    except Exception:
+        db_session.rollback()
+        raise
+
+
+def publish_due(
+    db_session: Session | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """Deliver due queue rows within individual, lock-protected transactions."""
+    db_session = db_session or _default_db.session
+    now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    counters = {'sent': 0, 'failed': 0, 'skipped_no_channel': 0}
+    keys = {STATUS_PUBLISHED: 'sent', STATUS_FAILED: 'failed', STATUS_SKIPPED: 'skipped_no_channel'}
+    try:
+        channel_id = get_channel_config(db_session)['channel_id']
+        due = (db_session.query(ChannelPost.id)
+               .filter(ChannelPost.status == STATUS_QUEUED, ChannelPost.scheduled_for <= now)
+               .order_by(ChannelPost.scheduled_for, ChannelPost.id).all())
+        for (post_id,) in due:
+            # Recheck eligibility after acquiring the lock: a manual publisher
+            # or operator may have changed a row since the candidate scan.
+            post = (db_session.query(ChannelPost)
+                    .filter(ChannelPost.id == post_id, ChannelPost.status == STATUS_QUEUED,
+                            ChannelPost.scheduled_for <= now)
+                    .populate_existing().with_for_update(skip_locked=True).one_or_none())
+            if post is not None:
+                status = _publish_locked_post(db_session, post, channel_id)
+                counters[keys[status]] += 1
+    except Exception:
+        db_session.rollback()
+        raise
+    if due:
+        logger.info('Channel publisher: sent=%d failed=%d', counters['sent'], counters['failed'])
+    return counters

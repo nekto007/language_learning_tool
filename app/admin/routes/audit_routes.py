@@ -31,6 +31,17 @@ _PER_PAGE = 50
 _MAX_PAGE = 1000
 
 
+def _audit_filters() -> dict:
+    admin_id = request.args.get('admin_id', type=int)
+    return {
+        'admin_id': admin_id if admin_id is not None and 0 < admin_id < 2**31 else None,
+        'action_filter': request.args.get('action', '').strip()[:200] or None,
+        'date_from': _parse_date(request.args.get('date_from', '')),
+        'date_to': _parse_date(request.args.get('date_to', '')),
+        'chapter_id': _chapter_filter(),
+    }
+
+
 @audit_bp.route('/audit-log')
 @admin_required
 def audit_index() -> ResponseReturnValue:
@@ -40,26 +51,12 @@ def audit_index() -> ResponseReturnValue:
     elif page > _MAX_PAGE:
         page = _MAX_PAGE
 
-    admin_id_raw = request.args.get('admin_id', '').strip()
-    admin_id = int(admin_id_raw) if admin_id_raw.isdigit() else None
-
-    action_filter = request.args.get('action', '').strip()[:200]
-    date_from = _parse_date(request.args.get('date_from', ''))
-    date_to = _parse_date(request.args.get('date_to', ''))
-    chapter_id = _chapter_filter()
-
+    filters = _audit_filters()
     offset = (page - 1) * _PER_PAGE
 
-    entries, has_more = _get_audit_entries(
-        db.session,
-        limit=_PER_PAGE,
-        offset=offset,
-        admin_id=admin_id,
-        action_filter=action_filter or None,
-        date_from=date_from,
-        date_to=date_to,
-        chapter_id=chapter_id,
-    )
+    entries, has_more = _get_audit_entries(db.session, limit=_PER_PAGE, offset=offset, **filters)
+    matching_ids = _filter_audit_query(db.session.query(AdminAuditLog.id), **filters)
+    bounded_count = matching_ids.limit(MAX_EXPORT_ROWS + 1).count()
 
     admin_users = (
         db.session.query(User)
@@ -75,12 +72,29 @@ def audit_index() -> ResponseReturnValue:
         has_more=has_more,
         per_page=_PER_PAGE,
         admin_users=admin_users,
-        filter_admin_id=admin_id_raw,
-        filter_action=action_filter,
+        filter_admin_id=str(filters['admin_id'] or ''),
+        filter_action=filters['action_filter'] or '',
         filter_date_from=request.args.get('date_from', ''),
         filter_date_to=request.args.get('date_to', ''),
-        filter_chapter_id=chapter_id,
+        filter_chapter_id=filters['chapter_id'],
+        export_rows=min(bounded_count, MAX_EXPORT_ROWS),
+        export_truncated=bounded_count > MAX_EXPORT_ROWS,
     )
+
+
+def _filter_audit_query(
+    query: Query, *, admin_id: int | None, action_filter: str | None,
+    date_from: datetime | None, date_to: datetime | None, chapter_id: int | None,
+) -> Query:
+    if admin_id is not None:
+        query = query.filter(AdminAuditLog.admin_id == admin_id)
+    if action_filter:
+        query = query.filter(AdminAuditLog.action.ilike(f'%{escape_like(action_filter)}%', escape='\\'))
+    if date_from:
+        query = query.filter(AdminAuditLog.created_at >= date_from)
+    if date_to:
+        query = query.filter(AdminAuditLog.created_at < date_to + timedelta(days=1))
+    return _filter_chapter(query, chapter_id)
 
 
 def _get_audit_entries(
@@ -99,15 +113,8 @@ def _get_audit_entries(
         .order_by(desc(AdminAuditLog.created_at), desc(AdminAuditLog.id))
     )
 
-    if admin_id is not None:
-        query = query.filter(AdminAuditLog.admin_id == admin_id)
-    if action_filter:
-        query = query.filter(AdminAuditLog.action.ilike(f'%{escape_like(action_filter)}%', escape='\\'))
-    if date_from:
-        query = query.filter(AdminAuditLog.created_at >= date_from)
-    if date_to:
-        query = query.filter(AdminAuditLog.created_at < date_to + timedelta(days=1))
-    query = _filter_chapter(query, chapter_id)
+    query = _filter_audit_query(query, admin_id=admin_id, action_filter=action_filter,
+                                date_from=date_from, date_to=date_to, chapter_id=chapter_id)
 
     rows = query.limit(limit + 1).offset(offset).all()
     has_more = len(rows) > limit
@@ -151,30 +158,18 @@ def _get_audit_entries(
 def audit_export_csv() -> ResponseReturnValue:
     """Export filtered audit log to CSV (max MAX_EXPORT_ROWS rows)."""
     # ADM-007: the export of the audit log used to leave no trace in the audit log.
-    log_admin_action(current_user.id, 'audit_log.export_csv', target_type='audit_log')
-    db.session.commit()  # log_admin_action only stages; a GET has nothing else to commit
-
-    admin_id_raw = request.args.get('admin_id', '').strip()
-    admin_id = int(admin_id_raw) if admin_id_raw.isdigit() else None
-    action_filter = request.args.get('action', '').strip()[:200]
-    date_from = _parse_date(request.args.get('date_from', ''))
-    date_to = _parse_date(request.args.get('date_to', ''))
+    export_id = log_admin_action(current_user.id, 'audit_log.export_csv', target_type='audit_log', required=True)
+    db.session.commit()
 
     query = (
         db.session.query(AdminAuditLog, User)
         .outerjoin(User, AdminAuditLog.admin_id == User.id)
         .order_by(desc(AdminAuditLog.created_at), desc(AdminAuditLog.id))
     )
-    if admin_id is not None:
-        query = query.filter(AdminAuditLog.admin_id == admin_id)
-    if action_filter:
-        query = query.filter(AdminAuditLog.action.ilike(f'%{escape_like(action_filter)}%', escape='\\'))
-    if date_from:
-        query = query.filter(AdminAuditLog.created_at >= date_from)
-    if date_to:
-        query = query.filter(AdminAuditLog.created_at < date_to + timedelta(days=1))
-
-    rows = _filter_chapter(query, _chapter_filter()).limit(MAX_EXPORT_ROWS).all()
+    query = _filter_audit_query(query, **_audit_filters()).filter(AdminAuditLog.id != export_id)
+    rows = query.limit(MAX_EXPORT_ROWS + 1).all()
+    truncated = len(rows) > MAX_EXPORT_ROWS
+    rows = rows[:MAX_EXPORT_ROWS]
 
     headers = ['ID', 'Timestamp', 'Admin Email', 'Action', 'Target Type', 'Target ID']
 
@@ -200,6 +195,8 @@ def audit_export_csv() -> ResponseReturnValue:
     )
     response.headers['Content-Type'] = 'text/csv; charset=utf-8'
     response.headers['Content-Disposition'] = f'attachment; filename={filename}'
+    response.headers['X-Export-Truncated'] = 'true' if truncated else 'false'
+    response.headers['X-Export-Row-Count'] = str(len(rows))
     return response
 
 

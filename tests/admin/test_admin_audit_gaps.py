@@ -114,7 +114,7 @@ class TestTelegramChannelRoutesAreAudited:
         for view, call in (
             ('telegram_channel_publish_now', 'publish_due()'),
             ('telegram_channel_test', 'send_test_message('),
-            ('telegram_channel_send_now', 'publish_due()'),
+            ('telegram_channel_send_now', 'publish_post_now('),
         ):
             body = functions[view]
             assert body.index('log_admin_action(') < body.index(call), view

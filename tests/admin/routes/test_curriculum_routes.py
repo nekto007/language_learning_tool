@@ -51,180 +51,91 @@ class TestCurriculumIndex:
         assert response.status_code == 302
 
 
-class TestLevelList:
-    """Tests for level_list() route"""
+@pytest.fixture
+def catalog(db_session):
+    from app.curriculum.models import CEFRLevel, Lessons, Module
 
-    @patch('app.admin.routes.curriculum_routes.render_template')
-    @patch('app.admin.routes.curriculum_routes.Module')
-    @patch('app.admin.routes.curriculum_routes.CEFRLevel')
-    @patch('app.admin.routes.curriculum_routes.db.session')
-    def test_level_list_success(self, mock_session, mock_level, mock_module, mock_render, admin_client, mock_admin_user):
-        """Test successful level list page"""
-        # Setup mock level
-        mock_level_obj = MagicMock()
-        mock_level_obj.id = 1
-        mock_level.query.order_by.return_value.all.return_value = [mock_level_obj]
-
-        # Setup module count
-        mock_module.query.filter_by.return_value.count.return_value = 10
-
-        # Setup lesson count
-        mock_session.query.return_value.join.return_value.filter.return_value.count.return_value = 50
-
-        # Mock render_template to avoid cache serialization
-        mock_render.return_value = '<html>level list</html>'
-
-        # Execute
-        response = admin_client.get('/admin/curriculum/levels')
-
-        # Assert
-        assert response.status_code == 200
-        mock_level.query.order_by.assert_called_once()
-        mock_render.assert_called_once()
-
-    @patch('app.admin.routes.curriculum_routes.CEFRLevel')
-    def test_level_list_empty(self, mock_level, admin_client, mock_admin_user):
-        """Test level list with no levels"""
-        mock_level.query.order_by.return_value.all.return_value = []
-
-        response = admin_client.get('/admin/curriculum/levels')
-
-        assert response.status_code == 200
-
-    def test_level_list_requires_admin(self, client):
-        """Test that level list requires admin authentication"""
-        response = client.get('/admin/curriculum/levels')
-        assert response.status_code == 302
+    level = CEFRLevel(code='ZX', name='Synthetic catalogue level', order=120)
+    empty = CEFRLevel(code='ZY', name='Empty catalogue level', order=121)
+    db_session.add_all([level, empty])
+    db_session.flush()
+    first = Module(level_id=level.id, number=1, title='Synthetic catalogue module')
+    second = Module(level_id=level.id, number=2, title='Synthetic empty module')
+    db_session.add_all([first, second])
+    db_session.flush()
+    lessons = [Lessons(module_id=first.id, number=n, order=n, title=f'Fixture %{n:02}',
+                       type='text', content={}) for n in range(1, 53)]
+    db_session.add_all(lessons)
+    db_session.flush()
+    return level, empty, first, second, lessons
 
 
-class TestModuleList:
-    """Tests for module_list() route"""
-
-    @patch('app.admin.routes.curriculum_routes.Lessons')
-    @patch('app.admin.routes.curriculum_routes.CEFRLevel')
-    @patch('app.admin.routes.curriculum_routes.Module')
-    def test_module_list_all(self, mock_module, mock_level, mock_lessons, admin_client, mock_admin_user):
-        """Test module list without level filter"""
-        # Setup mocks
-        mock_module_obj = MagicMock()
-        mock_module_obj.id = 1
-        mock_module.query.join.return_value.order_by.return_value.all.return_value = [mock_module_obj]
-
-        mock_lessons.query.filter_by.return_value.count.return_value = 5
-
-        mock_level.query.order_by.return_value.all.return_value = []
-
-        # Execute
-        response = admin_client.get('/admin/curriculum/modules')
-
-        # Assert
-        assert response.status_code == 200
-
-    @patch('app.admin.routes.curriculum_routes.Lessons')
-    @patch('app.admin.routes.curriculum_routes.CEFRLevel')
-    @patch('app.admin.routes.curriculum_routes.Module')
-    def test_module_list_filtered(self, mock_module, mock_level, mock_lessons, admin_client, mock_admin_user):
-        """Test module list with level filter"""
-        # Setup mocks
-        mock_module_obj = MagicMock()
-        mock_module.query.join.return_value.filter.return_value.order_by.return_value.all.return_value = [mock_module_obj]
-
-        mock_lessons.query.filter_by.return_value.count.return_value = 3
-
-        mock_level.query.order_by.return_value.all.return_value = []
-
-        # Execute
-        response = admin_client.get('/admin/curriculum/modules?level_id=1')
-
-        # Assert
-        assert response.status_code == 200
-
-    def test_module_list_requires_admin(self, client):
-        """Test that module list requires admin authentication"""
-        response = client.get('/admin/curriculum/modules')
-        assert response.status_code == 302
+@pytest.mark.parametrize('route', ['levels', 'modules', 'lessons'])
+def test_curriculum_lists_require_admin(client, route):
+    assert client.get(f'/admin/curriculum/{route}').status_code == 302
 
 
-class TestLessonList:
-    """Tests for lesson_list() route"""
+def test_both_list_endpoints_keep_bookmarks(app, admin_user, catalog):
+    from flask import url_for
+    from flask_login import login_user
 
-    @patch('app.admin.routes.curriculum_routes.Module')
-    @patch('app.admin.routes.curriculum_routes.CEFRLevel')
-    @patch('app.admin.routes.curriculum_routes.Lessons')
-    def test_lesson_list_all(self, mock_lessons, mock_level, mock_module, admin_client, mock_admin_user):
-        """Test lesson list without filters"""
-        # Setup mocks
-        mock_lessons.query.join.return_value.join.return_value.order_by.return_value.all.return_value = []
-        mock_level.query.order_by.return_value.all.return_value = []
-        mock_module.query.join.return_value.order_by.return_value.all.return_value = []
+    level, _empty, module, _second, lessons = catalog
+    for blueprint in ('admin', 'admin_curriculum'):
+        for name in ('level_list', 'module_list', 'lesson_list'):
+            with app.test_request_context(
+                f'/admin/curriculum/lessons?level_id={level.id}&module_id={module.id}&search=%23{lessons[-1].id}'
+            ):
+                login_user(admin_user)
+                endpoint = f'{blueprint}.{name}'
+                assert url_for(endpoint) == f'/admin/curriculum/{name.split("_")[0]}s'
+                body = app.view_functions[endpoint]()
+                assert ('Fixture %52' if name == 'lesson_list' else 'Synthetic') in body
 
-        # Execute
-        response = admin_client.get('/admin/curriculum/lessons')
 
-        # Assert
-        assert response.status_code == 200
+def test_level_and_module_lists_aggregate_counts(admin_client, catalog):
+    from bs4 import BeautifulSoup
 
-    @patch('app.admin.routes.curriculum_routes.Module')
-    @patch('app.admin.routes.curriculum_routes.CEFRLevel')
-    @patch('app.admin.routes.curriculum_routes.Lessons')
-    def test_lesson_list_with_level_filter(self, mock_lessons, mock_level, mock_module, admin_client, mock_admin_user):
-        """Test lesson list with level filter"""
-        # Setup mocks
-        mock_query = MagicMock()
-        mock_lessons.query.join.return_value.join.return_value = mock_query
-        mock_query.filter.return_value.order_by.return_value.all.return_value = []
+    level, empty, first, second, _lessons = catalog
+    levels = BeautifulSoup(admin_client.get('/admin/curriculum/levels').data, 'html.parser')
+    for record, counts in ((level, ['2', '52']), (empty, ['0', '0'])):
+        row = levels.find('strong', string=record.name).find_parent('tr')
+        assert [cell.get_text(strip=True) for cell in row.find_all('td')[3:5]] == counts
+    modules = BeautifulSoup(admin_client.get('/admin/curriculum/modules',
+                                             query_string={'level_id': level.id}).data, 'html.parser')
+    for record, count in ((first, '52'), (second, '0')):
+        row = modules.find('strong', string=record.title).find_parent('tr')
+        assert row.find_all('td')[4].get_text(strip=True) == count
 
-        mock_level.query.order_by.return_value.all.return_value = []
-        mock_module.query.filter_by.return_value.order_by.return_value.all.return_value = []
 
-        # Execute
-        response = admin_client.get('/admin/curriculum/lessons?level_id=1')
+def test_lesson_search_paginates_and_return_preserves_page(admin_client, catalog):
+    from urllib.parse import parse_qs, urlsplit
 
-        # Assert
-        assert response.status_code == 200
+    from bs4 import BeautifulSoup
 
-    @patch('app.admin.routes.curriculum_routes.Module')
-    @patch('app.admin.routes.curriculum_routes.CEFRLevel')
-    @patch('app.admin.routes.curriculum_routes.Lessons')
-    def test_lesson_list_with_module_filter(self, mock_lessons, mock_level, mock_module, admin_client, mock_admin_user):
-        """Test lesson list with module filter"""
-        # Setup mocks
-        mock_query = MagicMock()
-        mock_lessons.query.join.return_value.join.return_value = mock_query
-        mock_query.filter.return_value.order_by.return_value.all.return_value = []
-
-        mock_level.query.order_by.return_value.all.return_value = []
-        mock_module.query.join.return_value.order_by.return_value.all.return_value = []
-
-        # Execute
-        response = admin_client.get('/admin/curriculum/lessons?module_id=5')
-
-        # Assert
-        assert response.status_code == 200
-
-    @patch('app.admin.routes.curriculum_routes.Module')
-    @patch('app.admin.routes.curriculum_routes.CEFRLevel')
-    @patch('app.admin.routes.curriculum_routes.Lessons')
-    def test_lesson_list_with_search(self, mock_lessons, mock_level, mock_module, admin_client, mock_admin_user):
-        """Test lesson list with search query"""
-        # Setup mocks
-        mock_query = MagicMock()
-        mock_lessons.query.join.return_value.join.return_value = mock_query
-        mock_query.filter.return_value.order_by.return_value.all.return_value = []
-
-        mock_level.query.order_by.return_value.all.return_value = []
-        mock_module.query.join.return_value.order_by.return_value.all.return_value = []
-
-        # Execute
-        response = admin_client.get('/admin/curriculum/lessons?search=grammar')
-
-        # Assert
-        assert response.status_code == 200
-
-    def test_lesson_list_requires_admin(self, client):
-        """Test that lesson list requires admin authentication"""
-        response = client.get('/admin/curriculum/lessons')
-        assert response.status_code == 302
+    level, _empty, first, second, lessons = catalog
+    params = dict(level_id=level.id, module_id=first.id, search='Fixture %')
+    path = '/admin/curriculum/lessons'
+    first_page = BeautifulSoup(admin_client.get(path, query_string=params).data, 'html.parser')
+    assert len(first_page.select('tbody tr')) == 50
+    assert '52' in first_page.select_one('[data-catalog-total]').get_text()
+    second_page = BeautifulSoup(admin_client.get(first_page.select_one('a[rel="next"]')['href']).data, 'html.parser')
+    assert len(second_page.select('tbody tr')) == 2
+    assert 'Типы уроков на этой странице' in second_page.get_text()
+    edit_href = second_page.select_one('a[title="Edit"]')['href']
+    editor = BeautifulSoup(admin_client.get(edit_href).data, 'html.parser')
+    expected_query = {key: [str(value)] for key, value in {**params, 'page': 2}.items()}
+    assert parse_qs(urlsplit(editor.select_one('#lesson-editor-back')['href']).query) == expected_query
+    response = admin_client.post(edit_href, data={
+        'title': 'Fixture %51 updated', 'module_id': first.id, 'number': 51,
+    })
+    assert response.status_code == 302
+    assert parse_qs(urlsplit(response.location).query) == expected_query
+    hit = admin_client.get(path, query_string={**params, 'search': f'#{lessons[-1].id}'})
+    assert 'Fixture %52' in hit.text
+    miss = admin_client.get(path, query_string={**params, 'module_id': second.id, 'search': f'#{lessons[-1].id}'})
+    assert 'Fixture %52' not in miss.text
+    none = admin_client.get(path, query_string={**params, 'search': 'Fixture _'})
+    assert 'Найдено уроков: 0' in none.text
 
 
 class TestUserProgress:
@@ -687,3 +598,24 @@ class TestCurriculumImportValidation:
             login_user(admin_user)
             with pytest.raises(ValueError, match='content failed validation'):
                 CurriculumImportService.import_curriculum_data(bad_payload)
+
+
+def test_legacy_catalog_bookmark_keeps_description_filter_and_return(admin_client, catalog):
+    from urllib.parse import parse_qs, urlsplit
+
+    from bs4 import BeautifulSoup
+    from app.utils.db import db
+
+    level, _empty, module, _second, lessons = catalog
+    lessons[-1].description = 'A synthetic description marker'
+    db.session.flush()
+    path = '/curriculum/admin/lessons'
+    params = {'level_id': level.id, 'module_id': module.id, 'search': 'description marker'}
+    response = admin_client.get(path, query_string=params)
+    assert response.status_code == 200 and 'Найдено уроков: 1' in response.text
+    rows = BeautifulSoup(response.data, 'html.parser').select('tbody tr')
+    assert len(rows) == 1 and 'Fixture %52' in rows[0].get_text()
+    edited = BeautifulSoup(admin_client.get(rows[0].select_one('a[title="Edit"]')['href']).data, 'html.parser')
+    back = urlsplit(edited.select_one('#lesson-editor-back')['href'])
+    assert back.path == path
+    assert parse_qs(back.query) == {key: [str(value)] for key, value in {**params, 'page': 1}.items()}

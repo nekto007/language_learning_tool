@@ -15,7 +15,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
     <!-- Design System -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261127-admin-focus') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261204-admin-nav') }}">
 
     {% block extra_css %}{% endblock %}
 </head>
@@ -77,6 +77,27 @@
     </header>
 
     <!-- Sidebar -->
+    {% macro nav_state(active, extra='') -%}
+        class="nav-link{{ ' ' ~ extra if extra }}{{ ' active' if active }}"{% if active %} aria-current="page"{% endif %}
+    {%- endmacro %}
+    {% set nav_parents = {
+        'user_admin.user_detail': 'user_admin.users',
+        'admin.edit_level': 'admin_curriculum.level_list',
+        'admin.edit_module': 'admin_curriculum.module_list',
+        'curriculum_admin.view_lesson': 'admin_curriculum.lesson_list',
+        'curriculum_admin.edit_lesson': 'admin_curriculum.lesson_list',
+        'admin.create_lesson': 'admin_curriculum.lesson_list',
+        'topic_admin.create_topic': 'topic_admin.topic_list',
+        'topic_admin.edit_topic': 'topic_admin.topic_list',
+        'topic_admin.topic_words': 'topic_admin.topic_list',
+        'collection_admin.edit_collection': 'collection_admin.collection_list',
+        'collection_admin.create_collection': 'collection_admin.collection_list',
+        'admin.create_book_course': 'admin.book_courses',
+        'admin.view_book_course': 'admin.book_courses',
+        'admin.edit_book_course': 'admin.book_courses',
+        'curriculum_admin.import_curriculum': 'admin_curriculum.import_curriculum'
+    } %}
+    {% set nav_endpoint = nav_parents.get(request.endpoint, request.endpoint or '') %}
     <nav class="admin-sidebar" id="sidebar" aria-label="Основная навигация">
         <div class="sidebar-nav">
             {% if current_user.is_admin %}
@@ -86,19 +107,19 @@
                     <i class="fas fa-chevron-down nav-section-chevron" aria-hidden="true"></i>
                 </button>
                 <div class="nav-section-content" id="nav-content-main">
-                    <a href="{{ url_for('growth_admin.index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('growth_admin.') }}" {% if request.endpoint.startswith('growth_admin.') %}aria-current="page"{% endif %}>
+                    <a href="{{ url_for('growth_admin.index') }}" {{ nav_state(nav_endpoint.startswith('growth_admin.')) }}>
                         <i class="fas fa-bullseye" aria-hidden="true"></i>
                         <span>Цель: 100 учеников</span>
                     </a>
-                    <a href="{{ url_for('dashboard_admin.dashboard') }}" class="nav-link {{ 'active' if request.endpoint == 'dashboard_admin.dashboard' }}" {{ 'aria-current="page"' if request.endpoint == 'dashboard_admin.dashboard' }}>
+                    <a href="{{ url_for('dashboard_admin.dashboard') }}" {{ nav_state(nav_endpoint == 'dashboard_admin.dashboard') }}>
                         <i class="fas fa-home" aria-hidden="true"></i>
                         <span>Главная</span>
                     </a>
-                    <a href="{{ url_for('user_admin.users') }}" class="nav-link {{ 'active' if request.endpoint == 'user_admin.users' }}">
+                    <a href="{{ url_for('user_admin.users') }}" {{ nav_state(nav_endpoint == 'user_admin.users') }}>
                         <i class="fas fa-users" aria-hidden="true"></i>
                         <span>Пользователи</span>
                     </a>
-                    <a href="{{ url_for('user_admin.stats') }}" class="nav-link {{ 'active' if request.endpoint == 'user_admin.stats' }}">
+                    <a href="{{ url_for('user_admin.stats') }}" {{ nav_state(nav_endpoint == 'user_admin.stats') }}>
                         <i class="fas fa-chart-bar" aria-hidden="true"></i>
                         <span>Статистика</span>
                     </a>
@@ -112,90 +133,90 @@
                     <i class="fas fa-chevron-down nav-section-chevron" aria-hidden="true"></i>
                 </button>
                 <div class="nav-section-content" id="nav-content-content">
-                <a href="{{ url_for('answer_disputes_admin.index') }}" class="nav-link {{ 'active' if request.blueprint == 'answer_disputes_admin' }}" {% if request.blueprint == 'answer_disputes_admin' %}aria-current="page"{% endif %}>
+                <a href="{{ url_for('answer_disputes_admin.index') }}" {{ nav_state(request.blueprint == 'answer_disputes_admin') }}>
                     <i class="fas fa-comments" aria-hidden="true"></i>
                     <span>Спорные ответы</span>
                 </a>
-                <a href="{{ url_for('content_packages_admin.index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('content_packages_admin.') }}">
+                <a href="{{ url_for('content_packages_admin.index') }}" {{ nav_state(nav_endpoint.startswith('content_packages_admin.')) }}>
                     <i class="fas fa-file-archive" aria-hidden="true"></i>
                     <span>Пакеты контента</span>
                 </a>
                 {% if current_user.can_edit_content %}
-                <a href="{{ url_for('guided_topics_admin.index') }}" class="nav-link {{ 'active' if request.blueprint == 'guided_topics_admin' }}" {% if request.blueprint == 'guided_topics_admin' %}aria-current="page"{% endif %}>
+                <a href="{{ url_for('guided_topics_admin.index') }}" {{ nav_state(request.blueprint == 'guided_topics_admin') }}>
                     <i class="fas fa-list-ol" aria-hidden="true"></i>
                     <span>Пошаговые темы</span>
                 </a>
                 {% endif %}
                 {% if current_user.is_admin %}
-                <a href="{{ url_for('materials_admin.index') }}" class="nav-link {{ 'active' if request.blueprint == 'materials_admin' }}" {% if request.blueprint == 'materials_admin' %}aria-current="page"{% endif %}>
+                <a href="{{ url_for('materials_admin.index') }}" {{ nav_state(request.blueprint == 'materials_admin') }}>
                     <i class="fas fa-folder-open" aria-hidden="true"></i>
                     <span>Материалы</span>
                 </a>
-                <a href="{{ url_for('public_copy_admin.index') }}" class="nav-link {{ 'active' if request.blueprint == 'public_copy_admin' }}" {% if request.blueprint == 'public_copy_admin' %}aria-current="page"{% endif %}>
+                <a href="{{ url_for('public_copy_admin.index') }}" {{ nav_state(request.blueprint == 'public_copy_admin') }}>
                     <i class="fas fa-file-lines" aria-hidden="true"></i>
                     <span>Публичные страницы</span>
                 </a>
-                <a href="{{ url_for('placement_bank_admin.index') }}" class="nav-link {{ 'active' if request.blueprint == 'placement_bank_admin' }}" {% if request.blueprint == 'placement_bank_admin' %}aria-current="page"{% endif %}>
+                <a href="{{ url_for('placement_bank_admin.index') }}" {{ nav_state(request.blueprint == 'placement_bank_admin') }}>
                     <i class="fas fa-clipboard-check" aria-hidden="true"></i>
                     <span>Банк входного теста</span>
                 </a>
-                <a href="{{ url_for('admin_curriculum.curriculum') }}" class="nav-link {{ 'active' if request.endpoint == 'admin_curriculum.curriculum' }}">
+                <a href="{{ url_for('admin_curriculum.curriculum') }}" {{ nav_state(nav_endpoint == 'admin_curriculum.curriculum') }}>
                     <i class="fas fa-graduation-cap" aria-hidden="true"></i>
                     <span>Учебный план</span>
                 </a>
                 <a href="{{ url_for('admin_curriculum.level_list') }}"
-                   class="nav-link ps-5 {{ 'active' if request.endpoint.startswith('admin_curriculum.level_list') }}">
+                   {{ nav_state(nav_endpoint.startswith('admin_curriculum.level_list'), 'ps-5') }}>
                     <i class="fas fa-book-open" aria-hidden="true"></i>
                     <span>Уровни</span>
                 </a>
                 <!-- Подразделы для Curriculum -->
                 <a href="{{ url_for('admin_curriculum.module_list') }}"
-                   class="nav-link ps-5 {{ 'active' if request.endpoint.startswith('admin_curriculum.module_list') }}">
+                   {{ nav_state(nav_endpoint.startswith('admin_curriculum.module_list'), 'ps-5') }}>
                     <i class="fas fa-book-open" aria-hidden="true"></i>
                     <span>Модули</span>
                 </a>
                 <a href="{{ url_for('admin_curriculum.lesson_list') }}"
-                   class="nav-link ps-5 {{ 'active' if request.endpoint == 'admin_curriculum.lesson_list' }}">
+                   {{ nav_state(nav_endpoint == 'admin_curriculum.lesson_list', 'ps-5') }}>
                     <i class="fas fa-file-alt" aria-hidden="true"></i>
                     <span>Уроки</span>
                 </a>
-                <a href="{{ url_for('topic_admin.topic_list') }}" class="nav-link {{ 'active' if request.endpoint == 'topic_admin.topic_list' }}">
+                <a href="{{ url_for('topic_admin.topic_list') }}" {{ nav_state(nav_endpoint == 'topic_admin.topic_list') }}>
                     <i class="fas fa-tags" aria-hidden="true"></i>
                     <span>Темы</span>
                 </a>
-                <a href="{{ url_for('collection_admin.collection_list') }}" class="nav-link {{ 'active' if request.endpoint == 'collection_admin.collection_list' }}">
+                <a href="{{ url_for('collection_admin.collection_list') }}" {{ nav_state(nav_endpoint == 'collection_admin.collection_list') }}>
                     <i class="fas fa-layer-group" aria-hidden="true"></i>
                     <span>Коллекции</span>
                 </a>
-                <a href="{{ url_for('word_set_admin.word_set_list') }}" class="nav-link {{ 'active' if request.endpoint.startswith('word_set_admin.') }}">
+                <a href="{{ url_for('word_set_admin.word_set_list') }}" {{ nav_state(nav_endpoint.startswith('word_set_admin.')) }}>
                     <i class="fas fa-shapes" aria-hidden="true"></i>
                     <span>Наборы слов</span>
                 </a>
-                <a href="{{ url_for('word_admin.word_management') }}" class="nav-link {{ 'active' if request.endpoint.startswith('word_admin.') }}">
+                <a href="{{ url_for('word_admin.word_management') }}" {{ nav_state(nav_endpoint.startswith('word_admin.')) }}>
                     <i class="fas fa-spell-check" aria-hidden="true"></i>
                     <span>Слова</span>
                 </a>
-                <a href="{{ url_for('book_admin.books') }}" class="nav-link {{ 'active' if request.endpoint.startswith('book_admin.') }}">
+                <a href="{{ url_for('book_admin.books') }}" {{ nav_state(nav_endpoint.startswith('book_admin.')) }}>
                     <i class="fas fa-book" aria-hidden="true"></i>
                     <span>Книги</span>
                 </a>
-                <a href="{{ url_for('admin.book_courses') }}" class="nav-link {{ 'active' if request.endpoint.startswith('admin.book_courses') }}">
+                <a href="{{ url_for('admin.book_courses') }}" {{ nav_state(nav_endpoint.startswith('admin.book_courses')) }}>
                     <i class="fas fa-graduation-cap" aria-hidden="true"></i>
                     <span>Книжные курсы</span>
                 </a>
-                <a href="{{ url_for('admin.quiz_decks_list') }}" class="nav-link {{ 'active' if request.endpoint.startswith('admin.quiz_deck') }}">
+                <a href="{{ url_for('admin.quiz_decks_list') }}" {{ nav_state(nav_endpoint.startswith('admin.quiz_deck')) }}>
                     <i class="fas fa-layer-group" aria-hidden="true"></i>
                     <span>Quiz-колоды</span>
                 </a>
-                <a href="{{ url_for('grammar_lab_admin.grammar_lab_index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('grammar_lab_admin.') }}">
+                <a href="{{ url_for('grammar_lab_admin.grammar_lab_index') }}" {{ nav_state(nav_endpoint.startswith('grammar_lab_admin.')) }}>
                     <i class="fas fa-pencil-ruler" aria-hidden="true"></i>
                     <span>Grammar Lab</span>
                 </a>
-                <a href="{{ url_for('admin.cultural_notes_list') }}" class="nav-link {{ 'active' if request.endpoint == 'admin.cultural_notes_list' or request.endpoint == 'admin.cultural_note_add' or request.endpoint == 'admin.cultural_note_edit' }}">
+                <a href="{{ url_for('admin.cultural_notes_list') }}" {{ nav_state(nav_endpoint == 'admin.cultural_notes_list' or nav_endpoint == 'admin.cultural_note_add' or nav_endpoint == 'admin.cultural_note_edit') }}>
                     <i class="fas fa-globe" aria-hidden="true"></i>
                     <span>Культурные заметки</span>
                 </a>
-                <a href="{{ url_for('dashboard_admin.content_quality_page') }}" class="nav-link {{ 'active' if request.endpoint == 'dashboard_admin.content_quality_page' or request.endpoint == 'dashboard_admin.content_quality_export' }}">
+                <a href="{{ url_for('dashboard_admin.content_quality_page') }}" {{ nav_state(nav_endpoint == 'dashboard_admin.content_quality_page' or nav_endpoint == 'dashboard_admin.content_quality_export') }}>
                     <i class="fas fa-chart-bar" aria-hidden="true"></i>
                     <span>Качество контента</span>
                 </a>
@@ -210,35 +231,35 @@
                     <i class="fas fa-chevron-down nav-section-chevron" aria-hidden="true"></i>
                 </button>
                 <div class="nav-section-content" id="nav-content-tools">
-                    <a href="{{ url_for('reminders.reminder_dashboard') }}" class="nav-link {{ 'active' if request.endpoint.startswith('reminders.') }}">
+                    <a href="{{ url_for('reminders.reminder_dashboard') }}" {{ nav_state(nav_endpoint.startswith('reminders.')) }}>
                         <i class="fas fa-bell" aria-hidden="true"></i>
                         <span>Напоминания</span>
                     </a>
-                    <a href="{{ url_for('admin.modules_list') }}" class="nav-link {{ 'active' if request.endpoint.startswith('admin.modules_') }}">
+                    <a href="{{ url_for('admin.modules_list') }}" {{ nav_state(nav_endpoint.startswith('admin.modules_')) }}>
                         <i class="fas fa-puzzle-piece" aria-hidden="true"></i>
                         <span>JSON-модули</span>
                     </a>
-                    <a href="{{ url_for('admin_curriculum.import_curriculum') }}" class="nav-link {{ 'active' if request.endpoint == 'admin_curriculum.import_curriculum' }}">
+                    <a href="{{ url_for('admin_curriculum.import_curriculum') }}" {{ nav_state(nav_endpoint == 'admin_curriculum.import_curriculum') }}>
                         <i class="fas fa-upload" aria-hidden="true"></i>
                         <span>Импорт программы</span>
                     </a>
-                    <a href="{{ url_for('system_admin.system') }}" class="nav-link {{ 'active' if request.endpoint == 'system_admin.system' }}">
+                    <a href="{{ url_for('system_admin.system') }}" {{ nav_state(nav_endpoint == 'system_admin.system') }}>
                         <i class="fas fa-cogs" aria-hidden="true"></i>
                         <span>Система</span>
                     </a>
-                    <a href="{{ url_for('system_admin.database_management') }}" class="nav-link {{ 'active' if request.endpoint == 'system_admin.database_management' }}">
+                    <a href="{{ url_for('system_admin.database_management') }}" {{ nav_state(nav_endpoint == 'system_admin.database_management') }}>
                         <i class="fas fa-database" aria-hidden="true"></i>
                         <span>База данных</span>
                     </a>
-                    <a href="{{ url_for('audio_admin.audio_management') }}" class="nav-link {{ 'active' if request.endpoint.startswith('audio_admin.') }}">
+                    <a href="{{ url_for('audio_admin.audio_management') }}" {{ nav_state(nav_endpoint.startswith('audio_admin.')) }}>
                         <i class="fas fa-volume-up" aria-hidden="true"></i>
                         <span>Аудио</span>
                     </a>
-                    <a href="{{ url_for('curriculum_admin.audio_stats') }}" class="nav-link {{ 'active' if request.endpoint == 'curriculum_admin.audio_stats' }}">
+                    <a href="{{ url_for('curriculum_admin.audio_stats') }}" {{ nav_state(nav_endpoint == 'curriculum_admin.audio_stats') }}>
                         <i class="fas fa-chart-pie" aria-hidden="true"></i>
                         <span>Аудио статистика</span>
                     </a>
-                    <a href="{{ url_for('audit_admin.audit_index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('audit_admin.') }}">
+                    <a href="{{ url_for('audit_admin.audit_index') }}" {{ nav_state(nav_endpoint.startswith('audit_admin.')) }}>
                         <i class="fas fa-history" aria-hidden="true"></i>
                         <span>Аудит-лог</span>
                     </a>
@@ -251,31 +272,31 @@
                     <i class="fas fa-chevron-down nav-section-chevron" aria-hidden="true"></i>
                 </button>
                 <div class="nav-section-content" id="nav-content-analytics">
-                    <a href="{{ url_for('seo_admin.seo_index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('seo_admin.') }}">
+                    <a href="{{ url_for('seo_admin.seo_index') }}" {{ nav_state(nav_endpoint.startswith('seo_admin.')) }}>
                         <i class="fas fa-chart-line" aria-hidden="true"></i>
                         <span>SEO Аналитика</span>
                     </a>
-                    <a href="{{ url_for('activity_admin.activity_students') }}" class="nav-link {{ 'active' if request.endpoint.startswith('activity_admin.') }}">
+                    <a href="{{ url_for('activity_admin.activity_students') }}" {{ nav_state(nav_endpoint.startswith('activity_admin.')) }}>
                         <i class="fas fa-stream" aria-hidden="true"></i>
                         <span>Ученики и активность</span>
                     </a>
-                    <a href="{{ url_for('acquisition_admin.acquisition_index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('acquisition_admin.') }}">
+                    <a href="{{ url_for('acquisition_admin.acquisition_index') }}" {{ nav_state(nav_endpoint.startswith('acquisition_admin.')) }}>
                         <i class="fas fa-bullhorn" aria-hidden="true"></i>
                         <span>Источники регистраций</span>
                     </a>
-                    <a href="{{ url_for('telegram_channel_admin.telegram_channel_index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('telegram_channel_admin.') }}">
+                    <a href="{{ url_for('telegram_channel_admin.telegram_channel_index') }}" {{ nav_state(nav_endpoint.startswith('telegram_channel_admin.')) }}>
                         <i class="fab fa-telegram" aria-hidden="true"></i>
                         <span>Telegram-канал</span>
                     </a>
-                    <a href="{{ url_for('word_contrast_admin.word_contrast_index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('word_contrast_admin.') }}">
+                    <a href="{{ url_for('word_contrast_admin.word_contrast_index') }}" {{ nav_state(nav_endpoint.startswith('word_contrast_admin.')) }}>
                         <i class="fas fa-balance-scale" aria-hidden="true"></i>
                         <span>Контрастные пары</span>
                     </a>
-                    <a href="{{ url_for('feedback_admin.feedback_index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('feedback_admin.') }}">
+                    <a href="{{ url_for('feedback_admin.feedback_index') }}" {{ nav_state(nav_endpoint.startswith('feedback_admin.')) }}>
                         <i class="fas fa-comments" aria-hidden="true"></i>
                         <span>Обратная связь</span>
                     </a>
-                    <a href="{{ url_for('account_deletion_admin.index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('account_deletion_admin.') }}">
+                    <a href="{{ url_for('account_deletion_admin.index') }}" {{ nav_state(nav_endpoint.startswith('account_deletion_admin.')) }}>
                         <i class="fas fa-user-minus" aria-hidden="true"></i>
                         <span>Заявки на удаление</span>
                     </a>
@@ -288,7 +309,7 @@
                     <i class="fas fa-chevron-down nav-section-chevron" aria-hidden="true"></i>
                 </button>
                 <div class="nav-section-content" id="nav-content-config">
-                    <a href="{{ url_for('settings_admin.settings_index') }}" class="nav-link {{ 'active' if request.endpoint.startswith('settings_admin.') }}">
+                    <a href="{{ url_for('settings_admin.settings_index') }}" {{ nav_state(nav_endpoint.startswith('settings_admin.')) }}>
                         <i class="fas fa-sliders-h" aria-hidden="true"></i>
                         <span>Настройки сайта</span>
                     </a>
@@ -328,56 +349,90 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script nonce="{{ csp_nonce }}">
-        // Sidebar Toggle
+        const adminSidebar = document.getElementById('sidebar');
+        const adminSidebarOverlay = document.getElementById('sidebar-overlay');
+        const adminSidebarToggle = document.getElementById('sidebar-toggle');
+        const adminSidebarMain = document.getElementById('main-content');
+        const adminSidebarMedia = window.matchMedia('(max-width: 768px)');
+
+        function focusSidebarDestination() {
+            const current = adminSidebar.querySelector('[aria-current="page"]');
+            const first = adminSidebar.querySelector('.nav-section-title');
+            (current && !current.closest('.collapsed') ? current : first)?.focus();
+        }
+
+        function setSidebar(open, restoreFocus = false) {
+            const mobile = adminSidebarMedia.matches;
+            const expanded = mobile && open;
+            adminSidebar.inert = mobile && !expanded;
+            adminSidebarMain.inert = expanded;
+            adminSidebar.classList.toggle('show', expanded);
+            adminSidebarOverlay.classList.toggle('show', expanded);
+            adminSidebarToggle.setAttribute('aria-expanded', String(expanded));
+            adminSidebarToggle.setAttribute('aria-label', expanded ? 'Закрыть меню навигации' : 'Открыть меню навигации');
+            if (expanded) {
+                requestAnimationFrame(() => {
+                    if (adminSidebar.classList.contains('show')) focusSidebarDestination();
+                });
+            } else if (mobile && restoreFocus) {
+                adminSidebarToggle.focus();
+            }
+        }
+
         function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebar-overlay');
-            const toggleBtn = document.getElementById('sidebar-toggle');
-            sidebar.classList.toggle('show');
-            overlay.classList.toggle('show');
-            const isOpen = sidebar.classList.contains('show');
-            if (toggleBtn) {
-                toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-                toggleBtn.setAttribute('aria-label', isOpen ? 'Закрыть меню навигации' : 'Открыть меню навигации');
+            setSidebar(!adminSidebar.classList.contains('show'), true);
+        }
+
+        setSidebar(false);
+        adminSidebarMedia.addEventListener('change', () => {
+            const focused = document.activeElement;
+            setSidebar(false, adminSidebar.contains(focused));
+            if (!adminSidebarMedia.matches && focused === adminSidebarToggle) focusSidebarDestination();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && adminSidebar.classList.contains('show')) {
+                event.preventDefault();
+                setSidebar(false, true);
+            }
+        });
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) setSidebar(false, adminSidebar.contains(document.activeElement));
+        });
+
+        function readCollapsedSections() {
+            try {
+                const saved = JSON.parse(localStorage.getItem('adminNavCollapsed') || '[]');
+                return Array.isArray(saved) ? saved : [];
+            } catch {
+                return [];
             }
         }
 
-        // Collapsible Nav Sections with localStorage
         function toggleNavSection(sectionId) {
-            const section = document.querySelector(`.nav-section[data-section="${sectionId}"]`);
-            if (!section) return;
-
-            section.classList.toggle('collapsed');
-            const isCollapsed = section.classList.contains('collapsed');
-
-            // Update aria-expanded on the button
-            const btn = section.querySelector('.nav-section-title');
-            if (btn) btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
-
-            // Save state to localStorage
-            const collapsedSections = JSON.parse(localStorage.getItem('adminNavCollapsed') || '[]');
-
-            if (isCollapsed && !collapsedSections.includes(sectionId)) {
-                collapsedSections.push(sectionId);
-            } else if (!isCollapsed) {
-                const index = collapsedSections.indexOf(sectionId);
-                if (index > -1) collapsedSections.splice(index, 1);
+            const content = document.getElementById('nav-content-' + sectionId);
+            if (!content) return;
+            const section = content.closest('.nav-section');
+            const collapsed = section.classList.toggle('collapsed');
+            content.inert = collapsed;
+            section.querySelector('.nav-section-title').setAttribute('aria-expanded', String(!collapsed));
+            const saved = readCollapsedSections().filter(id => id !== sectionId);
+            if (collapsed) saved.push(sectionId);
+            try {
+                localStorage.setItem('adminNavCollapsed', JSON.stringify(saved));
+            } catch {
+                // The current disclosure still works when storage is disabled.
             }
-
-            localStorage.setItem('adminNavCollapsed', JSON.stringify(collapsedSections));
         }
 
-        // Restore collapsed state from localStorage
         function restoreNavState() {
-            const collapsedSections = JSON.parse(localStorage.getItem('adminNavCollapsed') || '[]');
-            collapsedSections.forEach(sectionId => {
-                const section = document.querySelector(`.nav-section[data-section="${sectionId}"]`);
-                if (section) {
-                    section.classList.add('collapsed');
-                    const btn = section.querySelector('.nav-section-title');
-                    if (btn) btn.setAttribute('aria-expanded', 'false');
-                }
-            });
+            for (const id of readCollapsedSections()) {
+                const content = document.getElementById('nav-content-' + id);
+                if (!content) continue;
+                const section = content.closest('.nav-section');
+                section.classList.add('collapsed');
+                content.inert = true;
+                section.querySelector('.nav-section-title').setAttribute('aria-expanded', 'false');
+            }
         }
 
         function initGlobalSearch() {

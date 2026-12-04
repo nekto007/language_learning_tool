@@ -5,8 +5,9 @@ System Management Routes для административной панели
 Маршруты для управления системой и базой данных
 """
 import logging
+import os
 
-from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.admin.audit import log_admin_action
@@ -27,7 +28,6 @@ logger = logging.getLogger(__name__)
 # resubmission and CSRF token leaks that would otherwise let one click
 # trigger an irreversible action.
 CLEAR_CACHE_CONFIRM = 'CLEAR_CACHE'
-INIT_DATABASE_CONFIRM = 'INIT_DATABASE'
 
 
 def _confirmation_ok(field: str, expected: str) -> bool:
@@ -47,11 +47,12 @@ def clear_cache():
         flash('Подтверждение не получено — операция отменена.', 'warning')
         return redirect(url_for('system_admin.system'))
 
+    worker_pid = os.getpid()
     try:
         clear_admin_cache()
-        log_admin_action(current_user.id, 'system.clear_cache')
+        log_admin_action(current_user.id, 'system.clear_cache', target_type='admin_cache_process', target_id=worker_pid)
         db.session.commit()
-        flash('Кэш успешно очищен', 'success')
+        flash(f'Административный кэш процесса {worker_pid} очищен.', 'success')
         logger.info("Cache cleared by admin user %s", current_user.username)
     except Exception as e:
         logger.error("Error clearing cache: %s", e)
@@ -77,10 +78,11 @@ def clear_cache_prefix():
         flash('Префикс не указан — операция отменена.', 'warning')
         return redirect(url_for('system_admin.system'))
 
+    worker_pid = os.getpid()
     removed = clear_cache_by_prefix(prefix)
-    log_admin_action(current_user.id, 'system.clear_cache_prefix', target_type=prefix[:64])
+    log_admin_action(current_user.id, 'system.clear_cache_prefix', target_type=prefix[:64], target_id=worker_pid)
     db.session.commit()
-    flash(f'Удалено {removed} записей кэша с префиксом «{prefix}»', 'success')
+    flash(f'В процессе {worker_pid} удалено записей с префиксом «{prefix}»: {removed}.', 'success')
     logger.info(
         "Cache prefix '%s' cleared by admin_id=%s (%d entries)",
         prefix, current_user.id, removed,
@@ -111,27 +113,15 @@ def system():
 @system_bp.route('/system/database')
 @admin_required
 def database_management():
-    """Управление базой данных"""
-    try:
-        db_connection_status = SystemService.test_database_connection()
-        word_stats = SystemService.get_word_status_statistics()
-        book_stats = SystemService.get_book_statistics()
-        recent_operations = SystemService.get_recent_db_operations()
-    except Exception as e:
-        logger.error("Error getting database info: %s", e)
-        flash(f'Ошибка при получении информации о БД: {e}', 'danger')
-        db_connection_status = {'status': 'error', 'message': str(e)}
-        word_stats = {}
-        book_stats = {}
-        recent_operations = []
-
+    """Показать состояние базы данных приложения."""
+    diagnosis = SystemService.test_database_connection()
+    connected = diagnosis['status'] == 'success'
     return render_template(
         'admin/database.html',
-        db_connection_status=db_connection_status,
-        word_stats=word_stats,
-        book_stats=book_stats,
-        recent_operations=recent_operations,
-        init_db_confirm=INIT_DATABASE_CONFIRM,
+        db_connection_status=diagnosis,
+        word_stats=SystemService.get_word_status_statistics() if connected else {},
+        book_stats=SystemService.get_book_statistics() if connected else {},
+        recent_operations=SystemService.get_recent_db_operations() if connected else [],
     )
 
 
@@ -139,43 +129,14 @@ def database_management():
 @admin_required
 @rate_limit(limit=3, window=300, per='user')
 def init_database():
-    """Инициализация базы данных. Требует confirm=INIT_DATABASE."""
-    if not _confirmation_ok('confirm', INIT_DATABASE_CONFIRM):
-        logger.warning(
-            'init_database rejected: missing/invalid confirmation by admin_id=%s',
-            current_user.id,
-        )
-        flash(
-            f'Введите «{INIT_DATABASE_CONFIRM}» в поле подтверждения — операция отменена.',
-            'warning',
-        )
-        return redirect(url_for('system_admin.database_management'))
-
-    try:
-        from app.utils.db_init import init_db
-        init_db(current_app)
-        log_admin_action(current_user.id, 'system.init_database')
-        db.session.commit()
-        flash('База данных успешно инициализирована!', 'success')
-        logger.info("Database initialized by admin user %s", current_user.username)
-    except Exception as e:
-        logger.error("Error initializing database: %s", e)
-        flash(f'Ошибка при инициализации БД: {e}', 'danger')
-
-    return redirect(url_for('system_admin.database_management'))
+    """Redirect legacy requests to the read-only diagnostics page."""
+    flash('Проверка схемы доступна на этой странице.', 'info')
+    return redirect(url_for('system_admin.database_management'), code=303)
 
 
 @system_bp.route('/system/database/test-connection')
 @admin_required
 @rate_limit(limit=30, window=60, per='user')
 def test_db_connection():
-    """Тест подключения к базе данных"""
-    try:
-        result = SystemService.test_database_connection()
-        return jsonify(result)
-    except Exception as e:
-        logger.error("Database connection test failed: %s", e)
-        return jsonify({
-            'status': 'error',
-            'message': f'Ошибка подключения: {e}'
-        }), 500
+    """Диагностика подключения и ревизии без записи в базу."""
+    return jsonify(SystemService.test_database_connection())

@@ -5133,10 +5133,16 @@ body.dark-theme #translationPopup {
 
     .admin-sidebar {
         transform: translateX(-100%);
+        visibility: hidden;
     }
 
     .admin-sidebar.show {
         transform: translateX(0);
+        visibility: visible;
+    }
+
+    .admin-sidebar :is(.nav-link, .nav-section-title) {
+        transition-property: background-color, color;
     }
 
     .admin-main {

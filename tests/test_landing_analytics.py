@@ -227,3 +227,18 @@ def test_admin_shows_session_units_and_local_demo_funnel(admin_client, db_sessio
     assert 'Демо на лендинге: до регистрации' in html
     assert 'сессия браузера, а не человек' in html
     assert 'независимо от GA4' in html
+
+
+def test_explicit_acquisition_window_limits_cohort_entry_not_later_conversion(db_session):
+    start = datetime(2026, 11, 28)
+    end = datetime(2026, 12, 4, 12)
+    source = f'calendar_{uuid.uuid4().hex}'
+    for created in (start - timedelta(microseconds=1), start, end, end + timedelta(microseconds=1)):
+        db_session.add(LandingVisit(
+            id=secrets.token_urlsafe(32), preview_id='intro_am', source=source,
+            created_at=created, registered_at=created+timedelta(days=10),
+        ))
+    db_session.commit()
+    scoped = get_landing_overview(db_session, days=7, window=(start,end))
+    cohort = next(row for row in scoped['by_source'] if row['source'] == source)
+    assert cohort['visits'] == cohort['all_registered'] == 2

@@ -10,7 +10,6 @@ from urllib.parse import urlsplit
 from flask import Blueprint, Response, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from itsdangerous import BadData, URLSafeSerializer, URLSafeTimedSerializer
-from sqlalchemy import or_
 
 from app.admin.audit import log_admin_action
 from app.admin.services.curriculum_import_service import CurriculumImportService
@@ -137,53 +136,10 @@ def admin_levels() -> Response:
 @admin_bp.route('/admin/lessons')
 @login_required
 @admin_required
-def admin_lessons():
-    """List all lessons for admin"""
-    # Get filter parameters
-    level_id = request.args.get('level_id', type=int)
-    module_id = request.args.get('module_id', type=int)
-    search = request.args.get('search', '').strip()
-    
-    # Start with all lessons
-    query = Lessons.query.join(Module).join(CEFRLevel)
-    
-    # Apply filters
-    if level_id:
-        query = query.filter(CEFRLevel.id == level_id)
-    if module_id:
-        query = query.filter(Module.id == module_id)
-    if search:
-        query = query.filter(
-            or_(
-                Lessons.title.ilike(f'%{search}%'),
-                Lessons.description.ilike(f'%{search}%')
-            )
-        )
-    
-    # Get lessons ordered by level, module, and lesson number
-    lessons = query.order_by(
-        CEFRLevel.order,
-        Module.number,
-        Lessons.number
-    ).all()
-    
-    # Get levels and modules for filters
-    levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
-    modules = Module.query.order_by(Module.level_id, Module.number).all()
-    
-    # Filter modules by level if level is selected
-    if level_id:
-        modules = [m for m in modules if m.level_id == level_id]
-    
-    return render_template(
-        'admin/curriculum/lesson_list.html',
-        lessons=lessons,
-        levels=levels,
-        modules=modules,
-        level_id=level_id,
-        module_id=module_id,
-        search=search
-    )
+def admin_lessons() -> str | Response:
+    from app.admin.routes.curriculum_routes import render_lesson_list
+
+    return render_lesson_list(legacy=True)
 
 
 @admin_bp.route('/admin/level/<int:level_id>/edit', methods=['GET', 'POST'])
@@ -377,12 +333,14 @@ def preview_lesson_choice(lesson_id: int) -> tuple[Response, int]:
 @admin_required
 def edit_lesson(lesson_id):
     """Edit lesson with content validation"""
+    from app.admin.routes.curriculum_routes import lesson_editor_return
     from app.admin.routes.materials import materials_return_url
 
     lesson = Lessons.query.get_or_404(lesson_id)
     if guided_editor := managed_lesson_editor(lesson):
         return guided_editor
 
+    editor_back, editor_back_label = lesson_editor_return()
     signer = URLSafeSerializer(current_app.secret_key, salt='admin-lesson-content-v1')
     submitted_json = None
     submitted_revision = ''
@@ -429,7 +387,7 @@ def edit_lesson(lesson_id):
                             )
                             db.session.commit()
                             flash('Содержимое урока успешно обновлено', 'success')
-                            return redirect(materials_return_url() or url_for('curriculum_admin.view_lesson', lesson_id=lesson.id))
+                            return redirect(materials_return_url() or editor_back or url_for('curriculum_admin.view_lesson', lesson_id=lesson.id))
 
             except Exception as e:
                 db.session.rollback()
@@ -470,7 +428,7 @@ def edit_lesson(lesson_id):
                 )
                 db.session.commit()
                 flash('Урок успешно обновлен', 'success')
-                return redirect(materials_return_url() or url_for('curriculum_admin.view_lesson', lesson_id=lesson.id))
+                return redirect(materials_return_url() or editor_back or url_for('curriculum_admin.view_lesson', lesson_id=lesson.id))
 
             except Exception as e:
                 db.session.rollback()
@@ -486,6 +444,8 @@ def edit_lesson(lesson_id):
         'admin/curriculum/edit_lesson.html',
         lesson=lesson,
         modules=modules,
+        editor_back=editor_back,
+        editor_back_label=editor_back_label,
         content_json=published_json if submitted_json is None else submitted_json,
         submitted_draft=submitted_json is not None,
         content_revision=signer.dumps([_lesson_content_revision(lesson), content_conflict]),

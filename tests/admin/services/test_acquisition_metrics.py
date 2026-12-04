@@ -90,3 +90,29 @@ def test_admin_route_rejects_non_admin(client):
     response = client.get('/admin/acquisition')
     # Either 302 redirect to login or 403 — both prove the endpoint is gated.
     assert response.status_code in (302, 401, 403)
+
+
+def test_calendar_window_matches_chart_sources_and_referrers(db_session):
+    now = datetime(2026, 12, 4, 12, tzinfo=timezone.utc)
+    first = datetime(2026, 11, 28)
+    for created_at, name in (
+        (first - timedelta(microseconds=1), 'before'),
+        (first, 'start'),
+        (now.replace(tzinfo=None), 'end'),
+        (now.replace(tzinfo=None) + timedelta(microseconds=1), 'future'),
+    ):
+        user = _make_user(db_session, onboarded=True,
+                          acq={'utm_source':f'window-{name}', 'referrer':f'https://{name}.example.invalid'})
+        user.created_at = created_at
+    db_session.commit()
+
+    report = get_acquisition_overview(db_session, days=7, now=now)
+    series = report['daily']
+    assert [series[0]['date'],series[-1]['date']] == ['2026-11-28','2026-12-04']
+    assert sum(row['signups'] for row in series) == report['totals']['signups']
+    assert sum(row['onboarded'] for row in series) == report['totals']['onboarded']
+    assert {row['source'] for row in report['by_source'] if row['source'].startswith('window-')} == {
+        'window-start','window-end',
+    }
+    assert {row['host'] for row in get_top_referrers(db_session, days=7, now=now)
+            if row['host'].endswith('.example.invalid')} == {'start.example.invalid','end.example.invalid'}

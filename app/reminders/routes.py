@@ -173,7 +173,7 @@ REMINDER_CAMPAIGNS = {
         'label': 'Вернуться к занятиям',
         'subject': 'Вернитесь к английскому с короткого занятия',
         'description': 'Мягкое re-engagement письмо для пользователей, которые давно не заходили.',
-        'best_for': 'Неактивны 7+ дней',
+        'best_for': 'Без входа 7+ дней',
         'cta': 'Открыть план дня',
         'template': 'comeback',
     },
@@ -222,22 +222,22 @@ REMINDER_CAMPAIGNS = {
 
 REMINDER_SEGMENTS = {
     'inactive_3': {
-        'label': 'Неактивны 3+ дня',
+        'label': 'Без входа 3+ дней',
         'description': 'Ранний мягкий возврат, пока привычка еще не потеряна.',
         'inactive_days': 3,
     },
     'inactive_7': {
-        'label': 'Неактивны 7+ дней',
+        'label': 'Без входа 7+ дней',
         'description': 'Основная re-engagement аудитория.',
         'inactive_days': 7,
     },
     'inactive_14': {
-        'label': 'Неактивны 14+ дней',
+        'label': 'Без входа 14+ дней',
         'description': 'Нужен сильный повод вернуться: достижения, книги, новый формат.',
         'inactive_days': 14,
     },
     'inactive_30': {
-        'label': 'Неактивны 30+ дней',
+        'label': 'Без входа 30+ дней',
         'description': 'Переоткрыть продукт и показать новые возможности.',
         'inactive_days': 30,
     },

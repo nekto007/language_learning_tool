@@ -437,3 +437,32 @@ class TestAuditLogSensitiveData:
         data = resp.data.decode('utf-8')
         assert 'refresh_token' not in data
         assert 'client_secret' not in data
+
+
+def test_csv_limit_excludes_its_own_audit_entry_and_reports_filtered_truncation(
+        admin_client, admin_user, db_session, monkeypatch):
+    from app.admin.routes import audit_routes
+
+    monkeypatch.setattr(audit_routes,'MAX_EXPORT_ROWS',2)
+    action = 'audit_log.export_csv'
+    old_ids = {log_admin_action(admin_user.id, action, required=True) for _ in range(2)}
+    db_session.commit()
+    filters = {'action':action, 'admin_id':admin_user.id}
+    page = admin_client.get('/admin/audit-log',query_string=filters)
+    assert 'Записей для CSV по текущим фильтрам: 2' in page.get_data(as_text=True)
+
+    first = admin_client.get('/admin/audit-log/export.csv',query_string=filters)
+    first_rows = list(csv.DictReader(io.StringIO(first.get_data(as_text=True))))
+    assert {int(row['ID']) for row in first_rows} == old_ids
+    assert first.headers['X-Export-Truncated'] == 'false'
+    assert first.headers['X-Export-Row-Count'] == '2'
+    previous_exports = AdminAuditLog.query.filter_by(admin_id=admin_user.id,action=action).count()
+    assert previous_exports == 3
+
+    page = admin_client.get('/admin/audit-log',query_string=filters)
+    assert 'CSV включает только первые 2' in page.get_data(as_text=True)
+    again = admin_client.get('/admin/audit-log/export.csv',query_string=filters)
+    again_rows = list(csv.DictReader(io.StringIO(again.get_data(as_text=True))))
+    assert len(again_rows) == 2 and again.headers['X-Export-Truncated'] == 'true'
+    newest = AdminAuditLog.query.filter_by(admin_id=admin_user.id,action=action).order_by(AdminAuditLog.id.desc()).first()
+    assert str(newest.id) not in {row['ID'] for row in again_rows}

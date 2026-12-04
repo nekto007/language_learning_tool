@@ -11,12 +11,12 @@ from datetime import UTC, date, datetime, timedelta
 
 from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user
-from sqlalchemy import asc, desc, func
+from sqlalchemy import func
 
 from app.admin.audit import log_admin_action
 from app.admin.services import UserManagementService
 from app.admin.utils.decorators import admin_required
-from app.admin.utils.request_validators import escape_like, get_int_arg
+from app.admin.utils.request_validators import get_int_arg
 from app.auth.models import User
 from app.utils.db import db
 
@@ -32,77 +32,29 @@ VALID_ONBOARDING_LEVELS = {'', 'A1', 'A2', 'B1', 'B2', 'C1'}
 
 
 
+def _user_filters() -> dict[str, str]:
+    return {
+        'search': (request.args.get('search') or '').strip()[:120],
+        'status': (request.args.get('status') or 'all').strip(),
+        'role': (request.args.get('role') or 'all').strip(),
+        'email_state': (request.args.get('email_state') or 'all').strip(),
+        'activity': (request.args.get('activity') or 'all').strip(),
+        'sort': (request.args.get('sort') or 'last_login').strip(),
+    }
+
+
 @user_bp.route('/users')
 @admin_required
 def users():
     """Управление пользователями"""
+    from app.admin.utils.export_helpers import MAX_EXPORT_ROWS
+
     page = get_int_arg('page', default=1, min_val=1)
-    per_page_raw = get_int_arg('per_page', default=20, min_val=1)
-    per_page = min(per_page_raw, MAX_USERS_PER_PAGE)
-    search = (request.args.get('search') or '').strip()[:120]
-    status = (request.args.get('status') or 'all').strip()
-    role = (request.args.get('role') or 'all').strip()
-    email_state = (request.args.get('email_state') or 'all').strip()
-    activity = (request.args.get('activity') or 'all').strip()
-    sort = (request.args.get('sort') or 'last_login').strip()
+    per_page = min(get_int_arg('per_page', default=20, min_val=1), MAX_USERS_PER_PAGE)
+    filters = _user_filters()
     now = datetime.now(UTC).replace(tzinfo=None)
-
-    query = User.query
-
-    if search:
-        like_pattern = f'%{escape_like(search)}%'
-        query = query.filter(
-            User.username.ilike(like_pattern, escape='\\') |
-            User.email.ilike(like_pattern, escape='\\')
-        )
-
-    if status == 'active':
-        query = query.filter(User.active.is_(True))
-    elif status == 'inactive':
-        query = query.filter(User.active.is_(False))
-
-    if role == 'admin':
-        query = query.filter(User.is_admin.is_(True))
-    elif role == 'moderator':
-        query = query.filter(User.is_moderator.is_(True))
-    elif role == 'user':
-        query = query.filter(User.is_admin.is_(False), User.is_moderator.is_(False))
-
-    if email_state == 'ready':
-        query = query.filter(
-            User.email.isnot(None),
-            User.email_opted_out.is_(False),
-            User.notify_email_reminders.is_(True),
-        )
-    elif email_state == 'opted_out':
-        query = query.filter(User.email_opted_out.is_(True))
-    elif email_state == 'disabled':
-        query = query.filter(User.notify_email_reminders.is_(False))
-    elif email_state == 'no_email':
-        query = query.filter(db.or_(User.email.is_(None), User.email == ''))
-
-    if activity == 'active_7':
-        query = query.filter(User.last_login >= now - timedelta(days=7))
-    elif activity == 'inactive_7':
-        cutoff = now.replace(tzinfo=None) - timedelta(days=7)
-        query = query.filter(db.or_(User.last_login.is_(None), User.last_login < cutoff))
-    elif activity == 'inactive_30':
-        cutoff = now.replace(tzinfo=None) - timedelta(days=30)
-        query = query.filter(db.or_(User.last_login.is_(None), User.last_login < cutoff))
-    elif activity == 'never':
-        query = query.filter(User.last_login.is_(None))
-
-    sort_map = {
-        'created': (desc(User.created_at), User.id.desc()),
-        'username': (asc(func.lower(User.username)), User.id.desc()),
-        'inactive': (asc(User.last_login).nullsfirst(), User.id.desc()),
-        'last_login': (desc(User.last_login).nullslast(), User.id.desc()),
-    }
-    order_by = sort_map.get(sort, sort_map['last_login'])
-
-    pagination = query.order_by(*order_by).paginate(
-        page=page, per_page=per_page, error_out=False
-    )
+    query = UserManagementService.filter_users(User.query, now=now, **filters)
+    pagination = query.paginate(page=page, per_page=per_page, error_out=False)
 
     users_page = pagination.items
     user_ids = [u.id for u in users_page]
@@ -153,12 +105,8 @@ def users():
         users=users_page,
         user_rows=user_rows,
         pagination=pagination,
-        search=search,
-        status=status,
-        role=role,
-        email_state=email_state,
-        activity=activity,
-        sort=sort,
+        **filters,
+        export_limit=MAX_EXPORT_ROWS,
         per_page=per_page,
         now=now,
         summary={
@@ -409,15 +357,16 @@ def export_users_csv():
     """Export users as CSV with key metrics. Sanitized, limited, audit-logged."""
     from app.admin.utils.export_helpers import MAX_EXPORT_ROWS, _sanitize_csv_cell
 
-    search = request.args.get('search', '')
-    rows = UserManagementService.export_users_csv(search=search)
+    filters = _user_filters()
+    rows = UserManagementService.export_users_csv(limit=MAX_EXPORT_ROWS + 1, **filters)
+    truncated = len(rows) > MAX_EXPORT_ROWS
     rows = rows[:MAX_EXPORT_ROWS]
 
     log_admin_action(current_user.id, 'user.export_csv', target_type='user')
     db.session.commit()  # log_admin_action only stages; a GET has nothing else to commit
     current_app.logger.info(
         'CSV user export by admin %s, search=%r, %d records',
-        current_user.id, search, len(rows),
+        current_user.id, filters['search'], len(rows),
     )
 
     # Streaming CSV response with sanitized cells
@@ -442,6 +391,7 @@ def export_users_csv():
         mimetype='text/csv',
         headers={
             'Content-Disposition': f'attachment; filename=users_export_{datetime.now(UTC).strftime("%Y-%m-%d")}.csv',
+            'X-Export-Truncated': 'true' if truncated else 'false',
         },
     )
 

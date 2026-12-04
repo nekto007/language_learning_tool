@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Dict, List, Optional
 
 from sqlalchemy import case, func
+from sqlalchemy.orm import Query
 
 from app.admin.audit import log_admin_action
 from app.admin.utils.request_validators import escape_like
@@ -209,8 +210,53 @@ class UserManagementService:
             'current_streak': r.current_streak_days,
         } for r in rows]
 
+    @staticmethod
+    def filter_users(
+        query: Query, *, search: str = '', status: str = 'all', role: str = 'all',
+        email_state: str = 'all', activity: str = 'all', sort: str = 'last_login',
+        now: datetime | None = None,
+    ) -> Query:
+        """Apply the operator's filters and stable ordering to either user query."""
+        now = now or datetime.now(UTC).replace(tzinfo=None)
+        if search:
+            like_pattern = f'%{escape_like(search)}%'
+            query = query.filter(db.or_(
+                User.username.ilike(like_pattern, escape='\\'),
+                User.email.ilike(like_pattern, escape='\\'),
+            ))
+
+        active = {'active': User.active.is_(True), 'inactive': User.active.is_(False)}
+        roles = {
+            'admin': User.is_admin.is_(True),
+            'moderator': User.is_moderator.is_(True),
+            'user': db.and_(User.is_admin.is_(False), User.is_moderator.is_(False)),
+        }
+        email = {
+            'ready': db.and_(User.email.isnot(None), User.email_opted_out.is_(False),
+                             User.notify_email_reminders.is_(True)),
+            'opted_out': User.email_opted_out.is_(True),
+            'disabled': User.notify_email_reminders.is_(False),
+            'no_email': db.or_(User.email.is_(None), User.email == ''),
+        }
+        activities = {
+            'active_7': User.last_login >= now - timedelta(days=7),
+            'inactive_7': db.or_(User.last_login.is_(None), User.last_login < now - timedelta(days=7)),
+            'inactive_30': db.or_(User.last_login.is_(None), User.last_login < now - timedelta(days=30)),
+            'never': User.last_login.is_(None),
+        }
+        for options, value in ((active, status), (roles, role), (email, email_state), (activities, activity)):
+            if value in options:
+                query = query.filter(options[value])
+
+        order = {
+            'created': User.created_at.desc(), 'username': func.lower(User.username).asc(),
+            'inactive': User.last_login.asc().nullsfirst(), 'last_login': User.last_login.desc().nullslast(),
+        }
+        return query.order_by(order.get(sort, order['last_login']), User.id.desc())
+
     @classmethod
-    def export_users_csv(cls, search: str = '') -> List[Dict]:
+    def export_users_csv(cls, search: str = '', *, limit: int | None = None,
+                         sort: str = 'created', **filters: str) -> List[Dict]:
         """Export users with key metrics for CSV download."""
         from app.achievements.models import StreakCoins, UserStatistics
 
@@ -231,16 +277,10 @@ class UserManagementService:
             StreakCoins, User.id == StreakCoins.user_id
         )
 
-        if search:
-            like_pattern = f'%{escape_like(search)}%'
-            query = query.filter(
-                db.or_(
-                    User.username.ilike(like_pattern, escape='\\'),
-                    User.email.ilike(like_pattern, escape='\\'),
-                )
-            )
-
-        rows = query.order_by(User.created_at.desc()).all()
+        query = cls.filter_users(query, search=search, sort=sort, **filters)
+        if limit is not None:
+            query = query.limit(limit)
+        rows = query.all()
 
         return [{
             'id': r.id,

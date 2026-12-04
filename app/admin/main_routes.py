@@ -27,7 +27,6 @@ admin = Blueprint('admin', __name__, url_prefix='/admin')
 logger = logging.getLogger(__name__)
 
 from app.admin.utils.decorators import admin_required
-from app.admin.utils.request_validators import escape_like
 
 
 @admin.route('/curriculum')
@@ -49,86 +48,25 @@ def curriculum():
 @admin.route('/curriculum/levels')
 @admin_required
 def level_list():
-    """List all CEFR levels"""
-    levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
+    from app.admin.routes.curriculum_routes import render_level_list
 
-    # Add counts for each level
-    for level in levels:
-        level.module_count = Module.query.filter_by(level_id=level.id).count()
-        level.lesson_count = db.session.query(Lessons).join(
-            Module, Module.id == Lessons.module_id
-        ).filter(
-            Module.level_id == level.id
-        ).count()
-
-    return render_template('admin/curriculum/level_list.html', levels=levels)
+    return render_level_list()
 
 
 @admin.route('/curriculum/modules')
 @admin_required
 def module_list():
-    """List all modules"""
-    level_id = request.args.get('level_id', type=int)
+    from app.admin.routes.curriculum_routes import render_module_list
 
-    query = Module.query.join(CEFRLevel)
-
-    if level_id:
-        query = query.filter(Module.level_id == level_id)
-
-    modules = query.order_by(CEFRLevel.order, Module.number).all()
-
-    for module in modules:
-        module.lesson_count = Lessons.query.filter_by(module_id=module.id).count()
-
-    levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
-
-    return render_template(
-        'admin/curriculum/module_list.html',
-        modules=modules,
-        levels=levels,
-        level_id=level_id
-    )
+    return render_module_list()
 
 
 @admin.route('/curriculum/lessons')
 @admin_required
 def lesson_list():
-    """List all lessons"""
-    level_id = request.args.get('level_id', type=int)
-    module_id = request.args.get('module_id', type=int)
-    search = request.args.get('search', '')
+    from app.admin.routes.curriculum_routes import render_lesson_list
 
-    query = Lessons.query.join(Module).join(CEFRLevel)
-
-    if level_id:
-        query = query.filter(Module.level_id == level_id)
-
-    if module_id:
-        query = query.filter(Lessons.module_id == module_id)
-
-    if search:
-        query = query.filter(
-            Lessons.title.ilike(f'%{escape_like(search)}%', escape='\\')
-        )
-
-    lessons = query.order_by(CEFRLevel.order, Module.number, Lessons.number).all()
-
-    levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
-
-    if level_id:
-        modules = Module.query.filter_by(level_id=level_id).order_by(Module.number).all()
-    else:
-        modules = Module.query.join(CEFRLevel).order_by(CEFRLevel.order, Module.number).all()
-
-    return render_template(
-        'admin/curriculum/lesson_list.html',
-        lessons=lessons,
-        levels=levels,
-        modules=modules,
-        level_id=level_id,
-        module_id=module_id,
-        search=search
-    )
+    return render_lesson_list()
 
 
 @admin.route('/curriculum/progress')

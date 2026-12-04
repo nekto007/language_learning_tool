@@ -830,3 +830,40 @@ def test_admin_telegram_channel_page(admin_client, db_session):
 def test_admin_telegram_channel_rejects_non_admin(client):
     response = client.get('/admin/telegram-channel')
     assert response.status_code in (302, 401, 403)
+
+
+def test_admin_send_now_reports_only_the_selected_post(admin_client, db_session, configured_channel):
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    due = [
+        ChannelPost(kind='manual', scheduled_for=now - timedelta(minutes=delta), text_snapshot=f'due {delta}')
+        for delta in (1, 2)
+    ]
+    chosen = ChannelPost(kind='manual', scheduled_for=now + timedelta(days=1), text_snapshot='chosen')
+    schedule = chosen.scheduled_for
+    db_session.add_all([*due, chosen])
+    db_session.commit()
+    with patch('app.telegram.channel_publisher._send_to_channel', return_value=(False, None, 'mock failure')) as send:
+        response = admin_client.post(f'/admin/telegram-channel/send-now/{chosen.id}', follow_redirects=True)
+    assert response.status_code == 200
+    assert f'Не удалось отправить пост #{chosen.id}' in response.get_data(as_text=True)
+    assert [call.args[1] for call in send.call_args_list] == ['chosen']
+    assert chosen.status == STATUS_FAILED and chosen.scheduled_for == schedule
+    assert all(post.status == STATUS_QUEUED for post in due)
+
+
+def test_publish_due_commits_each_outcome_before_attempting_next(db_session, configured_channel):
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    first, second = [
+        ChannelPost(kind='manual', scheduled_for=now - timedelta(minutes=delta), text_snapshot=f'due {delta}')
+        for delta in (2, 1)
+    ]
+    db_session.add_all([first, second])
+    db_session.commit()
+    with patch('app.telegram.channel_publisher._send_to_channel',
+               side_effect=[(True, 123, None), RuntimeError('mock failure')]):
+        with pytest.raises(RuntimeError, match='mock failure'):
+            publish_due(db_session=db_session, now=now)
+    db_session.refresh(first)
+    db_session.refresh(second)
+    assert first.status == STATUS_PUBLISHED and first.message_id == 123
+    assert second.status == STATUS_QUEUED

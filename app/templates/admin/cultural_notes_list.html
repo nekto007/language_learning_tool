@@ -12,7 +12,7 @@
 
 {% block content %}
 <div class="container-fluid">
-  <div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <h2>Культурные заметки</h2>
     <a href="{{ url_for('admin.cultural_note_add', word_id=word_id) }}" class="btn btn-primary btn-sm">
       <i class="fas fa-plus"></i> Добавить
@@ -29,6 +29,7 @@
   {% endfor %}
   {% endwith %}
 
+  <div class="table-responsive overflow-x-auto" role="region" aria-label="Культурные заметки" tabindex="0">
   <table class="table table-sm table-hover">
     <thead>
       <tr>
@@ -45,8 +46,8 @@
       <tr>
         <td>{{ note.id }}</td>
         <td><a href="{{ url_for('admin.cultural_notes_list', word_id=note.word_id) }}">{{ note.word_id }}</a></td>
-        <td>{{ note.context or '—' }}</td>
-        <td>{{ note.note[:80] }}{% if note.note|length > 80 %}…{% endif %}</td>
+        <td><span class="text-break">{{ note.context or '—' }}</span></td>
+        <td class="text-break">{{ note.note[:80] }}{% if note.note|length > 80 %}…{% endif %}</td>
         <td>{{ note.created_at.strftime('%Y-%m-%d') }}</td>
         <td>
           <a href="{{ url_for('admin.cultural_note_edit', note_id=note.id) }}" class="btn btn-sm btn-outline-secondary">Изменить</a>
@@ -62,6 +63,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 
   {% if notes.pages > 1 %}
   <nav>

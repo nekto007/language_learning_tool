@@ -133,7 +133,10 @@ class TestAuditRoutes:
         fake_entries = [_fake_entry()]
         with patch('app.admin.routes.audit_routes._get_audit_entries', return_value=(fake_entries, False)), \
              patch('app.admin.routes.audit_routes.db') as mock_db:
-            mock_db.session.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+            query = mock_db.session.query.return_value
+            query.filter.return_value = query
+            query.order_by.return_value.all.return_value = []
+            query.limit.return_value.count.return_value = 0
             response = client.get('/admin/audit-log')
 
         assert response.status_code == 200
@@ -144,7 +147,10 @@ class TestAuditRoutes:
     def test_audit_log_empty_shows_placeholder(self, client, mock_admin_user):
         with patch('app.admin.routes.audit_routes._get_audit_entries', return_value=([], False)), \
              patch('app.admin.routes.audit_routes.db') as mock_db:
-            mock_db.session.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+            query = mock_db.session.query.return_value
+            query.filter.return_value = query
+            query.order_by.return_value.all.return_value = []
+            query.limit.return_value.count.return_value = 0
             response = client.get('/admin/audit-log')
 
         assert response.status_code == 200
@@ -155,7 +161,10 @@ class TestAuditRoutes:
         fake_entries = [_fake_entry(action=f'action_{i}') for i in range(50)]
         with patch('app.admin.routes.audit_routes._get_audit_entries', return_value=(fake_entries, True)), \
              patch('app.admin.routes.audit_routes.db') as mock_db:
-            mock_db.session.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+            query = mock_db.session.query.return_value
+            query.filter.return_value = query
+            query.order_by.return_value.all.return_value = []
+            query.limit.return_value.count.return_value = 0
             response = client.get('/admin/audit-log')
 
         assert response.status_code == 200
@@ -165,7 +174,10 @@ class TestAuditRoutes:
     def test_audit_log_filter_action_passed(self, client, mock_admin_user):
         with patch('app.admin.routes.audit_routes._get_audit_entries', return_value=([], False)) as mock_fn, \
              patch('app.admin.routes.audit_routes.db') as mock_db:
-            mock_db.session.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+            query = mock_db.session.query.return_value
+            query.filter.return_value = query
+            query.order_by.return_value.all.return_value = []
+            query.limit.return_value.count.return_value = 0
             client.get('/admin/audit-log?action=delete')
 
         call_kwargs = mock_fn.call_args[1]
@@ -174,7 +186,10 @@ class TestAuditRoutes:
     def test_audit_log_filter_date_parsed(self, client, mock_admin_user):
         with patch('app.admin.routes.audit_routes._get_audit_entries', return_value=([], False)) as mock_fn, \
              patch('app.admin.routes.audit_routes.db') as mock_db:
-            mock_db.session.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+            query = mock_db.session.query.return_value
+            query.filter.return_value = query
+            query.order_by.return_value.all.return_value = []
+            query.limit.return_value.count.return_value = 0
             client.get('/admin/audit-log?date_from=2026-05-01&date_to=2026-05-31')
 
         call_kwargs = mock_fn.call_args[1]
@@ -184,7 +199,10 @@ class TestAuditRoutes:
     def test_audit_log_filter_invalid_admin_id_ignored(self, client, mock_admin_user):
         with patch('app.admin.routes.audit_routes._get_audit_entries', return_value=([], False)) as mock_fn, \
              patch('app.admin.routes.audit_routes.db') as mock_db:
-            mock_db.session.query.return_value.filter.return_value.order_by.return_value.all.return_value = []
+            query = mock_db.session.query.return_value
+            query.filter.return_value = query
+            query.order_by.return_value.all.return_value = []
+            query.limit.return_value.count.return_value = 0
             response = client.get('/admin/audit-log?admin_id=notanumber')
 
         assert response.status_code == 200

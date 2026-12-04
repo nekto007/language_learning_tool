@@ -3,10 +3,12 @@
 """Admin acquisition attribution dashboard."""
 
 import logging
+from datetime import datetime, timezone
 
 from flask import Blueprint, render_template, request
 
 from app.admin.services.acquisition_metrics import (
+    acquisition_window,
     get_acquisition_overview,
     get_top_referrers,
 )
@@ -28,9 +30,11 @@ def acquisition_index():
     if days not in _ALLOWED_WINDOWS:
         days = 30
 
-    overview = get_acquisition_overview(db.session, days=days)
-    referrers = get_top_referrers(db.session, days=days, limit=10)
-    landing = get_landing_overview(db.session, days=days)
+    now = datetime.now(timezone.utc)
+    window = acquisition_window(days, now)
+    overview = get_acquisition_overview(db.session, days=days, now=now)
+    referrers = get_top_referrers(db.session, days=days, limit=10, now=now)
+    landing = get_landing_overview(db.session, days=days, window=window)
 
     return render_template(
         'admin/acquisition/index.html',
@@ -38,5 +42,7 @@ def acquisition_index():
         referrers=referrers,
         landing=landing,
         days=days,
+        date_from=window[0].date(),
+        date_to=window[1].date(),
         windows=_ALLOWED_WINDOWS,
     )

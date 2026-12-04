@@ -141,3 +141,37 @@ class TestSystemServiceIntegration:
     def test_database_connection_real(self):
         """Integration test for database connection"""
         pass
+
+
+@pytest.mark.parametrize(('revisions', 'expected_status'), [
+    (['head'], 'current'), (['parent'], 'behind'), ([], 'unversioned'), (['other'], 'mismatch'),
+])
+def test_database_reports_application_connection_and_migration_state(app, monkeypatch, revisions, expected_status):
+    from types import SimpleNamespace
+    from app.admin.services import system_service
+
+    directory = SimpleNamespace(get_heads=lambda: ['head'],
+                                walk_revisions=lambda: [SimpleNamespace(revision='head'),
+                                                        SimpleNamespace(revision='parent')])
+    monkeypatch.setattr(system_service.ScriptDirectory, 'from_config', lambda _config: directory)
+    monkeypatch.setattr(system_service.MigrationContext, 'get_current_heads', lambda _context: revisions)
+    with app.app_context():
+        diagnosis = SystemService.test_database_connection()
+    assert diagnosis['status'] == 'success'
+    assert diagnosis['migration'] == {'status': expected_status, 'current': revisions, 'expected': ['head']}
+    assert diagnosis['table_count'] > 0
+
+
+def test_database_connection_failure_is_sanitized(app, monkeypatch):
+    from app.admin.services import system_service
+    from app.utils.db import db
+
+    def fail():
+        raise OSError('synthetic private connection detail')
+
+    with app.app_context():
+        monkeypatch.setattr(db.engine, 'connect', fail)
+        diagnosis = SystemService.test_database_connection()
+    assert diagnosis['status'] == 'error'
+    assert 'synthetic private' not in diagnosis['message']
+    assert diagnosis['migration']['status'] == 'unavailable'

@@ -9,6 +9,7 @@
 
 {% block content %}
 {% set actions %}
+<div class="d-flex flex-wrap gap-2">
 <a href="{{ url_for('materials_admin.index', kind='word') }}" class="btn btn-outline-primary btn-sm">
     <i class="fas fa-search" aria-hidden="true"></i> Найти слово
 </a>
@@ -18,6 +19,7 @@
 <a href="{{ url_for('word_admin.bulk_status_update') }}" class="btn btn-primary btn-sm">
     <i class="fas fa-edit"></i> Массовое обновление
 </a>
+</div>
 {% endset %}
 {{ page_header('Управление словами', 'Импорт, редактирование и статистика слов', actions=actions) }}
 
@@ -93,7 +95,7 @@
                     <h6 class="m-0 font-weight-bold text-primary">Распределение по статусам изучения</h6>
                 </div>
                 <div class="card-body">
-                    <div class="table-responsive">
+                    <div class="table-responsive overflow-x-auto" role="region" aria-label="Распределение по статусам изучения" tabindex="0">
                         <table class="table table-bordered">
                             <thead>
                                 <tr>
@@ -141,7 +143,7 @@
                     <h6 class="m-0 font-weight-bold text-primary">Недавно добавленные слова</h6>
                 </div>
                 <div class="card-body">
-                    <div class="table-responsive">
+                    <div class="table-responsive overflow-x-auto" role="region" aria-label="Недавно добавленные слова" tabindex="0">
                         <table class="table table-bordered">
                             <thead>
                                 <tr>

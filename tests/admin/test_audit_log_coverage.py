@@ -68,6 +68,8 @@ AUDIT_LOG_WHITELIST = frozenset({
     'audio_admin.get_audio_download_list',
     # DB connectivity probe — read-only.
     'system_admin.test_db_connection',
+    # The retired POST only redirects to the read-only diagnostics page.
+    'system_admin.init_database',
     # Read-only metadata extractor: saves an upload to a temp dir, returns
     # parsed fields, and removes the file in `finally`. No DB mutation.
     'book_admin.extract_book_metadata',

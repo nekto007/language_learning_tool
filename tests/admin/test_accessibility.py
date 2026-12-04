@@ -207,3 +207,39 @@ def test_skip_to_content_css_exists():
     with open(css_path, encoding="utf-8") as f:
         css = f.read()
     assert ".skip-to-content" in css, "Missing .skip-to-content CSS rule"
+
+
+def test_admin_current_navigation_marks_index_and_nested_profile(client, db_session):
+    from bs4 import BeautifulSoup
+
+    dashboard = BeautifulSoup(_get_dashboard_html(client, db_session), 'html.parser')
+    links = dashboard.select('#sidebar a.nav-link')
+    assert len(links) == 40
+    assert dashboard.select_one('#sidebar a.active')['aria-current'] == 'page'
+    admin = User.query.filter_by(is_admin=True).order_by(User.id.desc()).first()
+    profile = client.get(f'/admin/users/{admin.id}')
+    assert profile.status_code == 200
+    site = BeautifulSoup(profile.data, 'html.parser')
+    current = site.select('#sidebar a[aria-current="page"]')
+    assert len(current) == 1 and current[0]['href'] == '/admin/users'
+    assert 'active' in current[0]['class']
+
+
+def test_editor_navigation_has_only_content_sections(client, db_session):
+    from bs4 import BeautifulSoup
+
+    editor = _make_admin(db_session)
+    editor.is_admin = False
+    editor.is_moderator = True
+    editor.onboarding_completed = True
+    db_session.flush()
+    _login(client, editor.id)
+    response = client.get('/admin/grammar-lab/guided')
+    assert response.status_code == 200
+    site = BeautifulSoup(response.data, 'html.parser')
+    assert {a['href'] for a in site.select('#sidebar a.nav-link')} == {
+        '/admin/answer-disputes', '/admin/content-packages', '/admin/grammar-lab/guided',
+    }
+    current = site.select('#sidebar a[aria-current="page"]')
+    assert len(current) == 1 and current[0]['href'] == '/admin/grammar-lab/guided'
+    assert 'active' in current[0]['class']

@@ -33,7 +33,14 @@ def _utc_start(d: date) -> datetime:
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
 
 
-def get_acquisition_overview(db_session: Session, days: int = 30) -> dict:
+def acquisition_window(days: int, now: datetime) -> tuple[datetime, datetime]:
+    """Return naive UTC bounds for N calendar dates including the current date."""
+    end = now.astimezone(timezone.utc)
+    first_day = end.date() - timedelta(days=days - 1)
+    return _utc_start(first_day).replace(tzinfo=None), end.replace(tzinfo=None)
+
+
+def get_acquisition_overview(db_session: Session, days: int = 30, *, now: datetime | None = None) -> dict:
     """Aggregate registrations + onboarding completions for the last ``days`` days.
 
     Returns a payload with three sections:
@@ -42,7 +49,7 @@ def get_acquisition_overview(db_session: Session, days: int = 30) -> dict:
       onboarded_pct}`` rows, sorted by signups DESC.
     - ``daily``: list of ``{date, signups, onboarded}`` rows for chart rendering.
 
-    All counts are bounded by ``User.created_at >= now - days``. Onboarding
+    All counts use the same calendar days in UTC, including today. Onboarding
     completion is detected by ``onboarding_completed=True``; there is no
     timestamp on completion, so a user who onboards months after signup will
     only show up in the window of their signup, not their onboarding day.
@@ -52,13 +59,11 @@ def get_acquisition_overview(db_session: Session, days: int = 30) -> dict:
     if days > 365:
         days = 365
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-    cutoff_naive = cutoff.replace(tzinfo=None)
-    # ``User.created_at`` is a naive UTC column (see CLAUDE.md); compare against
-    # a naive UTC value so PostgreSQL doesn't coerce types unexpectedly.
+    start, end = acquisition_window(days, now or datetime.now(timezone.utc))
+    # User.created_at is stored as naive UTC.
     users: Iterable[User] = (
         db_session.query(User)
-        .filter(User.created_at >= cutoff_naive)
+        .filter(User.created_at.between(start, end))
         .all()
     )
 
@@ -104,7 +109,7 @@ def get_acquisition_overview(db_session: Session, days: int = 30) -> dict:
     rows.sort(key=lambda r: (-r['signups'], r['source']))
 
     # Daily series — pad missing days with zeros so the chart line stays continuous.
-    today = datetime.now(timezone.utc).date()
+    today = end.date()
     daily = []
     for i in range(days):
         d = (today - timedelta(days=days - 1 - i)).isoformat()
@@ -127,7 +132,8 @@ def get_acquisition_overview(db_session: Session, days: int = 30) -> dict:
     }
 
 
-def get_top_referrers(db_session: Session, days: int = 30, limit: int = 10) -> list[dict]:
+def get_top_referrers(db_session: Session, days: int = 30, limit: int = 10, *,
+                      now: datetime | None = None) -> list[dict]:
     """Return the most common external referrer hosts in the window.
 
     Useful for spotting backlinks the user did not explicitly tag with UTM.
@@ -136,11 +142,10 @@ def get_top_referrers(db_session: Session, days: int = 30, limit: int = 10) -> l
     """
     if limit <= 0 or limit > 100:
         limit = 10
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-    cutoff_naive = cutoff.replace(tzinfo=None)
+    start, end = acquisition_window(days, now or datetime.now(timezone.utc))
     users = (
         db_session.query(User)
-        .filter(User.created_at >= cutoff_naive)
+        .filter(User.created_at.between(start, end))
         .all()
     )
     counter: Counter = Counter()

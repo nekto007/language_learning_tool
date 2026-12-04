@@ -7,9 +7,10 @@ Curriculum Management Routes для административной панел�
 import json
 import logging
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
 from flask_login import current_user
-from sqlalchemy import distinct, func
+from sqlalchemy import distinct, func, or_
+from sqlalchemy.orm import contains_eager, load_only
 
 from app.admin.audit import log_admin_action
 from app.admin.services.curriculum_import_service import CurriculumImportService
@@ -50,86 +51,133 @@ def curriculum():
 
 @curriculum_bp.route('/curriculum/levels')
 @admin_required
-def level_list():
-    """List all CEFR levels"""
-    levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
+def level_list() -> str:
+    return render_level_list()
 
-    # Add counts for each level
-    for level in levels:
-        level.module_count = Module.query.filter_by(level_id=level.id).count()
-        level.lesson_count = db.session.query(Lessons).join(
-            Module, Module.id == Lessons.module_id
-        ).filter(
-            Module.level_id == level.id
-        ).count()
 
+def render_level_list() -> str:
+    rows = (db.session.query(CEFRLevel, func.count(distinct(Module.id)), func.count(Lessons.id))
+            .outerjoin(Module, Module.level_id == CEFRLevel.id)
+            .outerjoin(Lessons, Lessons.module_id == Module.id)
+            .group_by(CEFRLevel.id)
+            .order_by(CEFRLevel.order, CEFRLevel.id).all())
+    levels = []
+    for level, module_count, lesson_count in rows:
+        level.module_count = module_count
+        level.lesson_count = lesson_count
+        levels.append(level)
     return render_template('admin/curriculum/level_list.html', levels=levels)
 
 
 @curriculum_bp.route('/curriculum/modules')
 @admin_required
-def module_list():
-    """List all modules"""
+def module_list() -> str:
+    return render_module_list()
+
+
+def render_module_list() -> str:
     level_id = request.args.get('level_id', type=int)
-
-    query = Module.query.join(CEFRLevel)
-
+    counts = (db.session.query(Lessons.module_id, func.count(Lessons.id).label('total'))
+              .group_by(Lessons.module_id).subquery())
+    query = (db.session.query(Module, func.coalesce(counts.c.total, 0))
+             .join(Module.level).options(contains_eager(Module.level))
+             .outerjoin(counts, counts.c.module_id == Module.id))
     if level_id:
         query = query.filter(Module.level_id == level_id)
-
-    modules = query.order_by(CEFRLevel.order, Module.number).all()
-
-    for module in modules:
-        module.lesson_count = Lessons.query.filter_by(module_id=module.id).count()
-
+    modules = []
+    for module, lesson_count in query.order_by(CEFRLevel.order, Module.number, Module.id):
+        module.lesson_count = lesson_count
+        modules.append(module)
     levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
+    return render_template('admin/curriculum/module_list.html', modules=modules, levels=levels, level_id=level_id)
 
-    return render_template(
-        'admin/curriculum/module_list.html',
-        modules=modules,
-        levels=levels,
-        level_id=level_id
-    )
+
+def _lesson_list_filters() -> dict[str, int | str]:
+    filters = {}
+    for key in ('level_id', 'module_id'):
+        value = request.args.get(key, type=int)
+        if value and 0 < value <= 2_147_483_647:
+            filters[key] = value
+    search = request.args.get('search', '').strip()[:200]
+    if search:
+        filters['search'] = search
+    return filters
+
+
+def lesson_catalog_args() -> dict[str, int | str]:
+    origin = request.args.get('lesson_catalog')
+    if not current_user.is_admin or origin not in ('1', 'legacy'):
+        return {}
+    return {'lesson_catalog': origin, 'page': lesson_catalog_page(), **_lesson_list_filters()}
+
+
+def lesson_editor_return() -> tuple[str | None, str | None]:
+    from app.admin.routes.dashboard_routes import quality_return_url
+
+    if destination := quality_return_url():
+        return destination, 'К недочётам уроков'
+    args = lesson_catalog_args()
+    if args:
+        origin = args.pop('lesson_catalog')
+        endpoint = 'curriculum_admin.admin_lessons' if origin == 'legacy' else 'admin_curriculum.lesson_list'
+        return url_for(endpoint, **args), 'К каталогу уроков'
+    return None, None
+
+
+def lesson_catalog_page() -> int:
+    return min(100_000, max(1, request.args.get('page', 1, type=int)))
 
 
 @curriculum_bp.route('/curriculum/lessons')
 @admin_required
-def lesson_list():
-    """List all lessons"""
-    level_id = request.args.get('level_id', type=int)
-    module_id = request.args.get('module_id', type=int)
-    search = request.args.get('search', '')
+def lesson_list() -> str | Response:
+    return render_lesson_list()
 
-    query = Lessons.query.join(Module).join(CEFRLevel)
 
+def render_lesson_list(*, legacy: bool = False) -> str | Response:
+    endpoint = 'curriculum_admin.admin_lessons' if legacy else 'admin_curriculum.lesson_list'
+    filters = _lesson_list_filters()
+    level_id = filters.get('level_id')
+    module_id = filters.get('module_id')
+    search = filters.get('search', '')
+    query = Lessons.query.join(Lessons.module).join(Module.level)
     if level_id:
         query = query.filter(Module.level_id == level_id)
-
     if module_id:
         query = query.filter(Lessons.module_id == module_id)
+    id_query = search[1:] if search.startswith('#') else ''
+    if id_query.isascii() and id_query.isdecimal() and len(id_query) <= 10 and int(id_query) < 2**31:
+        query = query.filter(Lessons.id == int(id_query))
+    elif search:
+        pattern = f'%{escape_like(search)}%'
+        title_match = Lessons.title.ilike(pattern, escape='\\')
+        if legacy:
+            query = query.filter(or_(title_match, Lessons.description.ilike(pattern, escape='\\')))
+        else:
+            query = query.filter(title_match)
 
-    if search:
-        query = query.filter(
-            Lessons.title.ilike(f'%{escape_like(search)}%', escape='\\')
-        )
+    pagination = (query.options(
+        load_only(Lessons.id, Lessons.title, Lessons.description, Lessons.type, Lessons.number,
+                  Lessons.order, Lessons.collection_id, Lessons.module_id),
+        contains_eager(Lessons.module).contains_eager(Module.level),
+    ).order_by(CEFRLevel.order, Module.number, Lessons.number, Lessons.id)
+     .paginate(page=lesson_catalog_page(), per_page=50, error_out=False))
+    if pagination.page > max(1, pagination.pages):
+        return redirect(url_for(endpoint, page=max(1, pagination.pages), **filters))
 
-    lessons = query.order_by(CEFRLevel.order, Module.number, Lessons.number).all()
-
-    levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
-
+    modules = Module.query.join(Module.level)
     if level_id:
-        modules = Module.query.filter_by(level_id=level_id).order_by(Module.number).all()
-    else:
-        modules = Module.query.join(CEFRLevel).order_by(CEFRLevel.order, Module.number).all()
-
+        modules = modules.filter(Module.level_id == level_id)
     return render_template(
         'admin/curriculum/lesson_list.html',
-        lessons=lessons,
-        levels=levels,
-        modules=modules,
-        level_id=level_id,
-        module_id=module_id,
-        search=search
+        lessons=pagination.items,
+        pagination=pagination,
+        catalog_endpoint=endpoint,
+        catalog_origin='legacy' if legacy else '1',
+        filters=filters,
+        levels=CEFRLevel.query.order_by(CEFRLevel.order).all(),
+        modules=modules.order_by(CEFRLevel.order, Module.number, Module.id).all(),
+        level_id=level_id, module_id=module_id, search=search,
     )
 
 

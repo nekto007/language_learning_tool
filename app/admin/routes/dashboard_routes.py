@@ -12,10 +12,11 @@ import logging
 import time as _time
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, make_response, render_template
+from flask import Blueprint, make_response, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import case, desc, distinct, func
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import contains_eager
 
 from app.admin.audit import log_admin_action
 from app.admin.utils.decorators import admin_required, cache_result
@@ -699,7 +700,36 @@ def get_content_quality() -> dict:
     }
 
 
-def get_content_quality_detail() -> dict:
+_QUALITY_ISSUES = {'audio': 'Без аудио', 'vocabulary': 'Словарные уроки без слов'}
+
+
+def _quality_filters() -> dict[str, int | str]:
+    filters = {}
+    issue = request.args.get('quality_issue')
+    if issue in _QUALITY_ISSUES:
+        filters['quality_issue'] = issue
+    for key in ('quality_level', 'quality_module'):
+        value = request.args.get(key, type=int)
+        if value and 0 < value <= 2_147_483_647:
+            filters[key] = value
+    return filters
+
+
+def quality_editor_args() -> dict[str, int | str]:
+    if not current_user.is_admin or request.args.get('quality_origin') != '1':
+        return {}
+    return {'quality_origin': 1, **_quality_filters()}
+
+
+def quality_return_url() -> str | None:
+    args = quality_editor_args()
+    if args:
+        args.pop('quality_origin')
+        return url_for('dashboard_admin.content_quality_page', _anchor='quality-issues', **args)
+    return None
+
+
+def get_content_quality_detail(filters: dict[str, int | str] | None = None) -> dict:
     """Per-lesson-type content coverage: audio, IPA, examples, completion rate. Used by /admin/content-quality."""
     from app.curriculum.models import LessonFeedback
     from app.utils.db_utils import chunk_ids
@@ -779,37 +809,37 @@ def get_content_quality_detail() -> dict:
                 if sentences_by_col.get(cid, 0) > 0:
                     entry['with_examples'] += 1
             else:
-                no_vocabulary.append({'lesson_id': lesson.id, 'title': lesson.title, 'module_id': lesson.module_id})
+                no_vocabulary.append({'lesson_id': lesson.id, 'title': lesson.title, 'module_id': lesson.module_id, 'type': lt})
 
     lesson_number_by_id = {lesson.id: lesson.number for lesson in all_lessons}
-    if missing_audio:
-        module_ids = list({m['module_id'] for m in missing_audio if m['module_id']})
-        if module_ids:
-            mod_rows_data = []
-            for chunk in chunk_ids(module_ids):
-                chunk_rows = (
-                    db.session.query(
-                        Module.id,
-                        Module.number,
-                        Module.title,
-                        CEFRLevel.order.label('level_order'),
-                        CEFRLevel.code.label('level_code'),
-                    )
-                    .join(CEFRLevel, CEFRLevel.id == Module.level_id)
-                    .filter(Module.id.in_(chunk))
-                    .all()
-                )
-                mod_rows_data.extend(chunk_rows)
-            mod_info = {r.id: r for r in mod_rows_data}
-            for m in missing_audio:
-                info = mod_info.get(m['module_id'])
-                m['level_code'] = info.level_code if info else ''
-                m['level_order'] = info.level_order if info else 0
-                m['module_number'] = info.number if info else 0
-                m['module_title'] = info.title if info else ''
-                m['lesson_number'] = lesson_number_by_id.get(m['lesson_id'], 0)
-        missing_audio.sort(key=lambda x: (
-            x.get('level_order', 0), x.get('module_number', 0), x.get('lesson_number', 0)
+    defects = missing_audio + no_vocabulary
+    module_ids = {row['module_id'] for row in defects if row['module_id']}
+    mod_info = {}
+    for chunk in chunk_ids(list(module_ids)):
+        rows = (db.session.query(Module.id, Module.number, Module.level_id, CEFRLevel.order, CEFRLevel.code)
+                .join(Module.level).filter(Module.id.in_(chunk)).all())
+        mod_info.update({row.id: row for row in rows})
+    for defect in defects:
+        module = mod_info.get(defect['module_id'])
+        defect.update(
+            level_id=module.level_id if module else None,
+            level_order=module.order if module else 0,
+            level_code=module.code if module else '',
+            module_number=module.number if module else 0,
+            lesson_number=lesson_number_by_id.get(defect['lesson_id'], 0),
+        )
+
+    filters = filters or {}
+    filtered = {}
+    for issue, rows in (('audio', missing_audio), ('vocabulary', no_vocabulary)):
+        if filters.get('quality_issue', issue) != issue:
+            filtered[issue] = []
+            continue
+        matching = [row for row in rows
+                    if filters.get('quality_level', row['level_id']) == row['level_id']
+                    and filters.get('quality_module', row['module_id']) == row['module_id']]
+        filtered[issue] = sorted(matching, key=lambda row: (
+            row['level_order'], row['module_number'], row['lesson_number'], row['lesson_id'],
         ))
 
     type_rows = []
@@ -834,9 +864,11 @@ def get_content_quality_detail() -> dict:
     completed_lesson_count = len(completed_ids.intersection({l.id for l in all_lessons}))
     return {
         'by_type': type_rows,
-        'missing_audio': missing_audio[:50],
+        'missing_audio': filtered['audio'][:50],
+        'filtered_audio_count': len(filtered['audio']),
         'missing_audio_count': len(missing_audio),
-        'no_vocabulary': no_vocabulary[:50],
+        'no_vocabulary': filtered['vocabulary'][:50],
+        'filtered_vocabulary_count': len(filtered['vocabulary']),
         'no_vocabulary_count': len(no_vocabulary),
         'total_lessons': total_lessons,
         'no_completions_count': total_lessons - completed_lesson_count,
@@ -946,8 +978,16 @@ def dashboard():
 @admin_required
 def content_quality_page():
     """Detailed content quality dashboard — per lesson type coverage and missing content."""
-    detail = get_content_quality_detail()
-    return render_template('admin/content_quality.html', **detail)
+    filters = _quality_filters()
+    modules = Module.query.join(Module.level).options(contains_eager(Module.level))
+    return render_template(
+        'admin/content_quality.html',
+        **get_content_quality_detail(filters),
+        quality_filters=filters,
+        quality_issues=_QUALITY_ISSUES,
+        quality_levels=CEFRLevel.query.order_by(CEFRLevel.order).all(),
+        quality_modules=modules.order_by(CEFRLevel.order, Module.number, Module.id).all(),
+    )
 
 
 @dashboard_bp.route('/content-quality/export')

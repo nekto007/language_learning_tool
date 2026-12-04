@@ -7,9 +7,13 @@
 import logging
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from urllib.parse import urlparse
 
-from sqlalchemy import func
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from flask import current_app
+from sqlalchemy import func, inspect, text
 
 from app.auth.models import User
 from app.books.models import Book
@@ -123,41 +127,52 @@ class SystemService:
             return {'error': str(e)}
 
     @staticmethod
-    def test_database_connection():
-        """
-        Тестирует подключение к базе данных
-
-        Returns:
-            dict: Статус подключения, версия, количество таблиц, размер БД
-        """
+    def test_database_connection() -> dict:
+        """Report the application database and compare its revisions with this build."""
+        expected: tuple[str, ...] = ()
+        known: set[str] = set()
         try:
-            from app.repository import DatabaseRepository
-            from config.settings import DB_CONFIG
+            migrate = current_app.extensions['migrate'].migrate
+            directory = Path(migrate.directory)
+            if not directory.is_absolute():
+                directory = Path(current_app.root_path).parent / directory
+            scripts = ScriptDirectory.from_config(migrate.get_config(directory=directory))
+            expected = tuple(sorted(scripts.get_heads()))
+            known = {revision.revision for revision in scripts.walk_revisions()}
+        except Exception as error:
+            logger.warning('Migration metadata unavailable: %s', type(error).__name__)
 
-            repo = DatabaseRepository(DB_CONFIG)
-            with repo.get_connection() as conn:
-                with conn.cursor() as cursor:
-                    cursor.execute("SELECT version()")
-                    version = cursor.fetchone()[0]
+        migration = {'status': 'unavailable', 'current': [], 'expected': list(expected)}
+        try:
+            with db.engine.connect() as connection:
+                connection.execute(text('SELECT 1'))
+                postgres = connection.dialect.name == 'postgresql'
+                version = (sanitize_db_version(connection.execute(text('SELECT version()')).scalar())
+                           if postgres else connection.dialect.name)
+                database_size = (connection.execute(text('SELECT pg_size_pretty(pg_database_size(current_database()))')).scalar()
+                                 if postgres else None)
+                table_count = len(inspect(connection).get_table_names())
+                try:
+                    current = sorted(MigrationContext.configure(connection).get_current_heads())
+                    migration['current'] = current
+                    if expected:
+                        if not current:
+                            migration['status'] = 'unversioned'
+                        elif current == list(expected):
+                            migration['status'] = 'current'
+                        elif set(current) <= known:
+                            migration['status'] = 'behind'
+                        else:
+                            migration['status'] = 'mismatch'
+                except Exception as error:
+                    logger.warning('Database revisions unavailable: %s', type(error).__name__)
+        except Exception as error:
+            logger.warning('Database diagnostic failed: %s', type(error).__name__)
+            return {'status': 'error', 'message': 'Не удалось проверить подключение к базе данных.',
+                    'migration': migration}
 
-                    cursor.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'")
-                    table_count = cursor.fetchone()[0]
-
-                    cursor.execute("SELECT pg_size_pretty(pg_database_size(current_database()))")
-                    db_size = cursor.fetchone()[0]
-
-            return {
-                'status': 'success',
-                'message': 'Подключение успешно',
-                'version': sanitize_db_version(version),
-                'table_count': table_count,
-                'database_size': db_size
-            }
-        except Exception as e:
-            return {
-                'status': 'error',
-                'message': f'Ошибка подключения: {str(e)}'
-            }
+        return {'status': 'success', 'message': 'Подключение успешно', 'version': version,
+                'table_count': table_count, 'database_size': database_size, 'migration': migration}
 
     @staticmethod
     def get_word_status_statistics():

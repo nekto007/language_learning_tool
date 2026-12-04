@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from app.landing.analytics import LandingVisit, analytics_table_missing, logger
 from app.landing.previews import PREVIEWS_BY_ID
@@ -43,19 +44,25 @@ def _counts(visits):
     }
 
 
-def get_landing_overview(db_session, days=30):
+def get_landing_overview(db_session: Session, days: int = 30, *,
+                         window: tuple[datetime, datetime] | None = None) -> dict:
     """All steps belong to sessions first seen inside the selected period.
 
     Registration timestamps outside the period are retained for those cohorts.
     These counts represent signed browser sessions, never unique people.
     """
     days = max(1, min(days, 365))
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).replace(tzinfo=None)
+    query = db_session.query(LandingVisit)
+    if window is None:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).replace(tzinfo=None)
+        query = query.filter(LandingVisit.created_at >= cutoff)
+    else:
+        query = query.filter(LandingVisit.created_at.between(*window))
     try:
         # A rolling deployment may serve the admin before the new migration.
         # Preserve the caller's transaction if only this table is absent.
         with db_session.begin_nested():
-            visits = db_session.query(LandingVisit).filter(LandingVisit.created_at >= cutoff).all()
+            visits = query.all()
     except DBAPIError as exc:
         if not analytics_table_missing(exc):
             raise

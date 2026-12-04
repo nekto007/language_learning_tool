@@ -121,60 +121,79 @@
     </div>
   </div>
 
-  {% if missing_audio %}
-  <div class="card mb-4">
-    <div class="card-header text-warning">
-      <strong><i class="fas fa-volume-mute me-1"></i>Без аудио (ожидалось) — {{ missing_audio_count }} уроков</strong>
-      {% if missing_audio_count > missing_audio|length %}<small class="text-muted ms-2">(показаны первые {{ missing_audio|length }})</small>{% endif %}
-    </div>
-    <div class="card-body p-0">
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead class="table-light">
-            <tr><th>ID</th><th>Уровень</th><th>Модуль</th><th>Название</th><th>Тип</th></tr>
-          </thead>
-          <tbody>
-            {% for lesson in missing_audio %}
-            <tr>
-              <td>{{ lesson.lesson_id }}</td>
-              <td><span class="badge bg-secondary">{{ lesson.level_code or '—' }}</span></td>
-              <td>{{ lesson.module_number or lesson.module_id }}</td>
-              <td>{{ lesson.title }}</td>
-              <td><code>{{ lesson.type }}</code></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+  <section id="quality-issues" aria-labelledby="quality-issues-title">
+    <h2 class="h4" id="quality-issues-title">Недочёты в уроках</h2>
+    <form method="get" action="{{ url_for('dashboard_admin.content_quality_page', _anchor='quality-issues') }}" class="row g-2 align-items-end mb-3">
+      <div class="col-sm">
+        <label for="quality_issue" class="form-label">Проблема</label>
+        <select id="quality_issue" name="quality_issue" class="form-select">
+          <option value="">Все</option>
+          {% for key, label in quality_issues.items() %}
+          <option value="{{ key }}"{% if quality_filters.get('quality_issue') == key %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm">
+        <label for="quality_level" class="form-label">Уровень</label>
+        <select id="quality_level" name="quality_level" class="form-select">
+          <option value="">Все</option>
+          {% for level in quality_levels %}
+          <option value="{{ level.id }}"{% if quality_filters.get('quality_level') == level.id %} selected{% endif %}>{{ level.code }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm">
+        <label for="quality_module" class="form-label">Модуль</label>
+        <select id="quality_module" name="quality_module" class="form-select">
+          <option value="">Все</option>
+          {% for module in quality_modules %}
+          <option value="{{ module.id }}"{% if quality_filters.get('quality_module') == module.id %} selected{% endif %}>{{ module.level.code }} · {{ module.number }}. {{ module.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-auto d-flex gap-2">
+        <button class="btn btn-primary" type="submit">Применить</button>
+        {% if quality_filters %}
+        <a class="btn btn-outline-secondary" href="{{ url_for('dashboard_admin.content_quality_page', _anchor='quality-issues') }}">Сбросить</a>
+        {% endif %}
+      </div>
+    </form>
+    {% for rows, count, label in [
+      (missing_audio, filtered_audio_count, 'Без аудио (ожидалось)'),
+      (no_vocabulary, filtered_vocabulary_count, 'Словарные уроки без слов'),
+    ] %}
+    {% if rows %}
+    <div class="card mb-4">
+      <div class="card-header">
+        <strong>{{ label }} · {{ count }}</strong>
+        {% if count > rows|length %}<small class="text-muted ms-2">Показаны первые {{ rows|length }}</small>{% endif %}
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead>
+              <tr><th scope="col">ID</th><th scope="col">Уровень</th><th scope="col">Модуль</th><th scope="col">Урок</th><th scope="col">Тип</th></tr>
+            </thead>
+            <tbody>
+              {% for lesson in rows %}
+              <tr>
+                <td>{{ lesson.lesson_id }}</td>
+                <td>{{ lesson.level_code or '—' }}</td>
+                <td>{{ lesson.module_number or '—' }}</td>
+                <td><a href="{{ url_for('curriculum_admin.edit_lesson', lesson_id=lesson.lesson_id, quality_origin=1, **quality_filters) }}">{{ lesson.title }}</a></td>
+                <td><code>{{ lesson.type }}</code></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
-  </div>
-  {% endif %}
-
-  {% if no_vocabulary %}
-  <div class="card mb-4">
-    <div class="card-header text-warning">
-      <strong><i class="fas fa-book-open me-1"></i>Словарные уроки без слов — {{ no_vocabulary_count }}</strong>
-      {% if no_vocabulary_count > no_vocabulary|length %}<small class="text-muted ms-2">(показаны первые {{ no_vocabulary|length }})</small>{% endif %}
-    </div>
-    <div class="card-body p-0">
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead class="table-light">
-            <tr><th>ID</th><th>Название</th><th>Module ID</th></tr>
-          </thead>
-          <tbody>
-            {% for lesson in no_vocabulary %}
-            <tr>
-              <td>{{ lesson.lesson_id }}</td>
-              <td>{{ lesson.title }}</td>
-              <td>{{ lesson.module_id }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-  {% endif %}
+    {% endif %}
+    {% endfor %}
+    {% if not missing_audio and not no_vocabulary %}
+    <p class="text-muted mb-0">По этим фильтрам недочётов нет.</p>
+    {% endif %}
+  </section>
 </div>
 {% endblock %}

@@ -17,7 +17,7 @@
 {% block content %}
 {{ page_header('Обратная связь', 'Сообщения пользователей: баги, идеи, вопросы') }}
 
-<div class="d-flex gap-2 mb-3">
+<div class="d-flex flex-wrap gap-2 mb-3">
     <a href="{{ url_for('feedback_admin.feedback_index', category='survey') }}" class="btn btn-sm btn-outline-primary">
         Только опросы
     </a>
@@ -117,7 +117,7 @@
     </div>
     <div class="card-body p-0">
         {% if entries %}
-        <div class="table-responsive">
+        <div class="table-responsive overflow-x-auto" role="region" aria-label="Обращения пользователей" tabindex="0">
             <table class="table table-hover mb-0">
                 <thead class="table-light">
                     <tr>
@@ -163,7 +163,7 @@
                                 {% endif %}
                             </div>
                         </td>
-                        <td class="small">
+                        <td class="small text-break">
                             {% if entry.user_email %}
                                 <div title="user_id={{ entry.user_id }}">{{ entry.user_username or entry.user_email }}</div>
                             {% else %}

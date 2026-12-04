@@ -267,3 +267,41 @@ def test_moderator_exact_source_recovery_and_generic_final_form_still_works(
                    f'/admin/grammar-lab/exercises/{topic.content["guided_exercise_ids"][0]}/edit']:
         assert admin_client.get(target).location.endswith(path)
         assert admin_client.post(target, data={'content': '{}'}).location.endswith(path)
+
+
+
+def test_guided_publish_round_trip_keeps_normalized_quality_filters(
+    app: Flask, admin_client: FlaskClient, test_user: User, installed_topic: tuple,
+) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    topic, lesson, _final, doc = installed_topic
+    params = {'quality_issue': 'audio', 'quality_level': lesson.module.level_id, 'quality_module': lesson.module_id}
+    guided = admin_client.get(f'/curriculum/admin/lesson/{lesson.id}/edit', query_string={
+        **params, 'quality_origin': '1', 'next': 'https://example.invalid',
+    })
+    assert guided.status_code == 303
+    assert 'example.invalid' not in guided.location
+    edit = _page(admin_client.get(guided.location))
+    target = urlsplit(edit.select_one('#guided-lesson-editor-back')['href'])
+    assert target.path == '/admin/content-quality' and target.fragment == 'quality-issues'
+    assert parse_qs(target.query) == {key: [str(value)] for key, value in params.items()}
+    prior_digest = topic.content['guided_catalog_digest']
+    doc['goal'] = 'Published synthetic goal from a filtered lesson editor.'
+    preview = _page(admin_client.post(edit.select_one('.guided-main-form')['action'], data=_fields(topic, doc)))
+    assert urlsplit(preview.select_one('#guided-lesson-editor-back')['href']) == target
+    form = preview.select_one('form:has(input[name="preview_id"])')
+    published = admin_client.post(form['action'], data={'preview_id': _field(preview, 'preview_id')})
+    assert published.status_code == 303
+    updated = _page(admin_client.get(published.location))
+    assert urlsplit(updated.select_one('#guided-lesson-editor-back')['href']) == target
+    assert topic.content['learning_goal'] == doc['goal']
+    assert topic.content['guided_catalog_digest'] != prior_digest
+
+    g.pop('_login_user', None)
+    test_user.is_moderator = True
+    db.session.commit()
+    moderator, _ = browser(app, test_user)
+    page = _page(moderator.get(published.location))
+    assert not page.select_one('#guided-lesson-editor-back')
+    assert moderator.get(target.geturl()).status_code in (302, 403)

@@ -275,3 +275,45 @@ class TestUserDetailRoute:
         # Total lines (including header) should not exceed MAX_EXPORT_ROWS + 1
         from app.admin.utils.export_helpers import MAX_EXPORT_ROWS
         assert len(lines) <= MAX_EXPORT_ROWS + 1
+
+
+def test_csv_uses_user_list_filters_and_limits_in_sql(app, admin_client, db_session, monkeypatch):
+    from csv import DictReader
+    from io import StringIO
+    from sqlalchemy import event
+    from app.admin.utils import export_helpers
+    from app.utils.db import db
+
+    prefix = f'csv-scope-{uuid.uuid4().hex[:6]}'
+    defaults = dict(active=True, is_moderator=True, last_login=datetime.now(timezone.utc) - timedelta(days=8),
+                    notify_email_reminders=True, email_opted_out=False)
+    for name in ('z', 'a', 'm'):
+        _make_user(db_session, username=f'{prefix}-{name}', **defaults)
+    for ix, override in enumerate((
+        {'active': False}, {'is_moderator': False}, {'email_opted_out': True},
+        {'last_login': datetime.now(timezone.utc)}, {'notify_email_reminders': False},
+    )):
+        _make_user(db_session, username=f'{prefix}-other-{ix}', **(defaults | override))
+    db_session.commit()
+    monkeypatch.setattr(export_helpers, 'MAX_EXPORT_ROWS', 2)
+    filters = {'search': prefix, 'role': 'moderator', 'status': 'active', 'email_state': 'ready',
+               'activity': 'inactive_7', 'sort': 'username', 'page': 2, 'per_page': 1}
+    page = admin_client.get('/admin/users', query_string=filters)
+    assert 'CSV включает первые 2 из 3' in page.get_data(as_text=True)
+    queries = []
+
+    def capture(_conn, _cursor, statement, _params, _context, _executemany):
+        if 'FROM users LEFT OUTER JOIN' in statement:
+            queries.append(statement)
+
+    with app.app_context():
+        engine = db.engine
+        event.listen(engine, 'before_cursor_execute', capture)
+        try:
+            response = admin_client.get('/admin/users/export.csv', query_string=filters)
+            data = list(DictReader(StringIO(response.get_data(as_text=True))))
+        finally:
+            event.remove(engine, 'before_cursor_execute', capture)
+    assert [row['username'] for row in data] == [f'{prefix}-a', f'{prefix}-m']
+    assert response.headers['X-Export-Truncated'] == 'true'
+    assert len(queries) == 1 and 'LIMIT' in queries[0]

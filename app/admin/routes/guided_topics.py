@@ -9,6 +9,8 @@ from flask import Blueprint, Response, abort, flash, make_response, redirect, re
 from flask_login import current_user
 
 from app.admin.audit import log_admin_action
+from app.admin.routes.curriculum_routes import lesson_catalog_args, lesson_editor_return
+from app.admin.routes.dashboard_routes import quality_editor_args
 from app.admin.services.guided_disputes import guided_topic_for_dispute
 from app.admin.utils.decorators import content_editor_required
 from app.admin.utils.import_helpers import delete_import_data, load_import_data, save_import_data
@@ -37,8 +39,11 @@ def _topic(topic_id: int) -> GrammarTopic:
 
 def _private(template: str, status: int = 200, **context: Any) -> Response:
     topic = context.get('topic')
+    editor_back, editor_back_label = lesson_editor_return()
     response = make_response(render_template(f'admin/guided_topics/{template}.html',
                                              materials_query=_materials_query(),
+                                             editor_args={**lesson_catalog_args(), **quality_editor_args()},
+                                             editor_back=editor_back, editor_back_label=editor_back_label,
                                              from_dispute=_from_dispute(topic) if topic is not None else None,
                                              **context), status)
     response.headers['Cache-Control'] = 'private, no-store'
@@ -260,4 +265,4 @@ def publish(topic_id: int) -> Response:
     cache.clear()
     flash('Пошаговая тема опубликована.', 'success')
     return redirect(url_for('.edit', topic_id=topic_id, materials_query=_materials_query(),
-                            from_dispute=_from_dispute(topic)), code=303)
+                            from_dispute=_from_dispute(topic), **lesson_catalog_args(), **quality_editor_args()), code=303)

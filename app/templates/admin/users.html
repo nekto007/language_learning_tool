@@ -11,6 +11,7 @@
 <style nonce="{{ csp_nonce }}">
 .users-console {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 .users-hero {
@@ -67,7 +68,7 @@
 }
 .users-filter-grid {
   display: grid;
-  grid-template-columns: minmax(220px, 1.5fr) repeat(5, minmax(130px, 1fr)) auto;
+  grid-template-columns: minmax(0, 1.5fr) repeat(5, minmax(0, 1fr)) auto;
   gap: 0.75rem;
   align-items: end;
 }
@@ -86,6 +87,12 @@
   gap: 0.5rem;
   align-items: center;
 }
+.users-table-scroll:focus-visible {
+  outline: 2px solid var(--primary-500);
+  outline-offset: -2px;
+}
+.users-person > div:last-child { min-inline-size: 0; }
+.users-person__name, .users-person__meta { overflow-wrap: anywhere; }
 .users-table {
   margin: 0;
 }
@@ -171,7 +178,7 @@
       <p>Операционная консоль: статусы, доступы, прогресс, коммуникации и настройки аккаунтов.</p>
     </div>
     <div class="users-hero__actions">
-      <a href="{{ url_for('user_admin.export_users_csv', search=search) }}" class="btn btn-outline-primary">
+      <a href="{{ url_for('user_admin.export_users_csv', search=search, status=status, role=role, email_state=email_state, activity=activity, sort=sort) }}" class="btn btn-outline-primary">
         <i class="fas fa-download me-1"></i> CSV
       </a>
       <a href="{{ url_for('reminders.reminder_dashboard') }}" class="btn btn-outline-secondary">
@@ -183,11 +190,15 @@
     </div>
   </header>
 
+  {% if pagination.total > export_limit %}
+  <p class="small text-muted">CSV включает первые {{ export_limit }} из {{ pagination.total }} пользователей по текущим фильтрам.</p>
+  {% endif %}
+
   <section class="users-kpis" aria-label="Сводка пользователей">
     <div class="users-kpi"><span>Всего</span><strong>{{ summary.total }}</strong></div>
     <div class="users-kpi"><span>Активные аккаунты</span><strong>{{ summary.active }}</strong></div>
     <div class="users-kpi"><span>Администраторы</span><strong>{{ summary.admins }}</strong></div>
-    <div class="users-kpi"><span>Неактивны 7+ дней</span><strong>{{ summary.inactive_7 }}</strong></div>
+    <div class="users-kpi"><span>Без входа 7+ дней</span><strong>{{ summary.inactive_7 }}</strong></div>
     <div class="users-kpi"><span>Email готов</span><strong>{{ summary.email_ready }}</strong></div>
   </section>
 
@@ -234,8 +245,8 @@
           <select id="users-activity" class="form-select" name="activity">
             <option value="all" {% if activity == 'all' %}selected{% endif %}>Любая</option>
             <option value="active_7" {% if activity == 'active_7' %}selected{% endif %}>Входили 7 дней</option>
-            <option value="inactive_7" {% if activity == 'inactive_7' %}selected{% endif %}>Нет входа 7+ дней</option>
-            <option value="inactive_30" {% if activity == 'inactive_30' %}selected{% endif %}>Нет входа 30+ дней</option>
+            <option value="inactive_7" {% if activity == 'inactive_7' %}selected{% endif %}>Без входа 7+ дней</option>
+            <option value="inactive_30" {% if activity == 'inactive_30' %}selected{% endif %}>Без входа 30+ дней</option>
             <option value="never" {% if activity == 'never' %}selected{% endif %}>Никогда</option>
           </select>
         </div>
@@ -265,7 +276,7 @@
 
     <form id="usersBulkForm" method="POST" action="{{ url_for('user_admin.bulk_users') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="table-responsive">
+      <div class="table-responsive overflow-x-auto users-table-scroll" role="region" aria-label="Список пользователей" tabindex="0">
         <table class="table table-hover users-table">
           <thead>
             <tr>
@@ -338,44 +349,44 @@
                 </td>
                 <td>
                   <div class="users-row-actions">
-                    <a href="{{ url_for('user_admin.user_detail', user_id=user.id) }}" class="btn btn-sm btn-outline-primary" title="Профиль">
-                      <i class="fas fa-user"></i>
+                    <a href="{{ url_for('user_admin.user_detail', user_id=user.id) }}" class="btn btn-sm btn-outline-primary" title="Профиль" aria-label="Профиль · {{ user.username }}">
+                      <i class="fas fa-user" aria-hidden="true"></i>
                     </a>
-                    <a href="{{ url_for('admin_curriculum.user_progress', user_id=user.id) }}" class="btn btn-sm btn-outline-secondary" title="Прогресс">
-                      <i class="fas fa-chart-line"></i>
+                    <a href="{{ url_for('admin_curriculum.user_progress', user_id=user.id) }}" class="btn btn-sm btn-outline-secondary" title="Прогресс" aria-label="Прогресс · {{ user.username }}">
+                      <i class="fas fa-chart-line" aria-hidden="true"></i>
                     </a>
-                    <a href="{{ url_for('admin.user_modules', user_id=user.id) }}" class="btn btn-sm btn-outline-secondary" title="Модули">
-                      <i class="fas fa-cubes"></i>
+                    <a href="{{ url_for('admin.user_modules', user_id=user.id) }}" class="btn btn-sm btn-outline-secondary" title="Модули" aria-label="Модули · {{ user.username }}">
+                      <i class="fas fa-cubes" aria-hidden="true"></i>
                     </a>
-                    <a href="{{ url_for('activity_admin.activity_index', user_id=user.id) }}" class="btn btn-sm btn-outline-secondary" title="Активность">
-                      <i class="fas fa-list"></i>
+                    <a href="{{ url_for('activity_admin.activity_index', user_id=user.id) }}" class="btn btn-sm btn-outline-secondary" title="Активность" aria-label="Активность · {{ user.username }}">
+                      <i class="fas fa-list" aria-hidden="true"></i>
                     </a>
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             data-action="send-reminder"
                             data-user-id="{{ user.id }}"
                             data-username="{{ user.username }}"
-                            title="Напоминание">
-                      <i class="fas fa-bell"></i>
+                            title="Напоминание" aria-label="Напоминание · {{ user.username }}">
+                      <i class="fas fa-bell" aria-hidden="true"></i>
                     </button>
                     {% if user.email %}
-                      <a href="mailto:{{ user.email }}" class="btn btn-sm btn-outline-secondary" title="Email">
-                        <i class="fas fa-envelope"></i>
+                      <a href="mailto:{{ user.email }}" class="btn btn-sm btn-outline-secondary" title="Email" aria-label="Написать на email · {{ user.username }}">
+                        <i class="fas fa-envelope" aria-hidden="true"></i>
                       </a>
                     {% endif %}
                     <form action="{{ url_for('user_admin.toggle_user_status', user_id=user.id) }}" method="POST" class="d-inline">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button type="submit" class="btn btn-sm btn-outline-{{ 'danger' if user.active else 'success' }}"
                               {% if user.id == current_user.id %}disabled{% endif %}
-                              title="{{ 'Отключить' if user.active else 'Включить' }}">
-                        <i class="fas fa-{{ 'ban' if user.active else 'check' }}"></i>
+                              title="{{ 'Отключить' if user.active else 'Включить' }}" aria-label="{{ 'Отключить' if user.active else 'Включить' }} · {{ user.username }}">
+                        <i class="fas fa-{{ 'ban' if user.active else 'check' }}" aria-hidden="true"></i>
                       </button>
                     </form>
                     {% if user.id != current_user.id %}
                       <form action="{{ url_for('user_admin.toggle_admin_status', user_id=user.id) }}" method="POST" class="d-inline">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-sm btn-outline-{{ 'warning' if user.is_admin else 'info' }}"
-                                title="{{ 'Снять admin' if user.is_admin else 'Сделать admin' }}">
-                          <i class="fas fa-user-{{ 'minus' if user.is_admin else 'shield' }}"></i>
+                                title="{{ 'Снять admin' if user.is_admin else 'Сделать admin' }}" aria-label="{{ 'Снять права администратора' if user.is_admin else 'Назначить администратором' }} · {{ user.username }}">
+                          <i class="fas fa-user-{{ 'minus' if user.is_admin else 'shield' }}" aria-hidden="true"></i>
                         </button>
                       </form>
                     {% endif %}

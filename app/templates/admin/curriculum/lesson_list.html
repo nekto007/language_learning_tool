@@ -18,10 +18,10 @@
 <!-- Filters -->
 <div class="card mb-4">
     <div class="card-body">
-        <form method="GET" action="{{ url_for('admin_curriculum.lesson_list') }}" class="row align-items-end">
+        <form id="curriculum-lesson-filters" method="GET" action="{{ url_for(catalog_endpoint) }}" class="row align-items-end">
             <div class="col-md-3">
                 <label for="level_id" class="form-label">Level</label>
-                <select name="level_id" id="level_id" class="form-select" onchange="updateModules()">
+                <select name="level_id" id="level_id" class="form-select">
                     <option value="">All Levels</option>
                     {% for level in levels %}
                         <option value="{{ level.id }}" {% if level_id == level.id %}selected{% endif %}>
@@ -44,7 +44,7 @@
             <div class="col-md-3">
                 <label for="search" class="form-label">Search</label>
                 <input type="text" name="search" id="search" class="form-control"
-                       value="{{ search }}" placeholder="Search lessons...">
+                       value="{{ search }}" placeholder="Название или #ID">
             </div>
             <div class="col-md-1">
                 <button type="submit" class="btn btn-primary w-100">
@@ -53,7 +53,7 @@
             </div>
             {% if level_id or module_id or search %}
             <div class="col-md-1">
-                <a href="{{ url_for('admin_curriculum.lesson_list') }}" class="btn btn-secondary w-100">
+                <a href="{{ url_for(catalog_endpoint) }}" class="btn btn-secondary w-100">
                     <i class="fas fa-times"></i>
                 </a>
             </div>
@@ -61,6 +61,8 @@
         </form>
     </div>
 </div>
+
+<p class="text-muted" data-catalog-total>Найдено уроков: {{ pagination.total }}{% if pagination.total %}. Страница {{ pagination.page }} из {{ pagination.pages }}{% endif %}</p>
 
 <!-- Lessons table -->
 <div class="card">
@@ -120,7 +122,7 @@
                                    class="btn btn-outline-success" title="View Details">
                                     <i class="fas fa-eye"></i>
                                 </a>
-                                <a href="{{ url_for('curriculum_admin.edit_lesson', lesson_id=lesson.id) }}"
+                                <a href="{{ url_for('curriculum_admin.edit_lesson', lesson_id=lesson.id, lesson_catalog=catalog_origin, page=pagination.page, **filters) }}"
                                    class="btn btn-outline-primary" title="Edit">
                                     <i class="fas fa-edit"></i>
                                 </a>
@@ -172,13 +174,33 @@
     </div>
 </div>
 
+{% if pagination.pages > 1 %}
+<nav class="d-flex flex-wrap gap-2 mt-3 align-items-center" aria-label="Страницы каталога">
+    {% if pagination.has_prev %}
+    <a class="btn btn-outline-secondary" rel="prev" href="{{ url_for(catalog_endpoint, page=pagination.prev_num, **filters) }}">Предыдущая</a>
+    {% endif %}
+    {% for page in pagination.iter_pages() %}
+        {% if page is none %}
+        <span aria-hidden="true">…</span>
+        {% elif page == pagination.page %}
+        <span class="btn btn-primary" aria-current="page">{{ page }}</span>
+        {% else %}
+        <a class="btn btn-outline-secondary" href="{{ url_for(catalog_endpoint, page=page, **filters) }}">{{ page }}</a>
+        {% endif %}
+    {% endfor %}
+    {% if pagination.has_next %}
+    <a class="btn btn-outline-secondary" rel="next" href="{{ url_for(catalog_endpoint, page=pagination.next_num, **filters) }}">Следующая</a>
+    {% endif %}
+</nav>
+{% endif %}
+
 <!-- Statistics -->
 {% if lessons %}
 <div class="row mt-4">
     <div class="col-md-8">
         <div class="card">
             <div class="card-header">
-                <h5 class="mb-0">Lesson Types Distribution</h5>
+                <h5 class="mb-0">Типы уроков на этой странице</h5>
             </div>
             <div class="card-body">
                 <div class="row">
@@ -241,15 +263,9 @@
 {% endif %}
 
 <script nonce="{{ csp_nonce }}">
-function updateModules() {
-    const levelId = document.getElementById('level_id').value;
-    const moduleSelect = document.getElementById('module_id');
-
-    if (levelId) {
-        // In a real application, this would make an AJAX call to get modules for the selected level
-        // For now, we'll just submit the form to filter
-        document.querySelector('form').submit();
-    }
-}
+document.getElementById('level_id').addEventListener('change', () => {
+    document.getElementById('module_id').value = '';
+    document.getElementById('curriculum-lesson-filters').requestSubmit();
+});
 </script>
 {% endblock %}

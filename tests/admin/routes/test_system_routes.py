@@ -2,11 +2,13 @@
 Comprehensive tests for app/admin/routes/system_routes.py
 Tests for system management, cache clearing, and database operations
 """
+import os
+
 import pytest
 from unittest.mock import patch, MagicMock
 from flask import url_for
 
-from app.admin.routes.system_routes import CLEAR_CACHE_CONFIRM, INIT_DATABASE_CONFIRM
+from app.admin.routes.system_routes import CLEAR_CACHE_CONFIRM
 from app.admin.services.system_service import mask_database_uri, sanitize_db_version
 
 
@@ -109,7 +111,7 @@ class TestDatabaseManagement:
         admin_client,
         mock_admin_user
     ):
-        mock_test_conn.return_value = {'status': 'connected'}
+        mock_test_conn.return_value = {'status': 'success'}
         mock_word_stats.return_value = {'total': 1000}
         mock_book_stats.return_value = {'books': 50}
         mock_recent_ops.return_value = [{'op': 'insert', 'table': 'users'}]
@@ -123,11 +125,11 @@ class TestDatabaseManagement:
         mock_recent_ops.assert_called_once()
         mock_render.assert_called_once()
         _, kwargs = mock_render.call_args
-        assert kwargs.get('init_db_confirm') == INIT_DATABASE_CONFIRM
+        assert kwargs['db_connection_status'] == {'status': 'success'}
 
     @patch('app.admin.routes.system_routes.SystemService.test_database_connection')
     def test_database_management_error(self, mock_test_conn, admin_client, mock_admin_user):
-        mock_test_conn.side_effect = Exception("DB connection failed")
+        mock_test_conn.return_value = {'status': 'error', 'message': 'Диагностика недоступна'}
         response = admin_client.get('/admin/system/database')
         assert response.status_code == 200
 
@@ -136,81 +138,14 @@ class TestDatabaseManagement:
         assert response.status_code == 302
 
 
-class TestInitDatabase:
-    """Tests for init_database route"""
-
-    @patch('app.utils.db_init.init_db')
-    def test_init_database_success(self, mock_init_db, admin_client, mock_admin_user):
-        response = admin_client.post(
-            '/admin/system/database/init',
-            data={'confirm': INIT_DATABASE_CONFIRM},
-            follow_redirects=False,
-        )
-        assert response.status_code == 302
-        assert response.location.endswith('/admin/system/database')
-        mock_init_db.assert_called_once()
-
-    @patch('app.utils.db_init.init_db')
-    def test_init_database_rejects_missing_confirmation(self, mock_init_db, admin_client, mock_admin_user):
-        response = admin_client.post('/admin/system/database/init', follow_redirects=False)
-        assert response.status_code == 302
-        mock_init_db.assert_not_called()
-
-    @patch('app.utils.db_init.init_db')
-    def test_init_database_rejects_wrong_confirmation(self, mock_init_db, admin_client, mock_admin_user):
-        response = admin_client.post(
-            '/admin/system/database/init',
-            data={'confirm': 'init please'},
-            follow_redirects=False,
-        )
-        assert response.status_code == 302
-        mock_init_db.assert_not_called()
-
-    @patch('app.utils.db_init.init_db')
-    def test_init_database_error(self, mock_init_db, admin_client, mock_admin_user):
-        mock_init_db.side_effect = Exception("Init failed")
-        response = admin_client.post(
-            '/admin/system/database/init',
-            data={'confirm': INIT_DATABASE_CONFIRM},
-            follow_redirects=False,
-        )
-        assert response.status_code == 302
-        mock_init_db.assert_called_once()
-
-    def test_init_database_requires_admin(self, client):
-        response = client.post(
-            '/admin/system/database/init',
-            data={'confirm': INIT_DATABASE_CONFIRM},
-        )
-        assert response.status_code == 302
-
-
-class TestRateLimit:
-    """Verify dangerous endpoints enforce per-user rate limits."""
-
-    @patch('app.utils.db_init.init_db')
-    def test_init_database_rate_limit(self, mock_init_db, admin_client, mock_admin_user):
-        # 3 allowed per 300s; 4th must 429.
-        from app.curriculum.rate_limiter import rate_limiter
-        rate_limiter.requests.clear()
-        rate_limiter.blocked.clear()
-
-        for _ in range(3):
-            response = admin_client.post(
-                '/admin/system/database/init',
-                data={'confirm': INIT_DATABASE_CONFIRM},
-                follow_redirects=False,
-            )
-            assert response.status_code == 302
-        response = admin_client.post(
-            '/admin/system/database/init',
-            data={'confirm': INIT_DATABASE_CONFIRM},
-            follow_redirects=False,
-        )
-        assert response.status_code == 429
-        # Cleanup so other tests aren't affected
-        rate_limiter.requests.clear()
-        rate_limiter.blocked.clear()
+def test_legacy_database_initialization_redirects_without_writing(admin_client, mock_admin_user):
+    with patch('app.utils.db_init.init_db') as init_db:
+        response = admin_client.post('/admin/system/database/init', data={'confirm': 'INIT_DATABASE'})
+    assert response.status_code == 303
+    assert response.location.endswith('/admin/system/database')
+    with admin_client.session_transaction() as session:
+        assert ('info', 'Проверка схемы доступна на этой странице.') in session['_flashes']
+    init_db.assert_not_called()
 
 
 class TestTestDbConnection:
@@ -230,12 +165,13 @@ class TestTestDbConnection:
 
     @patch('app.admin.routes.system_routes.SystemService.test_database_connection')
     def test_db_connection_error(self, mock_test_conn, admin_client, mock_admin_user):
-        mock_test_conn.side_effect = Exception("Connection failed")
+        mock_test_conn.return_value = {
+            'status': 'error', 'message': 'Не удалось проверить подключение к базе данных.',
+            'migration': {'status': 'unavailable', 'current': [], 'expected': ['head']},
+        }
         response = admin_client.get('/admin/system/database/test-connection')
-        assert response.status_code == 500
-        json_data = response.get_json()
-        assert json_data['status'] == 'error'
-        assert 'Connection failed' in json_data['message']
+        assert response.status_code == 200
+        assert response.get_json() == mock_test_conn.return_value
 
     def test_db_connection_requires_admin(self, client):
         response = client.get('/admin/system/database/test-connection')
@@ -299,7 +235,8 @@ class TestClearCacheAuditLog:
         )
         mock_audit.assert_called_once()
         action = mock_audit.call_args[0][1]
-        assert 'cache' in action
+        assert action == 'system.clear_cache'
+        assert mock_audit.call_args.kwargs == {'target_type':'admin_cache_process','target_id':os.getpid()}
 
     @patch('app.admin.routes.system_routes.log_admin_action')
     @patch('app.admin.routes.system_routes.clear_admin_cache')
@@ -342,7 +279,8 @@ class TestClearCachePrefix:
         )
         mock_audit.assert_called_once()
         action = mock_audit.call_args[0][1]
-        assert 'cache' in action
+        assert action == 'system.clear_cache_prefix'
+        assert mock_audit.call_args.kwargs == {'target_type':'leaderboard','target_id':os.getpid()}
 
     def test_clear_prefix_requires_admin(self, client):
         response = client.post(
@@ -398,3 +336,15 @@ class TestSystemInfoConfigLeak:
             finally:
                 if original is not None:
                     app.config['SQLALCHEMY_DATABASE_URI'] = original
+
+
+def test_cache_diagnostics_and_clear_refer_to_serving_process(admin_client, mock_admin_user):
+    from os import getpid
+
+    info = admin_client.get('/admin/system/cache-stats').get_json()
+    assert info['worker_pid'] == getpid()
+    assert 'текущего процесса' in info['note']
+    response = admin_client.post('/admin/system/clear-cache', data={'confirm': CLEAR_CACHE_CONFIRM})
+    assert response.status_code == 302
+    with admin_client.session_transaction() as session:
+        assert ('success', f'Административный кэш процесса {getpid()} очищен.') in session['_flashes']

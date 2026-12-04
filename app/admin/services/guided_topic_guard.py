@@ -23,8 +23,12 @@ def _topic(topic_id: int) -> GrammarTopic | None:
 def _guided_location(topic: GrammarTopic | None) -> Response:
     if topic is None or not is_guided_content(topic.content):
         abort(409, 'This compiled material must be updated by its guided installer.')
+    from app.admin.routes.curriculum_routes import lesson_catalog_args
+    from app.admin.routes.dashboard_routes import quality_editor_args
+
     return redirect(url_for('guided_topics_admin.edit', topic_id=topic.id,
-                            materials_query=request.args.get('materials_query')), code=303)
+                            materials_query=request.args.get('materials_query'),
+                            **lesson_catalog_args(), **quality_editor_args()), code=303)
 
 
 def managed_topic_editor(topic_id: int) -> Response | None:

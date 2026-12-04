@@ -10,6 +10,8 @@
 {% block content %}
 {{ page_header('Acquisition', 'Откуда приходят пользователи: UTM-источники, рефереры, конверсия в онбординг') }}
 
+<p class="small text-muted">Период {{ date_from.strftime('%d.%m.%Y') }}–{{ date_to.strftime('%d.%m.%Y') }} UTC. Сегодня учтены данные на момент просмотра.</p>
+
 <!-- Controls -->
 <div class="card mb-4">
     <div class="card-body py-2">

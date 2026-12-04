@@ -80,11 +80,18 @@
                 {% endif %}
             </span>
             <a href="{{ url_for('audit_admin.audit_export_csv', admin_id=filter_admin_id, action=filter_action, date_from=filter_date_from, date_to=filter_date_to, chapter_id=filter_chapter_id) }}"
-               class="btn btn-sm btn-outline-secondary">
+               class="btn btn-sm btn-outline-secondary" aria-describedby="audit-csv-scope">
                 <i class="fas fa-download me-1"></i>CSV
             </a>
         </div>
     </div>
+    <p class="small text-muted mb-0 px-3 py-2" id="audit-csv-scope">
+        {% if export_truncated %}
+        CSV включает только первые {{ export_rows }} записей по текущим фильтрам. Сузьте период или уточните фильтры для полной выгрузки.
+        {% else %}
+        Записей для CSV по текущим фильтрам: {{ export_rows }}.
+        {% endif %}
+    </p>
     <div class="card-body p-0">
         {% if entries %}
         {% set wide_only = 'audit-chapter-wide' if filter_chapter_id else '' %}

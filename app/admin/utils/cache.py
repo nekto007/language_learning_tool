@@ -6,6 +6,7 @@
 Bounded in-memory cache with LRU eviction and periodic expired-entry cleanup.
 """
 import logging
+import os
 from collections import OrderedDict
 from datetime import datetime, timezone
 
@@ -117,8 +118,6 @@ def get_cache_stats() -> dict:
         'size': len(_cache),
         'max_size': MAX_CACHE_SIZE,
         'entries': entries,
-        'note': (
-            'Per-worker in-memory cache. Each gunicorn worker has its own '
-            'independent instance. Cross-worker invalidation uses SiteSettings versioning.'
-        ),
+        'worker_pid': os.getpid(),
+        'note': 'Этот кэш находится в памяти текущего процесса. Каждый процесс web хранит свой кэш.',
     }

@@ -165,7 +165,8 @@ class TestGetCacheStats:
 
     def test_note_mentions_per_worker(self):
         stats = get_cache_stats()
-        assert 'per-worker' in stats['note'].lower() or 'Per-worker' in stats['note']
+        assert 'текущего процесса' in stats['note'].lower()
+        assert stats['worker_pid'] > 0
 
 
 # ---------------------------------------------------------------------------

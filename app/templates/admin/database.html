@@ -9,14 +9,9 @@
 
 {% block content %}
 {% set actions %}
-<button id="test-connection-btn" class="btn btn-info btn-sm">
-    <i class="fas fa-network-wired"></i> Тест подключения
-</button>
-<button type="button" class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#initDbModal">
-    <i class="fas fa-database"></i> Инициализация БД
-</button>
+<a href="{{ url_for('system_admin.database_management') }}" class="btn btn-outline-primary btn-sm">Обновить диагностику</a>
 {% endset %}
-{{ page_header('Управление базой данных', 'Статистика, бэкапы и управление данными', actions=actions) }}
+{{ page_header('Управление базой данных', 'Подключение, ревизии схемы и статистика', actions=actions) }}
 
     <!-- Connection Status -->
     <div class="row mb-4">
@@ -35,7 +30,7 @@
                             <div class="text-muted small mt-2">
                                 <div><strong>Версия:</strong> {{ db_connection_status.version }}</div>
                                 <div><strong>Таблиц:</strong> {{ db_connection_status.table_count }}</div>
-                                <div><strong>Размер БД:</strong> {{ db_connection_status.database_size }}</div>
+                                {% if db_connection_status.database_size %}<div><strong>Размер БД:</strong> {{ db_connection_status.database_size }}</div>{% endif %}
                             </div>
                             {% endif %}
                         </div>
@@ -47,6 +42,28 @@
             </div>
         </div>
     </div>
+
+    {% set migration = db_connection_status.migration %}
+    {% if migration %}
+    <section class="card mb-4" aria-labelledby="db-migration-title">
+        <div class="card-body">
+            <h2 class="h5" id="db-migration-title">Ревизии схемы Alembic</h2>
+            <p>
+                {% if migration.status == 'current' %}Схема соответствует сборке.
+                {% elif migration.status == 'behind' %}Есть неприменённые миграции.
+                {% elif migration.status == 'unversioned' %}Ревизия в базе не зарегистрирована.
+                {% elif migration.status == 'mismatch' %}Ревизия базы отсутствует в истории этой сборки.
+                {% else %}Не удалось определить состояние схемы.{% endif %}
+            </p>
+            <dl class="mb-0">
+                <dt>В базе</dt>
+                <dd class="text-break">{% for revision in migration.current %}<code>{{ revision }}</code>{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</dd>
+                <dt>В сборке</dt>
+                <dd class="text-break mb-0">{% for revision in migration.expected %}<code>{{ revision }}</code>{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</dd>
+            </dl>
+        </div>
+    </section>
+    {% endif %}
 
     <!-- Word Statistics -->
     {% if word_stats and not word_stats.error %}
@@ -225,92 +242,4 @@
     {% endif %}
 </div>
 
-<!-- Initialize Database Modal -->
-<div class="modal fade" id="initDbModal" tabindex="-1" aria-labelledby="initDbModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="initDbModalLabel">Инициализация базы данных</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form method="POST" action="{{ url_for('system_admin.init_database') }}" id="initDbForm">
-                <div class="modal-body">
-                    <div class="alert alert-warning">
-                        <i class="fas fa-exclamation-triangle"></i>
-                        <strong>Внимание!</strong>
-                        Эта операция создаст недостающие таблицы и схемы в базе данных.
-                        Убедитесь, что база данных доступна и у вас есть права администратора.
-                    </div>
-                    <p>Для подтверждения введите <code>{{ init_db_confirm }}</code> в поле ниже:</p>
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                    <input type="text"
-                           name="confirm"
-                           class="form-control"
-                           autocomplete="off"
-                           placeholder="{{ init_db_confirm }}"
-                           required
-                           pattern="{{ init_db_confirm }}"/>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                    <button type="submit" class="btn btn-warning">
-                        <i class="fas fa-database"></i> Инициализировать
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-{% endblock %}
-
-{% block scripts %}
-<script nonce="{{ csp_nonce }}">
-document.getElementById('test-connection-btn').addEventListener('click', function() {
-    const btn = this;
-    const originalText = btn.innerHTML;
-    
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Тестирование...';
-    btn.disabled = true;
-    
-    fetch('{{ url_for("system_admin.test_db_connection") }}')
-        .then(response => response.json())
-        .then(data => {
-            if (data.status === 'success') {
-                btn.innerHTML = '<i class="fas fa-check"></i> Подключение успешно';
-                btn.className = 'btn btn-success btn-sm';
-                
-                // Show detailed info in a toast or alert
-                const message = `
-                    Версия: ${data.version}<br>
-                    Таблиц: ${data.table_count}<br>
-                    Размер БД: ${data.database_size}
-                `;
-                
-                // You can add a toast notification here
-                showToast('Тест подключения', message, 'success');
-            } else {
-                btn.innerHTML = '<i class="fas fa-times"></i> Ошибка подключения';
-                btn.className = 'btn btn-danger btn-sm';
-                showToast('Ошибка подключения', data.message, 'error');
-            }
-        })
-        .catch(error => {
-            btn.innerHTML = '<i class="fas fa-times"></i> Ошибка';
-            btn.className = 'btn btn-danger btn-sm';
-            showToast('Ошибка', 'Не удалось выполнить тест подключения', 'error');
-        })
-        .finally(() => {
-            setTimeout(() => {
-                btn.innerHTML = originalText;
-                btn.className = 'btn btn-info btn-sm';
-                btn.disabled = false;
-            }, 3000);
-        });
-});
-
-function showToast(title, message, type) {
-    // Simple alert for now - you can implement a proper toast notification
-    alert(`${title}: ${message}`);
-}
-</script>
 {% endblock %}

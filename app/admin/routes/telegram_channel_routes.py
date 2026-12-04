@@ -25,6 +25,7 @@ from app.telegram.channel_models import (
 from app.telegram.channel_publisher import (
     get_channel_config,
     publish_due,
+    publish_post_now,
     queue_upcoming,
     send_test_message,
 )
@@ -134,7 +135,7 @@ def _build_scheduler_status(db_session) -> dict:
 @admin_required
 def telegram_channel_skip(post_id: int):
     """Mark a queued post as skipped; next refill may pick a replacement."""
-    post = ChannelPost.query.get_or_404(post_id)
+    post = ChannelPost.query.filter_by(id=post_id).populate_existing().with_for_update().first_or_404()
     if post.status != STATUS_QUEUED:
         flash(f'Пост #{post.id} нельзя пропустить — статус {post.status}.', 'warning')
         return redirect(url_for('telegram_channel_admin.telegram_channel_index'))
@@ -216,11 +217,10 @@ def telegram_channel_publish_now():
 @admin_required
 def telegram_channel_resend(post_id: int):
     """Re-queue a failed post so the next publish cycle retries it."""
-    from datetime import datetime, timezone
-
-    from app.telegram.channel_models import STATUS_QUEUED, ChannelPost
-
-    post = ChannelPost.query.get_or_404(post_id)
+    post = ChannelPost.query.filter_by(id=post_id).populate_existing().with_for_update().first_or_404()
+    if post.status != STATUS_FAILED:
+        flash(f'Пост #{post.id} нельзя вернуть в очередь: изменился статус.', 'warning')
+        return redirect(url_for('telegram_channel_admin.telegram_channel_index'))
     post.status = STATUS_QUEUED
     post.error = None
     post.scheduled_for = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -233,39 +233,22 @@ def telegram_channel_resend(post_id: int):
 @telegram_channel_bp.route('/telegram-channel/send-now/<int:post_id>', methods=['POST'])
 @admin_required
 def telegram_channel_send_now(post_id: int):
-    """Pull a queued post's schedule into the past and publish immediately.
-
-    Useful when the queue is full of future slots and the admin wants to
-    test a specific row right now (rather than waiting until 15:00 UTC).
-    """
-    from datetime import datetime, timezone
-
-    from app.telegram.channel_models import STATUS_QUEUED, ChannelPost
-
-    post = ChannelPost.query.get_or_404(post_id)
-    if post.status != STATUS_QUEUED:
-        flash(f'Пост #{post.id} уже не в очереди (статус: {post.status}).', 'warning')
-        return redirect(url_for('telegram_channel_admin.telegram_channel_index'))
-
-    # Snap scheduled_for to "now minus one second" so publish_due picks it up.
-    post.scheduled_for = datetime.now(timezone.utc).replace(tzinfo=None)
-    log_admin_action(current_user.id, 'channel_post.send_now', 'channel_post', post.id)
+    """Publish only the selected queue row and report its outcome."""
+    ChannelPost.query.get_or_404(post_id)
+    log_admin_action(current_user.id, 'channel_post.send_now', 'channel_post', post_id)
     db.session.commit()
-
     try:
-        result = publish_due()
+        status, attempted = publish_post_now(post_id)
     except Exception:
         logger.exception('Admin send-now failed for post=%s', post_id)
         flash('Ошибка при отправке. Смотрите логи приложения.', 'danger')
-        return redirect(url_for('telegram_channel_admin.telegram_channel_index'))
-
-    if result['sent']:
-        flash(f'Пост #{post.id} отправлен в канал.', 'success')
-    elif result['failed']:
-        flash(
-            f'Не удалось отправить пост #{post.id}. См. раздел «Не отправлены».',
-            'danger',
-        )
     else:
-        flash('Неожиданный результат: пост не отправлен и не помечен как failed.', 'warning')
+        if not attempted:
+            flash(f'Пост #{post_id} больше не в очереди.', 'warning')
+        elif status == STATUS_PUBLISHED:
+            flash(f'Пост #{post_id} отправлен в канал.', 'success')
+        elif status == STATUS_FAILED:
+            flash(f'Не удалось отправить пост #{post_id}. См. раздел «Не отправлены».', 'danger')
+        else:
+            flash(f'Пост #{post_id} пропущен. Канал Telegram не настроен.', 'warning')
     return redirect(url_for('telegram_channel_admin.telegram_channel_index'))

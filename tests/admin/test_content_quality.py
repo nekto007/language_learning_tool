@@ -96,6 +96,38 @@ class TestContentQualityRoute:
         assert 'Audio %' in content
 
 
+
+def test_quality_filters_link_to_editor_and_return_to_same_defect(admin_client, db_session) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    from bs4 import BeautifulSoup
+
+    level = _make_level(db_session)
+    module = _make_module(db_session, level)
+    other = _make_module(db_session, _make_level(db_session))
+    audio = _make_lesson(db_session, module, lesson_type='dictation', title='Synthetic missing audio')
+    vocab = _make_lesson(db_session, module, lesson_type='vocabulary', title='Synthetic missing words')
+    _make_lesson(db_session, other, lesson_type='dictation', title='Other module missing audio')
+    db_session.commit()
+    for issue, lesson, excluded in (('audio', audio, vocab), ('vocabulary', vocab, audio)):
+        params = {'quality_issue': issue, 'quality_level': level.id, 'quality_module': module.id}
+        result = admin_client.get('/admin/content-quality', query_string=params)
+        assert result.status_code == 200
+        soup = BeautifulSoup(result.data, 'html.parser')
+        rows = soup.select('#quality-issues tbody tr')
+        assert len(rows) == 1 and lesson.title in rows[0].get_text()
+        assert excluded.title not in soup.select_one('#quality-issues').get_text()
+        edit_href = rows[0].select_one('a')['href']
+        editor = BeautifulSoup(admin_client.get(edit_href + '&next=https://example.invalid').data, 'html.parser')
+        href = urlsplit(editor.select_one('#lesson-editor-back')['href'])
+        assert href.path == '/admin/content-quality' and href.fragment == 'quality-issues'
+        assert parse_qs(href.query) == {key: [str(value)] for key, value in params.items()}
+        updated = admin_client.post(edit_href, data={
+            'title': lesson.title + ' updated', 'module_id': module.id, 'number': lesson.number,
+        })
+        assert updated.status_code == 302 and urlsplit(updated.location) == href
+
+
 class TestGetContentQualityDetail:
     """Unit tests for get_content_quality_detail function."""
 
