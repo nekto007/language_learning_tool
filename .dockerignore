@@ -49,6 +49,7 @@ logs/
 *.sqlite3
 
 # Environment
+/trello.env
 .env
 .env.*
 .env.local

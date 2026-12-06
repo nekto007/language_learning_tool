@@ -449,3 +449,9 @@ app/temp/
 !/docs/design/llt-color-reference.md
 !/docs/design/llt-typography-reference.md
 !/docs/design/final-exam-v1.md
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
