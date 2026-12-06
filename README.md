@@ -41,13 +41,16 @@ Language Learning Tool combines structured lessons, vocabulary review, spaced re
 cp .env.example .env
 # Edit .env with your database credentials and SECRET_KEY
 
-docker compose up -d --build db web languagetool
-docker compose exec web flask db upgrade head
-docker compose exec web flask seed
+docker compose up -d --wait db
+# On first provisioning, restore the approved database baseline here.
+docker compose up -d --build web languagetool
 docker compose exec web python create_admin.py
 ```
 
-App available at http://localhost:5001
+App available at http://localhost:5001. A freshly created database requires an
+initialized schema baseline with matching Alembic revisions. The historical
+migration graph currently assumes some base tables already exist. See
+[database setup](docs/DATABASE.md#schema-management).
 
 ### Updating an existing installation
 
@@ -57,6 +60,12 @@ On the server, update the checkout and rebuild the services.
 git pull
 docker compose up -d --build
 ```
+
+Compose waits for PostgreSQL, then runs the one-shot `release` service.
+It applies Alembic migrations and seeds the initial data under a PostgreSQL lock.
+Web, scheduler and the optional auth-mail worker start after preparation succeeds.
+Use `docker compose logs release` to diagnose a failed preparation and rerun
+the release after correcting the cause. Restarting web only restarts Gunicorn.
 
 Publish learning materials through the admin panel. Under **Контент → Пакеты контента**, upload a ZIP of course module JSON files or individual final tests identified by their existing `external_key`. Review the targets and select **Применить пакет**. The same page links to the import forms for Grammar Lab exercises, dictionary entries, and books.
 
@@ -70,8 +79,7 @@ pip install -r requirements-test.txt
 # On first setup, copy .env.example to .env and fill in your local credentials.
 docker compose up -d db
 
-POSTGRES_HOST=127.0.0.1 flask db upgrade head
-POSTGRES_HOST=127.0.0.1 flask seed
+POSTGRES_HOST=127.0.0.1 flask prepare-release
 POSTGRES_HOST=127.0.0.1 flask run --port 5000
 ```
 
@@ -81,9 +89,10 @@ POSTGRES_HOST=127.0.0.1 flask run --port 5000
 |---------|---------|
 | `flask run` | Development server |
 | `gunicorn run:app` | Production server |
-| `flask db upgrade head` | Apply database migrations (the only supported schema management path) |
+| `flask prepare-release` | Prepare a PostgreSQL database for direct Flask/Gunicorn startup |
+| `flask db upgrade heads` | Apply Alembic migrations manually for database maintenance |
 | `flask seed` | Seed initial data (modules, achievements) — safe to run multiple times |
-| `flask warm-cache` | Pre-warm curriculum cache |
+| `flask warm-cache` | Manually exercise curriculum cache warming for diagnostics |
 | `flask start-bot` | Start Telegram bot polling |
 | `flask answer-review-check` | Send one synthetic translation to the configured OpenAI model and print its verdict |
 | `flask answer-review-status` | Show queue counts and manual case IDs. Add `--case ID` to inspect one case privately |
@@ -96,7 +105,7 @@ Open **Админка → Контент → Спорные ответы** to se
 
 The administrator can see who reported each case, follow links to their accounts, and grant or revoke the **Модератор** role in a user profile. An active moderator can review disputes and publish curriculum content packages. Reporting accounts and the rest of the admin panel are restricted to administrators. Existing users retain their current access after the migration. Telegram sends the administrator a link to the case. Learner identity stays outside the model request. Older cases without recorded reporters can still be edited.
 
-The scheduler uses `OPENAI_API_KEY` and `OPENAI_MODEL` to review cases. Delivery uses the existing `TELEGRAM_BOT_TOKEN` and the administrator's Telegram link on the site. A reviewed proposal waits in the queue until an active administrator has an active link. Rebuild and recreate both services with `docker compose up -d --build web scheduler`. The web container runs migrations on startup. Run `docker compose exec web flask answer-review-check` to verify model access using the synthetic translation, then check the queue with `docker compose exec web flask answer-review-status`.
+The scheduler uses `OPENAI_API_KEY` and `OPENAI_MODEL` to review cases. Delivery uses the existing `TELEGRAM_BOT_TOKEN` and the administrator's Telegram link on the site. A reviewed proposal waits in the queue until an active administrator has an active link. Rebuild both services with `docker compose up -d --build web scheduler`. The `release` dependency prepares the database. Run `docker compose exec web flask answer-review-check` to verify model access using the synthetic translation, then check the queue with `docker compose exec web flask answer-review-status`.
 
 ## Testing
 

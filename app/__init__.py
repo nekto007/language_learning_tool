@@ -685,6 +685,8 @@ def _register_cli_commands(app):
     from app.grammar_lab.content_cli import register_content_commands
 
     register_content_commands(app)
+    from app.cli.release import prepare_release
+    app.cli.add_command(prepare_release)
     from app.cli.auth_mail import register_auth_mail_commands
     register_auth_mail_commands(app)
     from app.cli.answer_review import register_answer_review_commands

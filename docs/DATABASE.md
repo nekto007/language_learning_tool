@@ -32,16 +32,32 @@ DATABASE_URL=sqlite:///instance/words.db
 
 **Alembic is the single supported way to create and update the database schema in production.**
 
-```bash
-# Create/update schema (the ONLY supported method):
-flask db upgrade head
+Compose runs `flask prepare-release` in the one-shot `release` service. When
+running Flask or Gunicorn directly, run the same command with the runtime's
+database configuration before starting the process.
 
-# Seed initial data (modules, achievements):
-flask seed
+For first provisioning, restore a reviewed, initialized PostgreSQL schema
+baseline together with its matching `alembic_version` rows. The currently
+verified baseline is `20261204_dispute_reprocess`. The historical migration
+graph fails on a database with no application tables because
+`create_grammar_lab_tables` references `users` before it exists. An image or
+empty PostgreSQL volume alone is insufficient for first provisioning. Keep
+the schema and its revision record together during restore.
+
+```bash
+flask prepare-release
 
 # Create admin user:
 python create_admin.py
 ```
+
+Preparation applies all Alembic heads and runs the existing idempotent seeders.
+It holds a PostgreSQL session advisory lock from before migrations until both
+seeders finish. Parallel preparation commands for the same database wait for
+the lock. Run standalone `flask db upgrade heads` and `flask seed` only during
+coordinated maintenance, outside a concurrent preparation. If preparation
+fails, check `docker compose logs release`, correct the cause and retry.
+Successful steps may already be committed and need no manual rollback to retry.
 
 Legacy functions `init_db()` and `create_module_tables()` are deprecated no-ops kept only for backward compatibility. They will be removed in a future release.
 
