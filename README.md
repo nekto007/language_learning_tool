@@ -43,7 +43,7 @@ cp .env.example .env
 
 docker compose up -d --wait db
 # On first provisioning, restore the approved database baseline here.
-docker compose up -d --build web languagetool
+docker compose up -d --build web book-index
 docker compose exec web python create_admin.py
 ```
 
@@ -63,11 +63,38 @@ docker compose up -d --build
 
 Compose waits for PostgreSQL, then runs the one-shot `release` service.
 It applies Alembic migrations and seeds the initial data under a PostgreSQL lock.
-Web, scheduler and the optional auth-mail worker start after preparation succeeds.
+Web, book indexing, scheduler and the optional auth-mail worker start after preparation succeeds.
 Use `docker compose logs release` to diagnose a failed preparation and rerun
 the release after correcting the cause. Restarting web only restarts Gunicorn.
 
 Publish learning materials through the admin panel. Under **Контент → Пакеты контента**, upload a ZIP of course module JSON files or individual final tests identified by their existing `external_key`. Review the targets and select **Применить пакет**. The same page links to the import forms for Grammar Lab exercises, dictionary entries, and books.
+
+#### Retiring the bundled LanguageTool container
+
+Writing lessons work with `LANGUAGETOOL_URL` unset or empty. Grammar and spelling
+hints are available when you set it to the base URL of a separately managed
+LanguageTool server reachable from web.
+
+If an existing installation used `http://languagetool:8010`, remove that
+value from `.env` and from the deployment shell environment, or replace it
+with the external server URL. Recreate web to apply the new configuration.
+
+```bash
+docker compose up -d --build web
+```
+
+If the former container remains, check its Compose project and service labels.
+
+```bash
+docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }} {{ index .Config.Labels "com.docker.compose.service" }}' language_learning_tool_languagetool
+```
+
+When the labels match this deployment and the `languagetool` service, stop and
+remove that container.
+
+```bash
+docker stop language_learning_tool_languagetool && docker rm language_learning_tool_languagetool
+```
 
 ### Local Development
 

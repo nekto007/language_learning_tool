@@ -5,9 +5,6 @@ Self-hosted LanguageTool (https://languagetool.org), HTTP API ``/v2/check``.
 (например ``http://localhost:8010``); без неё проверка выключена и все
 вызовы тихо возвращают None — письмо работает как раньше.
 
-Запуск сервера локально/на проде:
-    docker run -d --name languagetool -p 8010:8010 erikvl87/languagetool
-
 Дизайн: best-effort. Любая ошибка (сервер лежит, таймаут, кривой JSON) →
 None, submit письма никогда не блокируется проверкой.
 """

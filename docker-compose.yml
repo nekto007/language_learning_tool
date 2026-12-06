@@ -65,9 +65,7 @@ services:
       - ./uploads/covers:/app/uploads/covers
     environment:
       <<: *app_environment
-      # LT доступен по имени сервиса внутри compose-сети; переопределяется
-      # через .env (пустое значение выключает проверку письма).
-      LANGUAGETOOL_URL: ${LANGUAGETOOL_URL:-http://languagetool:8010}
+      LANGUAGETOOL_URL: ${LANGUAGETOOL_URL:-}
 
   scheduler:
     <<: *app_runtime
@@ -95,17 +93,6 @@ services:
       release:
         condition: service_completed_successfully
     command: flask auth-mail-worker --interval 5 --batch-size 20
-
-  languagetool:
-    image: erikvl87/languagetool:latest
-    container_name: language_learning_tool_languagetool
-    restart: always
-    environment:
-      - Java_Xms=512m
-      - Java_Xmx=1g
-    networks:
-      - app_network
-
 
   opendkim:
     build:
