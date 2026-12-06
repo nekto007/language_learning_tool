@@ -78,6 +78,14 @@ services:
         condition: service_completed_successfully
     command: flask start-email-scheduler
 
+  book-index:
+    <<: *app_runtime
+    restart: always
+    depends_on:
+      release:
+        condition: service_completed_successfully
+    command: ["flask", "book-index-worker"]
+
   # Optional dedicated OTP worker: docker compose --profile auth-mail up -d auth-mail
   auth-mail:
     <<: *app_runtime

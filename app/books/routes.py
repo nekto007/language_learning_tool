@@ -23,6 +23,7 @@ from app.books.access import (
     can_user_access_book,
 )
 from app.books.forms import BookContentForm
+from app.books.chapter_indexing import chapter_index_status, enqueue_chapter_index
 from app.books.grammar_example import grammar_book_example
 from app.books.models import Book, Chapter, UserChapterProgress
 from app.books.readability import book_has_text, chapter_has_text
@@ -113,17 +114,17 @@ def edit_book_content(book_id: int) -> ResponseReturnValue:
 @login_required
 @admin_required
 def reprocess_book_words(book_id: int) -> ResponseReturnValue:
-    from app.admin.services.book_processing_service import BookProcessingService
-
-    Book.query.get_or_404(book_id)
+    Book.query.filter_by(id=book_id).with_for_update().populate_existing().first_or_404()
     if db.session.query(book_has_text(book_id)).scalar():
         try:
-            BookProcessingService.start_background_chapter_processing(current_app._get_current_object(), book_id)
+            queued = enqueue_chapter_index(book_id)
+            db.session.commit()
         except Exception:
-            logger.exception('Could not start chapter indexing for book %s', book_id)
-            flash('Не удалось запустить обработку слов.', 'danger')
+            db.session.rollback()
+            logger.exception('Could not queue chapter indexing for book %s', book_id)
+            flash('Не удалось поставить обработку слов в очередь.', 'danger')
         else:
-            flash('Обработка слов запущена. Результат появится после её завершения.', 'info')
+            flash('Обработка слов поставлена в очередь.' if queued else 'Обработка слов уже запланирована.', 'info')
     else:
         flash('В книге пока нет текста для обработки.', 'warning')
     return redirect(url_for('books.book_details', book_id=book_id), code=303)
@@ -826,6 +827,7 @@ def book_details(book_id):
         can_read_text=bool(chapters) and book_allows_text(book, admin=current_user.is_admin),
         source_url=source_url,
         book_courses=book_courses,
+        index_status=chapter_index_status(book_id) if current_user.is_admin else None,
     )
 
 

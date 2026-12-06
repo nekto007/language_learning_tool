@@ -231,6 +231,7 @@
                     <a href="{{ url_for('books.book_words', book_id=book.id, status=0) }}" class="btn btn-outline-secondary">{{ _('View New Words') }}</a>
                     <a href="{{ url_for('books.book_words', book_id=book.id, status=1) }}" class="btn btn-outline-primary">{{ _('View Learning Words') }}</a>
                     {% if current_user.is_authenticated and current_user.is_admin and chapters %}
+                    {% if index_status %}<p class="mt-2 mb-0">{{ index_status }}</p>{% endif %}
                     <form action="{{ url_for('books.reprocess_book_words', book_id=book.id) }}" method="POST" class="mt-2">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-outline-secondary d-block w-100">

@@ -362,40 +362,6 @@ with DST.open("w", encoding="utf-8") as out:
         return result
 
     @staticmethod
-    def start_background_chapter_processing(app, book_id: int) -> threading.Thread:
-        """
-        Start a daemon thread that runs ``safe_process_book_chapters_words``
-        for the given book within an application context.
-
-        Extracted from ``add_book`` so the route stays slim and we can test
-        the launcher in isolation. Returns the started Thread.
-        """
-
-        def _worker():
-            logger.info("Book chapter processing started: book_id=%s", book_id)
-            success = False
-            try:
-                with app.app_context():
-                    from app.books.safe_processors import safe_process_book_chapters_words
-                    result = safe_process_book_chapters_words(book_id)
-                    status = result.get('status', 'unknown')
-                    success = (status == 'success')
-                    logger.info(
-                        "Book chapter processing finished: book_id=%s status=%s",
-                        book_id, status,
-                    )
-            except Exception as exc:
-                if not success:
-                    logger.error(
-                        "Book chapter processing failed: book_id=%s error=%s",
-                        book_id, exc, exc_info=True,
-                    )
-
-        thread = threading.Thread(target=_worker, name=f"BookChapterProcessor-{book_id}", daemon=True)
-        thread.start()
-        return thread
-
-    @staticmethod
     def start_background_word_processing(app, book_id: int, book_content: str) -> threading.Thread:
         """Background launcher for safe_process_book_words (non-chapter path)."""
 

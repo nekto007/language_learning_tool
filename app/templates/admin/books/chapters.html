@@ -7,6 +7,13 @@
     {% if has_text %}<a href="{{ url_for('books.read_book_chapters', book_id=book.id, preview='learner') }}">Предпросмотр для ученика</a>{% endif %}
     {% if not chapters and not book.is_short_reading %}<a href="{{ url_for('.upload_book_text', book_id=book.id) }}">Загрузить текст</a>{% endif %}
 </p>
+{% if index_status %}<p>{{ index_status }}</p>{% endif %}
+{% if has_text %}
+<form action="{{ url_for('books.reprocess_book_words', book_id=book.id) }}" method="post" class="mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-outline-secondary">Обработать слова</button>
+</form>
+{% endif %}
 <h2 class="h5">Главы</h2>
 <ul class="list-group">
     {% for chapter in chapters %}

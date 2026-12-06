@@ -66,3 +66,20 @@ In test mode (`TESTING=True`), the app factory calls `db.create_all()` directly 
 ## Migration Notes
 
 Alembic migrations should be authored and validated against PostgreSQL first. If a migration script is run against SQLite for local workflows, treat that as best-effort compatibility rather than the source of truth.
+
+### Индексация слов в главах книг
+
+`docker compose` запускает отдельный сервис `book-index` после успешного `release`.
+Вне Compose после подготовки PostgreSQL запустите `flask book-index-worker`.
+`flask book-index-worker --once` обрабатывает не более одной готовой задачи.
+При первом запуске задачи отсутствующие языковые ресурсы NLTK загружаются обычным
+загрузчиком NLTK. В окружении без доступа к репозиторию NLTK заранее предоставьте
+`punkt_tab`, `averaged_perceptron_tagger_eng`, `wordnet`, `words`, `brown` и `stopwords`
+через `NLTK_DATA`.
+
+Состояние и до трёх автоматических попыток сохраняются в `book_chapter_index_jobs`.
+Успешная публикация заменяет словарь книги вместе со счётчиками и статусом.
+При сбое предыдущий индекс доступен. После исчерпания попыток администратор может
+повторить задачу из списка глав или карточки книги. Импортируются только новые
+задачи и явные запросы на обработку. При переходе со старого запуска дождитесь
+завершения прежних фоновых потоков web, затем обновите web и включите `book-index`.

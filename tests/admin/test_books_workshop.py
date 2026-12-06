@@ -22,10 +22,9 @@ from sqlalchemy.orm import scoped_session
 from app.admin.audit import AdminAuditLog
 from app.admin.routes import book_routes
 from app.admin.services.book_import import import_chapters
-from app.admin.services.book_processing_service import BookProcessingService
 from app.admin.utils import import_helpers
 from app.auth.models import User
-from app.books.models import Book, Bookmark, Chapter, UserChapterProgress
+from app.books.models import Book, BookChapterIndexJob, Bookmark, Chapter, UserChapterProgress
 from app.curriculum.book_courses import BookCourse, BookCourseEnrollment
 from app.daily_plan.linear.models import UserReadingPreference
 from app.daily_plan.snapshot import _reading_book_unreachable
@@ -34,11 +33,8 @@ from app.utils.db import db
 
 
 @pytest.fixture
-def isolated_import(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
-    worker = Mock()
-    monkeypatch.setattr(BookProcessingService, 'start_background_chapter_processing', worker)
+def isolated_import(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(import_helpers, 'IMPORT_TEMP_DIR', str(tmp_path))
-    return worker
 
 
 def _book(session: scoped_session, *, published: bool = True, **kwargs: object) -> Book:
@@ -140,7 +136,7 @@ def test_existing_file_formats_produce_readable_text(tmp_path: Path) -> None:
 
 
 def test_add_then_publish_and_keep_progress_on_duplicate(
-    app: Flask, admin_user: User, test_user: User, db_session: scoped_session, isolated_import: Mock,
+    app: Flask, admin_user: User, test_user: User, db_session: scoped_session, isolated_import: None,
 ) -> None:
     admin_client = _login(app, admin_user)
     title = 'Test booklet'
@@ -169,14 +165,16 @@ def test_add_then_publish_and_keep_progress_on_duplicate(
     assert chapter.text_raw == 'A calm afternoon.'
     assert db_session.get(UserChapterProgress, (test_user.id, chapter.id)).offset_pct == .4
     assert AdminAuditLog.query.filter_by(action='book.create', target_id=book.id).count() == 1
-    assert isolated_import.call_count == 1
+    job = db_session.get(BookChapterIndexJob, book.id)
+    assert job.status == 'queued'
+    assert job.chapters == [[chapter.id, chapter.text_generation] for chapter in book.chapters]
     assert admin_client.post(f'/admin/books/{book.id}/publication', data={'action': 'unpublish'}).status_code == 303
     g.pop('_login_user', None)
     assert student.get(f'/books/{book.id}/read').status_code == 404
 
 
 def test_empty_and_audit_failure_leave_no_book(
-    admin_client: FlaskClient, isolated_import: Mock, monkeypatch: pytest.MonkeyPatch,
+    admin_client: FlaskClient, isolated_import: None, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     form = {'title': 'Import rollback fixture'}
     assert admin_client.post('/admin/books/add', data=form).status_code == 422
@@ -185,12 +183,34 @@ def test_empty_and_audit_failure_leave_no_book(
     monkeypatch.setattr(book_routes, 'log_admin_action', audit)
     assert admin_client.post('/admin/books/add', data={**form, 'content': 'A readable story.'}).status_code == 500
     assert Book.query.filter_by(title=form['title']).count() == 0
-    assert not isolated_import.called
+    assert BookChapterIndexJob.query.count() == 0
     assert audit.call_args.kwargs['required']
 
 
+def test_import_rolls_back_book_chapters_audit_and_job_if_enqueue_fails(
+    admin_client: FlaskClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    enqueue = book_routes.enqueue_chapter_index
+
+    def fail_after_queue(book_id: int) -> bool:
+        assert enqueue(book_id)
+        db.session.flush()
+        assert db.session.get(BookChapterIndexJob, book_id) is not None
+        assert Chapter.query.filter_by(book_id=book_id).count() == 1
+        assert AdminAuditLog.query.filter_by(action='book.create', target_id=book_id).count() == 1
+        raise RuntimeError('Synthetic enqueue failure')
+
+    monkeypatch.setattr(book_routes, 'enqueue_chapter_index', fail_after_queue)
+    title = 'Atomic import rollback fixture'
+    assert admin_client.post('/admin/books/add', data={'title': title, 'content': 'A readable story.'}).status_code == 500
+    assert Book.query.filter_by(title=title).count() == 0
+    assert BookChapterIndexJob.query.count() == 0
+    assert Chapter.query.count() == 0
+    assert AdminAuditLog.query.filter_by(action='book.create').count() == 0
+
+
 def test_old_book_attachment_requires_preview_and_preserves_identity(
-    app: Flask, admin_user: User, db_session: scoped_session, isolated_import: Mock,
+    app: Flask, admin_user: User, db_session: scoped_session, isolated_import: None,
 ) -> None:
     admin_client = _login(app, admin_user)
     book = _book(db_session, published=False, summary='Existing summary', created_at=datetime(2020, 1, 1))
@@ -211,6 +231,8 @@ def test_old_book_attachment_requires_preview_and_preserves_identity(
     assert book.summary == 'Existing summary' and not book.is_published and book.created_at.year == 2020
     assert [chapter.text_raw for chapter in book.chapters] == ['New text.']
     assert AdminAuditLog.query.filter_by(action='book.text.attach', target_id=book.id).count() == 1
+    job = db_session.get(BookChapterIndexJob, book.id)
+    assert job.status == 'queued' and job.chapters == [[book.chapters[0].id, book.chapters[0].text_generation]]
 
 
 @pytest.mark.parametrize('percent', [0, 35, 100])
@@ -380,3 +402,35 @@ def test_delete_requires_post_csrf_admin_confirmation_and_no_dependencies(
     assert db_session.get(Book, book_id) is None
     assert audit.count() == 1
     clear_cache.assert_called_once_with()
+
+
+def test_reprocess_requires_admin_and_csrf_and_is_idempotent(
+    app: Flask, admin_user: User, test_user: User, db_session: scoped_session, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)
+    book = _book(db_session)
+    book.chapters.append(Chapter(chap_num=1, title='Opening', text_raw='The lamp glows.', words=3))
+    db_session.commit()
+    book_id = book.id
+    url = f'/reprocess-words/{book_id}'
+    admin = _login(app, admin_user)
+    g.pop('csrf_token', None)
+    form = {'csrf_token': admin.get('/csrf-token').json['csrf_token']}
+    assert admin.get(url).status_code == 405
+    denied = admin.post(url, headers={'Accept': 'application/json'})
+    assert denied.status_code == 400 and denied.json['csrf_expired'] is True
+    student = _login(app, test_user)
+    g.pop('csrf_token', None)
+    assert student.post(url, data={'csrf_token': student.get('/csrf-token').json['csrf_token']}).status_code == 302
+    assert db_session.get(BookChapterIndexJob, book_id) is None
+    g.pop('_login_user', None)
+    g.pop('csrf_token', None)
+    assert admin.post(url, data=form).status_code == 303
+    job = db_session.get(BookChapterIndexJob, book_id)
+    queued_at = job.available_at
+    assert admin.post(url, data=form).status_code == 303
+    assert (job.status, job.attempts, job.available_at) == ('queued', 0, queued_at)
+    for page in (f'/books/{book_id}', f'/books/{book_id}?optimized=0', f'/admin/books/{book_id}/chapters'):
+        assert 'Индексация слов в очереди' in admin.get(page).get_data(as_text=True)
+    g.pop('_login_user', None)
+    assert 'Индексация слов в очереди' not in student.get(f'/books/{book_id}').get_data(as_text=True)

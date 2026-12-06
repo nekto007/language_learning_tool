@@ -37,6 +37,7 @@ from app.admin.services.chapter_editor import apply_chapter, chapter_preview_imp
 from app.admin.utils.cache import clear_admin_cache
 from app.admin.utils.decorators import admin_required, handle_admin_errors
 from app.admin.utils.import_helpers import delete_import_data, load_import_data, save_import_data
+from app.books.chapter_indexing import chapter_index_status, enqueue_chapter_index
 from app.books.forms import BookContentForm
 from app.books.models import Book, Chapter
 from app.books.parsers import extract_file_metadata
@@ -490,8 +491,9 @@ def upload_book_text(book_id: int) -> ResponseReturnValue:
         chapters = [ImportedChapter(title, text) for title, text in staged['chapters']]
         install_chapters(book, chapters)
         log_admin_action(current_user.id, 'book.text.attach', target_type='book', target_id=book.id, required=True)
+        enqueue_chapter_index(book.id)
         db.session.commit()
-        _finish_book_import(book.id, f'Текст сохранён. Главы: {len(chapters)}.')
+        _finish_book_import(f'Текст сохранён. Главы: {len(chapters)}.')
         return redirect(url_for('.chapter_list', book_id=book.id), code=303)
 
     if request.form.get('action') != 'preview':
@@ -538,6 +540,7 @@ def chapter_list(book_id: int):
     book = Book.query.get_or_404(book_id)
     chapters = Chapter.query.filter_by(book_id=book.id).order_by(Chapter.chap_num).all()
     return render_template('admin/books/chapters.html', book=book, chapters=chapters,
+                           index_status=chapter_index_status(book.id),
                            has_text=bool(db.session.query(book_has_text(book_id)).scalar()))
 
 
@@ -603,6 +606,8 @@ def edit_chapter(book_id: int, chapter_id: int) -> ResponseReturnValue:
                         audit_id = log_admin_action(
                             current_user.id, 'book.chapter.update', 'chapter', chapter.id, required=True,
                         )
+                        if preview.text_changed:
+                            enqueue_chapter_index(book.id, active_only=True)
                         db.session.add(ChapterEditAudit(
                             audit_id=audit_id, book_id=book.id, chapter_number=chapter.chap_num, chapter_title=title,
                             revision_before=revision, revision_after=binding[-1], generation_before=generation_before,
@@ -731,15 +736,9 @@ def delete_book(book_id: int) -> ResponseReturnValue:
     return redirect(url_for('.books'), code=303)
 
 
-def _finish_book_import(book_id: int, message: str) -> None:
+def _finish_book_import(message: str) -> None:
     clear_admin_cache()
-    try:
-        BookProcessingService.start_background_chapter_processing(current_app._get_current_object(), book_id)
-    except Exception:
-        logger.exception('Could not start chapter indexing for book %s', book_id)
-        flash(f'{message} Обработку слов не удалось запустить.', 'warning')
-    else:
-        flash(message, 'success')
+    flash(message, 'success')
 
 
 @book_bp.route('/books/add', methods=['GET', 'POST'])
@@ -805,6 +804,7 @@ def add_book() -> ResponseReturnValue:
         db.session.add(book)
         db.session.flush()
         log_admin_action(current_user.id, 'book.create', target_type='book', target_id=book.id, required=True)
+        enqueue_chapter_index(book.id)
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -817,5 +817,5 @@ def add_book() -> ResponseReturnValue:
         flash('Не удалось сохранить книгу. Попробуйте ещё раз.', 'danger')
         return render_template('admin/books/add.html', form=form), 500
 
-    _finish_book_import(book.id, f'Черновик сохранён. Главы: {len(chapters)}.')
+    _finish_book_import(f'Черновик сохранён. Главы: {len(chapters)}.')
     return redirect(url_for('.chapter_list', book_id=book.id), code=303)

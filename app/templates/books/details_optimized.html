@@ -87,8 +87,12 @@
                         <i class="fas fa-list"></i>
                         {{ _('Посмотреть слова') }}
                     </a>
-                    {% if current_user.is_admin %}
-                    <!-- Content editing removed - use chapter-based books -->
+                    {% if current_user.is_admin and chapters %}
+                    {% if index_status %}<p>{{ index_status }}</p>{% endif %}
+                    <form action="{{ url_for('books.reprocess_book_words', book_id=book.id) }}" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-secondary">Обработать слова</button>
+                    </form>
                     {% endif %}
                 </div>
             </div>

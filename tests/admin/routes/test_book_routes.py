@@ -300,11 +300,9 @@ class TestAddBook:
 
         assert response.status_code == 200
 
-    def test_add_book_persists_an_unmarked_text_file(self, admin_client, db_session, mock_admin_user, monkeypatch):
-        from app.admin.services.book_processing_service import BookProcessingService
-        from app.books.models import Book
+    def test_add_book_persists_an_unmarked_text_file(self, admin_client, db_session, mock_admin_user):
+        from app.books.models import Book, BookChapterIndexJob
 
-        monkeypatch.setattr(BookProcessingService, 'start_background_chapter_processing', MagicMock())
         response = admin_client.post('/admin/books/add', data={
             'title': 'Plain book', 'author': 'Test Author', 'level': 'A1',
             'file': (io.BytesIO(b'A book starts here.\n\nIt ends here.'), 'story.txt'),
@@ -314,6 +312,7 @@ class TestAddBook:
         assert response.location.endswith(f'/books/{book.id}/chapters')
         assert not book.is_published
         assert book.chapters[0].text_raw == 'A book starts here.\n\nIt ends here.'
+        assert db_session.get(BookChapterIndexJob, book.id).status == 'queued'
 
     def test_add_book_requires_admin(self, client):
         """Test that add book requires admin authentication"""
@@ -430,16 +429,6 @@ class TestAddBookUploadGuard:
 
 class TestBackgroundProcessingLaunchers:
     """Smoke-test the background-processing helpers stay daemonic and named."""
-
-    def test_start_background_chapter_processing(self, app):
-        from app.admin.services.book_processing_service import BookProcessingService
-
-        with patch('app.books.safe_processors.safe_process_book_chapters_words') as mock_fn:
-            mock_fn.return_value = {'status': 'success'}
-            thread = BookProcessingService.start_background_chapter_processing(app, 42)
-            thread.join(timeout=5)
-            assert thread.daemon is True
-            assert thread.name == 'BookChapterProcessor-42'
 
     def test_start_background_word_processing(self, app):
         from app.admin.services.book_processing_service import BookProcessingService

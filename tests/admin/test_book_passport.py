@@ -2,19 +2,16 @@
 
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import Mock
 
 from bs4 import BeautifulSoup
 from ebooklib import epub
 from flask import Flask
 from flask.testing import FlaskClient
-from pytest import MonkeyPatch
 from sqlalchemy.orm import scoped_session
 
 from app.admin.audit import AdminAuditLog
-from app.admin.services.book_processing_service import BookProcessingService
 from app.auth.models import User
-from app.books.models import Book, Chapter
+from app.books.models import Book, BookChapterIndexJob, Chapter
 from tests.admin.test_books_workshop import _login
 
 
@@ -36,10 +33,8 @@ def _edition(path: Path) -> bytes:
 
 
 def test_epub_passport_preview_checks_bytes_and_fields_before_add(
-    admin_client: FlaskClient, tmp_path: Path, monkeypatch: MonkeyPatch,
+    admin_client: FlaskClient, tmp_path: Path,
 ) -> None:
-    worker = Mock()
-    monkeypatch.setattr(BookProcessingService, 'start_background_chapter_processing', worker)
     raw = _edition(tmp_path / 'edition.epub')
     extraction = admin_client.post('/admin/books/extract-metadata', data={'file': (BytesIO(raw), 'book.epub')})
     metadata = extraction.json['metadata']
@@ -68,7 +63,7 @@ def test_epub_passport_preview_checks_bytes_and_fields_before_add(
         assert stale.status_code == 409
         assert b'Editor reviewed this sample.' in stale.data
     assert (Book.query.count(), Chapter.query.count(), AdminAuditLog.query.count()) == before
-    assert not worker.called
+    assert BookChapterIndexJob.query.count() == 0
     response = admin_client.post('/admin/books/add', data={**saved, 'file': (BytesIO(raw), 'book.epub')})
     assert response.status_code == 303
     item = Book.query.filter_by(title=payload['title']).one()
@@ -77,7 +72,7 @@ def test_epub_passport_preview_checks_bytes_and_fields_before_add(
     assert not item.is_published and item.rights_status == 'companion_only'
     assert item.chapters[0].text_raw == 'A readable fictional opening.'
     assert AdminAuditLog.query.filter_by(action='book.create', target_id=item.id).count() == 1
-    assert worker.call_count == 1
+    assert BookChapterIndexJob.query.filter_by(book_id=item.id, status='queued').count() == 1
 
 
 def test_legacy_book_and_post_keep_passport_and_concurrent_draft(

@@ -162,6 +162,29 @@ class Chapter(db.Model):
         return f"<Chapter {self.chap_num} of Book {self.book_id}>"
 
 
+class BookChapterIndexJob(db.Model):
+    """Durable state of the latest vocabulary indexing request for a book."""
+
+    __tablename__ = 'book_chapter_index_jobs'
+
+    book_id = Column(Integer, ForeignKey('book.id', ondelete='CASCADE'), primary_key=True)
+    chapters = Column(JSONBCompat, nullable=False)
+    status = Column(String(16), nullable=False)
+    attempts = Column(SmallInteger, nullable=False, default=0, server_default='0')
+    available_at = Column(DateTime(timezone=True), nullable=False)
+    lease_until = Column(DateTime(timezone=True))
+    token = Column(String(32))
+    finished_at = Column(DateTime(timezone=True))
+    error_code = Column(String(32))
+
+    __table_args__ = (
+        CheckConstraint("status IN ('queued', 'running', 'retry', 'done', 'failed')",
+                        name='ck_book_chapter_index_status'),
+        Index('ix_book_chapter_index_available', 'status', 'available_at', 'book_id'),
+        Index('ix_book_chapter_index_lease', 'status', 'lease_until', 'book_id'),
+    )
+
+
 chapter_text_revision_cache = db.Table(
     'chapter_text_revision_cache',
     Column('chapter_id', Integer, ForeignKey('chapter.id', ondelete='CASCADE'), primary_key=True),

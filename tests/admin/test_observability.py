@@ -27,60 +27,9 @@ def mock_admin_user(admin_user):
 # ---------------------------------------------------------------------------
 
 class TestBookProcessingServiceLogging:
-    """Ensure background thread uses logger instead of print()."""
+    """Ensure the remaining legacy processor uses logger instead of print()."""
 
     @pytest.mark.smoke
-    def test_processing_start_is_logged_as_info(self, app, caplog):
-        """start_background_chapter_processing logs INFO at worker start."""
-        from app.admin.services.book_processing_service import BookProcessingService
-
-        mock_app = MagicMock()
-        ctx_mgr = MagicMock()
-        mock_app.app_context.return_value.__enter__ = lambda s: None
-        mock_app.app_context.return_value.__exit__ = MagicMock(return_value=False)
-
-        with patch(
-            'app.admin.services.book_processing_service.logger'
-        ) as mock_logger:
-            # Run worker synchronously by extracting the _worker closure.
-            # We patch safe_process_book_chapters_words to return quickly.
-            with patch(
-                'app.books.safe_processors.safe_process_book_chapters_words',
-                return_value={'status': 'success'},
-            ):
-                thread = BookProcessingService.start_background_chapter_processing(
-                    mock_app, book_id=42
-                )
-                thread.join(timeout=5)
-
-        mock_logger.info.assert_called()
-        first_call_args = mock_logger.info.call_args_list[0][0]
-        assert 'book_id' in first_call_args[0] or '42' in str(first_call_args)
-
-    def test_processing_error_is_logged_as_error(self, app, caplog):
-        """start_background_chapter_processing logs ERROR on exception."""
-        from app.admin.services.book_processing_service import BookProcessingService
-
-        mock_app = MagicMock()
-        mock_app.app_context.return_value.__enter__ = lambda s: None
-        mock_app.app_context.return_value.__exit__ = MagicMock(return_value=False)
-
-        with patch(
-            'app.admin.services.book_processing_service.logger'
-        ) as mock_logger:
-            with patch(
-                'app.books.safe_processors.safe_process_book_chapters_words',
-                side_effect=RuntimeError('disk full'),
-            ):
-                thread = BookProcessingService.start_background_chapter_processing(
-                    mock_app, book_id=99
-                )
-                thread.join(timeout=5)
-
-        mock_logger.error.assert_called()
-        error_args = mock_logger.error.call_args_list[0][0]
-        assert '99' in str(error_args)
-
     def test_no_print_calls_in_book_processing_service(self, app):
         """Ensure book_processing_service.py no longer uses print() at runtime."""
         import inspect

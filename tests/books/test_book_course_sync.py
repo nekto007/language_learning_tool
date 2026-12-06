@@ -93,7 +93,7 @@ class TestEditBookTriggersSync:
 
 
 class TestWordBookLinkCleanup:
-    """Both reprocess paths must DELETE stale word_book_link rows before
+    """The legacy HTML path must DELETE stale word_book_link rows before
     re-inserting fresh ones; otherwise reprocessing accumulates orphan
     links and inflates `unique_words`. We pin the contract at source level
     because the cleanup helper opens its own psycopg2 connection (outside
@@ -107,16 +107,6 @@ class TestWordBookLinkCleanup:
         src = inspect.getsource(processors._process_book_words_internal)
         assert 'clear_book_word_links' in src
         # Ensure cleanup precedes the per-batch insert loop
-        clear_idx = src.index('clear_book_word_links')
-        insert_idx = src.index('process_batch_from_original_format')
-        assert clear_idx < insert_idx
-
-    def test_process_book_chapters_words_clears_links_before_insert(self):
-        import inspect
-        from app.books import processors
-
-        src = inspect.getsource(processors._process_book_chapters_words_internal)
-        assert 'clear_book_word_links' in src
         clear_idx = src.index('clear_book_word_links')
         insert_idx = src.index('process_batch_from_original_format')
         assert clear_idx < insert_idx

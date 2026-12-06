@@ -8,14 +8,12 @@ import time
 from typing import Dict, List
 
 from bs4 import BeautifulSoup
-from sqlalchemy import text
 
 from app.books.models import Book
 from app.nlp.processor import prepare_word_data, process_text
 from app.nlp.setup import download_nltk_resources, initialize_nltk
 from app.repository import DatabaseRepository
 from app.utils.db import db
-from app.words.models import CollectionWords
 from config.settings import (
     MAX_CONCURRENT_PROCESSING,
     MAX_PROCESSING_TIME,
@@ -540,256 +538,26 @@ def cleanup_old_statuses(max_age=MAX_STATUS_AGE):
             cleanup_timer.start()
 
 
+def index_word_data(content: str) -> list[tuple[str, str, int, int]]:
+    """Use the existing NLP pipeline with the resources required for a complete index."""
+    import nltk
 
-def process_book_chapters_words(book_id: int) -> Dict:
-    """
-    Обрабатывает слова из глав книги, создает связи слово-книга и обновляет статистику.
-    Эта функция используется для книг, где контент хранится в главах.
-    
-    Args:
-        book_id (int): ID книги
-        
-    Returns:
-        Dict: Статистика об обработанных словах
-    """
-    try:
-        # Проверяем, есть ли уже контекст приложения
-        from flask import has_app_context
-        
-        if has_app_context():
-            # Если контекст уже есть, работаем напрямую
-            return _process_book_chapters_words_internal(book_id)
-        else:
-            # Если контекста нет, получаем приложение и создаем контекст
-            app = get_app()
-            with app.app_context():
-                return _process_book_chapters_words_internal(book_id)
-                
-    except Exception as e:
-        logger.error(f"Ошибка при обработке слов из глав книги {book_id}: {str(e)}")
-        processing_status[book_id] = {
-            "status": "error",
-            "message": f"Error processing words: {str(e)}",
-            "error_time": time.time()
-        }
-        return {"status": "error", "message": str(e)}
-
-
-def _process_book_chapters_words_internal(book_id: int) -> Dict:
-    """
-    Внутренняя функция обработки слов из глав книги.
-    Должна вызываться только внутри контекста приложения.
-    
-    Args:
-        book_id (int): ID книги
-        
-    Returns:
-        Dict: Статистика об обработанных словах
-    """
-    # Приобретаем семафор для ограничения числа одновременных обработок
-    with contextlib.ExitStack() as stack:
-        acquired = processing_semaphore.acquire(timeout=5)
-        if acquired:
-            stack.callback(processing_semaphore.release)
-        else:
-            logger.warning(
-                f"Не удалось получить разрешение для обработки книги ID {book_id} - слишком много одновременных задач")
-            return {"status": "error", "message": "Too many concurrent processing tasks"}
-
-        start_time = time.time()
-        logger.info(f"Начало обработки слов из глав для книги ID {book_id}")
-
-        # Проверяем существование книги
+    resources = (
+        ('punkt_tab', 'tokenizers/punkt_tab'),
+        ('averaged_perceptron_tagger_eng', 'taggers/averaged_perceptron_tagger_eng'),
+        ('wordnet', 'corpora/wordnet'),
+        ('words', 'corpora/words'),
+        ('brown', 'corpora/brown'),
+        ('stopwords', 'corpora/stopwords'),
+    )
+    for name, location in resources:
         try:
-            book = Book.query.get(book_id)
-            if not book:
-                return {"status": "error", "message": f"Book with ID {book_id} not found"}
-        except Exception as db_err:
-            logger.error(f"Ошибка при проверке существования книги {book_id}: {str(db_err)}")
-            return {"status": "error", "message": f"Database error: {str(db_err)}"}
-
-        # Получаем все главы книги
-        from app.books.models import Chapter
-        chapters = Chapter.query.filter_by(book_id=book_id).all()
-        
-        if not chapters:
-            logger.warning(f"Нет глав для книги ID {book_id}")
-            return {"status": "error", "message": "No chapters found"}
-
-        # Объединяем текст всех глав
-        all_text = ""
-        for chapter in chapters:
-            if chapter.text_raw:
-                all_text += chapter.text_raw + " "
-
-        if not all_text.strip():
-            logger.warning(f"Нет текста в главах книги ID {book_id}")
-            return {"status": "error", "message": "No text in chapters"}
-
-        # Извлекаем слова из объединенного текста (обычный текст, не HTML)
-        all_words = extract_words_from_text_content(all_text)
-
-        if not all_words:
-            logger.warning(f"Не удалось извлечь слова из глав книги ID {book_id}")
-            return {"status": "error", "message": "No words extracted"}
-
-        # Получаем статистику
-        total_words = len(all_words)
-        unique_words = len(set(all_words))
-
-        logger.info(f"Извлечено {total_words} слов, {unique_words} уникальных из глав книги ID {book_id}")
-
-        # Инициализация NLTK ресурсов
-        download_nltk_resources()
-        _, brown_words, _ = initialize_nltk()
-
-        # Подготовка данных для вставки с обработкой по частям
-        batch_size = 5000
-        total_added = 0
-
-        # Очищаем старые записи для этой книги перед повторной обработкой
-        logger.info(f"Очистка старых записей word_book_link для книги ID {book_id}")
-        repo = DatabaseRepository()
-        repo.clear_book_word_links(book_id)
-
-        for i in range(0, len(all_words), batch_size):
-            batch = all_words[i:i + batch_size]
-            word_data_batch = prepare_word_data(batch, brown_words)
-
-            # Создание репозитория для работы с БД
-            repo = DatabaseRepository()
-
-            # Обрабатываем пакет слов
-            batch_added = repo.process_batch_from_original_format(word_data_batch, book_id, batch_size=500)
-            total_added += batch_added
-
-            # Обновляем статус
-            processed_percent = min(100, int((i + len(batch)) / len(all_words) * 100))
-            processing_status[book_id] = {
-                **processing_status.get(book_id, {}),
-                "status": "processing",
-                "progress": processed_percent,
-                "message": f"Processing words from chapters: {processed_percent}% complete",
-                "words_processed_so_far": total_added
-            }
-
-            # Принудительная сборка мусора
-            import gc
-            gc.collect()
-
-        print(f"[BOOK PROCESSING] Книга {book_id}: слова обработаны, всего {total_words}, уникальных {unique_words}", flush=True)
-        logger.warning(f"[BOOK PROCESSING] Книга {book_id}: слова обработаны, всего {total_words}, уникальных {unique_words}")
-
-        # Поиск фразовых глаголов в тексте
-        print(f"[BOOK PROCESSING] Книга {book_id}: поиск фразовых глаголов...", flush=True)
-        phrasal_verbs_found = find_phrasal_verbs_in_text(all_text, book_id)
-        print(f"[BOOK PROCESSING] Книга {book_id}: найдено {phrasal_verbs_found} фразовых глаголов", flush=True)
-        logger.warning(f"[BOOK PROCESSING] Книга {book_id}: найдено {phrasal_verbs_found} фразовых глаголов")
-
-        # Обновляем статистику книги в конце
-        print(f"[BOOK PROCESSING] Книга {book_id}: обновляем статистику...", flush=True)
-        repo = DatabaseRepository()
-        repo.update_book_stats(book_id, total_words, unique_words)
-        print(f"[BOOK PROCESSING] Книга {book_id}: статистика обновлена", flush=True)
-        logger.warning(f"[BOOK PROCESSING] Книга {book_id}: статистика обновлена")
-
-        elapsed_time = time.time() - start_time
-        print(f"[BOOK PROCESSING] Книга {book_id}: завершено за {elapsed_time:.2f} сек, добавлено {total_added} слов, {phrasal_verbs_found} фразовых глаголов", flush=True)
-        logger.warning(f"[BOOK PROCESSING] Книга {book_id}: завершено за {elapsed_time:.2f} сек, добавлено {total_added} слов, {phrasal_verbs_found} фразовых глаголов")
-
-        return {
-            "status": "success",
-            "total_words": total_words,
-            "unique_words": unique_words,
-            "words_added": total_added,
-            "phrasal_verbs_found": phrasal_verbs_found,
-            "elapsed_time": elapsed_time
-        }
-
-
-def extract_words_from_text_content(text_content: str) -> List[str]:
-    """
-    Извлекает слова из обычного текстового контента (не HTML).
-    Используется для обработки глав книг.
-
-    Args:
-        text_content (str): Текстовый контент
-
-    Returns:
-        List[str]: Список обработанных слов
-    """
-    try:
-        # Загружаем ресурсы NLTK
-        download_nltk_resources()
-        english_vocab, brown_words, stop_words = initialize_nltk()
-
-        # Обрабатываем текст с помощью process_text
-        all_words = process_text(text_content, english_vocab, stop_words, brown_words)
-
-        logger.info(f"Извлечено {len(all_words)} слов из текстового контента")
-        return all_words
-
-    except Exception as e:
-        logger.error(f"Ошибка при извлечении слов из текста: {str(e)}")
-        return []
-
-
-def find_phrasal_verbs_in_text(content: str, book_id: int) -> int:
-    """
-    Находит фразовые глаголы в тексте и создаёт связи с книгой.
-
-    Args:
-        content: Текст для поиска
-        book_id: ID книги
-
-    Returns:
-        Количество найденных фразовых глаголов
-    """
-    import re
-
-    text_lower = content.lower()
-    found_count = 0
-
-    # Обновляем сессию перед запросом (соединение могло закрыться во время долгой обработки)
-    try:
-        db.session.rollback()
-    except Exception:
-        pass
-
-    # Получаем все фразовые глаголы из CollectionWords
-    phrasal_verbs = CollectionWords.query.filter_by(item_type='phrasal_verb').all()
-
-    if not phrasal_verbs:
-        logger.info("Нет фразовых глаголов в базе данных")
-        return 0
-
-    logger.info(f"Поиск {len(phrasal_verbs)} фразовых глаголов в тексте книги {book_id}")
-
-    for pv in phrasal_verbs:
-        pv_text = pv.english_word.lower()
-        # Используем word boundary для точного совпадения
-        pattern = r'\b' + re.escape(pv_text) + r'\b'
-        matches = re.findall(pattern, text_lower)
-
-        if matches:
-            frequency = len(matches)
-            # Создаём связь фразового глагола с книгой
-            try:
-                db.session.execute(
-                    text("""
-                        INSERT INTO word_book_link (word_id, book_id, frequency)
-                        VALUES (:word_id, :book_id, :frequency)
-                        ON CONFLICT (word_id, book_id)
-                        DO UPDATE SET frequency = word_book_link.frequency + EXCLUDED.frequency
-                    """),
-                    {"word_id": pv.id, "book_id": book_id, "frequency": frequency}
-                )
-                found_count += 1
-            except Exception as e:
-                logger.error(f"Ошибка при добавлении связи для '{pv.english_word}': {e}")
-
-    if found_count > 0:
-        db.session.commit()
-        logger.info(f"Найдено {found_count} фразовых глаголов в книге {book_id}")
-
-    return found_count
+            nltk.data.find(f'{location}/')
+        except LookupError:
+            if not nltk.download(name, quiet=True, raise_on_error=True):
+                raise LookupError(f'Could not load NLTK resource {name}')
+            nltk.data.find(f'{location}/')
+    vocabulary, brown_words, stop_words = initialize_nltk()
+    if not (vocabulary and brown_words and stop_words):
+        raise LookupError('NLTK vocabulary resources are unavailable')
+    return prepare_word_data(process_text(content, vocabulary, stop_words, brown_words), brown_words)

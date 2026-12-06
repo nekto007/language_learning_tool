@@ -55,50 +55,6 @@ def safe_process_book_words(book_id: int, content: str) -> Dict:
         }
 
 
-def safe_process_book_chapters_words(book_id: int) -> Dict:
-    """
-    Безопасная обертка для process_book_chapters_words
-    """
-    print(f"[DEBUG SAFE] safe_process_book_chapters_words ВХОД: book_id={book_id}", flush=True)
-    logger.info(f"[SAFE_PROCESSOR] Starting safe_process_book_chapters_words for book_id={book_id}")
-
-    try:
-        # Проверяем текущие загруженные модули перед импортом
-        modules_before = set(sys.modules.keys())
-        logger.debug(f"[SAFE_PROCESSOR] Modules before import: {len(modules_before)}")
-
-        # Импортируем модуль
-        logger.info("[SAFE_PROCESSOR] Importing app.books.processors...")
-        from app.books import processors
-
-        # Проверяем какие новые модули были загружены
-        modules_after = set(sys.modules.keys())
-        new_modules = modules_after - modules_before
-        logger.debug(f"[SAFE_PROCESSOR] New modules loaded: {len(new_modules)}")
-
-        if new_modules:
-            # Проверяем, есть ли среди них admin или blueprint модули
-            admin_modules = [m for m in new_modules if 'admin' in m or 'blueprint' in m]
-            if admin_modules:
-                logger.warning(f"[SAFE_PROCESSOR] Admin/Blueprint modules detected: {admin_modules}")
-
-        # Вызываем функцию
-        logger.info("[SAFE_PROCESSOR] Calling process_book_chapters_words...")
-        result = processors.process_book_chapters_words(book_id)
-
-        logger.info(f"[SAFE_PROCESSOR] process_book_chapters_words completed successfully: {result}")
-        return result
-
-    except Exception as e:
-        logger.error(f"[SAFE_PROCESSOR] Error in safe_process_book_chapters_words: {str(e)}")
-        logger.error(f"[SAFE_PROCESSOR] Traceback: {traceback.format_exc()}")
-        return {
-            "status": "error",
-            "message": str(e),
-            "traceback": traceback.format_exc()
-        }
-
-
 def diagnose_import_issue():
     """
     Диагностирует проблему с импортом модулей
