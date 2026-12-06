@@ -196,7 +196,7 @@ def lesson_progress_api(lesson_id):
             enrollment_id=enrollment.id
         ).first()
 
-        if request.method == 'GET':
+        if request.method != 'POST':
             if progress and progress.lesson_data:
                 return jsonify(progress.lesson_data)
             return jsonify({})

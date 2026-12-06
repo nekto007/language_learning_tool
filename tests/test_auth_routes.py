@@ -4,7 +4,7 @@ Integration tests for app/auth/routes.py
 Tests all auth endpoints:
 - GET/POST /login
 - GET/POST /register
-- GET /logout
+- POST /logout
 - GET/POST /reset_password
 - GET/POST /reset_password/<token>
 - GET/POST /profile
@@ -274,11 +274,11 @@ class TestRegister:
 class TestLogout:
     @pytest.mark.smoke
     def test_logout_redirects(self, authenticated_client):
-        r = authenticated_client.get('/logout', follow_redirects=False)
+        r = authenticated_client.post('/logout', follow_redirects=False)
         assert r.status_code == 302
 
     def test_logout_unauthenticated(self, client):
-        r = client.get('/logout')
+        r = client.post('/logout')
         assert r.status_code in [302, 401]
 
 

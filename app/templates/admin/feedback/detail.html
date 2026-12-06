@@ -20,6 +20,12 @@
 
 {% block content %}
 {{ page_header('Обращение #' ~ feedback.id, 'Полная информация и переписка с пользователем') }}
+{% if can_mark_seen %}
+<form method="post" action="{{ url_for('feedback_admin.feedback_mark_seen', feedback_id=feedback.id) }}" class="mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-sm btn-outline-primary">Отметить просмотренным</button>
+</form>
+{% endif %}
 
 <div class="row g-4">
     <div class="col-lg-8">

@@ -1350,7 +1350,7 @@ def custom_list_detail(list_id):
     return render_template('study/custom_list.html', lists=all_lists, detail=word_list, entries=entries)
 
 
-@study.route('/lists/<int:list_id>/study')
+@study.post('/lists/<int:list_id>/study')
 @login_required
 @module_required('study')
 def custom_list_study(list_id):
@@ -1372,7 +1372,7 @@ def custom_list_study(list_id):
     entries = word_list.entries.all()
     if not entries:
         flash(_('Список пуст — добавьте слова'), 'warning')
-        return redirect(url_for('study.custom_list_detail', list_id=list_id))
+        return redirect(url_for('study.custom_list_detail', list_id=list_id), code=303)
 
     entry_words = [e.word.lower() for e in entries]
     matched_words = CollectionWords.query.filter(
@@ -1381,7 +1381,7 @@ def custom_list_study(list_id):
 
     if not matched_words:
         flash(_('Слова из списка не найдены в базе'), 'info')
-        return redirect(url_for('study.custom_list_detail', list_id=list_id))
+        return redirect(url_for('study.custom_list_detail', list_id=list_id), code=303)
 
     for word in matched_words:
         user_word = UserWord.get_or_create(current_user.id, word.id)
@@ -1392,7 +1392,7 @@ def custom_list_study(list_id):
     except IntegrityError:
         db.session.rollback()
 
-    return redirect(url_for('study.cards', source='custom_list', list_id=list_id))
+    return redirect(url_for('study.cards', source='custom_list', list_id=list_id), code=303)
 
 
 # Import sub-modules to register their routes on the blueprint

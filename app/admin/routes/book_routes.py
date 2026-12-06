@@ -720,7 +720,7 @@ def delete_book(book_id: int) -> ResponseReturnValue:
             return jsonify({'success': False, 'error': 'Подтвердите удаление в карточке книги.'}), 400
         db.session.query(Chapter.id).filter_by(book_id=book_id).with_for_update().all()
     blocked = book.is_published or _book_has_dependents(book.id)
-    if request.method == 'GET' or blocked:
+    if request.method != 'POST' or blocked:
         return render_template('admin/books/delete.html', book=book, blocked=blocked), 409 if blocked else 200
 
     db.session.delete(book)

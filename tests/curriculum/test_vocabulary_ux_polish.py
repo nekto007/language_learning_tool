@@ -375,6 +375,8 @@ def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, c
         url = url_for('curriculum_lessons.vocabulary_result', lesson_id=lesson.id)
 
     assert client.get(url).status_code == 404
+    assert client.head(url).status_code == 404
+    assert LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).count() == 0
     choices = {known: 'known', fresh: 'new'}
     incomplete = {'presented': [0], 'flipped': [], 'vocabulary_choices': choices}
     assert client.post(url, json=incomplete).status_code == 409
@@ -412,6 +414,13 @@ def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, c
     xp = UserStatistics.query.filter_by(user_id=test_user.id).one().total_xp
     retry = client.get(f'/learn/{lesson.id}/?retry=true')
     assert BeautifulSoup(retry.data, 'html.parser').select_one('.vocabulary-card')
+    retry_key = f'curriculum_lesson_retry_{lesson.id}'
+    with client.session_transaction() as session:
+        assert session[retry_key] is True
+    head = client.head(url, query_string={'from': 'linear_plan'})
+    assert head.status_code == 200 and head.data == b'' and head.cache_control.no_store
+    with client.session_transaction() as session:
+        assert session[retry_key] is True
     assert client.post(url, json=confirmed).get_json()['result'] == result
     assert not BeautifulSoup(_get(app, client, lesson), 'html.parser').select_one('.vocabulary-card')
     assert client.get(url).get_json()['result'] == result

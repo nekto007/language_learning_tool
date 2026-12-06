@@ -171,7 +171,9 @@ def test_fields_round_trip_publish_preserves_same_step_approval_and_learner_seri
                                       data=_fields(topic, doc, draft=_field(resume, 'draft'))))
     token = _field(preview, 'preview_id')
     assert admin_client.post(path + '/publish', data={'preview_id': superseded}).status_code == 409
-    published = admin_client.post(preview.select_one('form')['action'], data={'preview_id': token})
+    publish_form = preview.select_one('form:has(input[name="preview_id"])')
+    assert publish_form is not None
+    published = admin_client.post(publish_form['action'], data={'preview_id': token})
     assert published.status_code == 303 and 'materials_query=' in published.location
     assert _page(admin_client.get(published.location)).find('a', string='К результатам поиска')['href'].endswith(search)
     assert admin_client.post(path + '/publish', data={'preview_id': token}).status_code == 409

@@ -151,7 +151,7 @@ def _login_as(client, user, password):
     сделанного запроса не переключает юзера (cookie из response побеждает),
     поэтому identity меняем честным logout + login.
     """
-    client.get('/logout', follow_redirects=True)
+    client.post('/logout', follow_redirects=True)
     response = client.post(
         '/login',
         data={'username_or_email': user.username, 'password': password},

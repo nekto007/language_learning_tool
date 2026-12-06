@@ -17,9 +17,10 @@ import re
 from typing import Optional
 
 from flask import (
-    abort, current_app, jsonify, render_template, request, send_file, url_for,
+    Response, abort, current_app, jsonify, redirect, render_template, request, send_file, url_for,
 )
 from flask_login import current_user, login_required
+from sqlalchemy.orm import Query
 
 from app import limiter
 from app.api.errors import api_error
@@ -453,44 +454,41 @@ def my_feedback_list():
     return render_template('feedback/list.html', feedbacks=rows)
 
 
-@feedback_bp.route('/feedback/<int:feedback_id>', methods=['GET'])
-@login_required
-def thread_view(feedback_id: int):
-    """Single-thread page — owner or admin only.
+def unread_thread_notifications(user_id: int, link: str) -> Query:
+    from app.notifications.models import Notification
 
-    Marks all unread ``feedback`` notifications linked to this thread as
-    read on open, so the FAB / bell badge counters clear immediately.
-    """
+    return Notification.query.filter_by(user_id=user_id, type='feedback', link=link, read=False)
+
+
+def _visible_thread(feedback_id: int) -> Feedback:
     row = Feedback.query.get_or_404(feedback_id)
     if row.user_id != current_user.id and not current_user.is_admin:
         abort(403)
+    return row
 
-    try:
-        from app.notifications.models import Notification
 
-        thread_link = url_for('feedback.thread_view', feedback_id=row.id)
-        updated = (
-            Notification.query
-            .filter(
-                Notification.user_id == current_user.id,
-                Notification.type == 'feedback',
-                Notification.link == thread_link,
-                Notification.read.is_(False),
-            )
-            .update({'read': True}, synchronize_session=False)
-        )
-        if updated:
-            db.session.commit()
-    except Exception:
-        db.session.rollback()
-        logger.warning('feedback_mark_read_failed thread=%s', feedback_id, exc_info=True)
-
+@feedback_bp.get('/feedback/<int:feedback_id>')
+@login_required
+def thread_view(feedback_id: int):
+    row = _visible_thread(feedback_id)
+    link = url_for('.thread_view', feedback_id=row.id)
     return render_template(
         'feedback/thread.html',
         feedback=row,
         replies=row.replies,
         is_admin_view=False,
+        has_unread=unread_thread_notifications(current_user.id, link).first() is not None,
     )
+
+
+@feedback_bp.post('/feedback/<int:feedback_id>/read')
+@login_required
+def thread_mark_read(feedback_id: int) -> Response:
+    row = _visible_thread(feedback_id)
+    link = url_for('.thread_view', feedback_id=row.id)
+    unread_thread_notifications(current_user.id, link).update({'read': True}, synchronize_session=False)
+    db.session.commit()
+    return redirect(link, code=303)
 
 
 @feedback_bp.route('/api/feedback/threads', methods=['GET'])

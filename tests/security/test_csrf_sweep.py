@@ -24,6 +24,7 @@ so the test client reuses it and ``flask.g`` -- including Flask-Login's
 ``g._login_user`` -- survives between requests. A client that deleted all its
 cookies still looks logged in unless ``_clear_stale_g()`` runs first.
 """
+import inspect
 import json
 import re
 
@@ -222,9 +223,7 @@ def test_no_mutating_handler_runs_without_token(app, authenticated_client, csrf_
     checked = 0
     for rule in sorted(app.url_map.iter_rules(), key=lambda r: r.rule):
         methods = sorted(m for m in (rule.methods or ()) if m in MUTATING)
-        # logout is skipped only to keep the client authenticated for the
-        # rest of the sweep; the static allowlist covers it.
-        if not methods or rule.rule.startswith('/static') or 'logout' in rule.endpoint:
+        if not methods or rule.rule.startswith('/static'):
             continue
         path = re.sub(r'<(?:[^:>]+:)?[^>]+>', '1', rule.rule)
         for method in methods:
@@ -247,6 +246,46 @@ def test_no_mutating_handler_runs_without_token(app, authenticated_client, csrf_
             for (m, rule), (key, status) in sorted(offenders.items())
         )
     )
+
+
+def test_exempt_bearer_views_reject_cookie_only_and_invalid_token(
+    app, authenticated_client, csrf_on, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.utils import jwt_auth
+
+    refresh = 'app.api.auth.refresh'
+    expected = {key for key, reason in CSRF_EXEMPT_ALLOWLIST.items()
+                if reason.startswith(('Bearer-only', 'JWT-only'))} | {refresh}
+    adapter = app.url_map.bind('localhost')
+    checked = set()
+
+    def unexpected_execution() -> None:
+        raise AssertionError('The request reached a Bearer-protected operation')
+
+    # Keep routing and authorization real. Guard the innermost application
+    # functions so even a failed regression cannot perform their operations.
+    monkeypatch.setattr(jwt_auth, 'refresh_access_token', unexpected_execution)
+    for rule in app.url_map.iter_rules():
+        key = _exempt_key(app, rule.endpoint)
+        if key not in expected:
+            continue
+        if key != refresh:
+            view = inspect.unwrap(app.view_functions[rule.endpoint])
+            monkeypatch.setattr(view, '__code__', unexpected_execution.__code__)
+        path = re.sub(r'<(?:[^:>]+:)?[^>]+>', '1', rule.rule)
+        for method in set(rule.methods or ()) & set(MUTATING):
+            selected, _ = adapter.match(path, method=method, return_rule=True)
+            assert selected is rule, f'{method} {rule.rule} selects {selected.endpoint}'
+            for authorization in ({}, {'Authorization': 'Bearer invalid'}):
+                _clear_stale_g()
+                response = authenticated_client.open(
+                    path, method=method, headers={'Accept': 'application/json', **authorization},
+                )
+                assert response.status_code == 401, (method, rule.rule, response.status_code)
+                assert response.get_json()['success'] is False
+            checked.add(key)
+
+    assert checked == expected
 
 
 def test_remember_cookie_alone_cannot_mutate(app, authenticated_client, csrf_on):

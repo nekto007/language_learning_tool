@@ -330,7 +330,14 @@
                                 {% if not cabinet_theme_enabled %}<small id="cabinet-theme-scope">{{ _('Для уроков с поддержкой темы') }}</small>{% endif %}
                             </li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt me-2"></i>Выход</a></li>
+                            <li>
+                                <form method="post" action="{{ url_for('auth.logout') }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="dropdown-item">
+                                        <i class="fas fa-sign-out-alt me-2" aria-hidden="true"></i>Выход
+                                    </button>
+                                </form>
+                            </li>
                         </ul>
                     </li>
                     {% else %}

@@ -5,6 +5,9 @@ import pytest
 import uuid
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
+from flask import g
+
 from app.auth.models import User
 from app.utils.db import db
 
@@ -84,7 +87,7 @@ class TestSessionClearingOnLogout:
         r_before = authenticated_client.get('/profile', follow_redirects=False)
         assert r_before.status_code == 200
 
-        authenticated_client.get('/logout', follow_redirects=False)
+        authenticated_client.post('/logout', follow_redirects=False)
 
         r_after = authenticated_client.get('/profile', follow_redirects=False)
         assert r_after.status_code in (302, 401)
@@ -98,18 +101,18 @@ class TestSessionClearingOnLogout:
         with client.session_transaction() as session:
             assert '_user_id' in session
 
-        client.get('/logout', follow_redirects=False)
+        client.post('/logout', follow_redirects=False)
 
         with client.session_transaction() as session:
             assert '_user_id' not in session
 
     def test_double_logout_does_not_crash(self, authenticated_client):
-        authenticated_client.get('/logout', follow_redirects=False)
-        r = authenticated_client.get('/logout', follow_redirects=False)
+        authenticated_client.post('/logout', follow_redirects=False)
+        r = authenticated_client.post('/logout', follow_redirects=False)
         assert r.status_code in (302, 401)
 
     def test_logout_redirects_to_login(self, authenticated_client):
-        r = authenticated_client.get('/logout', follow_redirects=False)
+        r = authenticated_client.post('/logout', follow_redirects=False)
         assert r.status_code == 302
         loc = r.headers.get('Location', '')
         assert '/login' in loc
@@ -118,10 +121,47 @@ class TestSessionClearingOnLogout:
         r_before = authenticated_client.get('/profile')
         assert r_before.status_code == 200
 
-        authenticated_client.get('/logout')
+        authenticated_client.post('/logout')
 
         r_after = authenticated_client.get('/profile', follow_redirects=False)
         assert r_after.status_code in (302, 401)
+
+    @pytest.mark.parametrize(('page_url', 'client_fixture'), [
+        ('/profile', 'authenticated_client'), ('/admin/books', 'admin_client'),
+    ])
+    def test_logout_form_requires_csrf_protected_post(
+        self, app, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch,
+        page_url: str, client_fixture: str,
+    ) -> None:
+        client = request.getfixturevalue(client_fixture)
+        monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)
+        g.pop('csrf_token', None)
+        with client.session_transaction() as session:
+            session['_remember'] = 'set'
+
+        page = client.get(page_url)
+        assert page.status_code == 200
+        markup = BeautifulSoup(page.data, 'html.parser')
+        form = markup.select_one('form[action="/logout"][method="post"]')
+        assert form is not None and form.select_one('button[type="submit"]') is not None
+        assert markup.select_one('a[href="/logout"]') is None
+        csrf = form.select_one('input[name="csrf_token"]')['value']
+        assert client.get_cookie('remember_token') is not None
+
+        assert client.get('/logout').status_code == 405
+        assert client.head('/logout').status_code == 405
+        denied = client.post('/logout', headers={'Accept': 'application/json'})
+        assert denied.status_code == 400 and denied.json['csrf_expired'] is True
+        with client.session_transaction() as session:
+            assert '_user_id' in session
+        assert client.get_cookie('remember_token') is not None
+        assert client.get(page_url).status_code == 200
+
+        assert client.post('/logout', data={'csrf_token': csrf}).status_code == 302
+        with client.session_transaction() as session:
+            assert '_user_id' not in session
+        assert client.get_cookie('remember_token') is None
+        assert client.get(page_url).status_code == 302
 
 
 # ---------------------------------------------------------------------------

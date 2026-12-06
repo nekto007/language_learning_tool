@@ -7,6 +7,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.study.models import CustomWordList, CustomWordListEntry
 from app.utils.db import db
@@ -437,7 +438,7 @@ class TestCustomListImport:
 
 
 # ---------------------------------------------------------------------------
-# Route: GET /study/lists/<id>/study (Task 71)
+# Route: POST /study/lists/<id>/study (Task 71)
 # ---------------------------------------------------------------------------
 
 def _make_collection_word(db_session, english_word: str, russian_word: str = 'перевод'):
@@ -449,19 +450,35 @@ def _make_collection_word(db_session, english_word: str, russian_word: str = 'п
 
 
 class TestCustomListStudy:
-    def test_study_route_creates_card_directions(self, app, db_session, test_user, client):
+    def test_study_requires_csrf_post_to_create_card_directions(
+        self, app, db_session, test_user, client, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         from app.study.models import UserWord, UserCardDirection
+        monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)
         lst = _make_list(db_session, test_user.id)
         _make_entry(db_session, lst.id, 'apple', 'яблоко')
         cw = _make_collection_word(db_session, 'apple', 'яблоко')
         _login(client, test_user)
-        resp = client.get(f'/study/lists/{lst.id}/study', follow_redirects=False)
-        assert resp.status_code == 302
+        url = f'/study/lists/{lst.id}/study'
+        page = client.get(f'/study/lists/{lst.id}')
+        assert page.status_code == 200
+        form = BeautifulSoup(page.data, 'html.parser').select_one(f'form[method="post"][action="{url}"]')
+        assert form is not None
+        token = form.select_one('input[name="csrf_token"]')['value']
+        study_word = UserWord.query.filter_by(user_id=test_user.id, word_id=cw.id)
+
+        assert client.get(url).status_code == 405
+        assert client.head(url).status_code == 405
+        denied = client.post(url, headers={'Accept': 'application/json'})
+        assert denied.status_code == 400 and denied.json['csrf_expired'] is True
+        assert study_word.count() == 0
+
+        resp = client.post(url, data={'csrf_token': token}, follow_redirects=False)
+        assert resp.status_code == 303
         location = resp.headers['Location']
         assert 'source=custom_list' in location
         assert f'list_id={lst.id}' in location
-        user_word = UserWord.query.filter_by(user_id=test_user.id, word_id=cw.id).first()
-        assert user_word is not None
+        user_word = study_word.one()
         directions = UserCardDirection.query.filter_by(user_word_id=user_word.id).all()
         assert len(directions) == 2
         direction_types = {d.direction for d in directions}
@@ -478,7 +495,7 @@ class TestCustomListStudy:
         db_session.add(UserCardDirection(user_word.id, 'rus-eng'))
         db_session.commit()
         _login(client, test_user)
-        client.get(f'/study/lists/{lst.id}/study')
+        assert client.post(f'/study/lists/{lst.id}/study').status_code == 303
         cards = UserCardDirection.query.filter_by(user_word_id=user_word.id).all()
         assert len(cards) == 2
 
@@ -494,22 +511,22 @@ class TestCustomListStudy:
         db_session.commit()
         lst = _make_list(db_session, other.id, 'Other Private')
         _login(client, test_user)
-        resp = client.get(f'/study/lists/{lst.id}/study')
+        resp = client.post(f'/study/lists/{lst.id}/study')
         assert resp.status_code == 403
 
     def test_study_route_empty_list_redirects_back(self, app, db_session, test_user, client):
         lst = _make_list(db_session, test_user.id)
         _login(client, test_user)
-        resp = client.get(f'/study/lists/{lst.id}/study', follow_redirects=False)
-        assert resp.status_code == 302
+        resp = client.post(f'/study/lists/{lst.id}/study', follow_redirects=False)
+        assert resp.status_code == 303
         assert f'/lists/{lst.id}' in resp.headers['Location']
 
     def test_study_route_no_matching_words_redirects_back(self, app, db_session, test_user, client):
         lst = _make_list(db_session, test_user.id)
         _make_entry(db_session, lst.id, 'nonexistentword12345', 'перевод')
         _login(client, test_user)
-        resp = client.get(f'/study/lists/{lst.id}/study', follow_redirects=False)
-        assert resp.status_code == 302
+        resp = client.post(f'/study/lists/{lst.id}/study', follow_redirects=False)
+        assert resp.status_code == 303
         assert f'/lists/{lst.id}' in resp.headers['Location']
 
     def test_study_button_shown_when_entries_exist(self, app, db_session, test_user, client):

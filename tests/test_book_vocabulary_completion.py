@@ -37,6 +37,29 @@ def vocabulary_course(db_session: Session, test_user: User) -> VocabularyCourse:
     return VocabularyCourse(lesson, reading, enrollment, module_progress)
 
 
+def test_book_lesson_progress_get_and_head_do_not_save(
+    authenticated_client: FlaskClient, vocabulary_course: VocabularyCourse, db_session: Session,
+) -> None:
+    course = vocabulary_course
+    url = f'/curriculum/api/v1/lesson/{course.reading.id}/progress'
+    progress_query = UserLessonProgress.query.filter_by(daily_lesson_id=course.reading.id)
+    assert authenticated_client.get(url).json == {}
+    head = authenticated_client.head(url)
+    assert head.status_code == 200 and head.data == b''
+    assert progress_query.count() == 0
+
+    saved = {'reading_progress': 35, 'self_check': [True, False]}
+    response = authenticated_client.post(url, json=saved)
+    assert response.status_code == 200 and response.json == {'ok': True}
+    progress = progress_query.one()
+    before = (progress.started_at, progress.updated_at, progress.status)
+    assert authenticated_client.get(url).json == saved
+    assert authenticated_client.head(url).status_code == 200
+    db_session.refresh(progress)
+    assert progress.lesson_data == saved
+    assert (progress.started_at, progress.updated_at, progress.status) == before
+
+
 def test_vocabulary_retry_saves_once(
     authenticated_client: FlaskClient, vocabulary_course: VocabularyCourse, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

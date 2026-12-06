@@ -194,7 +194,7 @@ class TestOnboardingComplete:
         }, follow_redirects=True)
 
         # Logout
-        client.get('/logout', follow_redirects=True)
+        client.post('/logout', follow_redirects=True)
 
         # Login again - should go to dashboard, not onboarding
         r = client.post('/login', data={

@@ -4,7 +4,7 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import desc, func, or_
 
@@ -226,33 +226,10 @@ def survey_coverage():
 @admin_required
 def feedback_detail(feedback_id: int):
     """Full thread view for admins: meta + screenshot + reply form."""
-    row = Feedback.query.get_or_404(feedback_id)
-    if row.status == 'new':
-        try:
-            row.status = 'seen'
-            db.session.commit()
-        except Exception:
-            db.session.rollback()
-            logger.warning('feedback_admin_seen_failed id=%s', feedback_id, exc_info=True)
-    try:
-        from app.notifications.models import Notification
+    from app.feedback.routes import unread_thread_notifications
 
-        admin_link = url_for('feedback_admin.feedback_detail', feedback_id=feedback_id)
-        updated = (
-            Notification.query
-            .filter(
-                Notification.user_id == current_user.id,
-                Notification.type == 'feedback',
-                Notification.link == admin_link,
-                Notification.read.is_(False),
-            )
-            .update({'read': True}, synchronize_session=False)
-        )
-        if updated:
-            db.session.commit()
-    except Exception:
-        db.session.rollback()
-        logger.warning('feedback_admin_mark_read_failed id=%s', feedback_id, exc_info=True)
+    row = Feedback.query.get_or_404(feedback_id)
+    link = url_for('.feedback_detail', feedback_id=feedback_id)
     return render_template(
         'admin/feedback/detail.html',
         feedback=row,
@@ -260,6 +237,8 @@ def feedback_detail(feedback_id: int):
         author=row.user,
         statuses=FEEDBACK_STATUSES,
         priorities=FEEDBACK_PRIORITIES,
+        can_mark_seen=(row.status == 'new'
+                       or unread_thread_notifications(current_user.id, link).first() is not None),
         admins=(
             User.query
             .filter(User.is_admin.is_(True), User.active.is_(True))
@@ -267,6 +246,24 @@ def feedback_detail(feedback_id: int):
             .all()
         ),
     )
+
+
+@feedback_admin_bp.post('/feedback/<int:feedback_id>/seen')
+@admin_required
+def feedback_mark_seen(feedback_id: int) -> Response:
+    from app.feedback.routes import unread_thread_notifications
+
+    Feedback.query.get_or_404(feedback_id)
+    updated = Feedback.query.filter_by(id=feedback_id, status='new').update(
+        {'status': 'seen'}, synchronize_session=False,
+    )
+    link = url_for('.feedback_detail', feedback_id=feedback_id)
+    unread_thread_notifications(current_user.id, link).update({'read': True}, synchronize_session=False)
+    if updated:
+        log_admin_action(current_user.id, 'feedback.status.seen', target_type='feedback',
+                         target_id=feedback_id, required=True)
+    db.session.commit()
+    return redirect(link, code=303)
 
 
 @feedback_admin_bp.route('/feedback/<int:feedback_id>/reply', methods=['POST'])

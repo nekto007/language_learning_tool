@@ -363,9 +363,15 @@ def vocabulary_result(lesson_id: int) -> Response | tuple[Response, int]:
     lesson = Lessons.query.get_or_404(lesson_id)
     if lesson.type not in ('vocabulary', 'flashcards'):
         abort(404)
-    if request.method == 'GET':
+    if request.method != 'POST':
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id,
                                                   status='completed').first_or_404()
+        if request.method == 'HEAD':
+            # Check result availability without assembling the daily plan snapshot.
+            response = Response(mimetype='application/json')
+            response.automatically_set_content_length = False
+            response.cache_control.no_store = True
+            return response
     else:
         try:
             progress, first = finish_vocabulary(current_user.id, lesson, request.get_json(silent=True))

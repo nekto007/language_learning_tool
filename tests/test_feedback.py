@@ -3,6 +3,7 @@
 import io
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.feedback.models import Feedback
 
@@ -168,6 +169,52 @@ class TestFeedbackAdmin:
         db_session.expire_all()
         assert Feedback.query.get(fid).status == 'seen'
 
+    def test_admin_thread_marks_seen_only_via_csrf_post(
+        self, app, client, admin_user, test_user, db_session, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from app.admin.audit import AdminAuditLog
+        from app.notifications.models import Notification
+
+        monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)
+        row = Feedback(user_id=test_user.id, category='bug', message='Needs review', status='new')
+        db_session.add(row)
+        db_session.flush()
+        link = f'/admin/feedback/{row.id}'
+        note = Notification(user_id=admin_user.id, type='feedback', title='New report',
+                            message='Please review', link=link, read=False)
+        db_session.add(note)
+        db_session.commit()
+        audit = AdminAuditLog.query.filter_by(action='feedback.status.seen', target_id=row.id)
+        action = link + '/seen'
+
+        page = client.get(link)
+        assert page.status_code == 200 and client.head(link).status_code == 200
+        form = BeautifulSoup(page.data, 'html.parser').select_one(f'form[method="post"][action="{action}"]')
+        assert form is not None
+        token = form.select_one('input[name="csrf_token"]')['value']
+        denied = client.post(action, headers={'Accept': 'application/json'})
+        assert denied.status_code == 400 and denied.json['csrf_expired'] is True
+        db_session.refresh(row)
+        db_session.refresh(note)
+        assert row.status == 'new' and note.read is False and audit.count() == 0
+
+        result = client.post(action, data={'csrf_token': token})
+        assert result.status_code == 303 and result.location == link
+        db_session.refresh(row)
+        db_session.refresh(note)
+        assert row.status == 'seen' and note.read is True and audit.count() == 1
+
+        row.status = 'resolved'
+        note.read = False
+        db_session.commit()
+        assert client.post(action, data={'csrf_token': token}).status_code == 303
+        db_session.refresh(row)
+        db_session.refresh(note)
+        assert row.status == 'resolved' and note.read is True and audit.count() == 1
+        assert BeautifulSoup(client.get(link).data, 'html.parser').select_one(
+            f'form[action="{action}"]',
+        ) is None
+
     def test_admin_rejects_unknown_status(self, client, admin_user, db_session):
         row = Feedback(
             user_id=admin_user.id, category='bug', message='x', status='new',
@@ -304,11 +351,12 @@ class TestFeedbackReplies:
         assert own.id in ids
         assert other.id not in ids
 
-    def test_thread_view_clears_unread_notifications(
-        self, authenticated_client, test_user, db_session
-    ):
+    def test_thread_marks_only_own_notifications_via_csrf_post(
+        self, app, authenticated_client, test_user, second_user, db_session, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         from app.notifications.models import Notification
 
+        monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)
         row = Feedback(
             user_id=test_user.id,
             category='question',
@@ -326,7 +374,9 @@ class TestFeedbackReplies:
             link=link,
             read=False,
         )
-        db_session.add(note)
+        other_note = Notification(user_id=second_user.id, type='feedback', title='Other alert',
+                                  message='Keep unread', link=link, read=False)
+        db_session.add_all([note, other_note])
         db_session.commit()
 
         count_resp = authenticated_client.get('/api/feedback/unread-count')
@@ -334,9 +384,23 @@ class TestFeedbackReplies:
 
         resp = authenticated_client.get(link)
         assert resp.status_code == 200
+        head = authenticated_client.head(link)
+        assert head.status_code == 200 and head.data == b''
+        action = link + '/read'
+        form = BeautifulSoup(resp.data, 'html.parser').select_one(f'form[method="post"][action="{action}"]')
+        assert form is not None
+        token = form.select_one('input[name="csrf_token"]')['value']
+        denied = authenticated_client.post(action, headers={'Accept': 'application/json'})
+        assert denied.status_code == 400 and denied.json['csrf_expired'] is True
+        db_session.refresh(note)
+        assert note.read is False
 
-        db_session.expire_all()
-        assert Notification.query.get(note.id).read is True
+        result = authenticated_client.post(action, data={'csrf_token': token})
+        assert result.status_code == 303 and result.location == link
+        db_session.refresh(note)
+        db_session.refresh(other_note)
+        assert note.read is True and other_note.read is False
+        assert authenticated_client.get('/api/feedback/unread-count').json['count'] == 0
 
 
 class TestFeedbackScreenshotUpload:

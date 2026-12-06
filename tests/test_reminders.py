@@ -129,20 +129,22 @@ class TestWasRecentlyReminded:
 # ---------------------------------------------------------------------------
 
 class TestUnsubscribeNoAuth:
-    def test_unsubscribe_get_shows_confirmation_without_opting_out(self, client, db_session):
-        """GET only shows confirmation — prevents accidental opt-out via mail client prefetch."""
+    def test_unsubscribe_get_and_head_preserve_token_and_subscription(self, client, db_session):
         user = _make_user(db_session)
         user.email_unsubscribe_token = 'test_tok_' + uuid.uuid4().hex[:8]
         db_session.commit()
 
-        resp = client.get(f'/unsubscribe?token={user.email_unsubscribe_token}')
+        token = user.email_unsubscribe_token
+        url = f'/unsubscribe?token={token}'
+        resp = client.get(url)
         assert resp.status_code == 200
         assert 'Да, отписаться'.encode('utf-8') in resp.data
 
-        from app.utils.db import db as _db
-        _db.session.refresh(user)
+        head = client.head(url)
+        assert head.status_code == 200 and head.data == b''
+        db_session.refresh(user)
         assert user.email_opted_out is False
-        assert user.email_unsubscribe_token is not None
+        assert user.email_unsubscribe_token == token
 
     def test_unsubscribe_post_opts_out(self, client, db_session, app):
         user = _make_user(db_session)

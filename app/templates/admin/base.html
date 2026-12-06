@@ -68,9 +68,14 @@
                     <span class="admin-header-user-name">{{ current_user.username }}</span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end">
-                    <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">
-                        <i class="fas fa-sign-out-alt me-2" aria-hidden="true"></i> Выход
-                    </a></li>
+                    <li>
+                        <form method="post" action="{{ url_for('auth.logout') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="dropdown-item">
+                                <i class="fas fa-sign-out-alt me-2" aria-hidden="true"></i> Выход
+                            </button>
+                        </form>
+                    </li>
                 </ul>
             </div>
         </div>

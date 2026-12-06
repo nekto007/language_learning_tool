@@ -196,7 +196,8 @@ def test_course_entry_and_auth_cookie_boundaries_leave_course_progress_untouched
     active = act(client, get(client, PUBLIC), 'reply', 'May I move up in size?')
     assert b'Offer about coat' in active.data
     earlier = client.get_cookie(rehearsal._COOKIE, path=PUBLIC).value
-    assert get(client, '/logout').status_code == 302
+    csrf = get(client, '/csrf-token').json['csrf_token']
+    assert post(client, '/logout', {'csrf_token': csrf}).status_code == 302
     assert client.get_cookie(rehearsal._COOKIE, path=PUBLIC) is None
     assert b'Opening about coat' in get(client, PUBLIC).data
     login(client, other)

@@ -327,17 +327,56 @@ def test_book_course_links_follow_existing_visibility_without_enrolling(
     assert student.get(book_url).status_code == 404
 
 
-def test_delete_requires_confirmation_and_protects_bookmark(
-    admin_client: FlaskClient, db_session: scoped_session, test_user: User,
+def test_delete_requires_post_csrf_admin_confirmation_and_no_dependencies(
+    app: Flask, admin_user: User, db_session: scoped_session, test_user: User,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)
+    clear_cache = Mock()
+    monkeypatch.setattr(book_routes, 'clear_admin_cache', clear_cache)
     book = _book(db_session, published=False)
-    url = f'/admin/books/{book.id}/delete'
-    bookmark = Bookmark(book_id=book.id, user_id=test_user.id, name='Keep this reference')
+    book_id = book.id
+    url = f'/admin/books/{book_id}/delete'
+    audit = AdminAuditLog.query.filter_by(action='book.delete', target_id=book_id)
+    bookmark = Bookmark(book_id=book_id, user_id=test_user.id, name='Keep this reference')
     db_session.add(bookmark)
     db_session.commit()
-    assert admin_client.post(url, data={'confirm': 'yes'}).status_code == 409
-    assert db_session.get(Book, book.id) is not None
+    admin_client = _login(app, admin_user)
+    g.pop('csrf_token', None)
+    token = admin_client.get('/csrf-token').json['csrf_token']
+    form = {'csrf_token': token, 'confirm': 'yes'}
+    assert admin_client.get(url).status_code == 409
+    assert admin_client.head(url).status_code == 409
+    assert admin_client.post(url, data=form).status_code == 409
+
     db_session.delete(bookmark)
     db_session.commit()
-    assert admin_client.post(url).status_code == 400
-    assert admin_client.post(url, data={'confirm': 'yes'}).status_code == 303
+    page = admin_client.get(url)
+    assert page.status_code == 200 and 'Удаление книги' in page.get_data(as_text=True)
+    head = admin_client.head(url)
+    assert head.status_code == 200 and head.data == b''
+    assert db_session.get(Book, book_id) is not None
+    assert audit.count() == 0
+    clear_cache.assert_not_called()
+
+    denied = admin_client.post(url, data={'confirm': 'yes'}, headers={'Accept': 'application/json'})
+    assert denied.status_code == 400 and denied.json['csrf_expired'] is True
+    assert admin_client.post(url, data={'csrf_token': token}).status_code == 400
+
+    student = _login(app, test_user)
+    g.pop('csrf_token', None)
+    student_token = student.get('/csrf-token').json['csrf_token']
+    refused = student.post(url, data={'csrf_token': student_token, 'confirm': 'yes'})
+    assert refused.status_code == 302
+    with student.session_transaction() as session:
+        assert ('danger', 'У вас нет прав для доступа к этой странице.') in session['_flashes']
+    assert db_session.get(Book, book_id) is not None
+    assert audit.count() == 0
+    clear_cache.assert_not_called()
+
+    g.pop('_login_user', None)
+    g.pop('csrf_token', None)
+    assert admin_client.post(url, data=form).status_code == 303
+    assert db_session.get(Book, book_id) is None
+    assert audit.count() == 1
+    clear_cache.assert_called_once_with()

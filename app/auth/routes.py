@@ -490,7 +490,7 @@ def register():
                            ref_param=ref_param, auth_context=auth_context, next_url=next_url)
 
 
-@auth.route('/logout')
+@auth.post('/logout')
 @login_required
 def logout():
     logout_user()
@@ -877,8 +877,7 @@ def public_certificate_png(username: str, level_code: str):
 def unsubscribe():
     """One-click email unsubscribe via token.
 
-    GET shows a confirmation page (so accidental prefetches by mail clients
-    don't silently opt the user out — common Gmail/Outlook proxy behavior).
+    GET and HEAD leave subscriptions unchanged, including mail-client prefetches.
     POST actually performs the opt-out and renders a success page with
     instructions to re-enable.
     """
@@ -902,7 +901,7 @@ def unsubscribe():
             already_done=True,
         )
 
-    if request.method == 'GET':
+    if request.method != 'POST':
         return render_template(
             'auth/unsubscribe_confirm.html',
             email=user.email,
