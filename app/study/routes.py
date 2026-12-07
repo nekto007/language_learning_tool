@@ -904,6 +904,9 @@ _WRITING_TYPES = ['writing_prompt', 'translation', 'sentence_correction']
 @module_required('study')
 def writing_history():
     from app.curriculum.models import Lessons, UserWritingAttempt
+    from app.curriculum import writing_reviews as reviews
+    from app.curriculum.writing_review_models import WritingReview
+    from app.study.writing_reviews import STATUS_LABELS
 
     page = request.args.get('page', 1, type=int)
     type_filter = request.args.get('type', '')
@@ -932,6 +935,10 @@ def writing_history():
     total = query.count()
     rows = query.offset((page - 1) * per_page).limit(per_page).all()
 
+    review_enabled = reviews.enabled()
+    review_seats = review_enabled and reviews.requests_available(current_user.id)
+    review_by_attempt = {job.attempt_id: job for job in WritingReview.query.filter(
+        WritingReview.attempt_id.in_([attempt.id for attempt, _, _ in rows])).all()} if rows else {}
     items = []
     for attempt, lesson, lesson_type in rows:
         content = lesson.content or {}
@@ -951,6 +958,8 @@ def writing_history():
             'prompt_translation': snapshot['translation'] if snapshot else None,
             'lesson_title': snapshot['title'] if snapshot else lesson.title,
             'current_prompt': lesson_type == 'writing_prompt' and not snapshot,
+            'review': review_by_attempt.get(attempt.id),
+            'can_request_review': review_seats and reviews.eligible(attempt),
         })
 
     total_pages = max(1, (total + per_page - 1) // per_page)
@@ -963,6 +972,7 @@ def writing_history():
         total=total,
         type_filter=type_filter,
         writing_types=_WRITING_TYPES,
+        review_states=STATUS_LABELS,
     )
 
 

@@ -1,0 +1,95 @@
+{% extends 'admin/base.html' %}
+{% block title %}Разбор письменной работы{% endblock %}
+{% block content %}
+<a href="{{ url_for('.index') }}">К разборам письменных работ</a>
+<h1 class="h3 mt-2">Разбор №{{ job.id }}</h1>
+{% set states = {'awaiting_input_review': 'Проверка текста перед ИИ', 'queued': 'В очереди', 'processing': 'Обработка', 'in_review': 'На проверке', 'approved': 'Опубликован', 'rejected': 'Отклонён', 'failed': 'Ошибка подготовки'} %}
+<p>{{ states[job.status] }}{% if job.input_notice_state == 'unknown' or job.notice_state == 'unknown' %} · Доставка Telegram не подтверждена{% endif %}</p>
+<div class="card mb-3">
+  <div class="card-body">
+    <h2 class="h5">{{ attempt.prompt_snapshot.title }}</h2>
+    <p class="text-break" lang="en">{{ attempt.prompt_snapshot.prompt }}</p>
+    <h3 class="h6">Ответ ученика</h3>
+    <p class="text-break mb-0" lang="en">{{ attempt.response_text }}</p>
+  </div>
+</div>
+{% if job.failure %}<p>Подготовьте разбор вручную или отклоните запрос.</p>{% endif %}
+{% if error %}<p class="alert alert-warning" role="alert">{{ error }}</p>{% endif %}
+{% if input_review %}
+<section class="card mb-3" aria-labelledby="review-input-heading">
+  <div class="card-body">
+    <h2 class="h5" id="review-input-heading">Проверка текста перед ИИ</h2>
+    {% if preview %}
+    <h3 class="h6">Точное условие для OpenAI</h3>
+    <pre class="text-wrap text-break" lang="en">{{ preview.prompt }}</pre>
+    <h3 class="h6">Точный ответ для OpenAI</h3>
+    <pre class="text-wrap text-break" lang="en">{{ preview.answer }}</pre>
+    <form method="post" action="{{ url_for('.decide', review_id=job.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="revision" value="{{ job.revision }}">
+      <input type="hidden" name="input_token" value="{{ input_token }}">
+      <textarea name="anonymized_answer" hidden>{{ preview.answer }}</textarea>
+      <div class="form-check mb-3">
+        <input type="checkbox" class="form-check-input" name="anonymization_confirmed" value="1" id="review-confirm-anonymized" required>
+        <label class="form-check-label" for="review-confirm-anonymized">Я сверил оба поля. В них нет сведений, по которым можно узнать ученика.</label>
+      </div>
+      <button class="btn btn-primary" name="action" value="authorize_model_input" type="submit">Отправить в ИИ</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('.detail', review_id=job.id) }}">Отмена</a>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('.decide', review_id=job.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="revision" value="{{ job.revision }}">
+      <label class="form-label" for="review-anonymized">Обезличенный ответ</label>
+      <textarea class="form-control mb-2" rows="6" id="review-anonymized" name="anonymized_answer" maxlength="8000" required>{{ prepared }}</textarea>
+      <button class="btn btn-outline-primary" name="action" value="preview_input" type="submit">Посмотреть запрос к OpenAI</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% if editable %}
+<form method="post" action="{{ url_for('.decide', review_id=job.id) }}" class="card">
+  <div class="card-body">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="revision" value="{{ job.revision }}">
+    <h2 class="h5">Редактирование разбора</h2>
+    <label class="form-label" for="review-summary">Краткий итог</label>
+    <textarea class="form-control mb-3" rows="3" id="review-summary" name="summary_ru" maxlength="1000">{{ draft.summary_ru|default('') }}</textarea>
+    <fieldset class="mb-3">
+      <legend class="h6">Что получилось</legend>
+      {% for index in range(3) %}
+      <label class="visually-hidden" for="review-strength-{{ index }}">Сильная сторона {{ loop.index }}</label>
+      <input class="form-control mb-2" id="review-strength-{{ index }}" name="strengths_ru" maxlength="350" value="{{ draft.get('strengths_ru', [])[index]|default('') }}">
+      {% endfor %}
+    </fieldset>
+    {% for index in range(6) %}
+    {% set correction = draft.get('corrections', [])[index]|default({}) %}
+    <details class="mb-2"{% if correction or loop.first %} open{% endif %}>
+      <summary>Исправление {{ loop.index }}</summary>
+      <div class="pt-2">
+        {% for key, label in [('original', 'Цитата из ответа'), ('replacement', 'Как исправить'), ('explanation_ru', 'Объяснение')] %}
+        <label class="form-label" for="review-{{ key }}-{{ index }}">{{ label }}</label>
+        <textarea class="form-control mb-2" rows="2" id="review-{{ key }}-{{ index }}" name="{{ key }}" maxlength="400">{{ correction.get(key, '') }}</textarea>
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+    <label class="form-label mt-2" for="review-next">Следующий шаг</label>
+    <textarea class="form-control mb-3" rows="2" id="review-next" name="next_step_ru" maxlength="500">{{ draft.next_step_ru|default('') }}</textarea>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-outline-secondary" type="submit" name="action" value="save">Сохранить черновик</button>
+      <button class="btn btn-primary" type="submit" name="action" value="approve">Одобрить и уведомить</button>
+    </div>
+    <hr>
+    <label class="form-label" for="review-reject">Причина отклонения для ученика</label>
+    <textarea class="form-control mb-2" rows="2" id="review-reject" name="reason" maxlength="500">{{ reason }}</textarea>
+    <button class="btn btn-outline-danger" type="submit" name="action" value="reject">Отклонить</button>
+  </div>
+</form>
+{% elif job.status == 'approved' %}
+  <p class="text-break">{{ job.published.summary_ru }}</p>
+{% elif job.status == 'rejected' %}
+  <p class="text-break">{{ job.decision_message }}</p>
+{% endif %}
+{% endblock %}

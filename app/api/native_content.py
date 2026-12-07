@@ -1235,7 +1235,7 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             from app.utils.languagetool import check_text
 
             grammar_check = check_text(telemetry["writing_text"])
-        save_writing_attempt(
+        writing_attempt = save_writing_attempt(
             current_user.id,
             lesson.id,
             telemetry["writing_text"],
@@ -1244,6 +1244,9 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
             grammar_check=grammar_check,
             prompt_snapshot=sealed.get('writing_prompt_snapshot') if lesson.type == 'writing_prompt' else None,
         )
+        if writing_attempt is not None and lesson.type == 'writing_prompt' and writing_attempt.prompt_snapshot:
+            response = {**response, 'writing_attempt_id': writing_attempt.id}
+            progress.data = {**progress.data, '_native_submission': {'nonce': sealed['nonce'], 'response': response}}
     if telemetry.get("listening"):
         # Legacy self-assessed listening logs completion, not an exam score.
         log_listening_attempt(

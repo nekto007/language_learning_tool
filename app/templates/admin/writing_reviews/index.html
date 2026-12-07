@@ -1,0 +1,20 @@
+{% extends 'admin/base.html' %}
+{% block title %}Разборы письменных работ{% endblock %}
+{% block content %}
+<h1 class="h3">Разборы письменных работ</h1>
+{% set states = {'awaiting_input_review': 'Проверка текста перед ИИ', 'queued': 'В очереди', 'processing': 'Обработка', 'in_review': 'На проверке', 'approved': 'Опубликован', 'rejected': 'Отклонён', 'failed': 'Ошибка подготовки'} %}
+<ul class="list-group mb-3">
+{% for job in jobs.items %}
+  <li class="list-group-item d-flex gap-3 justify-content-between flex-wrap">
+    <a href="{{ url_for('.detail', review_id=job.id) }}">Разбор №{{ job.id }}</a>
+    <span>{{ states[job.status] }}</span>
+  </li>
+{% else %}
+  <li class="list-group-item">Запросов пока нет.</li>
+{% endfor %}
+</ul>
+<nav class="d-flex gap-3" aria-label="Страницы разборов">
+  {% if jobs.has_prev %}<a href="{{ url_for('.index', page=jobs.prev_num) }}">Назад</a>{% endif %}
+  {% if jobs.has_next %}<a href="{{ url_for('.index', page=jobs.next_num) }}">Вперёд</a>{% endif %}
+</nav>
+{% endblock %}

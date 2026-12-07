@@ -29,13 +29,14 @@ _ONBOARDING_SKIP_PREFIXES = (
     'grammar_lab.', 'landing.', 'telegram.',
     'api_auth.', 'api_words.', 'api_books.', 'api_books_catalog.',
     'api_anki.',
-    'api_native_push.',
+    'api_native_push.', 'api_native_writing_reviews.',
     'api_native_translation.',
     'mobile_auth.', 'api_family.', 'family_web.', 'api_topics_collections.', 'api_daily_plan.', 'api_native_lessons.', 'api_native_srs.', 'api_native_reading.', 'api_native_cards.', 'api_native_activities.', 'api_native_catalog.', 'api_native_controls.', 'api_native_placement.', 'api_native_reader.',
     'uploads.',
     'admin.', 'user_admin.', 'audio_admin.', 'book_admin.',
     'collection_admin.', 'topic_admin.', 'word_admin.',
     'system_admin.', 'grammar_lab_admin.', 'admin_curriculum.', 'content_packages_admin.', 'answer_disputes_admin.',
+    'writing_reviews_admin.',
     'materials_admin.', 'guided_topics_admin.',
     'account_deletion_admin.', 'short_reading_admin.', 'placement_bank_admin.', 'public_copy_admin.',
     'curriculum_admin.', 'reminders.', 'settings_admin.', 'seo_admin.',
@@ -141,6 +142,7 @@ def create_app(config_class=Config):
     from app.curriculum import daily_lessons as daily_lessons_models  # noqa: F401
     from app.curriculum import models as curriculum_models  # noqa: F401
     from app.curriculum import answer_disputes as curriculum_answer_disputes  # noqa: F401
+    from app.curriculum import writing_review_models  # noqa: F401
     from app.daily_plan import models as daily_plan_models  # noqa: F401
     from app.daily_plan.linear import models as daily_plan_linear_models  # noqa: F401
     from app.feedback import models as feedback_models  # noqa: F401
@@ -203,6 +205,8 @@ def create_app(config_class=Config):
 
     from app.study.routes import study as study_blueprint
     app.register_blueprint(study_blueprint, url_prefix='/study')
+    from app.study.writing_reviews import writing_reviews_web
+    app.register_blueprint(writing_reviews_web, url_prefix='/study/writing')
 
     from app.api.auth import api_auth as api_auth_blueprint
     app.register_blueprint(api_auth_blueprint, url_prefix='/api')
@@ -238,6 +242,8 @@ def create_app(config_class=Config):
 
     from app.api.native_lessons import api_native_lessons
     app.register_blueprint(api_native_lessons, url_prefix='/api/native')
+    from app.api.native_writing_reviews import api_native_writing_reviews
+    app.register_blueprint(api_native_writing_reviews, url_prefix='/api/native/writing-reviews/v1')
 
     from app.api.native_srs import api_native_srs
     app.register_blueprint(api_native_srs, url_prefix='/api/native')

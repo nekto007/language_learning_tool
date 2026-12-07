@@ -41,6 +41,7 @@ def test_exact_retry_after_new_prompt_uses_original_receipt(form: dict[str, Any]
     first = submit(form)
     assert first.status_code == 200 and first.json['completed']
     row, = stored(form)
+    assert first.json['writing_attempt_id'] == row.id
     before = (row.id, row.created_at, row.response_text, row.prompt_snapshot)
     after_first = effects(form)
     assert after_first['xp'] == 50 and len(after_first['attempts']) == 1

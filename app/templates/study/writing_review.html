@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% set cabinet_theme_enabled = true %}
+{% block title %}Разбор письменной работы{% endblock %}
+{% block styles %}
+<style>
+  .writing-review .card {
+    background-color: var(--cabinet-surface, var(--bg-primary));
+    border-color: var(--border-light);
+    color: var(--text-primary);
+  }
+  .writing-review .btn-primary { background-color: var(--primary-600); }
+  .writing-review .btn-primary:hover:not(:disabled) { background-color: var(--primary-700); }
+</style>
+{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="row justify-content-center">
+    <main class="col-12 col-lg-8 writing-review">
+      <a href="{{ url_for('study.writing_history') }}">К истории письменных работ</a>
+      {% if confirmation %}
+      <h1 class="h2 mt-3">Разобрать мой ответ</h1>
+      <p>{{ confirmation.prompt_snapshot.title }}</p>
+      <p>После проверки владельцем обезличенный ответ и условие задания могут быть переданы OpenAI для подготовки черновика. Разбор публикуется после проверки. Сдача урока и XP уже сохранены.</p>
+      <form method="post" action="{{ url_for('.create') }}" class="d-flex gap-2 flex-wrap">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="attempt_id" value="{{ confirmation.id }}">
+        <input type="hidden" name="consent_version" value="{{ consent_version }}">
+        <input type="hidden" name="consent_token" value="{{ consent_token }}">
+        <button class="btn btn-primary" type="submit">Согласиться и запросить разбор</button>
+        <a class="btn btn-outline" href="{{ url_for('study.writing_history') }}">Отмена</a>
+      </form>
+      {% else %}
+      <h1 class="h2 mt-3">Разбор письменной работы</h1>
+      <p class="mb-1">{{ result.lesson_title }}</p>
+      <p>{{ states[result.status] }}</p>
+      {% if result.review %}
+      <article class="card mb-3">
+        <div class="card-body">
+          <h2 class="h5">Итог</h2>
+          <p class="text-break">{{ result.review.summary_ru }}</p>
+          {% if result.review.strengths_ru %}
+          <h2 class="h5">Что получилось</h2>
+          <ul>{% for point in result.review.strengths_ru %}<li class="text-break">{{ point }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if result.review.corrections %}
+          <h2 class="h5">Что можно исправить</h2>
+          <ul class="list-unstyled">
+          {% for item in result.review.corrections %}
+            <li class="border-top pt-3 mb-3 text-break">
+              <p class="mb-1" lang="en">{{ item.original }} → <strong>{{ item.replacement }}</strong></p>
+              <p class="mb-0">{{ item.explanation_ru }}</p>
+            </li>
+          {% endfor %}
+          </ul>
+          {% endif %}
+          <h2 class="h5">Следующий шаг</h2>
+          <p class="mb-0 text-break">{{ result.review.next_step_ru }}</p>
+        </div>
+      </article>
+      {% if result.unread %}
+      <form method="post" action="{{ url_for('.read', review_id=result.review_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-outline" type="submit">Отметить прочитанным</button>
+      </form>
+      {% endif %}
+      {% elif result.decision_message %}
+      <p class="text-break">{{ result.decision_message }}</p>
+      {% endif %}
+      {% endif %}
+    </main>
+  </div>
+</div>
+{% endblock %}

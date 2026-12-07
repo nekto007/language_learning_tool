@@ -2175,6 +2175,7 @@ def writing_prompt_lesson(lesson_id: int):
     prompt_ru = content.get('prompt_ru') or None
     words_required = _writing_words_required(lesson)
     policy = WritingPolicy.from_content(content, words_required=words_required)
+    from app.curriculum.writing_reviews import enabled as writing_reviews_enabled
     from app.utils.languagetool import is_languagetool_enabled
 
     display_progress = retry_display_progress(progress)
@@ -2202,6 +2203,7 @@ def writing_prompt_lesson(lesson_id: int):
         checklist=policy.checklist,
         writing_policy=policy,
         languagetool_enabled=is_languagetool_enabled(),
+        writing_reviews_enabled=writing_reviews_enabled(),
         saved_writing=saved_writing,
         writing_context=writing_context,
         issued_writing_title=issued_title,
@@ -2278,10 +2280,12 @@ def _process_writing_prompt_submission(
         from app.utils.languagetool import check_text
         grammar_check = check_text(response_text)
 
-    save_writing_attempt(
+    writing_attempt = save_writing_attempt(
         user_id, lesson.id, response_text, result['checklist_completed'], db,
         grammar_check=grammar_check, prompt_snapshot=prompt_snapshot, web_submission_id=web_submission_id,
     )
+    if writing_attempt is not None and prompt_snapshot is not None:
+        result['writing_attempt_id'] = writing_attempt.id
     progress = LessonProgress.query.filter_by(
         user_id=user_id, lesson_id=lesson.id
     ).first()

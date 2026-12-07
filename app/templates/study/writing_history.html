@@ -78,6 +78,13 @@
             {% endif %}
             <div class="writing-history__lesson-title">{{ item.lesson_title }}</div>
             <div class="writing-history__preview">{{ item.attempt.response_text[:100] }}{% if item.attempt.response_text|length > 100 %}…{% endif %}</div>
+            {% if item.review %}
+            <a class="d-inline-block mt-2" href="{{ url_for('writing_reviews_web.detail', review_id=item.review.id) }}">
+                {{ review_states[item.review.status] }}
+            </a>
+            {% elif item.can_request_review %}
+            <a class="btn btn-outline-primary mt-2" href="{{ url_for('writing_reviews_web.confirm', attempt_id=item.attempt.id) }}">Разобрать мой ответ</a>
+            {% endif %}
         </div>
         {% endfor %}
     </div>

@@ -30,6 +30,9 @@
       </summary>
       <p class="writing-receipt__text" lang="en" id="writing-saved-text"></p>
     </details>
+    {% if writing_reviews_enabled %}
+    <a class="btn btn-outline-primary mb-3" id="writing-receipt-review" data-confirm-url="{{ url_for('writing_reviews_web.confirm') }}" hidden>{{ _('Разобрать мой ответ') }}</a>
+    {% endif %}
     <a class="lesson-result__return" href="{{ url_for('study.writing_history') }}">
       <i class="fas fa-history" aria-hidden="true"></i> {{ _('История письменных работ') }}
     </a>
@@ -741,6 +744,14 @@ function showResult(data, silent = false) {
   document.getElementById('writing-xp-total').textContent = total ? '+' + total + ' XP' : '';
   document.getElementById('writing-receipt-xp').hidden = !total;
   const planContext = silent || !WP_PLAN.is_daily_plan ? WP_PLAN : data.daily_plan_ctx;
+  const review = document.getElementById('writing-receipt-review');
+  if (review) {
+    const savedAttempt = Number.isInteger(data.writing_attempt_id) && data.writing_attempt_id > 0;
+    const target = new URL(review.dataset.confirmUrl, location.origin);
+    if (savedAttempt) target.searchParams.set('attempt_id', data.writing_attempt_id);
+    review.href = target.pathname + target.search;
+    review.hidden = !savedAttempt;
+  }
   window.showLessonCompletion({silent, reviewResults: true, daily_plan_ctx: planContext});
 }
 </script>

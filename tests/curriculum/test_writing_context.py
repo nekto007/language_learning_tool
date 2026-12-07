@@ -197,6 +197,7 @@ def test_native_bound_attempt_and_replay_after_edit(
     submitted = native.post(endpoint + '/submit', headers=headers, json=body)
     assert submitted.status_code == 200 and submitted.json['completed']
     attempt, = stored(writing)
+    assert submitted.json.get('writing_attempt_id') == (None if old_token else attempt.id)
     assert attempt.prompt_snapshot == (None if old_token else proof)
     assert attempt.response_text == 'The train took us to the coast.'
     attempt_state = (attempt.id, attempt.created_at, attempt.word_count, attempt.prompt_snapshot)

@@ -293,6 +293,12 @@ def init_email_scheduler(app, *, blocking: bool = False) -> None:
         _scheduler.add_job(process_answer_disputes, 'interval', minutes=1, args=[app],
                            id='answer_disputes', replace_existing=True, max_instances=1, coalesce=True)
 
+    if app.config.get('WRITING_REVIEW_ENABLED'):
+        from app.curriculum.writing_reviews import process_writing_reviews
+
+        _scheduler.add_job(process_writing_reviews, 'interval', minutes=1, args=[app],
+                           id='writing_reviews', replace_existing=True, max_instances=1, coalesce=True)
+
     def account_deletion_notices_wrapper():
         from app.auth.account_deletion_notifications import process_admin_deletion_notices
         with app.app_context():
