@@ -820,3 +820,32 @@ def _grammar_topic_practiced_today(
     if module_id is not None:
         curric_q = curric_q.filter(Lessons.module_id == module_id)
     return bool(db.session.query(curric_q.exists()).scalar() or False)
+
+
+def replace_unavailable_app_store_reading(user: Any, book: Any, db: Any) -> None:
+    """Replace a blocked pending reading only after the learner selects a new book."""
+    from app.books.access import app_store_book_denial
+    from app.books.models import Book
+    from app.daily_plan.items.reading import build_reading_item
+    from app.daily_plan.models import DailyPlanLog
+    from app.utils.time_utils import get_user_local_date
+
+    row = DailyPlanLog.query.filter_by(
+        user_id=user.id, plan_date=get_user_local_date(user.id, db.session),
+    ).with_for_update().first()
+    snapshot = _valid_snapshot(row.plan_json) if row is not None and not row.secured_at else None
+    if not snapshot:
+        return
+    for index, item in enumerate(snapshot['items']):
+        old_id = (item.get('data') or {}).get('book_id')
+        if item.get('kind') != 'reading' or not isinstance(old_id, int) or old_id == book.id:
+            continue
+        old_book = db.session.get(Book, old_id)
+        if not app_store_book_denial(user, old_book) or _is_item_completed(user.id, item, db):
+            continue
+        replacement = build_reading_item(user.id, db)
+        if replacement is not None:
+            items = list(snapshot['items'])
+            items[index] = replacement.to_dict()
+            row.plan_json = {**snapshot, 'items': items}
+        return

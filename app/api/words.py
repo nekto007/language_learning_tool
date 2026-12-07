@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from sqlalchemy import func, or_
 
+from app.api.book_policy import app_store_request, book_policy_endpoint
 from app.api.decorators import api_auth_required
 from app.api.errors import api_error
 from app.utils.db import db
@@ -17,6 +18,7 @@ api_words = Blueprint('api_words', __name__)
 
 @api_words.route('/words', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_words():
     # Get query parameters
     status = request.args.get('status', type=int)
@@ -51,10 +53,10 @@ def get_words():
         query = query.filter(CollectionWords.id.in_(new_system_words))
 
     if book_id is not None:
-        from app.books.access import visible_books_filter
+        from app.books.access import app_store_books_filter, visible_books_filter
         from app.books.models import Book
         from app.words.models import word_book_link
-        if db.session.query(Book.id).filter(Book.id == book_id, visible_books_filter(current_user)).first() is None:
+        if db.session.query(Book.id).filter(Book.id == book_id, (app_store_books_filter(current_user) if app_store_request() else visible_books_filter(current_user))).first() is None:
             return api_error('not_found', 'Book not found', 404)
         query = query.join(
             word_book_link,
@@ -128,17 +130,18 @@ def get_words():
 
 @api_words.route('/words/<int:word_id>', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_word(word_id):
     word = CollectionWords.query.get_or_404(word_id)
 
     # Get books containing this word
     from app.books.models import Book
-    from app.books.access import visible_books_filter
+    from app.books.access import app_store_books_filter, visible_books_filter
     from app.words.models import word_book_link
 
     books_query = db.select(Book, word_book_link.c.frequency) \
         .join(word_book_link, Book.id == word_book_link.c.book_id) \
-        .where(word_book_link.c.word_id == word_id, visible_books_filter(current_user))
+        .where(word_book_link.c.word_id == word_id, (app_store_books_filter(current_user) if app_store_request() else visible_books_filter(current_user)))
 
     books_result = db.session.execute(books_query).all()
 

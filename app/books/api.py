@@ -16,6 +16,8 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from app import csrf
+from app.api.book_policy import app_store_book_error, app_store_request, book_policy_endpoint
+from app.api.errors import api_error
 from app.books.models import Bookmark, Chapter
 from app.study.models import UserWord
 from app.utils.db import db
@@ -265,10 +267,16 @@ if not pymorphy2_available:
 
 @books_api.route('/audio/<int:book_id>/chapter/<int:chapter_num>')
 @login_required
+@book_policy_endpoint
 def serve_chapter_audio(book_id: int, chapter_num: int):
     """Serve audio file for a book chapter with Range request support."""
     chapter = Chapter.query.filter_by(book_id=book_id, chap_num=chapter_num).first_or_404()
     book = chapter.book
+    if app_store_request():
+        from app.books.access import app_store_book_audio_allowed
+
+        if not app_store_book_audio_allowed(current_user, book):
+            return api_error('audio_unavailable', 'Аудио книги недоступно', 404)
     if not book.is_published and not current_user.is_admin:
         return 'Not found', 404
     from app.books.access import can_user_access_book
@@ -1084,6 +1092,8 @@ def reading_session_start():
     chapter = Chapter.query.get(chapter_id)
     if chapter is None:
         return api_error('not_found', 'chapter not found', 404)
+    if app_store_request() and (denial := app_store_book_error(current_user, chapter.book)):
+        return denial
     if not chapter.book.is_published and not current_user.is_admin:
         return api_error('not_found', 'chapter not found', 404)
     from app.books.access import can_user_access_book
@@ -1238,6 +1248,10 @@ def close_reading_session_response(data, *, max_duration_seconds=None):
         return api_error('not_found', 'session not found', 404)
     if existing.user_id != current_user.id:
         return api_error('forbidden', 'session does not belong to current user', 403)
+    if app_store_request():
+        chapter = db.session.get(Chapter, existing.chapter_id)
+        if denial := app_store_book_error(current_user, chapter.book if chapter else None):
+            return denial
 
     raw_hint = data.get('current_offset_pct')
     current_offset_hint: Optional[float] = None

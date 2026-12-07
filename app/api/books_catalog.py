@@ -22,9 +22,10 @@ from flask.typing import ResponseReturnValue
 from flask_login import current_user
 from sqlalchemy import exists, func, or_, select
 
+from app.api.book_policy import app_store_book_error, app_store_request, book_policy_endpoint
 from app.api.decorators import api_auth_required
 from app.api.errors import api_error
-from app.books.access import accessible_books_filter, can_user_access_book
+from app.books.access import accessible_books_filter, app_store_books_filter, can_user_access_book
 from app.books.models import Book, Chapter, UserChapterProgress
 from app.books.progress import _progress_from_records, get_book_completion_state, get_completed_book_ids
 from app.books.readability import book_has_text, chapter_has_text
@@ -68,6 +69,7 @@ def _level_window_codes(user_level_code: str) -> list[str]:
 
 @api_books_catalog.route('/books/catalog', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_books_catalog():
     """Return books filtered to the user's level window."""
     requested_level = request.args.get('level')
@@ -79,9 +81,9 @@ def get_books_catalog():
         db.session.query(Book)
         .filter(book_has_text(Book.id))
         .filter(Book.is_published == True)
-        .filter(accessible_books_filter(current_user))
+        .filter(_catalog_rights(current_user))
     )
-    if not current_user.is_admin:
+    if not current_user.is_admin or app_store_request():
         query = query.filter(book_allows_learner_text())
     if codes:
         query = query.filter(Book.level.in_(codes))
@@ -102,7 +104,11 @@ def get_books_catalog():
     if request.args.get('include_library') == '1':
         result['library_books'] = _account_library(current_user)
     shelf_books = result['books'] + [item['book'] for item in result.get('library_books', [])]
-    _add_book_courses(shelf_books)
+    if app_store_request():
+        for book in shelf_books:
+            book['book_courses'] = []
+    else:
+        _add_book_courses(shelf_books)
     response = jsonify(result)
     response.headers["Cache-Control"] = "private, no-store"
     return response
@@ -110,6 +116,7 @@ def get_books_catalog():
 
 @api_books_catalog.route('/books/<int:book_id>/plan-excerpt', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_plan_excerpt(book_id: int) -> ResponseReturnValue:
     """Project a short, read-only learner excerpt for the configured book."""
     book = db.session.get(Book, book_id)
@@ -185,6 +192,10 @@ def _utc(value):
     return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
 
 
+def _catalog_rights(user):
+    return app_store_books_filter(user) if app_store_request() else accessible_books_filter(user)
+
+
 def _account_library(user):
     """Batch account history; no chapter text, per-book queries or shared cache."""
     from app.books.reading_session import CHAPTER_COMPLETION_THRESHOLD
@@ -193,7 +204,7 @@ def _account_library(user):
     has_progress = exists(select(UserChapterProgress.chapter_id).join(
         Chapter, Chapter.id == UserChapterProgress.chapter_id,
     ).where(UserChapterProgress.user_id == user.id, Chapter.book_id == Book.id))
-    query = db.session.query(Book).filter(accessible_books_filter(user)).filter(
+    query = db.session.query(Book).filter(_catalog_rights(user)).filter(
         or_(has_progress, Book.id == pref.book_id) if pref else has_progress,
     )
     if not getattr(user, 'is_admin', False):
@@ -242,6 +253,7 @@ def _account_library(user):
 
 @api_books_catalog.route('/books/select', methods=['POST'])
 @api_auth_required
+@book_policy_endpoint
 def select_book():
     """Persist the user's chosen reading book and return the refreshed slot."""
     data = request.get_json(silent=True)
@@ -250,9 +262,13 @@ def select_book():
     if not isinstance(book_id, int) or isinstance(book_id, bool):
         return api_error('invalid_book_id', 'book_id must be an integer', 400)
 
-    book = db.session.get(Book, book_id)
+    book = (Book.query.filter_by(id=book_id).with_for_update(read=True).first()
+            if app_store_request() else db.session.get(Book, book_id))
     if book is None:
         return api_error('book_not_found', 'Book not found', 404)
+
+    if app_store_request() and (denial := app_store_book_error(current_user, book, selection=True)):
+        return denial
 
     # Drafts must look nonexistent to non-admins, the same verdict every
     # reader route gives (app/books/routes.py:358 et al). ``can_user_access_book``
@@ -297,6 +313,9 @@ def select_book():
         else:
             pref.book_id = book.id
             pref.selected_at = datetime.now(timezone.utc)
+        if app_store_request():
+            from app.daily_plan.snapshot import replace_unavailable_app_store_reading
+            replace_unavailable_app_store_reading(current_user, book, db)
         db.session.commit()
     except Exception:
         db.session.rollback()

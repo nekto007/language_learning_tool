@@ -109,3 +109,43 @@ def accessible_books_filter(user) -> Any:
     if _user_has_books_module(user):
         return or_(public_domain, licensed_ok)
     return or_(public_domain, and_(Book.is_free_access.is_(True), Book.rights_status == 'licensed', licensed_ok))
+
+
+def app_store_book_denial(user: Any, book: Book | None) -> str | None:
+    """Apply the published learner policy even for administrative accounts."""
+    if book is None or not book.is_published or not getattr(user, 'is_authenticated', False):
+        return 'unavailable'
+    if book.rights_status == 'public_domain':
+        return None
+    if book.rights_status != 'licensed':
+        return 'channel_restricted'
+    if book.license_is_expired:
+        return 'expired'
+    if not book.is_free_access and not _user_has_books_module(user):
+        return 'access_revoked'
+    if book.allowed_text_percent == 0:
+        return 'text_unavailable'
+    return None
+
+
+def app_store_books_filter(user: Any) -> Any:
+    if not getattr(user, 'is_authenticated', False):
+        return Book.id.is_(None)
+    licensed = and_(
+        Book.rights_status == 'licensed',
+        or_(Book.expiration_date.is_(None), Book.expiration_date >= datetime.now(timezone.utc).date()),
+        or_(Book.allowed_text_percent.is_(None), Book.allowed_text_percent > 0),
+    )
+    if not _user_has_books_module(user):
+        licensed = and_(licensed, Book.is_free_access.is_(True))
+    return and_(Book.is_published.is_(True), or_(Book.rights_status == 'public_domain', licensed))
+
+
+def app_store_book_audio_allowed(user: Any, book: Book) -> bool:
+    if app_store_book_denial(user, book):
+        return False
+    if book.audio_rights_status == 'public_domain':
+        return True
+    return book.audio_rights_status == 'licensed' and (
+        book.expiration_date is None or book.expiration_date >= datetime.now(timezone.utc).date()
+    )

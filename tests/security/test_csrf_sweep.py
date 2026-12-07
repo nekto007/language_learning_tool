@@ -75,6 +75,7 @@ CSRF_EXEMPT_ALLOWLIST = {
     'app.api.native_reading.save_reading_progress_native': 'JWT-only; cookie authentication rejected',
     'app.api.native_reading.start_reading_native': 'JWT-only; cookie authentication rejected',
     'app.api.native_reading.end_reading_native': 'JWT-only; cookie authentication rejected',
+    'app.api.native_reading.check_book_access': 'Read-only JWT-only policy check; cookie authentication rejected',
     'app.api.native_lessons.review_native_translation': 'JWT-only; cookie authentication rejected',
     'app.api.native_cards.start_cards': 'JWT-only; cookie authentication rejected',
     'app.api.native_cards.grade_cards': 'JWT-only; cookie authentication rejected',
@@ -151,6 +152,7 @@ SWEEP_MAY_REACH = {
     'app.api.native_reading.save_reading_progress_native',
     'app.api.native_reading.start_reading_native',
     'app.api.native_reading.end_reading_native',
+    'app.api.native_reading.check_book_access',  # Bearer decorator returns 401 before the read-only handler.
     'app.api.native_lessons.review_native_translation',
     'app.api.native_cards.start_cards',
     'app.api.native_cards.grade_cards',

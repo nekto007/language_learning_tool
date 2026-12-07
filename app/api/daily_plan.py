@@ -2,11 +2,13 @@
 
 import json
 import logging
+from dataclasses import replace
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, jsonify, request, session, url_for
 from flask_login import current_user
 
+from app.api.book_policy import app_store_request, book_policy_endpoint, project_app_store_plan, project_app_store_summary
 from app.api.decorators import api_auth_required
 from app.api.errors import api_error
 from app.utils.db import db
@@ -339,6 +341,7 @@ def _compute_goal_progress(user, tz: str) -> dict:
 
 @api_daily_plan.route('/daily-status')
 @api_auth_required
+@book_policy_endpoint
 def daily_status():
     """Unified daily status: plan + summary + streak + yesterday — one request."""
     from app.achievements.streak_service import compute_plan_steps, process_streak_on_activity
@@ -537,12 +540,17 @@ def daily_status():
     if plan.get('mode') == 'paused':
         payload['plan_paused'] = True
         payload['paused_until'] = plan.get('paused_until')
+    if app_store_request():
+        payload['plan'] = project_app_store_plan(plan, current_user)
+        payload['summary'] = project_app_store_summary(summary, current_user)
+        payload['plan_completion'] = compute_plan_steps(payload['plan'], summary)[0]
     return jsonify(payload)
 
 
 
 @api_daily_plan.route('/daily-plan')
 @api_auth_required
+@book_policy_endpoint
 def daily_plan():
     """Get user's daily study plan.
 
@@ -586,6 +594,8 @@ def daily_plan():
 
     from app.study.services import SRSService
     srs_limit_reason = SRSService.get_adaptive_limit_reason(user_id)
+    if app_store_request():
+        plan = project_app_store_plan(plan, current_user)
     payload = {'success': True, 'route_state': route_state, **plan}
     if srs_limit_reason != 'normal':
         payload['srs_limit_reason'] = srs_limit_reason
@@ -594,6 +604,7 @@ def daily_plan():
 
 @api_daily_plan.route('/daily-summary')
 @api_auth_required
+@book_policy_endpoint
 def daily_summary():
     """Get summary of today's learning activity.
 
@@ -623,6 +634,8 @@ def daily_summary():
     user_id = current_user.id
     summary = get_daily_summary(user_id, tz=tz)
 
+    if app_store_request():
+        summary = project_app_store_summary(summary, current_user)
     return jsonify({'success': True, **summary})
 
 
@@ -715,6 +728,7 @@ def daily_race_status():
 
 @api_daily_plan.route('/daily-plan/next-slot')
 @api_auth_required
+@book_policy_endpoint
 def daily_plan_next_slot():
     """Return the next plan slot relative to the caller's current slot.
 
@@ -740,16 +754,32 @@ def daily_plan_next_slot():
         current_lesson_id = None
 
     try:
-        ctx = build_lesson_context(
-            current_user.id,
-            db,
-            current_lesson_id=current_lesson_id,
-            # Force the plan-aware branch — the API URL itself has no
-            # ?from=linear_plan so we pass the canonical value explicitly
-            # rather than relying on the Referer header.
-            from_param='linear_plan',
-            slot_param=current_kind_raw,
-        )
+        if app_store_request():
+            from app.daily_plan.linear.lesson_context import build_lesson_context_from_plan
+            from app.daily_plan.service import get_daily_plan_unified
+
+            plan = project_app_store_plan(get_daily_plan_unified(current_user.id), current_user)
+            required = plan.get('required') or []
+            optional = plan.get('optional') or []
+            selectable_slots = [item if item.get('url') else {**item, 'blocked': True}
+                                for item in required + optional]
+            ctx = build_lesson_context_from_plan(
+                {'slots': selectable_slots, 'baseline_slots': required},
+                current_kind_raw, current_lesson_id, url_for('words.dashboard'),
+            )
+            if any((item.get('data') or {}).get('book_selection_required') for item in required):
+                ctx = replace(ctx, day_secured=False)
+        else:
+            ctx = build_lesson_context(
+                current_user.id,
+                db,
+                current_lesson_id=current_lesson_id,
+                # Force the plan-aware branch — the API URL itself has no
+                # ?from=linear_plan so we pass the canonical value explicitly
+                # rather than relying on the Referer header.
+                from_param='linear_plan',
+                slot_param=current_kind_raw,
+            )
     except Exception:
         logger.exception("next-slot: build_lesson_context failed user=%s", current_user.id)
         return jsonify({'success': False, 'day_secured': False, 'next': None}), 200
@@ -774,6 +804,7 @@ def daily_plan_next_slot():
 
 @api_daily_plan.route('/daily-plan/continuation')
 @api_auth_required
+@book_policy_endpoint
 def daily_plan_continuation():
     """Return up to 3 continuation tasks after day is secured.
 
@@ -793,6 +824,14 @@ def daily_plan_continuation():
     except Exception:
         logger.exception("get_next_best_step failed for user=%s", user_id)
         steps = []
+
+    if app_store_request():
+        from app.books.access import app_store_book_denial
+        from app.books.models import Book
+
+        steps = [step for step in steps if step.kind != 'reading' or not app_store_book_denial(
+            current_user, db.session.get(Book, step.data.get('book_id')),
+        )]
 
     def _serialize(s):
         return {

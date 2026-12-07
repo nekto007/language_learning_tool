@@ -11,7 +11,8 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.api.decorators import api_auth_required
 from app.api.errors import api_error
-from app.books.access import can_user_access_book
+from app.api.book_policy import app_store_book_access, app_store_book_error, app_store_request, book_policy_endpoint
+from app.books.access import app_store_books_filter, can_user_access_book
 from app.books.chapter_revisions import ChapterRevisionRace, chapter_toc_query, confirmed_chapter_revisions
 from app.books.models import Block, Book, Chapter, Task, UserChapterProgress
 from app.books.short_readings import reading_summary
@@ -44,6 +45,8 @@ def _block_gate(block, not_found_message: str):
 
 def _book_gate(book, not_found_message: str):
     """Shared verdict once the owning book has been resolved (or has not)."""
+    if app_store_request():
+        return app_store_book_error(current_user, book)
     if book is None or _draft_hidden(book):
         return api_error('not_found', not_found_message, 404)
     if not can_user_access_book(current_user, book):
@@ -70,10 +73,12 @@ def _task_gate(task, not_found_message: str):
 
 @api_books.route('/books', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_books():
     from app.books.access import accessible_books_filter
 
-    books_query = db.select(Book).where(accessible_books_filter(current_user))
+    rights = app_store_books_filter(current_user) if app_store_request() else accessible_books_filter(current_user)
+    books_query = db.select(Book).where(rights)
     if not getattr(current_user, 'is_admin', False):
         books_query = books_query.where(Book.is_published.is_(True))
     books = db.session.execute(books_query).scalars().all()
@@ -91,8 +96,11 @@ def get_books():
 
 @api_books.route('/books/<int:book_id>', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_book(book_id):
     book = Book.query.get_or_404(book_id)
+    if app_store_request() and (denial := app_store_book_error(current_user, book)):
+        return denial
     if _draft_hidden(book):
         return api_error('not_found', 'Book not found', 404)
     if not can_user_access_book(current_user, book):
@@ -173,12 +181,15 @@ def _chapter_list_response(book: Book, *, confirmed: bool) -> ResponseReturnValu
     if denial := _book_gate(book, 'Book not found'):
         return denial
     if not confirmed:
-        chapters = db.session.execute(chapter_toc_query(book.id)).mappings()
-        return jsonify([dict(chapter) for chapter in chapters])
+        chapters = [dict(chapter) for chapter in db.session.execute(chapter_toc_query(book.id)).mappings()]
+        if app_store_request():
+            for chapter in chapters:
+                chapter['audio_url'] = None
+        return jsonify(chapters)
     if db.session.get_bind().dialect.name != 'postgresql':
         return api_error('chapter_revisions_unavailable', 'Chapter revisions are temporarily unavailable', 503)
     try:
-        chapters = confirmed_chapter_revisions(book, admin=current_user.is_admin)
+        chapters = confirmed_chapter_revisions(book, admin=current_user.is_admin and not app_store_request())
     except ChapterRevisionRace:
         return api_error('chapter_revision_race', 'Chapter revisions changed; retry', 503)
     except ProgrammingError as exc:
@@ -188,6 +199,9 @@ def _chapter_list_response(book: Book, *, confirmed: bool) -> ResponseReturnValu
         db.session.rollback()
         logger.warning('Confirmed chapter revisions requested before their schema is available')
         return api_error('chapter_revisions_unavailable', 'Chapter revisions are temporarily unavailable', 503)
+    if app_store_request():
+        for chapter in chapters:
+            chapter['audio_url'] = None
     response = jsonify(chapters)
     response.headers['Cache-Control'] = 'private, no-store'
     return response
@@ -195,6 +209,7 @@ def _chapter_list_response(book: Book, *, confirmed: bool) -> ResponseReturnValu
 
 @api_books.route('/books/<slug>/chapters', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_book_chapters_by_slug(slug: str) -> ResponseReturnValue:
     confirmed = request.args.get('text_revisions') == 'confirmed'
     query = Book.query.filter_by(slug=slug)
@@ -206,6 +221,7 @@ def get_book_chapters_by_slug(slug: str) -> ResponseReturnValue:
 
 @api_books.route('/books/<int:book_id>/chapters', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_book_chapters(book_id: int) -> ResponseReturnValue:
     confirmed = request.args.get('text_revisions') == 'confirmed'
     if confirmed and db.session.get_bind().dialect.name == 'postgresql':
@@ -217,12 +233,15 @@ def get_book_chapters(book_id: int) -> ResponseReturnValue:
 
 @api_books.route('/books/<int:book_id>/chapters/<int:chapter_num>', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_chapter_content(book_id, chapter_num):
     """
     Get chapter content with navigation info
     Returns: {"id": 12, "num": 1, "text": "...", "next": 2, "prev": null}
     """
     book = Book.query.get_or_404(book_id)
+    if app_store_request() and (denial := app_store_book_error(current_user, book)):
+        return denial
     if _draft_hidden(book):
         return api_error('not_found', 'Book not found', 404)
     if not can_user_access_book(current_user, book):
@@ -246,7 +265,7 @@ def get_chapter_content(book_id, chapter_num):
         chap_num=chapter_num - 1
     ).first()
 
-    text, text_truncated, text_access = chapter_text_with_access(book, chapter.text_raw, admin=current_user.is_admin)
+    text, text_truncated, text_access = chapter_text_with_access(book, chapter.text_raw, admin=current_user.is_admin and not app_store_request())
     response_data = {
         'id': chapter.id,
         'num': chapter.chap_num,
@@ -261,6 +280,9 @@ def get_chapter_content(book_id, chapter_num):
         'next': next_chapter.chap_num if next_chapter else None,
         'prev': prev_chapter.chap_num if prev_chapter else None
     }
+
+    if app_store_request():
+        response_data['book_access'] = app_store_book_access(current_user, book, book.id)
 
     # Check if client accepts gzip
     if 'gzip' in request.headers.get('Accept-Encoding', ''):
@@ -279,6 +301,7 @@ def get_chapter_content(book_id, chapter_num):
 # CSRF protection REQUIRED
 @api_books.route('/progress', methods=['PATCH'])
 @api_auth_required
+@book_policy_endpoint
 def update_chapter_progress():
     """
     Update reading progress
@@ -306,6 +329,8 @@ def update_chapter_progress():
         return api_error('chapter_book_mismatch', 'Chapter does not belong to the specified book', 400)
 
     book = chapter.book
+    if app_store_request() and (denial := app_store_book_error(current_user, book)):
+        return denial
     if book is None or _draft_hidden(book):
         return api_error('not_found', 'Chapter not found', 404)
     if not can_user_access_book(current_user, book):
@@ -451,12 +476,15 @@ def update_chapter_progress():
 
 @api_books.route('/books/<int:book_id>/progress', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_book_chapter_progress(book_id):
     """
     Get user's reading progress for a book
     Returns current chapter and offset
     """
     book = Book.query.get_or_404(book_id)
+    if app_store_request() and (denial := app_store_book_error(current_user, book)):
+        return denial
     if _draft_hidden(book):
         return api_error('not_found', 'Book not found', 404)
 
@@ -695,6 +723,7 @@ def get_word_translation(word):
 
 @api_books.route('/book/<int:book_id>/content', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_book_content(book_id):
     """Get book content for reading assignment"""
     start_position = request.args.get('start_position', type=int, default=0)
@@ -745,6 +774,7 @@ def get_book_content(book_id):
 
 @api_books.route('/tasks/<int:task_id>', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_task(task_id):
     """
     Get task by ID with its payload
@@ -780,6 +810,7 @@ def get_task(task_id):
 
 @api_books.route('/blocks/<int:block_id>/tasks', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_block_tasks(block_id):
     """
     Get all tasks for a specific block
@@ -821,6 +852,7 @@ def get_block_tasks(block_id):
 
 @api_books.route('/blocks/<int:block_id>', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_block(block_id):
     """
     Get block information with task types
@@ -861,6 +893,7 @@ def get_block(block_id):
 
 @api_books.route('/chapters/<int:chapter_id>', methods=['GET'])
 @api_auth_required
+@book_policy_endpoint
 def get_chapter_by_id(chapter_id):
     """
     Get chapter by ID with text and audio URL
@@ -872,12 +905,10 @@ def get_chapter_by_id(chapter_id):
         chapter = Chapter.query.get_or_404(chapter_id)
 
         book = chapter.book
-        if book is None or _draft_hidden(book):
-            return api_error('not_found', 'Chapter not found', 404)
-        if not can_user_access_book(current_user, book):
-            return api_error('forbidden', 'Access denied', 403)
+        if denial := _book_gate(book, 'Chapter not found'):
+            return denial
 
-        text, text_truncated, text_access = chapter_text_with_access(book, chapter.text_raw, admin=current_user.is_admin)
+        text, text_truncated, text_access = chapter_text_with_access(book, chapter.text_raw, admin=current_user.is_admin and not app_store_request())
         return jsonify({
             'success': True,
             'chapter': {
@@ -888,9 +919,10 @@ def get_chapter_by_id(chapter_id):
                 'text_truncated': text_truncated,
                 'text_access': text_access,
                 'text_revision': chapter_text_revision(text, text_access),
-                'audio_url': chapter.audio_url,
+                'audio_url': None if app_store_request() else chapter.audio_url,
                 'words': chapter.words,
-                'book_id': chapter.book_id
+                'book_id': chapter.book_id,
+                **({'book_access': app_store_book_access(current_user, book, book.id)} if app_store_request() else {}),
             }
         })
 
