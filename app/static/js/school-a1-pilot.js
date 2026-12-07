@@ -8,7 +8,7 @@ function normalizeText(text) {
 function evaluateActivity(activity, answer, unlisted) {
     if (activity.kind === 'matching') {
         if (activity.pairs.some(pair => !answer[pair.left_id])) {
-            return {verdict: 'incomplete', lines: ['Выберите слово для каждого числа.']};
+            return {verdict: 'incomplete', lines: [activity.match_incomplete || 'Выберите слово для каждого числа.']};
         }
         const differences = activity.pairs.filter(pair => answer[pair.left_id] !== pair.right_id);
         return differences.length
@@ -20,11 +20,14 @@ function evaluateActivity(activity, answer, unlisted) {
         const option = activity.options.find(candidate => candidate.id === answer);
         return answer === activity.correct_option_id
             ? {verdict: 'correct', lines: [activity.explanation_ru]}
-            : {verdict: 'review', lines: [option?.feedback_ru || unlisted, activity.explanation_ru]};
+            : {verdict: 'review', lines: activity.default_feedback_in_explanation
+                ? [activity.explanation_ru] : [option?.feedback_ru || unlisted, activity.explanation_ru]};
     }
-    const normalized = normalizeText(answer);
+    const normalize = activity.answer_format === 'single_word'
+        ? text => text.trim().toLowerCase() : normalizeText;
+    const normalized = normalize(answer);
     if (!normalized) return {verdict: 'incomplete', lines: ['Напишите ответ по-английски.']};
-    if (activity.accepted.some(candidate => normalizeText(candidate) === normalized)) {
+    if (activity.accepted.some(candidate => normalize(candidate) === normalized)) {
         return {verdict: 'correct', lines: [activity.explanation_ru]};
     }
     const example = activity.recheck_examples.find(candidate => normalizeText(candidate.input) === normalized);
@@ -43,6 +46,7 @@ function startPilot() {
     const check = byId('school-check');
     const next = byId('school-next');
     const finish = byId('school-finish');
+    const lessonButtons = [...document.querySelectorAll('[data-starter-lesson]')];
     let index = 0;
     let readAnswer;
 
@@ -54,12 +58,22 @@ function startPilot() {
     }
 
     function renderReference(stage, activity) {
+        previousReference.replaceChildren();
+        if (pack.starter) {
+            if (activity.worked_example) {
+                const details = element('details', '', 'school-reference');
+                details.append(element('summary', 'Посмотреть пример'), element('p', activity.worked_example));
+                previousReference.append(details);
+            } else if (activity.id === 'transfer-1') {
+                previousReference.append(element('p', 'Можно попробовать прочитать вслух. Здесь проверяется написание.'));
+            }
+            return;
+        }
         const guideGoals = {
             'numbers-reference': 'num.',
             'objects-reference': 'lex.',
             'ownership-reference': 'own.',
         };
-        previousReference.replaceChildren();
         for (const id of stage.reference_ids) {
             if (!activity.goals.some(goal => goal.startsWith(guideGoals[id]))) continue;
             const guide = pack.review_cards.find(card => card.id === id);
@@ -83,8 +97,8 @@ function startPilot() {
             const row = element('label', '', 'school-match');
             const select = element('select');
             select.lang = 'en';
-            select.setAttribute('aria-label', 'Число ' + number.label);
-            const placeholder = new Option('Выберите слово', '');
+            select.setAttribute('aria-label', (activity.match_label || 'Число') + ' ' + number.label);
+            const placeholder = new Option(pack.starter ? 'Буква' : 'Выберите слово', '');
             placeholder.lang = 'ru';
             select.append(placeholder, ...activity.right.map(word => new Option(word.label, word.id)));
             row.append(element('span', number.label), select);
@@ -100,7 +114,7 @@ function startPilot() {
         group.setAttribute('aria-labelledby', 'school-heading');
         for (const option of activity.options) {
             const label = element('label', '', 'school-option');
-            label.lang = 'en';
+            label.lang = activity.option_language || 'en';
             const radio = element('input');
             radio.type = 'radio';
             radio.name = 'school-choice';
@@ -128,9 +142,20 @@ function startPilot() {
     function render(focus) {
         const {stage, activity} = activities[index];
         heading.textContent = activity.prompt_ru;
-        byId('school-stage').textContent = stage.title_ru;
-        byId('school-progress').textContent = 'Задание ' + (index + 1) + ' из ' + activities.length;
-        byId('school-scenario').textContent = stage.context_ru;
+        if (pack.starter) {
+            const lessonNumber = pack.stages.indexOf(stage) + 1;
+            const activityNumber = stage.activities.indexOf(activity) + 1;
+            byId('school-stage').textContent = 'Урок ' + lessonNumber + ' из ' + pack.stages.length + ' · ' + stage.title_ru;
+            byId('school-progress').textContent = 'Задание ' + activityNumber + ' из ' + stage.activities.length;
+            for (const button of lessonButtons) {
+                if (button.dataset.starterLesson === stage.id) button.setAttribute('aria-current', 'step');
+                else button.removeAttribute('aria-current');
+            }
+        } else {
+            byId('school-stage').textContent = stage.title_ru;
+            byId('school-progress').textContent = 'Задание ' + (index + 1) + ' из ' + activities.length;
+        }
+        byId('school-scenario').textContent = stage.context_ru || '';
         renderReference(stage, activity);
         input.replaceChildren();
         if (activity.kind === 'matching') readAnswer = renderMatching(activity);
@@ -193,6 +218,14 @@ function startPilot() {
         index = 0;
         render(true);
     });
+    for (const button of lessonButtons) {
+        button.disabled = false;
+        button.addEventListener('click', () => {
+            index = activities.findIndex(({stage}) => stage.id === button.dataset.starterLesson);
+            byId('starter-lessons').open = false;
+            render(true);
+        });
+    }
     feedback.classList.add('school-feedback');
     render(false);
 }

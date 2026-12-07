@@ -1,0 +1,253 @@
+{
+  "id": "starter.alphabet.lesson-1",
+  "version": "0.1.0-draft.1",
+  "module": "starter.alphabet",
+  "title": "Первые шесть букв",
+  "optional": true,
+  "intro": "Посмотрите, как выглядят шесть букв. Затем соберите из них короткие слова. Можно в любой момент перейти к A1.",
+  "alphabet_reference": {
+    "id": "starter.alphabet.az",
+    "visible_from_start": true
+  },
+  "continue": {
+    "label": "Перейти к A1",
+    "href": "/learn/1/"
+  },
+  "mode": {
+    "audio_available": false,
+    "assessment": "visual_and_written_self_check",
+    "persist_answers": false
+  },
+  "references": [
+    {
+      "title": "Имена букв",
+      "description": "Имена произносят, когда называют буквы по одной.",
+      "items": [
+        {
+          "letter": "M",
+          "name": "/em/"
+        },
+        {
+          "letter": "S",
+          "name": "/es/"
+        },
+        {
+          "letter": "T",
+          "name": "/tiː/"
+        },
+        {
+          "letter": "A",
+          "name": "/eɪ/"
+        },
+        {
+          "letter": "I",
+          "name": "/aɪ/"
+        },
+        {
+          "letter": "P",
+          "name": "/piː/"
+        }
+      ]
+    },
+    {
+      "title": "Звуки в этом уроке",
+      "description": "Между косыми чертами показаны звуки. Собирая слово, соединяйте звуки, из которых оно состоит.",
+      "items": [
+        {
+          "letter": "m",
+          "sound": "/m/"
+        },
+        {
+          "letter": "s",
+          "sound": "/s/"
+        },
+        {
+          "letter": "t",
+          "sound": "/t/"
+        },
+        {
+          "letter": "a",
+          "sound": "/æ/"
+        },
+        {
+          "letter": "i",
+          "sound": "/ɪ/"
+        },
+        {
+          "letter": "p",
+          "sound": "/p/"
+        }
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "letters",
+      "title": "Узнайте буквы",
+      "activities": [
+        {
+          "id": "letter-case-1",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "M",
+              "m"
+            ],
+            [
+              "S",
+              "s"
+            ],
+            [
+              "T",
+              "t"
+            ]
+          ]
+        },
+        {
+          "id": "letter-case-2",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "A",
+              "a"
+            ],
+            [
+              "I",
+              "i"
+            ],
+            [
+              "P",
+              "p"
+            ]
+          ]
+        },
+        {
+          "id": "letter-name",
+          "kind": "choice",
+          "prompt": "Какая строчная буква соответствует M?",
+          "options": [
+            "s",
+            "m"
+          ],
+          "accepted": [
+            "m"
+          ],
+          "feedback": "M и m — две формы одной буквы."
+        },
+        {
+          "id": "letter-order",
+          "kind": "choice",
+          "prompt": "В каком ряду буквы стоят в том же порядке, что и A · I · P?",
+          "options": [
+            "a · p · i",
+            "a · i · p"
+          ],
+          "accepted": [
+            "a · i · p"
+          ],
+          "feedback": "Меняется форма букв, порядок остаётся A, I, P."
+        }
+      ]
+    },
+    {
+      "id": "blend",
+      "title": "Соберите слова",
+      "introduction": "Посмотрите на буквы слева направо. Попробуйте соединить их звуки и напечатайте слово слитно.",
+      "activities": [
+        {
+          "id": "blend-mat",
+          "kind": "text",
+          "prompt": "m · a · t. Соедините буквы и введите одно слово.",
+          "accepted": [
+            "mat"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "word": "mat",
+            "ipa": "/mæt/",
+            "meaning": "коврик",
+            "feedback": "Соедините звуки букв слева направо.",
+            "audio": {
+              "id": "word.mat",
+              "url": null,
+              "release": "manual_after_check"
+            }
+          }
+        },
+        {
+          "id": "blend-sit",
+          "kind": "text",
+          "prompt": "s · i · t. Соедините буквы и введите одно слово.",
+          "accepted": [
+            "sit"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "word": "sit",
+            "ipa": "/sɪt/",
+            "meaning": "сесть или сидеть",
+            "feedback": "Соедините звуки букв слева направо.",
+            "audio": {
+              "id": "word.sit",
+              "url": null,
+              "release": "manual_after_check"
+            }
+          }
+        },
+        {
+          "id": "blend-tap",
+          "kind": "text",
+          "prompt": "t · a · p. Соедините буквы и введите одно слово.",
+          "accepted": [
+            "tap"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "word": "tap",
+            "ipa": "/tæp/",
+            "meaning": "слегка постучать",
+            "feedback": "Соедините звуки букв слева направо.",
+            "audio": {
+              "id": "word.tap",
+              "url": null,
+              "release": "manual_after_check"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "transfer",
+      "title": "Попробуйте новое слово",
+      "activities": [
+        {
+          "id": "transfer-1",
+          "kind": "text",
+          "prompt": "m · a · p. Проверьте написание: соедините буквы и введите одно слово.",
+          "accepted": [
+            "map"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "word": "map",
+            "ipa": "/mæp/",
+            "meaning": "карта",
+            "feedback": "Те же три буквы в указанном порядке дают новое слово.",
+            "audio": {
+              "id": "word.map",
+              "url": null,
+              "release": "manual_after_attempt"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "finish": "Вы сопоставили формы букв и собрали слова. Перейдите к A1 или откройте следующий короткий урок, когда захотите."
+}

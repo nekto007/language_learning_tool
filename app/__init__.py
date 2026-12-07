@@ -486,7 +486,7 @@ def create_app(config_class=Config):
         from flask import redirect, request, url_for
         from flask_login import current_user
 
-        if request.endpoint in {'refresh_csrf_token', 'landing.school_a1_pilot'}:
+        if request.endpoint in {'refresh_csrf_token', 'landing.school_a1_pilot', 'landing.starter_phonics_pilot'}:
             return None
 
         try:
