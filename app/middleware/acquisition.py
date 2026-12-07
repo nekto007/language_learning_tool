@@ -45,7 +45,7 @@ def add_acquisition_capture(app: Flask) -> None:
     @app.before_request
     def capture_acquisition() -> None:
         # Cheap early-outs first.
-        if request.method != 'GET':
+        if request.method != 'GET' or request.endpoint == 'landing.school_a1_pilot':
             return
         path = request.path or ''
         if any(path.startswith(p) for p in _SKIP_PREFIXES):

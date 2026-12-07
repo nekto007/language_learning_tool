@@ -240,6 +240,7 @@ class Config:
 
     OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
     OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "").strip()
+    SCHOOL_A1_PILOT_ENABLED = os.environ.get("SCHOOL_A1_PILOT_ENABLED", "").lower() in ("1", "true", "yes")
     WRITING_REVIEW_ENABLED = os.environ.get("WRITING_REVIEW_ENABLED", "").lower() in ("1", "true", "yes")
     WRITING_REVIEW_OPENAI_MODEL = os.environ.get("WRITING_REVIEW_OPENAI_MODEL", "").strip()
     WRITING_REVIEW_OWNER_USER_ID = os.environ.get("WRITING_REVIEW_OWNER_USER_ID", "").strip()
