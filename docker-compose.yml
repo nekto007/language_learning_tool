@@ -55,6 +55,11 @@ services:
     <<: *app_runtime
     restart: always
     container_name: language_learning_tool_web
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "10"
     depends_on:
       release:
         condition: service_completed_successfully
@@ -71,6 +76,11 @@ services:
     <<: *app_runtime
     restart: always
     container_name: language_learning_tool_scheduler
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "10"
     depends_on:
       release:
         condition: service_completed_successfully
