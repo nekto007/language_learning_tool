@@ -131,14 +131,15 @@ def test_alert_thresholds_dedup_and_retention(
     assert not inspect(db.engine).get_foreign_keys(Event.__tablename__)
     now = datetime(2001, 1, 1, 12)
     telegram = Mock()
-    monkeypatch.setattr('app.monitoring.alerts._send_admin_telegram', telegram)
+    monkeypatch.setattr('app.monitoring.alerts.send_admin_telegram', telegram)
     inactive = User(username='inactive-learner-failure-admin', email='failure-inactive@example.invalid',
                     active=False, is_admin=True)
     inactive.set_password('test fixture only')
     db_session.add(inactive)
     repeated = [event(now - timedelta(minutes=m), error_code=None) for m in (1, 41, 120)]
     below = [event(now - timedelta(minutes=m), error_code='below') for m in (7, 120, 121)]
-    systemic = [event(now - timedelta(minutes=60), user_id=i, error_code='<systemic>')
+    systemic_code = "<systemic> & operator's alert"
+    systemic = [event(now - timedelta(minutes=60), user_id=i, error_code=systemic_code)
                 for i in (820001, 820002, 820003)]
     same_learner = [event(now, user_id=820020, error_code='not-systemic') for _ in range(2)]
     server = event(now, status=500, error_code='server')
@@ -154,7 +155,9 @@ def test_alert_thresholds_dedup_and_retention(
     assert Event.query.filter_by(id=old_id).first() is None
     notices = Notification.query.filter_by(user_id=admin_user.id, type='learner_failure').all()
     assert len(notices) == 3
-    assert any('&lt;systemic&gt;' in notice.message and 'error_code=%3Csystemic%3E' in notice.link for notice in notices)
+    systemic_notice = next(notice for notice in notices if 'user_id=' not in notice.link)
+    assert systemic_notice.message == f'{systemic_code}: 3 учеников за час'
+    assert 'error_code=%3Csystemic%3E+%26+operator%27s+alert' in systemic_notice.link
     assert any('user_id=820001' in notice.link for notice in notices)
     assert not Notification.query.filter_by(user_id=inactive.id, type='learner_failure').count()
     assert telegram.call_count == 3

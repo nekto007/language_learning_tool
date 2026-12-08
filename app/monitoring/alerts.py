@@ -3,14 +3,13 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from html import escape
 from urllib.parse import urlencode
 
 from sqlalchemy import func, or_, text
 
 from app.auth.models import User
-from app.feedback.routes import _send_admin_telegram
 from app.monitoring.models import LearnerFailureEvent as Event
+from app.notifications.admin_telegram import send_admin_telegram
 from app.notifications.services import create_notification
 from app.utils.db import db
 
@@ -115,12 +114,12 @@ def run_failure_monitoring(now: datetime | None = None) -> int:
                      min(event.created_at for event in alert.events) >= now - timedelta(days=days)), 30)
         link = '/admin/learner-failures?' + urlencode({'days': days, **alert.filters})
         for admin in admins:
-            create_notification(admin.id, _IN_APP_TYPE, _LABEL, escape(alert.description), link)
+            create_notification(admin.id, _IN_APP_TYPE, _LABEL, alert.description, link)
         for event in alert.events:
             event.alerted_at = now
         outgoing.append((alert.description, link))
     db.session.commit()
 
     for description, link in outgoing:
-        _send_admin_telegram(admins, title=f'<b>{_LABEL}</b>', body=description, author=None, detail_path=link)
+        send_admin_telegram(admins, title=f'<b>{_LABEL}</b>', body=description, detail_path=link)
     return len(outgoing)
