@@ -242,7 +242,7 @@ def _grade_card(head, rating, session_id):
     from app.srs.cards import ensure_card_directions
     from app.srs.constants import CardState, MAX_SESSION_ATTEMPTS, LEARNING_STEPS, RELEARNING_STEPS
     from app.srs.service import UnifiedSRSService
-    from app.srs.counting import count_new_cards_today
+    from app.srs.counting import count_new_cards_today, is_unseen_card
     StudySettings.get_settings(current_user.id, lock_for_update=True)
     user_word = UserWord.get_or_create(current_user.id, head['word_id'])
     if user_word.srs_excluded: return None, 'Это слово исключено из повторения.'
@@ -251,10 +251,17 @@ def _grade_card(head, rating, session_id):
         return None, 'Эта карточка уже изменилась на другом устройстве. Продолжаем со следующей.'
     if card is not None and card.is_buried:
         return None, 'Для этой карточки назначен отдых. Продолжаем.'
-    if card is None or card.first_reviewed is None:
+    if is_unseen_card(card):
         from app.study.services import SRSService
         new_limit, _ = SRSService.get_adaptive_limits(current_user.id)
-        if count_new_cards_today(current_user.id, db) >= new_limit:
+        new_today = count_new_cards_today(current_user.id, db)
+        if new_today >= new_limit:
+            current_app.logger.warning(
+                'srs_grade_rejected reason=daily_limit_exceeded surface=native user=%s word=%s direction=%s '
+                'card_state=%s new_today=%s new_limit=%s',
+                current_user.id, head['word_id'], head['direction'],
+                card.state if card else None, new_today, new_limit,
+            )
             return None, 'Лимит новых карточек на сегодня достигнут.'
     if card is None:
         card = next(c for c in ensure_card_directions(user_word) if c.direction == head['direction'])

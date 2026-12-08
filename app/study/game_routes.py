@@ -917,8 +917,8 @@ def _grade_quiz_answer(word_id, direction_str, is_correct: bool, *, commit: bool
         # ensure_card_directions). Declining them here instead would let a deck
         # quiz over freshly added words close the plan's SRS slot while moving
         # no card at all — the very thing grading was added to prevent.
-        if direction is None or direction.first_reviewed is None:
-            from app.srs.counting import get_new_card_budget
+        from app.srs.counting import get_new_card_budget, is_unseen_card
+        if is_unseen_card(direction):
             remaining_new, _ = get_new_card_budget(current_user.id, db)
             if remaining_new <= 0:
                 return False
@@ -1129,7 +1129,7 @@ def complete_matching_game():
         # карточек уважает дневной бюджет (как Разогрев/deck/free study),
         # иначе одна игра с произвольными id создавала бы неограниченное
         # число карточек и сжигала весь new-card бюджет (first_reviewed).
-        from app.srs.counting import get_new_card_budget
+        from app.srs.counting import get_new_card_budget, is_unseen_card
         remaining_new, _ = get_new_card_budget(current_user.id, db)
         MAX_MATCHING_SRS_WORDS = 50
 
@@ -1166,7 +1166,7 @@ def complete_matching_game():
                             db.session.add(direction)
                             db.session.flush()
 
-                        if direction.first_reviewed is None:
+                        if is_unseen_card(direction):
                             # Грейд unseen-карточки = активация новой.
                             if remaining_new <= 0:
                                 continue

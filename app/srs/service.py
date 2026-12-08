@@ -547,6 +547,7 @@ class UnifiedSRSService:
                 is_first_review=is_first_review,
                 user_id=user_id,
                 db=db,
+                was_new=current_state == CardState.NEW.value,
             )
 
             update_recovery_state(

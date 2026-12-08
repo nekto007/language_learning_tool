@@ -93,6 +93,24 @@ def count_due_cards(
     return int(query.scalar() or 0)
 
 
+def is_unseen_card(direction: Any) -> bool:
+    """Whether grading this direction activates a *new* card (spends the new-card budget).
+
+    A card is unseen only while it is still in ``NEW`` and has never been
+    graded. A missing direction counts as unseen: bulk «add to study» writes no
+    direction rows and the first grade provisions them.
+
+    ``first_reviewed is None`` alone is not enough. Vocabulary self-assessment
+    (``enroll_vocabulary``) and «Уже знаю» put cards straight into
+    LEARNING/REVIEW without a graded review; the queue serves them as due
+    cards outside the new-card budget, so rejecting their grade against that
+    budget stranded them (429 «Дневной лимит новых карточек достигнут»).
+    """
+    if direction is None:
+        return True
+    return direction.first_reviewed is None and (direction.state or CardState.NEW.value) == CardState.NEW.value
+
+
 def count_new_cards_today(user_id: int, db: Any = _db, now_utc: Optional[datetime] = None) -> int:
     """Count card directions first reviewed today (user-local day boundary)."""
     today_start = _today_start_naive(user_id, db, now_utc)
