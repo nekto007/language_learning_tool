@@ -655,6 +655,7 @@ class UserCardDirection(SRSFieldsMixin, db.Model):
             is_first_review=is_first_review,
             user_id=user_id,
             db=db,
+            was_new=previous_state == CardState.NEW.value,
         )
 
         update_recovery_state(

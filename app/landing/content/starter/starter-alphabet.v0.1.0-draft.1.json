@@ -1,0 +1,877 @@
+{
+  "id": "starter.alphabet",
+  "title": "Английский алфавит",
+  "version": "0.1.0-draft.1",
+  "optional": true,
+  "continue_to_a1": {
+    "label": "Перейти к A1",
+    "href": "/learn/1/"
+  },
+  "mode": {
+    "audio_available": false,
+    "assessment": "visual_and_written_self_check",
+    "persist_answers": false
+  },
+  "accent": "Британский учебный образец. Распространённое американское имя Z дано отдельно.",
+  "reference": {
+    "id": "starter.alphabet.az",
+    "title": "Все 26 букв",
+    "visible_from_start": true,
+    "note": "Имена указаны приблизительно русскими буквами. Это подсказка для называния букв по порядку. В примерах выделено, какую букву или сочетание мы разбираем.",
+    "entries": [
+      {
+        "upper": "A",
+        "lower": "a",
+        "name": "/eɪ/",
+        "sound_example": {
+          "grapheme": "a",
+          "ipa": "/æ/",
+          "word": "mat"
+        },
+        "name_guide": "эй"
+      },
+      {
+        "upper": "B",
+        "lower": "b",
+        "name": "/biː/",
+        "sound_example": {
+          "grapheme": "b",
+          "ipa": "/b/",
+          "word": "bus"
+        },
+        "name_guide": "би"
+      },
+      {
+        "upper": "C",
+        "lower": "c",
+        "name": "/siː/",
+        "sound_example": {
+          "grapheme": "c",
+          "ipa": "/k/",
+          "word": "cat"
+        },
+        "note": "В cat буква c звучит /k/. В других словах встречается, например, /s/.",
+        "name_guide": "си",
+        "learner_note": "В cat буква c звучит как начальная k в kit."
+      },
+      {
+        "upper": "D",
+        "lower": "d",
+        "name": "/diː/",
+        "sound_example": {
+          "grapheme": "d",
+          "ipa": "/d/",
+          "word": "red"
+        },
+        "name_guide": "ди"
+      },
+      {
+        "upper": "E",
+        "lower": "e",
+        "name": "/iː/",
+        "sound_example": {
+          "grapheme": "e",
+          "ipa": "/e/",
+          "word": "net"
+        },
+        "name_guide": "и"
+      },
+      {
+        "upper": "F",
+        "lower": "f",
+        "name": "/ef/",
+        "sound_example": {
+          "grapheme": "f",
+          "ipa": "/f/",
+          "word": "fog"
+        },
+        "name_guide": "эф"
+      },
+      {
+        "upper": "G",
+        "lower": "g",
+        "name": "/dʒiː/",
+        "sound_example": {
+          "grapheme": "g",
+          "ipa": "/ɡ/",
+          "word": "fog"
+        },
+        "note": "В fog буква g звучит /ɡ/. В других словах встречается, например, /dʒ/.",
+        "name_guide": "джи",
+        "learner_note": "В fog смотрите на последнюю букву. В других словах g может звучать иначе."
+      },
+      {
+        "upper": "H",
+        "lower": "h",
+        "name": "/eɪtʃ/",
+        "sound_example": {
+          "grapheme": "h",
+          "ipa": "/h/",
+          "word": "hat"
+        },
+        "name_guide": "эйч"
+      },
+      {
+        "upper": "I",
+        "lower": "i",
+        "name": "/aɪ/",
+        "sound_example": {
+          "grapheme": "i",
+          "ipa": "/ɪ/",
+          "word": "sit"
+        },
+        "name_guide": "ай"
+      },
+      {
+        "upper": "J",
+        "lower": "j",
+        "name": "/dʒeɪ/",
+        "sound_example": {
+          "grapheme": "j",
+          "ipa": "/dʒ/",
+          "word": "jam"
+        },
+        "name_guide": "джей"
+      },
+      {
+        "upper": "K",
+        "lower": "k",
+        "name": "/keɪ/",
+        "sound_example": {
+          "grapheme": "k",
+          "ipa": "/k/",
+          "word": "kit"
+        },
+        "name_guide": "кей"
+      },
+      {
+        "upper": "L",
+        "lower": "l",
+        "name": "/el/",
+        "sound_example": {
+          "grapheme": "l",
+          "ipa": "/l/",
+          "word": "log"
+        },
+        "name_guide": "эл"
+      },
+      {
+        "upper": "M",
+        "lower": "m",
+        "name": "/em/",
+        "sound_example": {
+          "grapheme": "m",
+          "ipa": "/m/",
+          "word": "mat"
+        },
+        "name_guide": "эм"
+      },
+      {
+        "upper": "N",
+        "lower": "n",
+        "name": "/en/",
+        "sound_example": {
+          "grapheme": "n",
+          "ipa": "/n/",
+          "word": "net"
+        },
+        "name_guide": "эн"
+      },
+      {
+        "upper": "O",
+        "lower": "o",
+        "name": "/əʊ/",
+        "sound_example": {
+          "grapheme": "o",
+          "ipa": "/ɒ/",
+          "word": "fog"
+        },
+        "note": "Здесь используется британский учебный образец. В других вариантах английского гласный может отличаться.",
+        "name_guide": "оу",
+        "learner_note": "В слове fog показан британский учебный образец."
+      },
+      {
+        "upper": "P",
+        "lower": "p",
+        "name": "/piː/",
+        "sound_example": {
+          "grapheme": "p",
+          "ipa": "/p/",
+          "word": "tap"
+        },
+        "name_guide": "пи"
+      },
+      {
+        "upper": "Q",
+        "lower": "q",
+        "name": "/kjuː/",
+        "sound_example": {
+          "grapheme": "qu",
+          "ipa": "/kw/",
+          "word": "quiz"
+        },
+        "note": "В quiz буквы qu вместе обычно читаются /kw/. Это два звука.",
+        "name_guide": "кью",
+        "learner_note": "В quiz буквы q и u рассматриваем вместе."
+      },
+      {
+        "upper": "R",
+        "lower": "r",
+        "name": "/ɑː/",
+        "sound_example": {
+          "grapheme": "r",
+          "ipa": "/r/",
+          "word": "red"
+        },
+        "note": "В red буква r стоит перед гласным. В конце слога произношение зависит от варианта английского.",
+        "name_guide": "а",
+        "learner_note": "В red буква r стоит перед гласной."
+      },
+      {
+        "upper": "S",
+        "lower": "s",
+        "name": "/es/",
+        "sound_example": {
+          "grapheme": "s",
+          "ipa": "/s/",
+          "word": "sit"
+        },
+        "name_guide": "эс"
+      },
+      {
+        "upper": "T",
+        "lower": "t",
+        "name": "/tiː/",
+        "sound_example": {
+          "grapheme": "t",
+          "ipa": "/t/",
+          "word": "tap"
+        },
+        "name_guide": "ти"
+      },
+      {
+        "upper": "U",
+        "lower": "u",
+        "name": "/juː/",
+        "sound_example": {
+          "grapheme": "u",
+          "ipa": "/ʌ/",
+          "word": "bus"
+        },
+        "name_guide": "ю"
+      },
+      {
+        "upper": "V",
+        "lower": "v",
+        "name": "/viː/",
+        "sound_example": {
+          "grapheme": "v",
+          "ipa": "/v/",
+          "word": "van"
+        },
+        "name_guide": "ви"
+      },
+      {
+        "upper": "W",
+        "lower": "w",
+        "name": "/ˈdʌb.əl.juː/",
+        "sound_example": {
+          "grapheme": "w",
+          "ipa": "/w/",
+          "word": "wet"
+        },
+        "name_guide": "дабл-ю"
+      },
+      {
+        "upper": "X",
+        "lower": "x",
+        "name": "/eks/",
+        "sound_example": {
+          "grapheme": "x",
+          "ipa": "/ks/",
+          "word": "box"
+        },
+        "note": "В box буква x стоит в конце слова и передаёт два звука /ks/. В других словах встречаются другие варианты.",
+        "name_guide": "экс",
+        "learner_note": "В box одна буква x в конце передаёт два звука."
+      },
+      {
+        "upper": "Y",
+        "lower": "y",
+        "name": "/waɪ/",
+        "sound_example": {
+          "grapheme": "y",
+          "ipa": "/j/",
+          "word": "yes"
+        },
+        "note": "В начале yes буква y передаёт /j/. В других позициях она может передавать гласный.",
+        "name_guide": "уай",
+        "learner_note": "В yes буква y стоит в начале. В других позициях она может передавать гласный."
+      },
+      {
+        "upper": "Z",
+        "lower": "z",
+        "name": "/zed/",
+        "sound_example": {
+          "grapheme": "z",
+          "ipa": "/z/",
+          "word": "zip"
+        },
+        "note": "Имя /zed/ обычно в британском английском, /ziː/ — в американском. Оба имени допустимы.",
+        "other_names": [
+          "/ziː/"
+        ],
+        "name_guide": "зед",
+        "learner_note": "«Зед» обычно говорят в британском английском, «зи» — в американском."
+      }
+    ]
+  },
+  "lessons": [
+    {
+      "id": "lesson-1",
+      "title": "Первые шесть букв",
+      "new_letters": [
+        "M",
+        "S",
+        "T",
+        "A",
+        "I",
+        "P"
+      ],
+      "package": "starter-lesson-1.v0.1.0-draft.1.json"
+    },
+    {
+      "id": "lesson-2",
+      "title": "Собираем новые слова",
+      "new_letters": [
+        "N",
+        "C",
+        "D",
+        "E",
+        "H",
+        "R"
+      ],
+      "goal": "Узнайте формы шести букв, отличайте их имена от примеров звуков и соберите слова.",
+      "worked_examples": [
+        {
+          "spelling": "net",
+          "meaning": "сетка",
+          "ipa": "/net/"
+        },
+        {
+          "spelling": "cat",
+          "meaning": "кошка",
+          "ipa": "/kæt/"
+        },
+        {
+          "spelling": "red",
+          "meaning": "красный",
+          "ipa": "/red/"
+        },
+        {
+          "spelling": "hat",
+          "meaning": "шляпа",
+          "ipa": "/hæt/"
+        }
+      ],
+      "activities": [
+        {
+          "id": "l2-case-1",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "N",
+              "n"
+            ],
+            [
+              "C",
+              "c"
+            ],
+            [
+              "D",
+              "d"
+            ]
+          ]
+        },
+        {
+          "id": "l2-case-2",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "E",
+              "e"
+            ],
+            [
+              "H",
+              "h"
+            ],
+            [
+              "R",
+              "r"
+            ]
+          ]
+        },
+        {
+          "id": "l2-c-in-cat",
+          "kind": "choice",
+          "prompt": "Слово cat начинается с буквы…",
+          "options": [
+            "c",
+            "k"
+          ],
+          "accepted": [
+            "c"
+          ],
+          "feedback": "В cat пишется c. Как она звучит, можно сверить в справочнике."
+        },
+        {
+          "id": "l2-e-name",
+          "kind": "choice",
+          "prompt": "В каком слове в середине стоит e?",
+          "options": [
+            "hat",
+            "net"
+          ],
+          "accepted": [
+            "net"
+          ],
+          "feedback": "net — n, e, t."
+        },
+        {
+          "id": "l2-mend",
+          "kind": "text",
+          "prompt": "Соедините m · e · n · d. Введите одно слово.",
+          "accepted": [
+            "mend"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "feedback": "mend /mend/ — чинить."
+          }
+        }
+      ]
+    },
+    {
+      "id": "lesson-3",
+      "title": "Короткие слова с O и U",
+      "new_letters": [
+        "B",
+        "F",
+        "G",
+        "L",
+        "O",
+        "U"
+      ],
+      "goal": "Прочитайте слова с o и u. Заметьте разницу между именами O, U и звуками в примерах.",
+      "worked_examples": [
+        {
+          "spelling": "fog",
+          "meaning": "туман",
+          "ipa": "/fɒɡ/"
+        },
+        {
+          "spelling": "bus",
+          "meaning": "автобус",
+          "ipa": "/bʌs/"
+        },
+        {
+          "spelling": "cup",
+          "meaning": "чашка",
+          "ipa": "/kʌp/"
+        },
+        {
+          "spelling": "log",
+          "meaning": "бревно",
+          "ipa": "/lɒɡ/"
+        }
+      ],
+      "activities": [
+        {
+          "id": "l3-case-1",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "B",
+              "b"
+            ],
+            [
+              "F",
+              "f"
+            ],
+            [
+              "G",
+              "g"
+            ]
+          ]
+        },
+        {
+          "id": "l3-case-2",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "L",
+              "l"
+            ],
+            [
+              "O",
+              "o"
+            ],
+            [
+              "U",
+              "u"
+            ]
+          ]
+        },
+        {
+          "id": "l3-o",
+          "kind": "choice",
+          "prompt": "В каком слове в середине стоит o?",
+          "options": [
+            "fog",
+            "bus"
+          ],
+          "accepted": [
+            "fog"
+          ],
+          "feedback": "fog — f, o, g."
+        },
+        {
+          "id": "l3-u",
+          "kind": "choice",
+          "prompt": "В каких двух словах в середине u?",
+          "options": [
+            "bus и cup",
+            "fog и log"
+          ],
+          "accepted": [
+            "bus и cup"
+          ],
+          "feedback": "В bus и cup средняя буква u."
+        },
+        {
+          "id": "l3-bun",
+          "kind": "text",
+          "prompt": "Соедините b · u · n. Введите одно слово.",
+          "accepted": [
+            "bun"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "feedback": "bun /bʌn/ — булочка."
+          }
+        }
+      ]
+    },
+    {
+      "id": "lesson-4",
+      "title": "Больше согласных",
+      "new_letters": [
+        "J",
+        "K",
+        "V",
+        "W",
+        "Y"
+      ],
+      "goal": "Узнайте пять новых букв и проверьте, как они читаются в начале слова.",
+      "worked_examples": [
+        {
+          "spelling": "jam",
+          "meaning": "джем",
+          "ipa": "/dʒæm/"
+        },
+        {
+          "spelling": "kit",
+          "meaning": "комплект",
+          "ipa": "/kɪt/"
+        },
+        {
+          "spelling": "van",
+          "meaning": "фургон",
+          "ipa": "/væn/"
+        },
+        {
+          "spelling": "wet",
+          "meaning": "мокрый",
+          "ipa": "/wet/"
+        },
+        {
+          "spelling": "yes",
+          "meaning": "да",
+          "ipa": "/jes/"
+        }
+      ],
+      "activities": [
+        {
+          "id": "l4-case-1",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "J",
+              "j"
+            ],
+            [
+              "K",
+              "k"
+            ],
+            [
+              "V",
+              "v"
+            ]
+          ]
+        },
+        {
+          "id": "l4-case-2",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "W",
+              "w"
+            ],
+            [
+              "Y",
+              "y"
+            ]
+          ]
+        },
+        {
+          "id": "l4-y",
+          "kind": "choice",
+          "prompt": "Какая буква в начале yes?",
+          "options": [
+            "j",
+            "y"
+          ],
+          "accepted": [
+            "y"
+          ],
+          "feedback": "yes начинается с y."
+        },
+        {
+          "id": "l4-k-c",
+          "kind": "choice",
+          "prompt": "Какая пара начинается в этих примерах с одного и того же звука?",
+          "options": [
+            "kit и cat",
+            "van и wet"
+          ],
+          "accepted": [
+            "kit и cat"
+          ],
+          "feedback": "В kit и cat начальные k и c передают /k/."
+        },
+        {
+          "id": "l4-win",
+          "kind": "text",
+          "prompt": "Соедините w · i · n. Введите одно слово.",
+          "accepted": [
+            "win"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "feedback": "win /wɪn/ — выиграть."
+          }
+        }
+      ]
+    },
+    {
+      "id": "lesson-5",
+      "title": "Q, X и Z",
+      "new_letters": [
+        "Q",
+        "X",
+        "Z"
+      ],
+      "goal": "Узнайте три последние буквы группы и разберите, какие звуки они обозначают в примерах.",
+      "worked_examples": [
+        {
+          "spelling": "quiz",
+          "meaning": "викторина",
+          "ipa": "/kwɪz/"
+        },
+        {
+          "spelling": "box",
+          "meaning": "коробка",
+          "ipa": "/bɒks/"
+        },
+        {
+          "spelling": "zip",
+          "meaning": "застёжка-молния",
+          "ipa": "/zɪp/"
+        }
+      ],
+      "activities": [
+        {
+          "id": "l5-case-1",
+          "kind": "matching",
+          "prompt": "Соедините прописную и строчную буквы.",
+          "pairs": [
+            [
+              "Q",
+              "q"
+            ],
+            [
+              "X",
+              "x"
+            ],
+            [
+              "Z",
+              "z"
+            ]
+          ]
+        },
+        {
+          "id": "l5-qu",
+          "kind": "choice",
+          "prompt": "Какие две буквы стоят в начале quiz?",
+          "options": [
+            "qi",
+            "qu"
+          ],
+          "accepted": [
+            "qu"
+          ],
+          "feedback": "В quiz в начале q и u."
+        },
+        {
+          "id": "l5-x",
+          "kind": "choice",
+          "prompt": "Где стоит x в слове box?",
+          "options": [
+            "В начале",
+            "В конце"
+          ],
+          "accepted": [
+            "В конце"
+          ],
+          "feedback": "В box буква x в конце. Она передаёт два звука."
+        },
+        {
+          "id": "l5-z",
+          "kind": "choice",
+          "prompt": "Где стоит Z в алфавите?",
+          "options": [
+            "Последней",
+            "Перед X"
+          ],
+          "accepted": [
+            "Последней"
+          ],
+          "feedback": "Z — последняя. У неё есть распространённые британское и американское имена, оба в справочнике."
+        },
+        {
+          "id": "l5-fox",
+          "kind": "text",
+          "prompt": "Соедините f · o · x. Введите одно слово.",
+          "accepted": [
+            "fox"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "feedback": "fox /fɒks/ — лиса. Конечная x обозначает /ks/."
+          }
+        }
+      ],
+      "notes": [
+        "В знакомых примерах Q идёт перед U. В box буква X видна в самом слове. У Z два распространённых имени."
+      ]
+    },
+    {
+      "id": "lesson-6",
+      "title": "Назовите слово по буквам",
+      "new_letters": [],
+      "goal": "Назовите буквы слова по порядку, затем соберите печатное слово по именам букв.",
+      "worked_example": {
+        "word": "sit",
+        "read_as": "/sɪt/",
+        "spell_letters": [
+          "S",
+          "I",
+          "T"
+        ],
+        "letter_names": [
+          "/es/",
+          "/aɪ/",
+          "/tiː/"
+        ],
+        "note": "Произнесите слово целиком. Затем назовите три буквы по одной."
+      },
+      "activities": [
+        {
+          "id": "l6-alphabet",
+          "kind": "matching",
+          "prompt": "Соедините букву с той, что идёт за ней в алфавите.",
+          "pairs": [
+            [
+              "C",
+              "D"
+            ],
+            [
+              "H",
+              "I"
+            ],
+            [
+              "P",
+              "Q"
+            ]
+          ]
+        },
+        {
+          "id": "l6-spell-box",
+          "kind": "choice",
+          "prompt": "Какие буквы и в каком порядке нужно назвать для box?",
+          "options": [
+            "B – O – X",
+            "B – X – O",
+            "P – O – X"
+          ],
+          "accepted": [
+            "B – O – X"
+          ],
+          "feedback": "B /biː/, O /əʊ/, X /eks/."
+        },
+        {
+          "id": "l6-from-names",
+          "kind": "text",
+          "prompt": "Вымышленный герой показывает своё имя по буквам: S · A · M. Напишите имя.",
+          "accepted": [
+            "Sam"
+          ],
+          "check": "ascii_word_ignore_case_trim",
+          "review": {
+            "release": "after_nonempty_attempt",
+            "feedback": "Sam. В обычной записи имя начинается с прописной буквы."
+          }
+        },
+        {
+          "id": "l6-spell-z",
+          "kind": "choice",
+          "prompt": "Что называют первым, когда диктуют слово zip по буквам?",
+          "options": [
+            "Имя Z",
+            "Слово zip целиком"
+          ],
+          "accepted": [
+            "Имя Z"
+          ],
+          "feedback": "Назовите Z, затем I и P. Оба распространённых имени Z есть в справочнике."
+        }
+      ],
+      "audio_extension": {
+        "status": "awaiting_rights_cleared_recordings",
+        "activity": "Услышать имена букв по порядку, записать слово и по запросу сверить звучание."
+      }
+    }
+  ],
+  "finish": "Вы потренировались узнавать буквы, собирать короткие слова и называть слово по буквам. Справочник можно открыть снова или перейти к A1.",
+  "duration_hint": "Ориентир на короткий урок — 3–5 минут."
+}

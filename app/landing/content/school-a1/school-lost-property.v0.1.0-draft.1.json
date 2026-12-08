@@ -1,0 +1,766 @@
+{
+  "schema_version": 1,
+  "package_id": "school-a1.lost-property",
+  "version": "0.1.0-draft.1",
+  "status": "editorial_draft",
+  "level": "A1",
+  "locale": "ru",
+  "target_language": "en",
+  "title_ru": "Школьное бюро находок",
+  "intro_ru": "Вы помогаете разобрать школьные находки. Прочитайте бирки, запишите количество и выясните, кому принадлежат вещи.",
+  "conclusion_ru": "Вы проверили числа и вопросы о принадлежности. Сравните свои ответы с примерами и при желании повторите шаг.",
+  "author_map": "AUTHOR_MAP.md",
+  "provenance": {
+    "standards": "ФРП НОО, иностранный (английский) язык, 2–4 классы, Москва, 2025.",
+    "text_and_exercises": "Авторский черновик LLT для редакторской приёмки. Сюжеты, бирки, упражнения и персонажи придуманы для пакета.",
+    "tools": [
+      "Codex для подготовки текста и вариантов",
+      "локальный PostgreSQL только для сверки уроков",
+      "Python для проверки контракта"
+    ],
+    "assets": []
+  },
+  "checking": {
+    "mode": "in_memory_client_only",
+    "text_normalization": [
+      "trim",
+      "collapse_whitespace",
+      "apostrophe_to_ascii",
+      "lowercase",
+      "ignore_optional_single_final_period_or_question_mark"
+    ],
+    "allow_fuzzy": false,
+    "allow_digit_for_word": false,
+    "unlisted_ru": "Ответ не распознан. Сравните его с допустимыми примерами."
+  },
+  "review_cards": [
+    {
+      "id": "numbers-reference",
+      "title_ru": "Числа на бирках",
+      "body_ru": [
+        "Eleven и twelve имеют особые формы. У 13–19 названия заканчиваются на -teen.",
+        "Обратите внимание на thirteen, fifteen и eighteen. Число 20 пишется twenty."
+      ],
+      "examples": [
+        {
+          "digit": 11,
+          "en": "eleven"
+        },
+        {
+          "digit": 12,
+          "en": "twelve"
+        },
+        {
+          "digit": 13,
+          "en": "thirteen"
+        },
+        {
+          "digit": 14,
+          "en": "fourteen"
+        },
+        {
+          "digit": 15,
+          "en": "fifteen"
+        },
+        {
+          "digit": 16,
+          "en": "sixteen"
+        },
+        {
+          "digit": 17,
+          "en": "seventeen"
+        },
+        {
+          "digit": 18,
+          "en": "eighteen"
+        },
+        {
+          "digit": 19,
+          "en": "nineteen"
+        },
+        {
+          "digit": 20,
+          "en": "twenty"
+        }
+      ]
+    },
+    {
+      "id": "objects-reference",
+      "title_ru": "Что нашли",
+      "body_ru": [
+        "Pencil case — пенал. Ruler — линейка. Notebook — тетрадь или блокнот.",
+        "Schoolbag и school bag — школьный рюкзак. Eraser — ластик. В британской школьной речи ластик также называют rubber."
+      ]
+    },
+    {
+      "id": "ownership-reference",
+      "title_ru": "Чья вещь",
+      "body_ru": [
+        "Whose — «чей, чья, чьё». О тетради спросите Whose notebook is this?",
+        "Who’s — сокращение от who is. Вопрос Who’s this? означает «Кто это?».",
+        "Если на тетради имя Leo, скажите It’s Leo’s notebook. Если предмет уже назван, подойдёт It’s Leo’s.",
+        "Владелец может ответить It’s mine. Перед названием вещи нужна форма my, например It’s my notebook."
+      ]
+    }
+  ],
+  "lesson_references": {
+    "num.recognize": [
+      55
+    ],
+    "num.write": [
+      55,
+      9,
+      87
+    ],
+    "lex.objects": [
+      73,
+      87
+    ],
+    "own.ask": [
+      52,
+      94
+    ],
+    "own.answer": [
+      94,
+      52
+    ],
+    "scene.transfer": [
+      55,
+      52,
+      73,
+      94
+    ]
+  },
+  "stages": [
+    {
+      "id": "morning-tags",
+      "title_ru": "Утренние бирки",
+      "context_ru": "В школьном бюро готовят таблички для коробок. На них будут числа и названия вещей.",
+      "reference_ids": [
+        "numbers-reference",
+        "objects-reference"
+      ],
+      "activities": [
+        {
+          "id": "match-11-to-20",
+          "kind": "matching",
+          "goals": [
+            "num.recognize"
+          ],
+          "prompt_ru": "Соедините каждое число с его английским названием.",
+          "left": [
+            {
+              "id": "n-16",
+              "label": "16"
+            },
+            {
+              "id": "n-11",
+              "label": "11"
+            },
+            {
+              "id": "n-19",
+              "label": "19"
+            },
+            {
+              "id": "n-13",
+              "label": "13"
+            },
+            {
+              "id": "n-20",
+              "label": "20"
+            },
+            {
+              "id": "n-17",
+              "label": "17"
+            },
+            {
+              "id": "n-14",
+              "label": "14"
+            },
+            {
+              "id": "n-18",
+              "label": "18"
+            },
+            {
+              "id": "n-12",
+              "label": "12"
+            },
+            {
+              "id": "n-15",
+              "label": "15"
+            }
+          ],
+          "right": [
+            {
+              "id": "w-thirteen",
+              "label": "thirteen"
+            },
+            {
+              "id": "w-eighteen",
+              "label": "eighteen"
+            },
+            {
+              "id": "w-twelve",
+              "label": "twelve"
+            },
+            {
+              "id": "w-seventeen",
+              "label": "seventeen"
+            },
+            {
+              "id": "w-twenty",
+              "label": "twenty"
+            },
+            {
+              "id": "w-fourteen",
+              "label": "fourteen"
+            },
+            {
+              "id": "w-eleven",
+              "label": "eleven"
+            },
+            {
+              "id": "w-fifteen",
+              "label": "fifteen"
+            },
+            {
+              "id": "w-nineteen",
+              "label": "nineteen"
+            },
+            {
+              "id": "w-sixteen",
+              "label": "sixteen"
+            }
+          ],
+          "pairs": [
+            {
+              "left_id": "n-11",
+              "right_id": "w-eleven",
+              "explanation_ru": "11 — eleven."
+            },
+            {
+              "left_id": "n-12",
+              "right_id": "w-twelve",
+              "explanation_ru": "12 — twelve."
+            },
+            {
+              "left_id": "n-13",
+              "right_id": "w-thirteen",
+              "explanation_ru": "13 — thirteen."
+            },
+            {
+              "left_id": "n-14",
+              "right_id": "w-fourteen",
+              "explanation_ru": "14 — fourteen."
+            },
+            {
+              "left_id": "n-15",
+              "right_id": "w-fifteen",
+              "explanation_ru": "15 — fifteen."
+            },
+            {
+              "left_id": "n-16",
+              "right_id": "w-sixteen",
+              "explanation_ru": "16 — sixteen."
+            },
+            {
+              "left_id": "n-17",
+              "right_id": "w-seventeen",
+              "explanation_ru": "17 — seventeen."
+            },
+            {
+              "left_id": "n-18",
+              "right_id": "w-eighteen",
+              "explanation_ru": "18 — eighteen."
+            },
+            {
+              "left_id": "n-19",
+              "right_id": "w-nineteen",
+              "explanation_ru": "19 — nineteen."
+            },
+            {
+              "left_id": "n-20",
+              "right_id": "w-twenty",
+              "explanation_ru": "20 — twenty."
+            }
+          ],
+          "explanation_ru": "У 11 и 12 особые формы. От 13 до 19 названия заканчиваются на -teen. У 20 отдельная форма twenty."
+        },
+        {
+          "id": "recognize-pencil-case",
+          "kind": "single_choice",
+          "goals": [
+            "lex.objects"
+          ],
+          "prompt_ru": "Как по-английски называется пенал?",
+          "options": [
+            {
+              "id": "pencil-case",
+              "label": "pencil case",
+              "feedback_ru": ""
+            },
+            {
+              "id": "ruler",
+              "label": "ruler",
+              "feedback_ru": "Ruler — линейка."
+            },
+            {
+              "id": "notebook",
+              "label": "notebook",
+              "feedback_ru": "Notebook — тетрадь или блокнот."
+            }
+          ],
+          "correct_option_id": "pencil-case",
+          "explanation_ru": "Pencil case — пенал, куда складывают ручки и карандаши."
+        },
+        {
+          "id": "name-eraser",
+          "kind": "exact_text",
+          "goals": [
+            "lex.objects"
+          ],
+          "prompt_ru": "Находка — ластик. Напишите одно английское слово.",
+          "accepted": [
+            "eraser",
+            "rubber"
+          ],
+          "explanation_ru": "Eraser — ластик. В британском английском в школьной ситуации также говорят rubber.",
+          "recheck_examples": [
+            {
+              "input": "rubbers",
+              "accepted": false,
+              "feedback_ru": "На бирке один ластик. Нужна форма единственного числа."
+            },
+            {
+              "input": "pencil case",
+              "accepted": false,
+              "feedback_ru": "Pencil case — пенал. Напишите слово для ластика."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "morning-counter",
+      "title_ru": "Запись в журнал",
+      "context_ru": "Сотрудник пишет количество словами, затем отвечает на вопрос о находке.",
+      "reference_ids": [
+        "ownership-reference"
+      ],
+      "activities": [
+        {
+          "id": "write-12",
+          "kind": "exact_text",
+          "goals": [
+            "num.write"
+          ],
+          "prompt_ru": "На бирке указано количество 12. Запишите число одним английским словом.",
+          "accepted": [
+            "twelve"
+          ],
+          "explanation_ru": "У 12 отдельное написание twelve.",
+          "recheck_examples": [
+            {
+              "input": "12",
+              "accepted": false,
+              "feedback_ru": "Число верное. Запишите его английское название буквами."
+            },
+            {
+              "input": "twelf",
+              "accepted": false,
+              "feedback_ru": "У 12 отдельное написание twelve."
+            }
+          ]
+        },
+        {
+          "id": "write-13",
+          "kind": "exact_text",
+          "goals": [
+            "num.write"
+          ],
+          "prompt_ru": "На бирке указано количество 13. Запишите число одним английским словом.",
+          "accepted": [
+            "thirteen"
+          ],
+          "explanation_ru": "У 13 форма thirteen, начало thir-.",
+          "recheck_examples": [
+            {
+              "input": "13",
+              "accepted": false,
+              "feedback_ru": "Число верное. Запишите его английское название буквами."
+            },
+            {
+              "input": "threeteen",
+              "accepted": false,
+              "feedback_ru": "У 13 форма thirteen, начало thir-."
+            }
+          ]
+        },
+        {
+          "id": "write-15",
+          "kind": "exact_text",
+          "goals": [
+            "num.write"
+          ],
+          "prompt_ru": "На бирке указано количество 15. Запишите число одним английским словом.",
+          "accepted": [
+            "fifteen"
+          ],
+          "explanation_ru": "У 15 форма fifteen, начало fif-.",
+          "recheck_examples": [
+            {
+              "input": "15",
+              "accepted": false,
+              "feedback_ru": "Число верное. Запишите его английское название буквами."
+            },
+            {
+              "input": "fiveteen",
+              "accepted": false,
+              "feedback_ru": "У 15 форма fifteen, начало fif-."
+            }
+          ]
+        },
+        {
+          "id": "write-18",
+          "kind": "exact_text",
+          "goals": [
+            "num.write"
+          ],
+          "prompt_ru": "На бирке указано количество 18. Запишите число одним английским словом.",
+          "accepted": [
+            "eighteen"
+          ],
+          "explanation_ru": "Eighteen пишется с одной t.",
+          "recheck_examples": [
+            {
+              "input": "18",
+              "accepted": false,
+              "feedback_ru": "Число верное. Запишите его английское название буквами."
+            },
+            {
+              "input": "eightteen",
+              "accepted": false,
+              "feedback_ru": "Eighteen пишется с одной t."
+            }
+          ]
+        },
+        {
+          "id": "write-20",
+          "kind": "exact_text",
+          "goals": [
+            "num.write"
+          ],
+          "prompt_ru": "На бирке указано количество 20. Запишите число одним английским словом.",
+          "accepted": [
+            "twenty"
+          ],
+          "explanation_ru": "Twenty — число 20. Здесь нет окончания -teen.",
+          "recheck_examples": [
+            {
+              "input": "20",
+              "accepted": false,
+              "feedback_ru": "Число верное. Запишите его английское название буквами."
+            },
+            {
+              "input": "twentee",
+              "accepted": false,
+              "feedback_ru": "Twenty — число 20. Здесь нет окончания -teen."
+            }
+          ]
+        },
+        {
+          "id": "choose-whose",
+          "kind": "single_choice",
+          "goals": [
+            "own.ask"
+          ],
+          "prompt_ru": "Как спросить «Чья это линейка?»",
+          "options": [
+            {
+              "id": "whose-ruler",
+              "label": "Whose ruler is this?",
+              "feedback_ru": ""
+            },
+            {
+              "id": "your-ruler",
+              "label": "Is this your ruler?",
+              "feedback_ru": "Так можно уточнить, ваша ли это линейка. Вопрос «Чья?» просит назвать любого владельца."
+            },
+            {
+              "id": "where-ruler",
+              "label": "Where is the ruler?",
+              "feedback_ru": "Where спрашивает, где находится линейка."
+            }
+          ],
+          "correct_option_id": "whose-ruler",
+          "explanation_ru": "Whose спрашивает, кому принадлежит предмет. Сравните с who’s, сокращением от who is."
+        },
+        {
+          "id": "choose-my-mine",
+          "kind": "single_choice",
+          "goals": [
+            "own.answer"
+          ],
+          "prompt_ru": "Линейка ваша. Как закончить «It’s …» одним словом?",
+          "options": [
+            {
+              "id": "mine",
+              "label": "mine",
+              "feedback_ru": ""
+            },
+            {
+              "id": "my",
+              "label": "my",
+              "feedback_ru": "После my нужно название предмета, например my ruler."
+            },
+            {
+              "id": "yours",
+              "label": "yours",
+              "feedback_ru": "Yours означает «твой» или «ваш». Здесь вы говорите о своей линейке."
+            }
+          ],
+          "correct_option_id": "mine",
+          "explanation_ru": "It’s mine. — Она моя. Mine заменяет сочетание my ruler."
+        },
+        {
+          "id": "ask-about-pencil-case",
+          "kind": "exact_text",
+          "goals": [
+            "own.ask",
+            "lex.objects"
+          ],
+          "prompt_ru": "На столе пенал без имени. Спросите по-английски, чей он. Используйте whose и pencil case.",
+          "accepted": [
+            "Whose pencil case is this?",
+            "Whose pencil case is it?",
+            "Whose is this pencil case?"
+          ],
+          "explanation_ru": "В вопросе whose относится к предмету. Образец для одной вещи — Whose pencil case is this?",
+          "recheck_examples": [
+            {
+              "input": "Who’s pencil case is this?",
+              "accepted": false,
+              "feedback_ru": "Who’s означает who is. Для вопроса о владельце нужно whose."
+            },
+            {
+              "input": "Who does this pencil case belong to?",
+              "accepted": false,
+              "feedback_ru": "По смыслу вопрос подходит. В этой тренировке составьте его с whose."
+            },
+            {
+              "input": "Whose is this?",
+              "accepted": false,
+              "feedback_ru": "В вопросе уже есть whose. Добавьте название предмета pencil case, как просит задание."
+            }
+          ]
+        },
+        {
+          "id": "answer-for-mia",
+          "kind": "exact_text",
+          "goals": [
+            "own.answer"
+          ],
+          "prompt_ru": "На пенале нашли бирку «Owner: Mia». Вы сотрудник бюро. Назовите владелицу, используя Mia’s.",
+          "accepted": [
+            "It’s Mia’s.",
+            "It is Mia’s.",
+            "It’s Mia’s pencil case.",
+            "It is Mia’s pencil case.",
+            "This is Mia’s pencil case.",
+            "The pencil case is Mia’s.",
+            "Mia’s.",
+            "Mia’s pencil case.",
+            "This is Mia’s.",
+            "This pencil case is Mia’s."
+          ],
+          "explanation_ru": "Mia’s означает «Мии». Если уже понятно, о каком предмете речь, можно коротко ответить Mia’s или It’s Mia’s.",
+          "recheck_examples": [
+            {
+              "input": "It’s Mia.",
+              "accepted": false,
+              "feedback_ru": "Это звучит как указание на человека. Для принадлежности добавьте ’s к Mia."
+            },
+            {
+              "input": "It’s Mia pencil case.",
+              "accepted": false,
+              "feedback_ru": "Добавьте к имени Mia окончание ’s, чтобы показать принадлежность."
+            },
+            {
+              "input": "It’s mine.",
+              "accepted": false,
+              "feedback_ru": "С бирки известно имя Мия. Сотрудник говорит о вещи Мии, а не о своей."
+            },
+            {
+              "input": "It belongs to Mia.",
+              "accepted": false,
+              "feedback_ru": "По смыслу ответ верный. В этом задании потренируйте форму Mia’s."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "after-art-club",
+      "title_ru": "После кружка рисования",
+      "context_ru": "Проверьте новую запись кружка. На полке 19 школьных рюкзаков. Про синий рюкзак спрашивают в чате. На его бирке написано Owner: Noor.",
+      "reference_ids": [],
+      "show_examples": "after_check_only",
+      "activities": [
+        {
+          "id": "art-club-count",
+          "kind": "exact_text",
+          "goals": [
+            "scene.transfer",
+            "num.write"
+          ],
+          "prompt_ru": "Заполните поле Quantity словами по записи кружка.",
+          "accepted": [
+            "nineteen"
+          ],
+          "explanation_ru": "19 пишется nineteen.",
+          "recheck_examples": [
+            {
+              "input": "19",
+              "accepted": false,
+              "feedback_ru": "Количество верное. Запишите его английским словом."
+            },
+            {
+              "input": "ninety",
+              "accepted": false,
+              "feedback_ru": "Ninety — 90. В записи количество 19."
+            }
+          ]
+        },
+        {
+          "id": "art-club-question",
+          "kind": "exact_text",
+          "goals": [
+            "scene.transfer",
+            "own.ask",
+            "lex.objects"
+          ],
+          "prompt_ru": "Вопрос в чате должен относиться к синему рюкзаку. Напишите его с whose и назовите предмет.",
+          "accepted": [
+            "Whose schoolbag is this?",
+            "Whose schoolbag is it?",
+            "Whose school bag is this?",
+            "Whose school bag is it?",
+            "Whose blue schoolbag is this?",
+            "Whose blue schoolbag is it?",
+            "Whose blue school bag is this?",
+            "Whose blue school bag is it?",
+            "Whose is this schoolbag?",
+            "Whose is this school bag?",
+            "Whose is this blue schoolbag?",
+            "Whose is this blue school bag?",
+            "Whose backpack is this?",
+            "Whose backpack is it?",
+            "Whose school backpack is this?",
+            "Whose school backpack is it?",
+            "Whose blue backpack is this?",
+            "Whose blue backpack is it?",
+            "Whose blue school backpack is this?",
+            "Whose blue school backpack is it?",
+            "Whose is this backpack?",
+            "Whose is this school backpack?",
+            "Whose is this blue backpack?",
+            "Whose is this blue school backpack?"
+          ],
+          "explanation_ru": "О владельце одной вещи можно спросить Whose schoolbag is this? Написания schoolbag и school bag допустимы. В этой ситуации backpack тоже подходит.",
+          "recheck_examples": [
+            {
+              "input": "Who’s schoolbag is this?",
+              "accepted": false,
+              "feedback_ru": "Who’s — сокращение от who is. О принадлежности спрашиваем с whose."
+            },
+            {
+              "input": "Whose pencil case is this?",
+              "accepted": false,
+              "feedback_ru": "Модель вопроса верна. В чате речь о рюкзаке, а не о пенале."
+            },
+            {
+              "input": "Whose schoolbags are these?",
+              "accepted": false,
+              "feedback_ru": "Вопрос о конкретном синем рюкзаке. Используйте единственное число."
+            }
+          ]
+        },
+        {
+          "id": "art-club-owner",
+          "kind": "exact_text",
+          "goals": [
+            "scene.transfer",
+            "own.answer"
+          ],
+          "prompt_ru": "По бирке напишите короткий или полный ответ с именем владельца и ’s.",
+          "accepted": [
+            "Noor’s.",
+            "It’s Noor’s.",
+            "It is Noor’s.",
+            "The blue schoolbag is Noor’s.",
+            "The blue school bag is Noor’s.",
+            "The schoolbag is Noor’s.",
+            "The school bag is Noor’s.",
+            "It’s Noor’s schoolbag.",
+            "It’s Noor’s school bag.",
+            "It’s Noor’s blue schoolbag.",
+            "It’s Noor’s blue school bag.",
+            "It is Noor’s schoolbag.",
+            "It is Noor’s school bag.",
+            "It is Noor’s blue schoolbag.",
+            "It is Noor’s blue school bag.",
+            "This is Noor’s schoolbag.",
+            "This is Noor’s school bag.",
+            "This is Noor’s blue schoolbag.",
+            "This is Noor’s blue school bag.",
+            "This is Noor’s.",
+            "Noor’s blue schoolbag.",
+            "Noor’s school bag.",
+            "Noor’s schoolbag.",
+            "Noor’s blue school bag.",
+            "This blue schoolbag is Noor’s.",
+            "This blue school bag is Noor’s.",
+            "It’s Noor’s backpack.",
+            "It’s Noor’s school backpack.",
+            "It’s Noor’s blue backpack.",
+            "It’s Noor’s blue school backpack.",
+            "It is Noor’s backpack.",
+            "It is Noor’s school backpack.",
+            "It is Noor’s blue backpack.",
+            "It is Noor’s blue school backpack.",
+            "This is Noor’s backpack.",
+            "This is Noor’s school backpack.",
+            "This is Noor’s blue backpack.",
+            "This is Noor’s blue school backpack.",
+            "The backpack is Noor’s.",
+            "The school backpack is Noor’s.",
+            "The blue backpack is Noor’s.",
+            "The blue school backpack is Noor’s.",
+            "Noor’s backpack.",
+            "Noor’s school backpack.",
+            "Noor’s blue backpack.",
+            "Noor’s blue school backpack."
+          ],
+          "explanation_ru": "Noor’s указывает на владельца. Сотрудник может ответить Noor’s. или It’s Noor’s.",
+          "recheck_examples": [
+            {
+              "input": "It’s Mia’s.",
+              "accepted": false,
+              "feedback_ru": "Форма подходит, но в этой записи другое имя. Сверьтесь с биркой."
+            },
+            {
+              "input": "Its Noors.",
+              "accepted": false,
+              "feedback_ru": "В сокращении It’s и в притяжательном Noor’s нужен апостроф."
+            },
+            {
+              "input": "It’s yours.",
+              "accepted": false,
+              "feedback_ru": "Вы пишете сотруднику об имени на бирке. Ответ yours имени не называет."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

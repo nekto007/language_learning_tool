@@ -639,6 +639,19 @@ def build_study_items_response(*, native_plan=False):
     })
 
 
+def _reject_grade(code: str, message: str, status: int, **context: object) -> tuple:
+    """Refuse a card grade and leave a trace.
+
+    A refused grade is lost work for the learner («карточка не засчитана»),
+    and gunicorn keeps no access log: without this line a complaint cannot be
+    matched to a cause afterwards.
+    """
+    details = ' '.join(f'{key}={value}' for key, value in context.items())
+    logger.warning('srs_grade_rejected reason=%s status=%s user=%s %s',
+                   code, status, current_user.id, details)
+    return api_error(code, message, status)
+
+
 @study.route('/api/update-study-item', methods=['POST'])
 @login_required
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
@@ -669,13 +682,14 @@ def update_study_item():
                 or type(data.get('quality')) is not int or quality not in (1, 2, 3)
                 or (word_id is not None and not _is_valid_word_id(word_id))
                 or direction_str not in ('eng-rus', 'rus-eng')):
-            return api_error('invalid_input', 'Invalid card grade', 400)
+            return _reject_grade('invalid_input', 'Invalid card grade', 400, word=word_id, session=session_id)
         _lock_progress_writer(current_user.id)
     session = owned_round(current_user.id, session_id, lock=True)
     modern = bool(session and session.card_round is not None)
     course_round = modern and session.session_type == COURSE_CARD_SESSION
     if modern != (grade_id is not None):
-        return api_error('card_round_required', 'Откройте актуальный проход карточек.', 409)
+        return _reject_grade('card_round_required', 'Откройте актуальный проход карточек.', 409,
+                             word=word_id, session=session_id, has_grade_id=grade_id is not None)
 
     key = None
     if modern:
@@ -683,34 +697,40 @@ def update_study_item():
             from app.curriculum.security import check_lesson_access
 
             if not check_lesson_access(session.course_lesson_id):
-                return api_error('lesson_locked', 'Урок недоступен.', 403)
+                return _reject_grade('lesson_locked', 'Урок недоступен.', 403,
+                                     lesson=session.course_lesson_id, session=session_id)
             key = data.get('round_card_key')
             required = session.card_round['required']
             if not isinstance(key, str) or key not in required or required[key][:2] != [word_id, direction_str]:
-                return api_error('wrong_card', 'Карточка не принадлежит этому уроку.', 409)
+                return _reject_grade('wrong_card', 'Карточка не принадлежит этому уроку.', 409,
+                                     word=word_id, direction=direction_str, session=session_id)
         elif _is_valid_word_id(word_id):
             key = card_key(word_id, direction_str)
             if key not in session.card_round.get('issued', []):
-                return api_error('wrong_card', 'Карточка не принадлежит этому повторению.', 409)
+                return _reject_grade('wrong_card', 'Карточка не принадлежит этому повторению.', 409,
+                                     word=word_id, direction=direction_str, session=session_id)
         else:
             return api_error('invalid_input', 'word_id is required', 400)
         earlier = session.card_round['grades'].get(grade_id)
         if earlier:
             if earlier['key'] != key or earlier['rating'] != quality:
-                return api_error('grade_changed', 'Эта оценка уже сохранена.', 409)
+                return _reject_grade('grade_changed', 'Эта оценка уже сохранена.', 409,
+                                     word=word_id, session=session_id)
             return jsonify(earlier['response'])
         if session.end_time is not None:
-            return api_error('session_completed', 'Это повторение уже завершено.', 409)
+            return _reject_grade('session_completed', 'Это повторение уже завершено.', 409,
+                                 word=word_id, session=session_id)
         lesson_mode = course_round
     elif session and session.session_type == PLAN_SRS_SESSION_TYPE and session.end_time is not None:
-        return api_error('session_completed', 'Это повторение уже завершено.', 409)
+        return _reject_grade('session_completed', 'Это повторение уже завершено.', 409,
+                             word=word_id, session=session_id)
 
     if not word_id and not course_round:
         return jsonify({'success': False, 'error': 'word_id is required'}), 400
     user_word = UserWord.get_or_create(current_user.id, word_id) if word_id else None
     if user_word is None or user_word.srs_excluded:
         if not course_round:
-            return api_error('word_excluded', 'This word is excluded from SRS', 409)
+            return _reject_grade('word_excluded', 'This word is excluded from SRS', 409, word=word_id)
         # The course still requires this answer, independently of personal SRS.
         response = {'success': True, 'rating': quality}
         store_grade(session, grade_id, key, word_id, quality, response)
@@ -722,9 +742,9 @@ def update_study_item():
         direction=direction_str
     ).first()
 
-    is_first_review = (not direction) or (direction and direction.first_reviewed is None)
+    from app.srs.counting import is_unseen_card
 
-    if is_first_review and not extra_study and not lesson_mode:
+    if is_unseen_card(direction) and not extra_study and not lesson_mode:
         settings = StudySettings.query.filter_by(user_id=current_user.id).with_for_update().first()
         if not settings:
             settings = StudySettings(user_id=current_user.id)
@@ -749,6 +769,14 @@ def update_study_item():
 
         if new_cards_today >= new_cards_limit:
             db.session.rollback()
+            pause = SRSService.get_new_card_pause(current_user.id)
+            logger.warning(
+                'srs_grade_rejected reason=daily_limit_exceeded status=429 user=%s word=%s direction=%s '
+                'session=%s deck=%s card_state=%s new_today=%s new_limit=%s pause=%s overdue=%s accuracy=%s',
+                current_user.id, word_id, direction_str, session_id, deck_id,
+                direction.state if direction else None, new_cards_today, new_cards_limit,
+                pause['binding'], pause['overdue'], pause['accuracy_pct'],
+            )
             return jsonify({
                 'success': False,
                 'error': 'daily_limit_exceeded',

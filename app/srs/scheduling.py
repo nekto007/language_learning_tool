@@ -44,6 +44,7 @@ def apply_review_schedule(
     is_first_review: bool,
     user_id: int,
     db: Any,
+    was_new: bool = True,
 ) -> None:
     """Write day-anchored review timestamps onto ``card`` after an SM-2 grade.
 
@@ -60,13 +61,20 @@ def apply_review_schedule(
         is_first_review: True when this is the card's first-ever grade (the
             caller must capture ``card.first_reviewed is None`` *before*
             mutating the card).
+        was_new: True when the card was in NEW before this grade (captured
+            before mutation, like ``is_first_review``).
         user_id: owner id — resolves the local timezone for day anchoring.
         db: SQLAlchemy session/handle passed through to the time helpers.
     """
     today_midnight = day_to_naive_utc(user_id, db, days_ahead=0)
     card.last_reviewed = today_midnight
     if is_first_review:
-        card.first_reviewed = today_midnight
+        # ``first_reviewed`` keys the daily new-card counter. A card that was
+        # put into LEARNING/REVIEW without a grade (vocabulary self-assessment,
+        # «Уже знаю») was not activated from today's new-card budget, so its
+        # first grade is dated to the previous study day: the counters then
+        # see a review, not one of today's new cards.
+        card.first_reviewed = today_midnight if was_new else day_to_naive_utc(user_id, db, days_ahead=-1)
 
     bury_days = update_result.get('bury_days')
     if bury_days:

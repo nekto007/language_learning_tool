@@ -40,7 +40,7 @@ def _lesson(lesson_id):
 def _queue(lesson):
     from app.curriculum.routes.card_lessons import _resolve_lesson_deck, _build_cards_for_words
     from app.curriculum.card_service import apply_lesson_card_context
-    from app.srs.counting import get_new_card_budget
+    from app.srs.counting import get_new_card_budget, is_unseen_card
     from app.study.models import UserCardDirection, UserWord
 
     content = lesson.content
@@ -87,7 +87,7 @@ def _queue(lesson):
         excluded = bool(card and card.user_word.srs_excluded)
         display_only = not card or excluded or bool(card.is_buried)
         practice_reason = "not_scheduled" if display_only else None
-        if card and card.first_reviewed is None and not display_only:
+        if card and is_unseen_card(card) and not display_only:
             if budget <= 0:
                 display_only = True
                 practice_reason = "daily_limit"

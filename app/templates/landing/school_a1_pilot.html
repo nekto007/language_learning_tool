@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; img-src data:; object-src 'none'">
+  <title>{{ package.title_ru }} · LLT English</title>
+  <link rel="icon" href="data:,">
+  <style nonce="{{ csp_nonce }}">{{ stylesheet|safe }}</style>
+</head>
+<body>
+  <main class="school{% if package.starter %} starter{% endif %}" data-version="{{ package.version }}">
+    <header class="school-header">
+      <p class="school-context">LLT English · {% if package.starter %}Подготовка к A1{% else %}Дополнительная практика A1{% endif %}</p>
+      <h1>{{ package.title_ru }}</h1>
+      <p class="school-intro">{{ package.intro_ru }}</p>
+      <p class="school-context">Ответы проверяются в этой вкладке и сбрасываются после закрытия или перезагрузки.</p>
+    </header>
+    {% if package.starter %}
+    <div class="starter-tools">
+      <details class="school-reference starter-alphabet">
+        <summary>Справочник A–Z</summary>
+        <p>{{ package.alphabet_note }}</p>
+        <dl class="starter-letters">
+          {% for row in package.alphabet %}
+          <div class="starter-letter">
+            <dt lang="en">{{ row.upper }} {{ row.lower }}</dt>
+            <dd>Имя: {{ row.name }}</dd>
+            <dd>Пример: <span lang="en">{{ row.example }}</span> · <span lang="en">{{ row.grapheme }}</span></dd>
+            {% if row.note %}<dd class="starter-letter-note">{{ row.note }}</dd>{% endif %}
+          </div>
+          {% endfor %}
+        </dl>
+      </details>
+      <details class="school-reference starter-lessons" id="starter-lessons">
+        <summary>Все уроки</summary>
+        <ol>
+          {% for stage in package.stages %}
+          <li><button type="button" class="starter-lesson" data-starter-lesson="{{ stage.id }}" disabled>{{ stage.title_ru }}</button></li>
+          {% endfor %}
+        </ol>
+      </details>
+    </div>
+    {% endif %}
+    <section class="school-card" id="school-activity" aria-labelledby="school-heading" hidden>
+      <div class="school-step">
+        <p id="school-stage"></p>
+        <p id="school-progress"></p>
+      </div>
+      <h2 id="school-heading" tabindex="-1"></h2>
+      <p id="school-scenario"></p>
+      <div id="school-reference"></div>
+      <div id="school-input"></div>
+      <div id="school-feedback" role="status" aria-live="polite"></div>
+      <div class="school-actions">
+        <button type="button" class="school-primary" id="school-check">Проверить</button>
+        <button type="button" class="school-primary" id="school-next" hidden>Дальше</button>
+      </div>
+    </section>
+    <section class="school-card" id="school-finish" aria-labelledby="school-finish-heading" hidden>
+      <h2 id="school-finish-heading" tabindex="-1">Практика завершена</h2>
+      <p>{{ package.conclusion_ru }}</p>
+      <button type="button" class="school-primary" id="school-reset">Начать заново</button>
+    </section>
+    {% if package.starter %}<p class="starter-exit"><a href="{{ package.continue_a1.href }}">{{ package.continue_a1.label }}</a></p>{% endif %}
+    <noscript>Для самопроверки в этой вкладке нужен JavaScript.</noscript>
+  </main>
+  <script type="application/json" id="school-package" nonce="{{ csp_nonce }}">{{ package|tojson }}</script>
+  <script nonce="{{ csp_nonce }}">{{ script|safe }}</script>
+</body>
+</html>

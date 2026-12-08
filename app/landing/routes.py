@@ -1,4 +1,5 @@
-from flask import redirect, render_template, url_for
+from typing import Any, Callable
+from flask import Response, current_app, make_response, redirect, render_template, url_for
 from flask_login import AnonymousUserMixin, current_user
 
 from app.landing import landing_bp
@@ -79,3 +80,31 @@ def render_landing(*, editorial_preview: bool = False, guest_view: bool = True) 
         preview_recorded_events=recorded_events,
         **({'current_user': AnonymousUserMixin()} if editorial_preview and guest_view else {}),
     )
+
+@landing_bp.get('/practice/school-a1/')
+def school_a1_pilot() -> Response:
+    from app.landing.school_a1_pilot import load_package
+
+    return _self_check_page('SCHOOL_A1_PILOT_ENABLED', load_package)
+
+
+@landing_bp.get('/practice/starter/')
+def starter_phonics_pilot() -> Response:
+    from app.landing.school_a1_pilot import load_starter
+
+    return _self_check_page('STARTER_PHONICS_PILOT_ENABLED', load_starter)
+
+
+def _self_check_page(flag: str, load: Callable[[], dict[str, Any]]) -> Response:
+    from app.landing.school_a1_pilot import load_assets
+
+    if current_app.config.get(flag):
+        stylesheet, script = load_assets()
+        response = make_response(render_template(
+            'landing/school_a1_pilot.html', package=load(), stylesheet=stylesheet, script=script,
+        ))
+    else:
+        response = make_response('', 404)
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['X-Robots-Tag'] = 'noindex'
+    return response
