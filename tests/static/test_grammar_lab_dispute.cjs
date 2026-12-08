@@ -235,3 +235,48 @@ test('grammar controls have native input names and expose selection before the f
   const binary = context.renderExercise({exercise_type:'true_false', statement:'They are here.'});
   assert.equal((binary.match(/aria-pressed="false"/g) || []).length, 2);
 });
+
+test('multiple choice feedback resolves source indexes in both option formats', async () => {
+  const {context} = await practice({deferSubmit: true});
+  for (const fields of [{options: ['go', 'goes', 'going']}, {content: {options: ['go', 'goes', 'going']}}]) {
+    const exercise = {id: 41, exercise_type: 'multiple_choice', ...fields};
+    assert.equal(context.answerText(exercise, '2'), 'going');
+    assert.equal(context.answerText(exercise, 0), 'go');
+    assert.equal(context.answerText(exercise, 'outside the current options'), 'outside the current options');
+    const result = context.checkedExercise(exercise, {is_correct: false, correct_answer: '1'}, '2');
+    assert.equal(result.given, 'going');
+    assert.equal(result.expected, 'goes');
+    assert.equal(result.submitted, '2');
+    assert.equal(context.checkedExercise(exercise, {correct_answer: 'goes'}, '2').expected, 'goes');
+  }
+});
+
+test('multiple choice feedback preserves numeric authored labels returned by grading', async () => {
+  const {context} = await practice({deferSubmit: true});
+  const exercise = {id: 41, exercise_type: 'multiple_choice', options: ['2', '3', '4']};
+  const result = context.checkedExercise(exercise, {
+    is_correct: false, correct_answer: '2', user_answer: '3'
+  }, '1');
+  assert.equal(result.given, '3');
+  assert.equal(result.expected, '2');
+  assert.equal(result.submitted, '1');
+  assert.equal(context.answerText(exercise, '2'), '4');
+  assert.equal(context.answerText(exercise, '2', {preferLiteral: true}), '2');
+  assert.equal(context.checkedExercise(exercise, {user_answer: '2'}, '2').given, '4');
+});
+
+test('reload renders a stored multiple choice receipt without converting a numeric label', async () => {
+  const p = await practice({deferSubmit: true});
+  const key = 'grammar_practice:1:4';
+  const state = JSON.parse(p.storage.get(key));
+  state.exercises[0] = {...state.exercises[0], exercise_type: 'multiple_choice', options: ['2', 'goes', 'going']};
+  state.checkedAnswer = {exerciseId: 41, given: '2', expected: '2', submitted: '2', correct: false};
+  state.wrongCount = 1;
+  p.storage.set(key, JSON.stringify(state));
+  const restored = await practice({reload: true, storage: p.storage});
+  const result = JSON.parse(p.storage.get(key)).checkedAnswer;
+  assert.equal(result.given, 'going');
+  assert.equal(result.expected, '2');
+  assert.equal(result.submitted, '2');
+  assert.equal(restored.calls.length, 0);
+});

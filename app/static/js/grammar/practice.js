@@ -264,6 +264,15 @@ async function restoreSession() {
   wrongCount = state.wrongCount;
   totalXP = state.totalXP;
   checkedAnswer = result || null;
+  if (result && restoredItems[index].exercise_type === 'multiple_choice') {
+    const exercise = restoredItems[index];
+    checkedAnswer = {
+      ...result,
+      given: result.submitted == null ? answerText(exercise, result.given, {preferLiteral: true})
+        : answerText(exercise, result.submitted),
+      expected: answerText(exercise, result.expected, {preferLiteral: true}),
+    };
+  }
   pendingGrade = hasPending ? state.pendingGrade : null;
   pendingSaved = hasPending;
   queueChanged = state.queueChanged === true || !fresh;
@@ -426,7 +435,19 @@ function showExercise(index) {
   setupExerciseHandlers(exercise);
 }
 
-function answerText(exercise, answer) {
+function answerText(exercise, answer, {preferLiteral = false} = {}) {
+  if (exercise.exercise_type === 'multiple_choice') {
+    const options = Array.isArray(exercise.options) ? exercise.options : exercise.content?.options;
+    const label = String(answer ?? '');
+    if (!Array.isArray(options)) return label;
+    // The server normally echoes authored labels, including numeric labels.
+    // The browser's own submitted value is always an original option index.
+    if (preferLiteral && typeof answer === 'string'
+        && options.some(option => String(option).trim() === label.trim())) return label;
+    const index = typeof answer === 'number' || (typeof answer === 'string' && /^\d+$/.test(label.trim()))
+      ? Number(answer) : -1;
+    return Number.isSafeInteger(index) && index >= 0 && options[index] != null ? String(options[index]) : label;
+  }
   if (exercise.exercise_type === 'matching') {
     const pairs = exercise.pairs || exercise.content?.pairs || [];
     const isKey = Array.isArray(answer);
@@ -446,10 +467,12 @@ function answerText(exercise, answer) {
 
 function checkedExercise(exercise, data, submitted) {
   const xp = Number.isSafeInteger(data.xp_earned) && data.xp_earned > 0 ? data.xp_earned : 0;
+  const hasChoiceIndex = exercise.exercise_type === 'multiple_choice' && submitted != null;
+  const given = hasChoiceIndex ? submitted : data.user_answer ?? submitted;
   return {
     exerciseId: exercise.id, correct: data.is_correct, xp,
-    given: answerText(exercise, data.user_answer ?? submitted),
-    expected: answerText(exercise, data.correct_answer),
+    given: answerText(exercise, given, {preferLiteral: !hasChoiceIndex && data.user_answer != null}),
+    expected: answerText(exercise, data.correct_answer, {preferLiteral: true}),
     explanation: typeof data.explanation === 'string' ? data.explanation.trim() : '',
     token: typeof data.dispute_token === 'string' ? data.dispute_token.trim() : '',
     submitted, reported: false

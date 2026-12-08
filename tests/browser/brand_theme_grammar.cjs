@@ -60,6 +60,11 @@ async function submitAnswer(page, type, correct) {
     }
     await page.locator('#check-btn').click();
     await page.locator('#feedback-area.' + (correct ? 'success' : 'error')).waitFor();
+    if (after && type === 'multiple_choice') {
+        assert.equal(await page.locator('.practice-exercise__submitted').innerText(),
+            'Ваш ответ: ' + (correct ? 'goes' : 'going'));
+        if (!correct) assert.equal(await page.locator('.practice-exercise__feedback-answer').innerText(), 'goes');
+    }
 }
 
 async function reach(page, entry) {
@@ -117,7 +122,15 @@ async function capture(browser, entry, width, theme) {
         if (!process.env.LLT_BRAND_LIVE_GRADES) {
             await context.route('**/grammar-lab/api/exercise/*/submit', route => {
                 const correct = entry.state !== 'incorrect';
-                assert.ok(route.request().postDataJSON().answer != null);
+                const submitted = route.request().postDataJSON().answer;
+                assert.ok(submitted != null);
+                if (entry.type === 'multiple_choice') {
+                    assert.equal(submitted, correct ? '1' : '2');
+                    return route.fulfill({json: {
+                        is_correct: correct, xp_earned: correct ? 5 : 0, user_answer: submitted,
+                        correct_answer: 1, explanation: 'Проверьте форму и порядок слов.',
+                    }});
+                }
                 return route.fulfill({ json: { is_correct: correct, xp_earned: correct ? 5 : 0,
                     correct_answer: 'Авторский вариант', explanation: 'Проверьте форму и порядок слов.' } });
             });
