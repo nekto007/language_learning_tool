@@ -17,87 +17,14 @@
     min-width: 0;
 }
 
-/* === Statistics Grid === */
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
-}
-
-.stats-card__icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto 0.75rem;
-}
-
-.stats-card__icon--primary {
-    background: rgba(245, 158, 11, 0.1);
-    color: var(--stats-primary);
-}
-
-.stats-card__icon--success {
-    background: rgba(16, 185, 129, 0.1);
-    color: var(--stats-success);
-}
-
-.stats-card__icon--info {
-    background: rgba(var(--info-500-rgb), 0.1);
-    color: var(--stats-info);
-}
-
-.stats-card__icon--warning {
-    background: rgba(239, 68, 68, 0.1);
-    color: var(--stats-danger);
-}
-
-.stats-card__value {
-    font-size: 2rem;
-    font-weight: 700;
-    color: var(--stats-text);
-    line-height: 1;
-    margin-bottom: 0.5rem;
-    letter-spacing: -0.02em;
-}
-
-.stats-card__label {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--stats-text-muted);
-}
-
-.stats-card__hint {
-    font-size: 0.6875rem;
-    color: var(--stats-text-muted);
-    margin-top: 0.25rem;
-}
-
-/* === Sessions Section === */
-.stats-sessions__header {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1.25rem;
-    color: var(--stats-text);
-}
-
-.stats-sessions__title {
-    font-size: 1.125rem;
-    font-weight: 700;
-    margin: 0;
-    letter-spacing: -0.01em;
-}
-
 .stats-sessions { grid-template-columns: minmax(0, 1fr); }
 
 .stats-sessions__table-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    margin: 0 -1.5rem;
-    padding: 0 1.5rem;
+    border: 1px solid var(--acct-control);
+    border-radius: var(--stats-radius-sm);
+    scrollbar-color: var(--acct-control) var(--stats-surface-alt);
 }
 
 /* === Table === */
@@ -112,11 +39,8 @@
     padding: 0.75rem 0.75rem;
     font-weight: 600;
     font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: var(--stats-text-muted);
-    border-bottom: 2px solid var(--stats-border);
-    white-space: nowrap;
+    border-bottom: 1px solid var(--stats-border);
 }
 
 .stats-table tbody tr {
@@ -136,17 +60,6 @@
 
 .stats-table tbody tr:last-child td {
     border-bottom: none;
-}
-
-.stats-table__type-badge {
-    display: inline-block;
-    padding: 0.25rem 0.625rem;
-    background: var(--stats-surface-alt);
-    border: 1px solid var(--stats-border);
-    border-radius: 6px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--stats-text-muted);
 }
 
 .stats-table__score {
@@ -247,13 +160,6 @@
     letter-spacing: -0.01em;
 }
 
-.stats-info__text {
-    font-size: 0.875rem;
-    color: var(--stats-text-muted);
-    line-height: 1.6;
-    margin: 0 0 1rem;
-}
-
 .stats-info__subtitle {
     font-size: 0.875rem;
     font-weight: 700;
@@ -263,26 +169,6 @@
 
 .stats-info__subtitle--spaced {
     margin-top: 1.25rem;
-}
-
-.stats-info__list {
-    list-style: none;
-    padding: 0;
-    margin: 0 0 1rem;
-}
-
-.stats-info__list-item {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    padding: 0.5rem 0;
-    font-size: 0.875rem;
-    color: var(--stats-text);
-    line-height: 1.4;
-}
-
-.stats-info__list-item svg {
-    flex-shrink: 0;
 }
 
 /* === SRS Accuracy by Source === */
@@ -385,23 +271,6 @@
 
 /* === Responsive === */
 @media (max-width: 640px) {
-    .stats-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .stats-card__value {
-        font-size: 1.5rem;
-    }
-
-    .stats-sessions {
-        padding: 1rem;
-    }
-
-    .stats-sessions__table-wrap {
-        margin: 0 -1rem;
-        padding: 0 1rem;
-    }
-
     .stats-table {
         font-size: 0.8125rem;
     }
@@ -614,8 +483,6 @@
     color: var(--stats-text-muted);
 }
 
-.stats-grid .stats-card { text-align: center; gap: .35rem; min-width: 0; }
-.stats-grid .stats-card__icon { margin-block-end: 0; }
 .stats-chart-card { min-width: 0; }
 .stats-chart-card__canvas-wrap { min-width: 0; }
 .stats-meter, .stats-best-time__bar { appearance: none; }

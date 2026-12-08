@@ -367,8 +367,8 @@ def settings() -> str | Response:
             # Pace lives on the user, not on StudySettings (item 14).
             current_user.plan_difficulty = difficulty_for_pace(int(form.lessons_per_day.data))
             db.session.commit()
-            flash(_('Your study settings have been updated!'), 'success')
-            return redirect(url_for('study.index'))
+            flash(_('Настройки сохранены.'), 'success')
+            return redirect(url_for('study.settings'))
         if not form.is_submitted():
             form.lessons_per_day.data = str(pace_for_user(current_user.id, db))
     bot_username = current_app.config.get('TELEGRAM_BOT_USERNAME', 'llt_englishbot')
@@ -592,6 +592,19 @@ def cards_deck(deck_id):
 @login_required
 @module_required('study')
 def stats():
+    from app.study.game_routes import LINEAR_PLAN_QUIZ_SESSION_TYPE, QUIZ_SESSION_TYPE, WORD_SET_QUIZ_SESSION_TYPE
+    from app.study.web_card_round import COURSE_CARD_SESSION
+
+    session_type_labels = {
+        'cards': _('Карточки'),
+        PLAN_SRS_SESSION_TYPE: _('Повторение по плану'),
+        COURSE_CARD_SESSION: _('Карточки курса'),
+        QUIZ_SESSION_TYPE: _('Викторина'),
+        LINEAR_PLAN_QUIZ_SESSION_TYPE: _('Викторина по плану'),
+        WORD_SET_QUIZ_SESSION_TYPE: _('Викторина по набору'),
+        'matching': _('Подбор пар'),
+        'grammar': _('Грамматика'),
+    }
     stats_data = StatsService.get_user_stats(current_user.id)
 
     accuracy_trend = StatsService.get_accuracy_trend(current_user.id)
@@ -642,7 +655,7 @@ def stats():
         plan = get_daily_plan_unified(current_user.id, tz=tz)
         if plan.get('mission'):
             summary = get_daily_summary(current_user.id, tz=tz)
-            plan_completion, _, _, _ = compute_plan_steps(plan, summary)
+            plan_completion = compute_plan_steps(plan, summary)[0]
             try:
                 tz_obj = _pytz_stats.timezone(tz)
             except _pytz_stats.UnknownTimeZoneError:
@@ -672,11 +685,6 @@ def stats():
         logger.exception("route_progress_state failed for user %s", current_user.id)
         route_progress_state = None
 
-    from app.telegram.models import TelegramUser
-    telegram_linked = TelegramUser.query.filter_by(
-        user_id=current_user.id, is_active=True
-    ).first() is not None
-
     from app.srs.counting import get_review_forecast
     from app.study.services.difficult_words_service import get_difficult_words
     try:
@@ -704,7 +712,7 @@ def stats():
         new_words=stats_data['new'],
         learning_words=stats_data['learning'],
         mastered_words=stats_data['mastered'],
-        telegram_linked=telegram_linked,
+        session_type_labels=session_type_labels,
         accuracy_trend=accuracy_trend,
         mastered_over_time=mastered_over_time,
         study_heatmap=study_heatmap,

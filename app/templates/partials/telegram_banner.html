@@ -1,16 +1,4 @@
 {% if not telegram_linked %}
-{% if telegram_banner_account|default(false) %}
-<section class="acct-card" id="tg-banner" hidden>
-    <div class="acct-row acct-spread">
-        <h2><i class="fab fa-telegram fa-fw" aria-hidden="true"></i> Telegram-бот</h2>
-        <button type="button" class="acct-button" id="tg-banner-dismiss" aria-label="Закрыть">
-            <i class="fas fa-times" aria-hidden="true"></i>
-        </button>
-    </div>
-    <p>Напоминания, вечерняя сводка и защита стрика</p>
-    <div><a href="{{ url_for('study.settings') }}#telegram-section" class="acct-button">Подключить</a></div>
-</section>
-{% else %}
 <div class="card shadow-sm mb-4" id="tg-banner" style="background: linear-gradient(135deg, #e8f4fd 0%, #f0e6ff 100%); border-color: #c5d5e4; display: none;">
     <div class="card-body py-3">
         <div class="d-flex align-items-center gap-3">
@@ -28,7 +16,6 @@
         </div>
     </div>
 </div>
-{% endif %}
 <script nonce="{{ csp_nonce }}">
 (function() {
     var banner = document.getElementById('tg-banner');
@@ -40,8 +27,7 @@
         if (canStorage) dismissed = !!localStorage.getItem('tg_banner_dismissed');
     } catch (e) { canStorage = false; dismissed = false; }
     if (!dismissed) {
-        {% if telegram_banner_account|default(false) %}banner.hidden = false;
-        {% else %}banner.style.display = '';{% endif %}
+        banner.style.display = '';
     }
     var btn = document.getElementById('tg-banner-dismiss');
     if (btn) {
@@ -49,8 +35,7 @@
             if (canStorage) {
                 try { localStorage.setItem('tg_banner_dismissed', '1'); } catch (e) {}
             }
-            {% if telegram_banner_account|default(false) %}banner.hidden = true;
-            {% else %}banner.style.display = 'none';{% endif %}
+            banner.style.display = 'none';
         });
     }
 })();

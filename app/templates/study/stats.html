@@ -2,68 +2,24 @@
 {% set account_section = 'stats' %}
 {% set account_subtitle = _('Прогресс в изучении слов и результаты повторений.') %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/stats.css') }}?v=2">
-{% endblock %}
-{% block account_action %}
-<a href="{{ url_for('study.index') }}" class="acct-button">{{ _('Назад к изучению') }}</a>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/stats.css') }}?v=3">
 {% endblock %}
 {% block account_content %}
 <div class="stats-page">
-    {% set telegram_banner_account = true %}
-    <!-- Telegram Banner -->
-    {% include 'partials/telegram_banner.html' %}
-
-    <!-- Statistics Grid -->
-    <div class="stats-grid">
-        <div class="acct-card stats-card">
-            <div class="stats-card__icon stats-card__icon--primary">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7c0-2-1-3-3-3H7c-2 0-3 1-3 3z"/>
-                    <path d="M14 2v4M10 2v4M4 9h16"/>
-                </svg>
-            </div>
-            <div class="stats-card__value">{{ total_items | default(0) }}</div>
-            <div class="stats-card__label">{{ _('Слов в коллекции') }}</div>
-        </div>
-
-        <div class="acct-card stats-card">
-            <div class="stats-card__icon stats-card__icon--success">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </div>
-            <div class="stats-card__value">{{ mastered_items | default(0) }}</div>
-            <div class="stats-card__label">{{ _('Изученные слова') }}</div>
-            <div class="stats-card__hint">{{ _('интервал') }} ≥ 30 {{ _('дней') }}</div>
-        </div>
-
-        <div class="acct-card stats-card">
-            <div class="stats-card__icon stats-card__icon--info">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </div>
-            <div class="stats-card__value">{{ mastery_percentage | default(0) }}%</div>
-            <div class="stats-card__label">{{ _('Уровень освоения') }}</div>
-        </div>
-
-        <div class="acct-card stats-card">
-            <div class="stats-card__icon stats-card__icon--warning">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" stroke-linecap="round" stroke-linejoin="round"/>
-                    <path d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </div>
-            <div class="stats-card__value">{{ study_streak | default(0) }}</div>
-            <div class="stats-card__label">{{ _('Дней подряд') }}</div>
-            <div class="stats-card__hint">{{ _('последовательно') }}</div>
-        </div>
-    </div>
+    <section class="acct-card" aria-labelledby="stats-summary">
+        <h2 id="stats-summary">{{ _('Словарь и повторение') }}</h2>
+        <dl class="acct-facts">
+            <dt>{{ _('Слов в коллекции') }}</dt><dd>{{ total_items | default(0) }}</dd>
+            <dt>{{ _('Изученные слова') }}</dt><dd>{{ mastered_items | default(0) }}</dd>
+            <dt>{{ _('Уровень освоения') }}</dt><dd>{{ mastery_percentage | default(0) }}%</dd>
+            <dt>{{ _('Дней подряд') }}</dt><dd>{{ study_streak | default(0) }}</dd>
+        </dl>
+    </section>
 
     {% if difficult_words_count %}
     <div class="acct-card stats-alert stats-alert--warning acct-row acct-spread">
       <div>
-        🧗 {{ _('Трудные слова') }}: <strong>{{ difficult_words_count }}</strong> — {{ _('карточки, на которых вы спотыкаетесь') }}
+        {{ _('Трудные слова') }}: <strong>{{ difficult_words_count }}</strong> — {{ _('карточки, на которых вы спотыкаетесь') }}
       </div>
       <a href="{{ url_for('study.difficult_words') }}" class="acct-button">{{ _('Проработать') }} &rarr;</a>
     </div>
@@ -245,24 +201,22 @@
     {% endif %}
 
     <!-- Recent Sessions -->
-    <div class="acct-card stats-sessions">
-        <div class="stats-sessions__header">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <h2 class="stats-sessions__title">{{ _('Последние сессии изучения') }}</h2>
-        </div>
-
+    <section class="acct-card stats-sessions" aria-labelledby="stats-sessions-title">
+        <h2 id="stats-sessions-title">{{ _('Последние сессии изучения') }}</h2>
         {% if recent_sessions %}
-        <div class="stats-sessions__table-wrap">
+        <p class="acct-muted" id="stats-sessions-scroll-hint">
+            {{ _('Если видны не все столбцы, прокрутите таблицу вправо.') }}
+        </p>
+        <div class="stats-sessions__table-wrap" role="region" tabindex="0"
+             aria-labelledby="stats-sessions-title" aria-describedby="stats-sessions-scroll-hint">
             <table class="stats-table">
                 <thead>
                     <tr>
                         <th>{{ _('Дата и время') }}</th>
                         <th>{{ _('Тип') }}</th>
                         <th>{{ _('Изучено слов') }}</th>
-                        <th>{{ _('Правильно/Неправильно') }}</th>
-                        <th>{{ _('Производительность') }}</th>
+                        <th>{{ _('Верно и неверно') }}</th>
+                        <th>{{ _('Точность') }}</th>
                         <th>{{ _('Продолжительность') }}</th>
                     </tr>
                 </thead>
@@ -271,7 +225,7 @@
                     <tr>
                         <td>{{ session.start_time.strftime('%Y-%m-%d %H:%M') if session.start_time else '—' }}</td>
                         <td>
-                            <span class="stats-table__type-badge">{{ 'Повторение по плану' if session.session_type == 'cards_linear_plan' else session.session_type|capitalize }}</span>
+                            <span class="acct-badge">{{ session_type_labels.get(session.session_type, _('Учебная сессия')) }}</span>
                         </td>
                         <td>{{ session.words_studied }}</td>
                         <td>
@@ -305,56 +259,15 @@
             <p class="stats-sessions__empty-text">{{ _('Завершите несколько сессий, чтобы увидеть свою статистику!') }}</p>
         </div>
         {% endif %}
-    </div>
+    </section>
 
     <!-- Additional Information -->
     <div class="stats-info">
-        <!-- SRS Method Card -->
-        <div class="acct-card stats-info__card">
-            <div class="stats-info__card-header">
-                <div class="stats-info__card-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </div>
-                <h2 class="stats-info__card-title">{{ _('О методе интервального повторения') }}</h2>
-            </div>
-            <p class="stats-info__text">
-                {{ _('Это приложение использует систему интервального повторения (похожую на Anki) для эффективного изучения словаря.') }}
-            </p>
-
-            <h3 class="stats-info__subtitle">{{ _('Как это работает:') }}</h3>
-            <ul class="stats-info__list">
-                <li class="stats-info__list-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--stats-primary)" stroke-width="2.5">
-                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    {{ _('Хорошо известные слова показываются реже') }}
-                </li>
-                <li class="stats-info__list-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--stats-primary)" stroke-width="2.5">
-                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    {{ _('Сложные слова появляются чаще') }}
-                </li>
-                <li class="stats-info__list-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--stats-primary)" stroke-width="2.5">
-                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    {{ _('Интервалы между повторениями постепенно увеличиваются') }}
-                </li>
-                <li class="stats-info__list-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--stats-primary)" stroke-width="2.5">
-                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    {{ _('Система адаптируется к вашим результатам') }}
-                </li>
-            </ul>
-
-            <p class="stats-info__text">
-                <strong>{{ _('Регулярное изучение') }}</strong> {{ _('является ключом к прогрессу. Даже 10-15 минут в день приведут к значительным улучшениям в вашем словарном запасе со временем.') }}
-            </p>
-        </div>
+        <section class="acct-card" aria-labelledby="stats-srs-method">
+            <h2 id="stats-srs-method">{{ _('О методе интервального повторения') }}</h2>
+            <p>{{ _('На этапе изучения «Не знаю» возвращает карточку к первому шагу, «Сомневаюсь» оставляет её на текущем шаге, а «Знаю» продвигает дальше.') }}</p>
+            <p>{{ _('В долгосрочном повторении ваша оценка определяет, когда карточка появится снова.') }}</p>
+        </section>
 
         <!-- Recommendations Card -->
         <div class="acct-card stats-info__card">

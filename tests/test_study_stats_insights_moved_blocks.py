@@ -78,7 +78,6 @@ def _render_stats(**overrides) -> str:
         'best_study_time': None,
         'session_stats': None,
         'route_progress_state': None,
-        'telegram_linked': False,
     }
     ctx.update(overrides)
     rendered = env.from_string(block).render(**ctx)
