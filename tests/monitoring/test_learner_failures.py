@@ -37,8 +37,9 @@ def utc_now() -> datetime:
 @pytest.mark.parametrize('status,payload,logged_in,path,expected', [
     (409, {'error': 'daily_limit', 'message': 'Grade rejected'}, True, '/api/study', 'api'),
     (200, {'success': False, 'code': 'invalid_session'}, True, '/api/study', 'api'),
-    (200, {'success': False}, False, '/api/study', 'api'),
+    (200, {'success': False}, False, '/api/study', None),
     (500, None, False, '/learn/21/', 'page'),
+    (503, {'error': 'outage', 'message': 'Unavailable'}, False, '/api/study', 'api'),
     (503, None, True, '/api/study', 'api'),
     (404, None, False, '/learn/missing/', None),
     (404, None, True, '/learn/missing/', 'page'),
@@ -273,8 +274,18 @@ def test_logical_failure_is_recorded_before_response_compression(app: Flask) -> 
     rid = uuid4().hex
     with app.test_request_context('/api/study', headers={'Accept-Encoding': 'gzip'}):
         g.request_id = rid
-        g._login_user = None
+        g._login_user = SimpleNamespace(id=1234567)
         response = app.process_response(jsonify(success=False, code='compressed_failure', message='x' * 2000))
         assert response.headers['Content-Encoding'] == 'gzip'
     event = Event.query.filter_by(request_id=rid).one()
     assert event.error_code == 'compressed_failure' and len(event.message) == 255
+
+
+def test_anonymous_2xx_skips_body_parsing(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    with app.test_request_context('/api/study'):
+        g._login_user = None
+        response = jsonify(success=False)
+        read_json = Mock(side_effect=AssertionError('anonymous 2xx body was read'))
+        monkeypatch.setattr(response, 'get_json', read_json)
+        assert app.process_response(response) is response
+    read_json.assert_not_called()

@@ -69,7 +69,7 @@ def record_response_failure(response: Response) -> Response:
         return response
     user_id = request.environ.get('llt.learner_failure_actor') or cached_user_id()
     status = response.status_code
-    if status >= 400 and status < 500 and user_id is None:
+    if user_id is None and status < 500:
         return response
     body = None
     if ((200 <= status < 300 or status >= 400) and response.is_json
