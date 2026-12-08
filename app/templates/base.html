@@ -20,15 +20,11 @@
     <!-- Font Awesome (local) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fontawesome.min.css') }}">
     <!-- Design System (unified CSS) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-account-2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-brand-1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% if current_user.is_authenticated %}
     <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='2') }}"{% if cabinet_theme_enabled %} data-cabinet-theme-enabled{% endif %}></script>
     <meta name="llt-account-id" content="{{ current_user.id }}">
-    <style nonce="{{ csp_nonce }}">
-      body.llt-account-invalid > :not(#llt-account-notice) { display: none !important; }
-      .cabinet-footer__link { overflow-wrap: anywhere; }
-    </style>
     <script src="{{ url_for('static', filename='js/account-bound-requests.js') }}?v=20261123-1"></script>
     {% endif %}
     <script nonce="{{ csp_nonce }}">
@@ -132,7 +128,7 @@
                     <li class="nav-item dropdown">
                         {% set _words_due = get_words_due_count() %}
                         <a class="nav-link dropdown-toggle {% if request.endpoint and (request.endpoint == 'words.word_list' or request.endpoint.startswith('study.collections') or request.endpoint.startswith('study.topics') or request.endpoint.startswith('study.word_set')) %}active{% endif %}" href="#" id="wordsDropdown" role="button" data-bs-toggle="dropdown" aria-label="Слова">
-                            <i class="fas fa-spell-check"></i><span class="cabinet-nav__label">Слова</span>{% if _words_due %} <span class="badge bg-primary rounded-pill ms-1" style="font-size:0.65rem;">{{ _words_due if _words_due < 100 else '99+' }}</span>{% endif %}
+                            <i class="fas fa-spell-check"></i><span class="cabinet-nav__label">Слова</span>{% if _words_due %} <span class="badge bg-primary rounded-pill ms-1 cabinet-nav__count">{{ _words_due if _words_due < 100 else '99+' }}</span>{% endif %}
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="wordsDropdown">
                             {% if has_module('words') %}
@@ -229,7 +225,7 @@
                         {% set _grammar_due = get_grammar_due_count() %}
                         {% endif %}
                         <a class="nav-link dropdown-toggle {% if request.endpoint and request.endpoint.startswith('grammar_lab.') %}active{% endif %}" href="#" id="grammarDropdown" role="button" data-bs-toggle="dropdown" aria-label="Грамматика">
-                            <i class="fas fa-flask"></i><span class="cabinet-nav__label">Грамматика</span>{% if current_user.is_authenticated and _grammar_due %} <span class="badge bg-success rounded-pill ms-1" style="font-size:0.65rem;">{{ _grammar_due if _grammar_due < 100 else '99+' }}</span>{% endif %}
+                            <i class="fas fa-flask"></i><span class="cabinet-nav__label">Грамматика</span>{% if current_user.is_authenticated and _grammar_due %} <span class="badge bg-success rounded-pill ms-1 cabinet-nav__count">{{ _grammar_due if _grammar_due < 100 else '99+' }}</span>{% endif %}
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="grammarDropdown">
                             {% if current_user.is_authenticated %}
@@ -253,16 +249,16 @@
                 <ul class="navbar-nav">
                     {% if current_user.is_authenticated %}
                     <!-- Notification Bell -->
-                    <li class="nav-item" style="position: relative;">
+                    <li class="nav-item cabinet-notif-anchor">
                         <a class="nav-link" href="#" id="notif-bell" aria-label="Уведомления" title="Уведомления">
                             {# Wrap icon in a relatively-positioned span so the badge
                                anchors to the bell itself, not to the full-width
                                <a> (in the mobile hamburger sidebar the link spans
                                the whole row and the absolute-positioned badge
                                drifted to the right viewport edge). #}
-                            <span class="cabinet-nav__icon-wrap" style="position: relative; display: inline-flex;">
+                            <span class="cabinet-nav__icon-wrap">
                                 <i class="fas fa-bell"></i>
-                                <span id="notif-badge" style="display:none; position:absolute; top:-6px; right:-10px; background:#ef4444; color:#fff; font-size:0.65rem; font-weight:700; border-radius:50%; min-width:16px; height:16px; line-height:16px; text-align:center; padding:0 3px;">0</span>
+                                <span id="notif-badge" class="cabinet-notif-badge" style="display:none;">0</span>
                             </span>
                             <span class="cabinet-nav__label">Уведомления</span>
                         </a>
@@ -273,13 +269,13 @@
                            and overlap the right-rail widgets when the bell sat
                            in the hamburger sidebar. z-index lifts above the
                            dashboard cards (which sit on z-index 1000 default). #}
-                        <div id="notif-panel" class="cabinet-notif-panel" style="display:none; position:absolute; right:0; top:100%; width:320px; max-width: calc(100vw - 1.5rem); max-height:60vh; overflow-y:auto; background:var(--cabinet-notif-surface, #fff); border:1px solid var(--cabinet-notif-line, #e2e8f0); border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,0.12); z-index:1080; padding:0.5rem 0;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 1rem; border-bottom:1px solid var(--cabinet-notif-line, #e2e8f0);">
-                                <span style="font-weight:600; font-size:0.9rem;">Уведомления</span>
-                                <a href="#" id="notif-mark-all-read" style="font-size:0.75rem; color:var(--cabinet-notif-link, #2563eb); text-decoration:none;">Прочитать все</a>
+                        <div id="notif-panel" class="cabinet-notif-panel" style="display:none;">
+                            <div class="cabinet-notif-panel__head">
+                                <span>Уведомления</span>
+                                <a href="#" id="notif-mark-all-read">Прочитать все</a>
                             </div>
-                            <div id="notif-list" style="padding:0.25rem 0;">
-                                <div style="text-align:center; color:#94a3b8; padding:1rem; font-size:0.85rem;">Загрузка...</div>
+                            <div id="notif-list" class="cabinet-notif-panel__list">
+                                <div class="cabinet-notif-panel__empty">Загрузка...</div>
                             </div>
                         </div>
                     </li>
@@ -589,7 +585,7 @@ function loadNotifications() {
             if (!data.notifications.length) {
                 list.textContent = '';
                 var emptyMsg = document.createElement('div');
-                emptyMsg.style.cssText = 'text-align:center;color:#94a3b8;padding:1rem;font-size:0.85rem;';
+                emptyMsg.className = 'cabinet-notif-panel__empty';
                 emptyMsg.textContent = 'Нет уведомлений';
                 list.appendChild(emptyMsg);
                 return;
@@ -606,20 +602,20 @@ function loadNotifications() {
                 // align-items:flex-start so the icon sits at the top of a
                 // wrapping title (was center → icon floated mid-line when
                 // the title spanned two lines on iPad/tablet).
-                a.style.cssText = 'display:flex;gap:0.625rem;padding:0.75rem 1rem;text-decoration:none;align-items:flex-start;' + (n.read ? '' : 'background:var(--cabinet-notif-unread, #f0f7ff);');
+                a.className = 'cabinet-notif-panel__entry' + (n.read ? '' : ' cabinet-notif-panel__entry--unread');
                 var icon = document.createElement('span');
-                icon.style.cssText = 'font-size:1.25rem;flex-shrink:0;line-height:1.2;';
+                icon.className = 'cabinet-notif-panel__icon';
                 icon.textContent = n.icon;
                 a.appendChild(icon);
                 var body = document.createElement('div');
-                body.style.cssText = 'min-width:0;flex:1;';
+                body.className = 'cabinet-notif-panel__body';
                 var title = document.createElement('div');
-                title.style.cssText = 'font-size:0.85rem;font-weight:' + (n.read ? '400' : '600') + ';color:var(--cabinet-notif-ink, #0f172a);line-height:1.35;word-break:break-word;';
+                title.className = 'cabinet-notif-panel__title';
                 title.textContent = n.title;
                 body.appendChild(title);
                 if (n.message) {
                     var msg = document.createElement('div');
-                    msg.style.cssText = 'font-size:0.75rem;color:var(--cabinet-notif-muted, #64748b);line-height:1.4;word-break:break-word;margin-top:0.125rem;white-space:pre-line;';
+                    msg.className = 'cabinet-notif-panel__message';
                     msg.textContent = n.message;
                     body.appendChild(msg);
                 }
@@ -663,15 +659,15 @@ document.addEventListener('click', function(e) {
 </script>
 
 <!-- Level-up celebration check -->
-<div id="levelup-modal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.5); align-items:center; justify-content:center;"
+<div id="levelup-modal" class="cabinet-celebration" style="display:none;"
      role="dialog" aria-modal="true" aria-labelledby="levelup-title" aria-describedby="levelup-desc" aria-hidden="true">
-  <div style="background:#fff; border-radius:16px; padding:2rem; max-width:380px; width:90%; text-align:center; animation: land-slideUp .4s ease-out;">
-    <div style="font-size:3rem; margin-bottom:0.5rem;" id="levelup-icon">🎉</div>
-    <h2 style="font-size:1.5rem; font-weight:800; margin:0 0 0.5rem;" id="levelup-title">Новый уровень!</h2>
-    <p style="font-size:1rem; color:#64748b; margin:0 0 1rem; white-space:pre-line; overflow-wrap:anywhere; max-height:50vh; overflow:auto;" id="levelup-desc"></p>
-    <div style="display:flex; gap:0.5rem; justify-content:center; flex-wrap:wrap;">
-      <button type="button" id="levelup-modal-close" style="padding:0.625rem 1.5rem; background:linear-gradient(135deg,#2563eb,#0ea5e9); color:#fff; border:none; border-radius:10px; font-weight:600; cursor:pointer; font-size:0.9rem;">Отлично!</button>
-      <a href="#" id="levelup-modal-share" data-share-url="{{ url_for('landing.index', _external=True) }}" style="padding:0.625rem 1.5rem; border:1px solid #e2e8f0; background:#fff; color:#475569; border-radius:10px; font-weight:600; text-decoration:none; font-size:0.9rem;">Поделиться</a>
+  <div class="cabinet-celebration__panel">
+    <div id="levelup-icon" class="cabinet-celebration__icon">🎉</div>
+    <h2 id="levelup-title" class="cabinet-celebration__title">Новый уровень!</h2>
+    <p id="levelup-desc" class="cabinet-celebration__description"></p>
+    <div class="cabinet-celebration__actions">
+      <button type="button" id="levelup-modal-close" class="btn btn-primary">Отлично!</button>
+      <a href="#" id="levelup-modal-share" class="btn btn-outline-secondary" data-share-url="{{ url_for('landing.index', _external=True) }}">Поделиться</a>
       <a id="answer-review-open" class="btn btn-outline-primary" hidden>К заданию</a>
     </div>
   </div>

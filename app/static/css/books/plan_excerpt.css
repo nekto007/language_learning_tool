@@ -31,15 +31,15 @@
 
 .plan-excerpt__meta,
 .plan-excerpt__note {
-    color: #475569;
+    color: var(--llt-text-primary);
     font-size: 0.875rem;
 }
 
 .plan-excerpt__text {
     padding: clamp(0.875rem, 3vw, 1.5rem);
-    border-inline-start: 3px solid #9a7959;
-    background: #faf5ea;
-    color: #2a251f;
+    border-inline-start: 3px solid var(--llt-hint-text);
+    background: var(--llt-hint-bg);
+    color: var(--llt-text-primary);
     font-family: Georgia, serif;
     font-size: 1.08rem;
     line-height: 1.65;

@@ -1,0 +1,68 @@
+"""Keep migrated site surfaces on the cabinet's semantic palette."""
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DESIGN_SYSTEM = ROOT / 'app/static/css/design-system.css'
+CSS_PHASE_1 = (
+    'app/static/css/learning-journey.css',
+    'app/static/css/books/plan_excerpt.css',
+    'app/static/css/onboarding/study-start.css',
+    'app/static/css/components/feedback_widget.css',
+)
+TEMPLATES_PHASE_1 = (
+    'base.html', 'account/_layout.html', 'account/_menu.html', 'account/_navigation.html',
+    'components/_feedback_widget.html', 'components/_daily_plan_progress.html',
+    'components/_study_start.html', 'components/_today_sidebar.html',
+    'components/_today_header.html', 'components/_learning_journey.html',
+    'components/_placement_invitation.html', 'components/_fox_day_complete.html',
+    'partials/_weekly_report.html', 'partials/unified_daily_plan.html',
+    'words/dashboard_unified.html',
+)
+MIGRATED_PREFIXES = (
+    'acct-', 'cabinet-', 'navbar', 'bottom-nav', 'xp-bar', 'toast', 'skeleton',
+    'feedback-fab', 'feedback-popup', 'feedback-modal', 'feedback-cat',
+    'dash-', 'dashboard-', 'daily-plan', 'plan-item', 'plan-time-', 'plan-intensity',
+    'plan-celebration', 'plan-paused-banner', 'plan-excerpt', 'linear-', 'dp-bar', 'today-', 'fox-complete',
+    'learning-journey', 'study-start', 'placement-invitation', 'weekly-report',
+)
+MIGRATED_EXACT = {
+    'alert', 'alert-success', 'alert-danger', 'alert-warning', 'alert-info',
+    'alert-primary', 'alert-permanent', 'skip-to-content',
+}
+COLOR_LITERAL = re.compile(r'#[\da-f]{3,8}\b|\brgba?\(\s*\d', re.I)
+STYLE_TAG = re.compile(r'<style(?:\s|>)', re.I)
+INLINE_STYLE = re.compile(r'''\bstyle\s*=\s*(["'])(.*?)\1''', re.I | re.S)
+INLINE_COLOR = re.compile(
+    r'(?:^|;)\s*(?:color|background(?:-color|-image)?|[\w-]+-color|border|outline|fill|stroke|box-shadow)\s*:',
+    re.I,
+)
+
+
+def _without_comments(source: str) -> str:
+    return re.sub(r'/\*.*?\*/', '', source, flags=re.S)
+
+
+def test_migrated_css_uses_tokens_outside_brand_definitions() -> None:
+    source = DESIGN_SYSTEM.read_text()
+    css = _without_comments(source[source.index('/* === End brand tokens === */'):])
+    for match in re.finditer(r'([^{}]+)\{([^{}]*)\}', css):
+        selector, declarations = match.groups()
+        classes = re.findall(r'\.([a-z][\w-]*)', selector)
+        if '#daily-plan-bar' in selector or any(
+            name in MIGRATED_EXACT or name.startswith(MIGRATED_PREFIXES) for name in classes
+        ):
+            assert not COLOR_LITERAL.search(declarations), selector.strip()
+
+    _, cabinet = source.split('/* === Cabinet brand integration === */', 1)
+    assert not COLOR_LITERAL.search(_without_comments(cabinet))
+
+    for path in CSS_PHASE_1:
+        assert not COLOR_LITERAL.search(_without_comments((ROOT / path).read_text())), path
+
+
+def test_migrated_templates_have_no_inline_colors_or_style_blocks() -> None:
+    for name in TEMPLATES_PHASE_1:
+        template = (ROOT / 'app/templates' / name).read_text()
+        assert not STYLE_TAG.search(template), name
+        assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(template)), name
