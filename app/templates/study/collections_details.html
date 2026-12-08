@@ -1,9 +1,12 @@
 {% extends 'base.html' %}
+{% set cabinet_theme_enabled = true %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/collections_details.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/collections_details.css', v='20261209-brand-3') }}">
 {% endblock %}
 
 {% block title %}{{ collection.name }} - Детали коллекции{% endblock %}
+
+{% from 'words/_status_badge.html' import word_status with context %}
 
 {% block content %}
 <div class="cd-page">
@@ -63,10 +66,9 @@
       <span class="cd-lvl cd-lvl--{{ (word.level or 'na')|lower }}">{{ word.level or '-' }}</span>
       <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="cd-word__en">{{ word.english_word }}</a>
       <span class="cd-word__ru">{{ word.russian_word }}</span>
-      {% if word.is_studying %}
-      <span class="cd-word__done">Изучается</span>
-      {% else %}
-      <form method="POST" action="{{ url_for('words.update_word_status', word_id=word.id, status=1) }}" class="cd-word__form add-word-form">
+      {{ word_status(word.study_status) }}
+      {% if not word.is_studying %}
+      <form method="POST" action="{{ url_for('words.update_word_status', word_id=word.id, status=1) }}" class="cd-word__form add-word-form" data-added-label="{{ _('Новое') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="cd-word__add add-word-btn" title="Добавить">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
@@ -84,5 +86,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/study/collections_details.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/study/collections_details.js', v='20261209-brand-3') }}"></script>
 {% endblock %}

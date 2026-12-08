@@ -23,9 +23,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     showCollToast(data.message, 'success');
 
                     if (data.added_count > 0) {
-                        submitBtn.style.background = '#22c55e';
-                        submitBtn.style.borderColor = '#22c55e';
-                        submitBtn.style.color = 'white';
+                        submitBtn.classList.add('collection-card__add-btn--done');
                         submitBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>';
                         submitBtn.disabled = true;
 
@@ -44,39 +42,13 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    function showCollToast(message, type) {
-        const colors = {
-            success: { bg: '#dcfce7', border: '#22c55e', icon: '\u2713' },
-            info: { bg: '#dbeafe', border: '#3b82f6', icon: '\u2139' }
-        };
-        const c = colors[type] || colors.info;
-
-        const toast = document.createElement('div');
-        toast.style.cssText = `
-            position: fixed; bottom: 24px; right: 24px; z-index: 9999;
-            background: ${c.bg}; padding: 16px 20px; border-radius: 12px;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.12); display: flex; align-items: center; gap: 12px;
-            border-left: 4px solid ${c.border}; font-family: 'Onest', sans-serif; font-size: 14px; font-weight: 500;
-            animation: coll-slideUp 0.3s ease-out;
-        `;
-        // NOTE (audit E-099): the slideUp CSS keyframe is neutralized by the
-        // global @media (prefers-reduced-motion: reduce) rule. If this is ever
-        // moved to JS / Web Animations, add an explicit matchMedia guard here.
-        // textContent, not innerHTML, for the server-supplied message — avoids
-        // DOM-XSS if a message ever reflects user input (audit E-095).
-        const iconSpan = document.createElement('span');
-        iconSpan.style.cssText = `color: ${c.border}; font-size: 18px; font-weight: bold;`;
-        iconSpan.textContent = c.icon;
-        const msgSpan = document.createElement('span');
-        msgSpan.textContent = message;
-        toast.appendChild(iconSpan);
-        toast.appendChild(msgSpan);
-        document.body.appendChild(toast);
-
-        setTimeout(() => {
-            toast.style.opacity = '0';
-            toast.style.transition = 'opacity 0.3s';
-            setTimeout(() => toast.remove(), 300);
-        }, 3000);
+    function showCollToast(message, tone) {
+        const notice = document.createElement('div');
+        notice.className = 'word-notice';
+        notice.dataset.tone = tone;
+        notice.setAttribute('role', 'status');
+        notice.textContent = message;
+        document.body.appendChild(notice);
+        setTimeout(() => notice.remove(), 3000);
     }
 });

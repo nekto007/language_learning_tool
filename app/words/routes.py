@@ -1419,6 +1419,7 @@ def word_list():
     query = db.session.query(
         CollectionWords,
         UserWord.status.label('user_status'),
+        UserWord.srs_excluded,
         deck_subquery.c.deck_id.label('deck_id'),
         deck_subquery.c.deck_title.label('deck_title'),
         mastered_subquery.c.word_id.label('mastered_word_id'),
@@ -1559,32 +1560,29 @@ def word_list():
 
     # Преобразуем результат для шаблона
     word_list = []
-    for word_obj, user_status, deck_id, deck_title, mastered_word_id, next_review_at in words.items:
+    for word_obj, user_status, srs_excluded, deck_id, deck_title, mastered_word_id, next_review_at in words.items:
         is_mastered = mastered_word_id is not None
         if is_mastered:
             display_status = 'mastered'
-            status_label = 'Знаю'
             status_title = 'Слово отмечено как известное'
         elif user_status == 'review':
             display_status = 'review'
-            status_label = 'Повторение'
             status_title = 'Слово в интервальном повторении'
         elif user_status == 'learning':
             display_status = 'learning'
-            status_label = 'Изучаю'
             status_title = 'Слово сейчас изучается'
         elif user_status == 'new':
             display_status = 'new'
-            status_label = 'Новое'
             status_title = 'Слово добавлено, но еще не отвечалось'
         else:
             display_status = 'not_added'
-            status_label = 'Не добавлено'
             status_title = 'Слово еще не в ваших карточках'
 
         word_obj.user_status = display_status
+        word_obj.srs_excluded = bool(srs_excluded)
+        if srs_excluded:
+            status_title = 'Слово исключено из повторений'
         word_obj.action_status = user_status or 'new'
-        word_obj.status_label = status_label
         word_obj.status_title = f'{status_title}. Колода: {deck_title}' if deck_title else status_title
         word_obj.is_mastered = is_mastered
         word_obj.in_study = bool(user_status) or bool(deck_id)

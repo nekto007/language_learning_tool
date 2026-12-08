@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
+{% set cabinet_theme_enabled = true %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/custom_list.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/custom_list.css', v='20261209-brand-3') }}">
 {% endblock %}
 
 {% block title %}{% if detail %}{{ detail.name }}{% else %}Мои словари{% endif %}{% endblock %}
@@ -69,7 +70,7 @@
             </form>
         </div>
     </div>
-<script src="{{ url_for('static', filename='js/study/custom_list.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/study/custom_list.js', v='20261209-brand-3') }}"></script>
 
     {% if entries %}
     <form method="post" action="{{ url_for('study.custom_list_study', list_id=detail.id) }}" class="custom-list__study-wrap">

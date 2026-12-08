@@ -1320,3 +1320,20 @@
 .decks-page #deck-search { border-color: var(--llt-border-control); }
 .decks-welcome__btn--secondary { color: var(--llt-info-text); background: var(--llt-info-bg); }
 .decks-welcome__btn--secondary:hover { color: var(--llt-info-text); background: var(--llt-info-bg); text-decoration: underline; }
+
+.decks-card__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.decks-card__title .decks-card__badge { flex-shrink: 0; }
+@media (max-width: 576px) {
+    .decks-card__name {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}

@@ -20764,3 +20764,63 @@ body.llt-account-invalid > :not(#llt-account-notice) { display: none !important;
 @media (prefers-reduced-motion: reduce) {
     .cabinet-celebration__panel { animation: none; }
 }
+
+/* === Vocabulary status and frequency === */
+.vocab-word-status,
+.vocab-word-frequency {
+    display: inline-flex;
+    align-items: center;
+    gap: .375rem;
+    max-inline-size: 100%;
+    padding: .25rem .625rem;
+    border-radius: 999px;
+    background: var(--word-badge-fill, var(--llt-surface-page));
+    color: var(--word-badge-ink, var(--llt-text-secondary));
+    font: var(--llt-type-caption-weight) var(--llt-type-caption-size)/var(--llt-type-caption-leading) var(--llt-font-sans);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.vocab-word-status--new,
+.vocab-word-status--learning,
+.vocab-word-status--review,
+.vocab-word-frequency,
+.word-notice {
+    --word-badge-fill: var(--llt-info-bg);
+    --word-badge-ink: var(--llt-info-text);
+}
+
+.vocab-word-status--mastered,
+.word-notice[data-tone="success"] {
+    --word-badge-fill: var(--llt-success-bg);
+    --word-badge-ink: var(--llt-success-text);
+}
+
+.word-notice[data-tone="error"] {
+    --word-badge-fill: var(--llt-error-bg);
+    --word-badge-ink: var(--llt-error-text);
+}
+
+.word-notice {
+    position: fixed;
+    inset-inline-end: 1rem;
+    bottom: 5rem;
+    z-index: 1090;
+    max-inline-size: calc(100% - 2rem);
+    padding: .75rem 1rem;
+    border: 1px solid var(--word-badge-ink);
+    border-radius: .75rem;
+    background: var(--word-badge-fill);
+    color: var(--word-badge-ink);
+}
+
+.reader-vocabulary-page :is(h1, h2) {
+    font-family: var(--llt-font-display);
+    font-weight: var(--llt-type-term-weight);
+    overflow-wrap: anywhere;
+}
+
+.reader-vocabulary-page blockquote {
+    padding-inline-start: .875rem;
+    border-inline-start: 2px solid var(--llt-border-control);
+}

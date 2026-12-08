@@ -11,10 +11,31 @@ from typing import Dict, List, Optional
 
 from sqlalchemy import func, or_
 
+from app.srs.counting import mastered_word_ids_subquery
 from app.study.models import UserWord
 from app.study.services.srs_service import get_user_word_ids
 from app.utils.db import db
 from app.words.models import Collection, CollectionWordLink, CollectionWords, Topic, TopicWord
+
+
+def _words_with_status(words: list[CollectionWords], user_id: int) -> list[dict]:
+    if not words:
+        return []
+    mastered = mastered_word_ids_subquery(user_id).subquery()
+    rows = (
+        db.session.query(UserWord.word_id, UserWord.status, UserWord.srs_excluded, mastered.c.word_id)
+        .outerjoin(mastered, mastered.c.word_id == UserWord.word_id)
+        .filter(UserWord.user_id == user_id, UserWord.word_id.in_([word.id for word in words]))
+        .all()
+    )
+    by_id = {
+        word_id: 'excluded' if excluded else 'mastered' if mastered_id else status or 'new'
+        for word_id, status, excluded, mastered_id in rows
+    }
+    return [
+        {'word': word, 'is_studying': word.id in by_id, 'study_status': by_id.get(word.id, 'not_added')}
+        for word in words
+    ]
 
 
 class CollectionTopicService:
@@ -124,21 +145,7 @@ class CollectionTopicService:
         if not collection:
             return []
 
-        words = collection.words
-
-        # Bulk load user word statuses
-        word_ids = [w.id for w in words]
-        user_word_ids = get_user_word_ids(user_id, word_ids)
-
-        # Add status to each word
-        result = []
-        for word in words:
-            result.append({
-                'word': word,
-                'is_studying': word.id in user_word_ids
-            })
-
-        return result
+        return _words_with_status(collection.words, user_id)
 
     @staticmethod
     def add_collection_to_study(collection_id: int, user_id: int) -> tuple[int, str]:
@@ -217,19 +224,7 @@ class CollectionTopicService:
         if not topic:
             return None, [], []
 
-        words = topic.words
-
-        # Bulk load user word statuses
-        word_ids = [w.id for w in words]
-        user_word_ids = get_user_word_ids(user_id, word_ids)
-
-        # Add status to each word
-        words_with_status = []
-        for word in words:
-            words_with_status.append({
-                'word': word,
-                'is_studying': word.id in user_word_ids
-            })
+        words_with_status = _words_with_status(topic.words, user_id)
 
         # Get related collections
         related_collections = db.session.query(Collection).join(

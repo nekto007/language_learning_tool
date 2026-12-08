@@ -20,7 +20,7 @@
     <!-- Font Awesome (local) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fontawesome.min.css') }}">
     <!-- Design System (unified CSS) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-brand-2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-brand-3">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% if current_user.is_authenticated or cabinet_theme_enabled %}
     <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='2') }}"{% if cabinet_theme_enabled %} data-cabinet-theme-enabled{% endif %}></script>

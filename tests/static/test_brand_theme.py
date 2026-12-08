@@ -110,3 +110,31 @@ def test_srs_surfaces_use_semantic_colors() -> None:
     assert not COLOR_LITERAL.search(word_sets)
     study_hero = DESIGN_SYSTEM.read_text().split('/* /study/ hero', 1)[1].split('.dash-hero-banner__cta', 1)[0]
     assert not COLOR_LITERAL.search(study_hero)
+
+
+def test_vocabulary_surfaces_use_semantic_colors() -> None:
+    cabinet_words = ('list_optimized', 'details_optimized', 'reader_vocabulary')
+    public_words = ('public_dictionary', 'public_word', 'public_contrast')
+    study = ('collections', 'collections_details', 'topic_details', 'custom_list', 'vocab_map')
+    literal = re.compile(r'#[\da-f]{3,8}\b|%23[\da-f]{3,8}\b|\brgba?\(\s*\d|:\s*(?:white|black)\s*;', re.I)
+    template_dir = ROOT / 'app/templates'
+    themed = {f'words/{page}.html' for page in cabinet_words} | {f'study/{page}.html' for page in study}
+    for name in (
+        *(f'words/{page}.html' for page in (*cabinet_words, *public_words, '_word_profile', '_examples', '_status_badge')),
+        *(f'study/{page}.html' for page in study),
+    ):
+        source = (template_dir / name).read_text()
+        assert not STYLE_TAG.search(source), name
+        assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), name
+        assert ('cabinet_theme_enabled = true' in source) == (name in themed), name
+
+    for name in (
+        *(f'css/words/{page}.css' for page in (*cabinet_words[:2], *public_words, 'word_profile')),
+        *(f'css/study/{page}.css' for page in study),
+        *(f'js/study/{page}.js' for page in study[:3]),
+    ):
+        source = (ROOT / 'app/static' / name).read_text()
+        assert not literal.search(_without_comments(source)), name
+
+    vocabulary = DESIGN_SYSTEM.read_text().split('/* === Vocabulary status and frequency === */', 1)[1]
+    assert not literal.search(_without_comments(vocabulary))
