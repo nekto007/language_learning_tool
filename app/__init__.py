@@ -41,7 +41,7 @@ _ONBOARDING_SKIP_PREFIXES = (
     'account_deletion_admin.', 'short_reading_admin.', 'placement_bank_admin.', 'public_copy_admin.',
     'curriculum_admin.', 'reminders.', 'settings_admin.', 'seo_admin.',
     'activity_admin.', 'audit_admin.', 'dashboard_admin.', 'growth_admin.',
-    'feedback.', 'feedback_admin.', 'acquisition_admin.',
+    'feedback.', 'feedback_admin.', 'learner_failure_admin.', 'acquisition_admin.',
     'telegram_channel_admin.', 'word_contrast_admin.', 'word_set_admin.',
     'refresh_csrf_token',
     'health_check',
@@ -105,6 +105,9 @@ def create_app(config_class=Config):
     app.config['JWT_HEADER_NAME'] = 'Authorization'
     app.config['JWT_HEADER_TYPE'] = 'Bearer'
 
+    from app.middleware.request_id import add_request_id
+    add_request_id(app)
+
     from app.auth.browser_actor import browser_actor_guard
     app.before_request(browser_actor_guard)
     csrf.init_app(app)
@@ -130,6 +133,9 @@ def create_app(config_class=Config):
     app.config.setdefault('COMPRESS_LEVEL', 6)
     app.config.setdefault('COMPRESS_MIN_SIZE', 500)
     Compress(app)
+
+    from app.monitoring.recording import register_failure_monitoring
+    register_failure_monitoring(app)
 
     # Import all models in dependency order - MUST happen before any blueprint that uses models
     from app.achievements import daily_race as achievements_daily_race  # noqa: F401
@@ -168,9 +174,6 @@ def create_app(config_class=Config):
 
     from app.middleware.security import add_security_headers
     add_security_headers(app)
-
-    from app.middleware.request_id import add_request_id
-    add_request_id(app)
 
     from app.middleware.acquisition import add_acquisition_capture
     add_acquisition_capture(app)
@@ -761,12 +764,9 @@ def _register_cli_commands(app):
         duplicate notifications. Blocks until SIGTERM so the daemon threads keep
         running in the container.
         """
-        if app.config.get('TELEGRAM_BOT_TOKEN'):
-            # Non-blocking BackgroundScheduler thread; the email scheduler below
-            # blocks the main thread and keeps the process (and this thread) alive.
-            from app.telegram.scheduler import init_scheduler
-            init_scheduler(app)
-            click.echo('Telegram scheduler started.')
+        # The background monitor also delivers in-app when Telegram is disabled.
+        from app.telegram.scheduler import init_scheduler
+        init_scheduler(app, monitor_learner_failures=True)
         from app.email_scheduler import init_email_scheduler
         click.echo('Email scheduler started; waiting for jobs (SIGTERM to stop).')
         init_email_scheduler(app, blocking=True)

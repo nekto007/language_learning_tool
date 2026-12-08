@@ -1,0 +1,64 @@
+{% extends 'admin/base.html' %}
+{% block title %}Сбои у учеников{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item active" aria-current="page">Сбои у учеников</li>
+{% endblock %}
+{% block content %}
+<h1 class="mb-4">Сбои у учеников</h1>
+<form method="get" class="row g-3 align-items-end mb-4">
+    <div class="col-sm-3">
+        <label for="failure-days" class="form-label">Период</label>
+        <select id="failure-days" name="days" class="form-select">
+            {% for value, label in [(1, '1 день'), (7, '7 дней'), (30, '30 дней')] %}
+            <option value="{{ value }}"{% if days == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-sm-3">
+        <label for="failure-user" class="form-label">ID ученика</label>
+        <input id="failure-user" name="user_id" type="number" inputmode="numeric" min="1"
+               max="2147483647" class="form-control" value="{{ user_id or '' }}">
+    </div>
+    <div class="col-sm-4">
+        <label for="failure-code" class="form-label">Код ошибки</label>
+        <input id="failure-code" name="error_code" maxlength="64" class="form-control" value="{{ error_code }}">
+    </div>
+    {% if endpoint %}<input type="hidden" name="endpoint" value="{{ endpoint }}">{% endif %}
+    <div class="col-sm-2"><button class="btn btn-primary" type="submit">Показать</button></div>
+</form>
+
+<section class="card mb-4" aria-labelledby="failure-summary-title">
+    <div class="card-body">
+        <h2 class="h5" id="failure-summary-title">Сводка</h2>
+        {% if endpoint %}<p>Обработчик <code>{{ endpoint }}</code> · <a href="{{ url_for('learner_failure_admin.index', days=days, user_id=user_id, error_code=error_code) }}">Все обработчики</a></p>{% endif %}
+        {% if summary %}
+        <div class="overflow-auto" tabindex="0" role="region" aria-label="Сводка сбоев">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr><th scope="col">Источник</th><th scope="col">Обработчик</th><th scope="col">Код</th>
+                        <th scope="col">HTTP</th><th scope="col">Событий</th><th scope="col">Учеников</th>
+                        <th scope="col">Последнее, UTC</th><th scope="col">Пример сообщения</th></tr>
+                </thead>
+                <tbody>
+                {% for row in summary %}
+                    <tr><td>{{ row.source }}</td><td class="text-break"><code>{{ row.endpoint or '—' }}</code></td>
+                        <td class="text-break">{{ row.error_code or '—' }}</td><td>{{ row.status or '—' }}</td>
+                        <td>{{ row.event_count }}</td><td>{{ row.learner_count }}</td>
+                        <td class="text-nowrap">{{ row.latest.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                        <td class="text-break">{{ row.example or '—' }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-muted mb-0">За выбранный период сбоев нет.</p>
+        {% endif %}
+    </div>
+</section>
+<section class="card" aria-labelledby="failure-recent-title">
+    <div class="card-body">
+        <h2 class="h5" id="failure-recent-title">Последние события <small class="text-muted">до 200</small></h2>
+        {% include 'admin/learner_failures/_events.html' %}
+    </div>
+</section>
+{% endblock %}

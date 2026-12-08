@@ -131,6 +131,10 @@ def read_only_post(
     def capture(
         conn: Any, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool,
     ) -> None:
+        # An independent diagnostic insert is allowed. The preview/receipt
+        # transaction still must not write any application state.
+        if statement.lstrip().upper().startswith('INSERT INTO LEARNER_FAILURE_EVENTS '):
+            return
         if statement.lstrip().split(maxsplit=1)[0].upper() in {'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER'}:
             writes.append(statement)
 

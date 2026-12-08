@@ -12,6 +12,9 @@ Usage (called once inside create_app()):
 import logging
 import os
 
+_LOG_FMT = "%(asctime)s %(name)s %(levelname)s rid=%(request_id)s user=%(user_id)s %(message)s"
+_DEFAULT_FIELDS = {"request_id": "-", "user_id": "-"}
+
 
 def configure_logging() -> None:
     """Configure root logger format based on LOG_FORMAT env var."""
@@ -28,6 +31,7 @@ def configure_logging() -> None:
     handler = logging.StreamHandler()
     handler.setLevel(log_level)
 
+    formatter = logging.Formatter(_LOG_FMT, defaults=_DEFAULT_FIELDS)
     if log_format == "json":
         try:
             from pythonjsonlogger import jsonlogger  # type: ignore[import]
@@ -37,18 +41,12 @@ def configure_logging() -> None:
                     super().add_fields(log_record, record, message_dict)
                     log_record.setdefault("level", record.levelname)
                     log_record.setdefault("logger", record.name)
+                    for key, default in _DEFAULT_FIELDS.items():
+                        log_record[key] = getattr(record, key, default)
 
-            formatter: logging.Formatter = _AppJsonFormatter(
-                fmt="%(asctime)s %(name)s %(levelname)s %(message)s"
-            )
+            formatter = _AppJsonFormatter(fmt="%(asctime)s %(name)s %(levelname)s %(message)s")
         except ImportError:  # pragma: no cover — fallback if package missing
-            formatter = logging.Formatter(
-                fmt="%(asctime)s %(name)s %(levelname)s %(message)s"
-            )
-    else:
-        formatter = logging.Formatter(
-            fmt="%(asctime)s %(name)s %(levelname)s %(message)s"
-        )
+            pass
 
     handler.setFormatter(formatter)
     root_logger.addHandler(handler)

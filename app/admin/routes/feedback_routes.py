@@ -224,15 +224,19 @@ def survey_coverage():
 
 @feedback_admin_bp.route('/feedback/<int:feedback_id>')
 @admin_required
-def feedback_detail(feedback_id: int):
+def feedback_detail(feedback_id: int) -> str:
     """Full thread view for admins: meta + screenshot + reply form."""
+    from app.admin.services.learner_failures import feedback_failures
     from app.feedback.routes import unread_thread_notifications
 
     row = Feedback.query.get_or_404(feedback_id)
     link = url_for('.feedback_detail', feedback_id=feedback_id)
+    failures, failure_grep = feedback_failures(row.user_id, row.created_at)
     return render_template(
         'admin/feedback/detail.html',
         feedback=row,
+        failures=failures,
+        failure_grep=failure_grep,
         replies=row.replies,
         author=row.user,
         statuses=FEEDBACK_STATUSES,

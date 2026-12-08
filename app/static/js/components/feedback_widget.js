@@ -18,6 +18,115 @@
     var previewClear = document.getElementById('feedback-screenshot-clear');
     if (!fab || !modal || !form || !popup) return;
 
+    var failedRequests = [];
+    var shownAlerts = [];
+    var nativeFetch = window.fetch;
+    var nativeAlert = window.alert;
+    var encoder = new TextEncoder();
+    var MAX_CONTEXT_BYTES = 8 * 1024;
+    var MAX_ERROR_BODY_BYTES = 16 * 1024;
+
+    function remember(buffer, entry, cap) {
+        buffer.push(entry);
+        if (buffer.length > cap) buffer.shift();
+    }
+
+    function requestDetails(input, init) {
+        try {
+            var url = new URL(input && input.url ? input.url : input, window.location.href);
+            if (url.origin !== window.location.origin) return null;
+            var path = url.pathname;
+            if (/^\/(?:auth\/)?reset_password\//.test(path)) path = path.replace(/reset_password\/.*/, 'reset_password/<token>');
+            if (/^\/r\/o\//.test(path)) path = '/r/o/<token>';
+            return {
+                path: path.slice(0, 255),
+                method: String((init && init.method) || (input && input.method) || 'GET').toUpperCase().slice(0, 16),
+            };
+        } catch (_) {
+            return null;
+        }
+    }
+
+    async function readFailureJson(response) {
+        var reader = response.clone().body?.getReader();
+        if (!reader) return null;
+        var decoder = new TextDecoder();
+        var body = '';
+        var size = 0;
+        try {
+            for (;;) {
+                var chunk = await reader.read();
+                if (chunk.done) return JSON.parse(body + decoder.decode());
+                size += chunk.value.byteLength;
+                if (size > MAX_ERROR_BODY_BYTES) {
+                    reader.cancel().catch(function() {});
+                    return null;
+                }
+                body += decoder.decode(chunk.value, {stream: true});
+            }
+        } finally {
+            reader.releaseLock();
+        }
+    }
+
+    function observeResponse(details, response) {
+        var responseUrl = response.url;
+        if (responseUrl && new URL(responseUrl).origin !== window.location.origin) return;
+        var entry = Object.assign(details, {
+            status: response.status,
+            request_id: (response.headers.get('X-Request-ID') || '').slice(0, 32),
+            at: new Date().toISOString(),
+        });
+        if (!response.ok) remember(failedRequests, entry, 10);
+        if (!/\b(?:application\/json|[^;]+\+json)\b/i.test(response.headers.get('Content-Type') || '')) return;
+        if (Number(response.headers.get('Content-Length')) > MAX_ERROR_BODY_BYTES) return;
+        readFailureJson(response).then(function(payload) {
+            if (!payload || Array.isArray(payload) || typeof payload !== 'object') return;
+            if (typeof payload.error === 'string') entry.error = payload.error.slice(0, 64);
+            if (response.ok && payload.success === false) remember(failedRequests, entry, 10);
+        }).catch(function() {});
+    }
+
+    window.fetch = function(input, init) {
+        // Start the actual fetch before diagnostics. A failed observer must
+        // never change the value or rejection delivered to an existing caller.
+        var promise = nativeFetch.apply(this, arguments);
+        var details = requestDetails(input, init);
+        if (!details) return promise;
+        return promise.then(function(response) {
+            try { observeResponse(details, response); } catch (_) {}
+            return response;
+        }, function(reason) {
+            remember(failedRequests, Object.assign(details, {status: 0, at: new Date().toISOString()}), 10);
+            throw reason;
+        });
+    };
+
+    window.alert = function(message) {
+        // Let the browser handle unsupported arguments and their conversion.
+        // Capture visible text without evaluating an arbitrary object's toString twice.
+        var result = nativeAlert.apply(this, arguments);
+        if (typeof message === 'string') remember(shownAlerts, message.slice(0, 255), 5);
+        else if (typeof message === 'number' || typeof message === 'boolean') remember(shownAlerts, String(message), 5);
+        return result;
+    };
+
+    function encodeContext(context) {
+        var json = JSON.stringify(context);
+        // Keep the most recent request and alert metadata when optional
+        // diagnostic context would otherwise exceed the server's UTF-8 limit.
+        while (encoder.encode(json).byteLength > MAX_CONTEXT_BYTES) {
+            if (context.client_errors?.length) context.client_errors.shift();
+            else if (context.failed_requests?.length > 1) context.failed_requests.shift();
+            else if (context.shown_alerts?.length > 1) context.shown_alerts.shift();
+            else if (context.plan_slot) delete context.plan_slot;
+            else if (context.referrer) delete context.referrer;
+            else return null;
+            json = JSON.stringify(context);
+        }
+        return json;
+    }
+
     var MAX_BYTES = 5 * 1024 * 1024;
     var inFlight = false;
 
@@ -417,6 +526,8 @@
         // Auto-context blob — recent client errors, route hint, referrer.
         var ctx = {};
         if (clientErrors.length) ctx.client_errors = clientErrors.slice();
+        if (failedRequests.length) ctx.failed_requests = failedRequests.slice();
+        if (shownAlerts.length) ctx.shown_alerts = shownAlerts.slice();
         try { ctx.path = window.location.pathname || ''; } catch (e) {}
         try { ctx.referrer = document.referrer || ''; } catch (e) {}
         try {
@@ -426,7 +537,10 @@
             }
         } catch (e) {}
         if (Object.keys(ctx).length) {
-            try { fd.append('context', JSON.stringify(ctx)); } catch (e) {}
+            try {
+                var encodedContext = encodeContext(ctx);
+                if (encodedContext) fd.append('context', encodedContext);
+            } catch (e) {}
         }
 
         fetch('/api/feedback', {

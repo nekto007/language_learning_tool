@@ -45,6 +45,7 @@ from app.feedback.storage import (
     feedback_screenshot_abs_path,
     save_feedback_screenshot,
 )
+from app.notifications.admin_telegram import send_admin_telegram
 from app.utils.db import db
 
 logger = logging.getLogger(__name__)
@@ -134,7 +135,7 @@ def _coerce_context_json(raw) -> Optional[dict]:
     if not isinstance(parsed, dict) or not parsed:
         return None
     try:
-        encoded = _json.dumps(parsed, ensure_ascii=False)
+        encoded = _json.dumps(parsed, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     except (TypeError, ValueError):
         return None
     if len(encoded) > _CONTEXT_JSON_MAX_BYTES:
@@ -654,7 +655,7 @@ def _notify_admins_of_feedback(feedback_row) -> None:
             icon=icon,
         )
 
-    _send_admin_telegram(
+    send_admin_telegram(
         admins,
         title=f'{icon} <b>Новая обратная связь</b>: {label}',
         body=feedback_row.message,
@@ -689,7 +690,7 @@ def _notify_admins_of_reply(feedback_row, reply, *, reopened: bool = False) -> N
             icon=icon,
         )
 
-    _send_admin_telegram(
+    send_admin_telegram(
         admins,
         title=(
             f'🔄 <b>Переоткрыто обращение #{feedback_row.id}</b>'
@@ -699,79 +700,6 @@ def _notify_admins_of_reply(feedback_row, reply, *, reopened: bool = False) -> N
         author=reply.author,
         detail_path=detail_path,
     )
-
-
-def _send_admin_telegram(admins, *, title: str, body: str, author, detail_path: str) -> None:
-    """Best-effort Telegram fan-out to admins linked to the bot.
-
-    Quiet on missing bot token, missing TelegramUser link, or HTTP errors —
-    the in-app notification path is the authoritative channel; Telegram is
-    a convenience push so the operator notices new tickets without sitting
-    on the dashboard. Failures here MUST NOT block the feedback save.
-    """
-    try:
-        from flask import current_app, has_request_context, request
-
-        from app.telegram.bot import send_message
-        from app.telegram.models import TelegramUser
-
-        admin_ids = [a.id for a in admins if a is not None]
-        if not admin_ids:
-            return
-
-        links = (
-            TelegramUser.query
-            .filter(
-                TelegramUser.user_id.in_(admin_ids),
-                TelegramUser.is_active.is_(True),
-                TelegramUser.telegram_id.isnot(None),
-            )
-            .all()
-        )
-        if not links:
-            return
-
-        # Build an absolute URL when possible — Telegram opens links in
-        # external browser; relative paths render unclickable.
-        absolute_url = detail_path
-        try:
-            if has_request_context():
-                absolute_url = request.url_root.rstrip('/') + detail_path
-            else:
-                site_url = current_app.config.get('SITE_URL')
-                if site_url:
-                    absolute_url = site_url.rstrip('/') + detail_path
-        except Exception:
-            pass
-
-        author_label = (
-            f'{getattr(author, "username", None) or "—"} '
-            f'(id={getattr(author, "id", None) or "—"})'
-        )
-        preview = (body or '').strip()
-        if len(preview) > 600:
-            preview = preview[:600] + '…'
-        # Escape HTML special chars in user-provided text to keep parse_mode=HTML safe.
-        import html as _html
-        preview = _html.escape(preview)
-        author_label = _html.escape(author_label)
-
-        text = (
-            f'{title}\n'
-            f'От: {author_label}\n\n'
-            f'{preview}\n\n'
-            f'<a href="{_html.escape(absolute_url)}">Открыть в админке →</a>'
-        )
-
-        for link in links:
-            try:
-                send_message(int(link.telegram_id), text, parse_mode='HTML')
-            except Exception:
-                logger.warning(
-                    'feedback_telegram_send_failed user_id=%s', link.user_id, exc_info=True,
-                )
-    except Exception:
-        logger.warning('feedback_telegram_fanout_failed', exc_info=True)
 
 
 def notify_user_of_admin_reply(feedback_row, reply) -> None:

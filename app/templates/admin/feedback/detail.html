@@ -239,6 +239,25 @@
             </div>
         </div>
 
+        <section class="card mb-3" aria-labelledby="feedback-failures">
+            <h2 class="card-header h6 mb-0" id="feedback-failures">Сбои автора за 24 ч до отзыва</h2>
+            <div class="card-body small">
+                {% if failures %}
+                    {% with events=failures %}
+                        {% include 'admin/learner_failures/_events.html' %}
+                    {% endwith %}
+                    {% if failure_grep %}
+                    <details class="mt-3">
+                        <summary>Команда для поиска в логах</summary>
+                        <pre class="mt-2 mb-0 overflow-auto"><code>{{ failure_grep }}</code></pre>
+                    </details>
+                    {% endif %}
+                {% else %}
+                    <p class="text-muted mb-0">Сбои за этот период не найдены.</p>
+                {% endif %}
+            </div>
+        </section>
+
         {% if author %}
         <div class="card">
             <div class="card-header"><i class="fas fa-user me-1"></i>Пользователь</div>

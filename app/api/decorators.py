@@ -116,6 +116,7 @@ def api_auth_required(f):
             had_previous = '_login_user' in g
             previous = g._login_user if had_previous else None
             g._login_user = user
+            request.environ['llt.learner_failure_actor'] = user_id
             try:
                 return f(*args, **kwargs)
             finally:

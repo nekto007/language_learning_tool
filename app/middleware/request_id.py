@@ -9,9 +9,11 @@ values to prevent header-injection attacks.
 """
 import logging
 import re
+from time import monotonic
 from uuid import uuid4
 
-from flask import Flask, g
+from flask import Flask, Response, g, has_request_context
+from sqlalchemy import inspect
 from flask import request as flask_request
 
 logger = logging.getLogger(__name__)
@@ -22,16 +24,27 @@ logger = logging.getLogger(__name__)
 _HEX32_RE = re.compile(r'^[0-9a-f]{32}$', re.IGNORECASE)
 
 
+def cached_user_id() -> int | None:
+    """Read the identity already resolved by authentication."""
+    if not has_request_context():
+        return None
+    user = g.get('_login_user')
+    # A commit can expire ORM attributes. The mapped identity is already
+    # available and does not issue SQL, unlike reading an expired user.id.
+    state = inspect(user, raiseerr=False)
+    if state is not None and state.identity is not None:
+        return state.identity[0]
+    user_id = getattr(user, 'id', None) if state is None else None
+    return user_id if isinstance(user_id, int) else None
+
+
 class RequestIdFilter(logging.Filter):
-    """Inject g.request_id into every log record emitted during a request."""
+    """Enrich records using already resolved request metadata."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        try:
-            from flask import g as flask_g
-            record.request_id = getattr(flask_g, 'request_id', '-')
-        except RuntimeError:
-            # Outside application context (startup, background tasks)
-            record.request_id = '-'
+        record.request_id = getattr(g, 'request_id', '-') if has_request_context() else '-'
+        user_id = cached_user_id()
+        record.user_id = user_id if user_id is not None else '-'
         return True
 
 
@@ -51,6 +64,7 @@ def add_request_id(app: Flask) -> None:
 
     @app.before_request
     def set_request_id() -> None:
+        g.request_started_at = monotonic()
         incoming = flask_request.headers.get('X-Request-ID', '')
         if incoming and _HEX32_RE.match(incoming):
             g.request_id = incoming
@@ -58,7 +72,7 @@ def add_request_id(app: Flask) -> None:
             g.request_id = uuid4().hex
 
     @app.after_request
-    def attach_request_id_header(response):
+    def attach_request_id_header(response: Response) -> Response:
         request_id = getattr(g, 'request_id', None)
         if request_id:
             response.headers['X-Request-ID'] = request_id
