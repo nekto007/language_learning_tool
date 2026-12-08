@@ -16,7 +16,6 @@
   --wdet-shadow: 0 1px 3px rgba(var(--llt-shadow-rgb), 0.06), 0 1px 2px rgba(var(--llt-shadow-rgb), 0.04);
   --wdet-shadow-md: 0 4px 12px rgba(var(--llt-shadow-rgb), 0.08);
   --wdet-success: var(--llt-success-text);
-  --wdet-warning: var(--llt-hint-text);
   --wdet-info: var(--llt-info-text);
   --wdet-danger: var(--llt-error-text);
   font-family: var(--wdet-font);
@@ -294,11 +293,6 @@
   color: var(--wdet-primary);
 }
 
-.wdet-card__icon--examples {
-  background: var(--llt-hint-bg);
-  color: var(--wdet-warning);
-}
-
 .wdet-card__icon--related {
   background: var(--llt-info-bg);
   color: var(--llt-info-text);
@@ -356,21 +350,6 @@
   font-size: 0.8rem;
   color: var(--wdet-text-muted);
   margin-top: 0.125rem;
-}
-
-/* ── Examples ── */
-.wdet-examples {
-  padding: 1.25rem;
-  background: var(--wdet-surface-alt);
-  border-radius: var(--wdet-radius-sm);
-  border-left: 3px solid var(--wdet-warning);
-  font-size: 0.95rem;
-  line-height: 1.7;
-  color: var(--wdet-text);
-}
-
-.wdet-examples p {
-  margin: 0;
 }
 
 /* ── Related Words Grid ── */

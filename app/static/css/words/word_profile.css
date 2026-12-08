@@ -117,8 +117,8 @@
 }
 .wprof-example {
   padding: 1rem;
-  background: var(--llt-hint-bg);
-  border-left: 3px solid var(--llt-hint-text);
+  background: var(--llt-surface-accent);
+  border-inline-start: 3px solid var(--llt-info-text);
   border-radius: 10px;
   color: var(--llt-text-primary);
   font-size: 0.95rem;

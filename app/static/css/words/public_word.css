@@ -14,7 +14,6 @@
   --pubw-radius-pill: 999px;
   --pubw-shadow: 0 1px 3px rgba(var(--llt-shadow-rgb), 0.06), 0 1px 2px rgba(var(--llt-shadow-rgb), 0.04);
   --pubw-success: var(--llt-success-text);
-  --pubw-warning: var(--llt-hint-text);
   font-family: var(--pubw-font);
   max-width: 900px;
   margin: 0 auto;
@@ -106,7 +105,6 @@
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .pubw-card__icon--audio { background: var(--llt-surface-accent); color: var(--pubw-primary); }
-.pubw-card__icon--examples { background: var(--llt-hint-bg); color: var(--pubw-warning); }
 .pubw-card__icon--related { background: var(--info-100); color: var(--info-500); }
 .pubw-card__title { font-size: 1.05rem; font-weight: 700; color: var(--pubw-text); margin: 0; }
 
@@ -123,13 +121,6 @@
 .pubw-audio__play:hover { transform: scale(1.08); box-shadow: 0 4px 16px rgba(var(--info-600-rgb),0.35); }
 .pubw-audio__info-word { font-weight: 600; color: var(--pubw-text); font-size: 0.95rem; }
 .pubw-audio__info-hint { font-size: 0.8rem; color: var(--pubw-text-muted); margin-top: 0.125rem; }
-
-/* Examples */
-.pubw-examples {
-  padding: 1.25rem; background: var(--pubw-surface-alt); border-radius: var(--pubw-radius-sm);
-  border-left: 3px solid var(--pubw-warning); font-size: 0.95rem; line-height: 1.7; color: var(--pubw-text);
-}
-.pubw-examples p { margin: 0; }
 
 /* Related Words Grid */
 .pubw-related-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.625rem; }
@@ -189,7 +180,13 @@
 .pubw-related-note { margin-block: .5rem; color: var(--llt-text-primary); }
 .pubw-related-term { font-weight: 700; }
 .pubw-related-translation, .pubw-related-example { color: var(--llt-text-secondary); font-size: .875rem; }
-.pubw-related-example { font-style: italic; }
+.pubw-related-example {
+  margin-block-start: .375rem;
+  padding: .5rem .75rem;
+  background: var(--llt-surface-accent);
+  border-radius: .5rem;
+  font-style: italic;
+}
 .pubw-course-links { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
 .pubw-course-link {
   display: flex; align-items: center; gap: .5rem; flex: 1 1 12rem;

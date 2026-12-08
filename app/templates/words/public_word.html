@@ -15,8 +15,8 @@
 {% block og_image %}{{ url_for('seo.og_word', word_slug=word.english_word|word_slug, _external=True) }}{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/words/public_word.css', v='20261209-brand-3') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/words/word_profile.css', v='20261209-brand-3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/words/public_word.css', v='20261209-brand-3-r1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/words/word_profile.css', v='20261209-brand-3-r1') }}">
 <link rel="canonical" href="{{ canonical_url | default(request.base_url) }}">
 <script type="application/ld+json">
 {

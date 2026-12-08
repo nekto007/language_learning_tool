@@ -20821,6 +20821,8 @@ body.llt-account-invalid > :not(#llt-account-notice) { display: none !important;
 }
 
 .reader-vocabulary-page blockquote {
-    padding-inline-start: .875rem;
-    border-inline-start: 2px solid var(--llt-border-control);
+    padding: .75rem .875rem;
+    background: var(--llt-surface-accent);
+    border-inline-start: 2px solid var(--llt-info-text);
+    border-radius: .5rem;
 }
