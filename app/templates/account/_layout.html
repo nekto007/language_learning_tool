@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% from 'account/_navigation.html' import sections, links with context %}
+{% set cabinet_theme_enabled = true %}
+{% set account_title = (sections|selectattr('0', 'equalto', account_section)|first)[2] %}
+
+{% block body_class %}acct-body{% endblock %}
+{% block title %}{{ account_page_title|default(account_title) }} | LLT English{% endblock %}
+{% block content %}
+<div class="acct-shell">
+    <nav class="acct-nav" aria-label="{{ _('Аккаунт') }}">
+        {{ links(account_section) }}
+    </nav>
+    <div class="acct-main">
+        <header class="acct-header">
+            <div>
+                {% block account_back %}{% endblock %}
+                <h1>{{ account_page_title|default(account_title) }}</h1>
+                {% if account_subtitle %}<p>{{ account_subtitle }}</p>{% endif %}
+            </div>
+            {% block account_action %}{% endblock %}
+        </header>
+        <div class="acct-content">
+            {% block account_content %}{% endblock %}
+        </div>
+    </div>
+</div>
+<script nonce="{{ csp_nonce }}">
+    (() => {
+        const nav = document.querySelector('.acct-nav');
+        const active = nav.querySelector('[aria-current="page"]');
+        if (active && nav.scrollWidth > nav.clientWidth) {
+            nav.scrollLeft = active.offsetLeft - nav.offsetLeft;
+        }
+    })();
+</script>
+{% endblock %}
