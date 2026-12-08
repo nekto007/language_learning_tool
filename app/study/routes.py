@@ -1,7 +1,7 @@
 import logging
 from datetime import date, datetime, timezone
 
-from flask import current_app, flash, redirect, render_template, request, url_for
+from flask import Response, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_babel import gettext as _
 from flask_login import current_user, login_required
 from sqlalchemy import and_, case, func, or_
@@ -349,26 +349,30 @@ def vocab_map():
 
 @study.route('/settings', methods=['GET', 'POST'])
 @login_required
-@module_required('study')
-def settings():
+def settings() -> str | Response:
+    from app.auth.routes import TIMEZONE_CHOICES
     from app.daily_plan.tier import difficulty_for_pace, pace_for_user
+    from app.modules.service import ModuleService
 
-    user_settings = StudySettings.get_settings(current_user.id)
+    has_study = ModuleService.is_module_enabled_for_user(current_user.id, 'study')
+    if request.method == 'POST' and not has_study:
+        abort(403)
 
-    form = StudySettingsForm(obj=user_settings)
-
-    if form.validate_on_submit():
-        form.populate_obj(user_settings)
-        # Pace lives on the user, not on StudySettings (item 14).
-        current_user.plan_difficulty = difficulty_for_pace(int(form.lessons_per_day.data))
-        db.session.commit()
-        flash(_('Your study settings have been updated!'), 'success')
-        return redirect(url_for('study.index'))
-
-    if not form.is_submitted():
-        form.lessons_per_day.data = str(pace_for_user(current_user.id, db))
+    form = None
+    if has_study:
+        user_settings = StudySettings.get_settings(current_user.id)
+        form = StudySettingsForm(obj=user_settings)
+        if form.validate_on_submit():
+            form.populate_obj(user_settings)
+            # Pace lives on the user, not on StudySettings (item 14).
+            current_user.plan_difficulty = difficulty_for_pace(int(form.lessons_per_day.data))
+            db.session.commit()
+            flash(_('Your study settings have been updated!'), 'success')
+            return redirect(url_for('study.index'))
+        if not form.is_submitted():
+            form.lessons_per_day.data = str(pace_for_user(current_user.id, db))
     bot_username = current_app.config.get('TELEGRAM_BOT_USERNAME', 'llt_englishbot')
-    return render_template('study/settings.html', form=form,
+    return render_template('study/settings.html', form=form, timezone_choices=TIMEZONE_CHOICES,
                            telegram_bot_username=bot_username)
 
 

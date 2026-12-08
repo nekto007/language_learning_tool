@@ -1,334 +1,210 @@
-{% extends "base.html" %}
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/settings.css') }}?v=1">
-{% endblock %}
+{% extends 'account/_layout.html' %}
+{% from 'account/_theme.html' import theme_choice with context %}
+{% set account_section = 'settings' %}
 
-{% block title %}{{ _('Настройки изучения') }}{% endblock %}
-
-{% block styles %}
-{{ super() }}
-{% endblock %}
-
-{% block content %}
-
-<div class="ss-page">
-
-    <!-- Hero Section -->
-    <div class="ss-hero slideUp">
-        <div class="ss-hero__shapes">
-            <div class="ss-hero__circle ss-hero__circle--1"></div>
-            <div class="ss-hero__circle ss-hero__circle--2"></div>
-            <div class="ss-hero__circle ss-hero__circle--3"></div>
-        </div>
-        <div class="ss-hero__content">
-            <a href="{{ url_for('study.index') }}" class="ss-hero__back">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M19 12H5M12 19l-7-7 7-7"/>
-                </svg>
-            </a>
-            <div class="ss-hero__icon">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="3"/>
-                    <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
-                </svg>
-            </div>
-            <div>
-                <h1 class="ss-hero__title">{{ _('Настройки изучения') }}</h1>
-                <p class="ss-hero__subtitle">{{ _('Персонализируйте свой опыт изучения') }}</p>
-            </div>
-        </div>
-    </div>
-
-    <!-- Main Settings Card -->
-    <div class="ss-card slideUp" style="animation-delay: .1s">
-        <div class="ss-card__header">
-            <div class="ss-card__header-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="4" y1="21" x2="4" y2="14"/>
-                    <line x1="4" y1="10" x2="4" y2="3"/>
-                    <line x1="12" y1="21" x2="12" y2="12"/>
-                    <line x1="12" y1="8" x2="12" y2="3"/>
-                    <line x1="20" y1="21" x2="20" y2="16"/>
-                    <line x1="20" y1="12" x2="20" y2="3"/>
-                    <line x1="1" y1="14" x2="7" y2="14"/>
-                    <line x1="9" y1="8" x2="15" y2="8"/>
-                    <line x1="17" y1="16" x2="23" y2="16"/>
-                </svg>
-            </div>
-            <h2 class="ss-card__title">{{ _('Основные настройки') }}</h2>
-        </div>
-        <div class="ss-card__body">
-            <form method="POST" action="{{ url_for('study.settings') }}">
-                {{ form.csrf_token }}
-
-                <!-- Daily Limits -->
-                <h3 class="ss-section-heading ss-section-heading--no-top">{{ _('Ежедневные лимиты') }}</h3>
-                <div class="ss-form__row">
-                    <div class="ss-form__group">
-                        <label class="ss-form__label" for="{{ form.new_words_per_day.id }}">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                <circle cx="12" cy="12" r="10"/>
-                                <line x1="12" y1="8" x2="12" y2="16"/>
-                                <line x1="8" y1="12" x2="16" y2="12"/>
-                            </svg>
-                            {{ form.new_words_per_day.label }}
-                        </label>
-                        {{ form.new_words_per_day(class="ss-form__input", data_min="1", data_max="50") }}
-                        <span class="ss-form__error" id="error-new_words_per_day"></span>
-                        <span class="ss-form__hint">
-                            {{ _('Максимальное количество новых слов в день') }}
-                        </span>
-                    </div>
-                    <div class="ss-form__group">
-                        <label class="ss-form__label" for="{{ form.reviews_per_day.id }}">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                <polyline points="23 4 23 10 17 10"/>
-                                <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>
-                            </svg>
-                            {{ form.reviews_per_day.label }}
-                        </label>
-                        {{ form.reviews_per_day(class="ss-form__input", data_min="5", data_max="500") }}
-                        <span class="ss-form__error" id="error-reviews_per_day"></span>
-                        <span class="ss-form__hint">
-                            {{ _('Максимальное количество повторений в день') }}
-                        </span>
-                    </div>
-                    <div class="ss-form__group">
-                        <label class="ss-form__label">{{ _('Уроков курса в день') }}</label>
-                        <div class="ss-radio-group" role="radiogroup" aria-label="{{ _('Уроков курса в день') }}">
-                            {% for sub in form.lessons_per_day %}
-                            <label>{{ sub }} {{ sub.label.text }}</label>
-                            {% endfor %}
-                        </div>
-                        <span class="ss-form__hint">
-                            {{ _('Сколько уроков курса план дня просит каждый день. Больше — быстрее по курсу, меньше — легче закрывать день.') }}
-                        </span>
-                    </div>
-                    <div class="ss-form__group">
-                        <label class="ss-form__label" for="{{ form.reading_minutes_per_day.id }}">{{ _('Чтение в плане дня') }}</label>
-                        {{ form.reading_minutes_per_day(class="ss-form__input") }}
-                        <span class="ss-form__hint">
-                            {{ _('С нормой чтение становится обязательным пунктом дня; без неё книга остаётся в разделе «Дополнительно».') }}
-                        </span>
-                    </div>
-                </div>
-
-                <!-- Learning Settings -->
-                <h3 class="ss-section-heading ss-section-heading--spaced">{{ _('Настройки обучения') }}</h3>
-
-                <label class="ss-toggle">
-                    {{ form.include_translations(class="ss-toggle__checkbox") }}
-                    <span class="ss-toggle__track"></span>
-                    <span class="ss-toggle__body">
-                        <span class="ss-toggle__label">{{ form.include_translations.label }}</span>
-                        <span class="ss-toggle__hint">{{ _('Показывать переводы слов во время изучения') }}</span>
-                    </span>
-                </label>
-
-                <label class="ss-toggle">
-                    {{ form.include_examples(class="ss-toggle__checkbox") }}
-                    <span class="ss-toggle__track"></span>
-                    <span class="ss-toggle__body">
-                        <span class="ss-toggle__label">{{ form.include_examples.label }}</span>
-                        <span class="ss-toggle__hint">{{ _('Показывать примеры предложений во время изучения') }}</span>
-                    </span>
-                </label>
-
-                <label class="ss-toggle">
-                    {{ form.include_audio(class="ss-toggle__checkbox") }}
-                    <span class="ss-toggle__track"></span>
-                    <span class="ss-toggle__body">
-                        <span class="ss-toggle__label">{{ form.include_audio.label }}</span>
-                        <span class="ss-toggle__hint">{{ _('Автоматически воспроизводить произношение слов при показе карточек') }}</span>
-                    </span>
-                </label>
-
-                <div class="ss-form__group" style="margin-top: 1rem;">
-                    <label class="ss-form__label" for="{{ form.show_hint_time.id }}">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="10"/>
-                            <polyline points="12 6 12 12 16 14"/>
-                        </svg>
-                        {{ form.show_hint_time.label }}
-                    </label>
-                    {{ form.show_hint_time(class="ss-form__input", data_min="0", data_max="60") }}
-                    <span class="ss-form__error" id="error-show_hint_time"></span>
-                    <span class="ss-form__hint">
-                        {{ _('Время в секундах до появления подсказок (0 для отключения)') }}
-                    </span>
-                </div>
-
-                <div class="ss-form__actions" style="margin-top: 1.5rem;">
-                    {{ form.submit(class="ss-btn ss-btn--primary") }}
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Telegram Integration -->
-    <div class="ss-card slideUp" style="animation-delay: .2s" id="telegram-section">
-        <div class="ss-card__header">
-            <div class="ss-card__header-icon ss-card__header-icon--telegram">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
-                </svg>
-            </div>
-            <h2 class="ss-card__title">Telegram-бот</h2>
-        </div>
-        <div class="ss-card__body">
-            <p class="ss-card__desc">
-                Бот напоминает о занятиях, присылает сводку дня и защищает стрик.
-            </p>
-
-            <!-- Loading State -->
-            <div id="telegram-loading" class="ss-telegram-loading">
-                <span class="ss-spinner"></span>
-                Загрузка...
-            </div>
-
-            <!-- Linked State -->
-            <div id="telegram-linked" class="ss-telegram-state">
-                <div class="ss-telegram-linked">
-                    <div class="ss-telegram-linked__icon">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="20 6 9 17 4 12"/>
-                        </svg>
-                    </div>
-                    <div class="ss-telegram-linked__info">
-                        <div class="ss-telegram-linked__username">Привязан: <span id="telegram-username"></span></div>
-                        <div class="ss-telegram-linked__date" id="telegram-linked-at"></div>
-                    </div>
-                </div>
-                <button class="ss-btn ss-btn--danger-outline" onclick="unlinkTelegram()">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M18.36 5.64a9 9 0 11-12.73 0"/>
-                        <line x1="12" y1="2" x2="12" y2="12"/>
-                    </svg>
-                    Отвязать Telegram
-                </button>
-            </div>
-
-            <!-- Not Linked State -->
-            <div id="telegram-not-linked" class="ss-telegram-state">
-                <ol class="ss-telegram-steps">
-                    <li class="ss-telegram-steps__item">Нажмите кнопку «Получить код привязки» ниже</li>
-                    <li class="ss-telegram-steps__item">Откройте бота <a href="https://t.me/{{ telegram_bot_username }}" target="_blank">@{{ telegram_bot_username }}</a> в Telegram</li>
-                    <li class="ss-telegram-steps__item">Отправьте боту команду <code>/link</code> и затем полученный 6-значный код</li>
-                </ol>
-
-                <p class="ss-telegram-note">
-                    После привязки бот будет присылать утреннее напоминание, вечернюю сводку дня
-                    и предупреждение о потере стрика. Всё можно настроить командой <code>/settings</code> в боте.
-                </p>
-
-                <div id="telegram-code-area" class="ss-telegram-code">
-                    <div class="ss-telegram-code__label">Ваш код привязки:</div>
-                    <div class="ss-telegram-code__value" id="telegram-code"></div>
-                    <div class="ss-telegram-code__ttl">Действителен <span id="telegram-code-ttl"></span> минут</div>
-                </div>
-
-                <button class="ss-btn ss-btn--telegram" id="btn-generate-code" onclick="generateCode()">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
-                    </svg>
-                    Получить код привязки
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- SRS Info Card -->
-    <div class="ss-card slideUp" style="animation-delay: .3s">
-        <div class="ss-card__header">
-            <div class="ss-card__header-icon ss-card__header-icon--info">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="16" x2="12" y2="12"/>
-                    <line x1="12" y1="8" x2="12.01" y2="8"/>
-                </svg>
-            </div>
-            <h2 class="ss-card__title">{{ _('О методе интервального повторения') }}</h2>
-        </div>
-        <div class="ss-card__body">
-            <p class="ss-srs-text">
-                {{ _('Это приложение использует улучшенный алгоритм SM-2 (похожий на Anki) для эффективного запоминания словаря. Система корректирует интервалы между повторениями на основе того, насколько хорошо вы знаете каждое слово.') }}
-            </p>
-
-            <table class="ss-srs-table">
-                <thead>
-                    <tr>
-                        <th>{{ _('Кнопка') }}</th>
-                        <th>{{ _('Качество') }}</th>
-                        <th>{{ _('Значение') }}</th>
-                        <th>{{ _('Влияние на следующий повтор') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td><span class="ss-badge ss-badge--danger">{{ _('Повторить') }}</span></td>
-                        <td>0-2</td>
-                        <td>{{ _('Неправильный ответ или полная потеря памяти') }}</td>
-                        <td>{{ _('Сброс интервала до 0, снижение коэффициента легкости на 0.20') }}</td>
-                    </tr>
-                    <tr>
-                        <td><span class="ss-badge ss-badge--warning">{{ _('Трудно') }}</span></td>
-                        <td>3</td>
-                        <td>{{ _('Правильно, но с большими трудностями') }}</td>
-                        <td>{{ _('Применяет 20%% штраф к расчету интервала') }}</td>
-                    </tr>
-                    <tr>
-                        <td><span class="ss-badge ss-badge--primary">{{ _('Хорошо') }}</span></td>
-                        <td>4</td>
-                        <td>{{ _('Правильно с небольшими колебаниями') }}</td>
-                        <td>{{ _('Стандартное увеличение интервала на основе коэффициента легкости') }}</td>
-                    </tr>
-                    <tr>
-                        <td><span class="ss-badge ss-badge--success">{{ _('Легко') }}</span></td>
-                        <td>5</td>
-                        <td>{{ _('Перфектное воспоминание, без колебаний') }}</td>
-                        <td>{{ _('Применяет 30%% бонус к расчету интервала') }}</td>
-                    </tr>
-                </tbody>
-            </table>
-
-            <h4 class="ss-srs-heading">{{ _('Как работает алгоритм') }}</h4>
-            <p class="ss-srs-text">
-                {{ _('Для каждой карточки система отслеживает:') }}
-            </p>
-            <ul class="ss-srs-list">
-                <li class="ss-srs-list__item">{{ _('Коэффициент легкости (EF) - начинается с 2.5 и корректируется на основе вашей эффективности') }}</li>
-                <li class="ss-srs-list__item">{{ _('Интервал - количество дней до следующего повторения') }}</li>
-                <li class="ss-srs-list__item">{{ _('Повторения - количество раз, когда вы успешно повторили карточку') }}</li>
-            </ul>
-
-            <p class="ss-srs-text">
-                {{ _('Когда вы впервые изучаете карточку и отвечаете правильно:') }}
-            </p>
-            <ul class="ss-srs-list">
-                <li class="ss-srs-list__item">{{ _('1-е правильное повторение: Следующий интервал = 1 день') }}</li>
-                <li class="ss-srs-list__item">{{ _('2-е правильное повторение: Следующий интервал = 6 дней') }}</li>
-                <li class="ss-srs-list__item">{{ _('Последующие повторения: Интервал рассчитывается на основе предыдущего интервала, коэффициента легкости и качества вашего ответа') }}</li>
-            </ul>
-
-            <p class="ss-srs-text">
-                {{ _('Слово считается "изученным", когда его интервал достигает 30 дней или больше.') }}
-            </p>
-
-            <div class="ss-tip">
-                <svg class="ss-tip__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
-                </svg>
-                <p class="ss-tip__text">
-                    <strong>{{ _('Совет') }}:</strong> {{ _('Будьте честны в оценках для лучших результатов. Постоянное использование "Легко" для слов, которые вы считаете сложными, приведет к забыванию.') }}
-                </p>
-            </div>
-        </div>
-    </div>
-
+{% macro setting_field(field, hint, live_error=false) %}
+<div class="acct-field">
+    {{ field.label }}
+    {% set description = field.id ~ '-hint' ~ (' ' ~ field.id ~ '-server-errors' if field.errors else '') ~ (' error-' ~ field.id if live_error else '') %}
+    {% if field.errors %}
+        {{ field(class='acct-input', aria_describedby=description, aria_invalid='true') }}
+    {% else %}
+        {{ field(class='acct-input', aria_describedby=description) }}
+    {% endif %}
+    <small id="{{ field.id }}-hint">{{ hint }}</small>
+    {% if field.errors %}
+    <span id="{{ field.id }}-server-errors" role="alert">{{ field.errors|join(' ') }}</span>
+    {% endif %}
+    {% if live_error %}<span id="error-{{ field.id }}" role="alert" hidden></span>{% endif %}
 </div>
+{% endmacro %}
+
+{% block account_content %}
+{% if form is not none %}
+<section class="acct-card" aria-labelledby="account-learning">
+    <h2 id="account-learning">{{ _('Учёба') }}</h2>
+    <form class="acct-form" id="account-study-form" method="post" action="{{ url_for('study.settings') }}">
+        {{ form.csrf_token }}
+        <h3>{{ _('Ежедневные лимиты') }}</h3>
+        <div class="acct-fields">
+            {{ setting_field(form.new_words_per_day, _('Максимальное количество новых слов в день'), true) }}
+            {{ setting_field(form.reviews_per_day, _('Максимальное количество повторений в день'), true) }}
+            <fieldset class="acct-field">
+                <legend>{{ _('Уроков курса в день') }}</legend>
+                <div class="acct-radio-row">
+                    {% for sub in form.lessons_per_day %}<label>{{ sub }} {{ sub.label.text }}</label>{% endfor %}
+                </div>
+                <small>{{ _('Сколько уроков курса план дня просит каждый день. Больше — быстрее по курсу, меньше — легче закрывать день.') }}</small>
+                {% if form.lessons_per_day.errors %}<span role="alert">{{ form.lessons_per_day.errors|join(' ') }}</span>{% endif %}
+            </fieldset>
+            {{ setting_field(form.reading_minutes_per_day, _('С нормой чтение становится обязательным пунктом дня; без неё книга остаётся в разделе «Дополнительно».')) }}
+        </div>
+        <h3>{{ _('Настройки обучения') }}</h3>
+        {% for field, hint in [
+            (form.include_translations, _('Показывать переводы слов во время изучения')),
+            (form.include_examples, _('Показывать примеры предложений во время изучения')),
+            (form.include_audio, _('Автоматически воспроизводить произношение слов при показе карточек')),
+        ] %}
+        <label class="acct-toggle">
+            {{ field(class='acct-switch', role='switch') }}
+            <span>{{ field.label.text }}<small>{{ hint }}</small></span>
+        </label>
+        {% endfor %}
+        {{ setting_field(form.show_hint_time, _('Время в секундах до появления подсказок (0 для отключения)'), true) }}
+        {{ form.submit(class='acct-button acct-button--primary') }}
+    </form>
+</section>
+{% endif %}
+
+<section class="acct-card" aria-labelledby="account-notifications">
+    <h2 id="account-notifications">{{ _('Уведомления') }}</h2>
+    <form class="acct-form" method="post" action="{{ url_for('auth.profile_update') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="section" value="notifications">
+        <input type="hidden" name="return_to" value="settings">
+        {% for name, title, enabled in [
+            ('notify_email_reminders', _('Email-напоминания'), current_user.notify_email_reminders),
+            ('notify_in_app_achievements', _('Достижения'), current_user.notify_in_app_achievements),
+            ('notify_in_app_streaks', _('Стрик-уведомления'), current_user.notify_in_app_streaks),
+            ('notify_in_app_weekly', _('Еженедельный отчёт'), current_user.notify_in_app_weekly),
+        ] %}
+        <label class="acct-toggle">
+            <input class="acct-switch" type="checkbox" role="switch" name="{{ name }}" id="{{ name }}"{% if enabled %} checked{% endif %}>
+            {{ title }}
+        </label>
+        {% endfor %}
+        <button class="acct-button acct-button--primary" type="submit">{{ _('Сохранить') }}</button>
+    </form>
+    <div class="acct-rule acct-card__stack" id="telegram-section">
+        <h3><i class="fab fa-telegram fa-fw" aria-hidden="true"></i> Telegram-бот</h3>
+        <p>{{ _('Бот напоминает о занятиях, присылает сводку дня и защищает стрик.') }}</p>
+        <p id="telegram-loading" class="acct-muted" role="status">{{ _('Загрузка…') }}</p>
+        <div id="telegram-linked" class="acct-card__stack" hidden>
+            <div><strong>{{ _('Привязан') }}</strong> <span id="telegram-username"></span></div>
+            <small id="telegram-linked-at"></small>
+            <button type="button" class="acct-button" id="telegram-unlink">{{ _('Отвязать Telegram') }}</button>
+        </div>
+        <div id="telegram-not-linked" class="acct-card__stack" hidden>
+            <ol>
+                <li>{{ _('Получите код привязки.') }}</li>
+                <li>{{ _('Откройте бота') }} <a href="https://t.me/{{ telegram_bot_username }}" target="_blank" rel="noopener">@{{ telegram_bot_username }}</a>.</li>
+                <li>{{ _('Отправьте боту команду') }} <code>/link</code> {{ _('и шестизначный код.') }}</li>
+            </ol>
+            <p class="acct-muted">{{ _('Уведомления можно настроить командой /settings в боте.') }}</p>
+            <div class="acct-code" id="telegram-code-area" role="status" hidden>
+                <strong id="telegram-code"></strong>
+                <small>{{ _('Действителен') }} <span id="telegram-code-ttl"></span> {{ _('минут') }}</small>
+            </div>
+            <button type="button" class="acct-button" id="btn-generate-code"
+                    data-retry-text="{{ _('Получить новый код') }}">{{ _('Получить код привязки') }}</button>
+        </div>
+    </div>
+</section>
+
+<section class="acct-card" aria-labelledby="account-time">
+    <h2 id="account-time">{{ _('Время') }}</h2>
+    <form class="acct-form" method="post" action="{{ url_for('auth.profile_update') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="section" value="settings">
+        <input type="hidden" name="return_to" value="settings">
+        <div class="acct-field">
+            <label for="timezone">{{ _('Часовой пояс') }}</label>
+            <select class="acct-select" name="timezone" id="timezone">
+                {% if current_user.timezone and current_user.timezone not in timezone_choices %}
+                <option value="{{ current_user.timezone }}" selected>{{ current_user.timezone }}</option>
+                {% endif %}
+                {% for tz in timezone_choices %}
+                <option value="{{ tz }}"{% if current_user.timezone == tz %} selected{% endif %}>{{ tz }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button class="acct-button acct-button--primary" type="submit">{{ _('Сохранить') }}</button>
+    </form>
+</section>
+
+<section class="acct-card" aria-labelledby="account-appearance" data-theme-control hidden>
+    <h2 id="account-appearance">{{ _('Оформление') }}</h2>
+    <div class="acct-field">
+        <label for="account-theme-choice">{{ _('Тема') }}</label>
+        {{ theme_choice('account-theme-choice', 'acct-select') }}
+    </div>
+</section>
+
+{% if form is not none %}
+<section class="acct-card" aria-labelledby="account-srs">
+    <h2 id="account-srs">{{ _('О методе интервального повторения') }}</h2>
+    <p>
+        {{ _('Это приложение использует улучшенный алгоритм SM-2 (похожий на Anki) для эффективного запоминания словаря. Система корректирует интервалы между повторениями на основе того, насколько хорошо вы знаете каждое слово.') }}
+    </p>
+
+    <div class="acct-table-wrap" tabindex="0" role="region" aria-label="{{ _('Оценки при повторении') }}">
+    <table class="acct-table">
+        <thead>
+            <tr>
+                <th>{{ _('Кнопка') }}</th>
+                <th>{{ _('Качество') }}</th>
+                <th>{{ _('Значение') }}</th>
+                <th>{{ _('Влияние на следующий повтор') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><span class="acct-badge">{{ _('Повторить') }}</span></td>
+                <td>0-2</td>
+                <td>{{ _('Неправильный ответ или полная потеря памяти') }}</td>
+                <td>{{ _('Сброс интервала до 0, снижение коэффициента легкости на 0.20') }}</td>
+            </tr>
+            <tr>
+                <td><span class="acct-badge">{{ _('Трудно') }}</span></td>
+                <td>3</td>
+                <td>{{ _('Правильно, но с большими трудностями') }}</td>
+                <td>{{ _('Применяет 20%% штраф к расчету интервала') }}</td>
+            </tr>
+            <tr>
+                <td><span class="acct-badge">{{ _('Хорошо') }}</span></td>
+                <td>4</td>
+                <td>{{ _('Правильно с небольшими колебаниями') }}</td>
+                <td>{{ _('Стандартное увеличение интервала на основе коэффициента легкости') }}</td>
+            </tr>
+            <tr>
+                <td><span class="acct-badge">{{ _('Легко') }}</span></td>
+                <td>5</td>
+                <td>{{ _('Перфектное воспоминание, без колебаний') }}</td>
+                <td>{{ _('Применяет 30%% бонус к расчету интервала') }}</td>
+            </tr>
+        </tbody>
+    </table>
+    </div>
+
+    <h3>{{ _('Как работает алгоритм') }}</h3>
+    <p>
+        {{ _('Для каждой карточки система отслеживает:') }}
+    </p>
+    <ul>
+        <li>{{ _('Коэффициент легкости (EF) - начинается с 2.5 и корректируется на основе вашей эффективности') }}</li>
+        <li>{{ _('Интервал - количество дней до следующего повторения') }}</li>
+        <li>{{ _('Повторения - количество раз, когда вы успешно повторили карточку') }}</li>
+    </ul>
+
+    <p>
+        {{ _('Когда вы впервые изучаете карточку и отвечаете правильно:') }}
+    </p>
+    <ul>
+        <li>{{ _('1-е правильное повторение: Следующий интервал = 1 день') }}</li>
+        <li>{{ _('2-е правильное повторение: Следующий интервал = 6 дней') }}</li>
+        <li>{{ _('Последующие повторения: Интервал рассчитывается на основе предыдущего интервала, коэффициента легкости и качества вашего ответа') }}</li>
+    </ul>
+
+    <p>
+        {{ _('Слово считается "изученным", когда его интервал достигает 30 дней или больше.') }}
+    </p>
+
+    <p class="acct-muted"><strong>{{ _('Совет') }}</strong> {{ _('Будьте честны в оценках для лучших результатов. Постоянное использование "Легко" для слов, которые вы считаете сложными, приведет к забыванию.') }}</p>
+</section>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
 {{ super() }}
-<script src="{{ url_for('static', filename='js/study/settings.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/study/settings.js') }}?v=2"></script>
 {% endblock %}
