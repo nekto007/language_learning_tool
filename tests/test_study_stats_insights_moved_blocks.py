@@ -32,8 +32,9 @@ def _read(path: str) -> str:
         return f.read()
 
 
-def _extract_content_block(tpl_source: str) -> str:
-    start = tpl_source.index('{% block content %}') + len('{% block content %}')
+def _extract_content_block(tpl_source: str, block: str = 'content') -> str:
+    marker = '{% block ' + block + ' %}'
+    start = tpl_source.index(marker) + len(marker)
     end = tpl_source.index('{% endblock %}', start)
     return tpl_source[start:end]
 
@@ -63,7 +64,7 @@ def _env() -> Environment:
 
 def _render_stats(**overrides) -> str:
     source = _read(_STATS_TPL)
-    block = _extract_content_block(source)
+    block = _extract_content_block(source, 'account_content')
     env = _env()
     ctx = {
         'total_items': 100,
@@ -131,8 +132,8 @@ class TestStudyStatsBestTime:
             'hourly_scores': {h: float(h * 3) for h in range(24)},
         }
         markup = _render_stats(best_study_time=bst)
-        # One <div class="stats-best-time__bar"...> per hour (0..23).
-        assert markup.count('<div class="stats-best-time__bar') == 24
+        # One accessible progress bar per hour (0..23).
+        assert markup.count('<progress class="stats-best-time__bar') == 24
         assert 'stats-best-time__bar--best' in markup
 
     def test_best_time_hidden_when_no_data(self):
@@ -190,7 +191,7 @@ class TestStudyStatsRouteBoard:
         assert 'Контрольная точка' in markup
         assert '2' in markup
         assert 'stats-route-board__bar-fill' in markup
-        assert 'width: 60%' in markup
+        assert 'value="60"' in markup.split('stats-route-board__bar-fill', 1)[1].split('</progress>', 1)[0]
 
     def test_route_board_shows_first_checkpoint_when_zero(self):
         rp = {
