@@ -20,10 +20,10 @@
     <!-- Font Awesome (local) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fontawesome.min.css') }}">
     <!-- Design System (unified CSS) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261201-llt-reader">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-account">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% if current_user.is_authenticated %}
-    <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='1') }}"{% if cabinet_theme_enabled %} data-cabinet-theme-enabled{% endif %}></script>
+    <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='2') }}"{% if cabinet_theme_enabled %} data-cabinet-theme-enabled{% endif %}></script>
     <meta name="llt-account-id" content="{{ current_user.id }}">
     <style nonce="{{ csp_nonce }}">
       body.llt-account-invalid > :not(#llt-account-notice) { display: none !important; }
@@ -301,44 +301,10 @@
                     </li>
                     <!-- User Menu -->
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                        <button class="nav-link dropdown-toggle acct-menu-trigger" type="button" id="userDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                             <i class="fas fa-user-circle me-1"></i><span class="cabinet-nav__username" title="{{ current_user.username }}">{{ current_user.username }}</span>
-                        </a>
-                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
-                            {% if current_user.is_admin %}
-                            <li><a class="dropdown-item" href="{{ url_for('dashboard_admin.dashboard') }}"><i class="fas fa-shield-alt me-2"></i>Админ-панель</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            {% elif current_user.can_edit_content %}
-                            <li><a class="dropdown-item" href="{{ url_for('answer_disputes_admin.index') }}"><i class="fas fa-pen me-2"></i>Модерация заданий</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            {% endif %}
-                            {% if has_module('study') %}
-                            <li><a class="dropdown-item" href="{{ url_for('study.stats') }}"><i class="fas fa-chart-bar me-2"></i>Статистика</a></li>
-                            {% endif %}
-                            <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="fas fa-user me-2"></i>Профиль</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('auth.referrals') }}"><i class="fas fa-user-friends me-2"></i>Приглашения</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('feedback.my_feedback_list') }}"><i class="fas fa-comment-dots me-2"></i>Мои обращения</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('study.settings') }}"><i class="fas fa-cog me-2"></i>Настройки</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('modules.settings') }}"><i class="fas fa-puzzle-piece me-2"></i>Модули</a></li>
-                            <li class="cabinet-theme-menu" hidden>
-                                <label for="cabinet-theme-choice">{{ _('Тема') }}</label>
-                                <select class="form-select form-select-sm" id="cabinet-theme-choice"{% if not cabinet_theme_enabled %} aria-describedby="cabinet-theme-scope"{% endif %}>
-                                    <option value="system">{{ _('Как в системе') }}</option>
-                                    <option value="light">{{ _('Светлая') }}</option>
-                                    <option value="dark">{{ _('Тёмная') }}</option>
-                                </select>
-                                {% if not cabinet_theme_enabled %}<small id="cabinet-theme-scope">{{ _('Для уроков с поддержкой темы') }}</small>{% endif %}
-                            </li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li>
-                                <form method="post" action="{{ url_for('auth.logout') }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <button type="submit" class="dropdown-item">
-                                        <i class="fas fa-sign-out-alt me-2" aria-hidden="true"></i>Выход
-                                    </button>
-                                </form>
-                            </li>
-                        </ul>
+                        </button>
+                        {% include 'account/_menu.html' %}
                     </li>
                     {% else %}
                     <li class="nav-item">
