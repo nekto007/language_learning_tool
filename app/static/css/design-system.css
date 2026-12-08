@@ -20137,7 +20137,6 @@ html[data-theme="dark"] .body-full-height :is(.bottom-nav__item--active, .bottom
     --acct-action: var(--cabinet-action, var(--primary-700));
     --acct-soft: var(--cabinet-soft, var(--primary-50));
     --acct-error: var(--bs-danger-text-emphasis);
-    --acct-success: var(--bs-success-text-emphasis);
 }
 .acct-shell {
     display: grid;
@@ -20312,17 +20311,12 @@ html[data-theme="dark"] .body-full-height :is(.bottom-nav__item--active, .bottom
 .acct-card__stack { display: grid; gap: .65rem; }
 .acct-code { display: grid; width: fit-content; padding: .5rem .85rem; border-radius: .5rem; background: var(--acct-soft); }
 .acct-code strong { font-family: var(--font-mono); }
-.acct-table-wrap { overflow-x: auto; }
-.acct-table { width: 100%; }
-.acct-table :is(th, td) { padding: .55rem; border-bottom: 1px solid var(--acct-line); vertical-align: top; }
 
 .acct-body .acct-shell [hidden], .acct-menu [hidden] { display: none !important; }
 .acct-module-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
 .acct-module-grid .acct-card { align-content: start; }
-.acct-badge--success { background: var(--bs-success-bg-subtle); color: var(--acct-success); }
 .acct-screenshot { max-width: 100%; max-height: 360px; border: 1px solid var(--acct-line); border-radius: .5rem; }
 .acct-content .share-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
-.acct-content .share-btn--copied { color: var(--acct-success); }
 .acct-toast {
     position: fixed;
     z-index: 1040;

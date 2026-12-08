@@ -140,3 +140,74 @@ def test_password_error_is_associated_with_its_field(client: FlaskClient, accoun
     message = html.find(id=field['aria-describedby'])
     assert message['role'] == 'alert'
     assert 'Текущий пароль неверен.' in message.get_text()
+
+
+def test_study_settings_labels_and_srs_explanation(
+    client: FlaskClient, db_session: Session, account_learner: User,
+) -> None:
+    _study_access(db_session, account_learner, True)
+    response = client.get('/study/settings')
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    for english_label in (
+        'New Words Per Day', 'Reviews Per Day', 'Daily Reading Goal', 'Show Translations',
+        'Show Examples', 'Play Audio', 'Show Hint After (seconds)', 'Save Settings',
+    ):
+        assert english_label not in html
+    form = BeautifulSoup(html, 'html.parser').select_one('#account-study-form')
+    for label in (
+        'Новых слов в день', 'Повторений в день', 'Норма чтения', 'Показывать переводы',
+        'Показывать примеры', 'Воспроизводить аудио', 'Подсказка через, секунд',
+    ):
+        assert label in form.get_text()
+    assert form.select_one('[type=submit]')['value'] == 'Сохранить'
+    assert 'методе интервального повторения' not in html
+    assert 'Telegram-бот' in html
+
+
+def test_stats_sessions_use_account_ui_and_localized_types(
+    client: FlaskClient, db_session: Session, account_learner: User,
+) -> None:
+    from app.study.models import StudySession
+
+    _study_access(db_session, account_learner, True)
+    labels = {
+        'cards': 'Карточки',
+        'cards_linear_plan': 'Повторение по плану',
+        'course_cards': 'Карточки курса',
+        'quiz': 'Викторина',
+        'quiz_linear_plan': 'Викторина по плану',
+        'quiz_word_set': 'Викторина по набору',
+        'matching': 'Подбор пар',
+        'grammar': 'Грамматика',
+        'archived_type': 'Учебная сессия',
+    }
+    db_session.add_all(
+        StudySession(user_id=account_learner.id, session_type=kind, words_studied=3)
+        for kind in labels
+    )
+    db_session.flush()
+
+    response = client.get('/study/stats')
+    assert response.status_code == 200
+    html = BeautifulSoup(response.data, 'html.parser')
+    account = html.select_one('.acct-content')
+    assert account.select_one('.acct-card #stats-summary')
+    assert account.select_one('#stats-srs-method')
+    assert not account.select_one('#tg-banner, .stats-card__icon')
+    assert 'Назад к изучению' not in html.select_one('.acct-header').get_text()
+    table = account.select_one('[role=region][aria-labelledby=stats-sessions-title][tabindex="0"]')
+    assert {node.get_text(strip=True) for node in table.select('tbody .acct-badge')} == set(labels.values())
+    assert 'Изучено слов' in table.get_text()
+    assert 'Продолжительность' in table.get_text()
+
+
+def test_referrals_copy_and_footer_label(client: FlaskClient, account_learner: User) -> None:
+    response = client.get('/referrals')
+    assert response.status_code == 200
+    html = BeautifulSoup(response.data, 'html.parser')
+    assert html.select_one('#copy-referral-link').get_text(strip=True) == 'Копировать'
+    assert not html.select_one('.acct-content .share-buttons [data-platform=copy]')
+    menu = html.select_one('.acct-menu [data-account-section=feedback]')
+    footer = html.select_one(f'.cabinet-footer__link[href="{menu["href"]}"]')
+    assert footer.get_text(strip=True) == menu.get_text(strip=True) == 'Обращения'

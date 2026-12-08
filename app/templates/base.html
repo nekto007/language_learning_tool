@@ -20,7 +20,7 @@
     <!-- Font Awesome (local) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fontawesome.min.css') }}">
     <!-- Design System (unified CSS) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-account">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-account-2">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% if current_user.is_authenticated %}
     <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='2') }}"{% if cabinet_theme_enabled %} data-cabinet-theme-enabled{% endif %}></script>
@@ -390,7 +390,7 @@
                 <ul class="cabinet-footer__list">
                     <li><a class="cabinet-footer__link js-open-notifications" href="#">Уведомления</a></li>
                     <li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.practice') }}">Практика грамматики</a></li>
-                    <li><a class="cabinet-footer__link" href="{{ url_for('feedback.my_feedback_list') }}">Мои обращения</a></li>
+                    <li><a class="cabinet-footer__link" href="{{ url_for('feedback.my_feedback_list') }}">{{ _('Обращения') }}</a></li>
                 </ul>
             </section>
             {% endif %}

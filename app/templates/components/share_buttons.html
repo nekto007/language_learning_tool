@@ -3,6 +3,7 @@
      - share_text: text to share (required)
      - share_url: URL to share (optional, defaults to current page)
      - variant: 'inline' (default) or 'compact'
+     - share_include_copy: show the copy action (default true)
 #}
 {% set base_url = share_url|default(request.url) %}
 {% if current_user is defined and current_user.is_authenticated and current_user.referral_code and 'ref=' not in base_url %}
@@ -61,6 +62,7 @@
         <span class="share-btn__label">LinkedIn</span>
     </button>
 
+    {% if share_include_copy|default(true) %}
     <button type="button"
             class="share-btn{% if share_account_style|default(false) %} acct-button{% endif %} share-btn--copy"
             data-platform="copy"
@@ -73,6 +75,7 @@
         </svg>
         <span class="share-btn__label">Копировать</span>
     </button>
+    {% endif %}
 </div>
 
 {% if not share_account_style|default(false) %}

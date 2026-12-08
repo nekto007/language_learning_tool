@@ -17,21 +17,15 @@
                 </label>
                 {% endif %}
             </div>
-            <small class="acct-wrap">{{ module.code }}</small>
-            <p class="acct-wrap">{{ module.description or 'Функциональный модуль приложения' }}</p>
-            <div class="acct-row">
-                {% if user_module %}
-                    <span class="acct-badge{% if user_module.is_enabled %} acct-badge--success{% endif %}">{{ 'Включен' if user_module.is_enabled else 'Отключен' }}</span>
+            {% if module.description %}<p class="acct-wrap">{{ module.description }}</p>{% endif %}
+            {% if user_module and (user_module.granted_by_admin or module.is_default) %}
+                <div class="acct-row">
                     {% if user_module.granted_by_admin %}<span class="acct-badge">Выдан админом</span>{% endif %}
                     {% if module.is_default %}<span class="acct-badge">По умолчанию</span>{% endif %}
-                {% else %}
-                    <span class="acct-badge">Недоступен</span>
-                {% endif %}
-            </div>
-            {% if not user_module %}
+                </div>
+            {% elif not user_module %}
+                <div><span class="acct-badge">Недоступен</span></div>
                 <p class="acct-muted">Обратитесь к администратору для получения доступа.</p>
-            {% elif user_module.granted_at %}
-                <small>Добавлен: {{ user_module.granted_at.strftime('%d.%m.%Y') }}</small>
             {% endif %}
         </section>
     {% else %}
@@ -41,16 +35,6 @@
         </section>
     {% endfor %}
 </div>
-<section class="acct-card">
-    <h2>Справка</h2>
-    <ul>
-        <li><strong>Учебная программа</strong> — уроки по уровням</li>
-        <li><strong>Словарь</strong> — коллекция слов для изучения</li>
-        <li><strong>Книги</strong> — чтение книг с изучением слов</li>
-        <li><strong>Повторение</strong> — система интервального повторения</li>
-        <li><strong>Напоминания</strong> — уведомления о занятиях</li>
-    </ul>
-</section>
 <div class="acct-toast" id="module-status" role="status" hidden></div>
 {% endblock %}
 
