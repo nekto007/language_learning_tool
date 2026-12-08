@@ -138,3 +138,25 @@ def test_vocabulary_surfaces_use_semantic_colors() -> None:
 
     vocabulary = DESIGN_SYSTEM.read_text().split('/* === Vocabulary status and frequency === */', 1)[1]
     assert not literal.search(_without_comments(vocabulary))
+
+
+def test_grammar_lab_uses_semantic_colors() -> None:
+    templates = ROOT / 'app/templates/grammar_lab'
+    literal = re.compile(r'#[\da-f]{3,8}\b|%23[\da-f]{3,8}\b|\brgba?\(\s*\d|:\s*(?:white|black)\s*;', re.I)
+    for template in sorted(templates.glob('*.html')):
+        source = template.read_text()
+        assert not STYLE_TAG.search(source), template.name
+        assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), template.name
+        if template.name.startswith('_'):
+            continue
+        assert 'css/grammar/shared.css' in source, template.name
+        expected_flag = (
+            'current_user.is_authenticated' if 'else "public_base.html"' in source else 'true'
+        )
+        assert f'cabinet_theme_enabled = {expected_flag}' in source, template.name
+
+    for directory, extension in [('css', 'css'), ('js', 'js')]:
+        for source_file in (ROOT / 'app/static' / directory / 'grammar').glob(f'*.{extension}'):
+            source = _without_comments(source_file.read_text())
+            assert not literal.search(source), source_file.name
+            assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), source_file.name

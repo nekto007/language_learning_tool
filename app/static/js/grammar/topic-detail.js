@@ -7,9 +7,7 @@ function getCSRFToken() {
 function markTheoryButtonDone(btn) {
   btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Изучено!';
   btn.disabled = true;
-  btn.style.background = 'var(--grammar-surface-alt)';
-  btn.style.borderColor = 'var(--grammar-border)';
-  btn.style.color = 'var(--grammar-text-muted)';
+  btn.classList.add('topic-btn--completed');
 }
 
 function showTheoryError(btn, message) {
@@ -33,6 +31,7 @@ document.getElementById('complete-theory-btn')?.addEventListener('click', async 
   // and the learner clicked again.
   const btn = this;
   const originalHtml = btn.innerHTML;
+  document.getElementById('complete-theory-error')?.remove();
   btn.disabled = true;
   btn.classList.add('btn--loading');
 
@@ -58,7 +57,8 @@ document.getElementById('complete-theory-btn')?.addEventListener('click', async 
       const notification = document.createElement('div');
       notification.className = 'xp-notification';
       notification.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg><span>+${data.xp_earned} XP</span>`;
-      document.body.appendChild(notification);
+      notification.setAttribute('role', 'status');
+      btn.closest('.grammar-page').appendChild(notification);
       setTimeout(() => notification.remove(), 3000);
     }
   } catch (error) {

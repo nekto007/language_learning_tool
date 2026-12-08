@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.grammar_lab.models import GrammarTopic
 from app.grammar_lab.services.grader import GrammarExerciseGrader
@@ -12,11 +13,14 @@ from app.grammar_lab.services.grader import GrammarExerciseGrader
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _page(db_session, client, rows):
+def _page(db_session, client, rows, summary=None):
+    content = {'introduction': 'x', 'sections': [{'subtitle': 'Rules', 'table': rows}]}
+    if summary is not None:
+        content['summary'] = summary
     topic = GrammarTopic(
         slug='codex21-' + uuid.uuid4().hex[:10], title='Cells', title_ru='Ячейки',
         level='A1', order=1, estimated_time=5, difficulty=1,
-        content={'introduction': 'x', 'sections': [{'subtitle': 'Rules', 'table': rows}]},
+        content=content,
     )
     db_session.add(topic)
     db_session.commit()
@@ -49,6 +53,24 @@ def test_arbitrary_cells_are_escaped_and_audio_skipped(db_session, authenticated
     assert '&lt;script&gt;alert(2121)&lt;/script&gt;' in html
     assert 'HIDDEN_AUDIO_MARKER' not in html
     assert 'NOT_A_ROW_MARKER' not in html
+
+
+@pytest.mark.parametrize('wrapped', [True, False])
+def test_summary_aligns_late_columns_and_keeps_all_cells(db_session, authenticated_client, wrapped: bool) -> None:
+    rows = [
+        {'negative': 'I do not walk.', 'affirmative': 'I walk.', 'subject': 'I'},
+        {'subject': 'She', 'affirmative': 'She walks.', 'question': 'Does she walk?', 'note': 'With -s.'},
+    ]
+    summary = {'table': rows} if wrapped else rows
+    html = _page(db_session, authenticated_client, [], summary=summary)
+    table = BeautifulSoup(html, 'html.parser').select_one('.theory-summary table')
+    assert [cell.get_text(strip=True) for cell in table.select('thead th')] == [
+        'Подлежащее', 'Утверждение', 'Отрицание', 'Вопрос', 'Примечание',
+    ]
+    assert [[cell.get_text(strip=True) for cell in row.select('.theory-table__value')] for row in table.select('tbody tr')] == [
+        ['I', 'I walk.', 'I do not walk.', '', ''],
+        ['She', 'She walks.', '', 'Does she walk?', 'With -s.'],
+    ]
 
 
 def _items(topic):
