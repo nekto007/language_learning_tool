@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% set cabinet_theme_enabled = true %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/deck_edit.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/deck_edit.css', v='20261209-brand-2') }}">
 {% endblock %}
 
 {% block title %}Редактировать: {{ deck.title }}{% endblock %}
@@ -185,7 +186,7 @@
                     <textarea class="de-field__input" id="bulk_words" name="bulk_words" rows="8"
                               placeholder="Вставьте слова в формате:&#10;hello - привет&#10;world - мир&#10;goodbye - до свидания"></textarea>
                     <span class="de-field__hint">
-                        Формат: <code style="background: var(--de-surface-alt); padding: 1px 5px; border-radius: 3px; font-size: 0.75rem;">english - русский</code> (одна пара на строку, разделитель: дефис, запятая или табуляция)
+                        Формат: <code class="de-import-example">english - русский</code> (одна пара на строку, разделитель: дефис, запятая или табуляция)
                     </span>
                 </div>
 
@@ -717,10 +718,9 @@ document.addEventListener('DOMContentLoaded', function() {
         wordsTableBody.appendChild(newRow);
 
         // Add animation
-        newRow.style.backgroundColor = '#dcfce7';
+        newRow.classList.add('de-row--added');
         setTimeout(() => {
-            newRow.style.transition = 'background-color 1s';
-            newRow.style.backgroundColor = '';
+            newRow.classList.remove('de-row--added');
         }, 100);
 
         // Update counter in header
@@ -734,37 +734,16 @@ document.addEventListener('DOMContentLoaded', function() {
     function showMessage(message, type) {
         const toastContainer = document.getElementById('toast-container');
 
-        const typeConfig = {
-            'success': { icon: '\u2713', color: '#22c55e', bg: '#dcfce7' },
-            'danger':  { icon: '\u2717', color: '#ef4444', bg: '#fee2e2' },
-            'info':    { icon: '\u2139', color: '#3b82f6', bg: '#dbeafe' },
-            'warning': { icon: '\u26A0', color: '#f59e0b', bg: '#fef3c7' }
-        };
-
-        const config = typeConfig[type] || typeConfig['info'];
-
+        const icons = { success: '✓', danger: '✗', info: 'ℹ', warning: '⚠' };
+        const tone = Object.hasOwn(icons, type) ? type : 'info';
         const toast = document.createElement('div');
-        toast.style.cssText = `
-            background: ${config.bg};
-            color: #0f172a;
-            padding: 16px 20px;
-            border-radius: 12px;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            min-width: 300px;
-            max-width: calc(100vw - 2rem);
-            animation: de-toast-in 0.3s ease-out;
-            border-left: 4px solid ${config.color};
-            font-family: 'Onest', sans-serif;
-            font-size: 14px;
-            font-weight: 500;
-        `;
-
+        toast.className = 'de-toast';
+        toast.dataset.tone = tone;
+        toast.setAttribute('role', 'status');
         const iconSpan = document.createElement('span');
-        iconSpan.style.cssText = `color: ${config.color}; font-size: 18px; font-weight: bold;`;
-        iconSpan.textContent = config.icon;
+        iconSpan.className = 'de-toast__icon';
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.textContent = icons[tone];
         const msgSpan = document.createElement('span');
         msgSpan.textContent = message;
         toast.appendChild(iconSpan);
@@ -856,8 +835,8 @@ document.addEventListener('DOMContentLoaded', function() {
         })
         .catch(err => {
             console.error('Failed to load collections/topics:', err);
-            document.getElementById('collections-list').innerHTML = '<div class="de-ct-empty" style="color: #ef4444;">Ошибка загрузки</div>';
-            document.getElementById('topics-list').innerHTML = '<div class="de-ct-empty" style="color: #ef4444;">Ошибка загрузки</div>';
+            document.getElementById('collections-list').innerHTML = '<div class="de-ct-empty de-ct-empty--error">Ошибка загрузки</div>';
+            document.getElementById('topics-list').innerHTML = '<div class="de-ct-empty de-ct-empty--error">Ошибка загрузки</div>';
         });
     }
 
@@ -937,16 +916,12 @@ document.addEventListener('DOMContentLoaded', function() {
                         showMessage(data.message, data.added_count > 0 ? 'success' : 'info');
                         if (data.added_count > 0) {
                             this.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg> Добавлено';
-                            this.style.background = '#22c55e';
-                            this.style.color = '#fff';
-                            this.style.borderColor = '#22c55e';
+                            this.classList.add('de-collection-added');
                             // Reload page to show new words
                             setTimeout(() => location.reload(), 1500);
                         } else {
                             this.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg> Уже в колоде';
-                            this.style.background = 'var(--de-surface-alt)';
-                            this.style.color = 'var(--de-text-muted)';
-                            this.style.borderColor = 'var(--de-border)';
+                            this.classList.add('de-collection-present');
                         }
                     } else {
                         showMessage(data.message || 'Ошибка', 'danger');

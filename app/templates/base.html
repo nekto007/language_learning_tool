@@ -20,10 +20,12 @@
     <!-- Font Awesome (local) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fontawesome.min.css') }}">
     <!-- Design System (unified CSS) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-brand-1-r1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-brand-2">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    {% if current_user.is_authenticated %}
+    {% if current_user.is_authenticated or cabinet_theme_enabled %}
     <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='2') }}"{% if cabinet_theme_enabled %} data-cabinet-theme-enabled{% endif %}></script>
+    {% endif %}
+    {% if current_user.is_authenticated %}
     <meta name="llt-account-id" content="{{ current_user.id }}">
     <script src="{{ url_for('static', filename='js/account-bound-requests.js') }}?v=20261123-1"></script>
     {% endif %}

@@ -80,3 +80,33 @@ def test_solid_white_text_does_not_use_legacy_scales() -> None:
     )
     for selector, declarations in re.findall(r'([^{}]+)\{([^{}]*)\}', css):
         assert not (legacy_fill.search(declarations) and white_text.search(declarations)), selector.strip()
+
+
+def test_srs_surfaces_use_semantic_colors() -> None:
+    pages = (
+        'index', 'cards', 'deck_create', 'deck_edit', 'deck_settings', 'quiz', 'quiz_deck_select',
+        'quiz_shared_public', 'matching', 'difficult_words', 'difficult_words_practice', 'word_sets', 'word_set_detail',
+    )
+    template_dir = ROOT / 'app/templates'
+    for name in (
+        *(f'study/{page}.html' for page in pages),
+        'curriculum/lessons/card.html', 'curriculum/book_courses/lessons/vocabulary.html',
+        'components/_flashcard_session.html', 'components/_card_result.html', 'partials/telegram_banner.html',
+    ):
+        source = (template_dir / name).read_text()
+        assert not STYLE_TAG.search(source), name
+        assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), name
+    for name in (
+        'flashcard-session.css', 'lessons/card.css',
+        *(f'study/{page}.css' for page in (
+            'index', 'deck_create', 'deck_edit', 'deck_settings', 'quiz', 'quiz_deck_select',
+            'quiz_shared_public', 'matching', 'difficult_words',
+        )),
+    ):
+        css = _without_comments((ROOT / 'app/static/css' / name).read_text())
+        assert not COLOR_LITERAL.search(css), name
+        assert not re.search(r':\s*(?:white|black)\s*;', css, re.I), name
+    word_sets = DESIGN_SYSTEM.read_text().split('/* === Word sets', 1)[1].split('/* Reading lesson:', 1)[0]
+    assert not COLOR_LITERAL.search(word_sets)
+    study_hero = DESIGN_SYSTEM.read_text().split('/* /study/ hero', 1)[1].split('.dash-hero-banner__cta', 1)[0]
+    assert not COLOR_LITERAL.search(study_hero)

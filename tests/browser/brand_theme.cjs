@@ -308,4 +308,5 @@ async function main() {
         if (candidate) assert.equal(failures, 0, 'See after.json for violations');
     } finally { await browser.close(); }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { renderedContrast };
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

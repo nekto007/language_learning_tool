@@ -35,13 +35,8 @@
 {% from "components/_lesson_progress.html" import lesson_progress %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
 <!-- Flashcard Session CSS -->
-<link rel="stylesheet" href="{{ url_for('static', filename='css/flashcard-session.css', v='20261129-next-card') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/card.css', v='20261130-result-shell') }}">
-<style nonce="{{ csp_nonce }}">
-.cards-page { overflow-wrap: anywhere; }
-.cards-page button, .cards-page h1 { max-width: 100%; min-width: 0; white-space: normal; }
-.cards-header { flex-wrap: wrap; }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/flashcard-session.css', v='20261209-brand-2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/card.css', v='20261209-brand-2') }}">
 
 {% if fc_tracked_round and not fc_lesson_mode %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
@@ -192,7 +187,7 @@
 
                 {% if fc_show_book_context is defined and fc_show_book_context %}
                 <div class="book-context-section" id="book-context" style="display:none;">
-                    <div style="font-size: 0.85rem; font-style: italic; color: #64748b; background: #f8fafc; border-left: 3px solid #10b981; padding: 0.75rem; border-radius: 0 8px 8px 0; margin: 0.5rem 0;">
+                    <div class="fc-book-excerpt">
                         <strong>В тексте:</strong> <span id="book-context-text"></span>
                     </div>
                 </div>
@@ -470,7 +465,7 @@
 
 <!-- Flashcard Session JS -->
 <script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261203-course-plan-cta') }}"></script>
-<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261203-course-plan-cta') }}"></script>
+<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261209-brand-2') }}"></script>
 <script nonce="{{ csp_nonce }}">
     (function() {
         var url = new URL(window.location.href);

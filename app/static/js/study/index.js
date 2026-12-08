@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var y = h - (v / max) * (h - 2) - 1;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-primary') || '#6366f1';
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--llt-brand-accent').trim();
     ctx.lineWidth = 1.5;
     ctx.stroke();
 }());

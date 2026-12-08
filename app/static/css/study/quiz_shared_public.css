@@ -1,12 +1,12 @@
 .sqp-page {
-  --sqp-font: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
-  --sqp-primary: #2563eb;
-  --sqp-gradient: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
-  --sqp-surface: #ffffff;
-  --sqp-surface-alt: #f8fafc;
-  --sqp-text: #0f172a;
-  --sqp-text-muted: #64748b;
-  --sqp-border: #e2e8f0;
+  --sqp-font: var(--llt-font-sans);
+  --sqp-primary: var(--llt-brand-accent);
+  --sqp-gradient: var(--llt-action-hover);
+  --sqp-surface: var(--llt-surface-card);
+  --sqp-surface-alt: var(--llt-surface-page);
+  --sqp-text: var(--llt-text-primary);
+  --sqp-text-muted: var(--llt-text-secondary);
+  --sqp-border: var(--llt-border-subtle);
   --sqp-radius: 16px;
   --sqp-radius-sm: 10px;
   font-family: var(--sqp-font);
@@ -16,15 +16,15 @@
 }
 .sqp-hero {
   background: var(--sqp-gradient); border-radius: var(--sqp-radius);
-  padding: 2rem; margin-bottom: 1.5rem; color: #fff; text-align: center;
+  padding: 2rem; margin-bottom: 1.5rem; color: var(--llt-action-on-primary); text-align: center;
   position: relative; overflow: hidden;
 }
 .sqp-hero__title { font-size: 1.75rem; font-weight: 800; margin: 0 0 0.5rem; }
 .sqp-hero__meta { font-size: 1rem; opacity: 0.9; }
 .sqp-hero__badges { display: flex; justify-content: center; gap: 0.5rem; margin-top: 1rem; }
 .sqp-badge {
-  padding: 0.375rem 0.875rem; background: rgba(255,255,255,0.15);
-  border: 1px solid rgba(255,255,255,0.2); border-radius: 999px;
+  padding: 0.375rem 0.875rem; background: rgba(var(--llt-action-on-primary-rgb), 0.15);
+  border: 1px solid rgba(var(--llt-action-on-primary-rgb), 0.2); border-radius: 999px;
   font-size: 0.8rem; font-weight: 600;
 }
 
@@ -50,7 +50,13 @@
 .sqp-cta__desc { font-size: 0.95rem; color: var(--sqp-text-muted); margin: 0 0 1.25rem; }
 .sqp-cta__btn {
   display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 2rem;
-  background: var(--sqp-gradient); color: #fff; border-radius: var(--sqp-radius-sm);
+  background: var(--sqp-gradient); color: var(--llt-action-on-primary); border-radius: var(--sqp-radius-sm);
   font-size: 0.95rem; font-weight: 700; text-decoration: none; transition: all 0.2s;
 }
-.sqp-cta__btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(var(--info-600-rgb),0.35); color: #fff; }
+.sqp-cta__btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(var(--info-600-rgb),0.35); color: var(--llt-action-on-primary); }
+
+.sqp-hero__title {
+    font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+    color: var(--llt-action-on-primary);
+    overflow-wrap: anywhere;
+}

@@ -1,17 +1,17 @@
 .qds-page {
-  --qds-font: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
-  --qds-primary: #f59e0b;
-  --qds-primary-dark: #d97706;
-  --qds-gradient: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
-  --qds-surface: #ffffff;
-  --qds-surface-alt: #f8fafc;
-  --qds-text: #0f172a;
-  --qds-text-muted: #64748b;
-  --qds-border: #e2e8f0;
+  --qds-font: var(--llt-font-sans);
+  --qds-primary: var(--llt-brand-accent);
+  --qds-primary-dark: var(--llt-brand-accent);
+  --qds-gradient: var(--llt-action-hover);
+  --qds-surface: var(--llt-surface-card);
+  --qds-surface-alt: var(--llt-surface-page);
+  --qds-text: var(--llt-text-primary);
+  --qds-text-muted: var(--llt-text-secondary);
+  --qds-border: var(--llt-border-subtle);
   --qds-radius: 16px;
   --qds-radius-sm: 10px;
-  --qds-green: #22c55e;
-  --qds-green-dark: #16a34a;
+  --qds-green: var(--llt-success-text);
+  --qds-green-dark: var(--llt-success-text);
   font-family: var(--qds-font);
   max-width: 900px;
   margin: 0 auto;
@@ -26,7 +26,7 @@
   padding: 1.5rem;
   margin-bottom: 1.5rem;
   overflow: hidden;
-  color: #fff;
+  color: var(--llt-action-on-primary);
 }
 
 .qds-hero__bg-shapes {
@@ -39,7 +39,7 @@
 .qds-shape {
   position: absolute;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--llt-action-on-primary-rgb), 0.1);
 }
 
 .qds-shape--1 {
@@ -77,21 +77,21 @@
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(var(--llt-action-on-primary-rgb), 0.85);
   text-decoration: none;
   font-size: 0.8125rem;
   font-weight: 500;
   margin-bottom: 1rem;
   padding: 0.375rem 0.75rem;
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(var(--llt-action-on-primary-rgb), 0.15);
   border-radius: 8px;
   backdrop-filter: blur(5px);
   transition: all 0.2s ease;
 }
 
 .qds-hero__back:hover {
-  background: rgba(255, 255, 255, 0.25);
-  color: #fff;
+  background: rgba(var(--llt-action-on-primary-rgb), 0.25);
+  color: var(--llt-action-on-primary);
 }
 
 .qds-hero__header {
@@ -103,7 +103,7 @@
 .qds-hero__icon {
   width: 52px;
   height: 52px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--llt-action-on-primary-rgb), 0.2);
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -151,13 +151,13 @@
 
 a.qds-mode-card:hover {
   border-color: var(--qds-primary);
-  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.12);
+  box-shadow: 0 4px 16px rgba(var(--llt-hint-text-rgb), 0.12);
   transform: translateY(-2px);
 }
 
 .qds-mode-card--active {
   border-color: var(--qds-primary);
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.04) 0%, rgba(239, 68, 68, 0.04) 100%);
+  background: var(--llt-surface-accent);
 }
 
 .qds-mode-card__icon {
@@ -172,11 +172,11 @@ a.qds-mode-card:hover {
 
 .qds-mode-card__icon--auto {
   background: rgba(var(--info-600-rgb), 0.1);
-  color: #2563eb;
+  color: var(--llt-brand-accent);
 }
 
 .qds-mode-card__icon--themed {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(239, 68, 68, 0.15) 100%);
+  background: linear-gradient(135deg, rgba(var(--llt-hint-text-rgb), 0.15) 0%, rgba(var(--llt-error-text-rgb), 0.15) 100%);
   color: var(--qds-primary-dark);
 }
 
@@ -205,7 +205,7 @@ a.qds-mode-card:hover {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: rgba(245, 158, 11, 0.08);
+  background: rgba(var(--llt-hint-text-rgb), 0.08);
   color: var(--qds-primary);
   margin-top: 1rem;
   transition: all 0.2s ease;
@@ -213,7 +213,7 @@ a.qds-mode-card:hover {
 
 a.qds-mode-card:hover .qds-mode-card__arrow {
   background: var(--qds-primary);
-  color: #fff;
+  color: var(--llt-action-on-primary);
   transform: translateX(3px);
 }
 
@@ -251,15 +251,15 @@ a.qds-mode-card:hover .qds-mode-card__arrow {
   min-width: 24px;
   height: 24px;
   padding: 0 0.5rem;
-  background: var(--qds-primary);
-  color: #fff;
+  background: var(--llt-info-solid);
+  color: var(--llt-action-on-primary);
   font-size: 0.75rem;
   font-weight: 700;
   border-radius: 12px;
 }
 
 .qds-section__badge--green {
-  background: var(--qds-green);
+  background: var(--llt-success-solid);
 }
 
 /* ── Deck Grid ───────────────────────────── */
@@ -282,13 +282,13 @@ a.qds-mode-card:hover .qds-mode-card__arrow {
 
 .qds-deck-card:hover {
   border-color: var(--qds-primary);
-  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.1);
+  box-shadow: 0 4px 16px rgba(var(--llt-hint-text-rgb), 0.1);
   transform: translateY(-2px);
 }
 
 .qds-deck-card--public:hover {
   border-color: var(--qds-green);
-  box-shadow: 0 4px 16px rgba(34, 197, 94, 0.1);
+  box-shadow: 0 4px 16px rgba(var(--llt-success-text-rgb), 0.1);
 }
 
 .qds-deck-card__body {
@@ -319,7 +319,7 @@ a.qds-mode-card:hover .qds-mode-card__arrow {
 .qds-deck-card__label {
   display: inline-flex;
   padding: 0.1875rem 0.5rem;
-  background: rgba(34, 197, 94, 0.1);
+  background: rgba(var(--llt-success-text-rgb), 0.1);
   color: var(--qds-green-dark);
   font-size: 0.6875rem;
   font-weight: 600;
@@ -363,9 +363,9 @@ a.qds-mode-card:hover .qds-mode-card__arrow {
 }
 
 .qds-deck-card__tag--info {
-  color: #0284c7;
-  background: rgba(14, 165, 233, 0.06);
-  border-color: rgba(14, 165, 233, 0.2);
+  color: var(--llt-brand-accent);
+  background: rgba(var(--llt-brand-accent-rgb), 0.06);
+  border-color: rgba(var(--llt-brand-accent-rgb), 0.2);
 }
 
 .qds-deck-card__btn {
@@ -375,7 +375,7 @@ a.qds-mode-card:hover .qds-mode-card__arrow {
   gap: 0.5rem;
   padding: 0.75rem 1rem;
   background: var(--qds-gradient);
-  color: #fff;
+  color: var(--llt-action-on-primary);
   font-family: var(--qds-font);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -390,7 +390,7 @@ a.qds-mode-card:hover .qds-mode-card__arrow {
 }
 
 .qds-deck-card__btn--green {
-  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  background: var(--llt-success-solid);
 }
 
 /* ── Empty State ─────────────────────────── */
@@ -497,3 +497,10 @@ a.qds-mode-card:hover .qds-mode-card__arrow {
     padding: 1rem;
   }
 }
+
+.qds-hero__title {
+    font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+    overflow-wrap: anywhere;
+}
+.qds-hero__title { color: var(--llt-action-on-primary); }
+.qds-hero__back { background: var(--llt-action-hover); color: var(--llt-action-on-primary); opacity: 1; }

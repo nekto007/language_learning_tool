@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% set cabinet_theme_enabled = true %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/matching.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/matching.css', v='20261209-brand-2') }}">
 {% endblock %}
 
 {% block title %}Подбери пару{% endblock %}
@@ -98,6 +99,8 @@
             </div>
         </div>
 
+        <p id="matching-verdict" class="match-verdict" role="status"></p>
+
         <!-- Matching cards grid -->
         <div class="matching-grid" id="matching-grid">
             <!-- Cards will be inserted here by JavaScript -->
@@ -189,7 +192,7 @@
 
         <div class="flashcard-example" id="flashcard-example">
             Hello, how are you today?
-            <div style="color: var(--match-text-muted); margin-top: 0.25rem;">Привет, как ты сегодня?</div>
+            <div class="match-example-translation">Привет, как ты сегодня?</div>
         </div>
 
         <div class="flashcard-buttons">
@@ -413,6 +416,8 @@
             // Shuffle the cards
             cards = shuffleArray([...cardItems]);
 
+            showPairVerdict('', '');
+
             // Create card elements
             cards.forEach((card, index) => {
                 const cardElement = document.createElement('div');
@@ -425,11 +430,12 @@
                             <i class="fas fa-language"></i>
                         </div>
                         <div class="flip-card-back">
-                            ${card.text}
+                            <span class="match-card-answer"></span>
                         </div>
                     </div>
                 `;
 
+                cardElement.querySelector('.match-card-answer').textContent = card.text;
                 cardElement.addEventListener('click', () => flipCard(cardElement, index));
                 matchingGrid.appendChild(cardElement);
             });
@@ -454,6 +460,7 @@
 
             // Flip the card
             cardElement.classList.add('flipped');
+            showPairVerdict('info', 'Карточка выбрана');
 
             // Check which card was flipped
             if (!firstCard) {
@@ -487,13 +494,21 @@
                 // Match found
                 handleMatch(firstCardData.pairId);
             } else {
-                // No match
+                showPairVerdict('error', 'Карточки не совпали');
+                firstCard.element.classList.add('match-card--wrong');
+                secondCard.element.classList.add('match-card--wrong');
                 setTimeout(() => {
-                    firstCard.element.classList.remove('flipped');
-                    secondCard.element.classList.remove('flipped');
+                    firstCard.element.classList.remove('flipped', 'match-card--wrong');
+                    secondCard.element.classList.remove('flipped', 'match-card--wrong');
                     resetBoard();
                 }, 1000);
             }
+        }
+
+        function showPairVerdict(tone, text) {
+            const verdict = document.getElementById('matching-verdict');
+            verdict.dataset.tone = tone;
+            verdict.textContent = text;
         }
 
         // Handle a matched pair
@@ -502,6 +517,8 @@
             if (playAudio) {
                 matchSound.currentTime = 0;
             }
+
+            showPairVerdict('success', 'Пара найдена');
 
             // Mark cards as matched
             firstCard.element.classList.add('matched');
