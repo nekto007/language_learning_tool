@@ -187,6 +187,10 @@ def test_stale_source_links_only_to_permitted_material_and_makes_no_writes(
 
     def collect_writes(_connection: object, _cursor: object, _statement: str,
                        _parameters: object, context: object, _executemany: bool) -> None:
+        # An independent diagnostic insert is allowed. The preview/receipt
+        # transaction still must not write any application state.
+        if _statement.lstrip().upper().startswith('INSERT INTO LEARNER_FAILURE_EVENTS '):
+            return
         for operation in ('insert', 'update', 'delete'):
             if getattr(context, f'is{operation}', False):
                 writes.append(operation)

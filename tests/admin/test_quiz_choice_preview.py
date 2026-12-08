@@ -57,6 +57,10 @@ def test_choice_preview_projects_and_rechecks_the_unsaved_revision_without_write
     def record(
         conn: Connection, cursor: Any, statement: str, parameters: Any, context: ExecutionContext, executemany: bool,
     ) -> None:
+        # An independent diagnostic insert is allowed. The preview/receipt
+        # transaction still must not write any application state.
+        if statement.lstrip().upper().startswith('INSERT INTO LEARNER_FAILURE_EVENTS '):
+            return
         if statement.lstrip().upper().startswith(('INSERT ', 'UPDATE ', 'DELETE ')):
             writes.append(statement.split(maxsplit=1)[0])
 

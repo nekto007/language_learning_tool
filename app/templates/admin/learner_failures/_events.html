@@ -1,0 +1,32 @@
+{% if events %}
+<div class="overflow-auto" tabindex="0" role="region" aria-label="Последние события">
+    <table class="table table-sm align-middle mb-0">
+        <thead>
+            <tr>
+                <th scope="col">Время UTC</th><th scope="col">Ученик</th><th scope="col">Источник</th>
+                <th scope="col">Запрос</th><th scope="col">HTTP</th><th scope="col">Код / сообщение</th>
+                <th scope="col">Request ID</th><th scope="col">мс</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for event in events %}
+            <tr>
+                <td class="text-nowrap">{{ event.created_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                <td>{% if event.user_id is not none %}<a href="{{ url_for('learner_failure_admin.index', days=days|default(1), user_id=event.user_id) }}">#{{ event.user_id }}</a>{% else %}—{% endif %}</td>
+                <td>{{ event.source }}</td>
+                <td class="text-break"><code>{{ event.method }} {{ event.path }}</code></td>
+                <td>{{ event.status if event.status is not none else '—' }}</td>
+                <td class="text-break">
+                    {% if event.error_code %}<code>{{ event.error_code }}</code>{% endif %}
+                    {{ event.message or ('—' if not event.error_code else '') }}
+                </td>
+                <td>{% if event.request_id %}<code>{{ event.request_id }}</code>{% else %}—{% endif %}</td>
+                <td>{{ event.duration_ms }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted mb-0">За выбранный период сбоев нет.</p>
+{% endif %}

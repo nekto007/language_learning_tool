@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 import pytz
 from apscheduler.schedulers.background import BackgroundScheduler
+from flask import Flask
 
 from app.telegram.models import TelegramNotificationLog, TelegramUser
 from app.telegram.notifications import (
@@ -39,7 +40,7 @@ _lock_conn = None
 _SCHEDULER_LOCK_KEY = 0x7E1E6004
 
 
-def init_scheduler(app) -> None:
+def init_scheduler(app, *, monitor_learner_failures: bool = False) -> None:
     """Initialize APScheduler within Flask app context.
 
     Called from exactly one place in production — the dedicated `scheduler`
@@ -58,7 +59,8 @@ def init_scheduler(app) -> None:
     """
     global _scheduler, _lock_conn
 
-    if not app.config.get('TELEGRAM_BOT_TOKEN'):
+    telegram_enabled = bool(app.config.get('TELEGRAM_BOT_TOKEN'))
+    if not telegram_enabled and not monitor_learner_failures:
         logger.info('TELEGRAM_BOT_TOKEN not set — scheduler disabled')
         return
 
@@ -108,52 +110,68 @@ def init_scheduler(app) -> None:
     _lock_conn = conn  # keep open for the process lifetime to hold the lock
 
     _scheduler = BackgroundScheduler(timezone='UTC')
-    _scheduler.add_job(
-        _hourly_check,
-        'interval',
-        hours=1,
-        args=[app],
-        id='telegram_hourly',
-        replace_existing=True,
-    )
-    # Channel publisher: publish_due runs every 5 minutes so a slot
-    # scheduled at HH:MM fires within ~5 minutes of that time. The query is
-    # cheap (status='queued' AND scheduled_for<=now) so the tighter cadence
-    # is fine. queue_upcoming refills the next 7 days once daily.
-    _scheduler.add_job(
-        _channel_publish_due,
-        'interval',
-        minutes=5,
-        args=[app],
-        id='telegram_channel_publish',
-        replace_existing=True,
-    )
-    _scheduler.add_job(
-        _channel_refill_queue,
-        'cron',
-        hour=2,
-        minute=0,
-        args=[app],
-        id='telegram_channel_queue_refill',
-        replace_existing=True,
-    )
-    # Static daily-plan snapshot generation. Runs hourly and picks up the
-    # subset of users whose user-local time has just crossed
-    # LEARNING_DAY_START_HOUR (02:00) — the moment the study day turns over,
-    # not calendar midnight. Idempotent via uq_daily_plan_log_user_date — if
-    # the lazy path already created today's snapshot from a 02:01 GET, the
-    # cron job becomes a no-op.
-    _scheduler.add_job(
-        _generate_daily_plans_hourly,
-        'cron',
-        minute=5,
-        args=[app],
-        id='daily_plan_generation',
-        max_instances=1,
-        replace_existing=True,
-    )
+    if telegram_enabled:
+        _scheduler.add_job(
+            _hourly_check,
+            'interval',
+            hours=1,
+            args=[app],
+            id='telegram_hourly',
+            replace_existing=True,
+        )
+        # Channel publisher: publish_due runs every 5 minutes so a slot
+        # scheduled at HH:MM fires within ~5 minutes of that time. The query is
+        # cheap (status='queued' AND scheduled_for<=now) so the tighter cadence
+        # is fine. queue_upcoming refills the next 7 days once daily.
+        _scheduler.add_job(
+            _channel_publish_due,
+            'interval',
+            minutes=5,
+            args=[app],
+            id='telegram_channel_publish',
+            replace_existing=True,
+        )
+        _scheduler.add_job(
+            _channel_refill_queue,
+            'cron',
+            hour=2,
+            minute=0,
+            args=[app],
+            id='telegram_channel_queue_refill',
+            replace_existing=True,
+        )
+        # Static daily-plan snapshot generation. Runs hourly and picks up the
+        # subset of users whose user-local time has just crossed
+        # LEARNING_DAY_START_HOUR (02:00) — the moment the study day turns over,
+        # not calendar midnight. Idempotent via uq_daily_plan_log_user_date — if
+        # the lazy path already created today's snapshot from a 02:01 GET, the
+        # cron job becomes a no-op.
+        _scheduler.add_job(
+            _generate_daily_plans_hourly,
+            'cron',
+            minute=5,
+            args=[app],
+            id='daily_plan_generation',
+            max_instances=1,
+            replace_existing=True,
+        )
+    if monitor_learner_failures:
+        _scheduler.add_job(
+            _check_learner_failures, 'interval', minutes=15, args=[app],
+            id='learner_failure_monitoring', max_instances=1, replace_existing=True,
+        )
     _scheduler.start()
     logger.info('Telegram scheduler started (pid=%s)', os.getpid())
+
+
+def _check_learner_failures(app: Flask) -> None:
+    with app.app_context():
+        from app.monitoring.alerts import run_failure_monitoring
+
+        try:
+            run_failure_monitoring()
+        except Exception:
+            logger.exception('Learner failure monitoring failed')
 
 
 def _channel_publish_due(app) -> None:

@@ -134,7 +134,7 @@ def _coerce_context_json(raw) -> Optional[dict]:
     if not isinstance(parsed, dict) or not parsed:
         return None
     try:
-        encoded = _json.dumps(parsed, ensure_ascii=False)
+        encoded = _json.dumps(parsed, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     except (TypeError, ValueError):
         return None
     if len(encoded) > _CONTEXT_JSON_MAX_BYTES:

@@ -121,3 +121,33 @@ class TestRequestIdMiddleware:
         assert any(isinstance(f, RequestIdFilter) for f in all_filters), (
             "RequestIdFilter not found on root logger handlers or app logger"
         )
+
+
+def test_filter_reads_cached_identity_without_loading_user(app, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+    from flask import g
+    from app.middleware.request_id import RequestIdFilter
+
+    def unexpected_load() -> None:
+        pytest.fail('Logging must not load the current user')
+
+    monkeypatch.setattr(app.login_manager, '_load_user', unexpected_load)
+    record = logging.LogRecord('test', logging.INFO, '', 0, 'test', (), None)
+    with app.test_request_context('/'):
+        g.pop('_login_user', None)
+        assert RequestIdFilter().filter(record) and record.user_id == '-'
+        g._login_user = SimpleNamespace(id=42)
+        assert RequestIdFilter().filter(record) and record.user_id == 42
+        g.pop('_login_user')
+    assert RequestIdFilter().filter(record)
+    assert (record.request_id, record.user_id) == ('-', '-')
+
+
+def test_request_id_is_available_on_early_csrf_rejection(app) -> None:
+    from unittest.mock import patch
+
+    header = 'a' * 32
+    with patch.dict(app.config, {'WTF_CSRF_ENABLED': True}):
+        rejected = app.test_client().post('/api/feedback', json={}, headers={'X-Request-ID': header})
+    assert rejected.status_code == 400
+    assert rejected.headers.get('X-Request-ID') == header
