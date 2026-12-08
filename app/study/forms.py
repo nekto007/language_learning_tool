@@ -8,36 +8,36 @@ class StudySettingsForm(FlaskForm):
     """
     Form for user study settings
     """
-    new_words_per_day = IntegerField(_l('New Words Per Day'),
+    new_words_per_day = IntegerField(_l('Новых слов в день'),
                                      validators=[DataRequired(),
                                                  NumberRange(min=1, max=50)],
                                      default=20)
 
-    reviews_per_day = IntegerField(_l('Reviews Per Day'),
+    reviews_per_day = IntegerField(_l('Повторений в день'),
                                    validators=[DataRequired(),
                                                NumberRange(min=5, max=500)],
                                    default=200)
 
-    include_translations = BooleanField(_l('Show Translations'), default=True)
-    include_examples = BooleanField(_l('Show Examples'), default=True)
-    include_audio = BooleanField(_l('Play Audio'), default=True)
+    include_translations = BooleanField(_l('Показывать переводы'), default=True)
+    include_examples = BooleanField(_l('Показывать примеры'), default=True)
+    include_audio = BooleanField(_l('Воспроизводить аудио'), default=True)
 
-    show_hint_time = IntegerField(_l('Show Hint After (seconds)'),
+    show_hint_time = IntegerField(_l('Подсказка через, секунд'),
                                   validators=[DataRequired(),
                                               NumberRange(min=0, max=60)],
                                   default=10)
     # Lesson audit item 14: explicit pace (stored on User.plan_difficulty) and a
     # personal daily reading goal (0 = reading stays optional in the plan).
-    lessons_per_day = RadioField(_l('Lessons Per Day'),
+    lessons_per_day = RadioField(_l('Уроков курса в день'),
                                  choices=[('1', _l('1 урок')), ('2', _l('2 урока')), ('3', _l('3 урока'))],
                                  default='2',
                                  validators=[DataRequired()])
-    reading_minutes_per_day = SelectField(_l('Daily Reading Goal'),
+    reading_minutes_per_day = SelectField(_l('Норма чтения'),
                                           choices=[(0, _l('По желанию, без нормы')), (5, _l('5 минут')),
                                                    (10, _l('10 минут')), (15, _l('15 минут'))],
                                           coerce=int, default=0)
 
-    submit = SubmitField(_l('Save Settings'))
+    submit = SubmitField(_l('Сохранить'))
 
 
 class StudySessionForm(FlaskForm):

@@ -94,7 +94,7 @@ class TestSettings:
         assert response.status_code == 200
         assert b'settings' in response.data.lower() or b'\xd0\xbd\xd0\xb0\xd1\x81\xd1\x82\xd1\x80\xd0\xbe\xd0\xb9\xd0\xba' in response.data.lower()
 
-    def test_post_updates_settings(self, authenticated_client, study_settings, db_session):
+    def test_post_updates_settings(self, authenticated_client, study_settings, db_session) -> None:
         """Test POST request updates settings"""
         response = authenticated_client.post('/study/settings', data={
             'new_words_per_day': 10,
@@ -102,11 +102,17 @@ class TestSettings:
             'include_translations': True,
             'include_examples': True,
             'include_audio': True,
-            'show_hint_time': 15
+            'show_hint_time': 15,
+            'lessons_per_day': 2,
+            'reading_minutes_per_day': 0,
         }, follow_redirects=False)
 
         assert response.status_code == 302
-        assert '/study/' in response.location
+        assert response.location == '/study/settings'
+        landing = authenticated_client.get(response.location)
+        assert landing.status_code == 200
+        assert 'Настройки сохранены.' in landing.get_data(as_text=True)
+        assert 'Your study settings have been updated!' not in landing.get_data(as_text=True)
 
         # Check settings were updated
         db_session.refresh(study_settings)

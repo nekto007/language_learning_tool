@@ -1,112 +1,43 @@
-{% extends "base.html" %}
+{% extends 'account/_layout.html' %}
+{% set account_section = 'stats' %}
+{% set account_subtitle = _('Прогресс в изучении слов и результаты повторений.') %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/stats.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/stats.css') }}?v=3">
 {% endblock %}
-
-{% block title %}{{ _('Статистика изучения') }}{% endblock %}
-
-{% block content %}
+{% block account_content %}
 <div class="stats-page">
-
-    <!-- Hero Section -->
-    <div class="stats-hero">
-        <div class="stats-hero__bg-shapes">
-            <div class="shape shape--1"></div>
-            <div class="shape shape--2"></div>
-        </div>
-        <div class="stats-hero__content">
-            <div class="stats-hero__header">
-                <div class="stats-hero__icon">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V5a2 2 0 00-2-2H6a2 2 0 00-2 2v14a2 2 0 002 2z"/>
-                    </svg>
-                </div>
-                <div>
-                    <h1 class="stats-hero__title">{{ _('Статистика изучения') }}</h1>
-                    <p class="stats-hero__subtitle">{{ _('Отслеживайте свой прогресс в изучении слов') }}</p>
-                </div>
-            </div>
-            <a href="{{ url_for('study.index') }}" class="stats-hero__back-btn">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <path d="M19 12H5m0 0l7 7m-7-7l7-7" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                {{ _('Назад к изучению') }}
-            </a>
-        </div>
-    </div>
-
-    <!-- Telegram Banner -->
-    {% include 'partials/telegram_banner.html' %}
-
-    <!-- Statistics Grid -->
-    <div class="stats-grid slideUp" style="animation-delay: .1s">
-        <div class="stats-card">
-            <div class="stats-card__icon stats-card__icon--primary">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7c0-2-1-3-3-3H7c-2 0-3 1-3 3z"/>
-                    <path d="M14 2v4M10 2v4M4 9h16"/>
-                </svg>
-            </div>
-            <div class="stats-card__value">{{ total_items | default(0) }}</div>
-            <div class="stats-card__label">{{ _('Слов в коллекции') }}</div>
-        </div>
-
-        <div class="stats-card">
-            <div class="stats-card__icon stats-card__icon--success">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </div>
-            <div class="stats-card__value">{{ mastered_items | default(0) }}</div>
-            <div class="stats-card__label">{{ _('Изученные слова') }}</div>
-            <div class="stats-card__hint">{{ _('интервал') }} ≥ 30 {{ _('дней') }}</div>
-        </div>
-
-        <div class="stats-card">
-            <div class="stats-card__icon stats-card__icon--info">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </div>
-            <div class="stats-card__value">{{ mastery_percentage | default(0) }}%</div>
-            <div class="stats-card__label">{{ _('Уровень освоения') }}</div>
-        </div>
-
-        <div class="stats-card">
-            <div class="stats-card__icon stats-card__icon--warning">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" stroke-linecap="round" stroke-linejoin="round"/>
-                    <path d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </div>
-            <div class="stats-card__value">{{ study_streak | default(0) }}</div>
-            <div class="stats-card__label">{{ _('Дней подряд') }}</div>
-            <div class="stats-card__hint">{{ _('последовательно') }}</div>
-        </div>
-    </div>
+    <section class="acct-card" aria-labelledby="stats-summary">
+        <h2 id="stats-summary">{{ _('Словарь и повторение') }}</h2>
+        <dl class="acct-facts">
+            <dt>{{ _('Слов в коллекции') }}</dt><dd>{{ total_items | default(0) }}</dd>
+            <dt>{{ _('Изученные слова') }}</dt><dd>{{ mastered_items | default(0) }}</dd>
+            <dt>{{ _('Уровень освоения') }}</dt><dd>{{ mastery_percentage | default(0) }}%</dd>
+            <dt>{{ _('Дней подряд') }}</dt><dd>{{ study_streak | default(0) }}</dd>
+        </dl>
+    </section>
 
     {% if difficult_words_count %}
-    <div style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border: 1px solid #fcd34d; background: #fffbeb; border-radius: 12px; padding: 0.8rem 1.1rem; margin-bottom: 1rem;">
-      <div style="font-size: 0.9rem; color: #92400e;">
-        🧗 {{ _('Трудные слова') }}: <strong>{{ difficult_words_count }}</strong> — {{ _('карточки, на которых вы спотыкаетесь') }}
+    <div class="acct-card stats-alert stats-alert--warning acct-row acct-spread">
+      <div>
+        {{ _('Трудные слова') }}: <strong>{{ difficult_words_count }}</strong> — {{ _('карточки, на которых вы спотыкаетесь') }}
       </div>
-      <a href="{{ url_for('study.difficult_words') }}" style="font-weight: 600; font-size: 0.875rem; white-space: nowrap;">{{ _('Проработать') }} &rarr;</a>
+      <a href="{{ url_for('study.difficult_words') }}" class="acct-button">{{ _('Проработать') }} &rarr;</a>
     </div>
     {% endif %}
 
     {% set forecast_total = review_forecast | sum(attribute='count') if review_forecast else 0 %}
     <!-- Charts Section -->
     {% if accuracy_trend or mastered_over_time or study_heatmap.data or forecast_total %}
-    <div class="stats-charts slideUp" style="animation-delay: .15s">
+    <div class="stats-charts">
         <!-- Accuracy Trend Chart -->
         {% if accuracy_trend %}
-        <div class="stats-chart-card">
-            <h3 class="stats-chart-card__title">
+        <div class="acct-card stats-chart-card">
+            <h2 class="stats-chart-card__title">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M22 12h-4l-3 9L9 3l-3 9H2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
                 {{ _('Точность за 30 дней') }}
-            </h3>
+            </h2>
             <div class="stats-chart-card__canvas-wrap">
                 <canvas id="accuracy-trend-chart"></canvas>
             </div>
@@ -115,13 +46,13 @@
 
         <!-- Mastered Over Time Chart -->
         {% if mastered_over_time %}
-        <div class="stats-chart-card">
-            <h3 class="stats-chart-card__title">
+        <div class="acct-card stats-chart-card">
+            <h2 class="stats-chart-card__title">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
                 {{ _('Выученные слова') }}
-            </h3>
+            </h2>
             <div class="stats-chart-card__canvas-wrap">
                 <canvas id="mastered-over-time-chart"></canvas>
             </div>
@@ -130,13 +61,13 @@
 
         <!-- Review Forecast -->
         {% if forecast_total %}
-        <div class="stats-chart-card">
-            <h3 class="stats-chart-card__title">
+        <div class="acct-card stats-chart-card">
+            <h2 class="stats-chart-card__title">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>
                 </svg>
                 {{ _('Прогноз повторений на неделю') }}
-            </h3>
+            </h2>
             <div class="stats-chart-card__canvas-wrap">
                 <canvas id="review-forecast-chart"></canvas>
             </div>
@@ -145,13 +76,13 @@
 
         <!-- Study Heatmap -->
         {% if study_heatmap.data %}
-        <div class="stats-chart-card stats-chart-card--wide">
-            <h3 class="stats-chart-card__title">
+        <div class="acct-card stats-chart-card stats-chart-card--wide">
+            <h2 class="stats-chart-card__title">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
                 </svg>
                 {{ _('Время занятий по дням недели') }}
-            </h3>
+            </h2>
             <div class="stats-heatmap" id="study-heatmap"></div>
         </div>
         {% endif %}
@@ -160,14 +91,14 @@
 
     <!-- Best Study Time -->
     {% if best_study_time and best_study_time.best_hour is not none %}
-    <div class="stats-best-time slideUp" style="animation-delay: .18s">
-        <h3 class="stats-best-time__heading">
+    <div class="acct-card stats-best-time">
+        <h2 class="stats-best-time__heading">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10"/>
                 <polyline points="12 6 12 12 16 14"/>
             </svg>
             {{ _('Лучшее время для учёбы') }}
-        </h3>
+        </h2>
         <div class="stats-best-time__hero">
             <span class="stats-best-time__hour">{{ '%02d:00'|format(best_study_time.best_hour) }}</span>
             <span class="stats-best-time__hint">{{ _('Вы учитесь эффективнее всего') }}</span>
@@ -176,9 +107,9 @@
             {% set max_score = best_study_time.hourly_scores.values()|list|max if best_study_time.hourly_scores else 1 %}
             {% for h in range(24) %}
             {% set score = best_study_time.hourly_scores.get(h, 0) %}
-            <div class="stats-best-time__bar{% if h == best_study_time.best_hour %} stats-best-time__bar--best{% endif %}"
-                 style="height: {{ (score / max_score * 100)|int if max_score else 0 }}%"
-                 title="{{ '%02d:00'|format(h) }} — {{ score }}"></div>
+            <progress class="stats-best-time__bar{% if h == best_study_time.best_hour %} stats-best-time__bar--best{% endif %}"
+                 value="{{ score }}" max="{{ max_score or 1 }}"
+                 aria-label="{{ '%02d:00'|format(h) }} — {{ score }}"></progress>
             {% endfor %}
         </div>
         <div class="stats-best-time__labels">
@@ -189,14 +120,14 @@
 
     <!-- This Week's Stats -->
     {% if session_stats %}
-    <div class="stats-week slideUp" style="animation-delay: .2s">
-        <h3 class="stats-week__heading">
+    <div class="acct-card stats-week">
+        <h2 class="stats-week__heading">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 3v18h18"/>
                 <path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>
             </svg>
             {{ _('Статистика за неделю') }}
-        </h3>
+        </h2>
         <div class="stats-week__grid">
             <div class="stats-week__card">
                 <div class="stats-week__value">{{ session_stats.total_sessions | default(0) }}</div>
@@ -220,21 +151,19 @@
 
     <!-- SRS Accuracy by Source -->
     {% if srs_by_source %}
-    <div class="stats-source-accuracy slideUp" style="animation-delay: .21s">
-        <h3 class="stats-source-accuracy__heading">
+    <div class="acct-card stats-source-accuracy">
+        <h2 class="stats-source-accuracy__heading">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
             </svg>
             {{ _('Точность по источнику слов') }}
-        </h3>
+        </h2>
         <div class="stats-source-accuracy__list">
             {% for item in srs_by_source %}
             <div class="stats-source-accuracy__row">
                 <span class="stats-source-accuracy__label">{{ item.label }}</span>
-                <div class="stats-source-accuracy__bar-wrap">
-                    <div class="stats-source-accuracy__bar-fill{% if item.accuracy_pct >= 80 %} stats-source-accuracy__bar-fill--good{% elif item.accuracy_pct >= 60 %} stats-source-accuracy__bar-fill--ok{% else %} stats-source-accuracy__bar-fill--low{% endif %}"
-                         style="width: {{ item.accuracy_pct }}%"></div>
-                </div>
+                <progress class="stats-meter {% if item.accuracy_pct >= 80 %}stats-meter--success{% elif item.accuracy_pct >= 60 %}stats-meter--warning{% else %}stats-meter--danger{% endif %}"
+                          max="100" value="{{ item.accuracy_pct }}" aria-hidden="true"></progress>
                 <span class="stats-source-accuracy__pct">{{ item.accuracy_pct }}%</span>
                 <span class="stats-source-accuracy__cards">{{ item.card_count }} {{ _('карт') }}</span>
             </div>
@@ -246,14 +175,14 @@
     <!-- Route Board Checkpoint -->
     {% if route_progress_state %}
     {% set rp = route_progress_state %}
-    <div class="stats-route-board slideUp" style="animation-delay: .22s" data-route-board="true">
+    <div class="acct-card stats-route-board" data-route-board="true">
         <div class="stats-route-board__header">
-            <h3 class="stats-route-board__heading">
+            <h2 class="stats-route-board__heading">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-1.447-.894L15 4m0 13V4m0 0L9 7"/>
                 </svg>
                 {{ _('Маршрут обучения') }}
-            </h3>
+            </h2>
             <span class="stats-route-board__position">
                 {% if rp.checkpoint_number and rp.checkpoint_number > 0 %}
                 {{ _('Контрольная точка') }} {{ rp.checkpoint_number }}
@@ -262,11 +191,8 @@
                 {% endif %}
             </span>
         </div>
-        <div class="stats-route-board__bar-wrap" role="progressbar"
-             aria-valuenow="{{ rp.percent_to_checkpoint | default(0) }}"
-             aria-valuemin="0" aria-valuemax="100">
-            <div class="stats-route-board__bar-fill" style="width: {{ rp.percent_to_checkpoint | default(0) }}%"></div>
-        </div>
+        <progress class="stats-meter stats-route-board__bar-fill" max="100"
+                  value="{{ rp.percent_to_checkpoint | default(0) }}" aria-label="{{ _('До контрольной точки') }}"></progress>
         <div class="stats-route-board__meta">
             <span class="stats-route-board__total">{{ _('Всего шагов:') }} {{ rp.total_steps | default(0) }}</span>
             <span class="stats-route-board__to-next">{{ _('До точки:') }} {{ rp.steps_to_next_checkpoint | default(0) }}</span>
@@ -275,24 +201,22 @@
     {% endif %}
 
     <!-- Recent Sessions -->
-    <div class="stats-sessions slideUp" style="animation-delay: .25s">
-        <div class="stats-sessions__header">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <h3 class="stats-sessions__title">{{ _('Последние сессии изучения') }}</h3>
-        </div>
-
+    <section class="acct-card stats-sessions" aria-labelledby="stats-sessions-title">
+        <h2 id="stats-sessions-title">{{ _('Последние сессии изучения') }}</h2>
         {% if recent_sessions %}
-        <div class="stats-sessions__table-wrap">
+        <p class="acct-muted" id="stats-sessions-scroll-hint">
+            {{ _('Если видны не все столбцы, прокрутите таблицу вправо.') }}
+        </p>
+        <div class="stats-sessions__table-wrap" role="region" tabindex="0"
+             aria-labelledby="stats-sessions-title" aria-describedby="stats-sessions-scroll-hint">
             <table class="stats-table">
                 <thead>
                     <tr>
                         <th>{{ _('Дата и время') }}</th>
                         <th>{{ _('Тип') }}</th>
                         <th>{{ _('Изучено слов') }}</th>
-                        <th>{{ _('Правильно/Неправильно') }}</th>
-                        <th>{{ _('Производительность') }}</th>
+                        <th>{{ _('Верно и неверно') }}</th>
+                        <th>{{ _('Точность') }}</th>
                         <th>{{ _('Продолжительность') }}</th>
                     </tr>
                 </thead>
@@ -301,7 +225,7 @@
                     <tr>
                         <td>{{ session.start_time.strftime('%Y-%m-%d %H:%M') if session.start_time else '—' }}</td>
                         <td>
-                            <span class="stats-table__type-badge">{{ 'Повторение по плану' if session.session_type == 'cards_linear_plan' else session.session_type|capitalize }}</span>
+                            <span class="acct-badge">{{ session_type_labels.get(session.session_type, _('Учебная сессия')) }}</span>
                         </td>
                         <td>{{ session.words_studied }}</td>
                         <td>
@@ -313,11 +237,8 @@
                         </td>
                         <td>
                             <div class="stats-progress">
-                                <div class="stats-progress__bar">
-                                    <div class="stats-progress__fill {% if session.performance_percentage >= 80 %}stats-progress__fill--success{% elif session.performance_percentage >= 60 %}stats-progress__fill--warning{% else %}stats-progress__fill--danger{% endif %}"
-                                         style="width: {{ session.performance_percentage }}%;">
-                                    </div>
-                                </div>
+                                <progress class="stats-meter {% if session.performance_percentage >= 80 %}stats-meter--success{% elif session.performance_percentage >= 60 %}stats-meter--warning{% else %}stats-meter--danger{% endif %}"
+                                          value="{{ session.performance_percentage }}" max="100" aria-hidden="true"></progress>
                                 <span class="stats-progress__text">{{ session.performance_percentage }}%</span>
                             </div>
                         </td>
@@ -338,68 +259,27 @@
             <p class="stats-sessions__empty-text">{{ _('Завершите несколько сессий, чтобы увидеть свою статистику!') }}</p>
         </div>
         {% endif %}
-    </div>
+    </section>
 
     <!-- Additional Information -->
-    <div class="stats-info slideUp" style="animation-delay: .3s">
-        <!-- SRS Method Card -->
-        <div class="stats-info__card">
-            <div class="stats-info__card-header">
-                <div class="stats-info__card-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </div>
-                <h3 class="stats-info__card-title">{{ _('О методе интервального повторения') }}</h3>
-            </div>
-            <p class="stats-info__text">
-                {{ _('Это приложение использует систему интервального повторения (похожую на Anki) для эффективного изучения словаря.') }}
-            </p>
-
-            <h5 class="stats-info__subtitle">{{ _('Как это работает:') }}</h5>
-            <ul class="stats-info__list">
-                <li class="stats-info__list-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--stats-primary)" stroke-width="2.5">
-                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    {{ _('Хорошо известные слова показываются реже') }}
-                </li>
-                <li class="stats-info__list-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--stats-primary)" stroke-width="2.5">
-                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    {{ _('Сложные слова появляются чаще') }}
-                </li>
-                <li class="stats-info__list-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--stats-primary)" stroke-width="2.5">
-                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    {{ _('Интервалы между повторениями постепенно увеличиваются') }}
-                </li>
-                <li class="stats-info__list-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--stats-primary)" stroke-width="2.5">
-                        <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    {{ _('Система адаптируется к вашим результатам') }}
-                </li>
-            </ul>
-
-            <p class="stats-info__text">
-                <strong>{{ _('Регулярное изучение') }}</strong> {{ _('является ключом к прогрессу. Даже 10-15 минут в день приведут к значительным улучшениям в вашем словарном запасе со временем.') }}
-            </p>
-        </div>
+    <div class="stats-info">
+        <section class="acct-card" aria-labelledby="stats-srs-method">
+            <h2 id="stats-srs-method">{{ _('О методе интервального повторения') }}</h2>
+            <p>{{ _('На этапе изучения «Не знаю» возвращает карточку к первому шагу, «Сомневаюсь» оставляет её на текущем шаге, а «Знаю» продвигает дальше.') }}</p>
+            <p>{{ _('В долгосрочном повторении ваша оценка определяет, когда карточка появится снова.') }}</p>
+        </section>
 
         <!-- Recommendations Card -->
-        <div class="stats-info__card">
+        <div class="acct-card stats-info__card">
             <div class="stats-info__card-header">
                 <div class="stats-info__card-icon">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </div>
-                <h3 class="stats-info__card-title">{{ _('Рекомендации по изучению') }}</h3>
+                <h2 class="stats-info__card-title">{{ _('Рекомендации по изучению') }}</h2>
             </div>
-            <h5 class="stats-info__subtitle">{{ _('На основе вашей статистики:') }}</h5>
+            <h3 class="stats-info__subtitle">{{ _('На основе вашей статистики:') }}</h3>
 
             {% if total_items > 0 %}
                 {% if mastery_percentage < 30 %}
@@ -433,15 +313,15 @@
             </div>
             {% endif %}
 
-            <h5 class="stats-info__subtitle stats-info__subtitle--spaced">{{ _('Следующие шаги:') }}</h5>
+            <h3 class="stats-info__subtitle stats-info__subtitle--spaced">{{ _('Следующие шаги:') }}</h3>
             <div class="stats-actions">
-                <a href="{{ url_for('study.cards', word_source='due', max_words=20) }}" class="stats-actions__btn stats-actions__btn--primary">
+                <a href="{{ url_for('study.cards', word_source='due', max_words=20) }}" class="acct-button">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                     {{ _('Повторить слова') }}
                 </a>
-                <a href="{{ url_for('words.word_list') }}" class="stats-actions__btn stats-actions__btn--success">
+                <a href="{{ url_for('words.word_list') }}" class="acct-button">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                         <path d="M12 5v14M5 12h14" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
@@ -457,14 +337,27 @@
 <script nonce="{{ csp_nonce }}">
 document.addEventListener('DOMContentLoaded', function() {
     const chartFont = "'Onest', -apple-system, BlinkMacSystemFont, sans-serif";
-    Chart.defaults.font.family = chartFont;
+    const charts = [];
+    function applyChartTheme() {
+        const styles = getComputedStyle(document.querySelector('.stats-page'));
+        Chart.defaults.color = styles.getPropertyValue('--stats-text-muted').trim();
+        Chart.defaults.borderColor = styles.getPropertyValue('--stats-border').trim();
+        charts.forEach(chart => chart.update('none'));
+    }
+    if (window.Chart) {
+        Chart.defaults.font.family = chartFont;
+        applyChartTheme();
+        new MutationObserver(applyChartTheme).observe(document.documentElement, {
+            attributes: true, attributeFilter: ['data-theme'],
+        });
+    }
 
     // Accuracy Trend Chart
     {% if accuracy_trend %}
     const accuracyCtx = document.getElementById('accuracy-trend-chart');
-    if (accuracyCtx) {
+    if (window.Chart && accuracyCtx) {
         const accuracyData = {{ accuracy_trend | tojson }};
-        new Chart(accuracyCtx, {
+        charts.push(new Chart(accuracyCtx, {
             type: 'line',
             data: {
                 labels: accuracyData.map(d => {
@@ -501,14 +394,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     x: {ticks: {maxTicksLimit: 8}}
                 }
             }
-        });
+        }));
     }
     {% endif %}
 
     // Mastered Over Time Chart
     {% if mastered_over_time %}
     const masteredCtx = document.getElementById('mastered-over-time-chart');
-    if (masteredCtx) {
+    if (window.Chart && masteredCtx) {
         const masteredData = {{ mastered_over_time | tojson }};
         // Calculate cumulative
         let cumulative = 0;
@@ -516,7 +409,7 @@ document.addEventListener('DOMContentLoaded', function() {
             cumulative += d.count;
             return cumulative;
         });
-        new Chart(masteredCtx, {
+        charts.push(new Chart(masteredCtx, {
             type: 'line',
             data: {
                 labels: masteredData.map(d => {
@@ -541,16 +434,16 @@ document.addEventListener('DOMContentLoaded', function() {
                     x: {ticks: {maxTicksLimit: 8}}
                 }
             }
-        });
+        }));
     }
     {% endif %}
 
     // Review Forecast Chart
     {% if forecast_total %}
     const forecastCtx = document.getElementById('review-forecast-chart');
-    if (forecastCtx) {
+    if (window.Chart && forecastCtx) {
         const forecastData = {{ review_forecast | tojson }};
-        new Chart(forecastCtx, {
+        charts.push(new Chart(forecastCtx, {
             type: 'bar',
             data: {
                 labels: forecastData.map((d, i) => {
@@ -583,7 +476,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     y: {beginAtZero: true, ticks: {precision: 0}},
                 }
             }
-        });
+        }));
     }
     {% endif %}
 
@@ -618,12 +511,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 cell.className = 'stats-heatmap__cell';
                 const point = points.find(p => p.x === h && p.y === dow);
                 const val = point ? point.v : 0;
-                const intensity = val / maxVal;
                 if (val > 0) {
-                    cell.style.background = `rgba(245, 158, 11, ${0.15 + intensity * 0.85})`;
+                    cell.dataset.intensity = Math.ceil(5 * val / maxVal);
                     cell.title = `${dayNames[dow]} ${h}:00 — ${val} сессий`;
-                } else {
-                    cell.style.background = '#f1f5f9';
+
                 }
                 heatmapEl.appendChild(cell);
             }

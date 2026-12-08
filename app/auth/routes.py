@@ -2,7 +2,7 @@ import logging
 import secrets
 from datetime import datetime, timezone
 
-from flask import Blueprint, current_app, flash, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, Response, current_app, flash, make_response, redirect, render_template, request, url_for
 from flask_babel import lazy_gettext as _l
 from flask_login import current_user, login_required, login_user, logout_user
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -569,33 +569,14 @@ TIMEZONE_CHOICES = [
 @auth.route('/profile')
 @login_required
 def profile():
-    """Profile view with learning stats and settings."""
-    from app.achievements.ranks import RANK_COLORS, RANK_ICONS, RANK_RU_NAMES
+    """Show account details, placement and rank."""
+    from app.achievements.ranks import RANK_RU_NAMES
 
-    stats = _get_profile_stats(current_user.id)
-    rank = _get_profile_rank(current_user.id)
-
-    # Account age in days
-    account_age_days = 0
-    if current_user.created_at:
-        created = current_user.created_at
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=timezone.utc)
-        delta = datetime.now(timezone.utc) - created
-        account_age_days = delta.days
-
-    from app.admin.site_settings import get_referral_bonus_xp
     return render_template(
         'auth/profile.html',
         user=current_user,
-        stats=stats,
-        rank=rank,
-        rank_colors=RANK_COLORS,
-        rank_icons=RANK_ICONS,
+        rank=_get_profile_rank(current_user.id),
         rank_ru_names=RANK_RU_NAMES,
-        account_age_days=account_age_days,
-        timezone_choices=TIMEZONE_CHOICES,
-        referral_bonus_xp=get_referral_bonus_xp(),
     )
 
 
@@ -633,18 +614,21 @@ def profile_update():
         db.session.rollback()
         flash('Ошибка при сохранении настроек.', 'danger')
 
+    if section in {'settings', 'notifications'} and request.form.get('return_to') == 'settings':
+        return redirect(url_for('study.settings'))
     return redirect(url_for('auth.profile'))
 
 
 @auth.route('/change-password', methods=['GET', 'POST'])
 @login_required
-def change_password():
+def change_password() -> str | Response:
     """Basic password change"""
+    password_errors: dict[str, list[str]] = {}
     if request.method == 'POST':
         current_password = request.form.get('current_password')
         new_password = request.form.get('new_password')
         confirm_password = request.form.get('confirm_password')
-        
+
         from app.utils.password_validator import validate_password_strength
 
         is_strong, strength_errors = validate_password_strength(
@@ -655,12 +639,11 @@ def change_password():
         # POST without the field (JS off, direct request) would raise TypeError
         # and 500 instead of reporting a wrong password.
         if not current_user.check_password(current_password or ''):
-            flash('Текущий пароль неверен.', 'danger')
+            password_errors['current_password'] = ['Текущий пароль неверен.']
         elif new_password != confirm_password:
-            flash('Новые пароли не совпадают.', 'danger')
+            password_errors['confirm_password'] = ['Новые пароли не совпадают.']
         elif not is_strong:
-            for error in strength_errors:
-                flash(error, 'danger')
+            password_errors['new_password'] = strength_errors
         else:
             current_user.set_password(new_password)
             try:
@@ -677,7 +660,7 @@ def change_password():
                 db.session.rollback()
                 flash('Ошибка при изменении пароля.', 'danger')
 
-    return render_template('auth/change_password.html')
+    return render_template('auth/change_password.html', password_errors=password_errors)
 
 
 @auth.route('/referrals')

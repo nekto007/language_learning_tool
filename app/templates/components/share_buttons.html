@@ -3,6 +3,7 @@
      - share_text: text to share (required)
      - share_url: URL to share (optional, defaults to current page)
      - variant: 'inline' (default) or 'compact'
+     - share_include_copy: show the copy action (default true)
 #}
 {% set base_url = share_url|default(request.url) %}
 {% if current_user is defined and current_user.is_authenticated and current_user.referral_code and 'ref=' not in base_url %}
@@ -14,7 +15,7 @@
 
 <div class="share-buttons {% if variant == 'compact' %}share-buttons--compact{% endif %}">
     <button type="button"
-            class="share-btn share-btn--telegram"
+            class="share-btn{% if share_account_style|default(false) %} acct-button{% endif %} share-btn--telegram"
             data-platform="telegram"
             data-share-text="{{ text|e }}"
             data-share-url="{{ url|e }}"
@@ -26,7 +27,7 @@
     </button>
 
     <button type="button"
-            class="share-btn share-btn--whatsapp"
+            class="share-btn{% if share_account_style|default(false) %} acct-button{% endif %} share-btn--whatsapp"
             data-platform="whatsapp"
             data-share-text="{{ text|e }}"
             data-share-url="{{ url|e }}"
@@ -38,7 +39,7 @@
     </button>
 
     <button type="button"
-            class="share-btn share-btn--twitter"
+            class="share-btn{% if share_account_style|default(false) %} acct-button{% endif %} share-btn--twitter"
             data-platform="twitter"
             data-share-text="{{ text|e }}"
             data-share-url="{{ url|e }}"
@@ -50,7 +51,7 @@
     </button>
 
     <button type="button"
-            class="share-btn share-btn--linkedin"
+            class="share-btn{% if share_account_style|default(false) %} acct-button{% endif %} share-btn--linkedin"
             data-platform="linkedin"
             data-share-text="{{ text|e }}"
             data-share-url="{{ url|e }}"
@@ -61,8 +62,9 @@
         <span class="share-btn__label">LinkedIn</span>
     </button>
 
+    {% if share_include_copy|default(true) %}
     <button type="button"
-            class="share-btn share-btn--copy"
+            class="share-btn{% if share_account_style|default(false) %} acct-button{% endif %} share-btn--copy"
             data-platform="copy"
             data-share-text="{{ text|e }}"
             data-share-url="{{ url|e }}"
@@ -73,8 +75,10 @@
         </svg>
         <span class="share-btn__label">Копировать</span>
     </button>
+    {% endif %}
 </div>
 
+{% if not share_account_style|default(false) %}
 <style>
 .share-buttons {
     display: flex;
@@ -165,3 +169,4 @@
     }
 }
 </style>
+{% endif %}

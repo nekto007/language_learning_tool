@@ -1,78 +1,69 @@
-const csrfToken = document.querySelector('input[name="csrf_token"]')?.value;
+(() => {
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+    const loading = document.getElementById('telegram-loading');
+    const linked = document.getElementById('telegram-linked');
+    const notLinked = document.getElementById('telegram-not-linked');
+    const codeButton = document.getElementById('btn-generate-code');
+    const codeArea = document.getElementById('telegram-code-area');
 
-function checkTelegramStatus() {
     fetch('/telegram/status')
-        .then(r => r.json())
+        .then(response => response.json())
         .then(data => {
-            document.getElementById('telegram-loading').style.display = 'none';
+            loading.hidden = true;
+            linked.hidden = !data.linked;
+            notLinked.hidden = Boolean(data.linked);
             if (data.linked) {
-                document.getElementById('telegram-linked').classList.add('ss-telegram-state--visible');
-                document.getElementById('telegram-username').textContent = '@' + (data.username || '\u2014');
+                document.getElementById('telegram-username').textContent = '@' + (data.username || '—');
                 if (data.linked_at) {
-                    const d = new Date(data.linked_at);
-                    document.getElementById('telegram-linked-at').textContent =
-                        'Привязан ' + d.toLocaleDateString('ru-RU');
+                    const date = new Date(data.linked_at);
+                    document.getElementById('telegram-linked-at').textContent = 'Привязан ' + date.toLocaleDateString('ru-RU');
                 }
-            } else {
-                document.getElementById('telegram-not-linked').classList.add('ss-telegram-state--visible');
             }
         })
-        .catch(() => {
-            document.getElementById('telegram-loading').innerHTML =
-                '<span style="color: var(--ss-danger);">Ошибка загрузки</span>';
-        });
-}
+        .catch(() => { loading.textContent = 'Ошибка загрузки'; });
 
-function generateCode() {
-    const btn = document.getElementById('btn-generate-code');
-    btn.disabled = true;
-    btn.innerHTML = '<span class="ss-spinner" style="width:16px;height:16px;border-width:2px;"></span> Генерация...';
-
-    fetch('/telegram/generate-code', {
-        method: 'POST',
-        headers: {
-            'X-CSRFToken': csrfToken,
-            'Content-Type': 'application/json',
-        },
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.success) {
+    codeButton.addEventListener('click', async () => {
+        codeButton.disabled = true;
+        const previousLabel = codeButton.textContent;
+        codeButton.textContent = 'Генерация…';
+        try {
+            const response = await fetch('/telegram/generate-code', {
+                method: 'POST',
+                headers: {'X-CSRFToken': csrfToken, 'Content-Type': 'application/json'},
+            });
+            const data = await response.json();
+            if (!data.success) {
+                alert(data.error || 'Ошибка');
+                codeButton.textContent = previousLabel;
+                return;
+            }
             document.getElementById('telegram-code').textContent = data.code;
             document.getElementById('telegram-code-ttl').textContent = data.expires_in_minutes;
-            document.getElementById('telegram-code-area').classList.add('ss-telegram-code--visible');
-            btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg> Получить новый код';
-        } else {
-            alert(data.error || 'Ошибка');
-        }
-        btn.disabled = false;
-    })
-    .catch(() => {
-        alert('Ошибка сети');
-        btn.disabled = false;
-        btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg> Получить код привязки';
-    });
-}
-
-function unlinkTelegram() {
-    if (!confirm('Отвязать Telegram? Уведомления перестанут приходить.')) return;
-
-    fetch('/telegram/unlink', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': csrfToken },
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.success) {
-            document.getElementById('telegram-linked').classList.remove('ss-telegram-state--visible');
-            document.getElementById('telegram-not-linked').classList.add('ss-telegram-state--visible');
-        } else {
-            alert(data.error || 'Ошибка');
+            codeArea.hidden = false;
+            codeButton.textContent = codeButton.dataset.retryText;
+        } catch (_) {
+            alert('Ошибка сети');
+            codeButton.textContent = previousLabel;
+        } finally {
+            codeButton.disabled = false;
         }
     });
-}
 
-document.addEventListener('DOMContentLoaded', checkTelegramStatus);
+    document.getElementById('telegram-unlink').addEventListener('click', async () => {
+        if (!confirm('Отвязать Telegram? Уведомления перестанут приходить.')) return;
+        try {
+            const response = await fetch('/telegram/unlink', {
+                method: 'POST', headers: {'X-CSRFToken': csrfToken},
+            });
+            const data = await response.json();
+            if (!data.success) return alert(data.error || 'Ошибка');
+            linked.hidden = true;
+            notLinked.hidden = false;
+        } catch (_) {
+            alert('Ошибка сети');
+        }
+    });
+})();
 
 // ── Form validation ──
 (function () {
@@ -86,18 +77,18 @@ document.addEventListener('DOMContentLoaded', checkTelegramStatus);
         const input = document.getElementById(fieldId);
         const errEl = document.getElementById('error-' + fieldId);
         if (!input || !errEl) return;
-        input.classList.remove('ss-form__input--error');
+        input.removeAttribute('aria-invalid');
         errEl.textContent = '';
-        errEl.style.display = 'none';
+        errEl.hidden = true;
     }
 
     function showError(fieldId, message) {
         const input = document.getElementById(fieldId);
         const errEl = document.getElementById('error-' + fieldId);
         if (!input || !errEl) return;
-        input.classList.add('ss-form__input--error');
+        input.setAttribute('aria-invalid', 'true');
         errEl.textContent = message;
-        errEl.style.display = 'block';
+        errEl.hidden = false;
     }
 
     function validateField(rule) {
@@ -121,7 +112,7 @@ document.addEventListener('DOMContentLoaded', checkTelegramStatus);
         return true;
     }
 
-    const form = document.querySelector('form[action*="settings"]');
+    const form = document.getElementById('account-study-form');
     if (form) {
         // Live validation on blur
         FIELD_RULES.forEach(function (rule) {
@@ -140,7 +131,7 @@ document.addEventListener('DOMContentLoaded', checkTelegramStatus);
             });
             if (!valid) {
                 e.preventDefault();
-                const firstErr = form.querySelector('.ss-form__input--error');
+                const firstErr = form.querySelector('[aria-invalid="true"]');
                 if (firstErr) firstErr.focus();
             }
         });

@@ -1,0 +1,22 @@
+{% set sections = [
+    ('profile', 'auth.profile', _('Профиль'), 'fa-user'),
+    ('settings', 'study.settings', _('Настройки'), 'fa-cog'),
+    ('stats', 'study.stats', _('Статистика'), 'fa-chart-bar'),
+    ('modules', 'modules.settings', _('Модули'), 'fa-puzzle-piece'),
+    ('referrals', 'auth.referrals', _('Приглашения'), 'fa-user-friends'),
+    ('feedback', 'feedback.my_feedback_list', _('Обращения'), 'fa-comment-dots'),
+] %}
+
+{% macro links(active, dropdown=false) %}
+    {% for section, endpoint, label, icon in sections %}
+        {% if section != 'stats' or has_module('study') %}
+            {% if dropdown %}<li>{% endif %}
+            <a class="{{ 'dropdown-item' if dropdown else 'acct-nav__link' }}"
+               href="{{ url_for(endpoint) }}" data-account-section="{{ section }}"
+               {% if section == active %}aria-current="page"{% endif %}>
+                <i class="fas {{ icon }} fa-fw" aria-hidden="true"></i>{{ label }}
+            </a>
+            {% if dropdown %}</li>{% endif %}
+        {% endif %}
+    {% endfor %}
+{% endmacro %}

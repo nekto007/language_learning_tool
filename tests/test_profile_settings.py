@@ -149,39 +149,32 @@ class TestGetProfileStats:
 class TestProfileRoute:
     """Test profile page rendering."""
 
-    def test_profile_renders_stats(self, app, auth_client, profile_user):
-        """Profile page renders learning stats."""
-        with patch('app.telegram.queries.get_current_streak', return_value=0):
-            resp = auth_client.get('/profile')
+    def test_profile_does_not_duplicate_learning_stats(self, auth_client, profile_user) -> None:
+        resp = auth_client.get('/profile')
         assert resp.status_code == 200
-        html = resp.data.decode()
-        assert 'Статистика обучения' in html or 'stats' in html.lower()
+        html = resp.get_data(as_text=True)
+        assert 'Статистика обучения' not in html
         assert 'Аккаунт' in html
 
-    def test_profile_renders_account_info(self, app, auth_client, profile_user):
-        """Profile page shows registration date and last login."""
-        with patch('app.telegram.queries.get_current_streak', return_value=0):
-            resp = auth_client.get('/profile')
-        html = resp.data.decode()
+    def test_profile_renders_account_info(self, auth_client, profile_user) -> None:
+        resp = auth_client.get('/profile')
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
         assert 'Дата регистрации' in html
         assert 'Последний вход' in html
-        assert 'Возраст аккаунта' in html
+        assert 'Возраст аккаунта' not in html
 
-    def test_profile_renders_settings(self, app, auth_client, profile_user):
-        """Profile page shows timezone and daily goal settings."""
-        with patch('app.telegram.queries.get_current_streak', return_value=0):
-            resp = auth_client.get('/profile')
-        html = resp.data.decode()
-        assert 'Часовой пояс' in html or 'timezone' in html.lower()
-        assert 'daily_goal_minutes' in html
-
-    def test_profile_renders_notifications(self, app, auth_client, profile_user):
-        """Profile page shows notification preferences."""
-        with patch('app.telegram.queries.get_current_streak', return_value=0):
-            resp = auth_client.get('/profile')
-        html = resp.data.decode()
-        assert 'Уведомления' in html
-        assert 'notify_email_reminders' in html
+    def test_account_preferences_are_in_settings(self, auth_client, profile_user) -> None:
+        profile = auth_client.get('/profile')
+        settings = auth_client.get('/study/settings')
+        assert profile.status_code == settings.status_code == 200
+        profile_html = profile.get_data(as_text=True)
+        settings_html = settings.get_data(as_text=True)
+        for field in ('timezone', 'notify_email_reminders', 'notify_in_app_achievements'):
+            assert f'name="{field}"' not in profile_html
+            assert f'name="{field}"' in settings_html
+        assert 'daily_goal_minutes' not in profile_html
+        assert 'daily_goal_minutes' not in settings_html
 
 
 class TestProfileRankSection:
@@ -194,7 +187,7 @@ class TestProfileRankSection:
         assert resp.status_code == 200
         html = resp.data.decode()
         assert 'Звание' in html
-        assert 'pf-rank' in html
+        assert 'data-rank-code="novice"' in html
         assert 'Новичок' in html
 
     def test_rank_section_shows_current_rank_and_days(
@@ -262,7 +255,7 @@ class TestProfileRankSection:
             resp = auth_client.get('/profile')
         html = resp.data.decode()
         assert 'История званий' in html
-        assert 'pf-rank__timeline' in html
+        assert 'data-rank-timeline="true"' in html
         assert 'Новичок' in html
         assert 'Исследователь' in html
         assert 'Ученик' in html

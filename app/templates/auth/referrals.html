@@ -1,64 +1,43 @@
-{% extends 'base.html' %}
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/auth/referrals.css') }}?v=1">
-{% endblock %}
+{% extends 'account/_layout.html' %}
+{% set account_section = 'referrals' %}
+{% set account_subtitle = _('Поделитесь ссылкой и получите XP за каждого приглашённого друга.') %}
 
-{% block title %}{{ _('Приглашения') }} | LLT English{% endblock %}
-
-{% block content %}
-
-<div class="ref-page">
-  <div class="ref-hero">
-    <h1 class="ref-hero__title">{{ _('Пригласи друга') }}</h1>
-    <p class="ref-hero__desc">{{ _('Поделись ссылкой и получи бонусные очки XP за каждого приглашённого друга') }}</p>
-    <div class="ref-hero__reward">+{{ referral_bonus_xp }} XP {{ _('за каждого друга') }}</div>
-  </div>
-
-  <div class="ref-link-card">
-    <div class="ref-link-card__label">{{ _('Ваша реферальная ссылка') }}</div>
-    <div class="ref-link-card__input">
-      <div class="ref-link-card__url" id="referral-url">{{ referral_link }}</div>
-      <button class="ref-link-card__btn" onclick="copyReferralLink()">{{ _('Копировать') }}</button>
+{% block account_content %}
+<section class="acct-card">
+    <div class="acct-row acct-spread">
+        <h2>{{ _('Ваша реферальная ссылка') }}</h2>
+        <span class="acct-badge">+{{ referral_bonus_xp }} XP {{ _('за каждого друга') }}</span>
     </div>
-    <div class="ref-share">
-      <div class="ref-share__label">{{ _('Или поделитесь напрямую:') }}</div>
-      {% set share_url = referral_link %}
-      {% set share_text = 'Присоединяйся к LLT English — бесплатная платформа для изучения английского!' %}
-      {% include 'components/share_buttons.html' %}
+    <div class="acct-row">
+        <code class="acct-wrap" id="referral-url">{{ referral_link }}</code>
+        <button type="button" class="acct-button acct-button--primary" id="copy-referral-link">{{ _('Копировать') }}</button>
+        <span role="status" id="referral-copy-status"></span>
     </div>
-  </div>
-
-  <div class="ref-stats">
-    <div class="ref-stat">
-      <div class="ref-stat__value">{{ referral_count }}</div>
-      <div class="ref-stat__label">{{ _('Приглашённых') }}</div>
-    </div>
-    <div class="ref-stat">
-      <div class="ref-stat__value">{{ active_referred }}</div>
-      <div class="ref-stat__label">{{ _('Активных (30 дн.)') }}</div>
-    </div>
-    <div class="ref-stat">
-      <div class="ref-stat__value">{{ total_referral_xp }}</div>
-      <div class="ref-stat__label">{{ _('Заработано XP') }}</div>
-    </div>
-  </div>
-
-  <div class="ref-users">
-    <h2 class="ref-users__title">{{ _('Приглашённые друзья') }}</h2>
-    {% if referred_users %}
-      {% for user in referred_users %}
-      <div class="ref-user-row">
-        <div class="ref-user__name">{{ user.username }}</div>
-        <div class="ref-user__date">{{ user.created_at.strftime('%d.%m.%Y') if user.created_at else '' }}</div>
-      </div>
-      {% endfor %}
+    <p>{{ _('Поделиться напрямую') }}</p>
+    {% set share_url = referral_link %}
+    {% set share_text = 'Присоединяйся к LLT English — бесплатная платформа для изучения английского!' %}
+    {% set share_account_style = true %}
+    {% set share_include_copy = false %}
+    {% include 'components/share_buttons.html' %}
+</section>
+<section class="acct-card">
+    <h2>{{ _('Статистика приглашений') }}</h2>
+    <dl class="acct-facts">
+        <dt>{{ _('Приглашённых') }}</dt><dd>{{ referral_count }}</dd>
+        <dt>{{ _('Активных (30 дн.)') }}</dt><dd>{{ active_referred }}</dd>
+        <dt>{{ _('Заработано XP') }}</dt><dd>{{ total_referral_xp }}</dd>
+    </dl>
+</section>
+<section class="acct-card">
+    <h2>{{ _('Приглашённые друзья') }}</h2>
+    {% for user in referred_users %}
+        <div class="acct-row acct-spread acct-rule">
+            <strong class="acct-wrap">{{ user.username }}</strong>
+            <small>{{ user.created_at.strftime('%d.%m.%Y') if user.created_at else '' }}</small>
+        </div>
     {% else %}
-      <div class="ref-users__empty" role="status" aria-live="polite">
-        {{ _('Пока никто не зарегистрировался по вашей ссылке. Поделитесь ей с друзьями!') }}
-      </div>
-    {% endif %}
-  </div>
-</div>
-
-<script src="{{ url_for('static', filename='js/auth/referrals.js') }}?v=1"></script>
+        <p class="acct-muted">{{ _('Пока никто не зарегистрировался по вашей ссылке. Поделитесь ей с друзьями!') }}</p>
+    {% endfor %}
+</section>
+<script src="{{ url_for('static', filename='js/auth/referrals.js') }}?v=2"></script>
 {% endblock %}

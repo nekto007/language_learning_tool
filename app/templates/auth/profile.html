@@ -1,228 +1,92 @@
-{% extends 'base.html' %}
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/auth/profile.css') }}?v=1">
-{% endblock %}
+{% extends 'account/_layout.html' %}
+{% set account_section = 'profile' %}
 
-{% block title %}{{ _('Профиль') }} | LLT English{% endblock %}
-
-{% block content %}
-
-<div class="profile-page">
-  <div class="pf-card">
-    <h2 class="pf-card__title">Уровень английского</h2>
-    <p>Выбери быстрый подбор старта или подробную проверку знаний. Пройденные уроки сохранятся.</p>
-    <a class="pf-btn" href="{{ url_for('onboarding.placement_page') }}">Подобрать уровень</a>
-  </div>
-  <div class="pf-card">
-    <h2 class="pf-card__title">Моя семья</h2>
-    <p>Детские аккаунты, сводка занятий и управление семейным доступом.</p>
-    <a class="pf-btn" href="{{ url_for('family_web.index') }}">Открыть семейный кабинет</a>
-  </div>
-  {# Rank / Title #}
-  {% if rank %}
-  <div class="pf-card pf-rank" data-rank-code="{{ rank.info.code }}">
-    <h2 class="pf-card__title">{{ _('Звание') }}</h2>
-    <div class="pf-rank__current">
-      <div class="pf-rank__badge pf-rank__badge--{{ rank.info.code }}">
-        <span class="pf-rank__icon" aria-hidden="true">{{ rank_icons.get(rank.info.code, '🏆') }}</span>
-        <span class="pf-rank__name">{{ rank_ru_names.get(rank.info.code, rank.info.name) }}</span>
-      </div>
-      <div class="pf-rank__meta">
-        <div class="pf-rank__days" data-rank-days="{{ rank.days_at_rank }}">
-          {{ _('Дней в звании') }}: <strong>{{ rank.days_at_rank }}</strong>
-        </div>
-        <div class="pf-rank__plans">
-          {{ _('Завершено планов') }}: <strong>{{ rank.plans_completed }}</strong>
-        </div>
-      </div>
+{% block account_content %}
+<section class="acct-card" aria-labelledby="account-details">
+    <h2 id="account-details">{{ _('Аккаунт') }}</h2>
+    <dl class="acct-facts">
+        <dt>{{ _('Имя пользователя') }}</dt><dd>{{ user.username }}</dd>
+        <dt>{{ _('Email') }}</dt><dd>{{ user.email or '—' }}</dd>
+        <dt>{{ _('Дата регистрации') }}</dt>
+        <dd>{{ user.created_at.strftime('%d.%m.%Y') if user.created_at else '—' }}</dd>
+        <dt>{{ _('Последний вход') }}</dt>
+        <dd>{{ user.last_login.strftime('%d.%m.%Y %H:%M') if user.last_login else '—' }}</dd>
+    </dl>
+</section>
+<section class="acct-card" aria-labelledby="account-placement">
+    <h2 id="account-placement">{{ _('Уровень английского') }}</h2>
+    <p>{{ _('Текущий уровень') }}
+        <strong>{{ user.onboarding_level or _('Ещё не определён') }}</strong>
+    </p>
+    <p class="acct-muted">{{ _('Можно пройти быстрый подбор старта или подробную проверку знаний. Пройденные уроки сохранятся.') }}</p>
+    <a class="acct-button acct-button--primary" href="{{ url_for('onboarding.placement_page') }}">{{ _('Подобрать уровень') }}</a>
+</section>
+{% if rank %}
+<section class="acct-card acct-rank" aria-labelledby="account-rank" data-rank-code="{{ rank.info.code }}">
+    <h2 id="account-rank">{{ _('Звание') }}</h2>
+    <div class="acct-row">
+        <span class="acct-badge"><i class="fas fa-trophy fa-fw" aria-hidden="true"></i> {{ rank_ru_names.get(rank.info.code, rank.info.name) }}</span>
+        <span data-rank-days="{{ rank.days_at_rank }}">{{ _('Дней в звании') }} <strong>{{ rank.days_at_rank }}</strong></span>
+        <span>{{ _('Завершено планов') }} <strong>{{ rank.plans_completed }}</strong></span>
     </div>
-    {% if not rank.info.next_code %}
-    <div class="pf-rank__progress pf-rank__progress--max">
-      {{ _('Максимальное звание достигнуто') }}
+    {% if rank.info.next_code %}
+    <div>
+        <label for="acct-rank-progress">
+            {{ rank.info.plans_completed }}/{{ rank.info.next_threshold }} {{ _('до «') }}{{ rank_ru_names.get(rank.info.next_code, rank.info.next_name) }}{{ _('»') }}
+        </label>
+        <progress class="acct-progress" id="acct-rank-progress" value="{{ rank.info.progress_percent }}" max="100"></progress>
     </div>
     {% else %}
-    <div class="pf-rank__progress">
-      <div class="pf-rank__progress-text">
-        {{ rank.info.plans_completed }}/{{ rank.info.next_threshold }} {{ _('до «') }}{{ rank_ru_names.get(rank.info.next_code, rank.info.next_name) }}{{ _('»') }}
-      </div>
-      <div class="pf-rank__progress-track" aria-hidden="true">
-        <div class="pf-rank__progress-fill"
-             style="width: {{ rank.info.progress_percent }}%; background: {{ rank_colors.get(rank.info.code, '#2563eb') }};"></div>
-      </div>
-    </div>
+    <p>{{ _('Максимальное звание достигнуто') }}</p>
     {% endif %}
-
     {% if rank.history %}
-    <div class="pf-rank__timeline" data-rank-timeline="true">
-      <h3 class="pf-rank__timeline-title">{{ _('История званий') }}</h3>
-      <ol class="pf-rank__timeline-list">
+    <h3 id="rank-history">{{ _('История званий') }}</h3>
+    <ol class="acct-rank__timeline" aria-labelledby="rank-history" data-rank-timeline="true">
         {% for milestone in rank.history %}
-        <li class="pf-rank__timeline-item pf-rank__timeline-item--{{ milestone.code }}">
-          <span class="pf-rank__timeline-icon" aria-hidden="true">{{ rank_icons.get(milestone.code, '🏆') }}</span>
-          <span class="pf-rank__timeline-name">{{ rank_ru_names.get(milestone.code, milestone.name) }}</span>
-          <span class="pf-rank__timeline-date">{% if milestone.achieved_on %}{{ milestone.achieved_on.strftime('%d.%m.%Y') }}{% else %}—{% endif %}</span>
+        <li class="acct-row acct-spread">
+            <span>{{ rank_ru_names.get(milestone.code, milestone.name) }}</span>
+            <small>{{ milestone.achieved_on.strftime('%d.%m.%Y') if milestone.achieved_on else '—' }}</small>
         </li>
         {% endfor %}
-      </ol>
-    </div>
+    </ol>
     {% endif %}
-  </div>
-  {% endif %}
-
-  {# Learning Stats #}
-  <div class="pf-card">
-    <h2 class="pf-card__title">{{ _('Статистика обучения') }}</h2>
-    <div class="pf-stats">
-      <div class="pf-stat">
-        <div class="pf-stat__value">{{ stats.total_words }}</div>
-        <div class="pf-stat__label">{{ _('Слов изучено') }}</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-stat__value">{{ stats.lessons_completed }}</div>
-        <div class="pf-stat__label">{{ _('Уроков пройдено') }}</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-stat__value">{{ stats.current_streak }}</div>
-        <div class="pf-stat__label">{{ _('Дней подряд') }}</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-stat__value">{{ stats.longest_streak }}</div>
-        <div class="pf-stat__label">{{ _('Рекорд стрика') }}</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-stat__value">{{ stats.xp_level }}</div>
-        <div class="pf-stat__label">{{ _('Уровень XP') }}</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-stat__value">{{ stats.total_xp }}</div>
-        <div class="pf-stat__label">{{ _('Всего XP') }}</div>
-      </div>
-    </div>
-  </div>
-
-  {# Profile Info #}
-  <div class="pf-card">
-    <h2 class="pf-card__title">{{ _('Профиль') }}</h2>
-    <div class="pf-field">
-      <span class="pf-field__label">{{ _('Имя пользователя') }}</span>
-      <span class="pf-field__value">{{ user.username }}</span>
-    </div>
-    <div class="pf-field">
-      <span class="pf-field__label">{{ _('Email') }}</span>
-      <span class="pf-field__value">{{ user.email or '—' }}</span>
-    </div>
-  </div>
-
-  {# Account Info #}
-  <div class="pf-card">
-    <h2 class="pf-card__title">{{ _('Аккаунт') }}</h2>
-    <div class="pf-field">
-      <span class="pf-field__label">{{ _('Дата регистрации') }}</span>
-      <span class="pf-field__value">{{ user.created_at.strftime('%d.%m.%Y') if user.created_at else '—' }}</span>
-    </div>
-    <div class="pf-field">
-      <span class="pf-field__label">{{ _('Последний вход') }}</span>
-      <span class="pf-field__value">{{ user.last_login.strftime('%d.%m.%Y %H:%M') if user.last_login else '—' }}</span>
-    </div>
-    <div class="pf-field">
-      <span class="pf-field__label">{{ _('Возраст аккаунта') }}</span>
-      <span class="pf-field__value">{{ account_age_days }} {{ _('дней') }}</span>
-    </div>
-  </div>
-
-  {# Settings: Timezone & Daily Goal #}
-  <div class="pf-card">
-    <h2 class="pf-card__title">{{ _('Настройки') }}</h2>
-    <form method="POST" action="{{ url_for('auth.profile_update') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="section" value="settings">
-      <div class="pf-field">
-        <label class="pf-field__label" for="timezone">{{ _('Часовой пояс') }}</label>
-        <select name="timezone" id="timezone" class="pf-select">
-          {% for tz in timezone_choices %}
-          <option value="{{ tz }}" {% if user.timezone == tz %}selected{% endif %}>{{ tz }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="pf-field">
-        <label class="pf-field__label" for="daily_goal_minutes">{{ _('Ежедневная цель (минут)') }}</label>
-        <input type="number" name="daily_goal_minutes" id="daily_goal_minutes"
-               class="pf-input" min="5" max="120" step="5"
-               value="{{ user.daily_goal_minutes or 15 }}">
-      </div>
-      <button type="submit" class="pf-btn">{{ _('Сохранить') }}</button>
+    {% if has_module('study') %}
+    <a href="{{ url_for('study.stats') }}">{{ _('Подробная статистика') }}</a>
+    {% endif %}
+</section>
+{% endif %}
+<section class="acct-card" aria-labelledby="account-public">
+    <h2 id="account-public">{{ _('Публичный профиль') }}</h2>
+    <a class="acct-wrap" href="{{ url_for('auth.public_profile', username=user.username) }}">{{ _('Открыть публичный профиль') }}</a>
+    <form class="acct-form" method="post" action="{{ url_for('auth.profile_update') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="section" value="privacy">
+        <label class="acct-toggle">
+            <input class="acct-switch" type="checkbox" role="switch" name="profile_is_public"
+                   id="profile_is_public" aria-describedby="public-profile-hint"{% if user.profile_is_public %} checked{% endif %}>
+            {{ _('Профиль и стрик видны всем') }}
+        </label>
+        <small id="public-profile-hint">{{ _('Если выключить, публичные страницы будут видны только вам.') }}</small>
+        <button type="submit" class="acct-button acct-button--primary">{{ _('Сохранить') }}</button>
     </form>
-  </div>
-
-  {# Notification Preferences #}
-  <div class="pf-card">
-    <h2 class="pf-card__title">{{ _('Уведомления') }}</h2>
-    <form method="POST" action="{{ url_for('auth.profile_update') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="section" value="notifications">
-      <div class="pf-toggle">
-        <label class="pf-toggle__label" for="notify_email_reminders">{{ _('Email-напоминания') }}</label>
-        <input type="checkbox" name="notify_email_reminders" id="notify_email_reminders"
-               {% if user.notify_email_reminders %}checked{% endif %}>
-      </div>
-      <div class="pf-toggle">
-        <label class="pf-toggle__label" for="notify_in_app_achievements">{{ _('Достижения') }}</label>
-        <input type="checkbox" name="notify_in_app_achievements" id="notify_in_app_achievements"
-               {% if user.notify_in_app_achievements %}checked{% endif %}>
-      </div>
-      <div class="pf-toggle">
-        <label class="pf-toggle__label" for="notify_in_app_streaks">{{ _('Стрик-уведомления') }}</label>
-        <input type="checkbox" name="notify_in_app_streaks" id="notify_in_app_streaks"
-               {% if user.notify_in_app_streaks %}checked{% endif %}>
-      </div>
-      <div class="pf-toggle">
-        <label class="pf-toggle__label" for="notify_in_app_weekly">{{ _('Еженедельный отчёт') }}</label>
-        <input type="checkbox" name="notify_in_app_weekly" id="notify_in_app_weekly"
-               {% if user.notify_in_app_weekly %}checked{% endif %}>
-      </div>
-      <button type="submit" class="pf-btn">{{ _('Сохранить') }}</button>
-    </form>
-  </div>
-
-  {# Public Profile #}
-  <div class="pf-card">
-    <h2 class="pf-card__title">{{ _('Публичный профиль') }}</h2>
-    <p style="font-size: 0.85rem; color: var(--pf-text-muted); margin: 0 0 0.75rem;">{{ _('Ваша публичная страница с достижениями и статистикой:') }}</p>
-    <div class="pf-url">{{ url_for('auth.public_profile', username=user.username, _external=True) }}</div>
-    <div style="margin-top: 0.75rem;">
-      <a href="{{ url_for('auth.public_profile', username=user.username) }}" class="pf-link">
-        <span class="pf-link__icon">👤</span> {{ _('Открыть публичный профиль') }}
-        <span class="pf-link__arrow">&rsaquo;</span>
-      </a>
+    <a class="acct-rule" href="{{ url_for('auth.public_streak', username=user.username) }}">
+        <i class="fas fa-fire fa-fw" aria-hidden="true"></i> {{ _('Страница стрика') }}
+    </a>
+</section>
+<section class="acct-card" aria-labelledby="account-family">
+    <h2 id="account-family">{{ _('Семья') }}</h2>
+    <div class="acct-row acct-spread">
+        <p>{{ _('Детские аккаунты, сводка занятий и управление семейным доступом.') }}</p>
+        <a href="{{ url_for('family_web.index') }}">{{ _('Открыть семейный кабинет') }}</a>
     </div>
-    <form method="POST" action="{{ url_for('auth.profile_update') }}" style="margin-top: 0.75rem;">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="section" value="privacy">
-      <div class="pf-toggle">
-        <label class="pf-toggle__label" for="profile_is_public">{{ _('Профиль и стрик видны всем') }}</label>
-        <input type="checkbox" name="profile_is_public" id="profile_is_public"
-               {% if user.profile_is_public %}checked{% endif %}>
-      </div>
-      <p style="font-size: 0.78rem; color: var(--pf-text-muted); margin: 0.25rem 0 0.6rem;">{{ _('Если выключить, публичные страницы будут видны только вам.') }}</p>
-      <button type="submit" class="pf-btn">{{ _('Сохранить') }}</button>
-    </form>
-  </div>
-
-  {# Links #}
-  <div class="pf-card">
-    <h2 class="pf-card__title">{{ _('Ссылки') }}</h2>
-    <a href="{{ url_for('auth.referrals') }}" class="pf-link">
-      <span class="pf-link__icon" aria-hidden="true">👥</span> {{ _('Пригласить друзей') }} (+{{ referral_bonus_xp }} XP)
-      <span class="pf-link__arrow" aria-hidden="true">&rsaquo;</span>
-    </a>
-    <a href="{{ url_for('auth.public_streak', username=user.username) }}" class="pf-link">
-      <span class="pf-link__icon" aria-hidden="true">🔥</span> {{ _('Страница стрика') }}
-      <span class="pf-link__arrow" aria-hidden="true">&rsaquo;</span>
-    </a>
-    <a href="{{ url_for('auth.change_password') }}" class="pf-link">
-      <span class="pf-link__icon" aria-hidden="true">🔑</span> {{ _('Изменить пароль') }}
-      <span class="pf-link__arrow" aria-hidden="true">&rsaquo;</span>
-    </a>
-  </div>
-</div>
+</section>
+<section class="acct-card" aria-labelledby="account-security">
+    <h2 id="account-security">{{ _('Безопасность') }}</h2>
+    <a href="{{ url_for('auth.change_password') }}">{{ _('Изменить пароль') }}</a>
+</section>
+<section class="acct-card" aria-labelledby="account-deletion">
+    <h2 id="account-deletion">{{ _('Удаление аккаунта') }}</h2>
+    <p>{{ _('Вы можете подать заявку на удаление аккаунта и данных.') }}</p>
+    <a href="{{ url_for('auth.account_deletion') }}">{{ _('Перейти к удалению аккаунта') }}</a>
+</section>
 {% endblock %}
