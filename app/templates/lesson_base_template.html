@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from 'components/_practice_topic.html' import practice_topic %}
-{% set cabinet_theme_enabled = lesson.type in ('audio_fill_blank', 'dictation', 'translation', 'shadow_reading') %}
+{% set cabinet_theme_enabled = cabinet_theme_enabled|default(false) or lesson.type in ('audio_fill_blank', 'dictation', 'translation', 'shadow_reading') %}
 {% set has_branded_result = lesson.type in ('reading', 'quiz', 'listening_immersion_quiz', 'listening_quiz', 'grammar', 'listening_immersion', 'audio_fill_blank', 'shadow_reading', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'writing_prompt') %}
 
 {% block styles %}
@@ -65,6 +65,20 @@
   color: #fff;
   position: relative;
   overflow: hidden;
+}
+
+html[data-theme] .lsn-header {
+  background: var(--llt-action-hover);
+  color: var(--llt-action-on-primary);
+}
+
+html[data-theme] .lsn-header :is(.lsn-title, .lsn-header__counter, .lesson-type-translation) {
+  color: var(--llt-action-on-primary);
+}
+
+html[data-theme] :is(.dictation-gap-input, .afb-input, .translation-input)::placeholder {
+  color: var(--llt-text-secondary);
+  opacity: 1;
 }
 
 .lsn-header::before,

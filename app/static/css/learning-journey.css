@@ -35,7 +35,7 @@ body.dashboard-today main.container{max-width:990px;padding-inline:var(--llt-gut
 .today-header{margin-bottom:24px}
 .today-header__top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
 .today-header__eyebrow{margin:0 0 8px;color:var(--llt-brand-accent);font-size:.8rem;font-weight:700;letter-spacing:.02em}
-.today-header h1{margin:0;font:var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-serif);letter-spacing:-.025em;color:var(--text-primary)}
+.today-header h1{margin:0;font:var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);letter-spacing:-.025em;color:var(--text-primary)}
 .today-header__description{margin:10px 0 0;color:var(--text-secondary);font-size:var(--llt-type-body-size);line-height:var(--llt-type-body-leading)}
 .today-header__fox{border-radius:18px;flex-shrink:0;transform:rotate(5deg)}
 .today-header__progress{height:6px;background:var(--bg-tertiary);border-radius:8px;margin-top:22px;overflow:hidden}

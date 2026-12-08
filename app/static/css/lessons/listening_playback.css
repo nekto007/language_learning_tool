@@ -134,7 +134,7 @@
 .li-playback__gap-action button:disabled { opacity: .6; }
 .llt-audio-modes {
   display: flex; gap: 4px; margin-top: 16px; padding: 4px;
-  background: var(--li-line); border-radius: 12px;
+  background: var(--llt-surface-accent); border-radius: 12px;
 }
 .llt-audio-modes label { flex: 1; display: flex; min-width: 0; }
 .llt-audio-modes label span {

@@ -222,7 +222,7 @@
 #guided-practice[data-final-layout] :is(.form-control,.form-select) {
     color: var(--exam-text);
     background-color: var(--exam-surface);
-    border-color: var(--exam-line);
+    border-color: var(--llt-border-control);
 }
 #guided-practice[data-final-layout] .exam-text-action {
     color: var(--exam-accent);
