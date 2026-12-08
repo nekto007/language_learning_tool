@@ -66,3 +66,17 @@ def test_migrated_templates_have_no_inline_colors_or_style_blocks() -> None:
         template = (ROOT / 'app/templates' / name).read_text()
         assert not STYLE_TAG.search(template), name
         assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(template)), name
+
+
+def test_solid_white_text_does_not_use_legacy_scales() -> None:
+    css = _without_comments(DESIGN_SYSTEM.read_text())
+    legacy_fill = re.compile(
+        r'(?:^|;)\s*background(?:-color)?\s*:[^;]*'
+        r'var\(--(?:(?:primary|success|danger|warning|info)-5\d{2}|gray-[789]\d{2})\)'
+    )
+    white_text = re.compile(
+        r'(?:^|;)\s*color\s*:\s*(?:white|#fff(?:fff)?|var\(--text-inverse\))(?=\s*[;!]|\s*$)',
+        re.I,
+    )
+    for selector, declarations in re.findall(r'([^{}]+)\{([^{}]*)\}', css):
+        assert not (legacy_fill.search(declarations) and white_text.search(declarations)), selector.strip()
