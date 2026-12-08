@@ -14,6 +14,7 @@ widget functions are wired in.
 import os
 from datetime import datetime
 
+from bs4 import BeautifulSoup
 from jinja2 import ChainableUndefined, Environment, FileSystemLoader
 
 
@@ -150,7 +151,7 @@ class TestStudyStatsBestTime:
 
 
 class TestStudyStatsWeekStats:
-    def test_week_stats_renders_four_cards(self):
+    def test_week_stats_renders_four_facts_in_summary(self) -> None:
         stats = {
             'period_days': 7,
             'total_sessions': 12,
@@ -159,16 +160,14 @@ class TestStudyStatsWeekStats:
             'total_time_seconds': 3600,
         }
         markup = _render_stats(session_stats=stats)
-        assert 'stats-week' in markup
-        assert markup.count('stats-week__card') == 4
-        assert '12' in markup
-        assert '180' in markup
-        assert '85.5%' in markup
-        assert '60' in markup  # 3600 / 60 minutes
+        summary = BeautifulSoup(markup, 'html.parser').select_one('section[aria-labelledby=stats-summary]')
+        groups = summary.select('dl.acct-facts')
+        assert [group['aria-labelledby'] for group in groups] == ['stats-total', 'stats-week-summary']
+        assert [node.get_text(strip=True) for node in groups[1].select('dd')] == ['12', '180', '85.5%', '60 мин']
 
     def test_week_stats_hidden_when_missing(self):
         markup = _render_stats(session_stats=None)
-        assert 'stats-week__grid' not in markup
+        assert 'id="stats-week-summary"' not in markup
 
 
 # ---------------------------------------------------------------------------
@@ -186,11 +185,11 @@ class TestStudyStatsRouteBoard:
             'percent_to_checkpoint': 60,
         }
         markup = _render_stats(route_progress_state=rp)
-        assert 'stats-route-board' in markup
-        assert 'Контрольная точка' in markup
-        assert '2' in markup
-        assert 'stats-route-board__bar-fill' in markup
-        assert 'value="60"' in markup.split('stats-route-board__bar-fill', 1)[1].split('</progress>', 1)[0]
+        route = BeautifulSoup(markup, 'html.parser').select_one('[data-route-board]')
+        assert route.select_one('.acct-badge').get_text(' ', strip=True) == 'Контрольная точка 2'
+        bar = route.select_one('progress.acct-progress')
+        assert bar['value'] == '60'
+        assert bar['max'] == '100'
 
     def test_route_board_shows_first_checkpoint_when_zero(self):
         rp = {
@@ -370,10 +369,12 @@ class TestEmptyStatesRender:
     def test_stats_page_renders_with_all_empty_data(self):
         markup = _render_stats()
         # page still renders recent sessions area (empty-state copy)
-        assert 'stats-sessions' in markup
+        sessions = BeautifulSoup(markup, 'html.parser').select_one('section[aria-labelledby=stats-sessions-title]')
+        assert sessions.select_one('.acct-note--info')
+        assert sessions.select_one('table') is None
         # new sections absent when data missing
         assert 'stats-best-time' not in markup
-        assert 'stats-week__grid' not in markup
+        assert 'id="stats-week-summary"' not in markup
         assert 'stats-route-board' not in markup
 
     def test_insights_page_renders_with_all_empty_data(self):
@@ -383,3 +384,42 @@ class TestEmptyStatesRender:
         assert 'insights-milestones' in markup
         # reading trend hidden when empty
         assert 'insights-reading-summary' not in markup
+
+
+def test_stats_uses_account_cards_for_all_available_sections() -> None:
+    markup = _render_stats(
+        accuracy_trend=[{'date': '2026-01-03', 'accuracy': 85, 'total': 10}],
+        mastered_over_time=[{'date': '2026-01-03', 'count': 8}],
+        review_forecast=[{'date': '2026-01-03', 'count': 3}],
+        study_heatmap={'data': [{'x': 17, 'y': 3, 'v': 2}], 'day_names': ['Чт']},
+        difficult_words_count=3,
+        best_study_time={'best_hour': 17, 'hourly_scores': {17: 85.0}},
+        srs_by_source=[{'label': 'Слова из уроков', 'accuracy_pct': 85, 'card_count': 4}],
+        route_progress_state={'checkpoint_number': 1, 'percent_to_checkpoint': 60},
+        session_stats={'total_sessions': 5},
+        recent_sessions=[{
+            'start_time': datetime(2026, 1, 3, 10), 'session_type': 'cards',
+            'words_studied': 5, 'correct_answers': 4, 'incorrect_answers': 1,
+            'performance_percentage': 80, 'duration': 2,
+        }],
+        session_type_labels={'cards': 'Карточки'},
+    )
+    html = BeautifulSoup(markup, 'html.parser')
+    assert not html.select('svg')
+    headings = html.select('h2')
+    assert [heading['id'] for heading in headings] == [
+        'stats-summary', 'stats-difficult-words', 'stats-accuracy-trend',
+        'stats-mastered-over-time', 'stats-review-forecast', 'stats-study-heatmap',
+        'stats-best-time', 'stats-srs-by-source', 'stats-route-board', 'stats-sessions-title',
+        'stats-recommendations', 'stats-srs-method',
+    ]
+    assert len(html.select('section.acct-card')) == len(headings)
+    for heading in headings:
+        card = heading.find_parent('section', class_='acct-card')
+        assert card['aria-labelledby'] == heading['id']
+        assert len(card.select('h2')) == 1
+        assert len(card.select('.acct-button--primary')) <= 1
+
+    source = html.select_one('section[aria-labelledby=stats-srs-by-source]')
+    assert source.select_one('progress.acct-progress')['value'] == '85'
+    assert '4 карт' in source.get_text(' ', strip=True)

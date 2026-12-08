@@ -21,7 +21,7 @@
     <!-- Font Awesome (local) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fontawesome.min.css') }}">
     <!-- Design System (unified CSS) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261209-brand-7') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261209-brand-final') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% if current_user.is_authenticated %}
     <meta name="llt-account-id" content="{{ current_user.id }}">

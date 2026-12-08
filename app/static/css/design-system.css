@@ -20289,9 +20289,9 @@ body.feedback-modal-open { overflow: hidden; }
     font-weight: 600;
     text-decoration: none;
 }
-.acct-button--primary { background: var(--acct-action); color: var(--text-inverse); border-color: var(--acct-action); }
+.acct-button--primary { background: var(--acct-action); color: var(--llt-action-on-primary); border-color: var(--acct-action); }
 .acct-button:hover { background: var(--acct-soft); color: var(--acct-ink); }
-.acct-button--primary:hover { background: var(--llt-brand-accent); color: var(--text-inverse); }
+.acct-button--primary:hover { background: var(--llt-action-hover); color: var(--llt-action-on-primary); }
 .acct-badge {
     display: inline-block;
     border-radius: .4rem;
@@ -20336,6 +20336,48 @@ body.feedback-modal-open { overflow: hidden; }
 .acct-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem .8rem; }
 .acct-facts dt { color: var(--acct-muted); font-weight: 500; }
 .acct-facts dd { margin: 0; overflow-wrap: anywhere; }
+.acct-fact-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    align-items: start;
+    gap: 1rem 1.5rem;
+}
+.acct-note {
+    padding: .8rem 1rem;
+    border: 1px solid var(--acct-line);
+    border-radius: .65rem;
+    background: var(--acct-soft);
+    color: var(--acct-ink);
+}
+.acct-note--info { color: var(--acct-accent); }
+.acct-note--warning {
+    background: var(--llt-hint-bg);
+    color: var(--llt-hint-text);
+}
+.acct-note--success {
+    background: var(--llt-success-bg);
+    color: var(--llt-success-text);
+}
+.acct-table-scroll {
+    min-width: 0;
+    overflow-x: auto;
+    border: 1px solid var(--acct-control);
+    border-radius: .6rem;
+    scrollbar-color: var(--acct-control) var(--acct-soft);
+}
+.acct-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .875rem;
+}
+.acct-table :is(th, td) {
+    padding: .65rem .75rem;
+    text-align: start;
+    border-bottom: 1px solid var(--acct-line);
+}
+.acct-table th { color: var(--acct-muted); font-weight: 650; }
+.acct-table td { white-space: nowrap; }
+.acct-table tbody tr:last-child td { border-bottom: 0; }
 .acct-progress {
     appearance: none;
     display: block;
