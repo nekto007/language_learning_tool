@@ -264,6 +264,21 @@ class TestWordList:
         resp = authenticated_client.get('/words?status=learning')
         assert resp.status_code == 200
 
+    def test_word_list_shows_reset_when_status_and_level_have_no_match(
+        self, authenticated_client, words_module, sample_words, user_word_statuses,
+    ) -> None:
+        matching = authenticated_client.get('/words?status=learning&level=A1')
+        empty = authenticated_client.get('/words?status=learning&level=A2')
+
+        assert matching.status_code == empty.status_code == 200
+        assert sample_words[1].english_word in matching.get_data(as_text=True)
+        assert 'vocab-empty__title' not in matching.get_data(as_text=True)
+
+        html = empty.get_data(as_text=True)
+        assert sample_words[1].english_word not in html
+        assert 'По этим фильтрам слов нет' in html
+        assert '<a href="/words" class="vocab-empty__btn">Сбросить фильтры</a>' in html
+
     def test_status_filter_review(self, authenticated_client, words_module, sample_words, user_word_statuses):
         resp = authenticated_client.get('/words?status=review')
         assert resp.status_code == 200

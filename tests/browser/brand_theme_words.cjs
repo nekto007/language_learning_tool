@@ -11,7 +11,8 @@ const cases = {
     hub: ['hub', '#decks-list .decks-card__title'],
     words: ['words', 'a[href^="/words/1"]'],
     'words-search': ['search', 'a[href^="/words/1"]'],
-    'words-filter': ['filter', 'a[href^="/words/2"]'],
+    'words-filter': ['filter', 'a.vocab-table__english, a.vocab-mobile-card__english'],
+    'words-filter-empty': ['filter', '.vocab-empty'],
     'words-empty': ['empty', '.vocab-empty'],
     word: ['word', '.wdet-hero__word'],
     'word-audio': ['audio', 'button.wdet-hero__btn--glass'],
@@ -52,10 +53,11 @@ async function capture(browser, name, [key, selector, mode = 'regular'], width, 
         page.setDefaultTimeout(4500);
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        const url = urls[key];
-        const response = await page.goto(url);
+        const url = new URL(urls[key], origin);
+        if (name === 'words-filter-empty') url.searchParams.set('level', 'A2');
+        const response = await page.goto(url.href);
         assert.equal(response.status(), 200, name);
-        assert.equal(new URL(page.url()).pathname, new URL(url, origin).pathname, name);
+        assert.equal(new URL(page.url()).pathname, url.pathname, name);
         await page.locator(selector).filter({ visible: true }).first().waitFor();
         if (name === 'reader') await page.locator('details summary').getByText('Примеры из книг').first().click();
         await page.evaluate(async () => {
@@ -84,6 +86,40 @@ async function capture(browser, name, [key, selector, mode = 'regular'], width, 
             assert.equal(layout.theme, mode === 'guest' ? null : theme, name);
             assert.equal(layout.overflow, false, JSON.stringify(layout));
             assert.deepEqual(errors, [], name);
+            if (key === 'words' || name.startsWith('words-')) {
+                const fits = await page.locator('.vocab-filters').evaluate(card => {
+                    const { left, right } = card.getBoundingClientRect();
+                    return [...card.querySelector('.vocab-filters__grid').children].every(control => {
+                        const bounds = control.getBoundingClientRect();
+                        return bounds.left >= left && bounds.right <= right;
+                    });
+                });
+                assert.ok(fits, 'filter controls must fit inside the card');
+            }
+            if (name === 'words-filter-empty' || name === 'words-empty') {
+                const message = page.locator('.vocab-empty__title');
+                assert.equal((await message.innerText()).trim(), 'По этим фильтрам слов нет');
+                assert.equal(await page.locator('.vocab-empty__btn').getAttribute('href'), '/words');
+            }
+            if (name === 'words-filter') {
+                assert.equal(await page.locator(selector).filter({ visible: true }).innerText(), 'schoolbag');
+            }
+            if (['words-filter', 'words-search', 'words-filter-empty', 'words-empty'].includes(name)) {
+                const result = page.locator(selector).filter({ visible: true }).first();
+                assert.ok(await result.evaluate(node => node.checkVisibility({ opacityProperty: true })));
+            }
+            if (['word', 'public-word', 'reader'].includes(name)) {
+                const selector = name === 'reader' ? '.reader-vocabulary-page blockquote' : '.wprof-example';
+                const example = page.locator(selector).filter({ visible: true }).first();
+                assert.ok(await example.evaluate(node => {
+                    const sample = document.createElement('span');
+                    sample.style.backgroundColor = 'var(--llt-surface-accent)';
+                    node.append(sample);
+                    const same = getComputedStyle(node).backgroundColor === getComputedStyle(sample).backgroundColor;
+                    sample.remove();
+                    return same;
+                }), 'example must use surface.accent');
+            }
             if (name === 'hub') {
                 const typography = await page.locator('#decks-list .decks-card__name').first().evaluate(node => ({
                     label: node.textContent.trim(), title: node.title, ellipsis: getComputedStyle(node).textOverflow,
@@ -119,7 +155,7 @@ async function capture(browser, name, [key, selector, mode = 'regular'], width, 
         const rendered = await renderedContrast(page, pageScope);
         if (width > 320) {
             await page.screenshot({path: path.join(output, [name,width,theme,phase].join('-') + '.png'),
-                fullPage:true, animations:'disabled'});
+                fullPage:true, animations:'allow'});
         }
         return { case:name, width, requestedTheme:theme, ...layout, rendered };
     } finally { await context.close(); }
@@ -132,8 +168,9 @@ async function main() {
     const filter = new RegExp(process.env.LLT_BRAND_CASE_FILTER || '.');
     const results = [];
     try {
-        for (const width of (after ? [390,1440,320] : [390,1440])) {
+        for (const width of (after ? [390,1440,320,1024,1280] : [390,1440])) {
             for (const [name, params] of Object.entries(cases).filter(([name]) => filter.test(name))) {
+                if ([1024, 1280].includes(width) && !name.startsWith('words-filter')) continue;
                 for (const theme of ['light','dark']) {
                     try {
                         results.push(await capture(browser, name, params, width, theme));

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% set cabinet_theme_enabled = true %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/words/list_optimized.css', v='20261209-brand-3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/words/list_optimized.css', v='20261209-brand-3-r1') }}">
 {% endblock %}
 
 {% block title %}{{ _('Слова') }} - {{ _('Приложение для изучения английского') }}{% endblock %}
@@ -204,7 +204,7 @@
     </div>
 
     <!-- Words Table -->
-    <div class="vocab-table-wrapper vocab-animate vocab-animate--d3">
+    <div class="vocab-table-wrapper">
         <table class="vocab-table">
             <thead>
                 <tr>
@@ -367,7 +367,7 @@
 
     <!-- Pagination -->
     {% if words.pages > 1 %}
-    <div class="vocab-pagination vocab-animate vocab-animate--d4">
+    <div class="vocab-pagination">
         <nav aria-label="{{ _('Навигация по страницам') }}">
             <ul class="vocab-pagination__list">
                 {% if words.has_prev %}
@@ -410,12 +410,23 @@
 
     {% else %}
     <!-- Empty State -->
-    <div class="vocab-empty vocab-animate vocab-animate--d3">
+    <div class="vocab-empty">
         <div class="vocab-empty__icon">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="12" y1="7" x2="12" y2="13"/></svg>
         </div>
-        <h3 class="vocab-empty__title">{{ _('Слова не найдены') }}</h3>
-        <p class="vocab-empty__text">{{ _('Попробуйте изменить параметры поиска или добавьте новые слова') }}</p>
+        {% set status = request.args.get('status') %}
+        {% set has_filters = search_form.search.data or selected_level or (status and status != 'all')
+            or request.args.get('letter') or request.args.get('book_id', type=int)
+            or item_type in ('word', 'phrasal_verb') %}
+        <h2 class="vocab-empty__title">
+            {% if words.total %}
+                {{ _('На этой странице слов нет') }}
+            {% elif has_filters %}
+                {{ _('По этим фильтрам слов нет') }}
+            {% else %}
+                {{ _('Слова не найдены') }}
+            {% endif %}
+        </h2>
         <a href="{{ url_for('words.word_list') }}" class="vocab-empty__btn">{{ _('Сбросить фильтры') }}</a>
     </div>
     {% endif %}
