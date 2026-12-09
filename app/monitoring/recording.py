@@ -5,7 +5,8 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from time import monotonic
 
-from flask import Flask, Response, current_app, g, has_request_context, message_flashed, request
+from flask import Flask, Response, current_app, g, has_request_context, message_flashed, request, session
+from flask_login import current_user
 
 from app.middleware.request_id import cached_user_id
 from app.monitoring.models import LearnerFailureEvent
@@ -13,6 +14,8 @@ from app.utils.db import db
 
 logger = logging.getLogger(__name__)
 _IGNORED_PATHS = {'/health', '/health/', '/favicon.ico'}
+CSRF_FAILURE_CODE = 'csrf_failed'
+_CSRF_MARKER = 'llt.learner_failure_csrf'
 
 
 def _short_text(value: object, limit: int) -> str | None:
@@ -34,7 +37,7 @@ def _enabled() -> bool:
 
 def _record(
     source: str, user_id: int | None, *, status: int | None = None,
-    code: str | None = None, message: str | None = None,
+    code: str | None = None, message: str | None = None, flash_category: str | None = None,
 ) -> None:
     now = monotonic()
     path = request.path
@@ -45,7 +48,8 @@ def _record(
         created_at=datetime.now(UTC).replace(tzinfo=None),
         user_id=user_id, source=source, method=request.method[:16],
         path=_short_text(path, 255) or '/', endpoint=_short_text(request.endpoint, 128),
-        status=status, error_code=code, message=message, request_id=getattr(g, 'request_id', None),
+        status=status, error_code=code, message=message, flash_category=flash_category,
+        request_id=getattr(g, 'request_id', None),
         duration_ms=int((now - getattr(g, 'request_started_at', now)) * 1000),
     )
     logger.log(
@@ -64,6 +68,17 @@ def _record(
         logger.warning('learner_failure persistence failed rid=%s', values['request_id'] or '-')
 
 
+def mark_csrf_failure() -> None:
+    """Identify both CSRF response formats without changing their public contract."""
+    request.environ[_CSRF_MARKER] = True
+    # CSRF runs before view decorators. Resolve a browser session via Flask-Login
+    # so a rejected form can be attributed without trusting any raw cookie ID.
+    remember = current_app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')
+    if session.get('_user_id') or remember in request.cookies:
+        with suppress(Exception):
+            current_user._get_current_object()
+
+
 def record_response_failure(response: Response) -> Response:
     if not _enabled():
         return response
@@ -79,9 +94,11 @@ def record_response_failure(response: Response) -> Response:
             body = response.get_json(silent=True)
     payload = body if isinstance(body, dict) else {}
     if status >= 400 or (200 <= status < 300 and payload.get('success') is False):
+        code = (CSRF_FAILURE_CODE if request.environ.get(_CSRF_MARKER) else
+                _short_text(payload.get('error'), 64) or _short_text(payload.get('code'), 64))
         _record(
-            'api' if response.is_json or request.path.startswith('/api/') else 'page', user_id, status=status,
-            code=_short_text(payload.get('error'), 64) or _short_text(payload.get('code'), 64),
+            'api' if response.is_json or request.path.startswith('/api/') else 'page', user_id,
+            status=status, code=code,
             message=_short_text(payload.get('message'), 255),
         )
     return response
@@ -91,7 +108,8 @@ def record_flash_failure(sender: Flask, message: object, category: str, **_extra
     if category in {'danger', 'error', 'warning'} and _enabled():
         user_id = cached_user_id()
         if user_id is not None:
-            _record('page', user_id, message=_short_text(message, 255))
+            code = CSRF_FAILURE_CODE if request.environ.get(_CSRF_MARKER) else None
+            _record('page', user_id, code=code, message=_short_text(message, 255), flash_category=category)
 
 
 def register_failure_monitoring(app: Flask) -> None:

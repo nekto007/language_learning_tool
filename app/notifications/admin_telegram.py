@@ -13,8 +13,38 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+_MAX_TELEGRAM_MESSAGE = 4096
+
+
+def _detail_url(detail_path: str) -> str:
+    site_url = request.url_root if has_request_context() else current_app.config.get('SITE_URL')
+    return site_url.rstrip('/') + detail_path if site_url else detail_path
+
+
+def _render_message(heading: str, body: str, detail_path: str) -> str:
+    return (
+        f'{heading}\n\n{escape(body)}\n\n'
+        f'<a href="{escape(_detail_url(detail_path))}">Открыть в админке →</a>'
+    )
+
+
+def _message_units(value: str) -> int:
+    # Counting even the HTML markup and escape sequences is a conservative limit.
+    return len(value.encode('utf-16-le')) // 2
+
+
+def admin_telegram_body_budget(title: str, detail_path: str) -> int:
+    """Budget for an escaped body with the standard heading (without an author) and footer."""
+    return _MAX_TELEGRAM_MESSAGE - _message_units(_render_message(title, '', detail_path))
+
+
+def admin_telegram_body_units(body: str) -> int:
+    return _message_units(escape(body))
+
+
 def send_admin_telegram(
     admins: Iterable['User'], *, title: str, body: str, detail_path: str, author: 'User | None' = None,
+    preview_chars: int | None = 600,
 ) -> None:
     """Send trusted title markup and escape the message, author and link."""
     try:
@@ -29,21 +59,18 @@ def send_admin_telegram(
         if not links:
             return
 
-        # Telegram opens links externally, so make them absolute when possible.
-        site_url = request.url_root if has_request_context() else current_app.config.get('SITE_URL')
-        absolute_url = site_url.rstrip('/') + detail_path if site_url else detail_path
         preview = body.strip()
-        if len(preview) > 600:
-            preview = preview[:600] + '…'
+        if preview_chars is not None and len(preview) > preview_chars:
+            preview = preview[:preview_chars] + '…'
 
         heading = title
         if author is not None:
             author_label = f'{author.username or "—"} (id={author.id or "—"})'
             heading += f'\nОт: {escape(author_label)}'  # noqa: RUF001
-        message = (
-            f'{heading}\n\n{escape(preview)}\n\n'
-            f'<a href="{escape(absolute_url)}">Открыть в админке →</a>'
-        )
+        message = _render_message(heading, preview, detail_path)
+        if _message_units(message) > _MAX_TELEGRAM_MESSAGE:
+            logger.warning('admin_telegram_message_too_long')
+            return
         for link in links:
             try:
                 send_message(int(link.telegram_id), message, parse_mode='HTML')

@@ -156,8 +156,10 @@ def init_scheduler(app, *, monitor_learner_failures: bool = False) -> None:
             replace_existing=True,
         )
     if monitor_learner_failures:
+        from app.monitoring.alerts import FAILURE_MONITOR_INTERVAL_MINUTES
+
         _scheduler.add_job(
-            _check_learner_failures, 'interval', minutes=15, args=[app],
+            _check_learner_failures, 'interval', minutes=FAILURE_MONITOR_INTERVAL_MINUTES, args=[app],
             id='learner_failure_monitoring', max_instances=1, replace_existing=True,
         )
     _scheduler.start()

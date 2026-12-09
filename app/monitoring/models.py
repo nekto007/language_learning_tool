@@ -22,6 +22,7 @@ class LearnerFailureEvent(db.Model):
     status = db.Column(db.SmallInteger, nullable=True)
     error_code = db.Column(db.String(64), nullable=True)
     message = db.Column(db.String(255), nullable=True)
+    flash_category = db.Column(db.String(8), nullable=True)
     request_id = db.Column(db.String(32), nullable=True)
     duration_ms = db.Column(db.Integer, nullable=False)
     alerted_at = db.Column(db.DateTime, nullable=True)

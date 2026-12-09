@@ -239,3 +239,22 @@ class TestSettingsAuditLog:
 
         # No-op submit: nothing changed, so no audit rows should appear.
         assert db_session.query(AdminAuditLog).count() == baseline
+
+
+def test_learner_failure_alert_mode_save_audit_and_old_form(admin_client, admin_user, db_session) -> None:
+    key = 'learner_failure_alert_mode'
+    action = f'site_settings.update.{key}'
+    assert admin_client.get('/admin/settings').status_code == 200
+    assert b'<option value="all" selected>' in admin_client.get('/admin/settings').data
+
+    response = admin_client.post('/admin/settings', data={key: 'threshold'}, follow_redirects=True)
+    assert response.status_code == 200
+    assert b'<option value="threshold" selected>' in response.data
+    assert get_site_setting(key, db_session=db_session) == 'threshold'
+    audit = db_session.query(AdminAuditLog).filter_by(action=action, target_type='site_settings').one()
+    assert audit.admin_id == admin_user.id
+
+    assert admin_client.post('/admin/settings', data={key: 'invalid'}).status_code == 302
+    assert admin_client.post('/admin/settings', data={'site_title': 'Old form'}).status_code == 302
+    assert get_site_setting(key, db_session=db_session) == 'threshold'
+    assert db_session.query(AdminAuditLog).filter_by(action=action).count() == 1
