@@ -3,6 +3,8 @@
   'use strict';
   const root = document.getElementById('guided-practice');
   if (!root) return;
+  // A page without its own exit (placement review) must not resolve "undefined" against its own URL.
+  const resultExit = root.dataset.resultExit || '/dashboard';
   const screen = root.querySelector('#practice-screen');
   const errorBox = root.querySelector('#practice-error');
   const storageWarning = root.querySelector('#practice-storage-warning');
@@ -348,7 +350,7 @@
   const renderResultActions = () => {
     if (!resultActions || !state?.result) return;
     const brandedReceipt = retryLayout && resultActions.classList.contains('lesson-result__actions');
-    const exitHref = root.dataset.resultExit;
+    const exitHref = resultExit;
     if (coursePractice) {
       resultActions.replaceChildren();
       if (completedResult(state.result) && root.dataset.courseNext) {
@@ -776,7 +778,7 @@
     const access = node('div', null, 'quiz-family__audio-failure');
     const report = button('Сообщить о проблеме', () => document.getElementById('feedback-popup-new')?.click());
     const leave = node('a', 'Продолжить позже');
-    leave.href = root.dataset.resultExit;
+    leave.href = resultExit;
     access.append(report, leave);
     access.hidden = Boolean(q.audio_url);
     parent.append(playerRoot, access);
@@ -1891,7 +1893,7 @@
       }
       if (mode !== 'result') {
         const back = node('a', coursePractice ? 'К списку уроков' : 'К плану дня', 'lesson-result__return');
-        back.href = root.dataset.resultExit;
+        back.href = resultExit;
         group.append(back);
       }
       group.append(historyLink);
@@ -1941,7 +1943,7 @@
       const backLabel = currentModule ? 'К урокам модуля ' + currentModule :
         (receipt.passed ? 'Уроки пройденного модуля' : 'К списку уроков');
       const back = node('a', backLabel, 'lesson-result__return');
-      back.href = root.dataset.resultExit;
+      back.href = resultExit;
       actions.append(back);
     },
   });
