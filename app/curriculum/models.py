@@ -2,7 +2,6 @@
 
 import logging
 from datetime import datetime, timezone
-from typing import Optional
 
 from sqlalchemy import (
     JSON,
@@ -581,8 +580,7 @@ class UserWritingAttempt(db.Model):
     response_text = Column(db.Text, nullable=False)
     word_count = Column(Integer, nullable=False, default=0)
     checklist_completed = Column(db.Boolean, nullable=False, default=False)
-    # LanguageTool: NULL = проверка не выполнялась (сервер выключен/упал),
-    # 0 = проверено и чисто. matches — упрощённый список из app/utils/languagetool.py.
+    # Historical diagnostics. New attempts leave both fields NULL.
     grammar_error_count = Column(Integer, nullable=True)
     grammar_matches = Column(db.JSON, nullable=True)
     prompt_snapshot = Column(db.JSON(none_as_null=True), nullable=True)
@@ -609,7 +607,6 @@ def save_writing_attempt(
     text: str,
     checklist_completed: bool,
     db_session,
-    grammar_check: 'Optional[dict]' = None,
     *,
     prompt_snapshot: dict[str, str | None] | None = None,
     web_submission_id: str | None = None,
@@ -618,8 +615,6 @@ def save_writing_attempt(
 
     Word count is computed from the submitted text. Multiple attempts per
     lesson are allowed — each submission creates a new row.
-    ``grammar_check`` — результат ``app.utils.languagetool.check_text``
-    (None, когда проверка недоступна).
     Caller owns the commit.
     """
     if not text or not text.strip():
@@ -634,9 +629,6 @@ def save_writing_attempt(
         prompt_snapshot=prompt_snapshot,
         web_submission_id=web_submission_id,
     )
-    if grammar_check is not None:
-        attempt.grammar_error_count = grammar_check.get('error_count', 0)
-        attempt.grammar_matches = grammar_check.get('matches') or []
     db_session.session.add(attempt)
     db_session.session.flush()
     return attempt

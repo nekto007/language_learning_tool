@@ -1230,18 +1230,12 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
                 {"question": f["prompt"], "answer": f["answer"]} for f in feedback if not f["correct"]
             ]
     if telemetry.get("writing_text"):
-        grammar_check = None
-        if lesson.type == "writing_prompt":
-            from app.utils.languagetool import check_text
-
-            grammar_check = check_text(telemetry["writing_text"])
         writing_attempt = save_writing_attempt(
             current_user.id,
             lesson.id,
             telemetry["writing_text"],
             telemetry.get("writing_checklist", {}).get("checklist_completed", bool(completed)),
             db,
-            grammar_check=grammar_check,
             prompt_snapshot=sealed.get('writing_prompt_snapshot') if lesson.type == 'writing_prompt' else None,
         )
         if writing_attempt is not None and lesson.type == 'writing_prompt' and writing_attempt.prompt_snapshot:
