@@ -109,7 +109,11 @@ def test_no_provider_for_disallowed_unpublished_unconfigured_or_foreign_text(
     assert client.post(url, json={'text': 'Some hidden words behind the clip.',
                                    'offset': {'paragraph': 0, 'start': 19}}, headers=csrf).status_code == 400
     monkeypatch.setitem(native_app.config, 'OPENAI_API_KEY', '')
-    assert client.post(url, json=data, headers=csrf).status_code == 404
+    # Without a provider an uncached sentence is "not ready"; a cached one is still served.
+    SentenceTranslation.query.filter_by(source_hash=sentence_hash(data['text'])).delete()
+    db.session.commit()
+    unconfigured = client.post(url, json=data, headers=csrf)
+    assert unconfigured.status_code == 404 and unconfigured.json['error'] == 'translation_not_ready'
     assert not SentenceTranslationUsage.query.filter_by(user_id=user.id).count()
 
 
@@ -163,3 +167,31 @@ def test_migration_round_trip() -> None:
             migration.downgrade()
         txn.rollback()
     engine.dispose()
+
+
+def test_manual_translations_work_without_a_provider(configured_reader, native_app, monkeypatch) -> None:  # noqa: F811
+    """Short readings are translated by hand; no OpenAI key must not hide them."""
+    from app.monitoring.alerts import EXPECTED_OUTCOME_CODES
+
+    client, csrf, user, book, _ = configured_reader
+    monkeypatch.setitem(native_app.config, 'OPENAI_API_KEY', '')
+    monkeypatch.setitem(native_app.config, 'SENTENCE_TRANSLATION_OPENAI_MODEL', '')
+    monkeypatch.setattr('app.books.sentence_translation.requests.post', lambda *args, **kwargs: pytest.fail('provider'))
+    store_translation('Mr. Green is here.', 'Мистер Грин здесь.', origin='manual')
+    SentenceTranslation.query.filter_by(source_hash=sentence_hash('We wait… then leave.')).delete()
+    db.session.commit()
+
+    page = client.get(f'/read/{book.id}?chapter=1', follow_redirects=True)
+    assert page.status_code == 200
+    assert 'data-sentence-endpoint=' in page.get_data(as_text=True)
+
+    url = f'/api/books/{book.id}/chapters/1/translate-sentence'
+    served = client.post(url, json={'text': 'Mr. Green is here.', 'offset': {'paragraph': 0, 'start': 0}},
+                         headers=csrf)
+    assert served.json == {'success': True, 'translation': 'Мистер Грин здесь.', 'cached': True}
+
+    missing = client.post(url, json={'text': 'We wait… then leave.', 'offset': {'paragraph': 1, 'start': 0}},
+                          headers=csrf)
+    assert missing.status_code == 404 and missing.json['error'] == 'translation_not_ready'
+    assert not SentenceTranslationUsage.query.filter_by(user_id=user.id).count()
+    assert 'translation_not_ready' in EXPECTED_OUTCOME_CODES

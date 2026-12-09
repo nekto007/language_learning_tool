@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261209-sentence-translation') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261209-sentence-translation-manual') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -1272,7 +1272,7 @@ document.addEventListener('keydown', (e) => {
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
 {% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
-{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261209-sentence-translation') }}"></script>{% endif %}
+{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261209-sentence-translation-manual') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">
 (function() {

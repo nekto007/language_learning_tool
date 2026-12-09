@@ -33,6 +33,7 @@ EXPECTED_OUTCOME_CODES = {
     'attempts_exhausted',  # Final Test failure quota and test-out attempt limit.
     'requires_attempt',  # The learner must make a pronunciation attempt before completing.
     'sentence_translation_limit',  # Sentence translation provider budget.
+    'translation_not_ready',  # No manual translation yet; the admin summary lists the gaps.
     'daily_limit',  # The learner reached their writing review quota.
     'skip_quota_exhausted',  # The learner used the daily plan skip.
     'rate_limit_exceeded',  # Course writing, pronunciation and legacy Final Test attempt limits.

@@ -48,11 +48,15 @@
                 body: JSON.stringify(source),
             });
             const data = await response.json();
-            if (data.error === 'sentence_translation_limit') throw new Error(data.message);
+            if (data.error === 'sentence_translation_limit' || data.error === 'translation_not_ready') {
+                const known = new Error(data.message);
+                known.known = true;
+                throw known;
+            }
             if (!response.ok || !data.success) throw new Error(unavailable);
             return data.translation;
         } catch (error) {
-            if (error.name === 'AbortError' || error.message.startsWith('На сегодня')) throw error;
+            if (error.name === 'AbortError' || error.known) throw error;
             throw new Error(unavailable);
         }
     }

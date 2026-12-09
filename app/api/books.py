@@ -313,7 +313,7 @@ def translate_sentence(book_id: int, chapter_num: int) -> ResponseReturnValue:
     from app.books.text_access import visible_chapter_text
 
     book = db.session.get(Book, book_id)
-    if not translation_configured() or book is None or not translation_allowed(book, current_user):
+    if book is None or not translation_allowed(book, current_user):
         return api_error('not_found', 'Перевод недоступен для этой книги.', 404)
     chapter = Chapter.query.filter_by(book_id=book_id, chap_num=chapter_num).first()
     if chapter is None:
@@ -335,6 +335,9 @@ def translate_sentence(book_id: int, chapter_num: int) -> ResponseReturnValue:
     if translation := cached_translation(fingerprint):
         db.session.commit()
         return jsonify(success=True, translation=translation, cached=True)
+    if not translation_configured():
+        # Short readings are translated by hand in the admin; a gap there is not a provider failure.
+        return api_error('translation_not_ready', 'Перевод этого предложения ещё не добавлен.', 404)
     if not reserve_translation_miss(current_user.id):
         return api_error('sentence_translation_limit',
                          'На сегодня лимит переводов исчерпан, продолжить можно завтра.', 429)  # noqa: RUF001

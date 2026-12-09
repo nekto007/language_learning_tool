@@ -357,10 +357,11 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
         if study_text == chapter_text:
             phrase_url = url_for('reader_words.save_selection', book_id=book.id, chapter=current_chapter.chap_num)
 
-    from app.books.sentence_translation import MAX_SOURCE, chapter_sentences, translation_allowed, translation_configured
+    from app.books.sentence_translation import MAX_SOURCE, chapter_sentences, translation_allowed
 
     sentence_url, sentence_ranges = None, []
-    if translation_configured() and translation_allowed(book, current_user):
+    # Manual translations are served from the cache even without a configured provider.
+    if translation_allowed(book, current_user):
         learner_text, learner_truncated = visible_chapter_text(book, current_chapter.text_raw)
         if learner_text and learner_text == chapter_text:
             sentence_ranges = [[row.paragraph, row.start, row.end]
