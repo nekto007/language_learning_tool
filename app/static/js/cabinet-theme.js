@@ -1,5 +1,6 @@
 (function () {
   const enabled = document.currentScript.hasAttribute('data-cabinet-theme-enabled');
+  const reader = document.currentScript.hasAttribute('data-cabinet-reader-theme');
   const key = 'llt:theme';
   const modes = ['system', 'light', 'dark'];
   const system = window.matchMedia('(prefers-color-scheme: dark)');
@@ -20,11 +21,22 @@
 
   function applyTheme() {
     if (!enabled) return;
-    const effectiveTheme = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode;
+    const readerTheme = reader && root.dataset.readerTheme;
+    const cabinetTheme = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode;
+    const effectiveTheme = readerTheme === 'sepia' ? 'light' : readerTheme || cabinetTheme;
     root.dataset.theme = effectiveTheme;
     root.dataset.bsTheme = effectiveTheme;
   }
 
+  if (reader) {
+    try {
+      const appearance = JSON.parse(localStorage.getItem('llt:reader-appearance-v1'));
+      const legacy = localStorage.getItem('readerDarkTheme');
+      const theme = appearance ? appearance.theme : legacy === null ? null : legacy === 'true' ? 'dark' : 'light';
+      if (['light', 'dark', 'sepia'].includes(theme)) root.dataset.readerTheme = theme;
+    } catch (_) { }
+    document.addEventListener('llt:reader-theme-change', applyTheme);
+  }
   applyTheme();
   system.addEventListener('change', applyTheme);
   window.addEventListener('storage', event => {

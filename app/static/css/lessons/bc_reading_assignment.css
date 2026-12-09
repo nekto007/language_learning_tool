@@ -140,13 +140,13 @@
 }
 
 .option.correct {
-  border-color: #4caf50;
-  background: rgba(76, 175, 80, 0.1);
+  border-color: var(--llt-success-text);
+  background: var(--llt-success-bg);
 }
 
 .option.incorrect {
-  border-color: #f44336;
-  background: rgba(244, 67, 54, 0.1);
+  border-color: var(--llt-error-text);
+  background: var(--llt-error-bg);
 }
 
 .option-letter {

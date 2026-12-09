@@ -2,7 +2,7 @@
     'use strict';
 
     const key = 'llt:reader-appearance-v1';
-    const defaults = {size: 18, font: 'serif', spacing: 'normal', width: 'normal', theme: 'light'};
+    const defaults = {size: 18, font: 'sans', spacing: 'normal', width: 'normal', theme: null};
     const root = document.documentElement;
     const controls = [...document.querySelectorAll('[data-reader-setting]')];
     const themes = [...document.querySelectorAll('[name="reader-theme"]')];
@@ -11,9 +11,10 @@
     function readPreferences() {
         try {
             const stored = JSON.parse(localStorage.getItem(key));
+            const legacyTheme = localStorage.getItem('readerDarkTheme');
             return stored ?? {
                 size: localStorage.getItem('readerFontSize') ?? defaults.size,
-                theme: localStorage.getItem('readerDarkTheme') === 'true' ? 'dark' : 'light',
+                theme: legacyTheme === null ? null : legacyTheme === 'true' ? 'dark' : 'light',
             };
         } catch (_) {
             return {};
@@ -34,31 +35,37 @@
             control.value = values[name];
         }
         if (themes.some(theme => theme.value === candidate.theme)) values.theme = candidate.theme;
-        for (const theme of themes) theme.checked = theme.value === values.theme;
         sizeValue.value = values.size + ' px';
         window.readerReflow(() => {
             root.style.setProperty('--reader-size', values.size + 'px');
             root.dataset.readerFont = values.font;
             root.dataset.readerSpacing = values.spacing;
             root.dataset.readerWidth = values.width;
-            root.dataset.readerTheme = values.theme;
+            if (values.theme) root.dataset.readerTheme = values.theme;
+            else delete root.dataset.readerTheme;
+            document.dispatchEvent(new Event('llt:reader-theme-change'));
+            for (const theme of themes) theme.checked = theme.value === (values.theme ?? root.dataset.theme);
         });
         return values;
     }
 
     function update(values) {
-        const current = render(values);
-        try { localStorage.setItem(key, JSON.stringify(current)); } catch (_) {}
+        currentValues = render(values);
+        try { localStorage.setItem(key, JSON.stringify(currentValues)); } catch (_) {}
     }
 
-    render(readPreferences());
+    let currentValues = render(readPreferences());
     for (const control of [...controls, ...themes]) {
         control.addEventListener('input', () => {
             const values = Object.fromEntries(controls.map(item => [item.dataset.readerSetting, item.value]));
-            values.theme = themes.find(theme => theme.checked)?.value;
+            values.theme = themes.includes(control) ? control.value : currentValues.theme;
             update(values);
         });
     }
+    new MutationObserver(() => {
+        if (currentValues.theme) return;
+        for (const theme of themes) theme.checked = theme.value === root.dataset.theme;
+    }).observe(root, {attributeFilter: ['data-theme']});
     document.getElementById('reader-reset').addEventListener('click', () => update(defaults));
 
     for (const trigger of document.querySelectorAll('[data-reader-panel]')) {

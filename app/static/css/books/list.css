@@ -1,17 +1,16 @@
 /* ── Scoped Variables ── */
 .bklist-page {
   --bklist-font: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
-  --bklist-gradient-start: #ec4899;
-  --bklist-gradient-end: #2563eb;
-  --bklist-surface: #ffffff;
-  --bklist-surface-alt: #f8fafc;
-  --bklist-text: #0f172a;
-  --bklist-text-muted: #64748b;
-  --bklist-border: #e2e8f0;
+  --bklist-gradient-start: var(--llt-brand-accent);
+  --bklist-gradient-end: var(--llt-brand-accent);
+  --bklist-surface: var(--llt-surface-card);
+  --bklist-surface-alt: var(--llt-surface-card);
+  --bklist-text: var(--llt-info-text);
+  --bklist-text-muted: var(--llt-text-secondary);
+  --bklist-border: var(--llt-border-subtle);
   --bklist-radius: 16px;
   --bklist-radius-sm: 10px;
-  --bklist-green: #22c55e;
-  --bklist-green-dark: #16a34a;
+  --bklist-green: var(--llt-success-text);
 
   font-family: var(--bklist-font);
   max-width: 900px;
@@ -22,12 +21,12 @@
 /* ── Hero ── */
 .bklist-hero {
   position: relative;
-  background: linear-gradient(135deg, var(--bklist-gradient-start) 0%, var(--bklist-gradient-end) 100%);
+  background: var(--llt-surface-accent);
   border-radius: var(--bklist-radius);
   padding: 1.5rem;
   margin-bottom: 1.5rem;
   overflow: hidden;
-  color: #fff;
+  color: var(--llt-text-primary);
 }
 
 .bklist-hero__shapes {
@@ -40,7 +39,7 @@
 .bklist-shape {
   position: absolute;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--llt-surface-accent);
 }
 
 .bklist-shape--1 {
@@ -108,7 +107,7 @@
 .bklist-hero__icon {
   width: 52px;
   height: 52px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--llt-surface-accent);
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -136,10 +135,10 @@
   align-items: center;
   gap: 0.375rem;
   padding: 0.5rem 1rem;
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: var(--llt-surface-accent);
+  border: 1px solid var(--llt-border-subtle);
   border-radius: 8px;
-  color: #fff;
+  color: var(--llt-text-primary);
   text-decoration: none;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -149,8 +148,8 @@
 }
 
 .bklist-hero__admin-btn:hover {
-  background: rgba(255, 255, 255, 0.3);
-  color: #fff;
+  background: var(--llt-surface-accent);
+  color: var(--llt-text-primary);
 }
 
 /* Hero Search */
@@ -173,32 +172,32 @@
 
 .bklist-hero__search-input {
   padding: 0.625rem 2.25rem 0.625rem 2.5rem;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--llt-surface-accent);
   border-radius: 10px;
-  color: #fff;
+  color: var(--llt-text-primary);
   font-size: 0.9375rem;
   font-family: var(--bklist-font);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid var(--llt-border-subtle);
   backdrop-filter: blur(5px);
   width: 240px;
   transition: all 0.2s ease;
 }
 
 .bklist-hero__search-input::placeholder {
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--llt-text-secondary);
 }
 
 .bklist-hero__search-input:focus {
   outline: none;
-  background: rgba(255, 255, 255, 0.3);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: var(--llt-surface-accent);
+  border-color: var(--llt-border-subtle);
   width: 280px;
 }
 
 .bklist-hero__search-clear {
   position: absolute;
   right: 10px;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--llt-text-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -207,7 +206,7 @@
 }
 
 .bklist-hero__search-clear:hover {
-  color: #fff;
+  color: var(--llt-text-primary);
 }
 
 /* ── Level Filter ── */
@@ -256,13 +255,13 @@
 }
 
 .bklist-filter__btn--active {
-  background: linear-gradient(135deg, var(--bklist-gradient-start) 0%, var(--bklist-gradient-end) 100%);
+  background: var(--llt-action-primary);
   border-color: var(--bklist-gradient-start);
-  color: #fff;
+  color: var(--llt-action-on-primary);
 }
 
 .bklist-filter__btn--active:hover {
-  color: #fff;
+  color: var(--llt-action-on-primary);
 }
 
 /* ── Letter Filter ── */
@@ -301,13 +300,13 @@
 }
 
 .bklist-letters__btn--active {
-  background: linear-gradient(135deg, var(--bklist-gradient-start) 0%, var(--bklist-gradient-end) 100%);
+  background: var(--llt-action-primary);
   border-color: var(--bklist-gradient-start);
-  color: #fff;
+  color: var(--llt-action-on-primary);
 }
 
 .bklist-letters__btn--active:hover {
-  color: #fff;
+  color: var(--llt-action-on-primary);
 }
 
 /* ── Active Filters / Tags ── */
@@ -336,8 +335,8 @@
 }
 
 .bklist-tags__item:hover {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--llt-error-text);
+  color: var(--llt-error-text);
 }
 
 .bklist-tags__item svg {
@@ -352,7 +351,7 @@
 .bklist-tags__clear {
   font-size: 0.8125rem;
   font-weight: 500;
-  color: #ef4444;
+  color: var(--llt-error-text);
   text-decoration: none;
   margin-left: 0.25rem;
   transition: opacity 0.2s ease;
@@ -402,7 +401,7 @@
 .bklist-sort__btn--active {
   border-color: var(--bklist-gradient-start);
   color: var(--bklist-gradient-start);
-  background: rgba(236, 72, 153, 0.06);
+  background: var(--llt-info-bg);
 }
 
 /* ── Book Cards ── */
@@ -425,7 +424,7 @@
 
 .bklist-card:hover {
   border-color: var(--bklist-gradient-start);
-  box-shadow: 0 4px 16px rgba(236, 72, 153, 0.08);
+  box-shadow: 0 4px 16px rgba(var(--llt-shadow-rgb), 0.08);
   transform: translateY(-1px);
 }
 
@@ -493,7 +492,6 @@
 .bklist-card__last-read {
   font-size: 0.6875rem;
   color: var(--bklist-text-muted);
-  opacity: 0.75;
 }
 
 /* Meta */
@@ -504,35 +502,6 @@
   gap: 0.375rem;
   flex-shrink: 0;
   min-width: 44px;
-}
-
-.bklist-card__level {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.25rem 0.5rem;
-  border-radius: 6px;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.bklist-card__level--a {
-  background: rgba(34, 197, 94, 0.1);
-  color: #16a34a;
-  border: 1px solid rgba(34, 197, 94, 0.25);
-}
-
-.bklist-card__level--b {
-  background: rgba(6, 182, 212, 0.1);
-  color: #0891b2;
-  border: 1px solid rgba(6, 182, 212, 0.25);
-}
-
-.bklist-card__level--c {
-  background: rgba(245, 158, 11, 0.1);
-  color: #d97706;
-  border: 1px solid rgba(245, 158, 11, 0.25);
 }
 
 .bklist-card__chapters {
@@ -562,7 +531,7 @@
 .bklist-card__progress-bar {
   width: 100%;
   height: 6px;
-  background: #f1f5f9;
+  background: var(--llt-surface-page);
   border-radius: 3px;
   overflow: hidden;
   display: flex;
@@ -621,25 +590,25 @@
 }
 
 .bklist-card__btn--read {
-  background: linear-gradient(135deg, var(--bklist-gradient-start) 0%, var(--bklist-gradient-end) 100%);
-  color: #fff;
+  background: var(--llt-action-primary);
+  color: var(--llt-action-on-primary);
 }
 
 .bklist-card__btn--read:hover {
   opacity: 0.9;
   transform: translateY(-1px);
-  color: #fff;
+  color: var(--llt-action-on-primary);
 }
 
 .bklist-card__btn--continue {
-  background: var(--bklist-green);
-  color: #fff;
+  background: var(--llt-action-primary);
+  color: var(--llt-action-on-primary);
 }
 
 .bklist-card__btn--continue:hover {
-  background: var(--bklist-green-dark);
+  background: var(--llt-action-hover);
   transform: translateY(-1px);
-  color: #fff;
+  color: var(--llt-action-on-primary);
 }
 
 .bklist-card__btn--icon {
@@ -721,12 +690,12 @@
 }
 
 .bklist-pagination__page--active {
-  background: linear-gradient(135deg, var(--bklist-gradient-start) 0%, var(--bklist-gradient-end) 100%);
-  color: #fff;
+  background: var(--llt-action-primary);
+  color: var(--llt-text-primary);
 }
 
 .bklist-pagination__page--active:hover {
-  color: #fff;
+  color: var(--llt-text-primary);
 }
 
 .bklist-pagination__ellipsis {

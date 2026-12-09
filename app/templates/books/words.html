@@ -1,8 +1,14 @@
 {% extends 'base.html' %}
+{% set cabinet_theme_enabled = true %}
+{% block styles %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5') }}">
+{% endblock %}
 
 {% block title %}{{ _('Words from') }} {{ book.title }} - {{ _('English Learning App') }}{% endblock %}
 
 {% block content %}
+<div class="books-page">
 <div class="row mb-4">
     <div class="col-md-8">
         <nav aria-label="breadcrumb">
@@ -270,5 +276,6 @@
             </div>
         </div>
     </div>
+</div>
 </div>
 {% endblock %}

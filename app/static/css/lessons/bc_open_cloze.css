@@ -43,21 +43,21 @@
 }
 
 .gap-input.correct {
-  border-color: #4caf50;
-  background: rgba(76, 175, 80, 0.1);
+  border-color: var(--llt-success-text);
+  background: var(--llt-success-bg);
 }
 
 .gap-input.incorrect {
-  border-color: #f44336;
-  background: rgba(244, 67, 54, 0.1);
+  border-color: var(--llt-error-text);
+  background: var(--llt-error-bg);
 }
 
 .correction {
   display: inline-block;
   margin-left: 0.5rem;
   padding: 0.25rem 0.5rem;
-  background: #e8f5e9;
-  color: #2e7d32;
+  background: var(--llt-surface-page);
+  color: var(--llt-success-text);
   border-radius: var(--radius-sm);
   font-size: 0.875rem;
   font-weight: 500;

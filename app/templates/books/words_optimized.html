@@ -1,8 +1,14 @@
 {% extends 'base.html' %}
+{% set cabinet_theme_enabled = true %}
+{% block styles %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5') }}">
+{% endblock %}
 
 {% block title %}{{ book.title }} - {{ _('Список слов') }}{% endblock %}
 
 {% block content %}
+<div class="books-page">
 <div class="container py-4">
     <div class="row justify-content-center">
         <div class="col-lg-10">
@@ -157,7 +163,7 @@
                     </td>
                     <td>
                         {% if word.level %}
-                        <span class="word-level level-{{ word.level }}">{{ word.level }}</span>
+                        <span class="book-level-label">{{ word.level }}</span>
                         {% else %}
                         <span class="text-muted">-</span>
                         {% endif %}
@@ -263,6 +269,7 @@
 <!-- Audio Element -->
 <audio id="audioPlayer" class="audio-hidden"></audio>
 
+</div>
 {% endblock %}
 
 {% block scripts %}

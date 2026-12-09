@@ -1,6 +1,6 @@
 {% extends "curriculum/book_courses/lessons/_lesson_base.html" %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/bc_match_headings.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/bc_match_headings.css', v='20261209-brand-5') }}">
 {% endblock %}
 
 
@@ -246,9 +246,11 @@ function checkAnswers() {
 
     if (userAnswer && correctHeading && userAnswer === correctHeading.id) {
       slot.classList.add('correct');
+      bookAnswerVerdict(slot, true);
       correctCount++;
     } else {
       slot.classList.add('incorrect');
+      bookAnswerVerdict(slot, false);
       // Show correct answer
       if (correctHeading) {
         const correction = document.createElement('div');

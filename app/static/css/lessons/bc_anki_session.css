@@ -21,15 +21,15 @@
 }
 
 .stat-item.new {
-  background: #e3f2fd;
+  background: var(--llt-info-bg);
 }
 
 .stat-item.learning {
-  background: #fff3e0;
+  background: var(--llt-hint-bg);
 }
 
 .stat-item.review {
-  background: #e8f5e9;
+  background: var(--llt-surface-page);
 }
 
 .stat-count {
@@ -37,9 +37,9 @@
   font-weight: 700;
 }
 
-.stat-item.new .stat-count { color: #1976d2; }
-.stat-item.learning .stat-count { color: #f57c00; }
-.stat-item.review .stat-count { color: #388e3c; }
+.stat-item.new .stat-count { color: var(--llt-info-text); }
+.stat-item.learning .stat-count { color: var(--llt-hint-text); }
+.stat-item.review .stat-count { color: var(--llt-success-text); }
 
 .stat-label {
   font-size: 0.75rem;
@@ -136,35 +136,35 @@
 }
 
 .rating-btn.again {
-  border-color: #f44336;
+  border-color: var(--llt-error-text);
 }
 
 .rating-btn.again:hover {
-  background: rgba(244, 67, 54, 0.1);
+  background: var(--llt-error-bg);
 }
 
 .rating-btn.hard {
-  border-color: #ff9800;
+  border-color: var(--llt-hint-text);
 }
 
 .rating-btn.hard:hover {
-  background: rgba(255, 152, 0, 0.1);
+  background: var(--llt-hint-bg);
 }
 
 .rating-btn.good {
-  border-color: #4caf50;
+  border-color: var(--llt-success-text);
 }
 
 .rating-btn.good:hover {
-  background: rgba(76, 175, 80, 0.1);
+  background: var(--llt-success-bg);
 }
 
 .rating-btn.easy {
-  border-color: #2196f3;
+  border-color: var(--llt-brand-accent);
 }
 
 .rating-btn.easy:hover {
-  background: rgba(33, 150, 243, 0.1);
+  background: var(--llt-info-bg);
 }
 
 .rating-time {
@@ -177,10 +177,10 @@
   font-weight: 600;
 }
 
-.rating-btn.again .rating-text { color: #f44336; }
-.rating-btn.hard .rating-text { color: #ff9800; }
-.rating-btn.good .rating-text { color: #4caf50; }
-.rating-btn.easy .rating-text { color: #2196f3; }
+.rating-btn.again .rating-text { color: var(--llt-error-text); }
+.rating-btn.hard .rating-text { color: var(--llt-hint-text); }
+.rating-btn.good .rating-text { color: var(--llt-success-text); }
+.rating-btn.easy .rating-text { color: var(--llt-info-text); }
 
 .rating-hint {
   margin-top: 1rem;

@@ -1,0 +1,122 @@
+/* Catalogue and book detail pages share book metadata treatments. */
+.book-access-label,
+.book-level-label {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: .2rem .55rem;
+  border-radius: var(--radius-full);
+  color: var(--llt-info-text);
+  background: var(--llt-info-bg);
+  font: var(--llt-type-caption-weight) var(--llt-type-caption-size)/var(--llt-type-caption-leading) var(--llt-font-sans);
+}
+
+.book-access-label--draft {
+  color: var(--llt-hint-text);
+  background: var(--llt-hint-bg);
+}
+
+.book-progress-start,
+.book-progress-end { stop-color: var(--llt-brand-accent); }
+
+.book-progress-label {
+  fill: var(--llt-text-primary);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.books-page h1 {
+  font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+  overflow-wrap: anywhere;
+}
+
+.books-page .page-header-primary,
+.books-page .book-hero,
+.books-page .words-header {
+  background: var(--llt-surface-accent);
+  color: var(--llt-text-primary);
+}
+
+.books-page .book-hero::before { content: none; }
+
+.books-page .book-cover img,
+.books-page img.book-cover,
+.books-page img.book-cover-hero,
+.books-page .bklist-card__cover-img,
+.books-page .rs-card__cover img {
+  filter: none;
+}
+
+html[data-theme="dark"] .books-page :is(.book-cover, img.book-cover-hero, .bklist-card__cover, .rs-card__cover) {
+  outline: 1px solid var(--llt-border-subtle);
+  outline-offset: -1px;
+}
+
+.books-page :is(.card, .card-body, .col-md-3, .col-md-8, .col-lg-10) { min-width: 0; }
+.books-page :is(.book-hero h1, .card-title, .breadcrumb) { overflow-wrap: anywhere; }
+.books-page .badge.book-level-label { color: var(--llt-info-text); }
+
+.books-page .bg-light {
+  background-color: var(--llt-surface-page) !important;
+  color: var(--llt-text-primary);
+}
+
+.books-page .badge.bg-secondary {
+  background-color: var(--llt-surface-accent) !important;
+  color: var(--llt-text-primary);
+}
+
+.books-page .filter-chip.active {
+  background: var(--llt-info-bg);
+  color: var(--llt-info-text);
+  border-color: var(--llt-brand-accent);
+}
+
+.books-page :is(.btn-primary-gradient, .btn-success-gradient) {
+  background: var(--llt-action-primary);
+  color: var(--llt-action-on-primary);
+}
+
+.books-page :is(.btn-primary-gradient, .btn-success-gradient):hover {
+  background: var(--llt-action-hover);
+  color: var(--llt-action-on-primary);
+}
+
+.books-page .form-select {
+  appearance: auto;
+  background-image: none;
+  background-color: var(--llt-surface-card);
+  color: var(--llt-text-primary);
+  border-color: var(--llt-border-control);
+}
+
+.books-page .rs-search__input,
+.books-page #bookSearch { border-color: var(--llt-border-control); }
+
+@media (prefers-reduced-motion: reduce) {
+  .books-page *,
+  .books-page *::before,
+  .books-page *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+.books-page .page-header-primary .form-control:not(:disabled),
+.books-page .bklist-hero input { border-color: var(--llt-brand-accent); }
+
+.books-page .book-hero :is(.text-light, .text-white-50) { color: var(--llt-text-secondary) !important; }
+.books-page .book-hero a.text-light { color: var(--llt-brand-accent) !important; }
+.books-page .words-header a.text-white-50 { color: var(--llt-brand-accent) !important; }
+.books-page .words-header .text-white { color: var(--llt-text-primary) !important; }
+.books-page .stats-bar { background: var(--llt-surface-card); }
+.books-page .stats-bar .stat-label { color: var(--llt-text-secondary); }
+.books-page :is(.stat-number, .stat-card) .text-primary,
+.books-page .stat-number.text-primary,
+.books-page .stat-number.text-info { color: var(--llt-info-text) !important; }
+.books-page .stat-number.text-success { color: var(--llt-info-text) !important; }
+.books-page .stat-number.text-warning { color: var(--llt-success-text) !important; }
+.books-page .card-header.bg-primary :is(h2, h3, h4, h5) { color: var(--llt-action-on-primary); }
+.books-page :is(.filter-chip, .badge) { white-space: normal; overflow-wrap: anywhere; }
+.books-page select.form-select { background-image: none; }

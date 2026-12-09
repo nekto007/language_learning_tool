@@ -160,3 +160,52 @@ def test_grammar_lab_uses_semantic_colors() -> None:
             source = _without_comments(source_file.read_text())
             assert not literal.search(source), source_file.name
             assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), source_file.name
+
+
+def test_books_and_reader_use_semantic_colors() -> None:
+    templates = ROOT / 'app/templates'
+    books = (
+        'list', 'list_optimized', 'details', 'details_optimized', 'read_selection',
+        'words', 'words_optimized', 'reader_base', 'reader_simple',
+        '_access_label', '_chapter_label', '_course_catalog_link', '_short_reading_card',
+    )
+    for template in (
+        *(templates / 'books' / f'{name}.html' for name in books),
+        *(templates / 'curriculum/book_courses').rglob('*.html'),
+    ):
+        source = template.read_text()
+        assert not STYLE_TAG.search(source), template.name
+        assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), template.name
+        if template.stem in ('reader_base', '_lesson_base') or (
+            not template.name.startswith('_')
+            and template.parent.name != 'lessons'
+            and template.stem != 'reader_simple'
+        ):
+            assert 'cabinet_theme_enabled = true' in source, template.name
+
+    css_path = ROOT / 'app/static/css'
+    literal = re.compile(r'#[\da-f]{3,8}\b|%23[\da-f]{3,8}\b|\brgba?\(\s*\d|:\s*(?:white|black)\s*;', re.I)
+    for css in (
+        *(file for file in (css_path / 'books').glob('*.css') if not file.name.startswith('edit_')),
+        *(css_path / 'curriculum').glob('bc_*.css'),
+        *(css_path / 'lessons').glob('bc_*.css'),
+    ):
+        assert not literal.search(_without_comments(css.read_text())), css.name
+
+    design = DESIGN_SYSTEM.read_text()
+    for start, end in (
+        ('Book Details Components', 'Study Welcome Hero'),
+        ('Reading Interface (Books)', 'Book Cover Styles'),
+    ):
+        section = design.split(start, 1)[1].split(end, 1)[0]
+        for declarations in re.findall(r'\{([^{}]*)\}', _without_comments(section)):
+            assert not literal.search(declarations), declarations.strip()
+
+
+def test_reader_shell_uses_cabinet_theme_and_keeps_reader_measure() -> None:
+    shell = (ROOT / 'app/templates/books/reader_base.html').read_text()
+    assert shell.index('cabinet-theme.js') < shell.index('design-system.css')
+    assert 'data-cabinet-theme-enabled data-cabinet-reader-theme' in shell
+    css = (ROOT / 'app/static/css/books/reader_simple.css').read_text()
+    assert '--reader-measure: 56ch;' in css
+    assert '--reader-leading: var(--llt-type-body-leading);' in css

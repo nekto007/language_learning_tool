@@ -1,9 +1,16 @@
 {% extends 'base.html' %}
+{% set cabinet_theme_enabled = true %}
+{% from "books/_access_label.html" import access_label %}
+{% block styles %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5') }}">
+{% endblock %}
 {% from "books/_chapter_label.html" import chapter_label %}
 
 {% block title %}{{ book.title }} - {{ _('Изучение английского') }}{% endblock %}
 
 {% block content %}
+<div class="books-page">
 <div class="row mb-4">
     <div class="col-md-8">
         <nav aria-label="breadcrumb">
@@ -20,8 +27,9 @@
                 <span class="me-3"><i class="fas fa-user me-1"></i> {{ book.author }}</span>
             {% endif %}
 
+            {{ access_label(book) }}
             {% if book.level %}
-                <span class="badge bg-primary me-2">{{ book.level }}</span>
+                <span class="badge book-level-label me-2">{{ book.level }}</span>
             {% endif %}
         </div>
 
@@ -86,7 +94,7 @@
                             {% if book.level %}
                             <li class="list-group-item d-flex justify-content-between">
                                 <span>{{ _('Level') }}</span>
-                                <span class="badge bg-primary">{{ book.level }}</span>
+                                <span class="badge book-level-label">{{ book.level }}</span>
                             </li>
                             {% endif %}
                             
@@ -412,6 +420,7 @@
 {% block scripts %}
 {{ super() }}
 <script src="{{ url_for('static', filename='js/books/details.js') }}?v=1"></script>
+</div>
 {% endblock %}
 
 {% endblock %}
