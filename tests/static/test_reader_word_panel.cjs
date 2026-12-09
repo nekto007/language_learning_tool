@@ -14,16 +14,19 @@ function setup() {
     const ids = ['translationPopup','popupWord','popupTranslation','popupActions','popupStatus'];
     ids.forEach(id=>nodes.set(id,element()));
     const requests=[];
+    const anchored=[];
     const document={getElementById:id=>nodes.get(id), createElement:element, addEventListener(){},
         querySelector:()=>nodes.get('popupActions').children.find(x=>x.dataset.action==='add-to-learning')};
     const context=vm.createContext({document,window:{location:{href:'https://example.invalid/books/1/read'},addEventListener(){}},URL,
         fetch:(url,body)=>new Promise(resolve=>requests.push({url,body,resolve})),
-        Audio:class {play(){return Promise.resolve()} pause(){}},console});
+        Audio:class {play(){return Promise.resolve()} pause(){}},console,
+        // Layout lives above the evaluated fragment; record that a click asks for it.
+        anchorWordPanel:()=>anchored.push(context.selectedReaderWord)});
     const source=readFileSync('app/templates/books/reader_simple.html','utf8');
     vm.runInContext(source.slice(source.indexOf('let wordPanelRevision ='),source.indexOf('\nmakeWordsClickable();')),context);
     const choose=word=>{const el=element();el.dataset.word=word;context.handleWordClick({stopPropagation(){},currentTarget:el});return el};
     const reply=async(index,data,ok=true)=>{requests[index].resolve({ok,json:async()=>data});await new Promise(setImmediate)};
-    return {context,nodes,requests,choose,reply};
+    return {context,nodes,requests,choose,reply,anchored};
 }
 test('switching words and closing invalidate late dictionary responses',async()=>{
     const t=setup(), first=t.choose('school'); t.choose('book');
@@ -53,4 +56,8 @@ test('save double-clicks deduplicate, failure allows retry, late save cannot ove
     await t.reply(3,{translation:'книга',id:8});await t.reply(2,{success:true});
     assert.equal(t.nodes.get('popupActions').children[0].textContent,'+ Учить');
     assert.equal(t.nodes.get('popupStatus').textContent,'');
+});
+test('opening a word asks to place the card beside it',()=>{
+    const t=setup();t.choose('school');
+    assert.equal(t.anchored.length,1);
 });

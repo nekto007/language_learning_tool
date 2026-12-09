@@ -1168,8 +1168,6 @@ function anchorReaderPanel(panel, rect) {
 }
 window.LLTAnchorReaderPanel = anchorReaderPanel;
 
-let wordPanelRevision = 0;
-let selectedReaderWord = null;
 function anchorWordPanel() {
     const popup = document.getElementById('translationPopup');
     if (popup.style.display === 'none' || !selectedReaderWord) return;
@@ -1178,6 +1176,9 @@ function anchorWordPanel() {
 if (window.ResizeObserver) new ResizeObserver(anchorWordPanel).observe(document.getElementById('translationPopup'));
 readerBody.addEventListener('scroll', anchorWordPanel, {passive: true});
 window.addEventListener('resize', anchorWordPanel);
+
+let wordPanelRevision = 0;
+let selectedReaderWord = null;
 let readerWordAudio = null;
 function hideTranslationPopup(restoreFocus = false) {
     wordPanelRevision++;
