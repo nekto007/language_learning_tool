@@ -119,7 +119,7 @@ class TestSettingMeta:
             assert SETTING_META[key]['description']
 
     def test_meta_types_are_known(self):
-        allowed_types = {'bool', 'int', 'str', 'email', 'url'}
+        allowed_types = {'bool', 'int', 'str', 'email', 'url', 'choice'}
         for key, meta in SETTING_META.items():
             assert meta['type'] in allowed_types, (
                 f'{key!r} has unknown type {meta["type"]!r}'
@@ -190,3 +190,13 @@ class TestValidateSettingValue:
     def test_unknown_key_treated_as_string(self):
         # An unknown key falls back to type='str' with no max_length.
         assert validate_setting_value('totally_unknown_key', '  hi  ') == 'hi'
+
+
+def test_learner_failure_alert_mode_default_and_validation(db_session) -> None:
+    key = 'learner_failure_alert_mode'
+    assert get_site_setting(key, db_session=db_session) == 'all'
+    assert validate_setting_value(key, ' all ') == 'all'
+    assert validate_setting_value(key, 'threshold') == 'threshold'
+    for invalid in ('', 'unexpected'):
+        with pytest.raises(SettingValidationError):
+            validate_setting_value(key, invalid)

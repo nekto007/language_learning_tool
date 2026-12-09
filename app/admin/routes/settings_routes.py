@@ -64,6 +64,9 @@ def settings_save():
                 # Unchecked checkboxes simply don't appear in form data — treat
                 # absence as 'false' rather than as a missing required field.
                 raw = 'true' if request.form.get(key) else 'false'
+            elif SETTING_META.get(key, {}).get('type') == 'choice' and key not in request.form:
+                # Older forms may not contain a newly introduced choice.
+                raw = get_site_setting(key) or SETTING_DEFAULTS[key]
             else:
                 raw = request.form.get(key, '')
             new_values[key] = validate_setting_value(key, raw)

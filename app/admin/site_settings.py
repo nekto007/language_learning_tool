@@ -19,6 +19,7 @@ SETTING_DEFAULTS: dict[str, str] = {
     # Feature flags
     'daily_race_enabled': 'true',
     'streak_shield_enabled': 'true',
+    'learner_failure_alert_mode': 'all',
     # SEO defaults
     # site_title intentionally empty — templates fall back to their built-in
     # default copy when no admin has configured a value yet (prevents a silent
@@ -77,6 +78,14 @@ SETTING_META: dict[str, dict[str, str]] = {
     'streak_shield_enabled': {
         'type': 'bool',
         'description': 'Включает защиту streak: пропущенный день не сбрасывает серию, если щит активен.',
+    },
+    'learner_failure_alert_mode': {
+        'type': 'choice',
+        'choices': 'all,threshold',
+        'description': (
+            'Все сбои: одна сводка новых системных сбоев каждые 5 минут. '  # noqa: RUF001
+            'По порогам: тревоги при серверной ошибке или серии сбоев.'
+        ),
     },
     'site_title': {
         'type': 'str',
@@ -194,9 +203,7 @@ def validate_setting_value(key: str, raw_value: str) -> str:
     min/max clamping; url/email inputs reject obviously broken values).
     Raises SettingValidationError when the value cannot be normalised.
 
-    Empty strings are allowed for non-bool types — callers explicitly clear
-    a setting by submitting an empty form field, so blanks should never
-    trigger a validation failure.
+    Text fields may be cleared with an empty value. Choices require a valid option.
     """
     meta = SETTING_META.get(key, {})
     value_type = meta.get('type', 'str')
@@ -211,6 +218,12 @@ def validate_setting_value(key: str, raw_value: str) -> str:
         raise SettingValidationError(
             f'{key}: ожидалось булево значение, получено {raw_value!r}'
         )
+
+    if value_type == 'choice':
+        choices = meta['choices'].split(',')
+        if raw in choices:
+            return raw
+        raise SettingValidationError(f'{key}: выберите одно из значений: {", ".join(choices)}')
 
     if value_type == 'int':
         if raw == '':

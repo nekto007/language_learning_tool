@@ -97,6 +97,7 @@ def test_flash_records_only_actionable_categories_for_cached_user(app: Flask) ->
         flash('anonymous', 'warning')
     rows = Event.query.filter_by(request_id=rid).order_by(Event.id).all()
     assert [row.message for row in rows] == ['Message warning', 'Message danger', 'Message error']
+    assert [row.flash_category for row in rows] == ['warning', 'danger', 'error']
     assert all(row.source == 'page' and row.status is None and row.user_id == 1234567 for row in rows)
 
 
@@ -126,8 +127,10 @@ def event(now: datetime, **fields: object) -> Event:
 def test_alert_thresholds_dedup_and_retention(
     admin_user, db_session, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from app.admin.site_settings import set_site_setting
     from app.auth.models import User
 
+    set_site_setting('learner_failure_alert_mode', 'threshold', db_session=db_session)
     assert not inspect(db.engine).get_foreign_keys(Event.__tablename__)
     now = datetime(2001, 1, 1, 12)
     telegram = Mock()
@@ -253,7 +256,7 @@ def test_scheduler_registers_monitor_in_dedicated_process(
     job = clock.add_job.call_args
     assert clock.add_job.call_count == 1
     assert job.args == (scheduler._check_learner_failures, 'interval')
-    assert job.kwargs['minutes'] == 15 and job.kwargs['max_instances'] == 1
+    assert job.kwargs['minutes'] == 5 and job.kwargs['max_instances'] == 1
 
 
 def test_bearer_failure_keeps_verified_identity_in_after_request(app: Flask, test_user) -> None:

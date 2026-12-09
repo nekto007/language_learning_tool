@@ -134,7 +134,7 @@ def create_app(config_class=Config):
     app.config.setdefault('COMPRESS_MIN_SIZE', 500)
     Compress(app)
 
-    from app.monitoring.recording import register_failure_monitoring
+    from app.monitoring.recording import mark_csrf_failure, register_failure_monitoring
     register_failure_monitoring(app)
 
     # Import all models in dependency order - MUST happen before any blueprint that uses models
@@ -373,6 +373,7 @@ def create_app(config_class=Config):
     def handle_csrf_error(e):
         from flask import jsonify, request
 
+        mark_csrf_failure()
         # Return JSON for AJAX requests and API endpoints
         is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
         is_api = request.path.startswith('/api/')

@@ -57,6 +57,24 @@
             </div>
         </div>
 
+        <div class="col-12">
+            <section class="card" aria-labelledby="learner-failure-settings-title">
+                <div class="card-header">
+                    <h2 class="h5 mb-0" id="learner-failure-settings-title">Сбои у учеников</h2>
+                </div>
+                <div class="card-body">
+                    <label class="form-label" for="learner_failure_alert_mode">Режим уведомлений</label>
+                    <select class="form-select" id="learner_failure_alert_mode" name="learner_failure_alert_mode"
+                            aria-describedby="learner-failure-mode-help">
+                        {% for value, label in [('all', 'Все сбои'), ('threshold', 'По порогам')] %}
+                        <option value="{{ value }}"{% if settings.learner_failure_alert_mode == value %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text" id="learner-failure-mode-help">{{ setting_meta.learner_failure_alert_mode.description }}</div>
+                </div>
+            </section>
+        </div>
+
         <!-- SEO Defaults -->
         <div class="col-12">
             <div class="card">

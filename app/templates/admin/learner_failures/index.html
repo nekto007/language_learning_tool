@@ -9,7 +9,7 @@
     <div class="col-sm-3">
         <label for="failure-days" class="form-label">Период</label>
         <select id="failure-days" name="days" class="form-select">
-            {% for value, label in [(1, '1 день'), (7, '7 дней'), (30, '30 дней')] %}
+            {% for value, label in [(1, '1 день'), (7, '7 дней'), (30, '30 дней'), (60, '60 дней')] %}
             <option value="{{ value }}"{% if days == value %} selected{% endif %}>{{ label }}</option>
             {% endfor %}
         </select>
@@ -23,6 +23,7 @@
         <label for="failure-code" class="form-label">Код ошибки</label>
         <input id="failure-code" name="error_code" maxlength="64" class="form-control" value="{{ error_code }}">
     </div>
+    {% if anonymous %}<input type="hidden" name="anonymous" value="1">{% endif %}
     {% if endpoint %}<input type="hidden" name="endpoint" value="{{ endpoint }}">{% endif %}
     <div class="col-sm-2"><button class="btn btn-primary" type="submit">Показать</button></div>
 </form>
@@ -30,7 +31,8 @@
 <section class="card mb-4" aria-labelledby="failure-summary-title">
     <div class="card-body">
         <h2 class="h5" id="failure-summary-title">Сводка</h2>
-        {% if endpoint %}<p>Обработчик <code>{{ endpoint }}</code> · <a href="{{ url_for('learner_failure_admin.index', days=days, user_id=user_id, error_code=error_code) }}">Все обработчики</a></p>{% endif %}
+        {% if anonymous %}<p>Анонимные события · <a href="{{ url_for('learner_failure_admin.index', days=days, error_code=error_code) }}">Все ученики и анонимные события</a></p>{% endif %}
+        {% if endpoint %}<p>Обработчик <code>{{ endpoint }}</code> · <a href="{{ url_for('learner_failure_admin.index', days=days, user_id=user_id, error_code=error_code, anonymous=1 if anonymous else none) }}">Все обработчики</a></p>{% endif %}
         {% if summary %}
         <div class="overflow-auto" tabindex="0" role="region" aria-label="Сводка сбоев">
             <table class="table table-sm align-middle mb-0">
