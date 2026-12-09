@@ -1,0 +1,2 @@
+.li-self-assess span { min-width: 0; }
+.li-self-assess input[type="checkbox"] { flex-shrink: 0; }

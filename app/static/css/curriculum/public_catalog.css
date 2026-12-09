@@ -1,12 +1,12 @@
 .pcat-page {
   --pcat-font: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
-  --pcat-primary: var(--info-600);
-  --pcat-gradient: linear-gradient(135deg, var(--info-600) 0%, #0ea5e9 100%);
-  --pcat-surface: #ffffff;
-  --pcat-surface-alt: #f8fafc;
-  --pcat-text: #0f172a;
-  --pcat-text-muted: #64748b;
-  --pcat-border: #e2e8f0;
+  --pcat-primary: var(--llt-brand-accent);
+  --pcat-gradient: var(--llt-surface-accent);
+  --pcat-surface: var(--llt-surface-card);
+  --pcat-surface-alt: var(--llt-surface-page);
+  --pcat-text: var(--llt-text-primary);
+  --pcat-text-muted: var(--llt-text-secondary);
+  --pcat-border: var(--llt-border-subtle);
   --pcat-radius: 16px;
   --pcat-radius-sm: 10px;
   font-family: var(--pcat-font);
@@ -37,14 +37,14 @@
   text-decoration: none; transition: all 0.2s; display: block;
 }
 .pcat-card:hover {
-  transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+  transform: translateY(-3px); box-shadow: 0 8px 24px rgba(var(--llt-shadow-rgb), 0.08);
   border-color: var(--pcat-primary);
 }
 
 .pcat-card__level {
   display: inline-flex; align-items: center; justify-content: center;
   width: 48px; height: 48px; border-radius: 12px;
-  background: var(--pcat-gradient); color: #fff;
+  background: var(--pcat-gradient); color: var(--llt-text-primary);
   font-size: 1rem; font-weight: 800; margin-bottom: 1rem;
 }
 
@@ -65,10 +65,10 @@
 .pcat-banner__desc { font-size: 0.95rem; color: var(--pcat-text-muted); margin: 0 0 1.25rem; }
 .pcat-banner__btn {
   display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 2rem;
-  background: var(--pcat-gradient); color: #fff !important; border-radius: var(--pcat-radius-sm);
+  background: var(--llt-action-primary); color: var(--llt-action-on-primary) !important; border-radius: var(--pcat-radius-sm);
   font-size: 0.95rem; font-weight: 700; text-decoration: none; transition: all 0.2s;
 }
-.pcat-banner__btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(var(--info-600-rgb),0.35); color: #fff; }
+.pcat-banner__btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(var(--llt-brand-accent-rgb),0.35); color: var(--llt-action-on-primary); }
 
 @media (max-width: 640px) {
   .pcat-hero__title { font-size: 1.5rem; }

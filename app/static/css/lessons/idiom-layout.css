@@ -1,0 +1,6 @@
+/* A11Y: respect prefers-reduced-motion — disable idiom card transitions/animations */
+  @media (prefers-reduced-motion: reduce) {
+    .idiom-lesson *,
+    .idiom-card,
+    .idiom-meaning-block { transition: none !important; animation: none !important; }
+  }

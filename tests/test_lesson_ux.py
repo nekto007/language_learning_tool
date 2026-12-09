@@ -326,13 +326,21 @@ class TestPlanContextHidesCurriculumNext:
     templates that force ``display: inline-flex`` on them.
     """
 
+    @staticmethod
+    def _linked_lesson_css(html: str) -> str:
+        from pathlib import Path
+
+        assert '/static/css/lessons/lesson-base.css?' in html
+        return (Path(__file__).resolve().parents[1]
+                / 'app/static/css/lessons/lesson-base.css').read_text(encoding='utf-8')
+
     @patch('app.curriculum.security.check_lesson_access', return_value=True)
     @patch('app.curriculum.security.check_module_access', return_value=True)
     def test_plan_mode_css_hides_footer_and_daily_plan_widget(
         self, mock_sec_module, mock_sec_lesson,
         authenticated_client, empty_content_lesson, db_session,
     ):
-        """The scoped CSS in lesson_base_template.html must declare a sibling
+        """The linked lesson stylesheet must declare a sibling
         selector that hides ``#lesson-footer`` when the completion block is in
         plan mode — otherwise curriculum-next buttons would bleed through.
 
@@ -344,10 +352,11 @@ class TestPlanContextHidesCurriculumNext:
         # Footer is hidden via the style-based sibling selector (keys off
         # showLessonCompletion's inline display:block rather than the
         # data-attribute, which is set later in the plan branch).
-        assert '#lesson-completion[style*="display: block"] ~ #lesson-footer' in html
+        css = self._linked_lesson_css(html)
+        assert '#lesson-completion[style*="display: block"] ~ #lesson-footer' in css
         assert '#daily-plan-next-step' not in html
         # Plan mode hides legacy standalone CTAs inside the completion block.
-        assert '#lesson-completion[data-completion-mode="plan"] [data-standalone-cta]' in html
+        assert '#lesson-completion[data-completion-mode="plan"] [data-standalone-cta]' in css
 
     def test_plan_branch_js_hides_footer_inline(self):
         """The renderer's plan branch must strip the ``lsn-footer--visible``
@@ -389,7 +398,8 @@ class TestPlanContextHidesCurriculumNext:
         assert 'data-next-url="/learn/{}/"'.format(follow_up.id) in html
         # And the style-based sibling rule is present so that URL never becomes
         # reachable when plan mode is active.
-        assert '#lesson-completion[style*="display: block"] ~ #lesson-footer' in html
+        css = self._linked_lesson_css(html)
+        assert '#lesson-completion[style*="display: block"] ~ #lesson-footer' in css
 
 
 @pytest.mark.legacy_lesson_ui

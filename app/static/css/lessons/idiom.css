@@ -5,28 +5,28 @@
 .idiom-progress {
   text-align: center;
   margin-bottom: 1.25rem;
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--llt-text-secondary);
   font-size: 0.9rem;
 }
 .idiom-card {
-  background: #fff;
-  border: 2px solid var(--color-border, #e5e7eb);
+  background: var(--llt-surface-card);
+  border: 2px solid var(--llt-border-control);
   border-radius: 1rem;
   padding: 1.5rem;
   margin-bottom: 1.25rem;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  box-shadow: 0 2px 8px rgba(var(--llt-shadow-rgb), 0.04);
   transition: border-color 0.2s;
 }
 .idiom-card--active {
-  border-color: var(--color-primary, #6366f1);
+  border-color: var(--llt-brand-accent);
 }
 .idiom-card--done {
-  border-color: var(--color-success, #10b981);
+  border-color: var(--llt-success-text);
 }
 .idiom-phrase {
   font-size: 1.5rem;
   font-weight: 700;
-  color: var(--color-primary, #6366f1);
+  color: var(--llt-brand-accent);
   margin: 0 0 0.25rem;
   line-height: 1.3;
 }
@@ -42,12 +42,12 @@
   opacity: 1;
 }
 .idiom-meaning {
-  background: var(--color-bg-secondary, #f9fafb);
-  border-left: 3px solid var(--color-primary, #6366f1);
+  background: var(--llt-surface-page);
+  border-left: 3px solid var(--llt-brand-accent);
   border-radius: 0 0.5rem 0.5rem 0;
   padding: 0.75rem 1rem;
   font-size: 1rem;
-  color: var(--color-text, #1f2937);
+  color: var(--llt-text-primary);
   margin-bottom: 0.75rem;
 }
 .idiom-meaning-label {
@@ -55,15 +55,15 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--llt-text-secondary);
   margin-bottom: 0.25rem;
 }
 .idiom-example {
-  background: #ede9fe;
+  background: var(--llt-surface-accent);
   border-radius: 0.5rem;
   padding: 0.75rem 1rem;
   font-style: italic;
-  color: #4c1d95;
+  color: var(--llt-info-text);
   font-size: 0.95rem;
   margin-bottom: 0.75rem;
 }
@@ -72,7 +72,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #4f46e5;
+  color: var(--llt-info-text);
   margin-bottom: 0.25rem;
 }
 .idiom-actions {
@@ -96,13 +96,13 @@
 .idiom-self-label input[type="checkbox"] {
   width: 1.1rem;
   height: 1.1rem;
-  accent-color: var(--color-primary, #6366f1);
+  accent-color: var(--llt-brand-accent);
 }
 .idiom-done-badge {
   display: none;
   align-items: center;
   gap: 0.5rem;
-  color: var(--color-success, #10b981);
+  color: var(--llt-success-text);
   font-weight: 600;
   font-size: 0.925rem;
   margin-top: 0.75rem;
@@ -116,7 +116,7 @@
   margin-top: 1rem;
 }
 .idiom-done-card {
-  background: #d1fae5;
+  background: var(--llt-success-bg);
   border-radius: 1rem;
   padding: 1.5rem;
   text-align: center;

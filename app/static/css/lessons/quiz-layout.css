@@ -1,0 +1,7 @@
+/* A11Y: respect prefers-reduced-motion — suppress quiz result/modal animations */
+  @media (prefers-reduced-motion: reduce) {
+    .quiz-lesson *,
+    .quiz-results-compact,
+    .quiz-reset-modal,
+    .quiz-reset-modal__dialog { animation: none !important; }
+  }

@@ -213,7 +213,7 @@ function startRecognition(idx) {
 
   const btn = document.getElementById('speak-btn-' + idx);
   btn.disabled = true;
-  btn.innerHTML = '<i class="fas fa-circle" style="color:#ef4444;"></i> {{ _("Слушаю...") }}';
+  btn.innerHTML = '<i class="fas fa-circle pronunciation-recording-icon"></i> {{ _("Слушаю...") }}';
 
   const recognition = new SpeechRecognition();
   currentRecognizer = recognition;

@@ -209,3 +209,35 @@ def test_reader_shell_uses_cabinet_theme_and_keeps_reader_measure() -> None:
     css = (ROOT / 'app/static/css/books/reader_simple.css').read_text()
     assert '--reader-measure: 56ch;' in css
     assert '--reader-leading: var(--llt-type-body-leading);' in css
+
+
+def test_course_catalogue_and_lessons_use_semantic_roles() -> None:
+    templates = ROOT / 'app/templates'
+    curriculum = templates / 'curriculum'
+    lesson_base = templates / 'lesson_base_template.html'
+    private = (
+        *(p for p in curriculum.glob('*.html') if not p.stem.startswith('public_')),
+        *(p for p in (curriculum / 'lessons').glob('*.html') if '{% extends "base.html" %}' in p.read_text() or "{% extends 'base.html' %}" in p.read_text()),
+        lesson_base,
+    )
+    for template in (*private, *curriculum.glob('public_*.html'), *(curriculum / 'lessons').glob('*.html')):
+        source = template.read_text()
+        assert not STYLE_TAG.search(source), template.name
+        assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), template.name
+        if template in private:
+            assert '{% set cabinet_theme_enabled = true %}' in source, template.name
+        else:
+            assert 'cabinet_theme_enabled' not in source, template.name
+
+    css_path = ROOT / 'app/static/css'
+    for family in ('curriculum', 'lessons'):
+        for file in (css_path / family).glob('*.css'):
+            if not file.name.startswith('bc_'):
+                source = _without_comments(file.read_text())
+                assert not COLOR_LITERAL.search(source), file.name
+                assert not re.search(r'var\(--llt-(?:success|error|hint|info)-solid\b', source), file.name
+
+    vocabulary = (css_path / 'lessons/vocabulary.css').read_text()
+    assert '--v-accent: var(--llt-info-text);' in vocabulary
+    assert '--v-tint: var(--llt-info-bg);' in vocabulary
+    assert '--v-action: var(--llt-action-primary);' in vocabulary

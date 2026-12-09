@@ -3,7 +3,7 @@
 {% set block_description = _('Результаты финальной проверки знаний по модулю') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/final_test_results.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/final_test_results.css', v='20261209-brand-6') }}">
 {% endblock %}
 
 {% block lesson_content %}
@@ -61,7 +61,7 @@
         </div>
         <div class="score-card-title">{{ _('Правильных ответов') }}</div>
       </div>
-      <div class="score-card-value">{{ results.correct_answers }}<span style="font-size: 1.5rem; color: #6b7280;">/{{ results.total_questions }}</span></div>
+      <div class="score-card-value">{{ results.correct_answers }}<span class="score-card-total">/{{ results.total_questions }}</span></div>
       <div class="score-card-label">{{ _('из') }} {{ results.total_questions }} {{ _('вопросов') }}</div>
     </div>
 
@@ -180,7 +180,7 @@
   <!-- Share results — компактно, в конце страницы и только при успехе. -->
   {% if results.score >= passing_score %}
   <details style="margin: 1.25rem auto 0; max-width: 520px;">
-    <summary style="cursor: pointer; font-size: 0.85rem; color: #64748b; text-align: center; list-style: none;">
+    <summary class="final-test-result__details-toggle">
       {{ _('Поделиться результатом') }} ↗
     </summary>
     <div style="margin-top: 0.6rem; text-align: center;">

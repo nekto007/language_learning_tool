@@ -9,11 +9,8 @@
 {% set listening_language_mode = listening_language_mode | default('off') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_immersion.css', v='20261129-listened-result') }}">
-<style nonce="{{ csp_nonce }}">
-.li-self-assess span { min-width: 0; }
-.li-self-assess input[type="checkbox"] { flex-shrink: 0; }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_immersion.css', v='20261209-brand-6') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_immersion-layout.css', v='20261209-brand-6') }}">
 {% endblock %}
 
 {% block lesson_content %}

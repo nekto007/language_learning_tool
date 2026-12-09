@@ -64,9 +64,9 @@
   margin-top: .55rem;
 }
 .answer-review__attempts { margin: 0; color: var(--result-muted); }
-.answer-review__attempts s { color: var(--review-error, #a33543); }
+.answer-review__attempts s { color: var(--review-error, var(--llt-error-text)); }
 .answer-review__attempts strong, .answer-review__success { color: var(--result-success); }
-[data-theme="dark"] .answer-review { --review-error: #ffa8b3; }
+[data-theme="dark"] .answer-review { --review-error: var(--llt-error-text); }
 .answer-review__success {
   display: flex;
   gap: .5rem;

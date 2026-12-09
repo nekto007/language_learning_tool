@@ -1,22 +1,12 @@
 :is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .writing-prompt-lesson, .lsn-page:has(.afb-lesson)) {
-  --sentence-card: #fff;
-  --sentence-ink: #161b2b;
-  --sentence-border: #858b9b;
-  --sentence-subtle: #e1e3eb;
-  --sentence-accent: #5143e5;
-  --sentence-action: #5143e5;
-  --sentence-hover: #4335cc;
-  --sentence-note: #eceefb;
-}
-:is([data-theme="dark"], .dark-theme) :is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout], .sentence-completion-lesson, .translation-lesson, .writing-prompt-lesson, .lsn-page:has(.afb-lesson)) {
-  --sentence-card: #1d2032;
-  --sentence-ink: #f2f1fa;
-  --sentence-border: #72778b;
-  --sentence-subtle: #35394d;
-  --sentence-accent: #a49aff;
-  --sentence-action: #6756e9;
-  --sentence-hover: #5143e5;
-  --sentence-note: #2c2948;
+  --sentence-card: var(--llt-surface-card);
+  --sentence-ink: var(--llt-text-primary);
+  --sentence-border: var(--llt-border-control);
+  --sentence-subtle: var(--llt-border-subtle);
+  --sentence-accent: var(--llt-brand-accent);
+  --sentence-action: var(--llt-action-primary);
+  --sentence-hover: var(--llt-action-hover);
+  --sentence-note: var(--llt-surface-accent);
 }
 :is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) h1 {
   font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
@@ -144,7 +134,7 @@
 }
 #guided-practice:is([data-completion-layout], [data-audio-blank-layout], [data-ordering-layout], [data-translation-layout]) .btn-primary,
 .sentence-completion-lesson .lesson-result .lsn-btn--primary {
-  color: #fff;
+  color: var(--llt-action-on-primary);
   background: var(--sentence-action);
   border-color: var(--sentence-action);
 }
@@ -210,7 +200,7 @@
 .writing-prompt-lesson #submit-btn:not(:disabled) {
   background: var(--sentence-action);
   border-color: var(--sentence-action);
-  color: #fff;
+  color: var(--llt-text-primary);
 }
 .writing-prompt-lesson #submit-btn:not(:disabled):hover { background: var(--sentence-hover); }
 

@@ -176,6 +176,9 @@ async function renderedContrast(page, modal) {
             for (const color of new Set(sides.map(side => css['border' + side + 'Color']))) {
                 record(node, 'border', color, 3, node.name || node.type || '', node.parentElement, node.parentElement);
             }
+            // A slider's numeric input value is not painted as text. The
+            // slider boundary is still included in the border checks above.
+            if (node.matches('input[type=range]')) continue;
             const placeholder = node.matches('textarea, input') && !node.value && node.placeholder;
             if (placeholder || node.value && !node.matches('input[type=checkbox], input[type=radio]')) {
                 const ink = placeholder ? getComputedStyle(node, '::placeholder') : css;

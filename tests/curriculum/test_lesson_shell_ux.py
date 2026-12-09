@@ -262,15 +262,17 @@ class TestPrefersReducedMotion:
         src = (TEMPLATES_LESSONS / "vocabulary.html").read_text(encoding="utf-8")
         assert "prefers-reduced-motion: reduce" in src
 
-    def test_quiz_modal_animation_suppressed_by_media_query(self):
-        src = (TEMPLATES_LESSONS / "quiz.html").read_text(encoding="utf-8")
-        assert "prefers-reduced-motion: reduce" in src
-        assert "animation: none" in src
-
-    def test_idiom_transition_suppressed_by_media_query(self):
-        src = (TEMPLATES_LESSONS / "idiom.html").read_text(encoding="utf-8")
-        assert "prefers-reduced-motion: reduce" in src
-        assert "transition: none" in src
+    @pytest.mark.parametrize(
+        ('template', 'stylesheet', 'declaration'),
+        [('quiz.html', 'quiz-layout.css', 'animation: none'),
+         ('idiom.html', 'idiom-layout.css', 'transition: none')],
+    )
+    def test_reduced_motion_stylesheet_is_linked(self, template, stylesheet, declaration):
+        src = (TEMPLATES_LESSONS / template).read_text(encoding="utf-8")
+        assert f'css/lessons/{stylesheet}' in src
+        css = (STATIC_JS.parent / 'css' / 'lessons' / stylesheet).read_text(encoding="utf-8")
+        assert "prefers-reduced-motion: reduce" in css
+        assert declaration in css
 
 
 # ---------------------------------------------------------------------------

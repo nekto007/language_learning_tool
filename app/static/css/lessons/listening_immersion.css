@@ -1,10 +1,10 @@
 .li-audio-card {
-  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
-  color: #fff;
+  background: var(--llt-surface-accent);
+  color: var(--llt-text-primary);
   border-radius: var(--lsn-radius, 16px);
   padding: 1.25rem;
   margin-bottom: 1rem;
-  box-shadow: 0 10px 24px rgba(var(--info-600-rgb), 0.18);
+  box-shadow: 0 10px 24px rgba(var(--llt-brand-accent-rgb), 0.18);
 }
 .li-audio-card h3 {
   margin: 0 0 0.75rem;
@@ -20,9 +20,9 @@
 }
 /* Английский текст — синий тинт под цвет аудио-плеера. */
 .li-transcript-card {
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  border-left: 4px solid #2563eb;
+  background: var(--llt-surface-page);
+  border: 1px solid var(--llt-brand-accent);
+  border-left: 4px solid var(--llt-brand-accent);
   border-radius: var(--lsn-radius, 16px);
   padding: 1.25rem;
   margin-bottom: 1rem;
@@ -30,58 +30,58 @@
 .li-transcript-card h3 {
   margin: 0 0 0.5rem;
   font-size: 1rem;
-  color: #1d4ed8;
+  color: var(--llt-info-text);
   display: flex;
   align-items: center;
   gap: 0.4rem;
 }
-.li-transcript-card h3 i { color: #2563eb; }
+.li-transcript-card h3 i { color: var(--llt-info-text); }
 .li-transcript-body {
   white-space: pre-wrap;
   line-height: 1.7;
-  color: #0f172a;
+  color: var(--llt-info-text);
   font-size: 1rem;
 }
 .li-transcript-followup {
   margin: 0 0 0.75rem;
   font-size: 0.85rem;
-  color: #1d4ed8;
-  background: #dbeafe;
+  color: var(--llt-info-text);
+  background: var(--llt-info-bg);
   border-radius: 8px;
   padding: 0.4rem 0.6rem;
   display: flex;
   align-items: center;
   gap: 0.4rem;
 }
-.li-transcript-followup i { color: #2563eb; }
+.li-transcript-followup i { color: var(--llt-info-text); }
 /* Перевод — янтарный, чтобы был визуально отделён от оригинала.
    Компактнее, чем транскрипт: padding меньше, max-height со скроллом,
    чтобы блок не доминировал над аудио-зоной. */
 .li-translation-card {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  border-left: 4px solid #d97706;
+  background: var(--llt-surface-page);
+  border: 1px solid var(--llt-hint-text);
+  border-left: 4px solid var(--llt-hint-text);
   border-radius: var(--lsn-radius, 16px);
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
-  color: #422006;
+  color: var(--llt-hint-text);
 }
 .li-translation-card h3 {
   margin: 0 0 0.35rem;
   font-size: 0.9rem;
   font-weight: 600;
-  color: #b45309;
+  color: var(--llt-hint-text);
   display: flex;
   align-items: center;
   gap: 0.4rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.li-translation-card h3 i { color: #d97706; }
+.li-translation-card h3 i { color: var(--llt-hint-text); }
 .li-translation-body {
   white-space: pre-wrap;
   line-height: 1.5;
-  color: #422006;
+  color: var(--llt-hint-text);
   font-size: 0.95rem;
 }
 /* Явный disabled-вид кнопки завершения, чтобы пользователь видел, что
@@ -89,9 +89,9 @@
    недостаточно контрастный поверх primary-градиента. */
 #li-submit-btn[disabled],
 #li-submit-btn:disabled {
-  background: #e5e7eb !important;
-  color: #9ca3af !important;
-  border-color: #e5e7eb !important;
+  background: var(--llt-surface-page) !important;
+  color: var(--llt-text-secondary) !important;
+  border-color: var(--llt-border-subtle) !important;
   box-shadow: none !important;
   opacity: 0.7;
   cursor: not-allowed;
@@ -101,7 +101,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  background: #f1f5f9;
+  background: var(--llt-surface-page);
   border-radius: 0.5rem;
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
@@ -112,30 +112,19 @@
 .li-self-assess input[type="checkbox"] {
   width: 1.15rem;
   height: 1.15rem;
-  accent-color: var(--color-primary, #2563eb);
+  accent-color: var(--llt-brand-accent);
 }
 
 .lsn-page:has(.li-lesson) {
-  --listen-card: #fff;
-  --listen-ink: #161b2b;
-  --listen-muted: #626979;
-  --listen-line: #e1e3eb;
-  --listen-control: #858b9b;
-  --listen-note: #eceefb;
-  --listen-accent: #5143e5;
-  --listen-action: #5143e5;
-  --listen-hover: #4335cc;
-}
-:is([data-theme="dark"], .dark-theme) .lsn-page:has(.li-lesson) {
-  --listen-card: #1d2032;
-  --listen-ink: #f2f1fa;
-  --listen-muted: #a4a9bc;
-  --listen-line: #35394d;
-  --listen-control: #72778b;
-  --listen-note: #2c2948;
-  --listen-accent: #a49aff;
-  --listen-action: #6756e9;
-  --listen-hover: #5143e5;
+  --listen-card: var(--llt-surface-card);
+  --listen-ink: var(--llt-text-primary);
+  --listen-muted: var(--llt-text-secondary);
+  --listen-line: var(--llt-border-subtle);
+  --listen-control: var(--llt-border-control);
+  --listen-note: var(--llt-surface-accent);
+  --listen-accent: var(--llt-brand-accent);
+  --listen-action: var(--llt-action-primary);
+  --listen-hover: var(--llt-action-hover);
 }
 .lsn-page:has(.li-lesson) .lsn-title {
   color: var(--listen-ink);
@@ -180,7 +169,7 @@
 .li-lesson #li-submit-btn:not(:disabled),
 .lsn-page:has(.li-lesson) .lesson-result .lsn-btn--primary {
   min-height: 44px;
-  color: #fff;
+  color: var(--llt-text-primary);
   background: var(--listen-action);
   border-color: var(--listen-action);
 }

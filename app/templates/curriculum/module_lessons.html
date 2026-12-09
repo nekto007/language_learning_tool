@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% set cabinet_theme_enabled = true %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/module_lessons.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/module_lessons.css', v='20261209-brand-6') }}">
 {% endblock %}
 
 {% block title %}{{ _('Модуль') }} {{ module.number }}: {{ module.title }}{% endblock %}
@@ -17,23 +18,17 @@
   {% set progress_pct = ((counter.completed / lessons|length) * 100)|round|int if lessons|length > 0 else 0 %}
 
   {% if module_lock_reason and not admin_preview|default(false) %}
-  <div style="background:#fef3c7; border:1px solid #fbbf24; border-radius:12px; padding:1rem 1.25rem; margin-bottom:1rem; display:flex; align-items:center; gap:0.75rem;">
+  <div class="ml-lock-notice">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 17a2 2 0 100-4 2 2 0 000 4zm6-9a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V10a2 2 0 012-2h1V6a5 5 0 1110 0v2h1zm-6-5a3 3 0 00-3 3v2h6V6a3 3 0 00-3-3z"/></svg>
     <div>
-      <div style="font-weight:600; font-size:0.9rem; color:#92400e;">Модуль заблокирован</div>
-      <div style="font-size:0.8rem; color:#a16207;">Завершите модуль {{ module_lock_reason.prev_module_number }}: {{ module_lock_reason.prev_module_title }} ({{ module_lock_reason.current_pct }}% из {{ module_lock_reason.required_pct }}% нужных)</div>
+      <div class="ml-lock-notice__title">Модуль заблокирован</div>
+      <div class="ml-lock-notice__reason">Завершите модуль {{ module_lock_reason.prev_module_number }}: {{ module_lock_reason.prev_module_title }} ({{ module_lock_reason.current_pct }}% из {{ module_lock_reason.required_pct }}% нужных)</div>
     </div>
   </div>
   {% endif %}
 
   <!-- Hero Section -->
   <div class="ml-hero">
-    <div class="ml-hero__bg-shapes">
-      <div class="ml-shape ml-shape--1"></div>
-      <div class="ml-shape ml-shape--2"></div>
-      <div class="ml-shape ml-shape--3"></div>
-    </div>
-
     <div class="ml-hero__content">
       <a href="/learn/{{ module.level.code|lower }}/" class="ml-hero__back">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -104,8 +99,8 @@
     {% if test_out_available|default(false) %}
     <div style="margin-top: 0.9rem;">
       <a href="{{ url_for('curriculum_lessons.module_test_out', module_id=module.id) }}"
-         style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 1rem; border-radius: 999px; border: 1.5px dashed rgba(255,255,255,0.6); color: inherit; font-size: 0.85rem; font-weight: 600; text-decoration: none;">
-        🎓 {{ _('Уже знаете это? Сдайте модуль экстерном') }}
+         class="ml-test-out">
+        <span aria-hidden="true">🎓</span> <span>{{ _('Уже знаете это? Сдайте модуль экстерном') }}</span>
       </a>
     </div>
     {% endif %}
@@ -229,6 +224,11 @@
                 {% endif %}
               </div>
               <h3 class="ml-lesson__title">{{ lesson.title }}</h3>
+              {% if is_completed or is_current %}
+                <p class="ml-lesson__state{{ ' ml-lesson__state--completed' if is_completed }}">
+                  {{ _('Пройден') if is_completed else _('Текущий') }}
+                </p>
+              {% endif %}
               {% if is_completed and self_practice %}
                 <div class="ml-lesson__score">{{ _('Практика выполнена') }}</div>
               {% elif not self_practice and lesson.id in user_lesson_progress and user_lesson_progress[lesson.id].score is not none and (is_completed or user_lesson_progress[lesson.id].score or user_lesson_progress[lesson.id].last_score is not none) %}
