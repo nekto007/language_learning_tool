@@ -357,6 +357,19 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
         if study_text == chapter_text:
             phrase_url = url_for('reader_words.save_selection', book_id=book.id, chapter=current_chapter.chap_num)
 
+    from app.books.sentence_translation import MAX_SOURCE, chapter_sentences, translation_allowed, translation_configured
+
+    sentence_url, sentence_ranges = None, []
+    if translation_configured() and translation_allowed(book, current_user):
+        learner_text, learner_truncated = visible_chapter_text(book, current_chapter.text_raw)
+        if learner_text and learner_text == chapter_text:
+            sentence_ranges = [[row.paragraph, row.start, row.end]
+                               for row in chapter_sentences(learner_text, truncated=learner_truncated)
+                               if len(row.text) <= MAX_SOURCE]
+            if sentence_ranges:
+                sentence_url = url_for('api_books.translate_sentence', book_id=book.id,
+                                       chapter_num=current_chapter.chap_num)
+
     requested_revision = request.args.get('reader_revision')
     requested_paragraph = request.args.get('reader_paragraph', type=int)
     context_paragraph = requested_paragraph if chapter_revision and requested_revision == chapter_revision else None
@@ -391,6 +404,7 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
         plan_mode=plan_mode, reader_query=reader_query, return_label=return_label,
         first_named_chapter=first_named_chapter,
         chapter_revision=chapter_revision, phrase_url=phrase_url,
+        sentence_url=sentence_url, sentence_ranges=sentence_ranges,
         context_paragraph=context_paragraph, context_missing=context_missing,
         context_offset=request.args.get('reader_offset', type=int) if context_paragraph is not None else None,
         grammar_example=example,
