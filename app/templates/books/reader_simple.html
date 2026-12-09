@@ -1,8 +1,8 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='reader-20261127-book-example') }}">
-{% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css') }}">{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261209-brand-5-r1') }}">
+{% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
 {% block content %}
@@ -1258,7 +1258,7 @@ document.addEventListener('keydown', (e) => {
 </script>
 {% if book.is_short_reading %}<script src="{{ url_for('static', filename='js/books/short_reading.js') }}?v=20261123-draft2"></script>{% endif %}
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
-<script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261126') }}"></script>
+<script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
 {% if phrase_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261127-book-example') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">

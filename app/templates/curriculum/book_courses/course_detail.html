@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/bc_course_detail.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/bc_course_detail.css', v='20261209-brand-5') }}">
 {% endblock %}
 
 {% block title %}{{ course.title }}{% endblock %}
@@ -62,7 +63,7 @@
           <h1 class="cd-hero__title">{{ course.title }}</h1>
           <p class="cd-hero__author">{{ book.author }}</p>
           {% if show_book_link %}
-          <p><a class="btn btn-sm btn-light" href="{{ url_for('books.book_details', book_id=book.id) }}">{{ 'Карточка книги' if nav_lang == 'ru' else 'Book details' }}</a></p>
+          <p><a class="btn btn-sm book-secondary" href="{{ url_for('books.book_details', book_id=book.id) }}">{{ 'Карточка книги' if nav_lang == 'ru' else 'Book details' }}</a></p>
           {% endif %}
           <div class="cd-hero__badges">
             <span class="cd-hero__level-pill">{{ course.level }}</span>

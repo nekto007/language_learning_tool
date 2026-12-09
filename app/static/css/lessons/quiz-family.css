@@ -6,7 +6,7 @@
   --li-control: var(--grammar-muted);
   --li-accent: var(--grammar-accent);
   --li-action: var(--grammar-action, var(--grammar-accent));
-  --li-soft: var(--grammar-paper);
+  --li-soft: var(--llt-surface-accent);
   padding-block-end: 8rem !important;
 }
 #guided-practice.quiz-family > h1 { font-size: clamp(1.625rem, 3.6vw, 2.25rem); }

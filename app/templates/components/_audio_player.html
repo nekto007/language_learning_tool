@@ -65,7 +65,7 @@
       {% endif %}
     </summary>
   {% endif %}
-  <fieldset class="llt-audio__rate">
+  <fieldset class="llt-audio__rate" role="radiogroup" aria-label="{{ _('Скорость воспроизведения') }}">
     <legend>{{ _('Скорость воспроизведения') }}</legend>
     {% for rate, label in ((75, '0,75×'), (100, '1×'), (125, '1,25×'), (150, '1,5×')) if rate in rates %}
     <label{% if compact and rate > 100 %} data-audio-fast-rate{% endif %}>

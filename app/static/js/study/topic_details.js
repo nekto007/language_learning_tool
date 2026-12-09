@@ -63,10 +63,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     const card = submitBtn.closest('.td-word-card');
                     submitBtn.closest('.td-add-word-form').outerHTML = '<span class="td-word-card__added"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></span>';
 
-                    const statusEl = card.querySelector('.td-word-status');
+                    const statusEl = card.querySelector('.vocab-word-status');
                     if (statusEl) {
-                        statusEl.className = 'td-word-status td-word-status--studying';
-                        statusEl.textContent = 'Изучается';
+                        statusEl.classList.replace('vocab-word-status--not_added', 'vocab-word-status--new');
+                        statusEl.textContent = this.dataset.addedLabel;
                     }
                 } else {
                     throw new Error('Server error');
@@ -80,35 +80,13 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    function showTDToast(message, type) {
-        const colors = {
-            success: { bg: '#dcfce7', border: '#22c55e', icon: '\u2713' },
-            info: { bg: '#dbeafe', border: '#3b82f6', icon: '\u2139' }
-        };
-        const c = colors[type] || colors.info;
-
-        const toast = document.createElement('div');
-        toast.style.cssText = `
-            position: fixed; bottom: 24px; right: 24px; z-index: 9999;
-            background: ${c.bg}; padding: 16px 20px; border-radius: 12px;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.12); display: flex; align-items: center; gap: 12px;
-            border-left: 4px solid ${c.border}; font-family: 'Onest', sans-serif; font-size: 14px; font-weight: 500;
-            animation: td-slideUp 0.3s ease-out;
-        `;
-        // textContent for the message — no innerHTML interpolation (audit E-095).
-        const iconSpan = document.createElement('span');
-        iconSpan.style.cssText = `color: ${c.border}; font-size: 18px; font-weight: bold;`;
-        iconSpan.textContent = c.icon;
-        const msgSpan = document.createElement('span');
-        msgSpan.textContent = message;
-        toast.appendChild(iconSpan);
-        toast.appendChild(msgSpan);
-        document.body.appendChild(toast);
-
-        setTimeout(() => {
-            toast.style.opacity = '0';
-            toast.style.transition = 'opacity 0.3s';
-            setTimeout(() => toast.remove(), 300);
-        }, 3000);
+    function showTDToast(message, tone) {
+        const notice = document.createElement('div');
+        notice.className = 'word-notice';
+        notice.dataset.tone = tone;
+        notice.setAttribute('role', 'status');
+        notice.textContent = message;
+        document.body.appendChild(notice);
+        setTimeout(() => notice.remove(), 3000);
     }
 });

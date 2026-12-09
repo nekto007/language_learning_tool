@@ -1,6 +1,6 @@
 {% extends 'public_base.html' if placement_guest else 'base.html' %}
 {% block title %}Подобрать уровень английского · LLT English{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/onboarding/placement.css', v='20261124-simple') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/onboarding/placement.css', v='20261209-brand-7') }}">{% endblock %}
 {% block content %}
 {% set wizard_url = url_for('onboarding.wizard', next=onboarding_next or none) %}
 {% set in_setup = current_user.is_authenticated and not current_user.onboarding_completed %}

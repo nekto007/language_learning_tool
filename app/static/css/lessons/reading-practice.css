@@ -1,32 +1,17 @@
 :is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout], [data-translation-quiz-layout]) {
-  --reading-accent: #5143e5;
-  --reading-action: #5143e5;
-  --reading-hover: #4335cc;
-  --reading-ink: #161b2b;
-  --reading-control: #858b9b;
-  --reading-line: #e1e3eb;
-  --reading-paper: #eceefb;
-  --reading-paper-second: #f6f7f9;
-  --reading-paper-third: #fff3da;
-  --reading-correct: #207a4d;
-  --reading-correct-paper: #e4f3e9;
-  --reading-incorrect: #bc4050;
-  --reading-incorrect-paper: #fbeaec;
-}
-:is([data-theme="dark"], .dark-theme) :is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout], [data-translation-quiz-layout]) {
-  --reading-accent: #a49aff;
-  --reading-action: #6756e9;
-  --reading-hover: #5143e5;
-  --reading-ink: #f2f1fa;
-  --reading-control: #72778b;
-  --reading-line: #35394d;
-  --reading-paper: #2c2948;
-  --reading-paper-second: #1d2032;
-  --reading-paper-third: #3b3020;
-  --reading-correct: #70c99b;
-  --reading-correct-paper: #18382b;
-  --reading-incorrect: #f49aa6;
-  --reading-incorrect-paper: #402631;
+  --reading-accent: var(--llt-brand-accent);
+  --reading-action: var(--llt-action-primary);
+  --reading-hover: var(--llt-action-hover);
+  --reading-ink: var(--llt-text-primary);
+  --reading-control: var(--llt-border-control);
+  --reading-line: var(--llt-border-subtle);
+  --reading-paper: var(--llt-surface-accent);
+  --reading-paper-second: var(--llt-surface-accent);
+  --reading-paper-third: var(--llt-surface-accent);
+  --reading-correct: var(--llt-success-text);
+  --reading-correct-paper: var(--llt-success-bg);
+  --reading-incorrect: var(--llt-error-text);
+  --reading-incorrect-paper: var(--llt-error-bg);
 }
 :is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout], [data-translation-quiz-layout]) :is(h1, .practice-story h2) {
   font: 500 clamp(1.5rem, 4vw, 2rem)/1.25 Georgia, serif;
@@ -61,7 +46,7 @@
 }
 :is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout], [data-translation-quiz-layout]) .practice-reading-feedback[data-verdict="correct"] { border-inline-start-color: var(--reading-correct); }
 #guided-practice:is([data-reading-lesson], [data-listening-layout], [data-dialogue-layout], [data-translation-quiz-layout]) .btn-primary {
-  color: #fff;
+  color: var(--llt-action-on-primary);
   background: var(--reading-action);
   border-color: var(--reading-action);
 }
@@ -95,14 +80,13 @@
   outline-offset: 3px;
 }
 
-[data-reading-lesson] { --reading-card: #fff; --reading-muted: #626979; }
-:is([data-theme="dark"], .dark-theme) [data-reading-lesson] { --reading-card: #1d2032; --reading-muted: #a4a9bc; }
+[data-reading-lesson] { --reading-card: var(--llt-surface-card); --reading-muted: var(--llt-text-secondary); }
 .reading-passage {
   margin-block: 20px 24px;
   padding: clamp(16px, 3.2vw, 28px);
   border: 1px solid var(--reading-line);
   border-radius: 24px;
-  background: var(--reading-card);
+  background: var(--llt-surface-accent);
   color: var(--reading-ink);
 }
 .reading-passage__header {
@@ -157,12 +141,12 @@ html:not([data-reading-translation]) .reading-passage:not(:has(.reading-passage_
   margin: 0;
   border: 2px solid var(--reading-control);
   border-radius: 20px;
-  background: radial-gradient(circle at 10px center, white 0 7px, transparent 8px) var(--reading-control);
+  background: radial-gradient(circle at 10px center, var(--llt-surface-card) 0 7px, transparent 8px) var(--reading-control);
   cursor: pointer;
 }
 .reading-passage__translation-switch input:checked {
-  border-color: var(--reading-action);
-  background: radial-gradient(circle at 28px center, white 0 7px, transparent 8px) var(--reading-action);
+  border-color: var(--reading-accent);
+  background: radial-gradient(circle at 28px center, var(--llt-surface-card) 0 7px, transparent 8px) var(--reading-accent);
 }
 .reading-passage__jump { color: var(--reading-accent); text-underline-offset: 3px; }
 .reading-passage__sticky {

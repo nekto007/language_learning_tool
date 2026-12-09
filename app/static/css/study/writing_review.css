@@ -1,0 +1,7 @@
+.writing-review .card {
+    background-color: var(--cabinet-surface, var(--llt-surface-card));
+    border-color: var(--llt-border-subtle);
+    color: var(--llt-text-primary);
+  }
+  .writing-review .btn-primary { background-color: var(--llt-action-primary); }
+  .writing-review .btn-primary:hover:not(:disabled) { background-color: var(--llt-brand-accent); }

@@ -1,7 +1,10 @@
 {% extends "base.html" %}
+
 {% block title %}Слова из книг — LLT English{% endblock %}
+{% from 'words/_status_badge.html' import word_status with context %}
+
 {% block content %}
-<div class="container py-4" style="max-width:960px">
+<div class="container py-4 reader-vocabulary-page">
   <h1>Слова из книг</h1>
   <p class="text-muted">Твои слова, значения и примеры из чтения. Изменения появятся в приложении при следующем подключении.</p>
   <a href="{{ url_for('study.index') }}" class="btn btn-outline-primary mb-4">Колоды для повторения</a>
@@ -9,7 +12,7 @@
   <article class="card mb-3"><div class="card-body">
     <h2 class="h4">{{ word.english }}</h2>
     <p>{{ word.translation }}</p>
-    <p class="small text-muted">{{ 'Знаю' if word.status == 'known' else 'В изучении' }}</p>
+    <p>{{ word_status('mastered' if word.status == 'known' else 'learning') }}</p>
     {% if word.alternateMeanings %}<p class="small">Другие сохранённые значения: {{ word.alternateMeanings | join('; ') }}</p>{% endif %}
     <details><summary>Примеры из книг</summary>
       {% for context in word.contexts %}<blockquote class="mt-3"><p>{{ context.sentence }}</p>{% if context.translation %}<p class="text-muted">{{ context.translation }}</p>{% endif %}<footer class="small">{{ context.location.title }}{% if context.location.chapter %} · Глава {{ context.location.chapter }}{% endif %}</footer>

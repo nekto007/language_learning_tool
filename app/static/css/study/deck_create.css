@@ -1,17 +1,17 @@
 .dc-page {
-    --dc-font: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
-    --dc-primary: #f59e0b;
-    --dc-primary-dark: #d97706;
-    --dc-gradient: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
-    --dc-surface: #ffffff;
-    --dc-surface-alt: #f8fafc;
-    --dc-text: #0f172a;
-    --dc-text-muted: #64748b;
-    --dc-border: #e2e8f0;
+    --dc-font: var(--llt-font-sans);
+    --dc-primary: var(--llt-brand-accent);
+    --dc-primary-dark: var(--llt-brand-accent);
+    --dc-gradient: var(--llt-action-hover);
+    --dc-surface: var(--llt-surface-card);
+    --dc-surface-alt: var(--llt-surface-page);
+    --dc-text: var(--llt-text-primary);
+    --dc-text-muted: var(--llt-text-secondary);
+    --dc-border: var(--llt-border-subtle);
     --dc-radius: 16px;
     --dc-radius-sm: 10px;
-    --dc-success: #22c55e;
-    --dc-success-bg: #dcfce7;
+    --dc-success: var(--llt-success-text);
+    --dc-success-bg: var(--llt-success-bg);
     font-family: var(--dc-font);
     max-width: 900px;
     margin: 0 auto;
@@ -38,7 +38,7 @@
 .dc-hero__circle {
     position: absolute;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(var(--llt-action-on-primary-rgb), 0.1);
 }
 
 .dc-hero__circle--1 {
@@ -73,7 +73,7 @@
 .dc-hero__title {
     font-size: 1.75rem;
     font-weight: 700;
-    color: #ffffff;
+    color: var(--llt-action-on-primary);
     margin: 0 0 0.5rem;
     display: flex;
     align-items: center;
@@ -82,7 +82,7 @@
 
 .dc-hero__subtitle {
     font-size: 0.9375rem;
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(var(--llt-action-on-primary-rgb), 0.85);
     margin: 0;
 }
 
@@ -115,7 +115,7 @@
 }
 
 .dc-field__required {
-    color: #ef4444;
+    color: var(--llt-error-text);
     margin-left: 2px;
 }
 
@@ -135,8 +135,8 @@
 .dc-field__input:focus {
     outline: none;
     border-color: var(--dc-primary);
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.12);
-    background: white;
+    box-shadow: 0 0 0 3px rgba(var(--llt-hint-text-rgb), 0.12);
+    background: var(--llt-surface-card);
 }
 
 .dc-field__input::placeholder {
@@ -164,7 +164,7 @@ textarea.dc-field__input {
 
 .dc-checkbox:hover {
     border-color: var(--dc-primary);
-    background: #fffbeb;
+    background: var(--llt-hint-bg);
 }
 
 .dc-checkbox__input {
@@ -205,7 +205,7 @@ textarea.dc-field__input {
 .dc-btn {
     padding: 0.75rem 1.5rem;
     background: var(--dc-gradient);
-    color: white;
+    color: var(--llt-action-on-primary);
     border: none;
     border-radius: var(--dc-radius-sm);
     font-family: var(--dc-font);
@@ -222,7 +222,7 @@ textarea.dc-field__input {
 .dc-btn:hover {
     opacity: 0.92;
     transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+    box-shadow: 0 4px 14px rgba(var(--llt-hint-text-rgb), 0.35);
 }
 
 .dc-btn--secondary {
@@ -233,9 +233,9 @@ textarea.dc-field__input {
 
 .dc-btn--secondary:hover {
     color: var(--dc-text);
-    border-color: #cbd5e1;
+    border-color: var(--llt-border-control);
     background: var(--dc-surface-alt);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 2px 8px rgba(var(--llt-shadow-rgb), 0.06);
     opacity: 1;
 }
 
@@ -245,8 +245,8 @@ textarea.dc-field__input {
     align-items: flex-start;
     gap: 0.75rem;
     padding: 1rem 1.25rem;
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
+    background: var(--llt-surface-accent);
+    border: 1px solid var(--llt-info-bg);
     border-radius: var(--dc-radius-sm);
     margin-top: 1.5rem;
     animation: dc-slideUp 0.5s ease-out 0.2s both;
@@ -254,13 +254,13 @@ textarea.dc-field__input {
 
 .dc-tip__icon {
     flex-shrink: 0;
-    color: #3b82f6;
+    color: var(--llt-brand-accent);
     margin-top: 1px;
 }
 
 .dc-tip__text {
     font-size: 0.875rem;
-    color: #1e40af;
+    color: var(--llt-brand-accent);
     line-height: 1.5;
 }
 
@@ -309,3 +309,9 @@ textarea.dc-field__input {
         justify-content: center;
     }
 }
+
+.dc-hero__title {
+    font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+    overflow-wrap: anywhere;
+}
+.dc-page :is(input:not([type="hidden"]),textarea) { border-color: var(--llt-border-control); }

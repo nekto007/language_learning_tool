@@ -1,0 +1,9 @@
+{% macro access_label(book) -%}
+  {% if not book.is_published %}
+    <span class="book-access-label book-access-label--draft">{{ _('Черновик') }}</span>
+  {% elif book.is_public_domain or book.is_free_access %}
+    <span class="book-access-label">{{ _('Открытый доступ') }}</span>
+  {% elif book.rights_status == 'licensed' %}
+    <span class="book-access-label">{{ _('По лицензии') }}</span>
+  {% endif %}
+{%- endmacro %}

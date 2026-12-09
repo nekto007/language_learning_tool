@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/error_review.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/error_review.css', v='20261209-brand-6') }}">
 {% endblock %}
 {% block title %}Разбор ошибок{% endblock %}
 
@@ -10,7 +11,7 @@
   {% if not topic_groups %}
   <div class="er-empty">
     <p class="er-empty__text">Ошибок нет — возвращайтесь к урокам.</p>
-    <a href="/dashboard" class="btn btn--primary">На дашборд</a>
+    <a href="/dashboard" class="btn btn-primary">На дашборд</a>
   </div>
 
   {% else %}
@@ -142,7 +143,7 @@
     {% endfor %}
 
     <div class="er-theory-cta">
-      <button id="er-start-quiz" class="btn btn--primary btn--lg" type="button" onclick="erStartQuiz()">Начать квиз →</button>
+      <button id="er-start-quiz" class="btn btn-primary btn--lg" type="button" onclick="erStartQuiz()">Начать квиз →</button>
     </div>
   </div>
 
@@ -170,7 +171,7 @@
           <a id="erQHintLink" class="er-qhint__link" href="#" target="_blank" rel="noopener" hidden>Читать подробнее →</a>
         </div>
       </div>
-      <button class="btn btn--primary btn--sm" onclick="erNextQ()">Далее →</button>
+      <button class="btn btn-primary btn--sm" onclick="erNextQ()">Далее →</button>
     </div>
   </div>
 
@@ -183,7 +184,7 @@
         <span class="er-results-pct" id="erResPct">0%</span>
         <span class="er-results-detail" id="erResDetail"></span>
       </div>
-      <button id="error-review-complete-btn" class="btn btn--primary btn--lg">Завершить разбор</button>
+      <button id="error-review-complete-btn" class="btn btn-primary btn--lg">Завершить разбор</button>
       <p id="error-review-status" class="er-results-status"></p>
       <div id="error-review-retry" hidden>
         <a class="btn btn--outline" href="{{ request.full_path }}">К очереди разбора</a>

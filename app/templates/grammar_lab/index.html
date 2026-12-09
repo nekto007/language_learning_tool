@@ -1,5 +1,6 @@
 {% extends "base.html" if current_user.is_authenticated else "public_base.html" %}
 
+
 {% block title %}Грамматика английского языка A1–C1 | LLT English{% endblock %}
 
 {% block meta_description %}<meta name="description" content="Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1. Бесплатная теория + упражнения для практики.">{% endblock %}
@@ -32,7 +33,8 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/index.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/shared.css', v='20261209-brand-4') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/index.css', v='20261209-brand-7') }}">
 {% endblock %}
 
 {% block content %}

@@ -8,7 +8,7 @@
 
 {% block extra_css %}
 {{ word_bank_assets() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/final_test.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/final_test.css', v='20261209-brand-6') }}">
 {% endblock %}
 
 {% block lesson_content %}
@@ -86,7 +86,7 @@
     <div class="lesson-empty-state" role="status" style="text-align:center;padding:3rem 1.5rem;">
       <div style="font-size:3rem;margin-bottom:1rem;" aria-hidden="true">&#128221;</div>
       <h3>Тест пока недоступен</h3>
-      <p style="color:var(--color-text-muted);">Содержимое теста ещё не загружено. Попробуйте позже.</p>
+      <p class="final-test-empty">Содержимое теста ещё не загружено. Попробуйте позже.</p>
     </div>
     {% else %}
     <div class="questions-container">
@@ -164,7 +164,7 @@
           {% endif %}
 
           {% if question.type == 'reading_comprehension' and question.text %}
-            <div class="final-test-reading-passage" style="background: var(--bg-secondary, #f8f9fa); border-radius: 12px; padding: 16px; margin-bottom: 16px; font-size: 0.95em; line-height: 1.6;">
+            <div class="final-test-reading-passage">
               {{ question.text|sanitize }}
             </div>
             <h3 class="question-text">{{ question.question }}</h3>

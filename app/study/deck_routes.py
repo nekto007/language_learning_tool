@@ -337,6 +337,7 @@ def collection_details(collection_id):
     words = [data['word'] for data in words_data]
     for i, word in enumerate(words):
         word.is_studying = words_data[i]['is_studying']
+        word.study_status = words_data[i]['study_status']
 
     topics = collection.topics
 
@@ -403,6 +404,7 @@ def topic_details(topic_id):
     words = [data['word'] for data in words_data]
     for i, word in enumerate(words):
         word.is_studying = words_data[i]['is_studying']
+        word.study_status = words_data[i]['study_status']
 
     return render_template(
         'study/topic_details.html',

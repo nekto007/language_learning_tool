@@ -18,27 +18,27 @@
     width: 2rem;
     height: 2rem;
     border-radius: var(--radius-md);
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
     flex-shrink: 0;
     margin-top: 0.25rem;
 }
-.plan-calendar__back:hover { background: var(--color-surface-2); color: var(--color-text); }
+.plan-calendar__back:hover { background: var(--color-surface-2); color: var(--llt-text-primary); }
 
 .plan-calendar__title {
     font-size: var(--text-xl);
     font-weight: var(--font-bold);
-    color: var(--color-text);
+    color: var(--llt-text-primary);
     margin: 0 0 var(--space-1);
 }
 .plan-calendar__subtitle {
     font-size: var(--text-sm);
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
     margin: 0;
 }
 
 .plan-calendar__container {
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--llt-border-control);
     border-radius: var(--radius-lg);
     padding: var(--space-5);
     overflow-x: auto;
@@ -50,7 +50,7 @@
     gap: var(--space-1);
     margin-bottom: var(--space-3);
     font-size: var(--text-xs);
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
 }
 .plan-calendar__legend-label { margin: 0 var(--space-1); }
 
@@ -63,7 +63,7 @@
 }
 .plan-calendar__weekdays span {
     font-size: 10px;
-    color: var(--color-text-muted, var(--color-text-secondary));
+    color: var(--color-text-muted, var(--llt-text-secondary));
     text-align: center;
 }
 
@@ -91,13 +91,13 @@
     background: transparent;
 }
 .plan-calendar__cell--level-0 {
-    background: var(--color-surface-2, #ebedf0);
+    background: var(--color-surface-2, var(--llt-surface-page));
 }
 .plan-calendar__cell--level-1 {
-    background: var(--color-warning-light, #fde68a);
+    background: var(--color-warning-light, var(--llt-hint-bg));
 }
 .plan-calendar__cell--level-2 {
-    background: var(--color-success, #22c55e);
+    background: var(--llt-success-text);
 }
 
 .plan-calendar__cell--level-1:hover,
@@ -109,8 +109,8 @@
 .plan-calendar__tooltip {
     position: fixed;
     z-index: 1000;
-    background: var(--color-text);
-    color: var(--color-bg, #fff);
+    background: var(--llt-text-primary);
+    color: var(--color-bg, var(--llt-text-primary));
     font-size: var(--text-xs);
     padding: 4px 8px;
     border-radius: var(--radius-sm);

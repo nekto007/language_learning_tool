@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from 'account/_navigation.html' import sections, links with context %}
-{% set cabinet_theme_enabled = true %}
+
 {% set account_title = (sections|selectattr('0', 'equalto', account_section)|first)[2] %}
 
 {% block body_class %}acct-body{% endblock %}

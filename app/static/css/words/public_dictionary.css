@@ -1,0 +1,303 @@
+.pdict-page {
+  --pdict-primary: var(--llt-brand-accent);
+  --pdict-accent: var(--llt-brand-accent);
+  --pdict-warm: var(--llt-hint-text);
+  --pdict-surface: var(--llt-surface-card);
+  --pdict-soft: var(--llt-surface-page);
+  --pdict-text: var(--llt-text-primary);
+  --pdict-muted: var(--llt-text-secondary);
+  --pdict-border: var(--llt-border-subtle);
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+
+.pdict-hero {
+  padding: 2.25rem 0 1.5rem;
+}
+
+.pdict-kicker {
+  color: var(--pdict-accent);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  margin-bottom: 0.5rem;
+  text-transform: uppercase;
+}
+
+.pdict-title {
+  font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+  color: var(--pdict-text);
+
+  margin: 0 0 0.75rem;
+}
+
+.pdict-desc {
+  color: var(--pdict-muted);
+  font-size: 1rem;
+  line-height: 1.65;
+  margin: 0;
+  max-width: 680px;
+}
+
+.pdict-search {
+  align-items: stretch;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr) 140px auto;
+  margin: 1.5rem 0 1rem;
+}
+
+.pdict-input,
+.pdict-select {
+  background: var(--pdict-surface);
+  border: 1px solid var(--llt-border-control);
+  border-radius: 8px;
+  color: var(--pdict-text);
+  font-size: 0.95rem;
+  min-height: 44px;
+  padding: 0.7rem 0.85rem;
+}
+
+.pdict-input:focus,
+.pdict-select:focus {
+  border-color: var(--pdict-primary);
+  box-shadow: 0 0 0 3px rgba(var(--llt-brand-accent-rgb),0.12);
+  outline: none;
+}
+
+.pdict-btn {
+  align-items: center;
+  background: var(--llt-action-primary);
+  border: 0;
+  border-radius: 8px;
+  color: var(--llt-action-on-primary);
+  display: inline-flex;
+  font-weight: 800;
+  gap: 0.45rem;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.7rem 1rem;
+  text-decoration: none;
+}
+
+.pdict-btn:hover { background: var(--llt-action-hover); color: var(--llt-action-on-primary); }
+
+.pdict-alpha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 1.5rem;
+}
+
+.pdict-alpha__item {
+  align-items: center;
+  border: 1px solid var(--pdict-border);
+  border-radius: 8px;
+  color: var(--pdict-text);
+  display: inline-flex;
+  font-size: 0.85rem;
+  font-weight: 800;
+  height: 34px;
+  justify-content: center;
+  text-decoration: none;
+  text-transform: uppercase;
+  width: 34px;
+}
+
+.pdict-alpha__item:hover,
+.pdict-alpha__item--active {
+  background: var(--llt-info-bg);
+  border-color: var(--llt-info-text);
+  color: var(--llt-info-text);
+}
+
+.pdict-layout {
+  align-items: start;
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.pdict-panel {
+  background: var(--pdict-surface);
+  border: 1px solid var(--pdict-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.pdict-panel__head {
+  align-items: center;
+  background: var(--pdict-soft);
+  border-bottom: 1px solid var(--pdict-border);
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+}
+
+.pdict-panel__title {
+  color: var(--pdict-text);
+  font-size: 1rem;
+  font-weight: 800;
+  margin: 0;
+}
+
+.pdict-panel__meta {
+  color: var(--pdict-muted);
+  font-size: 0.82rem;
+}
+
+.pdict-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.pdict-word {
+  border-bottom: 1px solid var(--pdict-border);
+  border-right: 1px solid var(--pdict-border);
+  color: inherit;
+  min-height: 104px;
+  padding: 1rem;
+  text-decoration: none;
+}
+
+.pdict-word:hover {
+  background: var(--llt-surface-page);
+}
+
+.pdict-word__top {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+  margin-bottom: 0.35rem;
+}
+
+.pdict-word__en {
+  color: var(--pdict-text);
+  font-size: 1rem;
+  font-weight: 800;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pdict-word__level {
+  background: var(--llt-info-bg);
+  border: 1px solid var(--llt-border-control);
+  border-radius: 999px;
+  color: var(--llt-info-text);
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.16rem 0.45rem;
+}
+
+.pdict-word__ru {
+  color: var(--pdict-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.pdict-empty {
+  color: var(--pdict-muted);
+  padding: 2rem;
+  text-align: center;
+}
+
+.pdict-side {
+  display: grid;
+  gap: 1rem;
+}
+
+.pdict-side__body {
+  padding: 1rem;
+}
+
+.pdict-levels {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.pdict-level {
+  align-items: center;
+  border: 1px solid var(--pdict-border);
+  border-radius: 8px;
+  color: var(--pdict-text);
+  display: flex;
+  justify-content: space-between;
+  padding: 0.65rem 0.75rem;
+  text-decoration: none;
+}
+
+.pdict-level:hover,
+.pdict-level--active {
+  background: var(--llt-info-bg);
+  border-color: var(--llt-hint-bg);
+  color: var(--llt-info-text);
+}
+
+.pdict-level__code {
+  font-weight: 800;
+}
+
+.pdict-level__count {
+  color: var(--pdict-muted);
+  font-size: 0.8rem;
+}
+
+.pdict-popular {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.pdict-popular a {
+  color: var(--pdict-primary);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pdict-popular span {
+  color: var(--pdict-muted);
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 500;
+  margin-top: 0.1rem;
+}
+
+.pdict-pagination {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.pdict-page-link {
+  border: 1px solid var(--pdict-border);
+  border-radius: 8px;
+  color: var(--pdict-text);
+  font-size: 0.85rem;
+  font-weight: 800;
+  padding: 0.5rem 0.75rem;
+  text-decoration: none;
+}
+
+.pdict-page-link:hover {
+  border-color: var(--pdict-primary);
+  color: var(--pdict-primary);
+}
+
+@media (max-width: 860px) {
+  .pdict-search { grid-template-columns: 1fr; }
+  .pdict-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .pdict-page { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .pdict-grid { grid-template-columns: 1fr; }
+}
+
+.pdict-input::placeholder { color: var(--llt-text-secondary); opacity: 1; }

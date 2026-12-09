@@ -1,9 +1,9 @@
 /* Modern Card Styles */
 .grammar-section, .theory-section, .practice-section {
-  background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%) !important;
+  background: var(--llt-surface-accent) !important;
   border-radius: 1.25rem !important;
-  box-shadow: 0 8px 24px rgba(220, 38, 38, 0.1),
-              0 2px 8px rgba(0, 0, 0, 0.06) !important;
+  box-shadow: 0 8px 24px rgba(var(--llt-shadow-rgb), 0.1),
+              0 2px 8px rgba(var(--llt-shadow-rgb), 0.06) !important;
   padding: 2rem !important;
   margin-bottom: 1.5rem !important;
 }
@@ -12,19 +12,19 @@
    missing. Indigo left-border keeps it consistent with the TL;DR aside
    pattern (used to be alarming red). */
 .grammar-intro {
-  background: linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%) !important;
+  background: var(--llt-surface-accent) !important;
   border-radius: 1rem !important;
-  border-left: 4px solid #6366f1 !important;
+  border-left: 4px solid var(--llt-brand-accent) !important;
   padding: 1.5rem !important;
   margin: 1.5rem 0 !important;
 }
 
 .example-card {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  background: var(--llt-surface-accent) !important;
   border-radius: 0.75rem !important;
   padding: 1.25rem !important;
   margin: 1rem 0 !important;
-  border-left: 3px solid #3b82f6 !important;
+  border-left: 3px solid var(--llt-brand-accent) !important;
 }
 
 /* Grammar lesson specific styles */
@@ -35,21 +35,21 @@
 .grammar-lesson .grammar-intro {
   margin: 1.5rem 0;
   padding: 1rem;
-  background: #f8f9fa;
-  border-left: 4px solid #10b981;
+  background: var(--llt-surface-page);
+  border-left: 4px solid var(--llt-success-text);
   border-radius: 0.5rem;
 }
 
 .grammar-lesson .grammar-section {
   margin: 2rem 0;
   padding: 1.5rem;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
+  background: var(--llt-surface-card);
+  border: 1px solid var(--llt-border-subtle);
   border-radius: 0.75rem;
 }
 
 .grammar-lesson .grammar-section h4 {
-  color: #10b981;
+  color: var(--llt-success-text);
   margin-bottom: 1rem;
   font-size: 1.3rem;
   font-weight: 600;
@@ -57,7 +57,7 @@
 
 .grammar-lesson .grammar-section > p {
   margin-bottom: 1rem;
-  color: #4b5563;
+  color: var(--llt-text-primary);
   line-height: 1.6;
 }
 
@@ -66,14 +66,14 @@
   margin: 1.5rem 0;
   border-collapse: separate;
   border-spacing: 0;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--llt-border-subtle);
   border-radius: 0.5rem;
   overflow: hidden;
 }
 
 .grammar-lesson .grammar-table td {
   padding: 0.75rem 1rem;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--llt-border-subtle);
   line-height: 1.5;
 }
 
@@ -82,14 +82,14 @@
 }
 
 .grammar-lesson .grammar-table td:first-child {
-  background: #f9fafb;
+  background: var(--llt-surface-card);
   font-weight: 600;
   width: 20%;
 }
 
 .grammar-lesson .grammar-table td:nth-child(2) {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--llt-hint-bg);
+  color: var(--llt-hint-text);
   width: 15%;
 }
 
@@ -102,13 +102,13 @@
 .grammar-lesson .use-case {
   margin: 1.5rem 0;
   padding: 1rem;
-  background: #f9fafb;
+  background: var(--llt-surface-card);
   border-radius: 0.5rem;
 }
 
 .grammar-lesson .rule-item p:first-child,
 .grammar-lesson .use-case p:first-child {
-  color: #1f2937;
+  color: var(--llt-text-primary);
   margin-bottom: 0.75rem;
 }
 
@@ -119,17 +119,17 @@
 
 .grammar-lesson .examples-list li {
   margin: 0.5rem 0;
-  color: #4b5563;
+  color: var(--llt-text-primary);
   line-height: 1.6;
 }
 
 .grammar-lesson .note {
   margin-top: 0.75rem;
   padding: 0.5rem 1rem;
-  background: #fef3c7;
-  border-left: 3px solid #f59e0b;
+  background: var(--llt-hint-bg);
+  border-left: 3px solid var(--llt-hint-text);
   border-radius: 0.25rem;
-  color: #92400e;
+  color: var(--llt-hint-text);
   font-size: 0.95rem;
 }
 
@@ -139,13 +139,13 @@
 .grammar-lesson .important-notes {
   margin: 2rem 0;
   padding: 1.5rem;
-  background: #fffbeb;
-  border: 1.5px solid #fcd34d;
+  background: var(--llt-surface-page);
+  border: 1.5px solid var(--llt-hint-text);
   border-radius: 0.75rem;
 }
 
 .grammar-lesson .important-notes h4 {
-  color: #92400e;
+  color: var(--llt-hint-text);
   margin-bottom: 1rem;
   display: flex;
   align-items: center;
@@ -159,38 +159,38 @@
 
 .grammar-lesson .important-notes li {
   margin: 0.75rem 0;
-  color: #78350f;
+  color: var(--llt-hint-text);
   line-height: 1.6;
 }
 
 .grammar-lesson .summary-section {
   margin: 2rem 0;
   padding: 1.5rem;
-  background: #eff6ff;
-  border: 2px solid #93c5fd;
+  background: var(--llt-surface-page);
+  border: 2px solid var(--llt-brand-accent);
   border-radius: 0.75rem;
 }
 
 .grammar-lesson .summary-section h4 {
-  color: #1e40af;
+  color: var(--llt-info-text);
   margin-bottom: 1rem;
 }
 
 .grammar-lesson .grammar-table.summary {
-  background: white;
+  background: var(--llt-surface-card);
 }
 
 .grammar-lesson .grammar-table.summary thead th {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--llt-info-bg);
+  color: var(--llt-info-text);
   font-weight: 600;
   padding: 0.75rem 1rem;
-  border-bottom: 2px solid #93c5fd;
+  border-bottom: 2px solid var(--llt-brand-accent);
   text-align: left;
 }
 
 .grammar-lesson .grammar-table.summary tbody td {
-  background: white;
+  background: var(--llt-surface-card);
 }
 
 /* TL;DR — "Главное за 20 секунд" indigo callout at the top of the lesson.
@@ -200,13 +200,13 @@
 .grammar-lesson .grammar-tldr {
   margin: 1.5rem 0;
   padding: 1.25rem 1.5rem;
-  background: rgba(var(--primary-500-rgb), 0.06);
-  border-left: 4px solid #6366f1;
+  background: rgba(var(--llt-brand-accent-rgb), 0.06);
+  border-left: 4px solid var(--llt-brand-accent);
   border-radius: 0.5rem;
 }
 .grammar-lesson .grammar-tldr__lead {
   margin: 0 0 1rem 0;
-  color: #334155;
+  color: var(--llt-info-text);
   line-height: 1.55;
   font-size: 0.97rem;
 }
@@ -214,7 +214,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: #4338ca;
+  color: var(--llt-info-text);
   font-weight: 600;
   font-size: 0.95rem;
   text-transform: uppercase;
@@ -227,7 +227,7 @@
 }
 .grammar-lesson .grammar-tldr li {
   margin: 0.35rem 0;
-  color: #1e293b;
+  color: var(--llt-info-text);
   line-height: 1.55;
 }
 
@@ -244,19 +244,19 @@
 .grammar-lesson .usage-chip {
   flex: 1 1 220px;
   padding: 0.75rem 1rem;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--llt-surface-card);
+  border: 1px solid var(--llt-border-subtle);
   border-radius: 0.6rem;
   font-size: 0.95rem;
 }
 .grammar-lesson .usage-chip__case {
   display: block;
   font-weight: 600;
-  color: #334155;
+  color: var(--llt-info-text);
   margin-bottom: 0.25rem;
 }
 .grammar-lesson .usage-chip__example {
-  color: #475569;
+  color: var(--llt-text-primary);
   font-size: 0.9rem;
   line-height: 1.45;
 }
@@ -265,16 +265,16 @@
    Keeps the heavy reference available without dominating first-read. */
 .grammar-lesson .grammar-full-table {
   margin: 1.5rem 0;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--llt-border-subtle);
   border-radius: 0.6rem;
   padding: 0;
-  background: white;
+  background: var(--llt-surface-card);
 }
 .grammar-lesson .grammar-full-table > summary {
   list-style: none;
   padding: 0.75rem 1rem;
   font-weight: 600;
-  color: #334155;
+  color: var(--llt-info-text);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -286,19 +286,19 @@
   content: '▸';
   display: inline-block;
   transition: transform 0.15s;
-  color: #64748b;
+  color: var(--llt-text-secondary);
 }
 .grammar-lesson .grammar-full-table[open] > summary::before {
   transform: rotate(90deg);
 }
 .grammar-lesson .grammar-full-table > summary:hover {
-  background: #f8fafc;
+  background: var(--llt-surface-card);
 }
 .grammar-lesson .grammar-full-table > .summary-section {
   margin: 0;
   border-radius: 0;
   border: none;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--llt-border-subtle);
 }
 
 /* Muted "Также возможно" note below the summary table. */
@@ -306,13 +306,13 @@
   margin-top: 1rem;
   padding: 0.75rem 1rem;
   font-size: 0.88rem;
-  color: #64748b;
-  background: #f8fafc;
+  color: var(--llt-text-secondary);
+  background: var(--llt-surface-card);
   border-radius: 0.4rem;
   line-height: 1.5;
 }
 .grammar-lesson .summary-section__note strong {
-  color: #475569;
+  color: var(--llt-text-primary);
   font-weight: 600;
 }
 
@@ -320,25 +320,25 @@
   margin: 3rem 0;
   padding: 2rem;
   text-align: center;
-  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
-  border: 2px solid #a7f3d0;
+  background: var(--llt-surface-accent);
+  border: 2px solid var(--llt-success-text);
   border-radius: 1rem;
 }
 
 .grammar-lesson .theory-completion-message .completion-icon {
   font-size: 4rem;
-  color: #10b981;
+  color: var(--llt-success-text);
   margin-bottom: 1rem;
 }
 
 .grammar-lesson .theory-completion-message h3 {
-  color: #1f2937;
+  color: var(--llt-text-primary);
   margin-bottom: 0.5rem;
   font-size: 1.5rem;
 }
 
 .grammar-lesson .theory-completion-message p {
-  color: #6b7280;
+  color: var(--llt-text-secondary);
   margin: 0;
 }
 
@@ -348,18 +348,18 @@
   margin: 2rem 0;
   padding: 1.5rem;
   text-align: center;
-  background: rgba(var(--primary-500-rgb), 0.04);
-  border: 1px solid rgba(var(--primary-500-rgb), 0.18);
+  background: rgba(var(--llt-brand-accent-rgb), 0.04);
+  border: 1px solid rgba(var(--llt-brand-accent-rgb), 0.18);
   border-radius: 0.75rem;
 }
 .grammar-lesson .theory-completion-prompt p {
-  color: #475569;
+  color: var(--llt-text-primary);
   margin: 0 0 1rem 0;
 }
 
 .grammar-lesson .theory-topic-pull {
-  background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
-  border: 1px solid #c7d2fe;
+  background: var(--llt-surface-accent);
+  border: 1px solid var(--llt-brand-accent);
   border-radius: 0.75rem;
   padding: 0.75rem 1rem;
   margin: 0 0 1.5rem 0;
@@ -372,7 +372,7 @@
   align-items: center;
   gap: 0.5rem;
   font-weight: 600;
-  color: #3730a3;
+  color: var(--llt-info-text);
   list-style: none;
 }
 
@@ -381,8 +381,8 @@
 }
 
 .grammar-lesson .theory-topic-pull__label {
-  background: #4f46e5;
-  color: #ffffff;
+  background: var(--llt-info-bg);
+  color: var(--llt-info-text);
   padding: 0.15rem 0.5rem;
   border-radius: 0.375rem;
   font-size: 0.75rem;
@@ -392,11 +392,11 @@
 
 .grammar-lesson .theory-topic-pull__title {
   flex: 1;
-  color: #1e1b4b;
+  color: var(--llt-info-text);
 }
 
 .grammar-lesson .theory-topic-pull__eta {
-  color: #6366f1;
+  color: var(--llt-info-text);
   font-size: 0.875rem;
   font-weight: 500;
 }
@@ -404,8 +404,8 @@
 .grammar-lesson .theory-topic-pull__body {
   margin-top: 0.75rem;
   padding-top: 0.75rem;
-  border-top: 1px dashed #c7d2fe;
-  color: #1e1b4b;
+  border-top: 1px dashed var(--llt-brand-accent);
+  color: var(--llt-info-text);
 }
 
 .grammar-lesson .theory-topic-pull__summary {
@@ -415,46 +415,28 @@
 
 .grammar-lesson .theory-topic-pull__link {
   display: inline-block;
-  color: #4f46e5;
+  color: var(--llt-info-text);
   font-weight: 500;
   text-decoration: underline;
 }
 
 :is(.lsn-page:has(.grammar-lesson), [data-grammar-layout], [data-quiz-layout], [data-quiz-family], [data-completion-layout], [data-audio-blank-layout], [data-translation-layout]) {
-  --grammar-paper: #fff;
-  --grammar-page: #f6f7f9;
-  --grammar-ink: #161b2b;
-  --grammar-muted: #626979;
-  --grammar-accent: #5143e5;
-  --grammar-action: #5143e5;
-  --grammar-hover: #4335cc;
-  --grammar-info: #eceefb;
-  --grammar-line: #e1e3eb;
-  --grammar-control: #858b9b;
-  --grammar-note-paper: #fff3da;
-  --grammar-note-ink: #895b13;
-  --grammar-correct-paper: #e4f3e9;
-  --grammar-correct-ink: #207a4d;
-  --grammar-incorrect-paper: #fbeaec;
-  --grammar-incorrect-ink: #bc4050;
-}
-:is([data-theme="dark"], .dark-theme) :is(.lsn-page:has(.grammar-lesson), [data-grammar-layout], [data-quiz-layout], [data-quiz-family], [data-completion-layout], [data-audio-blank-layout], [data-translation-layout]) {
-  --grammar-paper: #1d2032;
-  --grammar-page: #121421;
-  --grammar-ink: #f2f1fa;
-  --grammar-muted: #a4a9bc;
-  --grammar-accent: #a49aff;
-  --grammar-action: #6756e9;
-  --grammar-hover: #5143e5;
-  --grammar-info: #2c2948;
-  --grammar-line: #35394d;
-  --grammar-control: #72778b;
-  --grammar-note-paper: #3b3020;
-  --grammar-note-ink: #f2c36b;
-  --grammar-correct-paper: #18382b;
-  --grammar-correct-ink: #70c99b;
-  --grammar-incorrect-paper: #402631;
-  --grammar-incorrect-ink: #f49aa6;
+  --grammar-paper: var(--llt-surface-card);
+  --grammar-page: var(--llt-surface-page);
+  --grammar-ink: var(--llt-text-primary);
+  --grammar-muted: var(--llt-text-secondary);
+  --grammar-accent: var(--llt-brand-accent);
+  --grammar-action: var(--llt-action-primary);
+  --grammar-hover: var(--llt-action-hover);
+  --grammar-info: var(--llt-surface-accent);
+  --grammar-line: var(--llt-border-subtle);
+  --grammar-control: var(--llt-border-control);
+  --grammar-note-paper: var(--llt-hint-bg);
+  --grammar-note-ink: var(--llt-hint-text);
+  --grammar-correct-paper: var(--llt-success-bg);
+  --grammar-correct-ink: var(--llt-success-text);
+  --grammar-incorrect-paper: var(--llt-error-bg);
+  --grammar-incorrect-ink: var(--llt-error-text);
 }
 .lsn-page:has(.grammar-lesson) :is(.lsn-title, .theory-section > .section-title) {
   color: var(--grammar-ink);
@@ -504,7 +486,7 @@
 .lsn-page:has(.grammar-lesson) :is(.grammar-lesson, .lesson-result) .lsn-btn--primary,
 .grammar-lesson .exercises-actions .btn-primary {
   min-height: 44px;
-  color: #fff;
+  color: var(--llt-action-on-primary);
   background: var(--grammar-action);
   border-color: var(--grammar-action);
 }
@@ -557,7 +539,7 @@
   background: var(--grammar-paper);
 }
 #guided-practice:is([data-grammar-layout], [data-quiz-layout], [data-quiz-family], [data-completion-layout], [data-audio-blank-layout], [data-translation-layout]) .btn-primary {
-  color: #fff;
+  color: var(--llt-action-on-primary);
   background: var(--grammar-action);
   border-color: var(--grammar-action);
 }
@@ -741,7 +723,7 @@
   color: var(--grammar-ink);
 }
 
-.grammar-drawer::backdrop { background: rgb(16 19 33 / .55); }
+.grammar-drawer::backdrop { background: rgba(var(--llt-shadow-rgb), 0.55); }
 
 .grammar-drawer__header {
   position: sticky;
@@ -1164,4 +1146,9 @@
   #guided-practice:is([data-audio-blank-layout], [data-translation-layout]) {
     padding-block-end: 8rem !important;
   }
+}
+
+.grammar-lesson .example-card,
+.grammar-rule-examples > li {
+  background: var(--llt-surface-accent);
 }

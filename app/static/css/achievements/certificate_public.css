@@ -1,0 +1,11 @@
+.cert-page { max-width: 760px; margin: 0 auto; padding: 1.5rem 1rem 3rem; text-align: center; }
+.cert-page__title { font-size: 1.5rem; font-weight: 800; margin: 0 0 0.35rem; }
+.cert-page__sub { color: var(--llt-text-secondary); font-size: 0.9rem; margin: 0 0 1.25rem; }
+.cert-page__img { width: 100%; max-width: 720px; height: auto; border-radius: 14px; box-shadow: 0 8px 30px rgba(var(--llt-shadow-rgb), 0.18); }
+.cert-page__share { margin-top: 1.25rem; display: flex; justify-content: center; }
+.cert-page__profile-link { display: inline-block; margin-top: 1rem; font-size: 0.875rem; }
+.cert-cta { margin-top: 2rem; padding: 1.25rem; border: 1px solid var(--llt-border-subtle); border-radius: 14px; background: var(--llt-surface-card); }
+.cert-cta__text { margin: 0 0 0.75rem; font-size: 0.95rem; }
+.public-body .cert-cta__btn, .public-body .cert-cta__btn:visited { display: inline-block; padding: 0.65rem 1.4rem; border-radius: 10px; background: var(--llt-action-primary); color: var(--llt-action-on-primary); font-weight: 600; text-decoration: none; }
+.public-body .cert-cta__btn:hover { color: var(--llt-action-on-primary); background: var(--llt-action-hover); }
+.cert-hidden-note { background: var(--llt-hint-bg); border: 1px solid var(--llt-hint-text); border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.875rem; color: var(--llt-hint-text); text-align: left; }

@@ -1,12 +1,15 @@
 {% extends 'base.html' %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/read_selection.css') }}?v=1">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading_catalogue.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5-r1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/read_selection.css', v='20261209-brand-5') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading_catalogue.css', v='20261209-brand-5') }}">
 {% endblock %}
 
 {% block title %}{{ _('Выбрать книгу для чтения - Приложение для изучения английского') }}{% endblock %}
 
 {% block content %}
+<div class="books-page">
 <div class="rs-page">
 
   <!-- Hero -->
@@ -101,7 +104,7 @@
   <!-- All Books Section -->
   <section class="rs-section">
     <div class="rs-section__header">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--rs-green)" stroke-width="2"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--llt-info-text)" stroke-width="2"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
       <h2 class="rs-section__title">{{ _('Тексты и книги') }}</h2>
     </div>
 
@@ -153,7 +156,7 @@
           {% endif %}
 
           {% if book.level %}
-          <span class="rs-card__level">{{ book.level }}</span>
+          <span class="book-level-label">{{ book.level }}</span>
           {% endif %}
 
           {% if bp %}
@@ -204,6 +207,7 @@
 
 </div>
 
+</div>
 {% endblock %}
 
 {% block scripts %}

@@ -1,31 +1,17 @@
 .writing-editor, #lesson-completion:has(.writing-receipt) {
-  --writing-accent: #5143e5;
-  --writing-action: #5143e5;
-  --writing-hover: #4335cc;
-  --writing-card: #fff;
-  --writing-ink: #161b2b;
-  --writing-muted: #626979;
-  --writing-line: #e1e3eb;
-  --writing-field: #858b9b;
-  --writing-tint: #eceefb;
-  --writing-note: #fff3da;
-  --writing-note-ink: #704806;
-  --writing-success: #207a4d;
+  --writing-accent: var(--llt-brand-accent);
+  --writing-action: var(--llt-action-primary);
+  --writing-hover: var(--llt-action-hover);
+  --writing-card: var(--llt-surface-card);
+  --writing-ink: var(--llt-text-primary);
+  --writing-muted: var(--llt-text-secondary);
+  --writing-line: var(--llt-border-subtle);
+  --writing-field: var(--llt-border-control);
+  --writing-tint: var(--llt-surface-accent);
+  --writing-note: var(--llt-hint-bg);
+  --writing-note-ink: var(--llt-hint-text);
+  --writing-success: var(--llt-success-text);
   color: var(--writing-ink);
-}
-:is([data-theme="dark"], .dark-theme) :is(.writing-editor, #lesson-completion:has(.writing-receipt)) {
-  --writing-accent: #a49aff;
-  --writing-action: #6756e9;
-  --writing-hover: #5143e5;
-  --writing-card: #1d2032;
-  --writing-ink: #f2f1fa;
-  --writing-muted: #a4a9bc;
-  --writing-line: #35394d;
-  --writing-field: #72778b;
-  --writing-tint: #2c2948;
-  --writing-note: #3b3020;
-  --writing-note-ink: #f2c36b;
-  --writing-success: #70c99b;
 }
 .lsn-page .writing-editor {
   --writing-editor-height: 175px;
@@ -209,7 +195,7 @@
 .writing-editor .writing-editor__notice a { color: inherit; }
 .writing-editor :is(.writing-editor__notice, .writing-editor__diagnostics) ul { margin: 0; padding-inline-start: 1.25rem; }
 .writing-editor #submit-btn { width: 100%; min-height: 52px; border-radius: 12px; }
-.writing-editor #submit-btn:enabled { color: #fff; background: var(--writing-action); border-color: var(--writing-action); }
+.writing-editor #submit-btn:enabled { color: var(--llt-action-on-primary); background: var(--writing-action); border-color: var(--writing-action); }
 .writing-editor #submit-btn:enabled:hover { background: var(--writing-hover); }
 .writing-editor #submit-btn:disabled {
   color: var(--writing-muted);

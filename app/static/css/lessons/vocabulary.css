@@ -1,14 +1,14 @@
 /* Vocabulary lesson surfaces and controls, LLT design system v1. */
 .lsn-page:has(.vocab-heading) {
-  --v-page: #f6f7f9;
-  --v-card: #fff;
-  --v-ink: #161b2b;
-  --v-muted: #626979;
-  --v-line: #e1e3eb;
-  --v-control: #858b9b;
-  --v-accent: #5143e5;
-  --v-action: #5143e5;
-  --v-tint: #eceefb;
+  --v-page: var(--llt-surface-page);
+  --v-card: var(--llt-surface-card);
+  --v-ink: var(--llt-text-primary);
+  --v-muted: var(--llt-text-secondary);
+  --v-line: var(--llt-border-subtle);
+  --v-control: var(--llt-border-control);
+  --v-accent: var(--llt-info-text);
+  --v-action: var(--llt-action-primary);
+  --v-tint: var(--llt-info-bg);
   color: var(--v-ink);
   background: var(--v-page);
   border-radius: 20px;
@@ -19,15 +19,15 @@
 }
 [data-theme="dark"] .lsn-page:has(.vocab-heading) {
   color-scheme: dark;
-  --v-page: #121421;
-  --v-card: #1d2032;
-  --v-ink: #f2f1fa;
-  --v-muted: #a4a9bc;
-  --v-line: #35394d;
-  --v-control: #72778b;
-  --v-accent: #a49aff;
-  --v-action: #6756e9;
-  --v-tint: #2c2948;
+  --v-page: var(--llt-surface-page);
+  --v-card: var(--llt-surface-card);
+  --v-ink: var(--llt-text-primary);
+  --v-muted: var(--llt-text-secondary);
+  --v-line: var(--llt-border-subtle);
+  --v-control: var(--llt-border-control);
+  --v-accent: var(--llt-info-text);
+  --v-action: var(--llt-action-primary);
+  --v-tint: var(--llt-info-bg);
 }
 .progress-info {
   display: flex;
@@ -51,11 +51,11 @@
 .vocab-autoplay-toggle { width: 100%; display: flex; align-items: center; gap: 10px; }
 .vocab-autoplay-toggle::after {
   content: ''; width: 42px; height: 24px; margin-left: auto; border: 2px solid var(--v-control);
-  border-radius: 20px; background: radial-gradient(circle at 10px center, white 0 7px, transparent 8px) var(--v-control);
+  border-radius: 20px; background: radial-gradient(circle at 10px center, var(--llt-surface-card) 0 7px, transparent 8px) var(--v-control);
 }
 .vocab-autoplay-toggle[aria-pressed=true]::after {
   border-color: var(--v-action);
-  background: radial-gradient(circle at 28px center, white 0 7px, transparent 8px) var(--v-action);
+  background: radial-gradient(circle at 28px center, var(--llt-surface-card) 0 7px, transparent 8px) var(--v-action);
 }
 .vocabulary-card { position: relative; background: var(--v-card); border: 1px solid var(--v-line); border-radius: 24px; padding: clamp(16px, 2vw, 24px); }
 .audio-btn-card, .example-carousel__btn {
@@ -77,13 +77,13 @@
 .vocabulary-card:has(.vocab-answer:not([hidden])) .freq-badge { display: none; }
 .vocab-reveal {
   display: block; width: 100%; margin: 12px 0 0; padding: 10px 24px; border: 0;
-  border-radius: 12px; background: var(--v-action); color: white; font-weight: 600;
+  border-radius: 12px; background: var(--v-action); color: var(--llt-action-on-primary); font-weight: 600;
 }
 .word-english { font: 500 clamp(2.5rem, 4vw, 3rem)/1.15 Georgia, serif; color: var(--v-accent); margin: 0; overflow-wrap: anywhere; }
 .word-russian { font: 650 clamp(1.125rem, 2vw, 1.25rem)/1.25 var(--lsn-font); color: inherit; }
 .vocab-turn-hint { margin-top: 16px; color: var(--v-muted); font: 400 .875rem/1.5 var(--lsn-font); }
 .vocab-caption { font-size: 13px; text-transform: uppercase; }
-.example-text { font-size: 1.125rem; background: var(--v-tint); border-left: 3px solid var(--v-accent); border-radius: 8px; padding: 12px 16px; }
+.example-text { font-size: 1.125rem; background: var(--llt-surface-accent); border-left: 3px solid var(--v-accent); border-radius: 8px; padding: 12px 16px; }
 .example-text strong { color: var(--v-accent); }
 .example-translation { margin: 8px 0 14px; }
 .example-slide:not(.example-slide--active) { display: none; }
@@ -106,7 +106,13 @@
   border-radius: 8px; padding: 6px 8px; font-weight: 500;
 }
 .cards-navigation .btn-prev { justify-content: flex-start; }
-.cards-navigation .btn-next { justify-content: flex-end; }
+.cards-navigation .btn-next {
+  justify-content: flex-end;
+  background: var(--v-action);
+  color: var(--llt-action-on-primary);
+}
+.cards-navigation .btn-next:not(:disabled):hover { background: var(--llt-action-hover); }
+.cards-navigation .btn-next:disabled { background: var(--v-page); color: var(--v-muted); }
 .cards-navigation button:not(:disabled):hover span { text-decoration: underline; }
 .cards-navigation button:disabled { cursor: default; }
 .cards-navigation button:disabled, .audio-btn-card:disabled { opacity: .6; }
@@ -130,3 +136,5 @@
 .vocab-return .vocab-turn-hint { margin-top: 4px; }
 .vocab-rating p { margin: 0 0 8px; }
 .vocab-extra > * + * { margin-top: 8px; }
+
+.vocab-starter input::placeholder { color: var(--v-muted); opacity: 1; }

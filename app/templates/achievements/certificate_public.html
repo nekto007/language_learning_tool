@@ -1,4 +1,7 @@
 {% extends 'public_base.html' %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/achievements/certificate_public.css', v='20261209-brand-7') }}">
+{% endblock %}
 
 {% block title %}{{ profile_user.username }} — Сертификат {{ cert.code }} | LLT English{% endblock %}
 
@@ -17,19 +20,7 @@
 {% endblock %}
 
 {% block content %}
-<style>
-.cert-page { max-width: 760px; margin: 0 auto; padding: 1.5rem 1rem 3rem; text-align: center; }
-.cert-page__title { font-size: 1.5rem; font-weight: 800; margin: 0 0 0.35rem; }
-.cert-page__sub { color: #64748b; font-size: 0.9rem; margin: 0 0 1.25rem; }
-.cert-page__img { width: 100%; max-width: 720px; height: auto; border-radius: 14px; box-shadow: 0 8px 30px rgba(15, 23, 42, 0.18); }
-.cert-page__share { margin-top: 1.25rem; display: flex; justify-content: center; }
-.cert-page__profile-link { display: inline-block; margin-top: 1rem; font-size: 0.875rem; }
-.cert-cta { margin-top: 2rem; padding: 1.25rem; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; }
-.cert-cta__text { margin: 0 0 0.75rem; font-size: 0.95rem; }
-.cert-cta__btn { display: inline-block; padding: 0.65rem 1.4rem; border-radius: 10px; background: #2563eb; color: #fff; font-weight: 600; text-decoration: none; }
-.cert-cta__btn:hover { color: #fff; background: #1d4ed8; }
-.cert-hidden-note { background: #fef3c7; border: 1px solid #fcd34d; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.875rem; color: #92400e; text-align: left; }
-</style>
+
 
 <div class="cert-page">
   {% if not profile_user.profile_is_public %}

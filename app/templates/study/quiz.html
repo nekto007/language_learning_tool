@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/quiz.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/quiz.css', v='20261209-brand-7') }}">
 {% endblock %}
 
 {% block title %}Режим квиза{% endblock %}
@@ -43,7 +44,7 @@
         <div class="spinner-border text-primary" role="status">
             <span class="visually-hidden">Загрузка...</span>
         </div>
-        <p class="mt-2" style="color: var(--qz-text-muted);">Загрузка вопросов...</p>
+        <p class="mt-2 qz-muted">Загрузка вопросов...</p>
     </div>
 
     <!-- Quiz container -->
@@ -71,7 +72,7 @@
             </div>
 
             <!-- Feedback container (compact, above answer options) -->
-            <div id="feedback-container" class="feedback-container quiz-feedback">
+            <div id="feedback-container" class="feedback-container quiz-feedback" role="status">
                 <p id="feedback-text"></p>
                 <p id="correct-answer" class="correct-answer"></p>
             </div>
@@ -179,7 +180,10 @@
 <script nonce="{{ csp_nonce }}">
     // Confetti animation function
     function celebrateWithConfetti() {
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof confetti !== 'function') return;
+        const tokens = getComputedStyle(document.documentElement);
+        const colors = ['brand-accent', 'success-text', 'hint-text']
+            .map(role => tokens.getPropertyValue('--llt-' + role).trim());
         const duration = 3 * 1000;
         const animationEnd = Date.now() + duration;
         const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 9999 };
@@ -199,11 +203,13 @@
 
             confetti({
                 ...defaults,
+                colors,
                 particleCount,
                 origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 }
             });
             confetti({
                 ...defaults,
+                colors,
                 particleCount,
                 origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 }
             });
@@ -501,10 +507,10 @@
 
             if (question.retryCount) {
                 questionCounter.textContent = `Повтор ${question.retryCount}/${MAX_RETRY_ATTEMPTS}: Вопрос ${index + 1} из ${questions.length}`;
-                questionCounter.style.color = '#fde68a';
+                questionCounter.classList.add('qz-retry-counter');
             } else {
                 questionCounter.textContent = `Вопрос ${index + 1} из ${questions.length}`;
-                questionCounter.style.color = '';
+                questionCounter.classList.remove('qz-retry-counter');
             }
 
             questionText.textContent = question.text || '';
@@ -565,6 +571,7 @@
                     button.style.display = 'none';
                 }
                 button.classList.remove('selected', 'correct', 'incorrect');
+                button.setAttribute('aria-checked', 'false');
             });
 
             optionButtons.forEach(button => {
@@ -729,10 +736,14 @@
                 optionButtons.forEach((button, index) => {
                     const optionText = question.options[index];
 
-                    if (optionText === question.answer) {
-                        button.classList.add('correct');
-                    } else if (selectedOption === index.toString()) {
-                        button.classList.add('incorrect');
+                    const verdict = optionText === question.answer ? 'correct' :
+                        selectedOption === index.toString() ? 'incorrect' : null;
+                    if (verdict) {
+                        button.classList.add(verdict);
+                        const label = document.createElement('span');
+                        label.className = 'qz-option-verdict';
+                        label.textContent = verdict === 'correct' ? 'Верно' : 'Неверно';
+                        button.appendChild(label);
                     }
                 });
             }
@@ -836,13 +847,13 @@
                 statsTime.textContent = timeFormatted;
 
                 if (scorePercentage >= 90) {
-                    finalScore.style.color = '#10b981';
+                    finalScore.dataset.tone = 'success';
                 } else if (scorePercentage >= 75) {
-                    finalScore.style.color = '#3b82f6';
+                    finalScore.dataset.tone = 'info';
                 } else if (scorePercentage >= 60) {
-                    finalScore.style.color = '#f59e0b';
+                    finalScore.dataset.tone = 'hint';
                 } else {
-                    finalScore.style.color = '#ef4444';
+                    finalScore.dataset.tone = 'error';
                 }
 
                 const xpAmount = data.xp_earned || 0;
@@ -873,7 +884,8 @@
 
                     data.achievements.forEach((achievement, index) => {
                         const badge = document.createElement('div');
-                        badge.style.cssText = `background: #fff; border: 2px solid #ffd700; border-radius: 8px; padding: 8px 12px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; animation: qzSlideUp 0.5s ease-out ${index * 0.1}s both;`;
+                        badge.className = 'qz-achievement';
+                        badge.style.animationDelay = `${index * 0.1}s`;
                         const iconSpan = document.createElement('span');
                         iconSpan.style.fontSize = '18px';
                         iconSpan.textContent = achievement.icon;

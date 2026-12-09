@@ -54,20 +54,20 @@
 }
 
 .wf-input.correct {
-  border-color: #4caf50;
-  background: rgba(76, 175, 80, 0.1);
+  border-color: var(--llt-success-text);
+  background: var(--llt-success-bg);
 }
 
 .wf-input.incorrect {
-  border-color: #f44336;
-  background: rgba(244, 67, 54, 0.1);
+  border-color: var(--llt-error-text);
+  background: var(--llt-error-bg);
 }
 
 .base-word {
   display: inline-block;
   padding: 0.25rem 0.75rem;
-  background: var(--accent-color);
-  color: white;
+  background: var(--llt-info-bg);
+  color: var(--llt-info-text);
   border-radius: var(--radius-full);
   font-size: 0.875rem;
   font-weight: 600;
@@ -76,13 +76,13 @@
 .correction {
   margin-top: 0.75rem;
   padding: 0.5rem 0.75rem;
-  background: #e8f5e9;
+  background: var(--llt-surface-page);
   border-radius: var(--radius-sm);
   font-size: 0.875rem;
 }
 
 .correction-label {
-  color: #2e7d32;
+  color: var(--llt-success-text);
   font-weight: 500;
   margin-right: 0.5rem;
 }

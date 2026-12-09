@@ -1,30 +1,13 @@
 {% extends 'base.html' %}
 
+
 {% block title %}{{ _('Проработка трудных слов') }} | LLT English{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/difficult_words.css', v='20261209-brand-2') }}">
+{% endblock %}
+
 {% block content %}
-<style nonce="{{ csp_nonce }}">
-.dwp-page { max-width: 640px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
-.dwp-progress { font-size: 0.8rem; color: var(--text-muted, #64748b); margin-bottom: 0.75rem; }
-.dwp-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 1.25rem; }
-.dwp-bar__fill { height: 100%; background: var(--primary-600, #4f46e5); border-radius: 999px; transition: width 0.25s ease; width: 0; }
-.dwp-prompt { font-size: 1.15rem; line-height: 1.5; margin-bottom: 0.4rem; }
-.dwp-hint { font-size: 0.82rem; color: var(--text-muted, #64748b); margin-bottom: 1.1rem; }
-.dwp-options { display: flex; flex-direction: column; gap: 0.6rem; }
-.dwp-option { text-align: left; padding: 0.75rem 1rem; border: 1.5px solid #e2e8f0; border-radius: 10px; background: #fff; font-size: 0.95rem; font-weight: 500; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; font-family: inherit; }
-.dwp-option:hover { border-color: var(--primary-400, #818cf8); }
-.dwp-option--correct { border-color: #22c55e; background: #f0fdf4; color: #166534; }
-.dwp-option--wrong { border-color: #ef4444; background: #fef2f2; color: #b91c1c; }
-.dwp-option:disabled { cursor: default; }
-.dwp-reveal { margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.875rem; display: none; }
-.dwp-reveal__ru { color: #64748b; }
-.dwp-next { display: none; margin-top: 1.25rem; padding: 0.65rem 1.4rem; border: none; border-radius: 10px; background: var(--primary-600, #4f46e5); color: #fff; font-weight: 600; font-size: 0.95rem; cursor: pointer; font-family: inherit; }
-.dwp-summary { text-align: center; padding: 2.5rem 1rem; display: none; }
-.dwp-summary__emoji { font-size: 2.75rem; }
-.dwp-summary__score { font-size: 1.5rem; font-weight: 800; margin: 0.5rem 0; }
-.dwp-summary__note { color: var(--text-muted, #64748b); font-size: 0.9rem; margin-bottom: 1.5rem; }
-.dwp-summary__actions a { display: inline-block; margin: 0 0.4rem; }
-</style>
 
 <div class="dwp-page">
   <p style="font-size: 0.85rem;"><a href="{{ url_for('study.difficult_words') }}">&larr; {{ _('Трудные слова') }}</a></p>

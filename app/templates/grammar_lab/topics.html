@@ -1,5 +1,6 @@
 {% extends "base.html" if current_user.is_authenticated else "public_base.html" %}
 
+
 {% block title %}Темы грамматики{% if current_level %} — {{ current_level }}{% endif %} | LLT English{% endblock %}
 
 {% block meta_description %}<meta name="description" content="Грамматика английского языка{% if current_level %} уровня {{ current_level }}{% endif %}: правила, таблицы, примеры. Бесплатная теория + упражнения.">{% endblock %}
@@ -48,8 +49,11 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/topics.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/shared.css', v='20261209-brand-7') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/topics.css', v='20261209-brand-7') }}">
 {% endblock %}
+
+{% from 'grammar_lab/_components.html' import progress %}
 
 {% block content %}
 <div class="grammar-page">
@@ -140,9 +144,7 @@
       {% if topic.progress %}
       {% set progress_pct = topic.progress.progress_pct|default(0) %}
       <div class="topic-card__progress">
-        <div class="topic-card__progress-bar">
-          <div class="topic-card__progress-fill" style="width: {{ [[progress_pct|default(0), 0]|max, 100]|min }}%;"></div>
-        </div>
+        {{ progress(progress_pct, 'Прогресс темы', progress_pct == 100) }}
         <span class="topic-card__progress-text">{{ progress_pct }}%</span>
       </div>
       {% endif %}
@@ -151,18 +153,18 @@
       <div class="topic-card__status">
         {% set topic_status = topic.progress.status if topic.progress else 'new' %}
         {% if topic_status == 'mastered' %}
-          <span class="topic-status topic-status--mastered">
+          <span class="grammar-topic-state grammar-topic-state--mastered">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
               <path d="M20 6L9 17l-5-5"/>
             </svg>
             Освоена
           </span>
         {% elif topic_status == 'practicing' %}
-          <span class="topic-status topic-status--confident">Практикуется</span>
+          <span class="grammar-topic-state">Практикуется</span>
         {% elif topic_status == 'theory_completed' %}
-          <span class="topic-status topic-status--learning">Теория изучена</span>
+          <span class="grammar-topic-state">Теория изучена</span>
         {% else %}
-          <span class="topic-status topic-status--new">Новая</span>
+          <span class="grammar-topic-state grammar-topic-state--new">Новая</span>
         {% endif %}
       </div>
 

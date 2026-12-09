@@ -1,34 +1,21 @@
 /* Confirmed result surface shared by lesson types opting into LessonCompletion.showReceipt. */
 .lesson-result {
-  --result-card: #fff;
-  --result-ink: #161b2b;
-  --result-muted: #626979;
-  --result-line: #e1e3eb;
-  --result-control: #858b9b;
-  --result-accent: #5143e5;
-  --result-action: #5143e5;
-  --result-hover: #4335cc;
-  --result-info: #eceefb;
-  --result-success: #207a4d;
-  --result-success-bg: #e4f3e9;
+  --result-card: var(--llt-surface-card);
+  --result-ink: var(--llt-text-primary);
+  --result-muted: var(--llt-text-secondary);
+  --result-line: var(--llt-border-subtle);
+  --result-control: var(--llt-border-control);
+  --result-accent: var(--llt-brand-accent);
+  --result-action: var(--llt-action-primary);
+  --result-hover: var(--llt-action-hover);
+  --result-info: var(--llt-surface-accent);
+  --result-success: var(--llt-success-text);
+  --result-success-bg: var(--llt-success-bg);
   background: var(--result-card);
   color: var(--result-ink);
   border: 1px solid var(--result-line);
   border-radius: 24px;
   padding: clamp(16px, 4vw, 32px);
-}
-[data-theme="dark"] .lesson-result {
-  --result-card: #1d2032;
-  --result-ink: #f2f1fa;
-  --result-muted: #a4a9bc;
-  --result-line: #35394d;
-  --result-control: #72778b;
-  --result-accent: #a49aff;
-  --result-action: #6756e9;
-  --result-hover: #5143e5;
-  --result-info: #2c2948;
-  --result-success: #70c99b;
-  --result-success-bg: #18382b;
 }
 .lesson-result [hidden] { display: none !important; }
 .lesson-result :focus-visible { outline: 3px solid var(--result-accent); outline-offset: 3px; }
@@ -79,8 +66,8 @@
   padding: 8px 16px; border: 1px solid var(--result-control); border-radius: 12px;
   color: var(--result-accent); background: var(--result-card); font-weight: 500; text-align: center;
 }
-.lesson-result__actions .lesson-result__primary { color: #fff; background: var(--result-action); border-color: var(--result-action); }
-.lesson-result__actions .lesson-result__primary:hover { color: #fff; background: var(--result-hover); }
+.lesson-result__actions .lesson-result__primary { color: var(--llt-action-on-primary); background: var(--result-action); border-color: var(--result-action); }
+.lesson-result__actions .lesson-result__primary:hover { color: var(--llt-text-primary); background: var(--result-hover); }
 .lesson-result__feedback { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 20px; }
 .lesson-result__feedback button { padding: 8px 12px; min-width: 48px; }
 .lesson-result__feedback button[aria-pressed="true"] { background: var(--result-info); border-color: var(--result-accent); }

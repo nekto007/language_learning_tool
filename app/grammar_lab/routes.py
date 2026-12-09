@@ -18,14 +18,14 @@ from app import limiter
 from app.books.grammar_example import grammar_book_example
 from app.curriculum.lesson_urls import canonical_lesson_url
 from app.curriculum.routes.public import PUBLIC_CEFR_CODES
-from app.grammar_lab import grammar_lab_bp
+from app.grammar_lab import grammar_lab_bp, theory_schema
 from app.grammar_lab.models import GrammarExercise, GrammarTopic, UserGrammarExercise
 from app.grammar_lab.services import GrammarLabService
-from app.grammar_lab.theory_schema import THEORY_CELL_ORDER as _THEORY_CELL_ORDER
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 
 logger = logging.getLogger(__name__)
+_THEORY_CELL_ORDER = theory_schema.THEORY_CELL_ORDER
 
 
 def _get_srs_stats_service():
@@ -127,18 +127,20 @@ def _order_theory_cells(content):
             if not isinstance(row, dict):
                 ordered_rows.append(row)
                 continue
-            ordered = {}
-            for key in _THEORY_CELL_ORDER:
-                if key == 'example' and 'translation' in row and 'example_translation' in row:
-                    ordered['translation'] = row['translation']
-                if key in row:
-                    ordered[key] = row[key]
-                if key == 'example' and 'translation' in row and 'translation' not in ordered:
-                    ordered['translation'] = row['translation']
-            ordered.update({key: value for key, value in row.items() if key not in ordered})
-            ordered_rows.append(ordered)
+            ordered_rows.append({key: row[key] for key in theory_schema.ordered_theory_keys(row)})
         section['table'] = ordered_rows
     return content
+
+
+def _theory_columns(rows: object) -> list[str]:
+    """Collect all visible columns, including keys first authored in later rows."""
+    if not isinstance(rows, list):
+        return []
+    found = dict.fromkeys(
+        key for row in rows if isinstance(row, dict)
+        for key, value in row.items() if key != 'audio' and value is not None and value != ''
+    )
+    return theory_schema.ordered_theory_keys(found)
 
 
 @grammar_lab_bp.route('/topic/<slug>')
@@ -160,9 +162,17 @@ def topic_detail(slug):
     if topic.get('level') not in PUBLIC_CEFR_CODES:
         abort(404)
 
-    _order_theory_cells(topic.get('content'))
+    content = _order_theory_cells(topic.get('content'))
+    theory = content if isinstance(content, dict) else {}
+    sections = theory.get('sections', [])
+    section_columns = [
+        _theory_columns(section.get('table')) if isinstance(section, dict) else []
+        for section in sections
+    ] if isinstance(sections, list) else []
+    summary = theory.get('summary') or theory.get('summary_table')
+    summary_columns = _theory_columns(summary.get('table') if isinstance(summary, dict) else summary)
     # SEO meta description
-    intro = (topic.get('content') or {}).get('introduction', '')
+    intro = theory.get('introduction', '')
     meta_description = intro[:150].rstrip() if intro else f'{topic["title"]} — правила, примеры, таблицы.'
     if topic.get('exercise_count'):
         meta_description += f' {topic["exercise_count"]} упражнений для практики.'
@@ -198,6 +208,8 @@ def topic_detail(slug):
         'grammar_lab/topic_detail.html',
         topic=topic,
         meta_description=meta_description,
+        section_columns=section_columns,
+        summary_columns=summary_columns,
         related_topics=related_topics,
         related_words=related_words,
         prev_topic=adjacent['prev'],

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/level_modules.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/level_modules.css', v='20261209-brand-6') }}">
 {% endblock %}
 
 {% block title %}{{ level.code }} - {{ level.name }}{% endblock %}
@@ -112,13 +113,19 @@
             <div class="module-card-new__number">
               <span>{{ module.number }}</span>
               {% if is_completed %}
-                <div class="module-card-new__check">
+                <div class="module-card-new__check" aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                     <path d="M20 6L9 17l-5-5"/>
                   </svg>
                 </div>
+              {% elif is_current and not is_locked %}
+                <div class="module-card-new__current" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="6 4 20 12 6 20 6 4"/>
+                  </svg>
+                </div>
               {% elif is_locked %}
-                <div class="module-card-new__lock">
+                <div class="module-card-new__lock" aria-hidden="true">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M12 17a2 2 0 100-4 2 2 0 000 4zm6-9a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V10a2 2 0 012-2h1V6a5 5 0 1110 0v2h1zm-6-5a3 3 0 00-3 3v2h6V6a3 3 0 00-3-3z"/>
                   </svg>
@@ -135,6 +142,12 @@
                   {{ module.description or 'Изучите новый материал' }}
                 {% endif %}
               </p>
+
+              {% if is_completed or (is_current and not is_locked) %}
+                <p class="module-card-new__state{{ ' module-card-new__state--completed' if is_completed }}">
+                  {{ _('Пройден') if is_completed else _('Текущий') }}
+                </p>
+              {% endif %}
 
               {% if is_accessible %}
                 <div class="module-card-new__meta">

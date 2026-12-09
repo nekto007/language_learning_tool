@@ -1,20 +1,11 @@
 .llt-lesson-progress, .lesson-next {
-  --llu-track: #e1e3eb;
-  --llu-accent: #5143e5;
-  --llu-action: #5143e5;
-  --llu-ink: #161b2b;
-  --llu-muted: #626979;
-  --llu-info: #eceefb;
-  --llu-card: #fff;
-}
-[data-theme="dark"] :is(.llt-lesson-progress, .lesson-next) {
-  --llu-track: #35394d;
-  --llu-accent: #a49aff;
-  --llu-action: #6756e9;
-  --llu-ink: #f2f1fa;
-  --llu-muted: #bec3d5;
-  --llu-info: #2c2948;
-  --llu-card: #1d2032;
+  --llu-track: var(--llt-border-subtle);
+  --llu-accent: var(--llt-brand-accent);
+  --llu-action: var(--llt-action-primary);
+  --llu-ink: var(--llt-text-primary);
+  --llu-muted: var(--llt-text-secondary);
+  --llu-info: var(--llt-surface-accent);
+  --llu-card: var(--llt-surface-card);
 }
 .llt-lesson-progress {
   display: block;
@@ -77,27 +68,27 @@
   border: 1px solid var(--llu-action);
   border-radius: 12px;
   background: var(--llu-action);
-  color: white;
+  color: var(--llt-action-on-primary);
   font: 600 1rem/1.25 var(--font-base, sans-serif);
   text-align: center;
   text-decoration: none;
 }
-.lesson-next > a:hover { color: white; filter: brightness(.9); }
+.lesson-next > a:hover { color: var(--llt-action-on-primary); background: var(--llt-action-hover); }
 .lesson-next > a:focus-visible { outline: 3px solid var(--llu-accent); outline-offset: 3px; }
 #guided-practice .practice-result-actions .lesson-next a.btn { min-height: 48px; }
 .practice-result-actions:has(> .lesson-next) { display: grid; gap: 8px; width: 100%; }
 .lsn-completion__actions > .lesson-next { flex-basis: 100%; order: -1; }
 .lesson-next:has(> a[style*="display: none"]) { display: none; }
 :is(.lsn-completion__actions, .result-actions):has(> .lesson-next) > [data-plan-cta="dashboard"] {
-  border: 1px solid var(--border-light, #c4c9d7);
+  border: 1px solid var(--llt-border-subtle);
   background: transparent;
-  color: var(--text-primary, #161b2b);
+  color: var(--llt-text-primary);
   box-shadow: none;
 }
 
 .lesson-type-translation {
   margin: 0 0 .25rem;
-  color: var(--cabinet-muted, #626979);
+  color: var(--cabinet-muted, var(--llt-text-secondary));
   font-size: .875rem;
   font-weight: 500;
 }

@@ -1,11 +1,10 @@
 {% extends "lesson_base_template.html" %}
 {% from 'components/_audio_player.html' import audio_mini_player, audio_player with context %}
 {% from 'components/_lesson_result_shell.html' import heading with context %}
-{% set cabinet_theme_enabled = true %}
 
 {% block styles %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='6') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/listening_playback.css', v='20261209-brand-6') }}">
 {% endblock %}
 
 {% block body_class %}listening-playback-page{% endblock %}

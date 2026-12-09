@@ -49,7 +49,10 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .then(r => {
                 if (r.ok) {
-                    this.outerHTML = '<span class="cd-word__done">Изучается</span>';
+                    const status = this.parentElement.querySelector('.vocab-word-status');
+                    status.classList.replace('vocab-word-status--not_added', 'vocab-word-status--new');
+                    status.textContent = this.dataset.addedLabel;
+                    this.remove();
                 } else {
                     throw new Error();
                 }
@@ -61,19 +64,13 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    function showToast(msg, type) {
-        const c = type === 'success' ? { bg: '#dcfce7', b: '#22c55e', i: '\u2713' } : { bg: '#dbeafe', b: '#3b82f6', i: '\u2139' };
-        const t = document.createElement('div');
-        t.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:9999;background:${c.bg};padding:16px 20px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);display:flex;align-items:center;gap:12px;border-left:4px solid ${c.b};font-family:'Onest',sans-serif;font-size:14px;font-weight:500;animation:cd-up .3s ease-out`;
-        // textContent for the message — no innerHTML interpolation (audit E-103).
-        const ic = document.createElement('span');
-        ic.style.cssText = `color:${c.b};font-size:18px;font-weight:bold`;
-        ic.textContent = c.i;
-        const ms = document.createElement('span');
-        ms.textContent = msg;
-        t.appendChild(ic);
-        t.appendChild(ms);
-        document.body.appendChild(t);
-        setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; setTimeout(() => t.remove(), 300); }, 3000);
+    function showToast(message, tone) {
+        const notice = document.createElement('div');
+        notice.className = 'word-notice';
+        notice.dataset.tone = tone;
+        notice.setAttribute('role', 'status');
+        notice.textContent = message;
+        document.body.appendChild(notice);
+        setTimeout(() => notice.remove(), 3000);
     }
 });

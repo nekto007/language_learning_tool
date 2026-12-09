@@ -1,11 +1,14 @@
 {% extends 'base.html' %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/words/list_optimized.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/words/list_optimized.css', v='20261209-brand-7') }}">
 {% endblock %}
 
 {% block title %}{{ _('Слова') }} - {{ _('Приложение для изучения английского') }}{% endblock %}
 
 {% block og_image %}{{ url_for('static', filename='img/words.png', _external=True) }}{% endblock %}
+
+{% from 'words/_status_badge.html' import word_status with context %}
 
 {% block content %}
 
@@ -201,7 +204,7 @@
     </div>
 
     <!-- Words Table -->
-    <div class="vocab-table-wrapper vocab-animate vocab-animate--d3">
+    <div class="vocab-table-wrapper">
         <table class="vocab-table">
             <thead>
                 <tr>
@@ -223,8 +226,7 @@
                         <input type="checkbox" class="vocab-table__checkbox word-checkbox" value="{{ word.id }}" data-word-id="{{ word.id }}">
                     </td>
                     <td>
-                        <span class="vocab-table__status-badge vocab-table__status-badge--{{ word.user_status or 'not_added' }}"
-                              title="{{ word.status_title }}">{{ word.status_label }}</span>
+                        {{ word_status('excluded' if word.srs_excluded else word.user_status, word.status_title, 'vocab-table__status-badge') }}
                     </td>
                     <td>
                         <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="vocab-table__english">{{ word.english_word }}</a>
@@ -236,7 +238,7 @@
                         {% if word.level %}
                         <span class="vocab-table__level {% if word.level in ['A1', 'A2'] %}vocab-table__level--a{% elif word.level in ['B1', 'B2'] %}vocab-table__level--b{% elif word.level == 'C1' %}vocab-table__level--c{% endif %}">{{ word.level }}</span>
                         {% else %}
-                        <span style="color: var(--vocab-text-muted);">-</span>
+                        <span class="vocab-table__empty-value">-</span>
                         {% endif %}
                     </td>
                     <td>
@@ -246,7 +248,7 @@
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 010 14.14M15.54 8.46a5 5 0 010 7.07"/></svg>
                         </button>
                         {% else %}
-                        <span style="color: var(--vocab-text-muted);">-</span>
+                        <span class="vocab-table__empty-value">-</span>
                         {% endif %}
                     </td>
                     <td>
@@ -256,10 +258,7 @@
                             </a>
                             {% if word.user_status == 'mastered' %}
                             <!-- Word is mastered -->
-                            <span class="vocab-table__mastered-badge" title="{{ _('Слово отмечено как известное') }}">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-                                {{ _('Знаю') }}
-                            </span>
+
                             <a href="{{ url_for('study.cards', source='word_detail', word_id=word.id, extra_study='true') }}" class="vocab-table__train-btn" title="{{ _('Повторить это слово') }}">
                                 <i class="fas fa-redo"></i>{{ _('Повторить') }}
                             </a>
@@ -303,7 +302,7 @@
             <span>{{ _('Выбрать все') }}</span>
         </label>
         {% for word in words.items %}
-        <div class="vocab-mobile-card vocab-mobile-card--{{ word.user_status or 'new' }}">
+        <div class="vocab-mobile-card vocab-mobile-card--{{ 'excluded' if word.srs_excluded else word.user_status }}">
             <div class="vocab-mobile-card__header">
                 <div class="vocab-mobile-card__main">
                     <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="vocab-mobile-card__english">{{ word.english_word }}</a>
@@ -313,8 +312,7 @@
             </div>
 
             <div class="vocab-mobile-card__meta">
-                <span class="vocab-table__status-badge vocab-table__status-badge--{{ word.user_status or 'not_added' }}"
-                      title="{{ word.status_title }}">{{ word.status_label }}</span>
+                {{ word_status('excluded' if word.srs_excluded else word.user_status, word.status_title, 'vocab-table__status-badge') }}
 
                 {% if word.level %}
                 <span class="vocab-table__level {% if word.level in ['A1', 'A2'] %}vocab-table__level--a{% elif word.level in ['B1', 'B2'] %}vocab-table__level--b{% elif word.level == 'C1' %}vocab-table__level--c{% endif %}">{{ word.level }}</span>
@@ -340,10 +338,7 @@
                     <i class="fas fa-eye me-1"></i>{{ _('Подробно') }}
                 </a>
                 {% if word.user_status == 'mastered' %}
-                <span class="vocab-table__mastered-badge">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-                    {{ _('Знаю') }}
-                </span>
+
                 <a href="{{ url_for('study.cards', source='word_detail', word_id=word.id, extra_study='true') }}" class="btn btn-sm btn-outline-primary">
                     <i class="fas fa-redo me-1"></i>{{ _('Повторить') }}
                 </a>
@@ -372,7 +367,7 @@
 
     <!-- Pagination -->
     {% if words.pages > 1 %}
-    <div class="vocab-pagination vocab-animate vocab-animate--d4">
+    <div class="vocab-pagination">
         <nav aria-label="{{ _('Навигация по страницам') }}">
             <ul class="vocab-pagination__list">
                 {% if words.has_prev %}
@@ -415,12 +410,23 @@
 
     {% else %}
     <!-- Empty State -->
-    <div class="vocab-empty vocab-animate vocab-animate--d3">
+    <div class="vocab-empty">
         <div class="vocab-empty__icon">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="12" y1="7" x2="12" y2="13"/></svg>
         </div>
-        <h3 class="vocab-empty__title">{{ _('Слова не найдены') }}</h3>
-        <p class="vocab-empty__text">{{ _('Попробуйте изменить параметры поиска или добавьте новые слова') }}</p>
+        {% set status = request.args.get('status') %}
+        {% set has_filters = search_form.search.data or selected_level or (status and status != 'all')
+            or request.args.get('letter') or request.args.get('book_id', type=int)
+            or item_type in ('word', 'phrasal_verb') %}
+        <h2 class="vocab-empty__title">
+            {% if words.total %}
+                {{ _('На этой странице слов нет') }}
+            {% elif has_filters %}
+                {{ _('По этим фильтрам слов нет') }}
+            {% else %}
+                {{ _('Слова не найдены') }}
+            {% endif %}
+        </h2>
         <a href="{{ url_for('words.word_list') }}" class="vocab-empty__btn">{{ _('Сбросить фильтры') }}</a>
     </div>
     {% endif %}
@@ -606,7 +612,9 @@ function showSetDefaultDeckModal(wordIdToAddAfter, status) {
  */
 function showToast(message, type = 'info') {
     const toast = document.createElement('div');
-    toast.className = `toast-notification toast-${type}`;
+    toast.className = 'word-notice';
+    toast.dataset.tone = type;
+    toast.setAttribute('role', 'status');
     const icon = document.createElement('i');
     icon.className = `fas fa-${type === 'success' ? 'check-circle' : 'info-circle'} me-2`;
     const msgNode = document.createTextNode(message);
@@ -614,11 +622,7 @@ function showToast(message, type = 'info') {
     toast.appendChild(msgNode);
     document.body.appendChild(toast);
 
-    setTimeout(() => toast.classList.add('show'), 10);
-    setTimeout(() => {
-        toast.classList.remove('show');
-        setTimeout(() => toast.remove(), 300);
-    }, 3000);
+    setTimeout(() => toast.remove(), 3000);
 }
 
 function changeWordStatus(wordId, status, currentStatus) {

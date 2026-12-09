@@ -1,0 +1,8 @@
+{% macro word_status(status, title=None, extra_class='') -%}
+    {% set labels = {
+        'new': _('Новое'), 'learning': _('Изучается'), 'review': _('Повторение'),
+        'mastered': _('Выучено'), 'excluded': _('Исключено из повторений'),
+        'resting': _('Отдыхает'), 'not_added': _('Не добавлено')
+    } %}
+    <span class="vocab-word-status vocab-word-status--{{ status }} {{ extra_class }}"{% if title %} title="{{ title }}"{% endif %}>{{ labels.get(status, labels.not_added) }}</span>
+{%- endmacro %}

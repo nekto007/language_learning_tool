@@ -25,25 +25,25 @@
 
 /* Modern Text Card Styles */
 .text-content-box, .text-block {
-  background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%) !important;
+  background: var(--llt-surface-accent) !important;
   border-radius: 1.25rem !important;
-  box-shadow: 0 8px 24px rgba(220, 38, 38, 0.1),
-              0 2px 8px rgba(0, 0, 0, 0.06) !important;
+  box-shadow: 0 8px 24px rgba(var(--llt-shadow-rgb), 0.1),
+              0 2px 8px rgba(var(--llt-shadow-rgb), 0.06) !important;
   padding: 2rem !important;
   margin-bottom: 1.5rem !important;
 }
 
 .audio-player-card {
-  background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%) !important;
+  background: var(--llt-surface-accent) !important;
   border-radius: 1rem !important;
   padding: 1.5rem !important;
-  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.2) !important;
+  box-shadow: 0 6px 20px rgba(var(--llt-shadow-rgb), 0.2) !important;
 }
 
 .translation-box {
-  background: linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%) !important;
+  background: var(--llt-surface-accent) !important;
   border-radius: 1rem !important;
-  border-left: 4px solid #dc2626 !important;
+  border-left: 4px solid var(--llt-error-text) !important;
   padding: 1.5rem !important;
   margin-top: 1.5rem !important;
 }
@@ -192,3 +192,32 @@
     min-height: 40px;
   }
 }
+
+.lsn-page .reading-line-translation-btn {
+  color: var(--llt-text-secondary);
+  background: var(--llt-surface-page);
+  border-color: var(--llt-border-control);
+}
+.lsn-page .reading-line-translation-btn:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--llt-info-text);
+  background: var(--llt-info-bg);
+  border-color: var(--llt-info-text);
+}
+
+.lsn-page .audio-controller-bar {
+  color: var(--llt-text-primary);
+  background: var(--llt-surface-accent);
+  box-shadow: none;
+}
+.lsn-page .audio-controller-bar .audio-info-text { color: var(--llt-text-secondary); }
+.lsn-page .comprehension-results {
+  background: var(--llt-info-bg);
+  border-color: var(--llt-info-text);
+}
+.lsn-page .comprehension-results .results-summary { color: var(--llt-text-primary); }
+.lsn-page .comprehension-results .results-summary i { color: var(--llt-info-text); }
+.lsn-page .comprehension-results.all-correct {
+  background: var(--llt-success-bg);
+  border-color: var(--llt-success-text);
+}
+.lsn-page .comprehension-results.all-correct .results-summary i { color: var(--llt-success-text); }

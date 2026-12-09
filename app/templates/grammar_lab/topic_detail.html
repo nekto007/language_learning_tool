@@ -1,4 +1,5 @@
 {% extends "base.html" if current_user.is_authenticated else "public_base.html" %}
+
 {% set public_auth_args = {'next': url_for('grammar_lab.topic_detail', slug=topic.slug, return_url=return_url or none)} %}
 
 {% set _title_ru = topic.title_ru or topic.title %}
@@ -73,8 +74,11 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/topic_detail.css') }}?v=20261124-reflow">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/shared.css', v='20261209-brand-4') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/topic_detail.css', v='20261209-brand-4') }}">
 {% endblock %}
+
+{% from 'grammar_lab/_components.html' import progress, theory_table %}
 
 {% block content %}
 <div class="grammar-page">
@@ -136,15 +140,15 @@
     </div>
 
     <div class="topic-hero__content">
-      <div class="topic-hero__badge-row" style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
+      <div class="topic-hero__badge-row">
         <div class="topic-hero__badge">{{ topic.level }}</div>
         {% if topic.estimated_time %}
-        <span class="topic-hero__meta-pill" style="background:rgba(255,255,255,0.18); color:#fff; border-radius:999px; padding:0.2rem 0.65rem; font-size:0.78rem; font-weight:700;">
+        <span class="topic-hero__meta-pill">
           ≈ {{ topic.estimated_time }} мин
         </span>
         {% endif %}
         {% if topic.difficulty %}
-        <span class="topic-hero__meta-pill" style="background:rgba(255,255,255,0.18); color:#fff; border-radius:999px; padding:0.2rem 0.65rem; font-size:0.78rem; font-weight:700;">
+        <span class="topic-hero__meta-pill">
           Сложность {{ topic.difficulty }}/5
         </span>
         {% endif %}
@@ -159,12 +163,10 @@
       {% set status_pct = {'new': 0, 'theory_completed': 33, 'practicing': 66, 'mastered': 100} %}
       {% set status_labels = {'new': 'Новая', 'theory_completed': 'Теория изучена', 'practicing': 'Практикуется', 'mastered': 'Освоена'} %}
       <div class="topic-hero__progress">
-        <div class="topic-hero__progress-bar">
-          <div class="topic-hero__progress-fill" style="width: {{ status_pct.get(topic_status, 0) }}%;"></div>
-        </div>
+        {{ progress(status_pct.get(topic_status, 0), 'Прогресс темы', topic_status == 'mastered') }}
         <div class="topic-hero__stats">
           <div class="topic-hero__stat">
-            <span class="topic-hero__stat-value">{{ status_labels.get(topic_status, 'Новая') }}</span>
+            <span class="grammar-topic-state grammar-topic-state--{{ topic_status }}">{{ status_labels.get(topic_status, 'Новая') }}</span>
             <span class="topic-hero__stat-label">Статус</span>
           </div>
           <div class="topic-hero__stat">
@@ -250,27 +252,8 @@
               {% endif %}
 
               <!-- Table -->
-              {% if section.table %}
-              <div class="theory-table-wrapper">
-                <table class="theory-table">
-                  <tbody>
-                  {# Every authored cell is rendered, in authored order, like the course
-                     lesson does (lesson audit item 21): 987 of 2 282 theory rows use keys
-                     other than pronoun/form/example/translation (verb, note, marker,
-                     pattern …) and the fixed four-column loop silently dropped them —
-                     the learner saw the example and its translation without the rule. #}
-                  {% for row in section.table %}
-                  {% if row is mapping %}
-                  <tr>
-                    {% for key, val in row.items() if key != 'audio' and val is not none and val != '' %}
-                    <td class="{% if loop.first %}theory-table__pronoun{% elif 'translation' in key %}theory-table__translation{% elif key == 'form' %}theory-table__form{% endif %}">{{ val|unescape }}</td>
-                    {% endfor %}
-                  </tr>
-                  {% endif %}
-                  {% endfor %}
-                  </tbody>
-                </table>
-              </div>
+              {% if section_columns[loop.index0] %}
+              {{ theory_table(section.table, section_columns[loop.index0], section.subtitle or 'Таблица правил') }}
               {% endif %}
 
               <!-- Rules -->
@@ -370,51 +353,10 @@
                 </svg>
                 {% if summary is mapping %}{{ summary.title or 'Сводная таблица' }}{% else %}Сводная таблица{% endif %}
               </div>
-              {% if summary is mapping and summary.table %}
-              {# DICT с table: стандартная или динамическая таблица #}
-              {% set first_row = summary.table[0] %}
-              {% set keys = first_row.keys()|list %}
-              {% if 'affirmative' in keys %}
-              <div class="theory-table-wrapper">
-                <table class="theory-table theory-table--summary">
-                  <thead>
-                    <tr>
-                      <th></th>
-                      <th>+</th>
-                      <th>-</th>
-                      <th>?</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                  {% for row in summary.table %}
-                  <tr>
-                    <td class="theory-table__pronoun">{{ row.subject|unescape }}</td>
-                    <td>{{ row.affirmative|unescape }}</td>
-                    <td>{{ row.negative|unescape }}</td>
-                    <td>{{ row.question|unescape }}</td>
-                  </tr>
-                  {% endfor %}
-                  </tbody>
-                </table>
-              </div>
-              {% else %}
-              <div class="theory-table-wrapper">
-                <table class="theory-table theory-table--summary">
-                  <thead>
-                    <tr>
-                      {% set col_names = {'usage': 'Использование', 'article': 'Артикль', 'examples': 'Примеры', 'form': 'Форма', 'example': 'Пример', 'pronoun': 'Местоимение', 'translation': 'Перевод', 'rule': 'Правило', 'case': 'Случай', 'signal_words': 'Слова-маркеры', 'structure': 'Структура', 'tense': 'Время', 'type': 'Тип', 'positive': 'Утверждение', 'negative': 'Отрицание', 'question': 'Вопрос', 'subject': 'Подлежащее', 'verb': 'Глагол', 'meaning': 'Значение', 'description': 'Описание', 'note': 'Примечание', 'word': 'Слово', 'phrase': 'Фраза', 'difference': 'Различие', 'correct': 'Правильно', 'incorrect': 'Неправильно', 'preposition': 'Предлог', 'conjunction': 'Союз', 'category': 'Категория', 'singular': 'Единственное', 'plural': 'Множественное', 'affirmative': 'Утверждение'} %}{% for key in keys %}<th>{{ col_names.get(key, key|replace('_', ' ')|capitalize) }}</th>{% endfor %}
-                    </tr>
-                  </thead>
-                  <tbody>
-                  {% for row in summary.table %}
-                  <tr>
-                    {% for key in keys %}<td>{{ row[key]|unescape }}</td>{% endfor %}
-                  </tr>
-                  {% endfor %}
-                  </tbody>
-                </table>
-              </div>
-              {% endif %}
+              {% if summary_columns %}
+              {% set summary_rows = summary.table if summary is mapping else summary %}
+              {% set summary_title = summary.title if summary is mapping else '' %}
+              {{ theory_table(summary_rows, summary_columns, summary_title or 'Сводная таблица') }}
               {% elif summary is mapping and summary.rules %}
               {# DICT с rules: список правил #}
               <div class="theory-table-wrapper">
@@ -440,26 +382,6 @@
                   {% if summary.question %}
                   <tr><td class="theory-table__pronoun">?</td><td>{{ summary.question|unescape }}</td></tr>
                   {% endif %}
-                  </tbody>
-                </table>
-              </div>
-              {% else %}
-              {# LIST: динамическая таблица из списка словарей #}
-              {% set first_row = summary[0] %}
-              {% set keys = first_row.keys()|list %}
-              <div class="theory-table-wrapper">
-                <table class="theory-table theory-table--summary">
-                  <thead>
-                    <tr>
-                      {% set col_names = {'usage': 'Использование', 'article': 'Артикль', 'examples': 'Примеры', 'form': 'Форма', 'example': 'Пример', 'pronoun': 'Местоимение', 'translation': 'Перевод', 'rule': 'Правило', 'case': 'Случай', 'signal_words': 'Слова-маркеры', 'structure': 'Структура', 'tense': 'Время', 'type': 'Тип', 'positive': 'Утверждение', 'negative': 'Отрицание', 'question': 'Вопрос', 'subject': 'Подлежащее', 'verb': 'Глагол', 'meaning': 'Значение', 'description': 'Описание', 'note': 'Примечание', 'word': 'Слово', 'phrase': 'Фраза', 'difference': 'Различие', 'correct': 'Правильно', 'incorrect': 'Неправильно', 'preposition': 'Предлог', 'conjunction': 'Союз', 'category': 'Категория', 'singular': 'Единственное', 'plural': 'Множественное', 'affirmative': 'Утверждение'} %}{% for key in keys %}<th>{{ col_names.get(key, key|replace('_', ' ')|capitalize) }}</th>{% endfor %}
-                    </tr>
-                  </thead>
-                  <tbody>
-                  {% for row in summary %}
-                  <tr>
-                    {% for key in keys %}<td>{{ row[key]|unescape }}</td>{% endfor %}
-                  </tr>
-                  {% endfor %}
                   </tbody>
                 </table>
               </div>
@@ -549,16 +471,14 @@
 
         <div class="sidebar-card__body">
           {% set sidebar_status = topic.progress.status|default('new') %}
-          {% set sidebar_pct = {'new': 0, 'theory_completed': 33, 'practicing': 66, 'mastered': 100} %}
-          {% set sidebar_labels = {'new': 'Новая', 'theory_completed': 'Теория изучена', 'practicing': 'Практикуется', 'mastered': 'Освоена'} %}
+          {% set sidebar_pct = status_pct %}
+          {% set sidebar_labels = status_labels %}
           <div class="progress-mastery">
             <div class="progress-mastery__header">
               <span>Статус</span>
               <strong>{{ sidebar_labels.get(sidebar_status, 'Новая') }}</strong>
             </div>
-            <div class="progress-mastery__bar">
-              <div class="progress-mastery__fill" style="width: {{ sidebar_pct.get(sidebar_status, 0) }}%;"></div>
-            </div>
+            {{ progress(sidebar_pct.get(sidebar_status, 0), 'Прогресс темы', sidebar_status == 'mastered') }}
           </div>
 
           <div class="progress-stats">
@@ -666,13 +586,13 @@
 
   <!-- Related Topics -->
   {% if related_topics %}
-  <div class="topic-related" style="margin-top: 2rem;">
-    <h2 style="font-size: 1.1rem; font-weight: 700; color: var(--grammar-text); margin: 0 0 1rem;">Похожие темы уровня {{ topic.level }}</h2>
-    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem;">
+  <div class="topic-related">
+    <h2 class="topic-related__title">Похожие темы уровня {{ topic.level }}</h2>
+    <div class="topic-related__grid">
       {% for rt in related_topics %}
-      <a href="{{ url_for('grammar_lab.topic_detail', slug=rt.slug) }}" class="topic-related-card" style="display: block; padding: 1rem; background: var(--grammar-surface); border: 1px solid var(--grammar-border); border-radius: 12px; text-decoration: none; transition: all 0.2s;">
-        <div style="font-weight: 600; color: var(--grammar-text); font-size: 0.9rem;">{{ rt.title }}</div>
-        <div style="font-size: 0.8rem; color: var(--grammar-text-muted); margin-top: 0.25rem;">{{ rt.title_ru }}</div>
+      <a href="{{ url_for('grammar_lab.topic_detail', slug=rt.slug) }}" class="topic-related-card">
+        <div class="topic-related-card__title">{{ rt.title }}</div>
+        <div class="topic-related-card__caption">{{ rt.title_ru }}</div>
       </a>
       {% endfor %}
     </div>
@@ -681,12 +601,12 @@
 
   <!-- Related Vocabulary -->
   {% if related_words %}
-  <div style="margin-top: 1.5rem;">
-    <h2 style="font-size: 1.1rem; font-weight: 700; color: var(--grammar-text); margin: 0 0 1rem;">Словарь уровня {{ topic.level }}</h2>
-    <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+  <div class="topic-related">
+    <h2 class="topic-related__title">Словарь уровня {{ topic.level }}</h2>
+    <div class="topic-related__words">
       {% for w in related_words %}
-      <a href="{{ url_for('words.public_word', word_slug=w.english_word|word_slug) }}" class="topic-related-word" style="padding: 0.5rem 0.875rem; background: var(--grammar-surface); border: 1px solid var(--grammar-border); border-radius: 999px; text-decoration: none; font-size: 0.85rem; color: var(--grammar-text); transition: all 0.2s;">
-        {{ w.english_word }} <span style="color: var(--grammar-text-muted);">— {{ w.russian_word }}</span>
+      <a href="{{ url_for('words.public_word', word_slug=w.english_word|word_slug) }}" class="topic-related-word">
+        {{ w.english_word }} <span class="topic-related-card__caption">— {{ w.russian_word }}</span>
       </a>
       {% endfor %}
     </div>
@@ -694,12 +614,12 @@
   {% endif %}
 
   <!-- Continue Learning -->
-  <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.5rem;">
-    <a href="{{ url_for('courses.level_detail', level_code=topic.level) }}" class="topic-related-cta" style="flex:1; min-width:200px; display:flex; align-items:center; gap:0.5rem; padding:0.75rem 1rem; background:var(--grammar-surface); border:1px solid var(--grammar-border); border-radius:10px; text-decoration:none; font-size:0.85rem; color:var(--grammar-text); font-weight:500; transition:all 0.2s;">
-      <span style="font-size:1.25rem;">🎓</span> Курс {{ topic.level }}
+  <div class="topic-related__actions">
+    <a href="{{ url_for('courses.level_detail', level_code=topic.level) }}" class="topic-related-cta">
+      <span class="topic-related__icon">🎓</span> Курс {{ topic.level }}
     </a>
-    <a href="{{ url_for('grammar_lab.topics', level=topic.level|lower) }}" class="topic-related-cta" style="flex:1; min-width:200px; display:flex; align-items:center; gap:0.5rem; padding:0.75rem 1rem; background:var(--grammar-surface); border:1px solid var(--grammar-border); border-radius:10px; text-decoration:none; font-size:0.85rem; color:var(--grammar-text); font-weight:500; transition:all 0.2s;">
-      <span style="font-size:1.25rem;">🧠</span> Все темы {{ topic.level }}
+    <a href="{{ url_for('grammar_lab.topics', level=topic.level|lower) }}" class="topic-related-cta">
+      <span class="topic-related__icon">🧠</span> Все темы {{ topic.level }}
     </a>
   </div>
 </div>
@@ -711,5 +631,5 @@
 <script nonce="{{ csp_nonce }}">
 const topicId = {{ topic.id }};
 </script>
-<script src="{{ url_for('static', filename='js/grammar/topic-detail.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/grammar/topic-detail.js', v='20261209-brand-4') }}"></script>
 {% endblock %}

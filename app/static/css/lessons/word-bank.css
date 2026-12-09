@@ -1,27 +1,17 @@
 .word-bank {
-  --wb-accent: #5143e5;
-  --wb-ink: #161b2b;
-  --wb-muted: #626979;
-  --wb-card: #fff;
-  --wb-surface: #eceefb;
-  --wb-disabled: #f6f7f9;
-  --wb-line: #858b9b;
-  --wb-subtle: #e1e3eb;
+  --wb-accent: var(--llt-brand-accent);
+  --wb-ink: var(--llt-text-primary);
+  --wb-muted: var(--llt-text-secondary);
+  --wb-card: var(--llt-surface-card);
+  --wb-surface: var(--llt-surface-accent);
+  --wb-disabled: var(--llt-surface-page);
+  --wb-line: var(--llt-border-control);
+  --wb-subtle: var(--llt-surface-page);
   display: grid;
   gap: .75rem;
   margin-block: 1rem;
   min-inline-size: 0;
   color: var(--wb-ink);
-}
-:is([data-theme="dark"], .dark-theme) .word-bank {
-  --wb-accent: #a49aff;
-  --wb-ink: #f2f1fa;
-  --wb-muted: #a4a9bc;
-  --wb-card: #1d2032;
-  --wb-surface: #2c2948;
-  --wb-disabled: #121421;
-  --wb-line: #72778b;
-  --wb-subtle: #35394d;
 }
 .word-bank__answer {
   display: grid;

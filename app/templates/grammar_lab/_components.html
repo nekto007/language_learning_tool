@@ -1,0 +1,37 @@
+{% macro progress(value, label, mastered=false) -%}
+<progress class="grammar-progress{% if mastered %} grammar-progress--success{% endif %}"
+          max="100" value="{{ [[value|default(0), 0]|max, 100]|min }}" aria-label="{{ label }}"></progress>
+{%- endmacro %}
+
+{% macro theory_table(rows, columns, label) -%}
+{% set names = {
+  'article': 'Артикль', 'pronoun': 'Местоимение', 'subject': 'Подлежащее', 'person': 'Лицо',
+  'verb': 'Глагол', 'form': 'Форма', 'word': 'Слово', 'phrase': 'Фраза', 'rule': 'Правило',
+  'example': 'Пример', 'examples': 'Примеры', 'translation': 'Перевод',
+  'example_translation': 'Перевод примера', 'note': 'Примечание', 'description': 'Описание',
+  'case': 'Случай', 'usage': 'Использование', 'meaning': 'Значение', 'structure': 'Структура',
+  'tense': 'Время', 'affirmative': 'Утверждение', 'positive': 'Утверждение',
+  'negative': 'Отрицание', 'question': 'Вопрос', 'answer': 'Ответ', 'wrong': 'Ошибка',
+  'correct': 'Правильно', 'explanation': 'Пояснение', 'signal_words': 'Слова-маркеры',
+  'type': 'Тип', 'preposition': 'Предлог', 'conjunction': 'Союз',
+  'singular': 'Единственное число', 'plural': 'Множественное число', 'difference': 'Различие'
+} %}
+<div class="theory-table-wrapper" tabindex="0" role="region" aria-label="{{ label|striptags }}">
+  <table class="theory-table theory-table--responsive" role="table">
+    <thead role="rowgroup"><tr role="row">
+      {% for key in columns %}<th scope="col" role="columnheader">{{ names.get(key, key|replace('_', ' ')|capitalize) }}</th>{% endfor %}
+    </tr></thead>
+    <tbody role="rowgroup">
+      {% for row in rows if row is mapping %}
+      <tr role="row">
+        {% for key in columns %}
+        {% set value = row.get(key) %}
+        {% set cell_class = 'theory-table__translation' if 'translation' in key else 'theory-table__form' if key == 'form' else '' %}
+        <td role="cell" class="{{ cell_class }}{% if value is none or value == '' %} theory-table__cell--empty{% endif %}"><span class="theory-table__label" aria-hidden="true">{{ names.get(key, key|replace('_', ' ')|capitalize) }}</span><span class="theory-table__value">{% if value is not none %}{{ value|unescape }}{% endif %}</span></td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro %}

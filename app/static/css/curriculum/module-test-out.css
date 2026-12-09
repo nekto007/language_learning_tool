@@ -1,0 +1,25 @@
+.mto-page { max-width: 680px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+.mto-head__title { font-size: 1.4rem; font-weight: 800; margin: 0 0 0.3rem; }
+.mto-head__desc { font-size: 0.875rem; color: var(--llt-text-secondary); margin: 0 0 1.25rem; }
+.mto-question { border: 1px solid var(--llt-border-subtle); border-radius: 12px; padding: 0.9rem 1.1rem; margin-bottom: 0.85rem; background: var(--llt-surface-card); }
+.mto-question__num { font-size: 0.72rem; font-weight: 700; color: var(--llt-info-text); margin-bottom: 0.3rem; }
+.mto-question__text { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.65rem; line-height: 1.5; }
+.mto-option { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.45rem 0.6rem; border-radius: 8px; cursor: pointer; font-size: 0.9rem; }
+.mto-option:hover { background: var(--llt-surface-card); }
+.mto-option input { margin-top: 0.2rem; }
+.mto-submit { display: block; width: 100%; padding: 0.8rem; border: none; border-radius: 10px; background: var(--llt-action-primary); color: var(--llt-action-on-primary); font-weight: 700; font-size: 1rem; cursor: pointer; font-family: inherit; margin-top: 1rem; }
+.mto-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+.mto-result { text-align: center; padding: 2rem 1rem; display: none; }
+.mto-result__emoji { font-size: 2.75rem; }
+.mto-result__score { font-size: 1.6rem; font-weight: 800; margin: 0.4rem 0; }
+.mto-result__note { color: var(--llt-text-secondary); font-size: 0.9rem; margin-bottom: 1.25rem; }
+.mto-result__btn { display: inline-block; padding: 0.7rem 1.4rem; border-radius: 10px; background: var(--llt-action-primary); color: var(--llt-action-on-primary); font-weight: 600; text-decoration: none; }
+.mto-result__btn:hover { color: var(--llt-action-on-primary); background: var(--llt-brand-accent); }
+
+.mto-submit:disabled { opacity: 1; background: var(--llt-surface-page); color: var(--llt-text-secondary); }
+.mto-submit:enabled:hover, .mto-result__btn:hover { background: var(--llt-action-hover); }
+.mto-option input { accent-color: var(--llt-brand-accent); }
+
+.mto-head__title {
+  font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+}

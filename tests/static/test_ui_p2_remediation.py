@@ -117,8 +117,10 @@ class TestPlanBarOffset:
         assert "document.body.style.paddingTop = '48px'" not in source
 
     def test_the_css_offset_is_still_declared(self):
-        source = _read(TPL / 'components/_daily_plan_progress.html')
-        assert 'margin-top: 48px' in source
+        source = _read(REPO / 'app/static/css/design-system.css')
+        rules = source.split('/* === Daily plan progress bar === */', 1)[1]
+        assert '#daily-plan-bar.dp-bar--visible ~ .navbar,\n' in rules
+        assert '#daily-plan-bar.dp-bar--visible ~ nav.navbar {\n    margin-top: 48px;' in rules
 
 
 class TestKeyboardReachability:

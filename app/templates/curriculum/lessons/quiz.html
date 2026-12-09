@@ -11,19 +11,11 @@
 
 {% block extra_css %}
 {{ word_bank_assets() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz.css', v='20261130-quiz-lesson-card-2' if plain_quiz else '20261129-listening-result') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz.css', v='20261209-brand-6') }}">
 {% if plain_quiz %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261130-quiz-lesson-card') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/grammar.css', v='20261209-brand-6') }}">
 {% endif %}
-<style nonce="{{ csp_nonce }}">
-  /* A11Y: respect prefers-reduced-motion — suppress quiz result/modal animations */
-  @media (prefers-reduced-motion: reduce) {
-    .quiz-lesson *,
-    .quiz-results-compact,
-    .quiz-reset-modal,
-    .quiz-reset-modal__dialog { animation: none !important; }
-  }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/quiz-layout.css', v='20261209-brand-6') }}">
 {% endblock %}
 
 

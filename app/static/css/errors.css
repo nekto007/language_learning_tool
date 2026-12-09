@@ -1,0 +1,23 @@
+.error-page {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    padding: 2rem;
+    text-align: center;
+}
+.error-code {
+    margin-bottom: 0.5rem;
+    color: var(--llt-brand-accent);
+    font-size: clamp(4rem, 18vw, 6rem);
+    font-weight: 700;
+    line-height: 1;
+}
+.error-title {
+    margin-bottom: 1rem;
+    font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+}
+.error-message {
+    max-width: 400px;
+    margin-bottom: 2rem;
+    color: var(--llt-text-secondary);
+}

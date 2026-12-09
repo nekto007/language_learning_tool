@@ -130,7 +130,7 @@
 
 .assessment-btn.selected {
     border-color: var(--accent-color);
-    background: rgba(16, 185, 129, 0.1);
+    background: var(--llt-success-bg);
 }
 
 .assessment-btn .emoji {

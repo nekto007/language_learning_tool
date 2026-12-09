@@ -15,6 +15,8 @@
 {% block og_image %}{{ url_for('seo.og_word', word_slug=word.english_word|word_slug, _external=True) }}{% endblock %}
 
 {% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/words/public_word.css', v='20261209-brand-7') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/words/word_profile.css', v='20261209-brand-3-r1') }}">
 <link rel="canonical" href="{{ canonical_url | default(request.base_url) }}">
 <script type="application/ld+json">
 {
@@ -43,176 +45,6 @@
 {% endblock %}
 
 {% block content %}
-<style>
-.pubw-page {
-  --pubw-font: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
-  --pubw-primary: var(--info-600);
-  --pubw-primary-dark: var(--info-700);
-  --pubw-gradient: linear-gradient(135deg, var(--info-600) 0%, #0ea5e9 100%);
-  --pubw-surface: #ffffff;
-  --pubw-surface-alt: #f8fafc;
-  --pubw-text: #0f172a;
-  --pubw-text-muted: #64748b;
-  --pubw-text-light: #94a3b8;
-  --pubw-border: #e2e8f0;
-  --pubw-radius: 16px;
-  --pubw-radius-sm: 10px;
-  --pubw-radius-pill: 999px;
-  --pubw-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
-  --pubw-success: #10b981;
-  --pubw-warning: #f59e0b;
-  font-family: var(--pubw-font);
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 0 1rem 3rem;
-}
-
-@keyframes pubwSlideUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.pubw-animate { animation: pubwSlideUp 0.4s ease-out both; }
-.pubw-animate--d1 { animation-delay: 0.05s; }
-.pubw-animate--d2 { animation-delay: 0.10s; }
-.pubw-animate--d3 { animation-delay: 0.15s; }
-
-/* Breadcrumb */
-.pubw-breadcrumb {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
-  margin-bottom: 1rem; font-size: 0.8125rem; color: var(--pubw-text-muted);
-}
-.pubw-breadcrumb a { color: var(--pubw-text-muted); text-decoration: none; font-weight: 500; transition: color 0.2s; }
-.pubw-breadcrumb a:hover { color: var(--pubw-primary); }
-.pubw-breadcrumb__sep { color: var(--pubw-text-light); font-size: 0.75rem; }
-.pubw-breadcrumb__current { color: var(--pubw-text); font-weight: 600; }
-
-/* Hero */
-.pubw-hero {
-  position: relative; background: var(--pubw-gradient); border-radius: var(--pubw-radius);
-  padding: 2rem; margin-bottom: 1.5rem; overflow: hidden; color: #fff;
-}
-.pubw-hero__shapes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.pubw-hero__circle { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.08); }
-.pubw-hero__circle--1 { width: 200px; height: 200px; top: -60px; right: -40px; }
-.pubw-hero__circle--2 { width: 120px; height: 120px; bottom: -40px; left: 8%; }
-.pubw-hero__content { position: relative; z-index: 1; }
-.pubw-hero__word { font-size: 2.5rem; font-weight: 800; margin: 0 0 0.25rem; line-height: 1.15; letter-spacing: 0; color: #fff; }
-.pubw-hero__translation { font-size: 1.35rem; font-weight: 500; opacity: 0.9; margin: 0 0 1rem; }
-.pubw-hero__pronunciation {
-  display: inline-flex; align-items: center; margin-bottom: 1rem;
-  padding: 0.35rem 0.7rem; border-radius: 999px;
-  background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.92rem; font-weight: 700;
-}
-.pubw-hero__badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
-.pubw-badge {
-  display: inline-flex; align-items: center; gap: 0.375rem;
-  padding: 0.375rem 0.875rem; background: rgba(255,255,255,0.15);
-  border: 1px solid rgba(255,255,255,0.2); border-radius: var(--pubw-radius-pill);
-  font-size: 0.8rem; font-weight: 600; backdrop-filter: blur(5px);
-}
-
-/* CTA */
-.pubw-hero__actions { display: flex; flex-wrap: wrap; gap: 0.625rem; }
-.pubw-cta {
-  display: inline-flex; align-items: center; gap: 0.5rem;
-  padding: 0.75rem 1.5rem; background: #fff; color: var(--pubw-primary);
-  border-radius: var(--pubw-radius-sm); font-size: 0.95rem; font-weight: 700;
-  text-decoration: none; transition: all 0.2s; border: none; cursor: pointer;
-}
-.pubw-cta:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); color: var(--pubw-primary-dark); }
-.pubw-cta--glass {
-  background: rgba(255,255,255,0.18); color: #fff !important;
-  border: 1px solid rgba(255,255,255,0.3); backdrop-filter: blur(5px);
-}
-.pubw-cta--glass:hover { color: #fff; background: rgba(255,255,255,0.26); }
-.pubw-saved { color: #fff; margin: 0.5rem 0; }
-
-/* Cards */
-.pubw-card {
-  background: var(--pubw-surface); border: 1px solid var(--pubw-border);
-  border-radius: var(--pubw-radius); padding: 1.5rem;
-}
-.pubw-card + .pubw-card { margin-top: 1.25rem; }
-.pubw-card__header { display: flex; align-items: center; gap: 0.625rem; margin-bottom: 1.25rem; }
-.pubw-card__icon {
-  width: 40px; height: 40px; border-radius: 10px;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-}
-.pubw-card__icon--audio { background: #ede9fe; color: var(--pubw-primary); }
-.pubw-card__icon--examples { background: #fef3c7; color: var(--pubw-warning); }
-.pubw-card__icon--related { background: var(--info-100); color: var(--info-500); }
-.pubw-card__title { font-size: 1.05rem; font-weight: 700; color: var(--pubw-text); margin: 0; }
-
-/* Audio Player */
-.pubw-audio {
-  display: flex; align-items: center; gap: 1rem;
-  padding: 1rem; background: var(--pubw-surface-alt); border-radius: var(--pubw-radius-sm);
-}
-.pubw-audio__play {
-  width: 48px; height: 48px; border-radius: 50%; background: var(--pubw-gradient);
-  border: none; color: #fff; display: flex; align-items: center; justify-content: center;
-  cursor: pointer; transition: all 0.2s; flex-shrink: 0;
-}
-.pubw-audio__play:hover { transform: scale(1.08); box-shadow: 0 4px 16px rgba(var(--info-600-rgb),0.35); }
-.pubw-audio__info-word { font-weight: 600; color: var(--pubw-text); font-size: 0.95rem; }
-.pubw-audio__info-hint { font-size: 0.8rem; color: var(--pubw-text-muted); margin-top: 0.125rem; }
-
-/* Examples */
-.pubw-examples {
-  padding: 1.25rem; background: var(--pubw-surface-alt); border-radius: var(--pubw-radius-sm);
-  border-left: 3px solid var(--pubw-warning); font-size: 0.95rem; line-height: 1.7; color: var(--pubw-text);
-}
-.pubw-examples p { margin: 0; }
-
-/* Related Words Grid */
-.pubw-related-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.625rem; }
-.pubw-related {
-  display: block; padding: 0.875rem; border: 1px solid var(--pubw-border);
-  border-radius: var(--pubw-radius-sm); text-decoration: none; transition: all 0.2s;
-}
-.pubw-related:hover { border-color: var(--pubw-primary); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(var(--info-600-rgb),0.1); }
-.pubw-related__en { font-weight: 600; color: var(--pubw-text); font-size: 0.95rem; }
-.pubw-related__ru { font-size: 0.8rem; color: var(--pubw-text-muted); margin-top: 0.125rem; }
-.pubw-related__reason {
-  display: inline-flex; margin-top: 0.5rem; padding: 0.2rem 0.5rem;
-  border-radius: 999px; background: var(--info-50); color: var(--info-700);
-  font-size: 0.72rem; font-weight: 700;
-}
-
-/* Bottom CTA Banner */
-.pubw-banner {
-  margin-top: 2rem; padding: 2rem; background: var(--pubw-surface-alt);
-  border: 1px solid var(--pubw-border); border-radius: var(--pubw-radius);
-  text-align: center;
-}
-.pubw-banner__title { font-size: 1.25rem; font-weight: 700; color: var(--pubw-text); margin: 0 0 0.5rem; }
-.pubw-banner__desc { font-size: 0.95rem; color: var(--pubw-text-muted); margin: 0 0 1.25rem; }
-.pubw-banner__btn {
-  display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 2rem;
-  background: var(--pubw-gradient); color: #fff !important; border-radius: var(--pubw-radius-sm);
-  font-size: 0.95rem; font-weight: 700; text-decoration: none; transition: all 0.2s;
-}
-.pubw-banner__btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(var(--info-600-rgb),0.35); color: #fff; }
-
-/* Responsive */
-@media (max-width: 768px) {
-  .pubw-hero__word { font-size: 2rem; }
-  .pubw-hero__translation { font-size: 1.1rem; }
-  .pubw-related-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 640px) {
-  .pubw-page { padding: 0 min(0.75rem, 12px) 2rem; overflow-wrap: anywhere; }
-  .pubw-hero, .pubw-card, .pubw-banner { padding-inline: min(1.5rem, 24px); }
-  .pubw-hero__actions form, .pubw-cta, .pubw-banner__btn { max-width: 100%; }
-  .pubw-cta, .pubw-banner__btn { padding-inline: min(1.5rem, 24px); white-space: normal; }
-  .pubw-card__title { min-width: 0; }
-  .pubw-hero { padding-block: 1.5rem; }
-  .pubw-hero__word { font-size: 1.75rem; }
-}
-</style>
 
 <div class="pubw-page">
 
@@ -253,7 +85,7 @@
         {% if word.frequency_band %}
         {% set _freq_label = {1: 'Топ-1000', 2: 'Топ-3000', 3: 'Топ-10000'}.get(word.frequency_band, '') %}
         {% if _freq_label %}
-        <span class="pubw-badge" title="Частотность слова в английском">
+        <span class="vocab-word-frequency" title="Частотность слова в английском">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
           {{ _freq_label }}
         </span>
@@ -306,20 +138,20 @@
       </div>
       <h2 class="pubw-card__title">{{ _('Не путай с') }}</h2>
     </div>
-    <ul style="list-style:none; padding:0; margin:0; display:grid; gap:0.85rem;">
+    <ul class="pubw-related-list">
       {% for c in contrasts %}
-      <li style="padding:1rem; background:#fff7ed; border:1px solid #fed7aa; border-radius:10px;">
-        <div style="display:flex; align-items:baseline; gap:0.5rem; margin-bottom:0.5rem;">
+      <li class="pubw-related-row pubw-related-row--difference">
+        <div class="pubw-related-heading">
           <a href="{{ url_for('words.public_word', word_slug=c.other.english_word|word_slug) }}"
-             style="font-weight:700; color:#9a3412; text-decoration:none; font-size:1.05rem;">{{ c.other.english_word }}</a>
+             class="pubw-related-link">{{ c.other.english_word }}</a>
           {% if c.other.russian_word %}
-          <span style="color:#78350f; font-size:0.9rem;">— {{ c.other.russian_word }}</span>
+          <span class="pubw-related-translation">— {{ c.other.russian_word }}</span>
           {% endif %}
         </div>
-        <div style="color:#1f2937; font-size:0.95rem; line-height:1.55;">{{ c.note_ru|safe }}</div>
-        <div style="margin-top:0.5rem;">
+        <div class="pubw-related-note">{{ c.note_ru|safe }}</div>
+        <div class="pubw-related-more">
           <a href="{{ url_for('words.public_contrast', a_slug=word.english_word|word_slug, b_slug=c.other.english_word|word_slug) }}"
-             style="display:inline-flex; align-items:center; gap:0.3rem; color:#b45309; font-weight:650; text-decoration:none; font-size:0.85rem;">
+             class="pubw-related-link">
             ⚖️ {{ word.english_word }} vs {{ c.other.english_word }} — подробнее →
           </a>
         </div>
@@ -338,13 +170,13 @@
       </div>
       <h2 class="pubw-card__title">{{ _('Устойчивые словосочетания') }}</h2>
     </div>
-    <ul style="list-style:none; padding:0; margin:0; display:grid; gap:0.75rem;">
+    <ul class="pubw-related-list">
       {% for col in collocations %}
-      <li style="padding:0.85rem 1rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
-        <div style="font-weight:700; color:#0f172a; margin-bottom:0.2rem;">{{ col.collocation_phrase }}</div>
-        <div style="color:#475569; font-size:0.9rem; margin-bottom:0.35rem;">{{ col.translation }}</div>
+      <li class="pubw-related-row">
+        <div class="pubw-related-term">{{ col.collocation_phrase }}</div>
+        <div class="pubw-related-translation">{{ col.translation }}</div>
         {% if col.example %}
-        <div style="color:#64748b; font-size:0.85rem; font-style:italic;">{{ col.example }}</div>
+        <div class="pubw-related-example">{{ col.example }}</div>
         {% endif %}
       </li>
       {% endfor %}
@@ -396,18 +228,17 @@
   {% endif %}
 
   <!-- Continue Learning -->
-  <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem; margin-bottom: 1rem;">
+  <div class="pubw-course-links">
     {% if word.level %}
-    <a href="{{ url_for('courses.level_detail', level_code=word.level) }}" style="flex:1; min-width:200px; display:flex; align-items:center; gap:0.5rem; padding:0.75rem 1rem; background:#fff; border:1px solid #e2e8f0; border-radius:10px; text-decoration:none; font-size:0.85rem; color:#0f172a; font-weight:500; transition:all 0.2s;" onmouseover="this.style.borderColor='var(--info-600)'" onmouseout="this.style.borderColor='#e2e8f0'">
-      <span style="font-size:1.25rem;">🎓</span> Курс {{ word.level }}
+    <a href="{{ url_for('courses.level_detail', level_code=word.level) }}" class="pubw-course-link">
+      <span class="pubw-course-icon">🎓</span> Курс {{ word.level }}
     </a>
     {% endif %}
-    <a href="{{ url_for('grammar_lab.index') }}" style="flex:1; min-width:200px; display:flex; align-items:center; gap:0.5rem; padding:0.75rem 1rem; background:#fff; border:1px solid #e2e8f0; border-radius:10px; text-decoration:none; font-size:0.85rem; color:#0f172a; font-weight:500; transition:all 0.2s;" onmouseover="this.style.borderColor='var(--info-600)'" onmouseout="this.style.borderColor='#e2e8f0'">
-      <span style="font-size:1.25rem;">🧠</span> Grammar Lab
+    <a href="{{ url_for('grammar_lab.index') }}" class="pubw-course-link">
+      <span class="pubw-course-icon">🧠</span> Grammar Lab
     </a>
   </div>
 
-  {% set word_profile_include_styles = false %}
   {% set word_profile_show_meaning = false %}
   {% set word_profile_show_forms = false %}
   {% set word_profile_show_facts = true %}

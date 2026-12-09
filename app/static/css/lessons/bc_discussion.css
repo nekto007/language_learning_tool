@@ -19,7 +19,7 @@
 }
 
 .question-card.answered {
-    border-color: var(--success-color, #10b981);
+    border-color: var(--success-color, var(--llt-success-text));
 }
 
 .question-header {
@@ -33,8 +33,8 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background: var(--accent-color);
-    color: white;
+    background: var(--llt-info-bg);
+    color: var(--llt-info-text);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -50,8 +50,8 @@
 }
 
 .question-status.answered {
-    background: #d1fae5;
-    color: #047857;
+    background: var(--llt-success-bg);
+    color: var(--llt-success-text);
 }
 
 .question-text {
@@ -99,20 +99,20 @@
 }
 
 .example-answer {
-    background: #fef3c7;
+    background: var(--llt-hint-bg);
     padding: 1rem;
     border-radius: var(--radius-md);
-    border-left: 4px solid #f59e0b;
+    border-left: 4px solid var(--llt-hint-text);
 }
 
 .example-answer strong {
-    color: #92400e;
+    color: var(--llt-hint-text);
     display: block;
     margin-bottom: 0.5rem;
 }
 
 .example-answer p {
-    color: #78350f;
+    color: var(--llt-hint-text);
     margin: 0;
     line-height: 1.5;
 }

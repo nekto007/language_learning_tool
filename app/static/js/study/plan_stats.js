@@ -2,14 +2,9 @@
     const chartDays = window.PLAN_CHART_DAYS;
     const labels = chartDays.map(function (d) { return d.label; });
     const slotData = chartDays.map(function (d) { return d.slots_completed; });
-    const colors = chartDays.map(function (d) {
-        if (d.secured) return 'rgba(34, 197, 94, 0.8)';
-        if (d.active) return 'rgba(99, 102, 241, 0.6)';
-        return 'rgba(209, 213, 219, 0.4)';
-    });
-
     const canvas = document.getElementById('planStatsChart');
-    if (!canvas || typeof Chart === 'undefined') return;
+    if (!canvas || !window.Chart) return;
+    const { color } = window.LLTChartTheme;
 
     new Chart(canvas, {
         type: 'bar',
@@ -18,7 +13,10 @@
             datasets: [{
                 label: 'Слоты выполнено',
                 data: slotData,
-                backgroundColor: colors,
+                backgroundColor: ({dataIndex}) => {
+                    const day = chartDays[dataIndex];
+                    return color(day?.secured ? 'success-text' : day?.active ? 'brand-accent' : 'border-control');
+                },
                 borderRadius: 3,
                 borderSkipped: false,
             }]
@@ -53,7 +51,7 @@
                 y: {
                     beginAtZero: true,
                     ticks: { stepSize: 1, font: { size: 11 } },
-                    grid: { color: 'rgba(0,0,0,0.05)' }
+                    grid: { color: () => color('border-subtle') }
                 }
             }
         }

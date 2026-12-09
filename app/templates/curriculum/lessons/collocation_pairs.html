@@ -1,11 +1,12 @@
 {% extends 'base.html' %}
+
 {% from 'components/_lesson_progress.html' import lesson_progress %}
 {% block title %}{{ lesson.title }} · LLT English{% endblock %}
 {% block styles %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation-pairs.css', v='20261203-matching-pairs') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261209-brand-6') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261209-brand-6') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/collocation-pairs.css', v='20261209-brand-6') }}">
 {% endblock %}
 {% block content %}
 <main class="cp-shell" id="collocation-pairs"

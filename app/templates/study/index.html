@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/index.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/index.css', v='20261209-brand-3') }}">
 {% endblock %}
 
 {% block title %}Изучение слов{% endblock %}
@@ -187,7 +188,7 @@
 
                 <div class="decks-card__body">
                     <div class="decks-card__title">
-                        {{ deck.title }}
+                        <span class="decks-card__name" title="{{ deck.title }}">{{ deck.title }}</span>
                         {% if deck.is_auto %}
                         <span class="decks-card__badge decks-card__badge--auto" title="Автоматическая колода из курса">авто</span>
                         {% endif %}
@@ -293,7 +294,7 @@
                 </div>
 
                 <div class="decks-card__body">
-                    <div class="decks-card__title">{{ deck.title }}</div>
+                    <div class="decks-card__title"><span class="decks-card__name" title="{{ deck.title }}">{{ deck.title }}</span></div>
                     {% if deck.description %}
                     <div class="decks-card__desc">{{ deck.description[:80] }}{% if deck.description|length > 80 %}...{% endif %}</div>
                     {% endif %}
@@ -547,5 +548,5 @@
 <script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>
 
 <script nonce="{{ csp_nonce }}">window.STUDY_VOCAB_COUNTS = {{ vocab_growth.counts | tojson if vocab_growth else '[]' }};</script>
-<script src="{{ url_for('static', filename='js/study/index.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/study/index.js', v='20261209-brand-2') }}"></script>
 {% endblock %}

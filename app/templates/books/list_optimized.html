@@ -1,12 +1,19 @@
 {% extends 'base.html' %}
 
+{% from "books/_access_label.html" import access_label %}
+{% block styles %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5-r1') }}">
+{% endblock %}
+
 {% block title %}{{ _('Тексты и книги - Приложение для изучения английского') }}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading_catalogue.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading_catalogue.css', v='20261209-brand-5') }}">
 {% endblock %}
 
 {% block content %}
+<div class="books-page">
 <!-- Modern Header with Search -->
 <div class="page-header-primary">
     <div class="row align-items-center">
@@ -17,7 +24,7 @@
         <div class="col-md-4 d-flex flex-wrap justify-content-md-end gap-2 mt-3 mt-md-0">
             {% include 'books/_course_catalog_link.html' %}
             {% if current_user.is_admin %}
-            <a href="{{ url_for('books.add_book_redirect') }}" class="btn btn-light">
+            <a href="{{ url_for('books.add_book_redirect') }}" class="btn book-secondary">
                 <i class="fas fa-plus"></i> {{ _('Добавить книгу') }}
             </a>
             {% endif %}
@@ -32,11 +39,11 @@
                     <input type="text" name="search" class="form-control form-control-lg" 
                            placeholder="{{ _('Поиск текстов и книг...') }}"
                            value="{{ request.args.get('search', '') }}">
-                    <button class="btn btn-light" type="submit">
+                    <button class="btn book-secondary" type="submit" aria-label="{{ _('Поиск') }}">
                         <i class="fas fa-search"></i>
                     </button>
                     {% if request.args.get('search') %}
-                    <a href="{{ url_for('books.book_list') }}" class="btn btn-outline-light">
+                    <a href="{{ url_for('books.book_list') }}" class="btn book-secondary" aria-label="{{ _('Сбросить поиск') }}">
                         <i class="fas fa-times"></i>
                     </a>
                     {% endif %}
@@ -67,7 +74,7 @@
             
             <!-- Letter Filter Dropdown -->
             <div class="dropdown ms-3">
-                <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                <button class="btn book-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
                     {{ request.args.get('letter', 'A-Z') }}
                 </button>
                 <ul class="dropdown-menu">
@@ -92,13 +99,13 @@
                 <span class="badge bg-primary ms-1">{{ _('Поиск:') }} "{{ request.args.get('search') }}"</span>
             {% endif %}
             {% if request.args.get('level') %}
-                <span class="badge bg-success ms-1">{{ _('Уровень:') }} {{ request.args.get('level') }}</span>
+                <span class="badge book-level-label ms-1">{{ _('Уровень:') }} {{ request.args.get('level') }}</span>
             {% endif %}
             {% if request.args.get('letter') %}
                 <span class="badge bg-info ms-1">{{ _('Буква:') }} {{ request.args.get('letter') }}</span>
             {% endif %}
         </div>
-        <a href="{{ url_for('books.book_list') }}" class="btn btn-sm btn-outline-secondary">
+        <a href="{{ url_for('books.book_list') }}" class="btn btn-sm book-secondary">
             {{ _('Очистить все') }}
         </a>
     </div>
@@ -136,8 +143,9 @@
                 {% endif %}
                 
                 <!-- Level Badge -->
+                {{ access_label(book) }}
                 {% if book.level %}
-                <span class="badge bg-{{ 'primary' if book.level.startswith('A') else 'info' if book.level.startswith('B') else 'warning' }} text-xs mb-2">
+                <span class="badge book-level-label mb-2">
                     {{ book.level }}
                 </span>
                 {% endif %}
@@ -167,7 +175,7 @@
                 <!-- Actions -->
                 <div class="mt-auto">
                     <div class="d-grid">
-                        <a href="{{ url_for('books.book_details', book_id=book.id) }}" class="btn btn-outline-primary btn-sm">
+                        <a href="{{ url_for('books.book_details', book_id=book.id) }}" class="btn book-secondary btn-sm">
                             <i class="fas fa-eye"></i> {{ _('Подробнее') }}
                         </a>
                     </div>
@@ -185,16 +193,16 @@
                             {# Show Continue button for books with unfinished progress #}
                             {% if chapter_counts.get(book.id, 0) > 0 %}
                                 {% if book.slug %}
-                                <a href="{{ url_for('books.read_book_chapters', book_slug=book.slug, chapter_num=last_chapter_num) }}" class="btn btn-success btn-sm">
+                                <a href="{{ url_for('books.read_book_chapters', book_slug=book.slug, chapter_num=last_chapter_num) }}" class="btn btn-primary btn-sm">
                                     <i class="fas fa-play"></i> {{ _('Продолжить') }}
                                 </a>
                                 {% else %}
-                                <a href="{{ url_for('books.read_book_chapters', book_id=book.id) }}?chapter={{ last_chapter_num }}" class="btn btn-success btn-sm">
+                                <a href="{{ url_for('books.read_book_chapters', book_id=book.id) }}?chapter={{ last_chapter_num }}" class="btn btn-primary btn-sm">
                                     <i class="fas fa-play"></i> {{ _('Продолжить') }}
                                 </a>
                                 {% endif %}
                             {% else %}
-                                <a href="{{ url_for('books.read_book', book_id=book.id) }}" class="btn btn-success btn-sm">
+                                <a href="{{ url_for('books.read_book', book_id=book.id) }}" class="btn btn-primary btn-sm">
                                     <i class="fas fa-play"></i> {{ _('Продолжить') }}
                                 </a>
                             {% endif %}
@@ -290,4 +298,5 @@
 </div>
 {% endif %}
 
+</div>
 {% endblock %}

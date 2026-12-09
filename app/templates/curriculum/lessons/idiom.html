@@ -4,15 +4,8 @@
 {% set block_description = _('Изучение устойчивых выражений') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/idiom.css') }}?v=1">
-<style nonce="{{ csp_nonce }}">
-  /* A11Y: respect prefers-reduced-motion — disable idiom card transitions/animations */
-  @media (prefers-reduced-motion: reduce) {
-    .idiom-lesson *,
-    .idiom-card,
-    .idiom-meaning-block { transition: none !important; animation: none !important; }
-  }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/idiom.css', v='20261209-brand-6') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/idiom-layout.css', v='20261209-brand-6') }}">
 {% endblock %}
 
 {% block lesson_content %}
@@ -90,7 +83,7 @@
 
   <div class="idiom-submit-row">
     <button
-      class="btn btn-lg btn-success"
+      class="btn btn-lg btn-primary"
       id="finish-btn"
       type="button"
       style="display:none;"

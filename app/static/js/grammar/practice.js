@@ -264,6 +264,15 @@ async function restoreSession() {
   wrongCount = state.wrongCount;
   totalXP = state.totalXP;
   checkedAnswer = result || null;
+  if (result && restoredItems[index].exercise_type === 'multiple_choice') {
+    const exercise = restoredItems[index];
+    checkedAnswer = {
+      ...result,
+      given: result.submitted == null ? answerText(exercise, result.given, {preferLiteral: true})
+        : answerText(exercise, result.submitted),
+      expected: answerText(exercise, result.expected, {preferLiteral: true}),
+    };
+  }
   pendingGrade = hasPending ? state.pendingGrade : null;
   pendingSaved = hasPending;
   queueChanged = state.queueChanged === true || !fresh;
@@ -381,6 +390,14 @@ function showExercise(index) {
     topicBadge.classList.remove('practice-exercise__topic--linked');
   }
 
+  const hint = document.getElementById('exercise-hint');
+  if (hint) {
+    const text = typeof exercise.hint === 'string' ? exercise.hint.trim() : '';
+    hint.open = false;
+    hint.hidden = !text || Boolean(checkedAnswer || pendingGrade);
+    document.getElementById('exercise-hint-text').textContent = text;
+  }
+
   if (checkedAnswer) {
     showCheckedExercise(exercise, checkedAnswer);
     return;
@@ -418,7 +435,19 @@ function showExercise(index) {
   setupExerciseHandlers(exercise);
 }
 
-function answerText(exercise, answer) {
+function answerText(exercise, answer, {preferLiteral = false} = {}) {
+  if (exercise.exercise_type === 'multiple_choice') {
+    const options = Array.isArray(exercise.options) ? exercise.options : exercise.content?.options;
+    const label = String(answer ?? '');
+    if (!Array.isArray(options)) return label;
+    // The server normally echoes authored labels, including numeric labels.
+    // The browser's own submitted value is always an original option index.
+    if (preferLiteral && typeof answer === 'string'
+        && options.some(option => String(option).trim() === label.trim())) return label;
+    const index = typeof answer === 'number' || (typeof answer === 'string' && /^\d+$/.test(label.trim()))
+      ? Number(answer) : -1;
+    return Number.isSafeInteger(index) && index >= 0 && options[index] != null ? String(options[index]) : label;
+  }
   if (exercise.exercise_type === 'matching') {
     const pairs = exercise.pairs || exercise.content?.pairs || [];
     const isKey = Array.isArray(answer);
@@ -438,10 +467,12 @@ function answerText(exercise, answer) {
 
 function checkedExercise(exercise, data, submitted) {
   const xp = Number.isSafeInteger(data.xp_earned) && data.xp_earned > 0 ? data.xp_earned : 0;
+  const hasChoiceIndex = exercise.exercise_type === 'multiple_choice' && submitted != null;
+  const given = hasChoiceIndex ? submitted : data.user_answer ?? submitted;
   return {
     exerciseId: exercise.id, correct: data.is_correct, xp,
-    given: answerText(exercise, data.user_answer ?? submitted),
-    expected: answerText(exercise, data.correct_answer),
+    given: answerText(exercise, given, {preferLiteral: !hasChoiceIndex && data.user_answer != null}),
+    expected: answerText(exercise, data.correct_answer, {preferLiteral: true}),
     explanation: typeof data.explanation === 'string' ? data.explanation.trim() : '',
     token: typeof data.dispute_token === 'string' ? data.dispute_token.trim() : '',
     submitted, reported: false
@@ -449,6 +480,8 @@ function checkedExercise(exercise, data, submitted) {
 }
 
 function showSubmittedAnswer(exercise, given) {
+  const hint = document.getElementById('exercise-hint');
+  if (hint) hint.hidden = true;
   const question = document.getElementById('question-area');
   question.replaceChildren();
   const prompt = [exercise.instruction, exercise.question, exercise.sentence, exercise.statement, exercise.original];
@@ -552,7 +585,7 @@ function renderExercise(exercise) {
   // would render only the question with nothing to translate.
   const sourcePhrase = (exercise.sentence || exercise.statement || exercise.original || '').toString().trim();
   const sourcePhraseHtml = sourcePhrase
-    ? `<p style="font-size: 1.125rem; font-weight: 600; color: var(--grammar-text); margin: 0.5rem 0 1rem; padding: 1rem; background: var(--grammar-surface-alt); border-radius: 8px;">${sourcePhrase}</p>`
+    ? `<p class="practice-prompt">${sourcePhrase}</p>`
     : '';
 
   switch (exerciseType) {
@@ -580,6 +613,7 @@ function renderExercise(exercise) {
           <label class="practice-option">
             <input type="radio" name="answer" value="${origIndex}">
             <span class="practice-option__text">${options[origIndex]}</span>
+            <span class="practice-selected-label" aria-hidden="true">Выбрано</span>
           </label>
         `;
       });
@@ -596,12 +630,14 @@ function renderExercise(exercise) {
               <path d="M20 6L9 17l-5-5"/>
             </svg>
             Верно
+            <span class="practice-selected-label" aria-hidden="true">Выбрано</span>
           </button>
           <button type="button" class="practice-tf__btn practice-tf__btn--false" data-action="select-tf" aria-pressed="false" data-value="false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
             Неверно
+            <span class="practice-selected-label" aria-hidden="true">Выбрано</span>
           </button>
         </div>
         <input type="hidden" id="user-answer" value="">
@@ -628,7 +664,7 @@ function renderExercise(exercise) {
       const labelText = instructionText || ((question && !questionIsPhrase) ? question : defaultLabel);
       const placeholderText = isToRussian ? 'Ваш перевод (на русский)' : 'Ваш перевод';
       const phraseHtml = translationText
-        ? `<p style="font-size: 1.125rem; font-weight: 600; color: var(--grammar-text); margin: 0.5rem 0 1rem; padding: 1rem; background: var(--grammar-surface-alt); border-radius: 8px;">${translationText}</p>`
+        ? `<p class="practice-prompt">${translationText}</p>`
         : '';
       return `
         <label for="user-answer">${labelText}</label>
@@ -646,7 +682,7 @@ function renderExercise(exercise) {
     case 'error_correction':
       return `
         <label for="user-answer">${instructionText || 'Найдите и исправьте ошибку:'}</label>
-        <p style="font-size: 1.125rem; font-weight: 600; color: var(--grammar-text); margin: 0.5rem 0 1rem; padding: 1rem; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 8px;">${sentence}</p>
+        <p class="practice-prompt">${sentence}</p>
         <input type="text" id="user-answer" placeholder="Исправленное слово/фраза" autocomplete="off">
       `;
 
@@ -655,7 +691,7 @@ function renderExercise(exercise) {
       const instruction = exercise.instruction || 'Преобразуйте предложение';
       return `
         <label for="user-answer">${instruction}</label>
-        <p style="font-size: 1.125rem; font-weight: 600; color: var(--grammar-text); margin: 0.5rem 0 1rem; padding: 1rem; background: var(--grammar-surface-alt); border-radius: 8px;">${original}</p>
+        <p class="practice-prompt">${original}</p>
         <input type="text" id="user-answer" placeholder="Введите преобразованное предложение" autocomplete="off">
       `;
 
@@ -694,7 +730,8 @@ function renderReorder(exercise) {
     html += `<button type="button" class="practice-word" aria-pressed="false" data-index="${i}" data-word="${word}">${word}</button>`;
   });
   html += '</div>';
-  html += '<div class="practice-answer-area empty" id="answer-area"><span class="practice-answer-placeholder">Нажмите на слова выше</span></div>';
+  html += '<p class="practice-answer-label" id="answer-label">Ваш порядок</p>';
+  html += '<div class="practice-answer-area empty" id="answer-area" role="group" aria-labelledby="answer-label"><span class="practice-answer-placeholder">Нажмите на слова выше</span></div>';
   html += '<input type="hidden" id="user-answer" value="">';
 
   return html;
@@ -923,7 +960,7 @@ document.getElementById('check-btn').addEventListener('click', async function() 
       body.submission_id = exercise.submission_id;
       body.exercise_revision = sessionRevisions[exercise.id];
       const selected = exercise.exercise_type === 'multiple_choice'
-        ? document.querySelector('input[name="answer"]:checked')?.closest('label') : null;
+        ? document.querySelector('input[name="answer"]:checked')?.closest('label')?.querySelector('.practice-option__text') : null;
       pendingGrade = {exerciseId: exercise.id, body, given: selected?.textContent.trim() || answerText(exercise, answer)};
       saveSessionState();
     }

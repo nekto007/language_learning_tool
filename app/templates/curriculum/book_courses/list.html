@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/bc_list.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/bc_list.css', v='20261209-brand-5') }}">
 {% endblock %}
 
 {% block title %}Книжные курсы | LLT English{% endblock %}
@@ -194,7 +195,7 @@
             <div class="bc-card__content">
               <h3 class="bc-card__title">{{ course_data.course.title }}</h3>
               <p class="bc-card__author">{{ course_data.book.author }}</p>
-              <span class="bc-card__level bc-card__level--{{ course_data.course.level|lower }}">{{ course_data.course.level }}</span>
+              <span class="bc-card__level">{{ course_data.course.level }}</span>
             </div>
 
             <div class="bc-card__footer">
@@ -267,7 +268,7 @@
             <div class="bc-card__content">
               <h3 class="bc-card__title">{{ course_data.course.title }}</h3>
               <p class="bc-card__author">{{ course_data.book.author }}</p>
-              <span class="bc-card__level bc-card__level--{{ course_data.course.level|lower }}">{{ course_data.course.level }}</span>
+              <span class="bc-card__level">{{ course_data.course.level }}</span>
             </div>
 
             <div class="bc-card__footer">
@@ -330,7 +331,7 @@
                   <div class="bc-card__content">
                     <h3 class="bc-card__title">{{ course_data.course.title }}</h3>
                     <p class="bc-card__author">{{ course_data.book.author }}</p>
-                    <span class="bc-card__level bc-card__level--{{ course_data.course.level|lower }}">{{ course_data.course.level }}</span>
+                    <span class="bc-card__level">{{ course_data.course.level }}</span>
                   </div>
 
                   <div class="bc-card__footer">

@@ -22,27 +22,27 @@
     width: 36px;
     height: 36px;
     border-radius: 8px;
-    color: var(--color-text-secondary, #64748b);
-    background: var(--color-surface-alt, #f8fafc);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
+    background: var(--color-surface-alt, var(--llt-surface-page));
     text-decoration: none;
     flex-shrink: 0;
 }
 
 .custom-list__back:hover {
-    background: var(--color-border, #e2e8f0);
-    color: var(--color-text, #0f172a);
+    background: var(--color-border, var(--llt-border-subtle));
+    color: var(--color-text, var(--llt-text-primary));
 }
 
 .custom-list__title {
-    font-size: 1.5rem;
-    font-weight: 700;
+  font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+
     margin: 0 0 0.125rem;
-    color: var(--color-text, #0f172a);
+    color: var(--color-text, var(--llt-text-primary));
 }
 
 .custom-list__subtitle {
     font-size: 0.875rem;
-    color: var(--color-text-secondary, #64748b);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
     margin: 0;
 }
 
@@ -66,17 +66,17 @@
     flex: 1;
     min-width: 140px;
     padding: 0.5rem 0.75rem;
-    border: 1px solid var(--color-border, #e2e8f0);
+    border: 1px solid var(--llt-border-control);
     border-radius: 8px;
     font-size: 0.9375rem;
-    background: var(--color-surface, #fff);
-    color: var(--color-text, #0f172a);
+    background: var(--color-surface, var(--llt-surface-card));
+    color: var(--color-text, var(--llt-text-primary));
     outline: none;
     transition: border-color 0.15s;
 }
 
 .custom-list__input:focus {
-    border-color: var(--color-primary, #6366f1);
+    border-color: var(--color-primary, var(--llt-info-text));
 }
 
 .custom-list__add-btn {
@@ -84,8 +84,8 @@
     align-items: center;
     gap: 0.375rem;
     padding: 0.5rem 1rem;
-    background: var(--color-primary, #6366f1);
-    color: #fff;
+    background: var(--color-primary, var(--llt-info-solid));
+    color: var(--llt-action-on-primary);
     border: none;
     border-radius: 8px;
     font-size: 0.9375rem;
@@ -111,15 +111,15 @@
     gap: 0.75rem;
     padding: 1rem 1.25rem;
     border-radius: 12px;
-    background: var(--color-surface, #fff);
-    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, var(--llt-surface-card));
+    border: 1px solid var(--color-border, var(--llt-border-subtle));
     text-decoration: none;
     color: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .custom-list__card:hover {
-    border-color: var(--color-primary, #6366f1);
+    border-color: var(--color-primary, var(--llt-info-text));
     box-shadow: 0 2px 8px rgba(var(--primary-500-rgb),.1);
 }
 
@@ -127,18 +127,18 @@
     flex: 1;
     font-weight: 600;
     font-size: 1rem;
-    color: var(--color-text, #0f172a);
+    color: var(--color-text, var(--llt-text-primary));
 }
 
 .custom-list__card-meta {
     display: flex;
     gap: 0.75rem;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary, #64748b);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
 }
 
 .custom-list__card-arrow {
-    color: var(--color-text-secondary, #94a3b8);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
     flex-shrink: 0;
 }
 
@@ -154,8 +154,8 @@
     gap: 0.75rem;
     padding: 0.75rem 1rem;
     border-radius: 10px;
-    background: var(--color-surface, #fff);
-    border: 1px solid var(--color-border, #e2e8f0);
+    background: var(--color-surface, var(--llt-surface-card));
+    border: 1px solid var(--color-border, var(--llt-border-subtle));
 }
 
 .custom-list__entry-words {
@@ -168,15 +168,15 @@
 
 .custom-list__entry-word {
     font-weight: 600;
-    color: var(--color-text, #0f172a);
+    color: var(--color-text, var(--llt-text-primary));
 }
 
 .custom-list__entry-sep {
-    color: var(--color-text-secondary, #94a3b8);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
 }
 
 .custom-list__entry-translation {
-    color: var(--color-text-secondary, #64748b);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
 }
 
 .custom-list__remove-form {
@@ -192,15 +192,15 @@
     border-radius: 6px;
     border: none;
     background: transparent;
-    color: var(--color-text-secondary, #94a3b8);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
     padding: 0;
 }
 
 .custom-list__remove-btn:hover {
-    background: #fee2e2;
-    color: #dc2626;
+    background: var(--llt-error-bg);
+    color: var(--llt-error-text);
 }
 
 .custom-list__empty {
@@ -215,21 +215,21 @@
     width: 72px;
     height: 72px;
     border-radius: 50%;
-    background: var(--color-surface-alt, #f8fafc);
-    color: var(--color-text-secondary, #94a3b8);
+    background: var(--color-surface-alt, var(--llt-surface-page));
+    color: var(--color-text-secondary, var(--llt-text-secondary));
     margin-bottom: 1rem;
 }
 
 .custom-list__empty-text {
     font-size: 1.125rem;
     font-weight: 600;
-    color: var(--color-text, #0f172a);
+    color: var(--color-text, var(--llt-text-primary));
     margin: 0 0 0.375rem;
 }
 
 .custom-list__empty-hint {
     font-size: 0.875rem;
-    color: var(--color-text-secondary, #64748b);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
     margin: 0;
 }
 
@@ -242,10 +242,10 @@
     align-items: center;
     gap: 0.375rem;
     padding: 0.4375rem 0.875rem;
-    border: 1px solid var(--color-border, #e2e8f0);
+    border: 1px solid var(--color-border, var(--llt-border-subtle));
     border-radius: 8px;
-    background: var(--color-surface-alt, #f8fafc);
-    color: var(--color-text-secondary, #64748b);
+    background: var(--color-surface-alt, var(--llt-surface-page));
+    color: var(--color-text-secondary, var(--llt-text-secondary));
     font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
@@ -253,26 +253,26 @@
 }
 
 .custom-list__import-toggle:hover {
-    border-color: var(--color-primary, #6366f1);
-    color: var(--color-primary, #6366f1);
+    border-color: var(--color-primary, var(--llt-info-text));
+    color: var(--color-primary, var(--llt-info-text));
 }
 
 .custom-list__import-panel {
     margin-top: 0.75rem;
     padding: 1rem;
-    border: 1px solid var(--color-border, #e2e8f0);
+    border: 1px solid var(--color-border, var(--llt-border-subtle));
     border-radius: 10px;
-    background: var(--color-surface, #fff);
+    background: var(--color-surface, var(--llt-surface-card));
 }
 
 .custom-list__import-hint {
     font-size: 0.8125rem;
-    color: var(--color-text-secondary, #64748b);
+    color: var(--color-text-secondary, var(--llt-text-secondary));
     margin: 0 0 0.75rem;
 }
 
 .custom-list__import-hint code {
-    background: var(--color-surface-alt, #f8fafc);
+    background: var(--color-surface-alt, var(--llt-surface-page));
     border-radius: 4px;
     padding: 0.1em 0.3em;
     font-family: monospace;
@@ -281,12 +281,12 @@
 .custom-list__import-textarea {
     width: 100%;
     padding: 0.5rem 0.75rem;
-    border: 1px solid var(--color-border, #e2e8f0);
+    border: 1px solid var(--color-border, var(--llt-border-subtle));
     border-radius: 8px;
     font-size: 0.9375rem;
     font-family: monospace;
-    background: var(--color-surface, #fff);
-    color: var(--color-text, #0f172a);
+    background: var(--color-surface, var(--llt-surface-card));
+    color: var(--color-text, var(--llt-text-primary));
     resize: vertical;
     outline: none;
     box-sizing: border-box;
@@ -295,7 +295,7 @@
 }
 
 .custom-list__import-textarea:focus {
-    border-color: var(--color-primary, #6366f1);
+    border-color: var(--color-primary, var(--llt-info-text));
 }
 
 .custom-list__import-submit {
@@ -312,8 +312,8 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.625rem 1.25rem;
-    background: var(--color-primary, #6366f1);
-    color: #fff;
+    background: var(--color-primary, var(--llt-info-solid));
+    color: var(--llt-action-on-primary);
     border-radius: 10px;
     font-size: 0.9375rem;
     font-weight: 600;
@@ -323,5 +323,9 @@
 
 .custom-list__study-btn:hover {
     opacity: 0.9;
-    color: #fff;
+    color: var(--llt-action-on-primary);
+}
+
+.custom-list__input::placeholder {
+    color: var(--llt-text-secondary);
 }

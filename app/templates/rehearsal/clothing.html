@@ -1,7 +1,7 @@
 {% extends 'public_base.html' %}
 {% block title %}Репетиция перед жизнью · LLT English{% endblock %}
 {% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/rehearsal.css', v='1') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/rehearsal.css', v='20261209-brand-7') }}">{% endblock %}
 {% block content %}
 <div class="rehearsal">
     <header class="rehearsal-header">
@@ -18,7 +18,7 @@
         {% if seller %}<div class="rehearsal-seller">
             <span class="rehearsal-context">Продавец</span>
             <p id="seller-line" lang="en">{{ seller }}</p>
-            <button class="btn btn-secondary" type="button" id="seller-audio" hidden>Послушать продавца</button>
+            <button class="btn btn-outline" type="button" id="seller-audio" hidden>Послушать продавца</button>
             <p class="rehearsal-mode" id="voice-status" role="status">Реплика продавца доступна текстом.</p>
         </div>{% endif %}
 
@@ -42,7 +42,7 @@
         <p>{{ 'В первой сцене вы открыли подсказку.' if progress.finished[0].hint else 'В первой сцене подсказка не открывалась.' }}</p>
         <p>Сцена с обувью откроется через три дня после завершения первой. Вернитесь по этой ссылке в том же браузере.</p>
         <div class="rehearsal-share">
-            <button class="btn btn-secondary" type="button" id="share-scene" hidden>Поделиться сценой</button>
+            <button class="btn btn-outline" type="button" id="share-scene" hidden>Поделиться сценой</button>
             <label for="scene-link">Гостевая ссылка на сцену</label>
             <input id="scene-link" type="url" value="{{ url_for('landing.clothing_rehearsal', _external=true) }}" readonly>
             <p id="share-status" role="status"></p>
@@ -57,7 +57,7 @@
             {% if progress.hint %}<p class="rehearsal-hint"><strong>Подсказка</strong><br>{{ scene.hint }}</p>{% endif %}
             <div class="rehearsal-actions">
                 <button class="btn btn-primary" type="submit" name="action" value="reply">Отправить реплику</button>
-                {% if not progress.hint %}<button class="btn btn-secondary" type="submit" name="action" value="hint" formnovalidate>Показать подсказку</button>{% endif %}
+                {% if not progress.hint %}<button class="btn btn-outline" type="submit" name="action" value="hint" formnovalidate>Показать подсказку</button>{% endif %}
             </div>
             {% else %}
             <label for="reply">Ответьте продавцу по-английски</label>
@@ -66,8 +66,8 @@
             <details class="rehearsal-quick">
                 <summary>Готовые варианты</summary>
             <div class="rehearsal-actions">
-                <button class="btn btn-secondary" type="submit" name="action" value="accept" formnovalidate>{{ scene.accept_label }}</button>
-                <button class="btn btn-secondary" type="submit" name="action" value="decline" formnovalidate>{{ scene.decline_label }}</button>
+                <button class="btn btn-outline" type="submit" name="action" value="accept" formnovalidate>{{ scene.accept_label }}</button>
+                <button class="btn btn-outline" type="submit" name="action" value="decline" formnovalidate>{{ scene.decline_label }}</button>
             </div>
             </details>
             {% endif %}

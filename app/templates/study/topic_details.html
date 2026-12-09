@@ -1,9 +1,12 @@
 {% extends 'base.html' %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/topic_details.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/topic_details.css', v='20261209-brand-3') }}">
 {% endblock %}
 
 {% block title %}{{ topic.name }} - Детали темы{% endblock %}
+
+{% from 'words/_status_badge.html' import word_status with context %}
 
 {% block content %}
 <div class="topic-detail-page">
@@ -86,18 +89,14 @@
 
       <!-- Status -->
       <div class="td-word-card__status">
-        {% if word.is_studying %}
-        <span class="td-word-status td-word-status--studying">Изучается</span>
-        {% else %}
-        <span class="td-word-status td-word-status--new">Не изучается</span>
-        {% endif %}
+        {{ word_status(word.study_status) }}
       </div>
 
       <!-- Action -->
       <div class="td-word-card__action">
         {% if not word.is_studying %}
         <form method="POST" action="{{ url_for('words.update_word_status', word_id=word.id, status=1) }}"
-              class="td-add-word-form">
+              class="td-add-word-form" data-added-label="{{ _('Новое') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="td-word-card__add-btn td-add-word-btn" title="Добавить">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -126,5 +125,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/study/topic_details.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/study/topic_details.js', v='20261209-brand-3') }}"></script>
 {% endblock %}

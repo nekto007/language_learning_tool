@@ -1,17 +1,9 @@
 {% extends 'base.html' %}
-{% set cabinet_theme_enabled = true %}
-{% block title %}Разбор письменной работы{% endblock %}
-{% block styles %}
-<style>
-  .writing-review .card {
-    background-color: var(--cabinet-surface, var(--bg-primary));
-    border-color: var(--border-light);
-    color: var(--text-primary);
-  }
-  .writing-review .btn-primary { background-color: var(--primary-600); }
-  .writing-review .btn-primary:hover:not(:disabled) { background-color: var(--primary-700); }
-</style>
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/writing_review.css', v='20261209-brand-7') }}">
 {% endblock %}
+
+{% block title %}Разбор письменной работы{% endblock %}
 {% block content %}
 <div class="container py-4">
   <div class="row justify-content-center">
@@ -21,7 +13,7 @@
       <h1 class="h2 mt-3">Разобрать мой ответ</h1>
       <p>{{ confirmation.prompt_snapshot.title }}</p>
       <p>После проверки владельцем обезличенный ответ и условие задания могут быть переданы OpenAI для подготовки черновика. Разбор публикуется после проверки. Сдача урока и XP уже сохранены.</p>
-      <form method="post" action="{{ url_for('.create') }}" class="d-flex gap-2 flex-wrap">
+      <form method="post" action="{{ url_for('writing_reviews_web.create') }}" class="d-flex gap-2 flex-wrap">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="attempt_id" value="{{ confirmation.id }}">
         <input type="hidden" name="consent_version" value="{{ consent_version }}">
@@ -58,7 +50,7 @@
         </div>
       </article>
       {% if result.unread %}
-      <form method="post" action="{{ url_for('.read', review_id=result.review_id) }}">
+      <form method="post" action="{{ url_for('writing_reviews_web.read', review_id=result.review_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-outline" type="submit">Отметить прочитанным</button>
       </form>
