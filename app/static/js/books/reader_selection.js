@@ -36,6 +36,11 @@
             offset: {paragraph: index, start: span.start}};
     }
 
+    // Only provider output is labelled; hand-made translations are shown as they are.
+    function shown(data) {
+        return data.origin === 'openai' ? 'Машинный перевод: ' + data.translation : data.translation;
+    }
+
     async function translate(source, signal) {
         const unavailable = 'Перевод сейчас недоступен';
         try {
@@ -54,7 +59,7 @@
                 throw known;
             }
             if (!response.ok || !data.success) throw new Error(unavailable);
-            return data.translation;
+            return data;
         } catch (error) {
             if (error.name === 'AbortError' || error.known) throw error;
             throw new Error(unavailable);
@@ -83,7 +88,7 @@
             result.textContent = 'Переводим…';
             try {
                 const value = await translate(source, controller.signal);
-                if (previous === controller) result.textContent = 'Машинный перевод: ' + value;
+                if (previous === controller) result.textContent = shown(value);
             } catch (error) {
                 if (previous === controller) result.textContent = error.message;
             } finally {
@@ -192,11 +197,12 @@
             translation.value = data?.translation || '';
             translation.placeholder = translation.value ? '' : 'Введи свой вариант';
             if (withTranslation) {
-                const value = await translate(selection.sentence);
+                const data = await translate(selection.sentence);
                 if (ticket !== operation) return;
+                const value = data.translation;
                 // The phrase endpoint keeps its existing 200-character translation limit.
                 if (opened && [...value].length <= 200) translation.value = value;
-                status.textContent = 'Машинный перевод: ' + value;
+                status.textContent = shown(data);
             } else status.textContent = '';
         } catch (error) {
             if (ticket === operation) status.textContent = error.message;

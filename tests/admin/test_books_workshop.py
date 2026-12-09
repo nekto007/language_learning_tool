@@ -146,12 +146,16 @@ def test_add_then_publish_and_keep_progress_on_duplicate(
     assert response.status_code == 303
     book = Book.query.filter_by(title=title).one()
     assert book.level == 'C2'
-    assert title.encode() in admin_client.get('/admin/books?level=C2').data
+    listing = admin_client.get('/admin/books?level=C2').get_data(as_text=True)
+    assert title in listing and f'/admin/books/{book.id}/publication' in listing  # publish from the list
     student = _login(app, test_user)
     assert student.get(f'/books/{book.id}').status_code == 404
     g.pop('_login_user', None)
     assert b'A calm afternoon' in admin_client.get(f'/read/{book.id}/chapters?preview=learner').data
-    assert admin_client.post(f'/admin/books/{book.id}/publication', data={'action': 'publish'}).status_code == 303
+    published = admin_client.post(f'/admin/books/{book.id}/publication',
+                                  data={'action': 'publish', 'next': '/admin/books?level=C2'})
+    assert published.status_code == 303 and published.location.endswith('/admin/books?level=C2')
+    assert f'/admin/books/{book.id}/publication' not in admin_client.get('/admin/books?level=C2').get_data(as_text=True)
     g.pop('_login_user', None)
     assert b'A calm afternoon' in student.get(f'/read/{book.id}', follow_redirects=True).data
     chapter = book.chapters[0]
@@ -168,7 +172,9 @@ def test_add_then_publish_and_keep_progress_on_duplicate(
     job = db_session.get(BookChapterIndexJob, book.id)
     assert job.status == 'queued'
     assert job.chapters == [[chapter.id, chapter.text_generation] for chapter in book.chapters]
-    assert admin_client.post(f'/admin/books/{book.id}/publication', data={'action': 'unpublish'}).status_code == 303
+    unpublished = admin_client.post(f'/admin/books/{book.id}/publication',
+                                    data={'action': 'unpublish', 'next': 'https://evil.example/x'})
+    assert unpublished.status_code == 303 and unpublished.location.endswith(f'/admin/books/{book.id}/edit')
     g.pop('_login_user', None)
     assert student.get(f'/books/{book.id}/read').status_code == 404
 
