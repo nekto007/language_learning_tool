@@ -1,5 +1,5 @@
 import logging
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime, timezone
 
 from flask import Response, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_babel import gettext as _
@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.modules.decorators import module_required
 from app.srs.cards import ensure_card_directions
 from app.srs.constants import CardState
-from app.srs.counting import count_resting_words
+from app.srs.counting import count_resting_words, next_card_review_at
 from app.srs.visibility import srs_servable_filter
 from app.study.blueprint import is_auto_deck, study
 from app.study.deck_utils import get_daily_plan_mix_word_ids
@@ -415,6 +415,16 @@ def _reset_flashcard_attempts_for_new_session(user_id: int, word_ids=None) -> No
         )
 
 
+def _next_card_review_label(user_id: int, word_ids: list[int] | None) -> str | None:
+    from app.utils.time_utils import _get_user_timezone
+
+    next_at = next_card_review_at(user_id, db, word_ids=word_ids)
+    if next_at is None:
+        return None
+    local_zone = _get_user_timezone(user_id, db)
+    return next_at.replace(tzinfo=UTC).astimezone(local_zone).strftime('%d.%m, %H:%M')
+
+
 @study.route('/cards')
 @login_required
 @module_required('study')
@@ -458,6 +468,18 @@ def cards():
     # the same counts (new+learning+review under adaptive limits) as the
     # auto-study path. No more new_limit=0 / due-only carve-out here.
     counts = SRSService.get_card_counts(current_user.id, deck_word_ids=deck_word_ids)
+    plan_completed = False
+    plan_next_url = None
+    if plan_srs:
+        from app.daily_plan.linear.lesson_context import preview_srs_plan_navigation
+        from app.daily_plan.linear.xp import has_srs_slot_award
+
+        counts['nothing_to_study'] = False
+        counts['limit_reached'] = False
+        plan_completed = has_srs_slot_award(current_user.id, db)
+        if plan_completed:
+            context, _ = preview_srs_plan_navigation(current_user.id, db, completed=True)
+            plan_next_url = context.next_slot_url or context.dashboard_url
     if source == 'word_detail' and extra_study:
         counts['nothing_to_study'] = False
         counts['limit_reached'] = False
@@ -485,6 +507,10 @@ def cards():
         settings=settings,
         word_source=source,
         fc_plan_srs=plan_srs,
+        fc_plan_srs_completed=plan_completed,
+        fc_plan_srs_next_url=plan_next_url,
+        fc_next_review_time=(_next_card_review_label(current_user.id, deck_word_ids)
+                             if counts['nothing_to_study'] else None),
         nothing_to_study=counts['nothing_to_study'],
         limit_reached=counts['limit_reached'],
         daily_limit=counts['new_limit'],
@@ -539,7 +565,7 @@ def cards_deck(deck_id):
         return redirect(url_for('study.index'))
 
     settings = StudySettings.get_settings(current_user.id)
-    counts = SRSService.get_card_counts(current_user.id, deck_word_ids)
+    counts = SRSService.get_card_counts(current_user.id, deck_word_ids, deck=deck)
 
     from app.study.web_card_round import open_round
 
@@ -580,6 +606,8 @@ def cards_deck(deck_id):
         fc_show_examples=settings.include_examples if settings else True,
         fc_show_audio=settings.include_audio if settings else True,
         fc_show_book_context=False,
+        fc_next_review_time=(_next_card_review_label(current_user.id, deck_word_ids)
+                             if counts['nothing_to_study'] else None),
         fc_nothing_to_study=counts['nothing_to_study'],
         fc_limit_reached=counts['limit_reached'],
         fc_daily_limit=counts['new_limit'],

@@ -112,6 +112,12 @@ def record_flash_failure(sender: Flask, message: object, category: str, **_extra
             _record('page', user_id, code=code, message=_short_text(message, 255), flash_category=category)
 
 
+def record_plan_slot_dead_end(message: str) -> None:
+    """Record a server-verified entry that cannot offer work or settle the slot."""
+    if _enabled() and (user_id := cached_user_id()) is not None:
+        _record('page', user_id, code='plan_slot_dead_end', message=message)
+
+
 def register_failure_monitoring(app: Flask) -> None:
     # Flask unwinds after_request hooks in reverse order. Run before Compress.
     app.after_request(record_response_failure)

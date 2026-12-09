@@ -2,9 +2,10 @@ import logging
 import random
 import re
 from datetime import datetime, timedelta, timezone
+from math import ceil
 from urllib.parse import parse_qs, urlsplit
 
-from flask import jsonify, request
+from flask import Response, jsonify, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import SQLAlchemyError
@@ -24,7 +25,7 @@ from app.srs.counting import (
     old_debt_quota,
 )
 from app.srs.stats_service import srs_stats_service
-from app.srs.visibility import srs_servable_filter
+from app.srs.visibility import naive_utc_now, srs_servable_filter
 from app.study.blueprint import get_audio_url_for_word, study
 from app.study.deck_utils import get_daily_plan_mix_word_ids
 from app.study.models import (
@@ -978,6 +979,72 @@ def _plan_session_ratings(session: StudySession) -> dict[str, int] | None:
     return dict(words=words, unknown=unknown, hesitant=hesitant, known=known)
 
 
+def _complete_empty_plan_round(session: StudySession) -> Response:
+    """Resolve an empty plan queue without turning a short wait into a slot award."""
+    from app.daily_plan.linear.lesson_context import preview_srs_plan_navigation
+    from app.daily_plan.linear.xp import (
+        has_srs_slot_award,
+        maybe_award_linear_perfect_day,
+        maybe_award_srs_global_xp,
+    )
+    from app.daily_plan.service import is_plan_paused
+    from app.monitoring.recording import record_plan_slot_dead_end
+    from app.srs.counting import (
+        has_plan_srs_activity_today,
+        plan_srs_waiting_until,
+        plan_srs_workload,
+    )
+
+    user_id = current_user.id
+    if is_plan_paused(current_user):
+        return jsonify(success=True, plan_srs_state='unavailable', next_url=url_for('words.dashboard'))
+
+    completed = has_srs_slot_award(user_id, db)
+    navigation, in_plan = preview_srs_plan_navigation(user_id, db, completed=completed)
+    next_url = navigation.next_slot_url or navigation.dashboard_url
+    if completed:
+        return jsonify(success=True, plan_srs_state='completed', next_url=next_url)
+
+    from app.utils.time_utils import day_to_naive_utc
+
+    now = naive_utc_now()
+    start_today = day_to_naive_utc(user_id, db, now_utc=now)
+    if session.start_time is None or naive_utc_now(session.start_time) < start_today:
+        return jsonify(success=True, plan_srs_state='ready', next_url=next_url)
+    remaining = plan_srs_workload(user_id, db, now_utc=now)
+    if any(remaining):
+        return jsonify(success=True, plan_srs_state='ready', next_url=next_url)
+    # Match the corrective completion rule before looking for a future card.
+    activity_today = has_plan_srs_activity_today(user_id, db, now_utc=now)
+    if not activity_today:
+        counts = SRSService.get_card_counts(user_id)
+        if counts['can_study_new'] and counts['new_count']:
+            return jsonify(success=True, plan_srs_state='ready', next_url=next_url)
+        if next_at := plan_srs_waiting_until(user_id, db, now_utc=now, workload=remaining):
+            minutes = max(1, ceil((next_at - now).total_seconds() / 60))
+            return jsonify(success=True, plan_srs_state='waiting', minutes=minutes, next_url=next_url)
+        if not in_plan:
+            # A handwritten plan URL without a real slot or activity cannot grant XP.
+            return jsonify(success=True, plan_srs_state='unavailable', next_url=next_url)
+
+    try:
+        with db.session.begin_nested():
+            award = maybe_award_srs_global_xp(user_id, db_session=db)
+            if award is not None:
+                maybe_award_linear_perfect_day(user_id, db_session=db)
+            completed = has_srs_slot_award(user_id, db)
+        if completed:
+            session.complete_session()
+            db.session.commit()
+            return jsonify(success=True, plan_srs_state='completed', next_url=next_url)
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception('Could not settle an empty SRS plan slot user=%s', user_id)
+
+    record_plan_slot_dead_end('The empty SRS plan round did not record its slot award.')
+    return jsonify(success=True, plan_srs_state='unavailable', next_url=next_url)
+
+
 @study.route('/api/complete-session', methods=['POST'])
 @login_required
 def complete_session():
@@ -991,6 +1058,10 @@ def complete_session():
     session_id = data.get('session_id')
     _lock_progress_writer(current_user.id)
     session = owned_round(current_user.id, session_id, lock=True)
+    if data.get('plan_empty') is True:
+        if not session or session.session_type != PLAN_SRS_SESSION_TYPE or session.card_round is None:
+            return api_error('wrong_round', 'Этот проход карточек недоступен.', 409)
+        return _complete_empty_plan_round(session)
     if session and session.session_type == COURSE_CARD_SESSION:
         return api_error('wrong_round', 'Завершите карточки через урок.', 409)
     if session:
@@ -1041,34 +1112,9 @@ def complete_session():
                     maybe_award_linear_perfect_day,
                     maybe_award_srs_global_xp,
                 )
-                from app.srs.counting import (
-                    count_due_by_states,
-                    count_pending_new,
-                    get_due_card_budget,
-                    get_new_card_budget,
-                    split_due_budget,
-                )
-                from app.srs.constants import CardState as _CS
+                from app.srs.counting import plan_srs_workload
 
-                # Slot is "done" when no cards remain to surface today across
-                # all three buckets (Раздел 5 universal pool model).
-                remaining_new_budget, remaining_reviews = get_new_card_budget(
-                    current_user.id, db,
-                )
-                new_remaining = min(
-                    count_pending_new(current_user.id, db), remaining_new_budget,
-                )
-                learning_remaining = count_due_by_states(
-                    current_user.id, db,
-                    states=(_CS.LEARNING.value, _CS.RELEARNING.value),
-                )
-                due_budget = get_due_card_budget(current_user.id, db)
-                learning_remaining, review_remaining = split_due_budget(
-                    current_user.id, db,
-                    learning_due=learning_remaining,
-                    review_due=count_due_by_states(current_user.id, db, states=(_CS.REVIEW.value,)),
-                    due_budget=due_budget, remaining_reviews=remaining_reviews,
-                )
+                new_remaining, learning_remaining, review_remaining = plan_srs_workload(current_user.id, db)
                 total_remaining = new_remaining + learning_remaining + review_remaining
                 if total_remaining <= 0:
                     with db.session.begin_nested():

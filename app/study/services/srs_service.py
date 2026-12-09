@@ -15,7 +15,7 @@ from sqlalchemy import and_, case, func, or_
 
 from app.srs.constants import CardState
 from app.srs.visibility import not_buried_filter, srs_servable_filter
-from app.study.models import QuizDeckWord, StudySettings, UserCardDirection, UserWord
+from app.study.models import QuizDeck, QuizDeckWord, StudySettings, UserCardDirection, UserWord
 from app.utils.db import db
 from app.words.models import CollectionWords
 
@@ -535,7 +535,8 @@ class SRSService:
         return tier
 
     @staticmethod
-    def get_card_counts(user_id: int, deck_word_ids: List[int] = None) -> Dict:
+    def get_card_counts(user_id: int, deck_word_ids: List[int] = None, *,
+                        deck: QuizDeck | None = None) -> Dict:
         """
         Get card counts for display (due, new, limits).
 
@@ -548,17 +549,15 @@ class SRSService:
             Dict with 'due_count', 'new_count', 'new_today', 'new_limit', 'can_study_new',
             'nothing_to_study', 'limit_reached'
         """
-        from app.srs.counting import count_due_cards, count_new_cards_today
+        from app.srs.counting import count_due_cards, count_new_cards_today, get_new_card_budget
 
-        settings = StudySettings.get_settings(user_id)
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
         # Canonical due count: LEARNING/RELEARNING/REVIEW, due now, not buried.
         # Passing word_ids restricts to the deck when provided; None = all cards.
-        due_count = count_due_cards(user_id, word_ids=deck_word_ids if deck_word_ids else None)
+        due_count = count_due_cards(user_id, now_utc=now, word_ids=deck_word_ids)
 
-        if deck_word_ids:
+        if deck_word_ids is not None:
             # Any UserWord record, including an excluded one, means the word
             # must not be offered as new again.
             existing_words = db.session.query(UserWord.word_id).filter(
@@ -591,9 +590,19 @@ class SRSService:
             ).count()
 
         # New cards today: first_reviewed is today (card was studied for the first time today).
-        new_cards_today = count_new_cards_today(user_id)
+        if deck is None:
+            limits = SRSService.get_adaptive_limits(user_id)
+            new_limit = limits[0]
+            new_cards_today = count_new_cards_today(user_id, now_utc=now)
+            remaining_new, _ = get_new_card_budget(user_id, now_utc=now, adaptive_limits=limits)
+        else:
+            # Named decks use their own allowance in build_study_items_response.
+            settings = StudySettings.get_settings(user_id)
+            new_limit = deck.get_new_words_limit(settings)
+            new_cards_today, _ = SRSService.get_deck_stats_today(user_id, deck.id)
+            remaining_new = max(0, new_limit - new_cards_today)
 
-        can_study_new = new_cards_today < settings.new_words_per_day
+        can_study_new = remaining_new > 0
         nothing_to_study = due_count == 0 and (new_count == 0 or not can_study_new)
         limit_reached = new_count > 0 and not can_study_new
 
@@ -601,7 +610,7 @@ class SRSService:
             'due_count': due_count,
             'new_count': new_count,
             'new_today': new_cards_today,
-            'new_limit': settings.new_words_per_day,
+            'new_limit': new_limit,
             'can_study_new': can_study_new,
             'nothing_to_study': nothing_to_study,
             'limit_reached': limit_reached

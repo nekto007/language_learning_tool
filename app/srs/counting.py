@@ -21,7 +21,7 @@ import math
 from datetime import datetime, timedelta
 from typing import Any, Optional, Sequence
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.srs.constants import MASTERED_THRESHOLD_DAYS, STATUS_REVIEW, CardState
@@ -30,6 +30,7 @@ from app.study.models import StudySettings, UserCardDirection, UserWord
 from app.utils.db import db as _db
 from app.utils.db_utils import chunk_ids
 from app.utils.time_utils import day_to_naive_utc
+from app.words.models import CollectionWords
 
 
 # Kept as a module-local alias: the normalisation itself now lives next to the
@@ -131,7 +132,8 @@ def count_new_cards_today(user_id: int, db: Any = _db, now_utc: Optional[datetim
 
 
 def get_new_card_budget(
-    user_id: int, db: Any = _db, now_utc: Optional[datetime] = None
+    user_id: int, db: Any = _db, now_utc: Optional[datetime] = None, *,
+    adaptive_limits: tuple[int, int] | None = None,
 ) -> tuple[int, int]:
     """Canonical daily budget: (remaining_new, remaining_reviews).
 
@@ -144,7 +146,8 @@ def get_new_card_budget(
     """
     from app.study.services import SRSService
 
-    adaptive_new, adaptive_reviews = SRSService.get_adaptive_limits(user_id)
+    adaptive_new, adaptive_reviews = (adaptive_limits if adaptive_limits is not None
+                                      else SRSService.get_adaptive_limits(user_id))
     new_today = count_new_cards_today(user_id, db, now_utc=now_utc)
     rev_today = count_reviews_today(user_id, db, now_utc=now_utc)
     return (
@@ -419,6 +422,84 @@ def count_pending_new(user_id: int, db: Any = _db, now_utc: Optional[datetime] =
         )
         .scalar() or 0
     )
+
+
+_LEARNING_STATES = (CardState.LEARNING.value, CardState.RELEARNING.value)
+
+
+def plan_srs_workload(user_id: int, db: Any = _db, now_utc: datetime | None = None) -> tuple[int, int, int]:
+    """Remaining new, learning and mature directions under the slot's existing rules."""
+    now = _naive_utc_now(now_utc)
+    new_budget, review_budget = get_new_card_budget(user_id, db, now_utc=now)
+    learning, reviews = split_due_budget(
+        user_id, db, now_utc=now,
+        learning_due=count_due_by_states(user_id, db, states=_LEARNING_STATES, now_utc=now),
+        review_due=count_due_by_states(user_id, db, states=(CardState.REVIEW.value,), now_utc=now),
+        due_budget=get_due_card_budget(user_id, db, now_utc=now), remaining_reviews=review_budget,
+    )
+    return min(count_pending_new(user_id, db, now_utc=now), new_budget), learning, reviews
+
+
+
+def has_plan_srs_activity_today(
+    user_id: int, db: Any = _db, *, now_utc: datetime | None = None,
+) -> bool:
+    """Whether today's reviews qualify for the plan's corrective completion."""
+    return bool(count_reviews_today(user_id, db, now_utc=now_utc)
+                or count_new_cards_today(user_id, db, now_utc=now_utc))
+
+
+def plan_srs_waiting_until(
+    user_id: int, db: Any = _db, *, now_utc: datetime | None = None,
+    workload: tuple[int, int, int] | None = None,
+) -> datetime | None:
+    """Report a pause only when the corrective rule would leave the slot open."""
+    now = _naive_utc_now(now_utc)
+    if has_plan_srs_activity_today(user_id, db, now_utc=now):
+        return None
+    if next_at := next_card_review_at(user_id, db, now_utc=now, today_only=True):
+        remaining = workload if workload is not None else plan_srs_workload(user_id, db, now_utc=now)
+        if any(remaining):
+            return None
+        # The queue can introduce a word without a direction row yet.
+        from app.study.services.srs_service import SRSService
+
+        counts = SRSService.get_card_counts(user_id)
+        if not (counts['can_study_new'] and counts['new_count']):
+            return next_at
+    return None
+
+
+def next_card_review_at(
+    user_id: int, db: Any = _db, *, now_utc: datetime | None = None,
+    today_only: bool = False, word_ids: Sequence[int] | None = None,
+) -> datetime | None:
+    """Earliest scheduled repetition, including the end of a card's rest."""
+    now = _naive_utc_now(now_utc)
+    states = (*_LEARNING_STATES, CardState.REVIEW.value)
+    if today_only:
+        due_budget = get_due_card_budget(user_id, db, now_utc=now)
+        if due_budget <= 0:
+            return None
+        _, review_budget = get_new_card_budget(user_id, db, now_utc=now)
+        if get_review_batch_budget(user_id, db, now_utc=now, remaining_reviews=review_budget,
+                                   due_budget_left=due_budget) <= 0:
+            states = _LEARNING_STATES
+    available_at = case(
+        (UserCardDirection.buried_until > UserCardDirection.next_review, UserCardDirection.buried_until),
+        else_=UserCardDirection.next_review,
+    )
+    query = db.session.query(func.min(available_at)).select_from(UserCardDirection).join(
+        UserWord, UserCardDirection.user_word_id == UserWord.id,
+    ).join(CollectionWords, UserWord.word_id == CollectionWords.id).filter(
+        srs_scope_filter(user_id), UserCardDirection.state.in_(states), available_at > now,
+        CollectionWords.russian_word.isnot(None), CollectionWords.russian_word != '',
+    )
+    if word_ids is not None:
+        query = query.filter(UserWord.word_id.in_(word_ids))
+    if today_only:
+        query = query.filter(available_at < day_to_naive_utc(user_id, db, days_ahead=1, now_utc=now))
+    return query.scalar()
 
 
 def mastered_word_ids_subquery(user_id: int, db: Any = _db):
