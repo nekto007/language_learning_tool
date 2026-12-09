@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261209-brand-5') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261209-brand-5-r1') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}

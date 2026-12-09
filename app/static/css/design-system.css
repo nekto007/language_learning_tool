@@ -1601,30 +1601,6 @@ select.form-control {
     gap: var(--space-1);
 }
 
-.btn-primary-gradient {
-    background: var(--gradient-primary);
-    color: var(--llt-action-on-primary);
-    border: none;
-}
-
-.btn-primary-gradient:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(var(--primary-500-rgb), 0.3);
-    color: var(--llt-action-on-primary);
-}
-
-.btn-success-gradient {
-    background: var(--gradient-success);
-    color: var(--llt-action-on-primary);
-    border: none;
-}
-
-.btn-success-gradient:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(var(--llt-shadow-rgb), 0.3);
-    color: var(--llt-action-on-primary);
-}
-
 /* Tab Content */
 .tab-content {
     background: var(--llt-surface-card);
@@ -20651,6 +20627,29 @@ body.feedback-modal-open { overflow: hidden; }
 .body-full-height .btn-primary:hover:not(:disabled) { background-color: var(--llt-action-hover); }
 .body-full-height .btn-primary:active:not(:disabled) { background-color: var(--llt-action-pressed); }
 .body-full-height .btn-primary:disabled { background-color: var(--llt-surface-accent); color: var(--llt-text-secondary); }
+.body-full-height .book-secondary {
+    --bs-btn-color: var(--llt-text-primary);
+    --bs-btn-bg: var(--llt-surface-card);
+    --bs-btn-border-color: var(--llt-border-control);
+    --bs-btn-hover-color: var(--llt-text-primary);
+    --bs-btn-hover-bg: var(--llt-surface-accent);
+    --bs-btn-hover-border-color: var(--llt-border-control);
+    --bs-btn-active-color: var(--llt-text-primary);
+    --bs-btn-active-bg: var(--llt-surface-accent);
+    --bs-btn-active-border-color: var(--llt-brand-accent);
+    color: var(--llt-text-primary);
+    background-color: var(--llt-surface-card);
+    border-color: var(--llt-border-control);
+}
+.body-full-height .book-secondary:hover:not(:disabled) {
+    color: var(--llt-text-primary);
+    background-color: var(--llt-surface-accent);
+    border-color: var(--llt-border-control);
+}
+.body-full-height .book-secondary:disabled {
+    color: var(--llt-text-secondary);
+    background-color: var(--llt-surface-page);
+}
 .body-full-height .btn-secondary { --llt-button-ink: var(--llt-text-secondary); --llt-button-bg: var(--llt-surface-accent); }
 .body-full-height .btn-success { --llt-button-ink: var(--llt-on-solid); --llt-button-bg: var(--llt-success-solid); }
 .body-full-height .btn-info { --llt-button-ink: var(--llt-on-solid); --llt-button-bg: var(--llt-info-solid); }

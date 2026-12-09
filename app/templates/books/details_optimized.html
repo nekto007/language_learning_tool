@@ -3,7 +3,7 @@
 {% from "books/_access_label.html" import access_label %}
 {% block styles %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5-r1') }}">
 {% endblock %}
 {% from "books/_chapter_label.html" import chapter_label %}
 
@@ -21,12 +21,12 @@
                      alt="{{ book.title }}"
                      class="book-cover-hero"
                      onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-                <div class="book-cover-hero bg-secondary d-flex align-items-center justify-content-center" style="display:none;">
-                    <i class="fas fa-book fa-3x text-white-50"></i>
+                <div class="book-cover-hero book-cover-fallback d-flex align-items-center justify-content-center" style="display:none;">
+                    <i class="fas fa-book fa-3x"></i>
                 </div>
                 {% else %}
-                <div class="book-cover-hero bg-secondary d-flex align-items-center justify-content-center">
-                    <i class="fas fa-book fa-3x text-white-50"></i>
+                <div class="book-cover-hero book-cover-fallback d-flex align-items-center justify-content-center">
+                    <i class="fas fa-book fa-3x"></i>
                 </div>
                 {% endif %}
             </div>
@@ -73,25 +73,25 @@
                     <span class="text-light">Текст пока недоступен</span>
                     {% elif book_completed %}
                     <a href="{{ url_for('books.book_list') }}"
-                       class="btn-action btn-primary-gradient">
+                       class="btn book-secondary btn-action">
                         <i class="fas fa-check"></i>
                         {% if book.is_short_reading %}Текст прочитан{% else %}{{ _('Книга прочитана') }}{% endif %}
                     </a>
                     {% elif last_read_chapter %}
                     <a href="{{ url_for('books.read_book_chapters', book_id=book.id, chapter=last_read_chapter) }}"
-                       class="btn-action btn-primary-gradient">
+                       class="btn btn-primary btn-action">
                         <i class="fas fa-play"></i>
                         {{ _('Продолжить чтение') }}
                     </a>
                     {% else %}
                     <a href="{{ url_for('books.read_book', book_id=book.id) }}"
-                       class="btn-action btn-primary-gradient">
+                       class="btn btn-primary btn-action">
                         <i class="fas fa-book-reader"></i>
                         {{ _('Начать чтение') }}
                     </a>
                     {% endif %}
                     <a href="{{ url_for('books.book_words', book_id=book.id) }}" 
-                       class="btn-action btn-success-gradient">
+                       class="btn book-secondary btn-action">
                         <i class="fas fa-list"></i>
                         {{ _('Посмотреть слова') }}
                     </a>
@@ -99,7 +99,7 @@
                     {% if index_status %}<p>{{ index_status }}</p>{% endif %}
                     <form action="{{ url_for('books.reprocess_book_words', book_id=book.id) }}" method="post">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-outline-secondary">Обработать слова</button>
+                        <button type="submit" class="btn book-secondary">Обработать слова</button>
                     </form>
                     {% endif %}
                 </div>

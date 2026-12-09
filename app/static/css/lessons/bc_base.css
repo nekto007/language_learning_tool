@@ -546,3 +546,17 @@
   background: var(--llt-error-bg);
   color: var(--llt-error-text);
 }
+
+
+.bl-page a.btn-footer:not(.bl-btn) > :is(svg, i) {
+  margin-inline-end: var(--space-2);
+}
+
+.bl-page button.btn-footer:not(.bl-btn) > :is(svg, i) {
+  margin-inline-start: var(--space-2);
+}
+
+.bl-page :is(.answer-textarea, .summary-textarea) {
+  background: var(--llt-surface-card);
+  color: var(--llt-text-primary);
+}

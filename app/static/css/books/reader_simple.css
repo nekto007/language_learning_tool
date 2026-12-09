@@ -574,7 +574,7 @@
 .rdr-toc [aria-current] { font-weight: 700; }
 .rdr-settings { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 16px; }
 .rdr-settings select, #reader-size { width: 100%; accent-color: var(--rdr-primary); }
-#reader-size { min-height: 44px; }
+#reader-size { min-height: 44px; background: transparent; }
 #reader-size-value { display: block; color: var(--rdr-text-muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .rdr-theme-options { grid-column: 1 / -1; min-width: 0; }
 .rdr-theme-options legend { font-size: 1rem; }

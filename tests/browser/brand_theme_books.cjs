@@ -7,6 +7,7 @@ const { renderedContrast } = require('./brand_theme.cjs');
 
 const [, , phase, origin, output] = process.argv;
 const candidate = phase === 'after';
+const shotFilter = new RegExp(process.env.LLT_BOOK_QA_SCREENSHOTS || '.');
 const core = {
     catalogue: '.page-header-primary', empty: '.page-header-primary', legacy_catalogue: '.bklist-page',
     details: '.book-hero', legacy_details: '.breadcrumb', reader: '#chapterContent',
@@ -41,6 +42,10 @@ async function reach(page, name, state) {
     const fill = (selector, value) => page.locator(selector).first().fill(correct ? value : 'unrelated');
     const expect = (yes, no) => page.locator(correct ? yes : no).first().waitFor();
     switch (name) {
+    case 'words':
+        await page.locator('#selectAll').check();
+        await page.locator('#bulkActionsPanel.show').waitFor();
+        break;
     case 'reader': {
         const scroller = page.locator('.rdr-body');
         if (state === 'settings') {
@@ -143,6 +148,86 @@ async function reach(page, name, state) {
     }
 }
 
+async function actionAudit(page, theme, dialog) {
+    return page.evaluate(({ theme, dialog }) => {
+        const scope = document.querySelector(dialog || '.reader-page, main') || document.body;
+        const root = getComputedStyle(document.documentElement);
+        const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        function rgba(value) {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = 'transparent';
+            context.fillStyle = value.trim();
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data];
+        }
+        const luminance = color => color.slice(0, 3).map(channel => channel / 255)
+            .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
+            .reduce((sum, channel, index) => sum + channel * [.2126, .7152, .0722][index], 0);
+        const roles = [
+            'surface-page', 'surface-card', 'surface-accent', 'brand-accent', 'border-control', 'border-subtle',
+            'action-primary', 'action-hover', 'action-pressed', 'action-on-primary', 'text-primary',
+            ...['success', 'error', 'hint', 'info'].flatMap(state =>
+                ['bg', 'text', 'solid'].map(role => state + '-' + role)),
+        ];
+        const colors = Object.fromEntries(roles.map(role => [role, rgba(root.getPropertyValue('--llt-' + role))]));
+        const same = (left, right) => left.every((channel, index) => channel === right[index]);
+        const describe = (element, css) => ({
+            selector: element.tagName.toLowerCase() + (element.id ? '#' + element.id :
+                [...element.classList].map(name => '.' + name).join('')),
+            text: (element.getAttribute('aria-label') || element.getAttribute('title') || element.textContent).trim().replace(/\s+/g, ' ').slice(0, 85),
+            background: css.backgroundColor,
+            color: css.color,
+        });
+        const bright = [], stateActions = [], iconSpacing = [], roleMismatches = [];
+        const range = document.createRange();
+        let controls = 0;
+        for (const element of scope.querySelectorAll('*')) {
+            if (element.closest('[hidden], [inert], .visually-hidden') || !element.checkVisibility({ checkOpacity: true })) continue;
+            const css = getComputedStyle(element);
+            const control = element.matches('button, a[href], [role="button"], input[type="submit"]');
+            if (control) controls++;
+            const background = rgba(css.backgroundColor);
+            const matchingRoles = roles.filter(role => same(background, colors[role]));
+            if (theme === 'dark' && !element.matches('img, svg, path, video, canvas') &&
+                background[3] >= 180 && luminance(background) > luminance(colors['surface-accent'])) {
+                bright.push({...describe(element, css), roles: matchingRoles});
+            }
+            if (!control || element.matches(':disabled, [aria-disabled="true"]')) continue;
+            const usesState = ['error-solid', 'success-solid', 'hint-solid'].some(role => matchingRoles.includes(role))
+                || element.matches('.btn-info, .btn-success, .btn-warning, .btn-danger');
+            if (usesState && !element.matches('.rating-btn, [data-rating]')) {
+                stateActions.push(describe(element, css));
+            }
+            const primary = element.matches('.btn-primary, .book-primary, .rs-card__btn--read, .rs-card__btn--continue, .bklist-card__btn--read, .bklist-card__btn--continue');
+            const secondary = element.matches('.book-secondary');
+            if ((primary || secondary) && !element.matches('.rating-btn')) {
+                const hover = element.matches(':hover');
+                const expected = primary ? (hover ? 'action-hover' : 'action-primary')
+                    : (hover ? 'surface-accent' : 'surface-card');
+                const ink = primary ? 'action-on-primary' : 'text-primary';
+                if (!matchingRoles.includes(expected) || !same(rgba(css.color), colors[ink]) ||
+                    (secondary && !same(rgba(css.borderTopColor), colors['border-control']))) {
+                    roleMismatches.push({...describe(element, css), expected});
+                }
+            }
+            const icon = element.querySelector(':scope > :is(i[class], svg)');
+            if (!icon || !icon.checkVisibility()) continue;
+            const text = [...element.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+            const wrapped = [...element.children].find(node => node !== icon && node.matches('span') && node.textContent.trim());
+            if (!text && !wrapped) continue;
+            if (text) {
+                range.setStart(text, text.textContent.search(/\S/));
+                range.setEnd(text, text.length);
+            }
+            const label = text ? range.getBoundingClientRect() : wrapped.getBoundingClientRect();
+            const art = icon.getBoundingClientRect();
+            const gap = Math.max(label.left - art.right, art.left - label.right, label.top - art.bottom, art.top - label.bottom);
+            if (label.width && art.width && gap < 3) iconSpacing.push({...describe(element, css), gap: Math.round(gap * 100) / 100});
+        }
+        return {controls, bright, stateActions, iconSpacing, roleMismatches};
+    }, { theme, dialog });
+}
+
 async function scenario(browser, item, width, theme) {
     const context = await browser.newContext({
         baseURL: origin, viewport: {width, height: 900}, colorScheme: theme, reducedMotion: 'reduce',
@@ -192,9 +277,12 @@ async function scenario(browser, item, width, theme) {
         await page.evaluate(async () => {
             await document.fonts.ready;
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            await Promise.allSettled(document.getAnimations().filter(animation => animation instanceof CSSTransition)
+                .map(transition => transition.finished));
         });
         const dialog = item.state === 'settings' ? '#readerSettings' : item.state === 'toc' ? '#readerToc' : null;
         const rendered = await renderedContrast(page, dialog);
+        const actions = process.env.LLT_BOOK_QA_ACTION_AUDIT ? await actionAudit(page, theme, dialog) : undefined;
         const dims = await page.evaluate(() => ({
             viewport: document.documentElement.clientWidth,
             document: document.documentElement.scrollWidth,
@@ -207,12 +295,12 @@ async function scenario(browser, item, width, theme) {
         }));
         const overflow = dims.document > dims.viewport || dims.reader > dims.readerViewport;
         const label = item.name + (item.state ? '-' + item.state : '');
-        if (width > 320 && !process.env.LLT_BOOK_QA_NO_PNG) {
+        if (width > 320 && !process.env.LLT_BOOK_QA_NO_PNG && shotFilter.test(label)) {
             await page.screenshot({path: path.join(output, [label, width, theme, phase].join('-') + '.png'),
                 fullPage: item.name !== 'reader' && item.name !== 'short_reader' && !item.state, animations: 'disabled'});
         }
         return {name: label, width, theme, activeTheme: await page.locator('html').getAttribute('data-theme'),
-            rendered, overflow, dims, errors};
+            rendered, actions, overflow, dims, errors};
     } finally { await context.close(); }
 }
 
@@ -220,6 +308,7 @@ async function main() {
     await fs.mkdir(output, {recursive: true});
     const cases = [
         ...Object.keys(core).map(name => ({name})),
+        ...(process.env.LLT_BOOK_QA_ACTION_AUDIT ? [{name: 'words', state: 'bulk'}] : []),
         ...['word', 'end', 'settings', 'toc'].map(state => ({name: 'reader', state})),
         ...Object.entries(modes).flatMap(([name, states]) =>
             [null, ...states].map(state => ({name, lesson: true, state}))),
@@ -247,7 +336,9 @@ async function main() {
     } finally { await browser.close(); }
     await fs.writeFile(path.join(output, phase + '.json'), JSON.stringify(results, null, 2));
     const failed = results.filter(row => row.error || (candidate && (row.errors.length || row.overflow ||
-        row.rendered.failures.length || row.rendered.manual.length)));
+        row.rendered.failures.length || row.rendered.manual.length || (row.actions &&
+            (row.actions.stateActions.length || row.actions.roleMismatches.length || row.actions.iconSpacing.length ||
+                row.actions.bright.some(surface => !surface.roles.length))))));
     console.log(JSON.stringify({scenarios: results.length, failed: failed.length}));
     if (failed.length) process.exitCode = 1;
 }

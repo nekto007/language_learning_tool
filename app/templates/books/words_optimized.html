@@ -2,7 +2,7 @@
 {% set cabinet_theme_enabled = true %}
 {% block styles %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/catalogue.css', v='20261209-brand-5-r1') }}">
 {% endblock %}
 
 {% block title %}{{ book.title }} - {{ _('Список слов') }}{% endblock %}
@@ -30,7 +30,7 @@
                 </p>
             </div>
             <div class="col-lg-4 text-end">
-                <a href="{{ url_for('books.read_book', book_id=book.id) }}" class="btn btn-light">
+                <a href="{{ url_for('books.read_book', book_id=book.id) }}" class="btn btn-primary">
                     <i class="fas fa-book-reader me-2"></i>{{ _('Читать книгу') }}
                 </a>
             </div>
@@ -110,16 +110,16 @@
                 <span id="selectedCount">0</span> {{ _('слов выбрано') }}
             </div>
             <div class="bulk-action-buttons">
-                <button class="btn btn-primary btn-sm" onclick="bulkUpdateStatus('learning')">
+                <button class="btn book-secondary btn-sm" onclick="bulkUpdateStatus('learning')">
                     <i class="fas fa-plus me-1"></i>{{ _('Изучать') }}
                 </button>
-                <button class="btn btn-info btn-sm" onclick="bulkUpdateStatus('review')">
+                <button class="btn book-secondary btn-sm" onclick="bulkUpdateStatus('review')">
                     <i class="fas fa-redo me-1"></i>{{ _('Повторение') }}
                 </button>
-                <button class="btn btn-success btn-sm" onclick="bulkUpdateStatus('mastered')">
+                <button class="btn book-secondary btn-sm" onclick="bulkUpdateStatus('mastered')">
                     <i class="fas fa-check me-1"></i>{{ _('Знаю') }}
                 </button>
-                <button class="btn btn-secondary btn-sm" onclick="clearSelection()">
+                <button class="btn book-secondary btn-sm" onclick="clearSelection()">
                     <i class="fas fa-times me-1"></i>{{ _('Отмена') }}
                 </button>
             </div>
@@ -184,19 +184,19 @@
                     </td>
                     <td>
                         <div class="d-flex align-items-center gap-1">
-                            <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="action-btn" title="{{ _('Подробно') }}">
+                            <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="action-btn book-secondary" title="{{ _('Подробно') }}">
                                 <i class="fas fa-eye"></i>
                             </a>
                             {% if status_class == 'new' %}
-                            <a href="#" class="action-btn primary" onclick="changeWordStatus({{ word.id }}, 'learning')" title="{{ _('Изучать') }}">
+                            <a href="#" class="action-btn book-secondary" onclick="changeWordStatus({{ word.id }}, 'learning')" title="{{ _('Изучать') }}">
                                 <i class="fas fa-plus"></i>
                             </a>
                             {% elif status_class == 'learning' %}
-                            <a href="#" class="action-btn review" onclick="changeWordStatus({{ word.id }}, 'review')" title="{{ _('На повторение') }}">
+                            <a href="#" class="action-btn book-secondary" onclick="changeWordStatus({{ word.id }}, 'review')" title="{{ _('На повторение') }}">
                                 <i class="fas fa-redo"></i>
                             </a>
                             {% elif status_class == 'review' %}
-                            <a href="#" class="action-btn mastered" onclick="changeWordStatus({{ word.id }}, 'mastered')" title="{{ _('Знаю') }}">
+                            <a href="#" class="action-btn book-secondary" onclick="changeWordStatus({{ word.id }}, 'mastered')" title="{{ _('Знаю') }}">
                                 <i class="fas fa-check"></i>
                             </a>
                             {% else %}
@@ -205,7 +205,7 @@
                             </span>
                             {% endif %}
                             {% if status_class != 'mastered' %}
-                            <a href="#" class="action-btn mastered" onclick="changeWordStatus({{ word.id }}, 'mastered')" title="{{ _('Знаю') }}">
+                            <a href="#" class="action-btn book-secondary" onclick="changeWordStatus({{ word.id }}, 'mastered')" title="{{ _('Знаю') }}">
                                 <i class="fas fa-star"></i>
                             </a>
                             {% endif %}

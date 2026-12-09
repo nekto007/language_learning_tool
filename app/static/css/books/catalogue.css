@@ -73,16 +73,6 @@ html[data-theme="dark"] .books-page :is(.book-cover, img.book-cover-hero, .bklis
   border-color: var(--llt-brand-accent);
 }
 
-.books-page :is(.btn-primary-gradient, .btn-success-gradient) {
-  background: var(--llt-action-primary);
-  color: var(--llt-action-on-primary);
-}
-
-.books-page :is(.btn-primary-gradient, .btn-success-gradient):hover {
-  background: var(--llt-action-hover);
-  color: var(--llt-action-on-primary);
-}
-
 .books-page .form-select {
   appearance: auto;
   background-image: none;
@@ -120,3 +110,38 @@ html[data-theme="dark"] .books-page :is(.book-cover, img.book-cover-hero, .bklis
 .books-page .card-header.bg-primary :is(h2, h3, h4, h5) { color: var(--llt-action-on-primary); }
 .books-page :is(.filter-chip, .badge) { white-space: normal; overflow-wrap: anywhere; }
 .books-page select.form-select { background-image: none; }
+
+
+.books-page .btn:has(> :is(i[class], svg)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.books-page .book-cover-fallback {
+  background: var(--llt-surface-card);
+  color: var(--llt-text-secondary);
+}
+
+.books-page .page-item.active .page-link {
+  background: var(--llt-action-primary);
+  border-color: var(--llt-action-primary);
+  color: var(--llt-action-on-primary);
+}
+
+.books-page .bulk-actions-panel {
+  background: var(--llt-surface-accent);
+  color: var(--llt-text-primary);
+  border-color: var(--llt-border-subtle);
+}
+
+.books-page .bulk-actions-panel > .d-flex,
+.books-page .bulk-action-buttons {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.books-page .bulk-action-buttons .btn { white-space: normal; }
+.books-page .selected-count { color: var(--llt-text-primary); }
