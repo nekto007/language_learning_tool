@@ -4,11 +4,26 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.utils.url_helpers import site_url_for, site_url_from_path
+
 # Estimated minutes per lesson type
 LESSON_TIME: dict[str, int] = {
     'vocabulary': 10, 'grammar': 12, 'quiz': 8, 'matching': 5,
     'text': 15, 'card': 5, 'anki_cards': 5, 'checkpoint': 15,
 }
+
+
+def book_course_lesson_url(lesson: dict[str, Any], site_url: str) -> str | None:
+    course_id, module_id = lesson.get('course_id'), lesson.get('module_id')
+    if not course_id or not module_id:
+        return None
+    if day_number := lesson.get('day_number'):
+        return site_url_for('book_courses.view_lesson', _base_url=site_url, course_id=course_id,
+                            module_id=module_id, lesson_number=day_number)
+    if lesson_id := lesson.get('lesson_id'):
+        return site_url_for('book_courses.view_lesson_by_id', _base_url=site_url, course_id=course_id,
+                            module_id=module_id, lesson_id=lesson_id)
+    return None
 
 
 def _lesson_minutes(lesson_type: str | None) -> int:
@@ -88,7 +103,7 @@ def format_linear_plan_text(plan: dict[str, Any]) -> str:
 
 def format_morning_reminder(user_name: str, streak: int,
                             plan: dict[str, Any], site_url: str,
-                            cards_url: str = '') -> tuple[str, dict | None]:
+                            cards_url: str | None = None) -> tuple[str, dict | None]:
     """Format morning reminder with numbered steps and focus item.
 
     Returns (text, reply_markup) tuple with inline URL buttons.
@@ -128,15 +143,13 @@ def format_morning_reminder(user_name: str, streak: int,
             for slot in chain_slots
         )
         if next_slot and next_slot.get('url') and site_url:
-            next_url = site_url.rstrip('/') + next_slot['url']
+            next_url = site_url_from_path(next_slot['url'], _base_url=site_url)
         elif site_url and not has_pending_gate:
             continuation = plan.get('continuation') or {}
             next_lessons = continuation.get('next_lessons') or []
             if next_lessons and next_lessons[0].get('lesson_id'):
-                next_url = (
-                    f"{site_url}/learn/{next_lessons[0]['lesson_id']}/"
-                    "?from=linear_plan_continuation"
-                )
+                next_url = site_url_for('learn.lesson_by_id', _base_url=site_url,
+                                        lesson_id=next_lessons[0]['lesson_id'], **{'from': 'linear_plan_continuation'})
         if next_url:
             buttons.append([{
                 'text': '\U0001f3af Открыть план',
@@ -164,11 +177,9 @@ def format_morning_reminder(user_name: str, streak: int,
                 f'1. \U0001f4da {level_code} / Модуль {module_num}: '
                 f'"{module_title}"{grammar_part} (~{minutes} мин)'
             )
-            if site_url:
-                lines.append(
-                    f'   \U0001f517 {site_url}/learn/'
-                    f'{level_code.lower()}/module-{module_num}/'
-                )
+            if url := site_url_for('learn.learn_by_module', _base_url=site_url,
+                                   level_code=level_code.lower(), module_number=module_num):
+                lines.append(f'   \U0001f517 {url}')
             lines.append('')
 
         books = onboarding.get('available_books')
@@ -179,8 +190,9 @@ def format_morning_reminder(user_name: str, streak: int,
             lines.append(f'2. \U0001f4d5 Чтение (пара страниц) \u2014 '
                          f'выбери любую книгу ({total} на выбор):')
             for b in books:
-                book_url = f' \u2014 \U0001f517 {site_url}/books/{b["id"]}' if site_url else ''
-                lines.append(f'   \u2022 {b["title"]}{book_url}')
+                book_url = site_url_for('books.book_details', _base_url=site_url, book_id=b['id'])
+                suffix = f' \u2014 \U0001f517 {book_url}' if book_url else ''
+                lines.append(f'   \u2022 {b["title"]}{suffix}')
             if total > len(books):
                 lines.append(f'   ...и ещё {total - len(books)}')
             lines.append('   \U0001f4a1 Во время чтения: любое слово можно '
@@ -190,11 +202,10 @@ def format_morning_reminder(user_name: str, streak: int,
 
         if onboarding.get('no_words'):
             lines.append('3. \U0001f0cf Карточки (2\u20133 мин)')
-            if site_url:
-                lines.append(f'   \u2022 Создай свою колоду: '
-                             f'\U0001f517 {site_url}/study/my-decks/create')
-                lines.append(f'   \u2022 Затем выбери слова и добавь в колоду: '
-                             f'\U0001f517 {site_url}/words')
+            if deck_url := site_url_for('study.create_deck', _base_url=site_url):
+                words_url = site_url_for('words.word_list', _base_url=site_url)
+                lines.append(f'   \u2022 Создай свою колоду: \U0001f517 {deck_url}')
+                lines.append(f'   \u2022 Затем выбери слова и добавь в колоду: \U0001f517 {words_url}')
             lines.append('   Мини-цель: добавь 3\u20135 слов из урока/книги.')
             lines.append('')
 
@@ -216,8 +227,8 @@ def format_morning_reminder(user_name: str, streak: int,
             f'{step}) \U0001f3af Модуль {module_num} \u2014 '
             f'следующий урок: {nl["title"]} (~{minutes} мин)'
         )
-        if site_url and lesson_id:
-            lines.append(f'\U0001f517 {site_url}/learn/{lesson_id}/')
+        if lesson_id and (url := site_url_for('learn.lesson_by_id', _base_url=site_url, lesson_id=lesson_id)):
+            lines.append(f'\U0001f517 {url}')
         lines.append('')
         step += 1
 
@@ -246,8 +257,8 @@ def format_morning_reminder(user_name: str, streak: int,
             summary = re.sub(r'<br\s*/?>', '\n', summary)
             lines.append(summary)
         lines.append(f'Хочешь потренировать: Grammar Lab \u2014 {gt["title"]} + quiz')
-        if site_url and topic_id:
-            lines.append(f'\U0001f517 {site_url}/grammar-lab/practice/topic/{topic_id}')
+        if topic_id and (url := site_url_for('grammar_lab.practice', _base_url=site_url, topic_id=topic_id)):
+            lines.append(f'\U0001f517 {url}')
         lines.append('')
         step += 1
 
@@ -257,15 +268,15 @@ def format_morning_reminder(user_name: str, streak: int,
     lines.append(f'{step}) \U0001f4d6 Слова (3\u20135 мин)')
     if words_due > 0:
         lines.append(f'Есть {words_due} слов на повторение \u2014 просто повтори их.')
-        word_url = cards_url or ((site_url + '/study/cards') if site_url else '')
+        word_url = cards_url or site_url_for('study.cards', _base_url=site_url)
         if word_url:
             lines.append(f'\U0001f517 {word_url}')
     elif has_any_words:
         lines.append('\u2705 Все слова на сегодня повторены! Завтра будут новые.')
     else:
         lines.append('Добавь 5\u201310 новых слов:')
-        if site_url:
-            lines.append(f'\U0001f517 {site_url}/words')
+        if url := site_url_for('words.word_list', _base_url=site_url):
+            lines.append(f'\U0001f517 {url}')
     lines.append('')
     step += 1
 
@@ -280,9 +291,8 @@ def format_morning_reminder(user_name: str, streak: int,
         minutes = bc.get('estimated_minutes', 10)
         lines.append(f'{step}) \U0001f4d6 {course_title} \u2014 '
                      f'День {day_num}, чтение (~{minutes} мин)')
-        if site_url and bc.get('course_id') and bc.get('module_id') and bc.get('lesson_id'):
-            lines.append(f'\U0001f517 {site_url}/book-courses/{bc["course_id"]}'
-                         f'/modules/{bc["module_id"]}/lessons/{bc["lesson_id"]}')
+        if url := book_course_lesson_url(bc, site_url):
+            lines.append(f'\U0001f517 {url}')
         lines.append('')
         step += 1
     else:
@@ -292,13 +302,13 @@ def format_morning_reminder(user_name: str, streak: int,
             lines.append(f'{step}) \U0001f4d5 Чтение (по желанию) 5\u201310 мин')
             if book:
                 lines.append(book['title'])
-                if site_url and book.get('id'):
-                    lines.append(f'\U0001f517 {site_url}/books/{book["id"]}')
+                if book.get('id') and (url := site_url_for('books.book_details', _base_url=site_url, book_id=book['id'])):
+                    lines.append(f'\U0001f517 {url}')
             elif suggested:
                 lines.append('Выбери книгу:')
                 for sb in suggested:
-                    if site_url:
-                        lines.append(f'\u2022 {sb["title"]} \u2014 \U0001f517 {site_url}/books/{sb["id"]}')
+                    if url := site_url_for('books.book_details', _base_url=site_url, book_id=sb['id']):
+                        lines.append(f'\u2022 {sb["title"]} \u2014 \U0001f517 {url}')
                     else:
                         lines.append(f'\u2022 {sb["title"]}')
             lines.append('\U0001f4a1 Чтение = закрепляешь лексику в контексте '
@@ -314,29 +324,32 @@ def format_morning_reminder(user_name: str, streak: int,
         minutes = bc.get('estimated_minutes', 15)
         type_label = lesson_type.replace('_', ' ').title()
         lines.append(f'{step}) \U0001f9e9 {course_title} \u2014 {type_label} (~{minutes} мин)')
-        if site_url and bc.get('course_id') and bc.get('module_id') and bc.get('lesson_id'):
-            lines.append(f'\U0001f517 {site_url}/book-courses/{bc["course_id"]}'
-                         f'/modules/{bc["module_id"]}/lessons/{bc["lesson_id"]}')
+        if url := book_course_lesson_url(bc, site_url):
+            lines.append(f'\U0001f517 {url}')
         lines.append('')
 
     # Build inline URL buttons for quick access
     buttons: list[list[dict]] = []
-    if plan.get('next_lesson') and plan['next_lesson'].get('lesson_id') and site_url:
+    lesson_id = (plan.get('next_lesson') or {}).get('lesson_id')
+    if lesson_id and (url := site_url_for('learn.lesson_by_id', _base_url=site_url, lesson_id=lesson_id,
+                                         **{'from': 'telegram'})):
         buttons.append([{
             'text': '\U0001f3af Начать урок',
-            'url': f"{site_url}/learn/{plan['next_lesson']['lesson_id']}/?from=telegram",
+            'url': url,
         }])
     if plan.get('words_due', 0) > 0:
-        word_url = cards_url or ((site_url + '/study/cards') if site_url else '')
-        if word_url:
+        word_url = cards_url or site_url_for('study.cards', _base_url=site_url)
+        if word_url and (url := site_url_from_path(word_url, _base_url=site_url, **{'from': 'telegram'})):
             buttons.append([{
                 'text': f"\U0001f4d6 Повторить {plan['words_due']} слов",
-                'url': f"{word_url}?from=telegram",
+                'url': url,
             }])
-    if plan.get('grammar_topic') and plan['grammar_topic'].get('topic_id') and site_url:
+    topic_id = (plan.get('grammar_topic') or {}).get('topic_id')
+    if topic_id and (url := site_url_for('grammar_lab.practice', _base_url=site_url, topic_id=topic_id,
+                                        **{'from': 'telegram'})):
         buttons.append([{
             'text': '\U0001f9e0 Грамматика',
-            'url': f"{site_url}/grammar-lab/practice/topic/{plan['grammar_topic']['topic_id']}?from=telegram",
+            'url': url,
         }])
 
     reply_markup = {'inline_keyboard': buttons} if buttons else None
@@ -436,8 +449,8 @@ def format_evening_summary(user_name: str, summary: dict[str, Any],
             f'Завтра начнём с: Модуль {module_num} \u2192 '
             f'{tomorrow["title"]} (~{minutes} мин)'
         )
-        if site_url and lesson_id:
-            lines.append(f'\U0001f517 {site_url}/learn/{lesson_id}/')
+        if lesson_id and (url := site_url_for('learn.lesson_by_id', _base_url=site_url, lesson_id=lesson_id)):
+            lines.append(f'\U0001f517 {url}')
 
     text = '\n'.join(lines)
 
@@ -453,9 +466,16 @@ def format_evening_summary(user_name: str, summary: dict[str, Any],
     return text, reply_markup
 
 
+def _quick_action_url(kind: str, site_url: str, cards_url: str | None) -> str | None:
+    if kind == 'words' and cards_url:
+        return cards_url
+    endpoint = {'words': 'study.cards', 'grammar': 'grammar_lab.index', 'lesson': 'learn.learn_index'}.get(kind)
+    return site_url_for(endpoint, _base_url=site_url) if endpoint else None
+
+
 def format_nudge(user_name: str, site_url: str,
                  quick_action: dict[str, Any] | None = None,
-                 cards_url: str = '',
+                 cards_url: str | None = None,
                  book_course_lesson: dict[str, Any] | None = None) -> str:
     """Format midday nudge — only sent when a quick action is available."""
     lines = [f'Эй, {user_name} \U0001f642', '']
@@ -467,13 +487,8 @@ def format_nudge(user_name: str, site_url: str,
         label = quick_action['label']
         minutes = quick_action['minutes']
         lines.append(f'Давай совсем маленький шаг \u2014 {label} (~{minutes} мин).')
-        if quick_action['type'] == 'words' and (cards_url or site_url):
-            url = cards_url or (site_url + '/study/cards')
+        if url := _quick_action_url(quick_action['type'], site_url, cards_url):
             lines.append(f'\U0001f517 {url}')
-        elif quick_action['type'] == 'grammar' and site_url:
-            lines.append(f'\U0001f517 {site_url}/grammar-lab/')
-        elif quick_action['type'] == 'lesson' and site_url:
-            lines.append(f'\U0001f517 {site_url}/learn/')
 
     if book_course_lesson and site_url:
         bc = book_course_lesson
@@ -481,16 +496,15 @@ def format_nudge(user_name: str, site_url: str,
         day_num = bc.get('day_number', '')
         lines.append('')
         lines.append(f'\U0001f4d6 Или продолжи {course_title} \u2014 день {day_num}')
-        if bc.get('course_id') and bc.get('module_id') and bc.get('lesson_id'):
-            lines.append(f'\U0001f517 {site_url}/book-courses/{bc["course_id"]}'
-                         f'/modules/{bc["module_id"]}/lessons/{bc["lesson_id"]}')
+        if url := book_course_lesson_url(bc, site_url):
+            lines.append(f'\U0001f517 {url}')
 
     return '\n'.join(lines)
 
 
 def format_streak_alert(user_name: str, streak: int, site_url: str,
                         quick_action: dict[str, Any] | None = None,
-                        cards_url: str = '') -> str:
+                        cards_url: str | None = None) -> str:
     """Format friendly streak protection — no pressure."""
     lines = [f'{user_name}, давай спасём стрик без напряга \U0001f642', '']
     lines.append(f'{streak} дней — жалко терять.')
@@ -499,16 +513,11 @@ def format_streak_alert(user_name: str, streak: int, site_url: str,
         label = quick_action['label']
         minutes = quick_action['minutes']
         lines.append(f'Сделай {minutes} мин: {label}.')
-        if quick_action['type'] == 'words' and (cards_url or site_url):
-            url = cards_url or (site_url + '/study/cards')
+        if url := _quick_action_url(quick_action['type'], site_url, cards_url):
             lines.append(f'\U0001f517 {url}')
-        elif quick_action['type'] == 'grammar' and site_url:
-            lines.append(f'\U0001f517 {site_url}/grammar-lab/')
-        elif quick_action['type'] == 'lesson' and site_url:
-            lines.append(f'\U0001f517 {site_url}/learn/')
     else:
         lines.append('Сделай 2–3 минуты: пару карточек или 1 упражнение.')
-        url = cards_url or (site_url + '/study/cards') if site_url else ''
+        url = _quick_action_url('words', site_url, cards_url) if site_url else None
         if url:
             lines.append(f'\U0001f517 {url}')
 
@@ -538,10 +547,10 @@ def format_streak_repair_alert(user_name: str, streak: int,
             'text': f'\U0001f4b0 Восстановить за {cost} coins',
             'callback_data': 'streak_repair',
         }])
-    if site_url:
+    if url := site_url_for('study.index', _base_url=site_url, **{'from': 'telegram'}):
         buttons.append([{
             'text': '\U0001f3af Начать заниматься',
-            'url': f'{site_url}/study?from=telegram',
+            'url': url,
         }])
 
     reply_markup = {'inline_keyboard': buttons} if buttons else None
@@ -594,8 +603,8 @@ def format_weekly_report(report: dict[str, Any], site_url: str) -> str:
     else:
         lines.append('Новая неделя — новые возможности!')
 
-    if site_url:
-        lines.append(f'\U0001f517 {site_url}/study')
+    if url := site_url_for('study.index', _base_url=site_url):
+        lines.append(f'\U0001f517 {url}')
 
     # Invite prompt
     lines.append('')
@@ -683,10 +692,10 @@ def format_mission_morning_reminder(user_name: str, streak: int,
     lines.append(format_mission_plan_text(plan))
 
     buttons: list[list[dict]] = []
-    if site_url:
+    if url := site_url_for('study.index', _base_url=site_url, **{'from': 'telegram'}):
         buttons.append([{
             'text': '\U0001f3af Начать занятие',
-            'url': f'{site_url}/study?from=telegram',
+            'url': url,
         }])
 
     reply_markup = {'inline_keyboard': buttons} if buttons else None

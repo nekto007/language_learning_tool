@@ -236,6 +236,7 @@ class TestActivityBookCourse:
         assert has_activity_today(test_user.id) is True
 
 
+@pytest.mark.usefixtures('app')
 class TestTelegramNotifications:
     """Test notification formatting with book course data."""
 

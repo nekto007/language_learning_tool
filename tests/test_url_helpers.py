@@ -37,3 +37,45 @@ class TestUrlHelpers:
             url = get_beautiful_lesson_url(lesson)
             assert url == f'/learn/{lesson.id}/'
             assert str(lesson.id) in url
+
+
+def test_site_url_for_uses_configured_origin_outside_requests(app, monkeypatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.parse import parse_qs, urlsplit
+
+    from flask import has_request_context
+
+    from app.utils.url_helpers import site_url_for
+
+    monkeypatch.setitem(app.config, 'SITE_URL', 'https://messages.example.test:8443/')
+    monkeypatch.setitem(app.config, 'SERVER_NAME', 'internal.test')
+
+    def check_scheduler_context() -> None:
+        with app.app_context():
+            assert not has_request_context()
+            link = urlsplit(site_url_for('auth.register', ref='letter&number'))
+            assert (link.scheme, link.netloc, link.path) == ('https', 'messages.example.test:8443', '/register')
+            assert parse_qs(link.query) == {'ref': ['letter&number']}
+            assert not has_request_context()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(check_scheduler_context).result()
+
+    with app.test_request_context(base_url='http://untrusted.example.test'):
+        assert site_url_for('learn.learn_index') == 'https://messages.example.test:8443/learn/'
+    monkeypatch.setitem(app.config, 'SITE_URL', '')
+    assert site_url_for('learn.learn_index') is None
+
+
+def test_site_url_from_path_validates_route_and_keeps_plan_context(app, monkeypatch) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.utils.url_helpers import site_url_from_path
+
+    monkeypatch.setitem(app.config, 'SITE_URL', 'https://messages.example.test')
+    link = urlsplit(site_url_from_path('/learn/42/?from=daily_plan&daily_item_id=course%3A1&key=a&key=b#task'))
+    assert (link.netloc, link.path, link.fragment) == ('messages.example.test', '/learn/42/', 'task')
+    assert parse_qs(link.query) == {'from': ['daily_plan'], 'daily_item_id': ['course:1'], 'key': ['a', 'b']}
+    assert site_url_from_path('/study') == 'https://messages.example.test/study/'
+    assert site_url_from_path('//foreign.example.test/learn/') is None
+    assert site_url_from_path('/missing-route') is None

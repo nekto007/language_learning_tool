@@ -214,7 +214,7 @@ def _hourly_check(app) -> None:
     with app.app_context():
         now_utc = datetime.now(timezone.utc)
         users = TelegramUser.query.filter_by(is_active=True).all()
-        site_url = app.config.get('SITE_URL', '')
+        site_url = app.config.get('SITE_URL') or ''
 
         for tg_user in users:
             try:
@@ -265,7 +265,7 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
 
     user = User.query.get(user_id)
     name = user.username if user else 'друг'
-    cards_url = get_cards_url(user_id, site_url) if site_url else ''
+    cards_url = get_cards_url(user_id, site_url) if site_url else None
     user_tz = tg_user.timezone
 
     # Morning reminder (user's custom hour)

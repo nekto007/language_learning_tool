@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.telegram.models import PendingTelegramLink, TelegramLinkCode, TelegramUser
 from app.utils.db import db
+from app.utils.url_helpers import canonical_external_url, site_url_for, site_url_from_path
 
 logger = logging.getLogger(__name__)
 
@@ -525,6 +526,7 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
         return
 
     from app.achievements.streak_service import get_or_create_coins
+    from app.telegram.notifications import book_course_lesson_url
     from app.telegram.queries import (
         get_cards_url,
         get_current_streak,
@@ -534,8 +536,7 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
 
     user_id = tg_user.user_id
     user_tz = tg_user.timezone
-    site_url = current_app.config.get('SITE_URL', '')
-    cards_url = get_cards_url(user_id, site_url) if site_url else ''
+    site_url = current_app.config.get('SITE_URL') or ''
 
     plan = get_daily_plan_for_telegram(user_id, tz=user_tz)
 
@@ -561,10 +562,10 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
             (it for it in required if not it.get('completed') and not it.get('skipped') and not it.get('blocked') and it.get('url')),
             None,
         )
-        if site_url and next_item:
+        if next_item and (url := site_url_from_path(next_item['url'])):
             buttons.append([{
                 'text': '\U0001f3af Продолжить',
-                'url': site_url.rstrip('/') + next_item['url'],
+                'url': url,
             }])
         reply_markup = {'inline_keyboard': buttons} if buttons else None
         _send_message(chat_id, '\n'.join(text_lines), reply_markup=reply_markup)
@@ -578,7 +579,8 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
         nl = plan['next_lesson']
         done = summary.get('lessons_count', 0) > 0
         label = f'Урок — Модуль {nl.get("module_number", "")}, {nl["title"]}'
-        url = f'{site_url}/learn/{nl["lesson_id"]}/?from=telegram' if site_url and nl.get('lesson_id') else None
+        url = (site_url_for('learn.lesson_by_id', lesson_id=nl['lesson_id'], **{'from': 'telegram'})
+               if nl.get('lesson_id') else None)
         steps.append((done, label, url))
 
     # 2. Grammar
@@ -589,7 +591,8 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
         if summary.get('grammar_exercises', 0) > 0:
             gt_detail = f' ({summary["grammar_correct"]}/{summary["grammar_exercises"]})'
         label = f'Грамматика — {gt["title"]}{gt_detail}'
-        url = f'{site_url}/grammar-lab/practice/topic/{gt["topic_id"]}?from=telegram' if site_url and gt.get('topic_id') else None
+        url = (site_url_for('grammar_lab.practice', topic_id=gt['topic_id'], **{'from': 'telegram'})
+               if gt.get('topic_id') else None)
         steps.append((done, label, url))
 
     # 3. Words
@@ -603,7 +606,7 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
     if words_review > 0:
         parts.append(f'{words_review} на повтор')
     words_label = f'Слова — {", ".join(parts)}' if parts else 'Слова — все повторены'
-    words_url = f'{cards_url}?from=telegram' if cards_url else None
+    words_url = get_cards_url(user_id, source='telegram') if site_url else None
     steps.append((words_done, words_label, words_url))
 
     # 4. Book reading
@@ -615,11 +618,10 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
             course_title = bc.get('course_title', 'Книжный курс')
             day_num = bc.get('day_number', '')
             label = f'Чтение — {course_title}, день {day_num}'
-            url = (f'{site_url}/book-courses/{bc["course_id"]}/modules/{bc["module_id"]}'
-                   f'/lessons/{bc["lesson_id"]}') if site_url and bc.get('course_id') and bc.get('module_id') and bc.get('lesson_id') else None
+            url = book_course_lesson_url(bc, site_url)
         elif book:
             label = f'Чтение — {book["title"]}'
-            url = f'{site_url}/books/{book["id"]}' if site_url and book.get('id') else None
+            url = site_url_for('books.book_details', book_id=book['id']) if book.get('id') else None
         else:
             label = 'Чтение'
             url = None
@@ -674,13 +676,13 @@ def _handle_stats(chat_id: int, telegram_id: int) -> None:
             lines.append(f"📕 {book['title']}")
             lines.append(f"   {bar} {pct}% · гл. {book['chapters_read']}/{book['chapters_total']}")
 
-    site_url = current_app.config.get('SITE_URL', '')
-    if site_url:
-        cards = get_cards_url(tg_user.user_id, site_url)
+    if course_url := site_url_for('learn.learn_index'):
+        cards = get_cards_url(tg_user.user_id)
+        books_url = site_url_for('book_courses.list_book_courses')
         lines.append('')
-        lines.append(f'📚 {site_url}/curriculum/levels')
+        lines.append(f'📚 {course_url}')
         lines.append(f'📖 {cards}')
-        lines.append(f'📕 {site_url}/curriculum/book-courses')
+        lines.append(f'📕 {books_url}')
 
     # Referral stats
     from app.auth.models import User
@@ -705,7 +707,7 @@ def _handle_invite(chat_id: int, telegram_id: int) -> None:
         return
 
     ref_code = user.ensure_referral_code()
-    invite_link = f'https://llt-english.com/register?ref={ref_code}'
+    invite_link = canonical_external_url('auth.register', ref=ref_code)
 
     referral_count = User.query.filter_by(referred_by_id=user.id).count()
     stats_line = f'\n👥 Ты уже пригласил: {referral_count}' if referral_count > 0 else ''

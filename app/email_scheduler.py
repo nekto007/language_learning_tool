@@ -15,6 +15,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from app.auth.models import User
 from app.utils.db import db
 from app.utils.email_utils import email_sender
+from app.utils.url_helpers import canonical_external_url
 
 logger = logging.getLogger(__name__)
 
@@ -120,8 +121,8 @@ def send_day3_email(user: User) -> bool:
     """Send Day 3 inactive email with personalized content."""
     context = {
         'username': user.username,
-        'site_url': 'https://llt-english.com',
-        'unsubscribe_url': f'https://llt-english.com/unsubscribe?token={ensure_unsubscribe_token(user)}',
+        'dashboard_url': canonical_external_url('words.dashboard'),
+        'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
     return email_sender.send_email(
         subject=f'{user.username}, мы скучаем! Продолжи изучение английского',
@@ -142,8 +143,8 @@ def send_day7_email(user: User) -> bool:
     context = {
         'username': user.username,
         'lessons_completed': completed,
-        'site_url': 'https://llt-english.com',
-        'unsubscribe_url': f'https://llt-english.com/unsubscribe?token={ensure_unsubscribe_token(user)}',
+        'dashboard_url': canonical_external_url('words.dashboard'),
+        'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
     return email_sender.send_email(
         subject=f'{user.username}, не теряй прогресс — уже {completed} уроков!',
@@ -157,8 +158,8 @@ def send_day30_email(user: User) -> bool:
     """Send Day 30 inactive email with new features."""
     context = {
         'username': user.username,
-        'site_url': 'https://llt-english.com',
-        'unsubscribe_url': f'https://llt-english.com/unsubscribe?token={ensure_unsubscribe_token(user)}',
+        'dashboard_url': canonical_external_url('words.dashboard'),
+        'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
     return email_sender.send_email(
         subject=f'{user.username}, у нас новые функции! Возвращайся',
