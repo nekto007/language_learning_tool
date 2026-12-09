@@ -244,8 +244,8 @@ def check_native_quiz_round(lesson_id: int) -> Response:
 def save_native_quiz_draft(lesson_id: int) -> Response:
     from app.curriculum.web_practice_round import save_quiz_draft
 
-    save_quiz_draft(lesson_id, request.get_json(silent=True), native=True)
-    return jsonify(success=True)
+    saved = save_quiz_draft(lesson_id, request.get_json(silent=True), native=True)
+    return jsonify(success=True) if saved else jsonify(success=True, ignored=True)
 
 
 @api_native_lessons.post('/lessons/<int:lesson_id>/listen')

@@ -147,8 +147,111 @@ def test_unchecked_draft_resumes_from_a_new_browser(
     resumed = practice(client, lesson)
     assert resumed['web_round']['id'] == cursor['id']
     assert resumed['web_round']['draft_answer'] == 'She is at'
+    from app.curriculum.web_practice_round import WebPracticeRound
+
     assert post_round(client, lesson, resumed, resumed['web_round'], 'She is at home.').status_code == 200
-    assert client.post(f'/curriculum/api/lesson/{lesson.id}/practice/round-draft', json=body).status_code == 409
+    row = WebPracticeRound.query.filter_by(id=cursor['id']).one()
+    assert row.completed and 'draft_answer' not in row.state
+    for _ in range(2):
+        late = client.post(f'/curriculum/api/lesson/{lesson.id}/practice/round-draft', json=body)
+        assert late.status_code == 200 and late.json == {'success': True, 'ignored': True}
+        assert not _recorded_draft_failure(late)
+    assert 'draft_answer' not in row.state
+    assert LessonAttempt.query.filter_by(lesson_id=lesson.id).count() == 1
+
+
+def _recorded_draft_failure(response) -> list:
+    from app.monitoring.models import LearnerFailureEvent
+
+    return LearnerFailureEvent.query.filter_by(request_id=response.headers['X-Request-ID']).all()
+
+
+def test_draft_for_another_cursor_is_ignored_only_after_real_completion(
+    quiz_family_lesson, authenticated_client, db_session,
+) -> None:
+    from app.curriculum.web_practice_round import WebPracticeRound
+
+    lesson = quiz_family_lesson('translation_quiz', [{
+        'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
+    }])
+    client = authenticated_client
+    first, other = (practice(client, lesson) for _ in range(2))
+    assert first['web_round']['id'] != other['web_round']['id']
+    body = {'session_token': other['session_token'], 'question_id': '0', 'step': 0, 'answer': 'She is at'}
+    draft_url = f'/curriculum/api/lesson/{lesson.id}/practice/round-draft'
+    assert post_round(client, lesson, first, first['web_round'], 'She is at home.').status_code == 200
+    late = client.post(draft_url, json=body)
+    assert late.json == {'success': True, 'ignored': True}
+    assert not _recorded_draft_failure(late)
+    assert WebPracticeRound.query.filter_by(lesson_id=lesson.id).count() == 1
+
+    # A new practice round over a lesson already completed is still editable.
+    retry = practice(client, lesson, 'mode=course&retry=true')
+    assert retry['web_round']['phase'] == 'first'
+    saved = client.post(draft_url, json={**body, 'session_token': retry['session_token']})
+    assert saved.json == {'success': True}
+
+    # Changed content is a real conflict even for the old completed nonce.
+    lesson.content = {'exercises': [{**lesson.content['exercises'][0], 'question': 'Она в школе.'}]}
+    db_session.flush()
+    late = client.post(draft_url, json={**body, 'session_token': first['session_token']})
+    assert late.status_code == 409 and late.json['error'] == 'lesson_changed'
+
+
+@pytest.mark.parametrize('conflict', ['revision', 'expired', 'foreign'])
+def test_unfinished_draft_conflicts_are_still_reported(
+    quiz_family_lesson, authenticated_client, db_session, monkeypatch, conflict: str,
+) -> None:
+    from itsdangerous import TimestampSigner
+
+    from app.api.native_lessons import _signer
+    from app.curriculum.web_practice_round import WebPracticeRound
+
+    lesson = quiz_family_lesson('translation_quiz', [{
+        'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
+    }])
+    document = practice(authenticated_client, lesson)
+    token = document['session_token']
+    if conflict == 'revision':
+        lesson.content = {'exercises': [{**lesson.content['exercises'][0], 'question': 'Она в школе.'}]}
+        db_session.flush()
+    elif conflict == 'expired':
+        now = TimestampSigner('test').get_timestamp()
+        monkeypatch.setattr(TimestampSigner, 'get_timestamp', lambda _: now + 21_601)
+    else:
+        claims = _signer().loads(token)
+        token = _signer().dumps({**claims, 'user': claims['user'] + 1})
+    result = authenticated_client.post(f'/curriculum/api/lesson/{lesson.id}/practice/round-draft', json={
+        'session_token': token, 'question_id': '0', 'step': 0, 'answer': 'She is at',
+    })
+    status, code = (403, 'access_denied') if conflict == 'foreign' else (409, 'lesson_changed')
+    assert result.status_code == status and result.json['error'] == code
+    assert not WebPracticeRound.query.filter_by(lesson_id=lesson.id).count()
+    assert any(event.error_code == code for event in _recorded_draft_failure(result))
+
+
+def test_native_weighted_quiz_also_ignores_late_draft(
+    quiz_family_lesson, client, test_user, monkeypatch,
+) -> None:
+    from flask_jwt_extended import create_access_token
+
+    lesson = quiz_family_lesson('translation_quiz', [{
+        'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
+    }])
+    monkeypatch.setattr('app.api.native_lessons._guard_plan', lambda _: 'curriculum')
+    monkeypatch.setattr('app.curriculum.web_practice_round._guard_plan', lambda _: 'curriculum')
+    token = create_access_token(identity=str(test_user.id), additional_claims={'auth_version': test_user.auth_version()})
+    auth = {'Authorization': f'Bearer {token}'}
+    url = f'/api/native/lessons/{lesson.id}'
+    opened = client.get(url + '?quiz_flow=weighted_web_v1', headers=auth)
+    assert opened.status_code == 200, opened.json
+    body = {'session_token': opened.json['lesson']['session_token'], 'question_id': '0', 'step': 0}
+    assert client.post(url + '/round-draft', headers=auth, json={**body, 'answer': 'She'}).json == {'success': True}
+    finished = client.post(url + '/round-check', headers=auth, json={**body, 'answer': 'She is at home.'})
+    assert finished.status_code == 200 and finished.json['round']['result']['completed']
+    late = client.post(url + '/round-draft', headers=auth, json={**body, 'answer': 'She is at'})
+    assert late.status_code == 200 and late.json == {'success': True, 'ignored': True}
+    assert not _recorded_draft_failure(late)
 
 
 @pytest.mark.parametrize('content_edit', [

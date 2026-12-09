@@ -31,6 +31,7 @@ async function editor(options={}) {
   }
   const root=new Element('main'), screen=new Element('section'),error=new Element('p'),warning=new Element('p'),note=new Element('p'),goal=new Element('p');
   root.dataset={account:options.account||'7',lesson:'42',endpoint:'/curriculum/api/lesson/42/practice',resultExit:'/dashboard',...(options.review?{reviewOnly:'true'}:{})};
+  if (options.round) root.dataset.quizFamily = 'true';
   const refs={'#practice-screen':screen,'#practice-error':error,'#practice-storage-warning':warning,'#practice-draft-note':note,'#practice-goal':goal};
   const exit=new Element('a');exit.href='/dashboard';
   if(options.result||options.history) root.dataset.resultPlan='/api/daily-plan/next-step';
@@ -38,6 +39,7 @@ async function editor(options={}) {
   document={activeElement:null,getElementById:id=>id==='guided-practice'?root:null,querySelector:()=>({content:'csrf-test'}),createElement:tag=>new Element(tag),createTextNode:text=>{const e=new Element('#text');e.textContent=text;return e;}};
   const answer=options.answer??'My exact ANSWER!';
   const lesson={type:options.type||'quiz',quiz_phase:options.correction?'correction':'first',content_revision:options.revision||'r1',session_token:'signed-session',questions:[{id:'0',input:'text',instruction:'Write an answer',prompt:'A question',options:[]}],theory:[],support_mode:'off'};
+  if (options.round) lesson.web_round = {id:'round', step:0, phase:'first', question_id:'0', remaining:0};
   if(options.correction) lesson.correction={attempt_id:'correction-id',first_score:50,previous_answers:{0:answer}};
   if(options.result||options.history) lesson.study_day='2026-11-24';
   const draft={revision:'r1',lessonType:lesson.type,index:options.result?1:0,answers:{0:answer},first:{0:answer},checks:{0:{correct:!!options.correct,expected:'Another answer',explanation:'An explanation'}},help:{},fragments:{},levels:{},readSteps:[],intro:false,disputes:options.disputes||{}};
@@ -50,8 +52,15 @@ async function editor(options={}) {
   const storage={getItem:key=>rows.get(key)||null,setItem:(key,value)=>{if(options.quota)throw Error('quota');rows.set(key,value);},removeItem:key=>rows.delete(key)};
   const history=options.history&&{state:options.history,replaceState(next){this.state=next;}};
   const requests=[],planRequests=[],writes=[],identities=[],timers=[],events={};
+  const roundRequests = [];
   let loadFails = options.loadFails;
   const fetch=async(url,init)=>{
+    if (url.endsWith('/round-check') || url.endsWith('/round-draft')) {
+      const call = {url, body: JSON.parse(init.body)};
+      roundRequests.push(call);
+      const value = url.endsWith('/round-check') ? await options.round.check(call) : await options.round.draft(call);
+      return {ok:true,status:200,json:async()=>({success:true,...value})};
+    }
     if(url.endsWith('/submit')) {
       writes.push(JSON.parse(init.body));
       return {ok:true,status:200,json:async()=>({success:true,lesson_id:42,...options.result})};
@@ -80,7 +89,7 @@ async function editor(options={}) {
   await flush();await flush();
   const buttons=()=>root.querySelectorAll('button');
   const click=async label=>{const el=buttons().find(x=>x.textContent===label);assert(el,'Missing button '+label);const result=el.listeners.click();await result;await flush();return el;};
-  return {root,screen,error,warning,rows,requests,timers,buttons,click,draft,planRequests,events,history,writes,identities};
+  return {root,screen,error,warning,rows,requests,timers,buttons,click,draft,planRequests,events,history,writes,identities,roundRequests};
 }
 
 test('quiz and grammar send the exact checked answer with CSRF, without changing its verdict',async()=>{
@@ -260,4 +269,52 @@ test('an exam renders the whole part of the score and keeps its raw receipt',asy
   await p.click('Сохранить результат');
   assert.match(p.screen.textContent,/Результат теста: 42%/);
   assert.doesNotMatch(p.screen.textContent,/42[.,]86|Исправлено:/);
+});
+
+
+test('sending an answer cancels the 350 ms draft and forbids new drafts during and after grading', async () => {
+  let finish;
+  const checking = new Promise(resolve => {finish = resolve;});
+  const p = await editor({clean:true, round:{check:()=>checking, draft:()=>({})}});
+  const field = p.screen.querySelector('textarea');
+  const enter = value => {field.value=value;field.listeners.input();};
+  enter('She is at home.');
+  assert.equal(p.timers.length,1);
+  const check = p.click('Проверить ответ');
+  assert.equal(p.timers.length,0);
+  enter('Late input while grading');
+  assert.equal(p.timers.length,0);
+  finish({
+    feedback:{id:'0',correct:true,answer:'She is at home.'},
+    round:{id:'round',step:1,phase:'final',question_id:null,remaining:0,result:{completed:true}},
+  });
+  await check;
+  enter('Late callback after grading');
+  assert.equal(p.timers.length,0);
+  assert.deepEqual(p.roundRequests.map(call=>[call.url.split('/').at(-1),call.body.answer]),
+    [['round-check','She is at home.']]);
+});
+
+test('a queued draft cannot start behind an in-flight draft after grading', async () => {
+  let releaseDraft;
+  const inFlight = new Promise(resolve => {releaseDraft = resolve;});
+  const p = await editor({clean:true, round:{
+    draft:()=>inFlight,
+    check:()=>({
+      feedback:{id:'0',correct:true,answer:'Final answer'},
+      round:{id:'round',step:1,phase:'final',question_id:null,remaining:0,result:{completed:true}},
+    }),
+  }});
+  const field = p.screen.querySelector('textarea');
+  const enter = value => {field.value=value;field.listeners.input();};
+  enter('Initial');
+  p.timers.shift()();
+  await flush();
+  enter('Final answer');
+  p.timers.shift()();
+  await p.click('Проверить ответ');
+  releaseDraft({});
+  await flush();
+  assert.deepEqual(p.roundRequests.map(call=>[call.url.split('/').at(-1),call.body.answer]),
+    [['round-draft','Initial'],['round-check','Final answer']]);
 });
