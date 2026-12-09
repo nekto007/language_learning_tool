@@ -239,6 +239,7 @@ class Config:
     WTF_CSRF_TIME_LIMIT = None
 
     OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+    SENTENCE_TRANSLATION_OPENAI_MODEL = os.environ.get("SENTENCE_TRANSLATION_OPENAI_MODEL", "").strip()
     OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "").strip()
     LEARNER_FAILURE_LOG_ENABLED = os.environ.get("LEARNER_FAILURE_LOG_ENABLED", "true").lower() in ("1", "true", "yes")
     SCHOOL_A1_PILOT_ENABLED = os.environ.get("SCHOOL_A1_PILOT_ENABLED", "").lower() in ("1", "true", "yes")

@@ -1,0 +1,165 @@
+"""Reader translation only uses entitled, visible book text."""
+
+from uuid import uuid4
+
+import pytest
+import requests
+
+from app.admin.site_settings import set_site_setting
+from app.books.models import Book, Chapter, SentenceTranslation, SentenceTranslationUsage
+from app.books.sentence_translation import chapter_sentences, sentence_hash, store_translation
+from app.monitoring.models import LearnerFailureEvent
+from app.utils.db import db
+from tests.api.test_native_reader import learner, native_app  # noqa: F401
+from tests.api.test_web_reader_selection import cookie_client
+
+
+@pytest.fixture
+def configured_reader(native_app, monkeypatch):
+    book = Book(title='Sentence fixture ' + uuid4().hex, author='Fixture', chapters_cnt=1,
+                rights_status='public_domain', is_published=True, machine_translation_allowed=True)
+    db.session.add(book)
+    db.session.flush()
+    chapter = Chapter(book_id=book.id, chap_num=1, title='Fixture', words=14,
+                      text_raw='Mr. Green is here. “Is Dr. Jones home?”\n\nWe wait… then leave.')
+    db.session.add(chapter)
+    db.session.commit()
+    user, _ = learner(native_app)
+    browser, csrf = cookie_client(native_app, user)
+    monkeypatch.setitem(native_app.config, 'OPENAI_API_KEY', 'synthetic-key')
+    monkeypatch.setitem(native_app.config, 'SENTENCE_TRANSLATION_OPENAI_MODEL', 'synthetic-model')
+    return browser, csrf, user, book, chapter
+
+
+def test_sentence_boundaries_and_unicode_offsets() -> None:
+    text = '😀 Mr. Green waits. “Is Mrs. Bell with Dr. Jones?” Yes... Then he walks.\n\nHere… we wait.'
+    spans = list(chapter_sentences(text))
+    assert [(row.paragraph, row.text) for row in spans] == [
+        (0, '😀 Mr. Green waits.'), (0, '“Is Mrs. Bell with Dr. Jones?”'), (0, 'Yes...'),
+        (0, 'Then he walks.'), (1, 'Here… we wait.'),
+    ]
+    assert spans[1].start == len('😀 Mr. Green waits. ')
+    assert [row.text for row in chapter_sentences('Here we go. Cut off', truncated=True)] == ['Here we go.']
+    assert sentence_hash('  Mr.  Jones ') == sentence_hash('Mr. Jones')
+    assert sentence_hash('Mr. Jones') != sentence_hash('mr. Jones')
+
+
+def test_shared_cache_quota_and_provider_error(configured_reader, monkeypatch) -> None:
+    client, csrf, user, book, _ = configured_reader
+    url = f'/api/books/{book.id}/chapters/1/translate-sentence'
+    first = {'text': 'Mr. Green is here.', 'offset': {'paragraph': 0, 'start': 0}}
+    second = {'text': '“Is Dr. Jones home?”', 'offset': {'paragraph': 0, 'start': len(first['text']) + 1}}
+    third = {'text': 'We wait… then leave.', 'offset': {'paragraph': 1, 'start': 0}}
+    calls = []
+
+    def provider(_url, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 2:
+            raise requests.Timeout()
+        return type('ProviderResponse', (), {
+            'status_code': 200,
+            'json': lambda _: {'status': 'completed', 'output': [
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': 'Мистер Грин здесь.'}]},
+            ]},
+        })()
+
+    monkeypatch.setattr('app.books.sentence_translation.requests.post', provider)
+    set_site_setting('sentence_translation_daily_limit', '2')
+    db.session.commit()
+    assert client.post(url, json=first).status_code == 400  # CSRF
+    assert client.post(url, json=first, headers=csrf).json == {
+        'success': True, 'translation': 'Мистер Грин здесь.', 'cached': False,
+    }
+    assert calls[0]['json']['input'] == first['text'] and calls[0]['timeout'] == 10
+    assert client.post(url, json=first, headers=csrf).json['cached'] is True
+    failure = client.post(url, json=second, headers=csrf)
+    assert failure.status_code == 502 and failure.json['error'] == 'translation_unavailable'
+    assert LearnerFailureEvent.query.filter_by(request_id=failure.headers['X-Request-ID']).one().error_code == (
+        'translation_unavailable'
+    )
+    limited = client.post(url, json=third, headers=csrf)
+    assert limited.status_code == 429 and limited.json['error'] == 'sentence_translation_limit'
+    assert client.post(url, json=first, headers=csrf).json['cached'] is True
+    assert len(calls) == 2 and SentenceTranslationUsage.query.filter_by(user_id=user.id).one().misses == 2
+    assert SentenceTranslation.query.filter_by(source_hash=sentence_hash(first['text'])).one().hits == 3
+
+
+def test_no_provider_for_disallowed_unpublished_unconfigured_or_foreign_text(
+    configured_reader, native_app, monkeypatch,
+) -> None:
+    client, csrf, user, book, chapter = configured_reader
+    url = f'/api/books/{book.id}/chapters/1/translate-sentence'
+    data = {'text': 'Mr. Green is here.', 'offset': {'paragraph': 0, 'start': 0}}
+    monkeypatch.setattr('app.books.sentence_translation.requests.post', lambda *args, **kwargs: pytest.fail('provider'))
+    assert client.post(url, json={**data, 'text': 'Some foreign text.'}, headers=csrf).status_code == 400
+    assert client.post(url, json={**data, 'offset': {'paragraph': 1, 'start': 0}}, headers=csrf).status_code == 400
+    for field in ('is_published', 'machine_translation_allowed'):
+        setattr(book, field, False)
+        db.session.commit()
+        assert client.post(url, json=data, headers=csrf).status_code == 404
+        setattr(book, field, True)
+        db.session.commit()
+    book.rights_status = 'licensed'
+    db.session.commit()
+    assert client.post(url, json=data, headers=csrf).status_code == 404
+    book.is_free_access = True
+    book.allowed_text_percent = 40
+    chapter.text_raw = 'Mr. Green is here. ' + 'Some hidden words behind the clip.'
+    db.session.commit()
+    assert client.post(url, json={'text': 'Some hidden words behind the clip.',
+                                   'offset': {'paragraph': 0, 'start': 19}}, headers=csrf).status_code == 400
+    monkeypatch.setitem(native_app.config, 'OPENAI_API_KEY', '')
+    assert client.post(url, json=data, headers=csrf).status_code == 404
+    assert not SentenceTranslationUsage.query.filter_by(user_id=user.id).count()
+
+
+def test_manual_translation_survives_machine_insert(configured_reader) -> None:
+    client, csrf, _, book, _ = configured_reader
+    source = 'Mr. Green is here.'
+    store_translation(source, 'Мистер Грин здесь.', origin='manual')
+    store_translation(source, 'Другой вариант.', origin='openai', model='synthetic-model')
+    db.session.commit()
+    result = client.post(f'/api/books/{book.id}/chapters/1/translate-sentence',
+                         json={'text': source, 'offset': {'paragraph': 0, 'start': 0}}, headers=csrf)
+    assert result.json == {'success': True, 'translation': 'Мистер Грин здесь.', 'cached': True}
+    row = SentenceTranslation.query.filter_by(source_hash=sentence_hash(source)).one()
+    assert row.origin == 'manual' and row.model is None
+
+
+def test_migration_round_trip() -> None:
+    from importlib import import_module
+    import os
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import create_engine, text
+
+    url = os.environ.get('LLT_SITE86_TEST_URL', '')
+    if not url.startswith('postgresql://') or '_test_' not in url.rsplit('/', 1)[-1]:
+        pytest.skip('Production migration uses PostgreSQL JSON extraction')
+    migration = import_module('migrations.versions.20261209_sentence_translations')
+    engine = create_engine(url)
+    with engine.connect() as connection, connection.begin() as txn:
+        schema = 'sentence_migration_' + uuid4().hex
+        connection.exec_driver_sql(f'CREATE SCHEMA {schema}')
+        connection.exec_driver_sql(f'SET LOCAL search_path TO {schema}')
+        connection.exec_driver_sql('CREATE TABLE users (id INTEGER PRIMARY KEY)')
+        connection.exec_driver_sql('CREATE TABLE book (id INTEGER PRIMARY KEY, rights_status TEXT, reading JSONB)')
+        connection.execute(text('INSERT INTO book VALUES (:id, :rights, CAST(:reading AS JSONB))'), [
+            {'id': 1, 'rights': 'public_domain', 'reading': None},
+            {'id': 2, 'rights': 'companion_only', 'reading': '{"format":"story"}'},
+            {'id': 3, 'rights': 'licensed', 'reading': None},
+        ])
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+            assert connection.exec_driver_sql(
+                'SELECT machine_translation_allowed FROM book ORDER BY id',
+            ).scalars().all() == [True, True, False]
+            assert connection.exec_driver_sql('SELECT count(*) FROM sentence_translations').scalar() == 0
+            migration.downgrade()
+            assert connection.exec_driver_sql("SELECT to_regclass('sentence_translations')").scalar() is None
+            migration.upgrade()
+            assert connection.exec_driver_sql('SELECT count(*) FROM sentence_translation_usage').scalar() == 0
+            migration.downgrade()
+        txn.rollback()
+    engine.dispose()

@@ -13,6 +13,12 @@
         <textarea class="form-control" id="short-reading-text" name="text" rows="8" maxlength="8000" required
                   aria-describedby="short-reading-text-help">{{ text }}</textarea>
         <p class="form-text mb-0" id="short-reading-text-help">От 30 до 200 слов. Отделяйте абзацы пустой строкой.</p>
+        <input type="hidden" name="machine_translation_present" value="1">
+        <div class="form-check mt-2">
+            <input class="form-check-input" type="checkbox" id="machine_translation_allowed"
+                   name="machine_translation_allowed"{% if translation_allowed %} checked{% endif %}>
+            <label class="form-check-label" for="machine_translation_allowed">Разрешить машинный перевод предложений</label>
+        </div>
         <div class="row g-2 mt-2">
             <div class="col-md-9">
                 <label class="form-label" for="focus">Учебная цель</label>

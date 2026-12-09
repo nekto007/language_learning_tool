@@ -439,6 +439,7 @@ def edit_book(book_id: int) -> ResponseReturnValue:
         book.level = submitted_level
         book.summary = request.form.get('description', book.summary)
 
+        previous_translation = book.machine_translation_allowed
         rights_error = _apply_book_rights_form(book, request.form)
         if rights_error:
             flash(rights_error, 'danger')
@@ -452,6 +453,9 @@ def edit_book(book_id: int) -> ResponseReturnValue:
 
             sync_book_course_from_book(book.id, db.session)
         log_admin_action(current_user.id, 'book.update', target_type='book', target_id=book_id, required=bool(passport))
+        if previous_translation != book.machine_translation_allowed:
+            action = 'enable' if book.machine_translation_allowed else 'disable'
+            log_admin_action(current_user.id, f'book.sentence_translation.{action}', 'book', book_id, required=True)
         db.session.commit()
         flash(f'Книга "{book.title}" обновлена', 'success')
         return redirect(materials_return_url() or url_for('book_admin.books'))
@@ -688,6 +692,8 @@ def _apply_book_rights_form(book, form) -> str | None:
     book.territory = (form.get('territory', book.territory) or 'worldwide').strip() or 'worldwide'
     if 'rights_status' in form or 'commercial_use_allowed' in form:
         book.commercial_use_allowed = form.get('commercial_use_allowed') == 'on'
+    if 'machine_translation_present' in form:
+        book.machine_translation_allowed = form.get('machine_translation_allowed') == 'on'
     return None
 
 
