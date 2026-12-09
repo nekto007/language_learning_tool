@@ -68,7 +68,7 @@ def test_shared_cache_quota_and_provider_error(configured_reader, monkeypatch) -
     db.session.commit()
     assert client.post(url, json=first).status_code == 400  # CSRF
     assert client.post(url, json=first, headers=csrf).json == {
-        'success': True, 'translation': 'Мистер Грин здесь.', 'cached': False,
+        'success': True, 'translation': 'Мистер Грин здесь.', 'origin': 'openai', 'cached': False,
     }
     assert calls[0]['json']['input'] == first['text'] and calls[0]['timeout'] == 10
     assert client.post(url, json=first, headers=csrf).json['cached'] is True
@@ -125,7 +125,7 @@ def test_manual_translation_survives_machine_insert(configured_reader) -> None:
     db.session.commit()
     result = client.post(f'/api/books/{book.id}/chapters/1/translate-sentence',
                          json={'text': source, 'offset': {'paragraph': 0, 'start': 0}}, headers=csrf)
-    assert result.json == {'success': True, 'translation': 'Мистер Грин здесь.', 'cached': True}
+    assert result.json == {'success': True, 'translation': 'Мистер Грин здесь.', 'origin': 'manual', 'cached': True}
     row = SentenceTranslation.query.filter_by(source_hash=sentence_hash(source)).one()
     assert row.origin == 'manual' and row.model is None
 
@@ -188,7 +188,7 @@ def test_manual_translations_work_without_a_provider(configured_reader, native_a
     url = f'/api/books/{book.id}/chapters/1/translate-sentence'
     served = client.post(url, json={'text': 'Mr. Green is here.', 'offset': {'paragraph': 0, 'start': 0}},
                          headers=csrf)
-    assert served.json == {'success': True, 'translation': 'Мистер Грин здесь.', 'cached': True}
+    assert served.json == {'success': True, 'translation': 'Мистер Грин здесь.', 'origin': 'manual', 'cached': True}
 
     missing = client.post(url, json={'text': 'We wait… then leave.', 'offset': {'paragraph': 1, 'start': 0}},
                           headers=csrf)
@@ -214,3 +214,19 @@ def test_selection_translation_does_not_need_phrase_saving(configured_reader, mo
     assert 'id="reader-phrase-trigger"' not in html
     assert 'data-endpoint=' not in html.split('id="readerPhrase"', 1)[1].split('>', 1)[0]
     assert 'js/books/reader_selection.js' in html
+
+
+def test_admin_previews_draft_translations_learners_do_not(configured_reader) -> None:
+    """A draft book is hidden from learners, but its admin must be able to check translations."""
+    from app.books.sentence_translation import translation_allowed
+
+    _, _, user, book, _ = configured_reader
+    book.is_published = False
+    db.session.commit()
+    assert not translation_allowed(book, user)
+    user.is_admin = True
+    db.session.commit()
+    assert translation_allowed(book, user)
+    book.machine_translation_allowed = False
+    db.session.commit()
+    assert not translation_allowed(book, user)

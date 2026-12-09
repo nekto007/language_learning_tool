@@ -332,9 +332,9 @@ def translate_sentence(book_id: int, chapter_num: int) -> ResponseReturnValue:
         return api_error('invalid_input', 'Выберите предложение из открытой главы.', 400)
 
     fingerprint = sentence_hash(source)
-    if translation := cached_translation(fingerprint):
+    if cached := cached_translation(fingerprint):
         db.session.commit()
-        return jsonify(success=True, translation=translation, cached=True)
+        return jsonify(success=True, translation=cached[0], origin=cached[1], cached=True)
     if not translation_configured():
         # Short readings are translated by hand in the admin; a gap there is not a provider failure.
         return api_error('translation_not_ready', 'Перевод этого предложения ещё не добавлен.', 404)
@@ -353,7 +353,8 @@ def translate_sentence(book_id: int, chapter_num: int) -> ResponseReturnValue:
     # An administrator could have saved a manual translation while HTTP was in flight.
     saved = cached_translation(fingerprint)
     db.session.commit()
-    return jsonify(success=True, translation=saved or translation, cached=False)
+    value, origin = saved or (translation, 'openai')
+    return jsonify(success=True, translation=value, origin=origin, cached=False)
 
 
 @api_books.route('/progress', methods=['PATCH'])

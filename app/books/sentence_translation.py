@@ -76,14 +76,17 @@ def translation_configured() -> bool:
 
 
 def translation_allowed(book: Book, user: Any) -> bool:
-    return bool(book.is_published and book.machine_translation_allowed and can_user_access_book(user, book))
+    # Drafts stay hidden from learners, but an admin previewing one must be able to check its translations.
+    visible = book.is_published or bool(getattr(user, 'is_admin', False))
+    return bool(visible and book.machine_translation_allowed and can_user_access_book(user, book))
 
 
 def _insert(model: type) -> Any:
     return (sqlite_insert if db.engine.dialect.name == 'sqlite' else pg_insert)(model)
 
 
-def cached_translation(source_hash: str) -> str | None:
+def cached_translation(source_hash: str) -> tuple[str, str] | None:
+    """Return ``(translation, origin)`` for a cached sentence and count the hit."""
     row = SentenceTranslation.query.filter_by(source_hash=source_hash).first()
     if row is None:
         return None
@@ -91,7 +94,7 @@ def cached_translation(source_hash: str) -> str | None:
         SentenceTranslation.hits: SentenceTranslation.hits + 1,
         SentenceTranslation.last_used_at: func.now(),
     }, synchronize_session=False)
-    return row.translation
+    return row.translation, row.origin
 
 
 def reserve_translation_miss(user_id: int) -> bool:
