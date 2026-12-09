@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from flask.testing import FlaskClient
@@ -23,7 +23,9 @@ from app.srs.counting import (
 from app.study.models import StudySettings
 from app.study.models import UserCardDirection, UserWord
 from app.utils.db import db as real_db
+from app.utils.time_utils import day_to_naive_utc
 from app.words.models import CollectionWords
+from tests.study_day_clock import study_day_clock as study_day_clock
 
 
 def _now_naive() -> datetime:
@@ -280,9 +282,10 @@ class TestCountNewAndReviewsToday:
         assert count_new_cards_today(user.id, real_db) == 1
         assert count_reviews_today(user.id, real_db) == 1
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_reviews_today_excludes_yesterday(self, db_session):
         user = _make_user(db_session)
-        today_start = _now_naive().replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start = day_to_naive_utc(user.id, real_db)
         yesterday = today_start - timedelta(hours=2)
 
         word = _make_word(db_session)
@@ -323,25 +326,29 @@ class TestCountNewAndReviewsToday:
         result = count_reviews_today(user.id, real_db, now_utc=aware_now)
         assert result == 0
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_timezone_boundary_card_reviewed_yesterday_not_counted(self, db_session):
-        """Card reviewed 1 second before midnight UTC is excluded from today's count."""
+        """A review at 01:59:59 UTC belongs to the study day ending at 02:00."""
         user = _make_user(db_session)
-        today_start = _now_naive().replace(hour=0, minute=0, second=0, microsecond=0)
-        just_before_midnight = today_start - timedelta(seconds=1)
+        user.timezone = 'UTC'
+        boundary = datetime(2026, 8, 29, 2, tzinfo=UTC)
+        just_before = boundary - timedelta(seconds=1)
+        reviewed_at = just_before.replace(tzinfo=None)
 
         word = _make_word(db_session)
         uw = _make_user_word(db_session, user, word)
         _make_direction(
             db_session, uw,
             state=CardState.REVIEW.value,
-            first_reviewed=just_before_midnight - timedelta(days=3),
-            last_reviewed=just_before_midnight,
-            next_review=today_start + timedelta(days=1),
+            first_reviewed=reviewed_at - timedelta(days=3),
+            last_reviewed=reviewed_at,
+            next_review=boundary.replace(tzinfo=None) + timedelta(days=1),
         )
 
-        # Neither count should include this card (it was reviewed yesterday)
-        assert count_new_cards_today(user.id, real_db) == 0
-        assert count_reviews_today(user.id, real_db) == 0
+        assert count_reviews_today(user.id, real_db, now_utc=just_before) == 1
+        assert count_reviews_today(user.id, real_db, now_utc=boundary) == 0
+        assert count_new_cards_today(user.id, real_db, now_utc=just_before) == 0
+        assert count_new_cards_today(user.id, real_db, now_utc=boundary) == 0
 
 
 class TestGetNewCardBudget:

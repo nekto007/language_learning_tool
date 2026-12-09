@@ -22,18 +22,16 @@ from app.curriculum.models import (
     UserWritingAttempt,
 )
 from app.study.models import Achievement, UserAchievement
-from app.utils.time_utils import LEARNING_DAY_START_HOUR
+from app.utils.time_utils import study_day_bounds_utc, study_day_date_for_tz
+from tests.study_day_clock import study_day_clock as study_day_clock
 
 
 BADGE_CODE = 'immersion_daily'
-TODAY = datetime.now(timezone.utc).date()
-# check_immersion_achievement windows a STUDY day, which starts at 02:00 local
-# (LEARNING_DAY_START_HOUR), not calendar midnight — the date it receives comes
-# from get_user_local_date. Fixtures are therefore anchored at 02:00, the first
-# instant of the day under test. 02:00 is still inside the same calendar day,
-# so the calendar-based get_immersion_streak below reads these rows unchanged.
-TODAY_START = datetime(TODAY.year, TODAY.month, TODAY.day, LEARNING_DAY_START_HOUR)
-TODAY_START_TZ = TODAY_START.replace(tzinfo=timezone.utc)
+
+
+def _study_day_start(day_offset: int = 0) -> datetime:
+    start, _ = study_day_bounds_utc('UTC', offset_days=-day_offset)
+    return start
 
 
 @pytest.fixture
@@ -122,7 +120,7 @@ def _add_listening(db_session, user_id, lesson_id, created_at=None):
         lesson_id=lesson_id,
         score=80.0,
         replay_count=0,
-        created_at=created_at or TODAY_START,
+        created_at=created_at or _study_day_start().replace(tzinfo=None),
     )
     db_session.add(row)
     db_session.flush()
@@ -136,7 +134,7 @@ def _add_writing(db_session, user_id, lesson_id, created_at=None):
         response_text='Test response text for the writing exercise.',
         word_count=8,
         checklist_completed=True,
-        created_at=created_at or TODAY_START,
+        created_at=created_at or _study_day_start().replace(tzinfo=None),
     )
     db_session.add(row)
     db_session.flush()
@@ -149,7 +147,7 @@ def _add_speaking(db_session, user_id, created_at=None):
         word='hello',
         recognized_text='hello',
         matched=True,
-        created_at=created_at or TODAY_START,
+        created_at=created_at or _study_day_start().replace(tzinfo=None),
     )
     db_session.add(row)
     db_session.flush()
@@ -157,11 +155,12 @@ def _add_speaking(db_session, user_id, created_at=None):
 
 
 def _add_reading(db_session, user_id, chapter_id, started_at=None):
+    started_at = started_at or _study_day_start()
     row = UserReadingSession(
         user_id=user_id,
         chapter_id=chapter_id,
-        started_at=started_at or TODAY_START_TZ,
-        ended_at=TODAY_START_TZ + timedelta(minutes=5),
+        started_at=started_at,
+        ended_at=started_at + timedelta(minutes=5),
         offset_delta=0.1,
     )
     db_session.add(row)
@@ -178,7 +177,7 @@ class TestImmersionAllFour:
         _add_speaking(db_session, imm_user.id)
         _add_reading(db_session, imm_user.id, test_chapter_for_imm.id)
 
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         codes = {a.code for a in awarded}
         assert BADGE_CODE in codes
 
@@ -190,8 +189,8 @@ class TestImmersionAllFour:
         _add_speaking(db_session, imm_user.id)
         _add_reading(db_session, imm_user.id, test_chapter_for_imm.id)
 
-        check_immersion_achievement(imm_user.id, TODAY, db_session)
-        awarded2 = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
+        awarded2 = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         assert awarded2 == []
 
     def test_badge_row_created_in_db(
@@ -202,7 +201,7 @@ class TestImmersionAllFour:
         _add_speaking(db_session, imm_user.id)
         _add_reading(db_session, imm_user.id, test_chapter_for_imm.id)
 
-        check_immersion_achievement(imm_user.id, TODAY, db_session)
+        check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         ua = UserAchievement.query.filter_by(
             user_id=imm_user.id, achievement_id=imm_badge.id
         ).first()
@@ -217,7 +216,7 @@ class TestImmersionOnlyThree:
         _add_speaking(db_session, imm_user.id)
         _add_reading(db_session, imm_user.id, test_chapter_for_imm.id)
 
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         assert awarded == []
 
     def test_no_writing_no_badge(
@@ -227,7 +226,7 @@ class TestImmersionOnlyThree:
         _add_speaking(db_session, imm_user.id)
         _add_reading(db_session, imm_user.id, test_chapter_for_imm.id)
 
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         assert awarded == []
 
     def test_no_speaking_no_badge(
@@ -237,7 +236,7 @@ class TestImmersionOnlyThree:
         _add_writing(db_session, imm_user.id, test_lesson_for_imm.id)
         _add_reading(db_session, imm_user.id, test_chapter_for_imm.id)
 
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         assert awarded == []
 
     def test_no_reading_no_badge(
@@ -247,11 +246,11 @@ class TestImmersionOnlyThree:
         _add_writing(db_session, imm_user.id, test_lesson_for_imm.id)
         _add_speaking(db_session, imm_user.id)
 
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         assert awarded == []
 
     def test_no_activity_no_badge(self, db_session, imm_user, imm_badge):
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         assert awarded == []
 
 
@@ -259,7 +258,7 @@ class TestImmersionDateBoundary:
     def test_yesterday_activity_does_not_count_for_today(
         self, db_session, imm_user, imm_badge, test_lesson_for_imm, test_chapter_for_imm
     ):
-        yesterday = TODAY_START - timedelta(days=1)
+        yesterday = _study_day_start(1).replace(tzinfo=None)
         yesterday_tz = yesterday.replace(tzinfo=timezone.utc)
 
         _add_listening(db_session, imm_user.id, test_lesson_for_imm.id, created_at=yesterday)
@@ -267,14 +266,14 @@ class TestImmersionDateBoundary:
         _add_speaking(db_session, imm_user.id, created_at=yesterday)
         _add_reading(db_session, imm_user.id, test_chapter_for_imm.id, started_at=yesterday_tz)
 
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         assert awarded == []
 
 
 def _add_all_four(db_session, user_id, lesson_id, chapter_id, day_offset: int = 0):
     """Helper: add all 4 skill rows for a given day offset from today (0=today, 1=yesterday…)."""
-    ts_naive = TODAY_START - timedelta(days=day_offset)
-    ts_tz = ts_naive.replace(tzinfo=timezone.utc)
+    ts_tz = _study_day_start(day_offset)
+    ts_naive = ts_tz.replace(tzinfo=None)
     _add_listening(db_session, user_id, lesson_id, created_at=ts_naive)
     _add_writing(db_session, user_id, lesson_id, created_at=ts_naive)
     _add_speaking(db_session, user_id, created_at=ts_naive)
@@ -291,6 +290,7 @@ class TestGetImmersionStreak:
         result = get_immersion_streak(imm_user.id, db_session=db_session, tz='UTC')
         assert result == 0
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_three_consecutive_days_returns_3(
         self, db_session, imm_user, test_lesson_for_imm, test_chapter_for_imm
     ):
@@ -300,6 +300,7 @@ class TestGetImmersionStreak:
         result = get_immersion_streak(imm_user.id, db_session=db_session, tz='UTC')
         assert result == 3
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_gap_resets_streak(
         self, db_session, imm_user, test_lesson_for_imm, test_chapter_for_imm
     ):
@@ -310,13 +311,14 @@ class TestGetImmersionStreak:
         result = get_immersion_streak(imm_user.id, db_session=db_session, tz='UTC')
         assert result == 1
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_missing_one_skill_on_day_breaks_streak(
         self, db_session, imm_user, test_lesson_for_imm, test_chapter_for_imm
     ):
         from app.achievements.streak_service import get_immersion_streak
         # Today: all 4; yesterday: only 3 (no speaking)
         _add_all_four(db_session, imm_user.id, test_lesson_for_imm.id, test_chapter_for_imm.id, 0)
-        ts = TODAY_START - timedelta(days=1)
+        ts = _study_day_start(1).replace(tzinfo=None)
         _add_listening(db_session, imm_user.id, test_lesson_for_imm.id, created_at=ts)
         _add_writing(db_session, imm_user.id, test_lesson_for_imm.id, created_at=ts)
         _add_reading(db_session, imm_user.id, test_chapter_for_imm.id, started_at=ts.replace(tzinfo=timezone.utc))
@@ -328,6 +330,7 @@ class TestGetImmersionStreak:
 class TestImmersionWeekBadge:
     """immersion_week badge is granted when get_immersion_streak >= 7."""
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_seven_day_streak_grants_immersion_week(
         self, db_session, imm_user, test_lesson_for_imm, test_chapter_for_imm
     ):
@@ -339,7 +342,7 @@ class TestImmersionWeekBadge:
         for offset in range(7):
             _add_all_four(db_session, imm_user.id, test_lesson_for_imm.id, test_chapter_for_imm.id, offset)
 
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         codes = {a.code for a in awarded}
         assert 'immersion_week' in codes
 
@@ -352,7 +355,7 @@ class TestImmersionWeekBadge:
         for offset in range(3):
             _add_all_four(db_session, imm_user.id, test_lesson_for_imm.id, test_chapter_for_imm.id, offset)
 
-        awarded = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        awarded = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         codes = {a.code for a in awarded}
         assert 'immersion_week' not in codes
 
@@ -365,8 +368,8 @@ class TestImmersionWeekBadge:
         for offset in range(7):
             _add_all_four(db_session, imm_user.id, test_lesson_for_imm.id, test_chapter_for_imm.id, offset)
 
-        check_immersion_achievement(imm_user.id, TODAY, db_session)
-        awarded2 = check_immersion_achievement(imm_user.id, TODAY, db_session)
+        check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
+        awarded2 = check_immersion_achievement(imm_user.id, study_day_date_for_tz('UTC'), db_session)
         assert awarded2 == []
 
 
