@@ -337,7 +337,7 @@ def translate_sentence(book_id: int, chapter_num: int) -> ResponseReturnValue:
         return jsonify(success=True, translation=translation, cached=True)
     if not reserve_translation_miss(current_user.id):
         return api_error('sentence_translation_limit',
-                         'На сегодня лимит переводов исчерпан, продолжить можно завтра.', 429)
+                         'На сегодня лимит переводов исчерпан, продолжить можно завтра.', 429)  # noqa: RUF001
     # Release the DB transaction before waiting on the provider.
     db.session.commit()
     try:

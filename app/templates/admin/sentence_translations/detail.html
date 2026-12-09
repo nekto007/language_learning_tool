@@ -1,0 +1,25 @@
+{% extends 'admin/base.html' %}
+{% block title %}Переводы · {{ book.title }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('.index') }}">К переводам предложений</a></p>
+<h1 class="h3">{{ book.title }}</h1>
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="btn btn-outline-secondary" href="{{ url_for('.download', book_id=book.id) }}">Скачать непереведённые (JSONL)</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('.download', book_id=book.id, all=1) }}">Скачать все</a>
+    <a class="btn btn-primary" href="{{ url_for('.upload') }}">Загрузить переводы</a>
+</div>
+{% for group in rows|groupby('chapter') %}
+<section aria-label="Глава {{ group.grouper }}">
+    <h2 class="h5">Глава {{ group.grouper }}</h2>
+    <ol class="list-group mb-3">
+        {% for row in group.list %}
+        <li class="list-group-item text-break">
+            <p class="mb-1" lang="en">{{ row.source_text }}</p>
+            {% if row.translation %}<p class="mb-1">{{ row.translation }}</p>{% endif %}
+            <small>{{ {'manual':'Ручной перевод', 'openai':'Машинный перевод'}.get(row.origin, 'Без перевода') }}</small>
+        </li>
+        {% endfor %}
+    </ol>
+</section>
+{% else %}<p>В этом тексте ещё нет предложений.</p>{% endfor %}
+{% endblock %}

@@ -30,6 +30,8 @@ def register_admin_routes(flask_app):
     flask_app.register_blueprint(book_bp, url_prefix='/admin')
     from app.admin.routes.short_reading_routes import short_reading_bp
     flask_app.register_blueprint(short_reading_bp, url_prefix='/admin')
+    from app.admin.routes.sentence_translation_routes import sentence_translation_bp
+    flask_app.register_blueprint(sentence_translation_bp, url_prefix='/admin/sentence-translations')
     from app.admin.routes.placement_bank_routes import placement_bank_bp
     flask_app.register_blueprint(placement_bank_bp, url_prefix='/admin')
     from app.admin.routes.public_copy_routes import public_copy_bp

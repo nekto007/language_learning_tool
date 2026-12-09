@@ -21,7 +21,7 @@ from app.utils.time_utils import get_user_local_date
 
 MAX_SOURCE = 400
 MAX_TRANSLATION = 2000
-_BOUNDARY = re.compile(r"(?:[!?]+|\.{2,}|[.…])[\"'”’»)]*(?=\s|$)")
+_BOUNDARY = re.compile(r"(?:[!?]+|\.{2,}|[.…])[\"'”’»)]*(?=\s|$)")  # noqa: RUF001 -- Closing quotation mark.
 _ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|e\.g|i\.e|[A-Z])\.$", re.I)
 _INSTRUCTIONS = (
     'Переведи английское предложение на русский естественно и понятно для изучающего английский. '

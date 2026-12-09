@@ -10,12 +10,12 @@ from app.books.models import Book, Chapter, SentenceTranslation, SentenceTransla
 from app.books.sentence_translation import chapter_sentences, sentence_hash, store_translation
 from app.monitoring.models import LearnerFailureEvent
 from app.utils.db import db
-from tests.api.test_native_reader import learner, native_app  # noqa: F401
+from tests.api.test_native_reader import learner, native_app
 from tests.api.test_web_reader_selection import cookie_client
 
 
 @pytest.fixture
-def configured_reader(native_app, monkeypatch):
+def configured_reader(native_app, monkeypatch):  # noqa: F811 -- pytest fixture
     book = Book(title='Sentence fixture ' + uuid4().hex, author='Fixture', chapters_cnt=1,
                 rights_status='public_domain', is_published=True, machine_translation_allowed=True)
     db.session.add(book)
@@ -85,7 +85,7 @@ def test_shared_cache_quota_and_provider_error(configured_reader, monkeypatch) -
 
 
 def test_no_provider_for_disallowed_unpublished_unconfigured_or_foreign_text(
-    configured_reader, native_app, monkeypatch,
+    configured_reader, native_app, monkeypatch,  # noqa: F811 -- pytest fixture
 ) -> None:
     client, csrf, user, book, chapter = configured_reader
     url = f'/api/books/{book.id}/chapters/1/translate-sentence'
