@@ -137,7 +137,7 @@ class TestLinearTelegramFormatting:
         assert 'Повторение слов' in text
         assert 'модуль 3, урок 2' in text
 
-    def test_morning_reminder_uses_linear_branch(self):
+    def test_morning_reminder_uses_linear_branch(self, app):
         plan = {
             'mode': 'linear',
             'progress': {'level': 'B1', 'percent': 55},
@@ -249,6 +249,7 @@ class TestLinearTelegramFormatting:
         assert '\u2705' in text  # check = checkmark (status or phase emoji)
 
 
+@pytest.mark.usefixtures('app')
 class TestFormatMissionMorningReminder:
     def test_basic_morning_reminder(self):
         plan = _make_mission_plan()

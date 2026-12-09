@@ -63,14 +63,12 @@ from app.words.models import WordContrast
 # of 1000 is safe — no grammar topic ships with anywhere near 1000 mistakes.
 _MISTAKE_INDEX_STRIDE = 1000
 from app.utils.db import db as _default_db
+from app.utils.url_helpers import canonical_external_url
 from app.words.models import CollectionWords
 from app.words.routes import encode_word_slug
 
 logger = logging.getLogger(__name__)
 
-
-# Site URL fallback when SITE_URL config is empty (e.g. tests).
-_CANONICAL_HOST = 'https://llt-english.com'
 
 # Maximum days_ahead queue_upcoming will fill at once.
 _MAX_QUEUE_DAYS = 30
@@ -89,14 +87,6 @@ _DEFAULT_DEDUP_DAYS = 90
 
 
 # ─── Config helpers ─────────────────────────────────────────────────────
-
-
-def _site_url() -> str:
-    try:
-        configured = (current_app.config.get('SITE_URL') or '').rstrip('/')
-    except RuntimeError:
-        configured = ''
-    return configured or _CANONICAL_HOST
 
 
 def _get_int_setting(key: str, default: int, db_session: Session) -> int:
@@ -419,6 +409,11 @@ def pick_next_contrast(db_session: Session, dedup_days: int) -> WordContrast | N
     return None
 
 
+def _word_url(word: CollectionWords, site_url: str | None) -> str:
+    return canonical_external_url('words.public_word', _base_url=site_url,
+                                  word_slug=encode_word_slug(word.english_word))
+
+
 def format_contrast_post(contrast: WordContrast, site_url: str | None = None) -> str:
     """Render an '⚖️ Не путай' post in Telegram HTML.
 
@@ -426,7 +421,6 @@ def format_contrast_post(contrast: WordContrast, site_url: str | None = None) ->
     markup that Telegram supports). Both word pages get linked so readers
     can dig deeper into whichever side they care about.
     """
-    base = (site_url or _site_url()).rstrip('/')
     a, b = contrast.word_a, contrast.word_b
 
     parts: list[str] = [
@@ -441,8 +435,8 @@ def format_contrast_post(contrast: WordContrast, site_url: str | None = None) ->
         _clean_html_for_telegram_keeping_bold(contrast.note_ru),
         '',
         '🎧 Послушай произношение и добавь обе в карточки:',
-        '• ' + _h(f'{base}/dictionary/{encode_word_slug(a.english_word)}'),
-        '• ' + _h(f'{base}/dictionary/{encode_word_slug(b.english_word)}'),
+        '• ' + _h(_word_url(a, site_url)),
+        '• ' + _h(_word_url(b, site_url)),
     ]
     return '\n'.join(parts)
 
@@ -549,7 +543,6 @@ def _word_examples(word: CollectionWords, max_pairs: int = 2) -> list[tuple[str,
 
 def format_word_post(word: CollectionWords, site_url: str | None = None) -> str:
     """Render a Word-of-Day post in Telegram HTML."""
-    base = (site_url or _site_url()).rstrip('/')
 
     parts: list[str] = ['📖 <b>Слово дня</b>', '']
 
@@ -616,7 +609,7 @@ def format_word_post(word: CollectionWords, site_url: str | None = None) -> str:
     parts.extend([
         '',
         '🎧 Послушай произношение и добавь в карточки →',
-        _h(f'{base}/dictionary/{encode_word_slug(word.english_word)}'),
+        _h(_word_url(word, site_url)),
     ])
     return '\n'.join(parts)
 
@@ -632,7 +625,6 @@ def format_mistake_post(
     - str (from ``important_notes``): a single tip rendered verbatim under
       the 💡 heading. Fallback used when no structured mistakes exist.
     """
-    base = (site_url or _site_url()).rstrip('/')
 
     parts: list[str] = []
     if isinstance(payload, dict):
@@ -663,7 +655,7 @@ def format_mistake_post(
     parts.extend([
         '',
         '✅ Разобрать тему до конца + упражнения →',
-        _h(f'{base}/grammar-lab/topic/{topic.slug}'),
+        _h(canonical_external_url('grammar_lab.topic_detail', _base_url=site_url, slug=topic.slug)),
     ])
     return '\n'.join(parts)
 
@@ -712,7 +704,6 @@ def format_grammar_post(topic: GrammarTopic, site_url: str | None = None) -> str
     any abstract terminology, which mirrors how the channel feedback
     asked us to frame grammar posts.
     """
-    base = (site_url or _site_url()).rstrip('/')
     content = topic.content if isinstance(topic.content, dict) else {}
 
     # telegram_summary is curated specifically for messenger length —
@@ -773,7 +764,7 @@ def format_grammar_post(topic: GrammarTopic, site_url: str | None = None) -> str
     parts.extend([
         '',
         '✅ Пройти упражнения с автопроверкой →',
-        _h(f'{base}/grammar-lab/topic/{topic.slug}'),
+        _h(canonical_external_url('grammar_lab.topic_detail', _base_url=site_url, slug=topic.slug)),
     ])
     return '\n'.join(parts)
 
@@ -838,7 +829,7 @@ def queue_upcoming(
 
     today = today or datetime.now(timezone.utc).date()
     created: list[ChannelPost] = []
-    site_url = _site_url()
+    site_url = current_app.config.get('SITE_URL')
 
     slots = [
         (cfg['morning_hour'], cfg['morning_minute']),
@@ -887,7 +878,7 @@ def _build_auto_post(
     kind: str,
     scheduled_for: datetime,
     dedup_days: int,
-    site_url: str,
+    site_url: str | None,
     db_session: Session,
 ) -> ChannelPost | None:
     """Pick content and assemble a ChannelPost row. Returns None when no

@@ -6,12 +6,12 @@ message but before its database acknowledgement. Expired claims are retried.
 import logging
 from datetime import datetime, timedelta, timezone
 
-from flask import current_app
 from sqlalchemy import and_, or_
 
 from app.auth.models import User
 from app.utils.db import db
 from app.utils.email_utils import email_sender
+from app.utils.url_helpers import canonical_external_url
 
 logger = logging.getLogger(__name__)
 
@@ -135,12 +135,11 @@ def run_welcome_email_job(*, batch_size: int = BATCH_SIZE) -> int:
             if not deliverable:
                 _finish_claim(job_id, locked_at, attempt, sent=False, permanent_failure=True)
                 continue
-            site_url = (current_app.config.get('SITE_URL') or 'https://llt-english.com').rstrip('/')
             ok = email_sender.send_email(
                 subject='Добро пожаловать в Language Learning Tool!',
                 to_email=recipient,
                 template_name='welcome',
-                context={'username': username, 'dashboard_url': f'{site_url}/onboarding'},
+                context={'username': username, 'dashboard_url': canonical_external_url('onboarding.wizard')},
                 timeout=SMTP_TIMEOUT_SECONDS,
                 standalone=True,
             )

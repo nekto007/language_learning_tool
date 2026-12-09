@@ -74,7 +74,7 @@ class TestEmailRendering:
     def test_day3_template_renders(self, app):
         from flask import render_template
         html = render_template('emails/reengagement/day3.html',
-                             username='TestUser', site_url='https://llt-english.com',
+                             username='TestUser', dashboard_url='https://llt-english.com/dashboard',
                              unsubscribe_url='https://llt-english.com/unsubscribe?token=test')
         assert 'TestUser' in html
         assert 'unsubscribe' in html.lower()
@@ -83,7 +83,7 @@ class TestEmailRendering:
         from flask import render_template
         html = render_template('emails/reengagement/day7.html',
                              username='TestUser', lessons_completed=15,
-                             site_url='https://llt-english.com',
+                             dashboard_url='https://llt-english.com/dashboard',
                              unsubscribe_url='https://llt-english.com/unsubscribe?token=test')
         assert 'TestUser' in html
         assert '15' in html
@@ -91,7 +91,7 @@ class TestEmailRendering:
     def test_day30_template_renders(self, app):
         from flask import render_template
         html = render_template('emails/reengagement/day30.html',
-                             username='TestUser', site_url='https://llt-english.com',
+                             username='TestUser', dashboard_url='https://llt-english.com/dashboard',
                              unsubscribe_url='https://llt-english.com/unsubscribe?token=test')
         assert 'TestUser' in html
         assert 'нового' in html.lower()
@@ -117,7 +117,7 @@ class TestNoneValuesInTemplates:
             'emails/reengagement/day7.html',
             username='TestUser',
             lessons_completed=None,
-            site_url='https://llt-english.com',
+            dashboard_url='https://llt-english.com/dashboard',
             unsubscribe_url='https://llt-english.com/unsubscribe?token=test',
         )
         assert 'None' not in html
@@ -128,7 +128,7 @@ class TestNoneValuesInTemplates:
         html = render_template(
             'emails/reengagement/day3.html',
             username=None,
-            site_url='https://llt-english.com',
+            dashboard_url='https://llt-english.com/dashboard',
             unsubscribe_url='https://llt-english.com/unsubscribe?token=test',
         )
         assert 'None' not in html
@@ -138,7 +138,7 @@ class TestNoneValuesInTemplates:
         html = render_template(
             'emails/reengagement/day30.html',
             username=None,
-            site_url='https://llt-english.com',
+            dashboard_url='https://llt-english.com/dashboard',
             unsubscribe_url='https://llt-english.com/unsubscribe?token=test',
         )
         assert 'None' not in html
@@ -151,7 +151,7 @@ class TestUnsubscribeLinksInMarketingEmails:
         from flask import render_template
         html = render_template(
             'emails/reengagement/day3.html',
-            username='User', site_url='https://llt-english.com',
+            username='User', dashboard_url='https://llt-english.com/dashboard',
             unsubscribe_url='https://llt-english.com/unsubscribe?token=abc',
         )
         assert 'unsubscribe' in html.lower() or 'отписаться' in html.lower()
@@ -160,7 +160,7 @@ class TestUnsubscribeLinksInMarketingEmails:
         from flask import render_template
         html = render_template(
             'emails/reengagement/day7.html',
-            username='User', lessons_completed=5, site_url='https://llt-english.com',
+            username='User', lessons_completed=5, dashboard_url='https://llt-english.com/dashboard',
             unsubscribe_url='https://llt-english.com/unsubscribe?token=abc',
         )
         assert 'unsubscribe' in html.lower() or 'отписаться' in html.lower()
@@ -169,7 +169,7 @@ class TestUnsubscribeLinksInMarketingEmails:
         from flask import render_template
         html = render_template(
             'emails/reengagement/day30.html',
-            username='User', site_url='https://llt-english.com',
+            username='User', dashboard_url='https://llt-english.com/dashboard',
             unsubscribe_url='https://llt-english.com/unsubscribe?token=abc',
         )
         assert 'unsubscribe' in html.lower() or 'отписаться' in html.lower()

@@ -15,6 +15,7 @@ from app.srs.visibility import srs_servable_filter
 from app.study.models import UserCardDirection, UserWord
 from app.telegram.notifications import LESSON_TIME
 from app.utils.db import db
+from app.utils.url_helpers import site_url_for
 from app.utils.time_utils import study_day_bounds_utc, study_day_date_for_tz
 from config.settings import DEFAULT_TIMEZONE
 
@@ -1543,13 +1544,13 @@ def get_quickest_action(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any] | 
     return None
 
 
-def get_cards_url(user_id: int, site_url: str) -> str:
-    """Build cards URL using user's default deck if set."""
-    from app.auth.models import User
+def get_cards_url(user_id: int, site_url: str | None = None, *, source: str | None = None) -> str | None:
+    """Build cards URL using the learner's default deck if set."""
     user = User.query.get(user_id)
     if user and user.default_study_deck_id:
-        return f'{site_url}/study/cards/deck/{user.default_study_deck_id}'
-    return f'{site_url}/study/cards'
+        return site_url_for('study.cards_deck', _base_url=site_url, deck_id=user.default_study_deck_id,
+                            **{'from': source})
+    return site_url_for('study.cards', _base_url=site_url, **{'from': source})
 
 
 def get_daily_plan_for_telegram(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:

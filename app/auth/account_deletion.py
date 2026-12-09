@@ -13,6 +13,7 @@ from sqlalchemy import delete, func, or_
 from app.auth.mobile_models import MobileAuthChallenge, MobileAuthMail, SocialIdentity, utcnow
 from app.auth.models import User
 from app.utils.db import db
+from app.utils.url_helpers import canonical_external_url
 
 
 class AccountDeletionFile(db.Model):
@@ -262,7 +263,9 @@ def process_account_deletion_mail(batch_size=10):
         context = {}
         if verification:
             context = {"reason": request_row.reconfirmation_reason,
-                "url": (current_app.config.get("SITE_URL") or "https://llt-english.com").rstrip("/") + "/account-deletion"}
+                "url": canonical_external_url("auth.account_deletion")}
+        else:
+            context = {"support_url": canonical_external_url("legal.mobile_support")}
         db.session.commit()
         try:
             ok = email_sender.send_email(to_email=cipher().decrypt(encrypted.encode()).decode(),
