@@ -451,6 +451,10 @@ class FlashcardSession {
      */
     async _loadCards() {
         try {
+            if (this.config.planSrsCompleted) {
+                this._showPlanSrsEmpty({plan_srs_state: 'completed'});
+                return;
+            }
             if (this.config.fetchCardsUrl) {
                 const saved = this._readRoundDraft();
                 this.originalCards = saved?.originalCards || await this.fetchCards();
@@ -467,7 +471,11 @@ class FlashcardSession {
             }
 
             if (!this.originalCards || this.originalCards.length === 0) {
-                this._showNoCardsMessage();
+                if (this.config.planSrs) {
+                    await this._resolveEmptyPlanSrs();
+                } else {
+                    this._showNoCardsMessage();
+                }
                 return;
             }
 
@@ -580,6 +588,7 @@ class FlashcardSession {
             }
 
             if (data.status === 'success' && (!data.items || data.items.length === 0)) {
+                if (this.config.planSrs) return [];
                 const remainingNewCards = (data.stats.new_cards_limit || 0) - (data.stats.new_cards_today || 0);
                 const remainingReviews = (data.stats.reviews_limit || 0) - (data.stats.reviews_today || 0);
 
@@ -1833,6 +1842,51 @@ class FlashcardSession {
         }
 
         return { en: cleanedExamples.trim(), ru: '' };
+    }
+
+    async _resolveEmptyPlanSrs() {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+        try {
+            const response = await fetch(this.config.completeUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    ...(csrfToken && {'X-CSRFToken': csrfToken}),
+                },
+                body: JSON.stringify({session_id: this.config.sessionId, plan_empty: true}),
+            });
+            if (!response.ok) throw new Error('Empty plan slot could not be resolved');
+            this._showPlanSrsEmpty(await response.json());
+        } catch (error) {
+            console.warn('Empty plan slot could not be resolved:', error);
+            this._showPlanSrsEmpty({plan_srs_state: 'unavailable'});
+        }
+    }
+
+    _showPlanSrsEmpty(data) {
+        const panel = document.getElementById('plan-srs-empty');
+        const title = document.getElementById('plan-srs-empty-title');
+        const next = document.getElementById('plan-srs-next');
+        if (!panel || !title || !next) return;
+        const state = data.plan_srs_state;
+        if (state === 'completed') {
+            title.textContent = 'Повторение на сегодня выполнено';
+        } else if (state === 'waiting') {
+            const form = new Intl.PluralRules('ru').select(data.minutes);
+            const unit = {one: 'минуту', few: 'минуты'}[form] || 'минут';
+            title.textContent = `Следующие карточки будут доступны через ${data.minutes} ${unit}`;
+        } else if (state === 'ready') {
+            title.textContent = 'Карточки уже доступны. Обновите страницу, чтобы их открыть.';
+        } else {
+            title.textContent = 'Сейчас повторение недоступно';
+        }
+        if (data.next_url) next.href = data.next_url;
+        this.els.loadingSpinner.style.display = 'none';
+        this.els.progressSection.style.display = 'none';
+        panel.hidden = false;
+        title.focus();
     }
 
     _showNoCardsMessage() {

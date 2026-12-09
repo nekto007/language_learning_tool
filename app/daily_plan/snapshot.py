@@ -19,6 +19,7 @@ share one row.
 from __future__ import annotations
 
 import logging
+from datetime import UTC
 from typing import Any, Optional
 
 from app.curriculum.lesson_urls import canonical_plan_url
@@ -263,6 +264,8 @@ def overlay_completion(
     user_id: int,
     snapshot: dict[str, Any],
     db: Any,
+    *,
+    srs_completed: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Return the snapshot items with live ``completed`` flags applied.
 
@@ -292,7 +295,12 @@ def overlay_completion(
     for item in snapshot.get('items') or []:
         merged = dict(item)
         merged['section'] = 'required'
-        completed = _is_item_completed(user_id, merged, db)
+        # A navigation preview uses the already-recorded state, without
+        # running the corrective SRS award inside the completion detector.
+        if srs_completed is not None and merged['id'] == 'srs:global':
+            completed = srs_completed
+        else:
+            completed = _is_item_completed(user_id, merged, db)
         if not completed and _is_finished_reading_book(user_id, merged, db):
             continue
         # Reachability is checked AFTER completion: the point of the drop is to
@@ -304,6 +312,12 @@ def overlay_completion(
             continue
         merged['completed'] = completed
         _refresh_srs_counters(user_id, merged, db)
+        if not completed and merged['id'] == 'srs:global':
+            from app.srs.counting import plan_srs_waiting_until
+
+            if waiting_until := plan_srs_waiting_until(user_id, db):
+                merged['data'] = {**(merged.get('data') or {}),
+                                  'waiting_until': waiting_until.replace(tzinfo=UTC).isoformat()}
         _refresh_reading_target(user_id, merged, db)
         if completed:
             merged['eta_minutes'] = 0

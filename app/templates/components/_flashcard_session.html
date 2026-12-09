@@ -35,8 +35,8 @@
 {% from "components/_lesson_progress.html" import lesson_progress %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-ui.css', v='20261129-pair-title') }}">
 <!-- Flashcard Session CSS -->
-<link rel="stylesheet" href="{{ url_for('static', filename='css/flashcard-session.css', v='20261209-brand-2') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/card.css', v='20261209-brand-2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/flashcard-session.css', v='20261209-plan-srs-empty') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/card.css', v='20261209-plan-srs-empty') }}">
 
 {% if fc_tracked_round and not fc_lesson_mode %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/lesson-result.css', v='20261130-result-shell') }}">
@@ -87,6 +87,17 @@
         <p class="cards-loading__text">Загрузка карточек...</p>
     </div>
 
+    {% if fc_plan_srs|default(false) %}
+    <section id="plan-srs-empty" class="cards-empty" hidden aria-labelledby="plan-srs-empty-title">
+        <h2 id="plan-srs-empty-title" class="cards-empty__title" tabindex="-1" aria-live="polite"></h2>
+        <div class="cards-empty__actions">
+            <a id="plan-srs-next" href="{{ fc_plan_srs_next_url or fc_back_url }}" class="cards-btn cards-btn--primary">
+                Дальше по плану
+            </a>
+        </div>
+    </section>
+    {% endif %}
+
     <!-- Nothing to study message -->
     {% if fc_nothing_to_study is defined and fc_nothing_to_study %}
     <div id="nothing-to-study" class="cards-empty" style="display: none;">
@@ -98,8 +109,11 @@
             Дневной лимит: <strong>{{ fc_daily_limit|default(20) }}</strong> новых карточек в день.
         </p>
         <p class="cards-empty__desc cards-empty__desc--hint">
+            {% if fc_next_review_time|default(none) %}
+            Следующее повторение: <strong>{{ fc_next_review_time }}</strong>.
+            {% else %}
             Дневной лимит помогает не перегружаться и лучше запоминать слова.
-            Повторения уже изученных слов не ограничены.
+            {% endif %}
         </p>
         <p class="cards-empty__desc">
             <a href="{{ url_for('study.settings') }}" class="cards-empty__settings-link">
@@ -244,6 +258,7 @@
         </dialog>
         {% endif %}
 
+        {% if not fc_plan_srs|default(false) %}
         <!-- Daily limit message -->
         <div id="daily-limit-message" class="cards-daily-limit" style="display: none;">
             <h2 class="cards-daily-limit__title">
@@ -270,6 +285,8 @@
                 </a>
             </div>
         </div>
+
+        {% endif %}
 
         <!-- No cards message -->
         <div id="no-cards-message" class="cards-no-cards" style="display: none;">
@@ -465,7 +482,7 @@
 
 <!-- Flashcard Session JS -->
 <script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261203-course-plan-cta') }}"></script>
-<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261209-brand-2') }}"></script>
+<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261209-plan-srs-empty') }}"></script>
 <script nonce="{{ csp_nonce }}">
     (function() {
         var url = new URL(window.location.href);
@@ -494,6 +511,7 @@
             backUrl: {{ fc_back_url | tojson }},
             title: {{ fc_title | tojson }},
             planSrs: {{ fc_plan_srs | default(false) | tojson }},
+            planSrsCompleted: {{ fc_plan_srs_completed | default(false) | tojson }},
             showBookContext: {{ fc_show_book_context | tojson if fc_show_book_context is defined else 'false' }},
             showExamples: {{ fc_show_examples | tojson if fc_show_examples is defined else 'true' }},
             showAudio: {{ fc_show_audio | tojson if fc_show_audio is defined else 'true' }},

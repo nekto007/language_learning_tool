@@ -333,6 +333,21 @@ def is_deck_quiz_completed_today(user_id: int, db_session: Any = None) -> bool:
     ).scalar())
 
 
+def has_srs_slot_award(user_id: int, db_session: Any, today: date_cls | None = None) -> bool:
+    """Read the slot ledger without triggering corrective XP."""
+    from app.achievements.models import StreakEvent
+
+    today = today or get_linear_event_local_date(user_id, db_session)
+    return bool(db_session.session.query(
+        db_session.session.query(StreakEvent).filter(
+            StreakEvent.user_id == user_id,
+            StreakEvent.event_type == LINEAR_XP_EVENT_TYPE,
+            StreakEvent.event_date == today,
+            StreakEvent.details['source'].astext == 'linear_srs_global',
+        ).exists()
+    ).scalar())
+
+
 def is_srs_slot_completed_today(user_id: int, db_session: Any) -> bool:
     """Return True when the linear SRS slot is done for today.
 
@@ -353,55 +368,13 @@ def is_srs_slot_completed_today(user_id: int, db_session: Any) -> bool:
     only flushes (no commit), so if the caller's transaction rolls back
     the next page load triggers reconciliation again — idempotent.
     """
-    from app.achievements.models import StreakEvent
-
     db_obj = db_session
     today = get_linear_event_local_date(user_id, db_obj)
-    has_event = db_obj.session.query(
-        db_obj.session.query(StreakEvent).filter(
-            StreakEvent.user_id == user_id,
-            StreakEvent.event_type == LINEAR_XP_EVENT_TYPE,
-            StreakEvent.event_date == today,
-            StreakEvent.details['source'].astext == 'linear_srs_global',
-        ).exists()
-    ).scalar() or False
-    if has_event:
+    if has_srs_slot_award(user_id, db_obj, today):
         return True
-    # No event — look for fallback signal.
-    from app.srs.constants import CardState
-    from app.srs.counting import (
-        count_due_by_states,
-        count_new_cards_today,
-        count_pending_new,
-        get_due_card_budget,
-        count_reviews_today,
-        get_new_card_budget,
-        split_due_budget,
-    )
+    from app.srs.counting import has_plan_srs_activity_today, plan_srs_workload
 
-    activity = count_reviews_today(user_id, db_obj) + count_new_cards_today(user_id, db_obj)
-    if activity <= 0:
-        return False
-
-    new_pending = count_pending_new(user_id, db_obj)
-    learning_due = count_due_by_states(
-        user_id, db_obj,
-        states=(CardState.LEARNING.value, CardState.RELEARNING.value),
-    )
-    review_due = count_due_by_states(
-        user_id, db_obj, states=(CardState.REVIEW.value,),
-    )
-    remaining_new, remaining_reviews = get_new_card_budget(user_id, db_obj)
-    due_budget = get_due_card_budget(user_id, db_obj)
-    learning_show, review_show = split_due_budget(
-        user_id, db_obj,
-        learning_due=learning_due, review_due=review_due,
-        due_budget=due_budget, remaining_reviews=remaining_reviews,
-    )
-    # Same split the slot builder shows (item 12 / DP-043): the corrective
-    # award must not fire while cards remain servable today.
-    pool = min(new_pending, remaining_new) + learning_show + review_show
-    if pool > 0:
+    if not has_plan_srs_activity_today(user_id, db_obj) or any(plan_srs_workload(user_id, db_obj)):
         return False
 
     try:

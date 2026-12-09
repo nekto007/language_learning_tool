@@ -7,7 +7,23 @@ Callers provide the authoritative plan and computed completion map.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
+
+
+
+def is_waiting_srs_item(item: Mapping[str, Any], *, now: datetime | None = None) -> bool:
+    """A scheduled SRS pause defers navigation without completing or skipping the item."""
+    if item.get('id') != 'srs:global':
+        return False
+    value = (item.get('data') or {}).get('waiting_until')
+    if not isinstance(value, str):
+        return False
+    try:
+        until = datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return until.tzinfo is not None and until > (now if now is not None else datetime.now(UTC))
 
 
 def next_unified_item(
@@ -30,12 +46,14 @@ def next_unified_item(
     items = plan.get('required') or []
     if not required_only:
         items = items + (plan.get('optional') or [])
+    now = datetime.now(UTC)
     for item in items:
         if (
             not completion.get(item.get('id', ''), False)
             and not item.get('completed', False)
             and not item.get('skipped', False)
             and not item.get('blocked', False)
+            and not is_waiting_srs_item(item, now=now)
             and item.get('url')
         ):
             return item

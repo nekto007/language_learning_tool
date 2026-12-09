@@ -22,7 +22,10 @@ serialisable to a dict for JSON responses via ``to_dict()``.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Optional
+
+from app.daily_plan.action_selection import is_waiting_srs_item
 
 PLAN_FROM_VALUE = 'linear_plan'
 _LESSON_SLOT_KINDS = frozenset({'curriculum', 'listening', 'speaking', 'writing', 'challenge'})
@@ -138,16 +141,19 @@ def _pick_next_slot(
     back to that skipped-but-open slot so they can still close the day.
     """
     found_current = False
+    now = datetime.now(UTC)
 
     def _is_active_candidate(slot: dict[str, Any]) -> bool:
         return (
             not slot.get('completed')
             and not slot.get('skipped')
             and not slot.get('blocked')
+            and not is_waiting_srs_item(slot, now=now)
         )
 
     def _is_fallback_candidate(slot: dict[str, Any]) -> bool:
-        return not slot.get('completed') and not slot.get('blocked')
+        return (not slot.get('completed') and not slot.get('blocked')
+                and not is_waiting_srs_item(slot, now=now))
 
     for slot in all_slots:
         if _is_current_slot(slot, slot_param, current_lesson_id):
@@ -274,6 +280,13 @@ def build_lesson_context(
     if from_param != PLAN_FROM_VALUE:
         return outside_plan
 
+    if (has_request_context() and request.endpoint == 'study.cards' and slot_param == 'srs'
+            and request.args.get('source') == request.args.get('from') == PLAN_FROM_VALUE):
+        from app.daily_plan.linear.xp import has_srs_slot_award
+
+        context, _ = preview_srs_plan_navigation(user_id, db, completed=has_srs_slot_award(user_id, db))
+        return context
+
     try:
         if course_completion:
             from app.daily_plan.service import get_daily_plan_unified
@@ -342,6 +355,33 @@ def build_lesson_context(
         day_secured=day_secured,
         dashboard_url=dashboard_url,
     )
+
+
+def preview_srs_plan_navigation(
+    user_id: int, db: Any, *, completed: bool,
+) -> tuple[DailyPlanLessonContext, bool]:
+    """Resolve the next required step from today's saved plan without reconciling SRS XP."""
+    from flask import url_for
+
+    from app.daily_plan.models import DailyPlanLog
+    from app.daily_plan.plan import _apply_unified_skip_state, _get_unified_skipped_slots
+    from app.daily_plan.snapshot import _valid_snapshot, overlay_completion
+    from app.utils.time_utils import get_user_local_date
+
+    dashboard = url_for('words.dashboard')
+    log = DailyPlanLog.query.filter_by(user_id=user_id, plan_date=get_user_local_date(user_id, db)).first()
+    snapshot = _valid_snapshot(log.plan_json) if log else None
+    if not snapshot or log.secured_at is not None:
+        return build_lesson_context_from_plan({}, 'srs', None, dashboard), False
+    required = overlay_completion(user_id, snapshot, db, srs_completed=completed)
+    _apply_unified_skip_state(required, _get_unified_skipped_slots(user_id, db))
+    current = next((item for item in required if item['id'] == 'srs:global'), None)
+    if current is None:
+        return build_lesson_context_from_plan({}, 'srs', None, dashboard), False
+    context = build_lesson_context_from_plan(
+        {'slots': required, 'baseline_slots': required}, 'srs', None, dashboard,
+    )
+    return context, not (current.get('blocked') or current.get('skipped'))
 
 
 def build_lesson_context_from_plan(
