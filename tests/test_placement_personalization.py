@@ -368,3 +368,20 @@ def test_guest_can_resume_after_browser_session_cookie_is_lost(client, app, db_s
     client.get("/placement")
     assert client.get("/onboarding/placement/v2/status").get_json()["active"]["id"] == attempt["id"]
     assert PlacementGuest.query.count() == 1
+
+
+def test_open_review_page_gives_practice_a_real_exit(authenticated_client, mapped_review):
+    """Without data-result-exit the practice exit links resolved to /placement/review/undefined."""
+    page = authenticated_client.get(f"/placement/review/{mapped_review.id}")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert 'id="guided-practice"' in html
+    assert 'data-result-exit="/dashboard"' in html
+
+
+def test_practice_exit_links_never_use_a_missing_dataset_value():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "app/static/js/guided-practice.js").read_text(encoding="utf-8")
+    assert "const resultExit = root.dataset.resultExit || '/dashboard';" in source
+    assert ".href = root.dataset.resultExit" not in source
