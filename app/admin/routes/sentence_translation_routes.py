@@ -1,11 +1,16 @@
 """Manage the shared sentence translation catalogue."""
 
 import json
+import time
 from collections.abc import Iterator
 from hashlib import sha256
+from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
-from flask import Blueprint, Response, abort, current_app, render_template, request, stream_with_context
+from flask import (
+    Blueprint, Response, abort, current_app, flash, redirect, render_template, request, stream_with_context, url_for,
+)
 from flask.typing import ResponseReturnValue
 from flask_login import current_user
 from itsdangerous import BadData, URLSafeTimedSerializer
@@ -142,28 +147,31 @@ def _parse_rows(data: bytes) -> tuple[dict[str, tuple[str, str]], list[tuple[int
     return entries, rejected, skipped
 
 
-@sentence_translation_bp.route('/upload', methods=['GET', 'POST'])
-@admin_required
-def upload() -> ResponseReturnValue:
-    if request.method == 'GET':
-        return render_template('admin/sentence_translations/upload.html')
-    file = request.files.get('file')
-    if not file:
-        abort(400, 'Выберите файл JSONL.')
-    data = file.stream.read(_UPLOAD_LIMIT + 1)
-    if len(data) > _UPLOAD_LIMIT:
-        abort(413, 'Размер файла превышает 2 МБ.')
-    action = request.form.get('action')
-    if action not in ('preview', 'apply'):
-        abort(400)
-    signer = URLSafeTimedSerializer(current_app.secret_key, salt='sentence-translation-import')
-    binding = [current_user.id, sha256(data).hexdigest()]
-    if action == 'apply':
+_STAGING_TTL = 1800
+
+
+def _staging_dir() -> Path:
+    folder = Path(current_app.instance_path) / 'sentence-translation-uploads'
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def _stage(data: bytes) -> str:
+    """Keep the previewed file server-side so Apply does not ask for it again."""
+    folder = _staging_dir()
+    cutoff = time.time() - _STAGING_TTL
+    for stale in folder.glob('*.jsonl'):
         try:
-            if signer.loads(request.form.get('preview_token', ''), max_age=1800) != binding:
-                raise BadData('changed file')
-        except BadData:
-            abort(409, 'Файл изменился или предпросмотр устарел. Повторите предпросмотр.')
+            if stale.stat().st_mtime < cutoff:
+                stale.unlink()
+        except OSError:
+            pass
+    upload_id = uuid4().hex
+    (folder / f'{upload_id}.jsonl').write_bytes(data)
+    return upload_id
+
+
+def _import(data: bytes, *, apply: bool) -> tuple[tuple[int, int, int, int, int], list[tuple[int, str]]]:
     entries, rejected, skipped = _parse_rows(data)
     saved = _translations(entries)
     inserted = updated = unchanged = 0
@@ -174,18 +182,55 @@ def upload() -> ResponseReturnValue:
         else:
             inserted += int(old is None)
             updated += int(old is not None)
-            if action == 'apply':
+            if apply:
                 store_translation(source, translation, origin='manual')
-    if action == 'apply' and (inserted or updated or rejected):
-        if inserted or updated:
-            log_admin_action(current_user.id, 'sentence_translation.import', 'sentence_translation', required=True)
-        if rejected:
-            log_admin_action(current_user.id, 'sentence_translation.import_rejected', 'sentence_translation',
-                             required=True)
-        db.session.commit()
-    return render_template('admin/sentence_translations/upload.html',
-                           counts=(inserted, updated, len(rejected), skipped, unchanged),
-                           zip_labels=zip(('Вставлено / будет вставлено', 'Обновлено / будет обновлено', 'Отклонено',
-                                           'Пустых переводов', 'Без изменений'),
-                                          (inserted, updated, len(rejected), skipped, unchanged), strict=True),
-                           rejected=rejected[:100], preview_token=signer.dumps(binding) if action == 'preview' else None)
+    return (inserted, updated, len(rejected), skipped, unchanged), rejected
+
+
+_LABELS = ('Вставлено / будет вставлено', 'Обновлено / будет обновлено', 'Отклонено',
+           'Пустых переводов', 'Без изменений')
+
+
+@sentence_translation_bp.route('/upload', methods=['GET', 'POST'])
+@admin_required
+def upload() -> ResponseReturnValue:
+    if request.method == 'GET':
+        return render_template('admin/sentence_translations/upload.html')
+    action = request.form.get('action')
+    if action not in ('preview', 'apply'):
+        abort(400)
+    signer = URLSafeTimedSerializer(current_app.secret_key, salt='sentence-translation-import')
+    if action == 'preview':
+        file = request.files.get('file')
+        if not file:
+            abort(400, 'Выберите файл JSONL.')
+        data = file.stream.read(_UPLOAD_LIMIT + 1)
+        if len(data) > _UPLOAD_LIMIT:
+            abort(413, 'Размер файла превышает 2 МБ.')
+        counts, rejected = _import(data, apply=False)
+        token = signer.dumps([current_user.id, sha256(data).hexdigest(), _stage(data)])
+        return render_template('admin/sentence_translations/upload.html', counts=counts,
+                               zip_labels=zip(_LABELS, counts, strict=True), rejected=rejected[:100],
+                               preview_token=token)
+    # Apply the exact file that was previewed: the token binds admin, digest and the staged copy.
+    try:
+        user_id, digest, upload_id = signer.loads(request.form.get('preview_token', ''), max_age=_STAGING_TTL)
+    except (BadData, ValueError, TypeError):
+        abort(409, 'Предпросмотр устарел. Загрузите файл ещё раз.')
+    staged = _staging_dir() / f'{upload_id}.jsonl'
+    if user_id != current_user.id or not isinstance(upload_id, str) or not upload_id.isalnum() or not staged.is_file():
+        abort(409, 'Предпросмотр устарел. Загрузите файл ещё раз.')
+    data = staged.read_bytes()
+    if sha256(data).hexdigest() != digest:
+        abort(409, 'Файл изменился. Загрузите файл ещё раз.')
+    (inserted, updated, rejected_count, skipped, unchanged), _ = _import(data, apply=True)
+    if inserted or updated:
+        log_admin_action(current_user.id, 'sentence_translation.import', 'sentence_translation', required=True)
+    if rejected_count:
+        log_admin_action(current_user.id, 'sentence_translation.import_rejected', 'sentence_translation',
+                         required=True)
+    db.session.commit()
+    staged.unlink(missing_ok=True)
+    flash(f'Переводы загружены: добавлено {inserted}, обновлено {updated}, без изменений {unchanged}, '
+          f'отклонено {rejected_count}, пустых {skipped}.', 'success' if not rejected_count else 'warning')
+    return redirect(url_for('.index'))

@@ -50,7 +50,7 @@ def test_summary_detail_export_and_filters(admin_client, translated_book) -> Non
     assert len(all_rows.text.splitlines()) == 3
 
 
-def test_upload_preview_digest_apply_and_replay(admin_client, admin_user, translated_book, tmp_path) -> None:
+def test_upload_preview_then_apply_without_reselecting(admin_client, admin_user, translated_book, tmp_path) -> None:
     source = 'They leave.'
     machine = 'He sees Anna.'
     rows = [
@@ -61,24 +61,33 @@ def test_upload_preview_digest_apply_and_replay(admin_client, admin_user, transl
     ]
     content = '\n'.join(json.dumps(row) for row in rows).encode()
 
-    def post(action: str, data: bytes = content, token: str = ''):
-        return admin_client.post(BASE + '/upload', data={
-            'action': action, 'file': (io.BytesIO(data), 'sentences.jsonl'), 'preview_token': token,
-        })
-
-    preview = post('preview')
+    preview = admin_client.post(BASE + '/upload', data={
+        'action': 'preview', 'file': (io.BytesIO(content), 'sentences.jsonl'),
+    })
     assert preview.status_code == 200 and 'Хеш не совпадает' in preview.text
+    page = BeautifulSoup(preview.text, 'html.parser')
+    assert page.select_one('input[type=file]') is None  # Apply never asks for the file again.
     assert not SentenceTranslation.query.filter_by(source_hash=sentence_hash(source)).first()
     assert not AdminAuditLog.query.filter_by(admin_id=admin_user.id, action='sentence_translation.import').count()
-    token = BeautifulSoup(preview.text, 'html.parser').select_one('[name=preview_token]')['value']
-    assert post('apply', data=content + b'\n', token=token).status_code == 409
-    assert post('preview', data=b'x' * (2 * 1024 * 1024 + 1)).status_code == 413
-    assert post('apply', token=token).status_code == 200
+    token = page.select_one('[name=preview_token]')['value']
+
+    assert admin_client.post(BASE + '/upload', data={'action': 'apply', 'preview_token': 'forged'}).status_code == 409
+    assert admin_client.post(BASE + '/upload', data={
+        'action': 'preview', 'file': (io.BytesIO(b'x' * (2 * 1024 * 1024 + 1)), 'big.jsonl'),
+    }).status_code == 413
+
+    applied = admin_client.post(BASE + '/upload', data={'action': 'apply', 'preview_token': token})
+    assert applied.status_code == 302 and applied.location.rstrip('/').endswith(BASE)
+    summary = admin_client.get(applied.location).text
+    assert 'Переводы загружены: добавлено 1, обновлено 1' in summary
+    assert 'отклонено 1' in summary and 'пустых 1' in summary
     assert SentenceTranslation.query.filter_by(source_hash=sentence_hash(source)).one().translation == 'Они уходят.'
     assert SentenceTranslation.query.filter_by(source_hash=sentence_hash(machine)).one().origin == 'manual'
     assert AdminAuditLog.query.filter_by(admin_id=admin_user.id, action='sentence_translation.import').count() == 1
     assert AdminAuditLog.query.filter_by(admin_id=admin_user.id, action='sentence_translation.import_rejected').count() == 1
-    assert post('apply', token=token).status_code == 200
+
+    # The staged copy is consumed: replaying the same token changes nothing.
+    assert admin_client.post(BASE + '/upload', data={'action': 'apply', 'preview_token': token}).status_code == 409
     assert AdminAuditLog.query.filter_by(admin_id=admin_user.id, action='sentence_translation.import').count() == 1
     assert SentenceTranslation.query.filter_by(source_hash=sentence_hash(source)).count() == 1
     (tmp_path / 'fixture-sentence-translations.jsonl').write_text(admin_client.get(BASE + '/download?all=1').text)
