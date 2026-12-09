@@ -528,7 +528,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--llt-action-on-primary);
+  background: var(--llt-surface-card);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1043,7 +1043,6 @@
 .grammar-stats-empty__text {
   margin: 0;
   font-size: 0.9rem;
-  opacity: 0.9;
   flex: 1;
 }
 
@@ -1054,13 +1053,13 @@
   text-decoration: none;
   white-space: nowrap;
   padding: 0.375rem 0.875rem;
-  background: rgba(var(--llt-action-on-primary-rgb), 0.2);
+  background: var(--llt-action-primary);
   border-radius: 8px;
   transition: background 0.2s;
 }
 
 .grammar-stats-empty__cta:hover {
-  background: rgba(var(--llt-action-on-primary-rgb), 0.3);
+  background: var(--llt-action-hover);
   color: var(--llt-action-on-primary) !important;
 }
 

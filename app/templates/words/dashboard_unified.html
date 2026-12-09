@@ -1,10 +1,10 @@
 {# One daily queue; course progress and personal statistics are secondary. #}
 {% extends "base.html" %}
-{% set cabinet_theme_enabled = true %}
+
 {% block body_class %}dashboard-path-wide dashboard-today{% endblock %}
 {% block extra_css %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/learning-journey.css', v='20261209-brand-1-r1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/learning-journey.css', v='20261209-brand-7') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/books/plan_excerpt.css', v='20261209-brand-1') }}">
 {% if study_start %}<link rel="stylesheet" href="{{ url_for('static', filename='css/onboarding/study-start.css', v='20261209-brand-1-r1') }}">{% endif %}
 {% endblock %}

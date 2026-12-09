@@ -334,30 +334,15 @@
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/llt-chart-theme.js', v='20261209-brand-7') }}"></script>
 <script nonce="{{ csp_nonce }}">
 document.addEventListener('DOMContentLoaded', function() {
-    const chartFont = "'Onest', -apple-system, BlinkMacSystemFont, sans-serif";
-    const charts = [];
-    function applyChartTheme() {
-        const styles = getComputedStyle(document.querySelector('.stats-page'));
-        Chart.defaults.color = styles.getPropertyValue('--stats-text-muted').trim();
-        Chart.defaults.borderColor = styles.getPropertyValue('--stats-border').trim();
-        charts.forEach(chart => chart.update('none'));
-    }
-    if (window.Chart) {
-        Chart.defaults.font.family = chartFont;
-        applyChartTheme();
-        new MutationObserver(applyChartTheme).observe(document.documentElement, {
-            attributes: true, attributeFilter: ['data-theme'],
-        });
-    }
-
     // Accuracy Trend Chart
     {% if accuracy_trend %}
     const accuracyCtx = document.getElementById('accuracy-trend-chart');
     if (window.Chart && accuracyCtx) {
         const accuracyData = {{ accuracy_trend | tojson }};
-        charts.push(new Chart(accuracyCtx, {
+        new Chart(accuracyCtx, {
             type: 'line',
             data: {
                 labels: accuracyData.map(d => {
@@ -367,8 +352,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 datasets: [{
                     label: 'Точность %',
                     data: accuracyData.map(d => d.accuracy),
-                    borderColor: '#f59e0b',
-                    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                    borderColor: (() => window.LLTChartTheme.color('hint-text')),
+                    backgroundColor: (() => window.LLTChartTheme.color('hint-text', .10)),
                     fill: true,
                     tension: 0.3,
                     pointRadius: 3,
@@ -394,7 +379,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     x: {ticks: {maxTicksLimit: 8}}
                 }
             }
-        }));
+        });
     }
     {% endif %}
 
@@ -409,7 +394,7 @@ document.addEventListener('DOMContentLoaded', function() {
             cumulative += d.count;
             return cumulative;
         });
-        charts.push(new Chart(masteredCtx, {
+        new Chart(masteredCtx, {
             type: 'line',
             data: {
                 labels: masteredData.map(d => {
@@ -419,8 +404,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 datasets: [{
                     label: 'Всего выучено (нарастающий итог)',
                     data: cumulativeData,
-                    borderColor: '#10b981',
-                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    borderColor: (() => window.LLTChartTheme.color('success-text')),
+                    backgroundColor: (() => window.LLTChartTheme.color('success-text', .10)),
                     fill: true,
                     tension: 0.3,
                 }]
@@ -434,7 +419,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     x: {ticks: {maxTicksLimit: 8}}
                 }
             }
-        }));
+        });
     }
     {% endif %}
 
@@ -443,7 +428,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const forecastCtx = document.getElementById('review-forecast-chart');
     if (window.Chart && forecastCtx) {
         const forecastData = {{ review_forecast | tojson }};
-        charts.push(new Chart(forecastCtx, {
+        new Chart(forecastCtx, {
             type: 'bar',
             data: {
                 labels: forecastData.map((d, i) => {
@@ -455,8 +440,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 datasets: [{
                     label: 'Карточек к повторению',
                     data: forecastData.map(d => d.count),
-                    backgroundColor: forecastData.map((d, i) =>
-                        i === 0 ? 'rgba(79, 70, 229, 0.85)' : 'rgba(79, 70, 229, 0.45)'),
+                    backgroundColor: ({dataIndex}) =>
+                        dataIndex === 0 ? window.LLTChartTheme.color('brand-accent', .85) : window.LLTChartTheme.color('brand-accent', .45),
                     borderRadius: 6,
                 }]
             },
@@ -476,7 +461,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     y: {beginAtZero: true, ticks: {precision: 0}},
                 }
             }
-        }));
+        });
     }
     {% endif %}
 

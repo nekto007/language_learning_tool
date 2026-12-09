@@ -21,9 +21,9 @@
     <li class="acct-menu__theme" data-theme-control hidden>
         <div class="dropdown-item acct-menu__theme-row">
             <label for="cabinet-theme-choice"><i class="fas fa-adjust fa-fw" aria-hidden="true"></i>{{ _('Тема') }}</label>
-            {{ theme_choice('cabinet-theme-choice', 'acct-select', 'cabinet-theme-scope' if not cabinet_theme_enabled else none) }}
+            {{ theme_choice('cabinet-theme-choice', 'acct-select') }}
         </div>
-        {% if not cabinet_theme_enabled %}<small id="cabinet-theme-scope">{{ _('Для страниц с поддержкой темы') }}</small>{% endif %}
+
     </li>
     <li><hr class="dropdown-divider"></li>
     <li>

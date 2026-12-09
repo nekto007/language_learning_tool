@@ -14,7 +14,7 @@
 {% block og_image %}{{ url_for('seo.og_contrast', a_slug=word_a.english_word|word_slug, b_slug=word_b.english_word|word_slug, _external=True) }}{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/words/public_contrast.css', v='20261209-brand-3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/words/public_contrast.css', v='20261209-brand-7') }}">
 <link rel="canonical" href="{{ canonical_url | default(request.base_url) }}">
 <script type="application/ld+json">
 {

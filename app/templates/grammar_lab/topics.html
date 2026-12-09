@@ -1,5 +1,5 @@
 {% extends "base.html" if current_user.is_authenticated else "public_base.html" %}
-{% set cabinet_theme_enabled = current_user.is_authenticated %}
+
 
 {% block title %}Темы грамматики{% if current_level %} — {{ current_level }}{% endif %} | LLT English{% endblock %}
 
@@ -49,8 +49,8 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/shared.css', v='20261209-brand-4') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/topics.css', v='20261209-brand-4') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/shared.css', v='20261209-brand-7') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grammar/topics.css', v='20261209-brand-7') }}">
 {% endblock %}
 
 {% from 'grammar_lab/_components.html' import progress %}

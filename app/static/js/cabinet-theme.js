@@ -1,5 +1,5 @@
 (function () {
-  const enabled = document.currentScript.hasAttribute('data-cabinet-theme-enabled');
+  const systemOnly = document.currentScript.hasAttribute('data-cabinet-theme-system-only');
   const reader = document.currentScript.hasAttribute('data-cabinet-reader-theme');
   const key = 'llt:theme';
   const modes = ['system', 'light', 'dark'];
@@ -8,19 +8,20 @@
   let choices = [];
   let mode = 'system';
 
-  try {
-    const saved = localStorage.getItem(key);
-    const previous = localStorage.getItem('llt:listening:theme');
-    if (modes.includes(saved)) {
-      mode = saved;
-    } else if (modes.includes(previous)) {
-      mode = previous;
-      localStorage.setItem(key, mode);
-    }
-  } catch (_) { }
+  if (!systemOnly) {
+    try {
+      const saved = localStorage.getItem(key);
+      const previous = localStorage.getItem('llt:listening:theme');
+      if (modes.includes(saved)) {
+        mode = saved;
+      } else if (modes.includes(previous)) {
+        mode = previous;
+        localStorage.setItem(key, mode);
+      }
+    } catch (_) { }
+  }
 
   function applyTheme() {
-    if (!enabled) return;
     const readerTheme = reader && root.dataset.readerTheme;
     const cabinetTheme = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode;
     const effectiveTheme = readerTheme === 'sepia' ? 'light' : readerTheme || cabinetTheme;
@@ -40,7 +41,7 @@
   applyTheme();
   system.addEventListener('change', applyTheme);
   window.addEventListener('storage', event => {
-    if (event.key !== key && event.key !== null) return;
+    if (systemOnly || (event.key !== key && event.key !== null)) return;
     mode = modes.includes(event.newValue) ? event.newValue : 'system';
     choices.forEach(choice => { choice.value = mode; });
     applyTheme();

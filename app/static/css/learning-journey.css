@@ -15,7 +15,7 @@
 .learning-journey__node--completed .learning-journey__circle{color:var(--text-link);border-color:var(--primary-400);background:rgba(var(--primary-500-rgb),.12)}
 .learning-journey__node[aria-current=step] .learning-journey__circle{background:var(--primary-600);color:var(--llt-action-on-primary);border-color:var(--primary-600);box-shadow:0 0 0 5px var(--primary-100)}
 .learning-journey__node a{display:inline-block;min-height:44px;padding-block:10px;color:var(--text-link);font-weight:700}
-.fox-complete{display:flex;gap:24px;align-items:center;background:linear-gradient(135deg,rgba(var(--primary-500-rgb),.12),var(--bg-primary));border-color:var(--primary-200)}
+.fox-complete{display:flex;gap:24px;align-items:center;background:var(--llt-surface-accent);border-color:var(--llt-border-control)}
 .fox-complete__fox{object-fit:cover;border-radius:28px;flex-shrink:0}
 .fox-complete__dismiss{padding:10px 22px;border:0;border-radius:14px;background:var(--primary-600);color:var(--llt-action-on-primary);font-weight:700;min-height:44px}
 .fox-complete--animate .fox-complete__fox{animation:fox-day-hop .65s ease-in-out 2}

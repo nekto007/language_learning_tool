@@ -18,7 +18,7 @@
     width: 36px;
     height: 36px;
     border-radius: var(--radius-md);
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
     text-decoration: none;
     flex-shrink: 0;
     margin-top: 2px;
@@ -33,7 +33,7 @@
 }
 .weekly-plan__subtitle {
     font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
     margin: 0;
 }
 
@@ -50,7 +50,7 @@
 }
 
 .weekly-plan__day {
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--llt-border-control);
     border-radius: var(--radius-md);
     padding: var(--space-3);
     background: var(--color-surface);
@@ -61,9 +61,9 @@
 }
 
 .weekly-plan__day--current {
-    border-color: var(--color-primary, var(--primary-600));
-    background: var(--color-primary-light, #f0f4ff);
-    box-shadow: 0 0 0 2px var(--color-primary, var(--primary-600));
+    border-color: var(--color-primary, var(--llt-action-primary));
+    background: var(--color-primary-light, var(--llt-surface-page));
+    box-shadow: 0 0 0 2px var(--color-primary, var(--llt-action-primary));
 }
 
 .weekly-plan__day--past {
@@ -75,7 +75,7 @@
 }
 
 .weekly-plan__day--secured {
-    border-color: var(--color-success);
+    border-color: var(--llt-success-text);
 }
 
 .weekly-plan__day-header {
@@ -88,7 +88,7 @@
 .weekly-plan__weekday {
     font-size: var(--font-size-xs);
     font-weight: 600;
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.05em;
 }
@@ -101,7 +101,7 @@
 }
 
 .weekly-plan__secured-badge {
-    color: var(--color-success);
+    color: var(--llt-success-text);
     display: flex;
     align-items: center;
 }
@@ -131,8 +131,8 @@
     position: absolute;
     right: -2px;
     bottom: -2px;
-    color: var(--color-success, var(--success-700));
-    background: var(--color-surface, var(--bg-primary));
+    color: var(--llt-success-text);
+    background: var(--color-surface, var(--llt-surface-card));
     border-radius: 50%;
     padding-inline: 2px;
     font-weight: 700;
@@ -147,29 +147,29 @@
     height: 28px;
     border-radius: var(--radius-sm);
     background: var(--color-surface-secondary);
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
 }
 
-.weekly-plan__slot-icon--curriculum { color: var(--color-primary); }
+.weekly-plan__slot-icon--curriculum { color: var(--llt-brand-accent); }
 .weekly-plan__slot-icon--srs { color: var(--color-warning); }
-.weekly-plan__slot-icon--reading { color: var(--color-success); }
-.weekly-plan__slot-icon--listening { color: var(--color-info, #3b82f6); }
-.weekly-plan__slot-icon--writing { color: var(--color-accent, #6366f1); }
-.weekly-plan__slot-icon--error_review { color: var(--color-danger); }
+.weekly-plan__slot-icon--reading { color: var(--llt-brand-accent); }
+.weekly-plan__slot-icon--listening { color: var(--color-info, var(--llt-info-text)); }
+.weekly-plan__slot-icon--writing { color: var(--color-accent, var(--llt-info-text)); }
+.weekly-plan__slot-icon--error_review { color: var(--llt-error-text); }
 
 .weekly-plan__time {
     font-size: var(--font-size-xs);
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
     margin: 0;
 }
 
 .weekly-plan__time--projected {
-    opacity: 0.6;
+    color: var(--llt-text-secondary);
 }
 
 .weekly-plan__progress {
     font-size: var(--font-size-xs);
-    color: var(--color-text-secondary);
+    color: var(--llt-text-secondary);
     margin: 0;
 }
 
@@ -177,7 +177,7 @@
 .weekly-plan__projected-label,
 .weekly-plan__empty-label {
     font-size: var(--font-size-xs);
-    color: var(--color-text-tertiary, var(--color-text-secondary));
+    color: var(--color-text-tertiary, var(--llt-text-secondary));
     margin: 0;
     margin-top: auto;
 }
@@ -185,8 +185,8 @@
 .weekly-plan__cta {
     display: inline-block;
     padding: var(--space-1) var(--space-2);
-    background: var(--color-primary, var(--primary-600));
-    color: #fff;
+    background: var(--llt-action-primary);
+    color: var(--llt-action-on-primary);
     border-radius: var(--radius-sm);
     text-decoration: none;
     font-size: var(--font-size-xs);
@@ -196,6 +196,6 @@
 }
 .weekly-plan__cta:hover,
 .weekly-plan__cta:focus-visible {
-    background: var(--color-primary-dark, var(--primary-800));
-    color: #fff;
+    background: var(--llt-action-hover);
+    color: var(--llt-action-on-primary);
 }

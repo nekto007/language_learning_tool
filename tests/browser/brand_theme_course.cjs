@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const { renderedContrast } = require('./brand_theme.cjs');
 
 const [, , phase, origin, output] = process.argv;
-assert.ok(['before', 'after'].includes(phase) && origin && output, 'before|after, QA origin and output directory are required');
+if (require.main === module) assert.ok(['before', 'after'].includes(phase) && origin && output, 'before|after, QA origin and output directory are required');
 const pageFilter = new RegExp(process.env.LLT_COURSE_QA_FILTER || '.');
 const candidate = phase === 'after';
 const coreLessons = {
@@ -35,9 +35,9 @@ if (process.env.LLT_COURSE_QA_POPULATED_REVIEWS) {
     Object.assign(journeys, { error_review_questions: '/_qa/review/error', phrase_review_questions: '/_qa/review/phrase' });
 }
 
-async function roles(page) {
-    return page.evaluate(() => {
-        const scope = document.querySelector('main') || document.body;
+async function roles(page, scopeSelector = 'main', extraSite = false) {
+    return page.evaluate(({scopeSelector, extraSite}) => {
+        const scope = document.querySelector(scopeSelector) || document.body;
         const root = getComputedStyle(document.documentElement);
         const probe = document.createElement('span');
         probe.hidden = true;
@@ -49,6 +49,8 @@ async function roles(page) {
         const accentSurface = color('surface-accent');
         const action = color('action-primary');
         const actionInk = color('action-on-primary');
+        const siteAction = '.public-nav__link--primary,.land-btn--primary,.land-wod-cta,.auth-submit,.auth-btn,.pdict-btn,.prof-cta__btn,.strk-cta__btn,.cert-cta__btn,.unsubscribe-continue,.unsubscribe-confirm,.placement-primary,.onboarding-start-btn,.onboarding-next-btn,.weekly-plan__cta,.grammar-stats-empty__cta,#preview-register,#landing-share-copy';
+        const siteExample = '.land-wod__example,.public-word-example,.pd-example,.pubw-related-example,.rehearsal-seller,.rehearsal-hint';
         const diagnostics = { primary: [], lightSurfaces: [], gaps: [], examples: [] };
         const counts = { primary: 0, surface: 0, gap: 0, example: 0 };
         function visible(element) {
@@ -61,7 +63,7 @@ async function roles(page) {
         for (const node of scope.querySelectorAll('button, a, input[type="submit"]')) {
             if (!visible(node) || node.matches(':disabled,[aria-disabled="true"]')) continue;
             const style = getComputedStyle(node);
-            if (node.matches('.btn-primary,.lsn-btn--primary,.exam-primary,.mto-submit,.mto-result__btn,.llt-audio__play,.lesson-result__primary,[data-feedback-action],.cp-primary,.module-card-new:not(.module-card-new--completed) .module-card-new__action,.ml-lesson__btn:not(.ml-lesson__btn--completed),.pcat-banner__btn,#show-answer-btn,.li-playback__finish,#btn-next,#submit-btn,.grammar-reference__continue,.grammar-lesson-card__action')) {
+            if (node.matches('.btn-primary,.lsn-btn--primary,.exam-primary,.mto-submit,.mto-result__btn,.llt-audio__play,.lesson-result__primary,[data-feedback-action],.cp-primary,.module-card-new:not(.module-card-new--completed) .module-card-new__action,.ml-lesson__btn:not(.ml-lesson__btn--completed),.pcat-banner__btn,#show-answer-btn,.li-playback__finish,#btn-next,#submit-btn,.grammar-reference__continue,.grammar-lesson-card__action') || extraSite && node.matches(siteAction)) {
                 counts.primary++;
                 if (style.backgroundColor !== action || style.color !== actionInk || style.backgroundImage !== 'none') {
                     diagnostics.primary.push([label(node), style.backgroundColor, style.color, style.backgroundImage]);
@@ -87,7 +89,7 @@ async function roles(page) {
             counts.gap++;
             if (gap < 3) diagnostics.gaps.push([label(node), Math.round(gap * 10) / 10]);
         }
-        for (const node of scope.querySelectorAll('.example-text,.flashcard-example,.example-card,.idiom-example,.rule-example,.grammar-rule-examples > li,.practice-story p,.reading-passage,.final-test-reading-passage,.translation-source-card')) {
+        for (const node of scope.querySelectorAll('.example-text,.flashcard-example,.example-card,.idiom-example,.rule-example,.grammar-rule-examples > li,.practice-story p,.reading-passage,.final-test-reading-passage,.translation-source-card' + (extraSite ? ',' + siteExample : ''))) {
             if (!visible(node)) continue;
             counts.example++;
             const bg = getComputedStyle(node).backgroundColor;
@@ -109,7 +111,7 @@ async function roles(page) {
         }
         probe.remove();
         return { counts, diagnostics };
-    });
+    }, {scopeSelector, extraSite});
 }
 
 const testedStates = {

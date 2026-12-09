@@ -8,7 +8,7 @@
 {% from 'curriculum/lessons/_sentence_topic.html' import sentence_topic %}
 {% set branded_practice = lesson.type in ('reading', 'text', 'listening_quiz', 'listening_immersion_quiz', 'grammar', 'quiz', 'collocation_matching', 'sentence_completion', 'sentence_correction', 'listening_immersion', 'audio_fill_blank', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'final_test') and not reading_preview_endpoint %}
 {% set quiz_family = lesson.type in ('listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'translation_quiz') %}
-{% set cabinet_theme_enabled = true %}
+
 {% set saved_sentence_result = saved_sentence_score is defined and saved_sentence_score is not none %}
 {% block title %}{{ practice_topic(lesson) }} · LLT English{% endblock %}
 {% block head_extra %}

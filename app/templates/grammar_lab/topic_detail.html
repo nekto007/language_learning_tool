@@ -1,5 +1,5 @@
 {% extends "base.html" if current_user.is_authenticated else "public_base.html" %}
-{% set cabinet_theme_enabled = current_user.is_authenticated %}
+
 {% set public_auth_args = {'next': url_for('grammar_lab.topic_detail', slug=topic.slug, return_url=return_url or none)} %}
 
 {% set _title_ru = topic.title_ru or topic.title %}

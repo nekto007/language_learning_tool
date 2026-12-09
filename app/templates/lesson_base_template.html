@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from 'components/_practice_topic.html' import practice_topic %}
-{% set cabinet_theme_enabled = true %}
+
 {% set has_branded_result = lesson.type in ('reading', 'quiz', 'listening_immersion_quiz', 'listening_quiz', 'grammar', 'listening_immersion', 'audio_fill_blank', 'shadow_reading', 'dictation', 'dialogue_completion_quiz', 'ordering_quiz', 'translation', 'translation_quiz', 'writing_prompt') %}
 
 {% block styles %}

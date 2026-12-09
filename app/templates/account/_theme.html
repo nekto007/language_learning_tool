@@ -1,4 +1,4 @@
-{% macro theme_choice(id, classes='', described_by=none) %}
+{% macro theme_choice(id, classes='') %}
 <select class="{{ classes }}" id="{{ id }}" data-cabinet-theme-choice
         {% if described_by %}aria-describedby="{{ described_by }}"{% endif %}>
     <option value="system">{{ _('Как в системе') }}</option>

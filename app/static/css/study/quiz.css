@@ -381,7 +381,7 @@
   width: 300px;
   max-width: 100%;
   padding: 0.875rem 1.25rem;
-  border: 1.5px solid var(--qz-border);
+  border: 1.5px solid var(--llt-border-control);
   border-radius: var(--qz-radius-sm);
   font-size: 1.1rem;
   font-weight: 600;

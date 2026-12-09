@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/achievements.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/achievements.css', v='20261209-brand-7') }}">
 {% endblock %}
 
 {% block title %}Достижения{% endblock %}
@@ -77,13 +77,13 @@
     <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
       {% for cert in level_certificates %}
       <a href="{{ url_for('auth.public_certificate', username=current_user.username, level_code=cert.code) }}"
-         style="display: flex; flex-direction: column; gap: 0.2rem; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.8rem 1.1rem; text-decoration: none; min-width: 150px; background: #fff;">
-        <span style="font-size: 1.25rem; font-weight: 800; color: #4f46e5;">{{ cert.code }}</span>
-        <span style="font-size: 0.8rem; color: #475569;">{{ cert.name }}</span>
+         class="ach-certificate" >
+        <span class="ach-certificate__code" >{{ cert.code }}</span>
+        <span class="ach-certificate__name" >{{ cert.name }}</span>
         {% if cert.completed_at %}
-        <span style="font-size: 0.72rem; color: #94a3b8;">{{ cert.completed_at.strftime('%d.%m.%Y') }}</span>
+        <span class="ach-certificate__date" >{{ cert.completed_at.strftime('%d.%m.%Y') }}</span>
         {% endif %}
-        <span style="font-size: 0.78rem; color: #4f46e5; font-weight: 600; margin-top: 0.25rem;">Открыть и поделиться &rarr;</span>
+        <span class="ach-certificate__link" >Открыть и поделиться &rarr;</span>
       </a>
       {% endfor %}
     </div>

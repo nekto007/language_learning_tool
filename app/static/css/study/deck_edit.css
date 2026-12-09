@@ -424,7 +424,7 @@ textarea.de-field__input {
     align-items: center;
     gap: 6px;
     padding: 0.4rem 0.75rem;
-    background: var(--de-green);
+    background: var(--llt-action-primary);
     color: var(--llt-action-on-primary);
     border: none;
     border-radius: var(--de-radius-xs);
@@ -438,7 +438,7 @@ textarea.de-field__input {
 }
 
 .de-share__copy-btn:hover {
-    background: var(--de-green-dark);
+    background: var(--llt-action-hover);
 }
 
 /* ── Buttons ── */

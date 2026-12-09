@@ -5,22 +5,23 @@
 }
 .rehearsal-header { margin-block-end: 1.25rem; }
 .rehearsal-header h1 { margin: .25rem 0; }
-.rehearsal-context { color: var(--color-text-secondary, #496075); font-size: .9rem; font-weight: 600; }
+.rehearsal-context { color: var(--llt-text-secondary); font-size: .9rem; font-weight: 600; }
 .rehearsal-panel {
-    border: 1px solid var(--color-border, #d8e0e9);
+    border: 1px solid var(--llt-border-control);
     border-radius: 1rem;
-    background: var(--color-surface, #fff);
+    background: var(--color-surface, var(--llt-surface-card));
     padding: clamp(1rem, 4vw, 2rem);
     margin-block-end: 1rem;
     overflow-wrap: anywhere;
 }
 .rehearsal-panel h2 { margin-block-start: 0; }
 .rehearsal-seller, .rehearsal-hint, .rehearsal-repeat {
-    background: var(--color-background, #f1f5fa);
+    background: var(--color-background, var(--llt-surface-page));
     padding: .85rem 1rem;
     border-radius: .75rem;
     margin-block: 1rem;
 }
+.rehearsal-seller, .rehearsal-hint { background: var(--llt-surface-accent); }
 .rehearsal-seller p { margin-block: .35rem; }
 .rehearsal-seller #seller-line { font-size: 1.2rem; }
 .rehearsal-mode { font-size: .9rem; }
@@ -30,7 +31,7 @@
     inline-size: 100%;
     margin-block: .35rem 1rem;
     padding: .65rem;
-    border: 1px solid var(--color-border, #77899b);
+    border: 1px solid var(--llt-border-control);
     border-radius: .5rem;
     font: inherit;
     resize: vertical;
@@ -43,12 +44,12 @@
     inline-size: 100%;
     font: inherit;
     padding: .5rem;
-    border: 1px solid var(--color-border, #77899b);
+    border: 1px solid var(--llt-border-control);
     border-radius: .5rem;
 }
 .rehearsal-actions .btn, .rehearsal-seller .btn { min-block-size: 44px; }
 .rehearsal [hidden] { display: none; }
-.rehearsal :is(a, button, textarea):focus-visible { outline: 2px solid var(--color-primary, #064c9c); outline-offset: 3px; }
+.rehearsal :is(a, button, textarea):focus-visible { outline: 2px solid var(--llt-brand-accent); outline-offset: 3px; }
 .rehearsal-comparison dt { font-weight: 700; }
 .rehearsal-comparison dd { margin-inline-start: 0; }
 @media (max-width: 34rem) {

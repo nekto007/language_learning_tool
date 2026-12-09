@@ -3,10 +3,12 @@
 {% block title %}Learning Insights{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/insights.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/insights.css', v='20261209-brand-7') }}">
 {% endblock %}
 
 {% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/llt-chart-theme.js', v='20261209-brand-7') }}"></script>
 <div class="insights-page">
 
     <!-- Hero -->
@@ -85,7 +87,7 @@
         </div>
         <p class="insights-subtitle">Оценка по шести областям (0–100)</p>
         <div class="skills-radar-wrap">
-            <canvas id="skillsRadarChart" width="300" height="300" aria-label="Radar chart of skill scores"></canvas>
+            <canvas id="skillsRadarChart" aria-label="Radar chart of skill scores"></canvas>
         </div>
         <div class="skills-radar-legend">
             {% set skill_labels = [
@@ -104,11 +106,11 @@
             </div>
             {% endfor %}
         </div>
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+
         <script nonce="{{ csp_nonce }}">
         (function () {
             var ctx = document.getElementById('skillsRadarChart');
-            if (!ctx) return;
+            if (!ctx || !window.Chart) return;
             var scores = [
                 {{ skills_balance.vocabulary }},
                 {{ skills_balance.grammar }},
@@ -131,23 +133,24 @@
                     labels: labels,
                     datasets: [{
                         data: scores,
-                        backgroundColor: 'rgba(124,58,237,0.15)',
-                        borderColor: '#4f46e5',
+                        backgroundColor: (() => window.LLTChartTheme.color('brand-accent', .15)),
+                        borderColor: (() => window.LLTChartTheme.color('brand-accent')),
                         borderWidth: 2,
-                        pointBackgroundColor: '#4f46e5',
+                        pointBackgroundColor: (() => window.LLTChartTheme.color('brand-accent')),
                         pointRadius: 4,
                     }]
                 },
                 options: {
-                    responsive: false,
+                    responsive: true,
+                    maintainAspectRatio: false,
                     scales: {
                         r: {
                             min: 0,
                             max: 100,
-                            ticks: { stepSize: 25, font: { size: 10 }, color: '#64748b' },
-                            grid: { color: '#e2e8f0' },
-                            angleLines: { color: '#e2e8f0' },
-                            pointLabels: { font: { size: 11 }, color: '#0f172a' },
+                            ticks: { stepSize: 25, font: { size: 10 }, color: (() => window.LLTChartTheme.color('text-secondary')) },
+                            grid: { color: (() => window.LLTChartTheme.color('border-subtle')) },
+                            angleLines: { color: (() => window.LLTChartTheme.color('border-subtle')) },
+                            pointLabels: { font: { size: 11 }, color: (() => window.LLTChartTheme.color('text-primary')) },
                         }
                     },
                     plugins: { legend: { display: false } },
@@ -246,7 +249,7 @@
             <div class="weakness-item">
                 <span class="weakness-item__title">{{ g.title }}</span>
                 <div class="weakness-item__bar">
-                    <div class="weakness-item__fill" style="width: {{ g.accuracy }}%; background: {{ '#ef4444' if g.accuracy < 50 else '#f59e0b' if g.accuracy < 70 else '#10b981' }}"></div>
+                    <div class="weakness-item__fill insight-fill--{{ 'error' if g.accuracy < 50 else 'hint' if g.accuracy < 70 else 'success' }}" style="width: {{ g.accuracy }}%"></div>
                 </div>
                 <span class="weakness-item__pct">{{ g.accuracy }}%</span>
             </div>
@@ -270,13 +273,13 @@
         <script nonce="{{ csp_nonce }}">
         (function() {
             var ctx = document.getElementById('grammarMasteryCanvas');
-            if (!ctx) return;
+            if (!ctx || !window.Chart) return;
             var labels = {{ grammar_mastery | map(attribute='title') | list | tojson }};
             var accuracies = [{% for t in grammar_mastery %}{{ t.accuracy }}{% if not loop.last %},{% endif %}{% endfor %}];
             var masteredCounts = [{% for t in grammar_mastery %}{{ t.mastered_count }}{% if not loop.last %},{% endif %}{% endfor %}];
             var totalCounts = [{% for t in grammar_mastery %}{{ t.total_count }}{% if not loop.last %},{% endif %}{% endfor %}];
             var colors = accuracies.map(function(a) {
-                return a < 60 ? 'rgba(239,68,68,0.75)' : a < 80 ? 'rgba(245,158,11,0.75)' : 'rgba(16,185,129,0.75)';
+                return a < 60 ? (() => window.LLTChartTheme.color('error-text', .75)) : a < 80 ? (() => window.LLTChartTheme.color('hint-text', .75)) : (() => window.LLTChartTheme.color('success-text', .75));
             });
             new Chart(ctx, {
                 type: 'bar',
@@ -285,7 +288,7 @@
                     datasets: [{
                         label: 'Точность %',
                         data: accuracies,
-                        backgroundColor: colors,
+                        backgroundColor: context => colors[context.dataIndex](),
                         borderRadius: 4,
                     }]
                 },
@@ -309,7 +312,7 @@
                             min: 0,
                             max: 100,
                             ticks: { callback: function(v) { return v + '%'; } },
-                            grid: { color: 'rgba(0,0,0,0.05)' }
+                            grid: { color: (() => window.LLTChartTheme.color('border-subtle')) }
                         },
                         y: {
                             ticks: { font: { size: 12 } }
@@ -438,7 +441,7 @@
         <script nonce="{{ csp_nonce }}">
         (function() {
             var ctx = document.getElementById('accuracyTrendCanvas');
-            if (!ctx) return;
+            if (!ctx || !window.Chart) return;
             var labels = {{ accuracy_trend.dates | tojson }};
             var srsData = {{ accuracy_trend.srs_accuracy | tojson }};
             var quizData = {{ accuracy_trend.quiz_accuracy | tojson }};
@@ -450,8 +453,8 @@
                         {
                             label: 'Карточки (SRS)',
                             data: srsData,
-                            borderColor: 'rgba(124,58,237,0.85)',
-                            backgroundColor: 'rgba(124,58,237,0.12)',
+                            borderColor: (() => window.LLTChartTheme.color('brand-accent', .85)),
+                            backgroundColor: (() => window.LLTChartTheme.color('brand-accent', .12)),
                             tension: 0.35,
                             fill: false,
                             spanGaps: false,
@@ -461,8 +464,8 @@
                         {
                             label: 'Тесты',
                             data: quizData,
-                            borderColor: 'rgba(16,185,129,0.85)',
-                            backgroundColor: 'rgba(16,185,129,0.12)',
+                            borderColor: (() => window.LLTChartTheme.color('success-text', .85)),
+                            backgroundColor: (() => window.LLTChartTheme.color('success-text', .12)),
                             tension: 0.35,
                             fill: false,
                             spanGaps: false,
@@ -489,7 +492,7 @@
                             min: 0,
                             max: 100,
                             ticks: { callback: function(v) { return v + '%'; }, stepSize: 20 },
-                            grid: { color: 'rgba(0,0,0,0.05)' }
+                            grid: { color: (() => window.LLTChartTheme.color('border-subtle')) }
                         },
                         x: { grid: { display: false } }
                     }
@@ -538,7 +541,7 @@
             <div class="comprehension-row">
                 <span class="comprehension-row__label">{{ item.label }}</span>
                 <div class="comprehension-row__bar-wrap">
-                    <div class="comprehension-row__bar" style="width:{{ item.avg_score }}%; background: {{ '#ef4444' if item.avg_score < 60 else '#f59e0b' if item.avg_score < 80 else '#10b981' }}"></div>
+                    <div class="comprehension-row__bar insight-fill--{{ 'error' if item.avg_score < 60 else 'hint' if item.avg_score < 80 else 'success' }}" style="width:{{ item.avg_score }}%"></div>
                 </div>
                 <span class="comprehension-row__score {% if item.avg_score < 60 %}comprehension-row__score--low{% elif item.avg_score < 80 %}comprehension-row__score--mid{% else %}comprehension-row__score--high{% endif %}">{{ item.avg_score }}%</span>
                 <span class="comprehension-row__count">{{ item.attempt_count }} поп.</span>
@@ -566,13 +569,13 @@
         <script nonce="{{ csp_nonce }}">
         (function() {
             var ctx = document.getElementById('studyTimeDistCanvas');
-            if (!ctx) return;
+            if (!ctx || !window.Chart) return;
             var hours = {{ study_time_dist.hours | tojson }};
             var counts = {{ study_time_dist.counts | tojson }};
             var peakHour = {{ study_time_dist.peak_hour }};
             var labels = hours.map(function(h) { return h + ':00'; });
             var colors = counts.map(function(c, i) {
-                return hours[i] === peakHour ? 'rgba(124,58,237,0.85)' : 'rgba(124,58,237,0.35)';
+                return hours[i] === peakHour ? (() => window.LLTChartTheme.color('brand-accent', .85)) : (() => window.LLTChartTheme.color('brand-accent', .35));
             });
             new Chart(ctx, {
                 type: 'bar',
@@ -580,7 +583,7 @@
                     labels: labels,
                     datasets: [{
                         data: counts,
-                        backgroundColor: colors,
+                        backgroundColor: context => colors[context.dataIndex](),
                         borderRadius: 3,
                     }]
                 },
@@ -593,7 +596,7 @@
                             ticks: {
                                 maxTicksLimit: 12,
                                 font: { size: 10 },
-                                color: '#64748b',
+                                color: (() => window.LLTChartTheme.color('text-secondary')),
                             },
                             grid: { display: false },
                         },
@@ -601,9 +604,9 @@
                             ticks: {
                                 stepSize: 1,
                                 font: { size: 10 },
-                                color: '#64748b',
+                                color: (() => window.LLTChartTheme.color('text-secondary')),
                             },
-                            grid: { color: 'rgba(0,0,0,0.05)' },
+                            grid: { color: (() => window.LLTChartTheme.color('border-subtle')) },
                         }
                     }
                 }

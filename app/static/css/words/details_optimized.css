@@ -427,7 +427,7 @@
 .wdet-status__icon--mastered { background: var(--wdet-primary); }
 .wdet-status__icon--learning { background: var(--wdet-success); }
 .wdet-status__icon--review { background: var(--wdet-info); }
-.wdet-status__icon--new { background: var(--wdet-text-light); }
+.wdet-status__icon--new { background: var(--llt-border-control); }
 
 .wdet-status__title {
   font-size: 1.1rem;

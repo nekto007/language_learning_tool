@@ -43,7 +43,8 @@
     </script>
     {% endif %}
     {% include 'components/_metrika.html' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=20261209-brand-6">
+    <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='4') }}"{% if not current_user.is_authenticated %} data-cabinet-theme-system-only{% endif %}></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261209-brand-7') }}">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",

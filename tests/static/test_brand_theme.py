@@ -118,7 +118,6 @@ def test_vocabulary_surfaces_use_semantic_colors() -> None:
     study = ('collections', 'collections_details', 'topic_details', 'custom_list', 'vocab_map')
     literal = re.compile(r'#[\da-f]{3,8}\b|%23[\da-f]{3,8}\b|\brgba?\(\s*\d|:\s*(?:white|black)\s*;', re.I)
     template_dir = ROOT / 'app/templates'
-    themed = {f'words/{page}.html' for page in cabinet_words} | {f'study/{page}.html' for page in study}
     for name in (
         *(f'words/{page}.html' for page in (*cabinet_words, *public_words, '_word_profile', '_examples', '_status_badge')),
         *(f'study/{page}.html' for page in study),
@@ -126,7 +125,6 @@ def test_vocabulary_surfaces_use_semantic_colors() -> None:
         source = (template_dir / name).read_text()
         assert not STYLE_TAG.search(source), name
         assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), name
-        assert ('cabinet_theme_enabled = true' in source) == (name in themed), name
 
     for name in (
         *(f'css/words/{page}.css' for page in (*cabinet_words[:2], *public_words, 'word_profile')),
@@ -150,10 +148,7 @@ def test_grammar_lab_uses_semantic_colors() -> None:
         if template.name.startswith('_'):
             continue
         assert 'css/grammar/shared.css' in source, template.name
-        expected_flag = (
-            'current_user.is_authenticated' if 'else "public_base.html"' in source else 'true'
-        )
-        assert f'cabinet_theme_enabled = {expected_flag}' in source, template.name
+
 
     for directory, extension in [('css', 'css'), ('js', 'js')]:
         for source_file in (ROOT / 'app/static' / directory / 'grammar').glob(f'*.{extension}'):
@@ -176,12 +171,7 @@ def test_books_and_reader_use_semantic_colors() -> None:
         source = template.read_text()
         assert not STYLE_TAG.search(source), template.name
         assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), template.name
-        if template.stem in ('reader_base', '_lesson_base') or (
-            not template.name.startswith('_')
-            and template.parent.name != 'lessons'
-            and template.stem != 'reader_simple'
-        ):
-            assert 'cabinet_theme_enabled = true' in source, template.name
+
 
     css_path = ROOT / 'app/static/css'
     literal = re.compile(r'#[\da-f]{3,8}\b|%23[\da-f]{3,8}\b|\brgba?\(\s*\d|:\s*(?:white|black)\s*;', re.I)
@@ -205,7 +195,7 @@ def test_books_and_reader_use_semantic_colors() -> None:
 def test_reader_shell_uses_cabinet_theme_and_keeps_reader_measure() -> None:
     shell = (ROOT / 'app/templates/books/reader_base.html').read_text()
     assert shell.index('cabinet-theme.js') < shell.index('design-system.css')
-    assert 'data-cabinet-theme-enabled data-cabinet-reader-theme' in shell
+    assert 'data-cabinet-reader-theme' in shell
     css = (ROOT / 'app/static/css/books/reader_simple.css').read_text()
     assert '--reader-measure: 56ch;' in css
     assert '--reader-leading: var(--llt-type-body-leading);' in css
@@ -224,10 +214,7 @@ def test_course_catalogue_and_lessons_use_semantic_roles() -> None:
         source = template.read_text()
         assert not STYLE_TAG.search(source), template.name
         assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), template.name
-        if template in private:
-            assert '{% set cabinet_theme_enabled = true %}' in source, template.name
-        else:
-            assert 'cabinet_theme_enabled' not in source, template.name
+        assert 'cabinet_theme_enabled' not in source, template.name
 
     css_path = ROOT / 'app/static/css'
     for family in ('curriculum', 'lessons'):
@@ -241,3 +228,64 @@ def test_course_catalogue_and_lessons_use_semantic_roles() -> None:
     assert '--v-accent: var(--llt-info-text);' in vocabulary
     assert '--v-tint: var(--llt-info-bg);' in vocabulary
     assert '--v-action: var(--llt-action-primary);' in vocabulary
+
+
+def test_theme_is_shared_by_the_cabinet_and_public_layouts() -> None:
+    templates = ROOT / 'app/templates'
+    for name in ('base.html', 'public_base.html', 'books/reader_base.html'):
+        source = (templates / name).read_text()
+        assert source.index('cabinet-theme.js') < source.index('design-system.css'), name
+    public = (templates / 'public_base.html').read_text()
+    assert 'if not current_user.is_authenticated %} data-cabinet-theme-system-only' in public
+    menu = (templates / 'account/_menu.html').read_text()
+    assert 'cabinet-theme-scope' not in menu
+
+    direct = {'base.html', 'public_base.html', 'lesson_base_template.html', 'books/reader_base.html'}
+    # Admin has its own layout. Mail clients render the emails independently of the website.
+    pages = {
+        file.relative_to(templates).as_posix(): file.read_text()
+        for file in templates.rglob('*.html')
+        if file.relative_to(templates).parts[0] not in ('admin', 'emails')
+    }
+    parents = {}
+    for name, source in pages.items():
+        extends = re.search(r'{%[-\s]*extends\s+(.+?)\s*-?%}', source)
+        if extends:
+            parents[name] = set(re.findall(r'''["']([^"']+?\.html)["']''', extends[1]))
+    inherited = direct.copy()
+    while covered := {name for name, bases in parents.items() if bases & inherited} - inherited:
+        inherited |= covered
+    inherited |= {'errors/403.html', 'errors/404.html', 'errors/500.html'}
+    standalone = {name for name, source in pages.items()
+                  if name not in inherited and re.search(r'<(?:html|!doctype)\b', source, re.I)}
+    # School and Starter share this standalone document and its deliberately isolated CSP.
+    assert standalone == {'landing/school_a1_pilot.html'}
+    assert not (parents.keys() - inherited)
+    partials = {}
+    for name, source in pages.items():
+        includes = re.findall(r'{%[-\s]*(?:include|import|from)\s+(.+?)\s*-?%}', source)
+        partials[name] = set(re.findall(r'''["']([^"']+?\.html)["']''', ' '.join(includes))) & pages.keys()
+    while covered := {part for name in inherited for part in partials[name]} - inherited:
+        inherited |= covered
+    for name in sorted(inherited):
+        source = pages[name]
+        assert 'cabinet_theme_enabled' not in source, name
+        assert not STYLE_TAG.search(source), name
+        assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), name
+
+
+def test_remaining_site_styles_use_theme_roles() -> None:
+    css = ROOT / 'app/static/css'
+    styles = [
+        'landing/index.css', 'onboarding/placement.css', 'onboarding/wizard.css',
+        'race/today.css', 'rehearsal.css', 'errors.css',
+        'study/achievements.css', 'study/insights.css', 'study/leaderboard.css',
+        'study/plan_calendar.css', 'study/plan_stats.css', 'study/weekly_plan.css',
+        'study/writing_history.css', 'study/writing_review.css',
+        'words/public_dictionary.css', 'words/public_word.css', 'words/public_contrast.css',
+    ]
+    files = [css / name for name in styles] + list((css / 'auth').glob('*.css')) + list((css / 'achievements').glob('*.css'))
+    for file in files:
+        source = _without_comments(file.read_text())
+        assert not COLOR_LITERAL.search(source), file.name
+        assert not re.search(r'var\(--llt-(?:success|error|hint|info)-solid\b', source), file.name

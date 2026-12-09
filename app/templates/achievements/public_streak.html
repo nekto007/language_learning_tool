@@ -1,4 +1,7 @@
 {% extends 'public_base.html' %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/achievements/public_streak.css', v='20261209-brand-7') }}">
+{% endblock %}
 
 {% block title %}{{ profile_user.username }} — Стрик {{ calendar.current_streak }} дней | LLT English{% endblock %}
 
@@ -17,79 +20,13 @@
 {% endblock %}
 
 {% block content %}
-<style>
-.strk-page {
-  --strk-font: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
-  --strk-primary: var(--color-primary, var(--info-600));
-  --strk-gradient: linear-gradient(135deg, var(--color-primary, var(--info-600)) 0%, var(--color-info, #0ea5e9) 100%);
-  --strk-surface: var(--color-surface, #ffffff);
-  --strk-surface-alt: var(--color-surface-alt, #f8fafc);
-  --strk-text: var(--color-text, #0f172a);
-  --strk-text-muted: var(--color-text-muted, #64748b);
-  --strk-border: var(--color-border, #e2e8f0);
-  --strk-radius: 16px;
-  --strk-fire: var(--color-danger, #ef4444);
-  font-family: var(--strk-font);
-  max-width: 700px;
-  margin: 0 auto;
-  padding: 0 1rem 3rem;
-}
-.strk-hero {
-  background: var(--strk-gradient); border-radius: var(--strk-radius);
-  padding: 2rem; margin-bottom: 1.5rem; color: #fff; text-align: center;
-}
-.strk-hero__fire { font-size: 3rem; margin-bottom: 0.5rem; }
-.strk-hero__title { font-size: 1.75rem; font-weight: 800; margin: 0 0 0.25rem; }
-.strk-hero__sub { font-size: 1rem; opacity: 0.9; }
 
-.strk-stats {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1.5rem;
-}
-.strk-stat {
-  background: var(--strk-surface); border: 1px solid var(--strk-border);
-  border-radius: var(--strk-radius); padding: 1rem; text-align: center;
-}
-.strk-stat__value { font-size: 1.5rem; font-weight: 800; color: var(--strk-primary); }
-.strk-stat__label { font-size: 0.75rem; color: var(--strk-text-muted); margin-top: 0.25rem; }
-
-.strk-calendar {
-  background: var(--strk-surface); border: 1px solid var(--strk-border);
-  border-radius: var(--strk-radius); padding: 1.5rem; margin-bottom: 1.5rem;
-}
-.strk-calendar__title { font-size: 1rem; font-weight: 700; color: var(--strk-text); margin: 0 0 1rem; }
-.strk-grid {
-  display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px;
-}
-.strk-day {
-  width: 100%; aspect-ratio: 1; border-radius: 3px;
-  background: var(--strk-surface-alt); border: 1px solid var(--strk-border);
-}
-.strk-day--active { background: var(--color-success, #22c55e); border-color: var(--color-success-strong, #16a34a); }
-
-.strk-share { text-align: center; margin-bottom: 1.5rem; }
-
-.strk-cta {
-  padding: 1.5rem; background: var(--strk-surface-alt); border: 1px solid var(--strk-border);
-  border-radius: var(--strk-radius); text-align: center;
-}
-.strk-cta__text { font-size: 0.95rem; color: var(--strk-text-muted); margin: 0 0 1rem; }
-.strk-cta__btn {
-  display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 2rem;
-  background: var(--strk-gradient); color: #fff !important; border-radius: 10px;
-  font-size: 0.95rem; font-weight: 700; text-decoration: none;
-}
-
-@media (max-width: 640px) {
-  .strk-stats { grid-template-columns: repeat(3, 1fr); }
-  .strk-grid { grid-template-columns: repeat(7, 1fr); }
-}
-</style>
 
 <div class="strk-page">
   {% if not profile_user.profile_is_public %}
-  <div style="background: #fef3c7; border: 1px solid #fcd34d; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.875rem; color: #92400e;">
+  <div class="public-streak-preview" >
     🔒 Страница скрыта настройками приватности — её видите только вы.
-    <a href="{{ url_for('auth.profile') }}" style="color: #92400e; font-weight: 600;">Изменить</a>
+    <a href="{{ url_for('auth.profile') }}" class="public-streak-preview__link" >Изменить</a>
   </div>
   {% endif %}
   <div class="strk-hero">

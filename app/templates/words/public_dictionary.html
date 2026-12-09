@@ -27,7 +27,7 @@
 {% block og_image %}{{ url_for('static', filename='img/dictionary_og.png', _external=True) }}{% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/words/public_dictionary.css', v='20261209-brand-3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/words/public_dictionary.css', v='20261209-brand-7') }}">
 <link rel="canonical" href="{{ _canon_url }}">
 {% if words_page and words_page.has_prev %}
 <link rel="prev" href="{{ _canon_base }}{% if words_page.prev_num and words_page.prev_num > 1 %}?page={{ words_page.prev_num }}{% endif %}">

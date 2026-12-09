@@ -188,8 +188,8 @@
 }
 
 .topics-filter__btn--active {
-  background: var(--grammar-primary);
-  border-color: var(--grammar-primary);
+  background: var(--llt-action-primary);
+  border-color: var(--llt-action-primary);
   color: var(--llt-action-on-primary) !important;
 }
 
@@ -397,8 +397,8 @@
 }
 
 .topics-empty__level-link--all {
-  background: var(--grammar-primary);
-  border-color: var(--grammar-primary);
+  background: var(--llt-action-primary);
+  border-color: var(--llt-action-primary);
   color: var(--llt-action-on-primary) !important;
 }
 

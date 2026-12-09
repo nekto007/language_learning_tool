@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/study/plan_stats.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study/plan_stats.css', v='20261209-brand-7') }}">
 {% endblock %}
 
 {% block title %}Статистика плана{% endblock %}
@@ -68,9 +68,10 @@
 
 
 {% if total_active > 0 %}
-
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/llt-chart-theme.js', v='20261209-brand-7') }}"></script>
 <script nonce="{{ csp_nonce }}">window.PLAN_CHART_DAYS = {{ chart_days | tojson }};</script>
-<script src="{{ url_for('static', filename='js/study/plan_stats.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/study/plan_stats.js', v='20261209-brand-7') }}"></script>
 {% endif %}
 
 {% endblock %}

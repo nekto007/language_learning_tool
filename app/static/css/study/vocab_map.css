@@ -71,7 +71,7 @@
 .vocab-map__legend-dot--green { background: var(--llt-success-solid); }
 .vocab-map__legend-dot--yellow { background: var(--llt-hint-solid); }
 .vocab-map__legend-dot--red { background: var(--llt-error-solid); }
-.vocab-map__legend-dot--gray { background: var(--llt-text-secondary); }
+.vocab-map__legend-dot--gray { background: var(--llt-border-control); }
 
 .vocab-map__grid {
     display: flex;

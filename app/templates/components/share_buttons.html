@@ -13,7 +13,7 @@
 {% endif %}
 {% set text = share_text|default('') %}
 
-<div class="share-buttons {% if variant == 'compact' %}share-buttons--compact{% endif %}">
+<div class="share-buttons{% if variant == 'compact' %} share-buttons--compact{% endif %}">
     <button type="button"
             class="share-btn{% if share_account_style|default(false) %} acct-button{% endif %} share-btn--telegram"
             data-platform="telegram"
@@ -77,96 +77,3 @@
     </button>
     {% endif %}
 </div>
-
-{% if not share_account_style|default(false) %}
-<style>
-.share-buttons {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.share-buttons--compact {
-    gap: 6px;
-}
-
-.share-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    background: #fff;
-    color: #475569;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    font-family: inherit;
-}
-
-.share-btn:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-}
-
-.share-btn--telegram:hover {
-    background: #0088cc;
-    color: #fff;
-    border-color: #0088cc;
-}
-
-.share-btn--whatsapp:hover {
-    background: #25d366;
-    color: #fff;
-    border-color: #25d366;
-}
-
-.share-btn--twitter:hover {
-    background: #111827;
-    color: #fff;
-    border-color: #111827;
-}
-
-.share-btn--linkedin:hover {
-    background: #0077b5;
-    color: #fff;
-    border-color: #0077b5;
-}
-
-.share-btn--copy:hover {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
-}
-
-.share-btn--copy.share-btn--copied {
-    background: #dcfce7;
-    border-color: #86efac;
-    color: #166534;
-}
-
-.share-buttons--compact .share-btn {
-    padding: 6px 10px;
-    font-size: 0.75rem;
-}
-
-.share-buttons--compact .share-btn__label {
-    display: none;
-}
-
-.share-buttons--compact .share-btn svg {
-    width: 16px;
-    height: 16px;
-}
-
-@media (max-width: 640px) {
-    .share-btn__label {
-        display: none;
-    }
-    .share-btn {
-        padding: 8px;
-    }
-}
-</style>
-{% endif %}
