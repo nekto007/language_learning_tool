@@ -240,9 +240,6 @@ def c(monkeypatch):
     monkeypatch.setattr(
         curriculum, "save_writing_attempt", lambda *a, **k: telemetry.append(("writing", a[2]))
     )
-    import app.utils.languagetool as lt
-
-    monkeypatch.setattr(lt, "check_text", lambda *a: None)
     yield SimpleNamespace(
         app=app,
         client=app.test_client(),

@@ -10,7 +10,7 @@ from flask import g
 from app.auth.models import User
 from app.curriculum.models import LessonAttempt, UserWritingAttempt
 from app.curriculum.routes import lessons as routes
-from app.utils import languagetool, time_utils
+from app.utils import time_utils
 from app.utils.db import db
 from tests.api.test_course_receipt_expiry import effects, receipt, sign_in
 from tests.curriculum.test_writing_context import A, ANSWER, B, cards, opened, stored, writing
@@ -30,18 +30,14 @@ def submit(form: dict[str, Any], **updates: object) -> Any:
     return form['client'].post(form['submit_url'], headers=form['headers'], json=form['body'] | updates)
 
 
-def test_exact_retry_after_new_prompt_uses_original_receipt(form: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
-    checks = []
-
-    def check_text(text: str) -> dict:
-        checks.append(text)
-        return {'error_count': 1, 'matches': [{'offset': 0, 'length': 2, 'message': 'Check wording'}]}
-
-    monkeypatch.setattr(languagetool, 'check_text', check_text)
+def test_exact_retry_after_new_prompt_uses_original_receipt(form: dict[str, Any]) -> None:
     first = submit(form)
     assert first.status_code == 200 and first.json['completed']
     row, = stored(form)
     assert first.json['writing_attempt_id'] == row.id
+    assert 'grammar' not in first.json
+    assert row.response_text == ANSWER
+    assert row.grammar_error_count is None and row.grammar_matches is None
     before = (row.id, row.created_at, row.response_text, row.prompt_snapshot)
     after_first = effects(form)
     assert after_first['xp'] == 50 and len(after_first['attempts']) == 1
@@ -52,7 +48,6 @@ def test_exact_retry_after_new_prompt_uses_original_receipt(form: dict[str, Any]
     db.session.commit()
     replay = submit(form, checked_items=list(reversed(A['checklist'])))
     assert replay.status_code == 200 and replay.json == first.json
-    assert checks == []
     assert first.json["writing_xp"] == {"curriculum": 25, "practice": 25}
     assert effects(form) == after_first
     row, = stored(form)
@@ -96,10 +91,15 @@ def test_author_context_csrf_and_old_form(form: dict[str, Any], test_user: User)
     assert not stored(form)
     legacy = {key: value for key, value in form['body'].items() if not key.startswith('writing_')}
     for _ in range(2):
-        assert client.post(form['submit_url'], headers=form['headers'], json=legacy).json['completed']
-    assert len(stored(form)) == 2
-    assert all(row.prompt_snapshot is None and row.web_submission_id is None and row.web_submission_receipt is None
-               for row in stored(form))
+        response = client.post(form['submit_url'], headers=form['headers'], json=legacy)
+        assert response.status_code == 200 and response.json['completed']
+        assert 'grammar' not in response.json
+    attempts = stored(form)
+    assert len(attempts) == 2
+    for row in attempts:
+        assert row.response_text == ANSWER
+        assert row.grammar_error_count is None and row.grammar_matches is None
+        assert row.prompt_snapshot is None and row.web_submission_id is None and row.web_submission_receipt is None
 
 
 def test_incomplete_and_rollback_do_not_claim_receipt(form: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -189,26 +189,3 @@ def test_unfilled_author_template_cannot_advance_web_or_legacy(form: dict[str, A
     accepted = submit(form, response_text='I paused ... then wrote “___”. I liked tea today.',
                       checked_items=[], writing_context=token)
     assert accepted.status_code == 200 and accepted.json['completed']
-
-
-def test_explicit_language_check_checks_context_without_completing(form: dict[str, Any], monkeypatch) -> None:
-    calls = []
-
-    def result(text: str) -> dict:
-        calls.append(text)
-        return {'error_count': 0, 'matches': []}
-
-    monkeypatch.setattr(languagetool, 'is_languagetool_enabled', lambda: True)
-    monkeypatch.setattr(languagetool, 'check_text', result)
-    url = form['submit_url'].removesuffix('/submit') + '/writing-check'
-    before = effects(form)
-    client = form['client']
-    payload = {'text': '  ' + ANSWER, 'writing_context': form['body']['writing_context']}
-    assert client.post(url, json=payload).status_code != 200
-    invalid = client.post(url, headers=form['headers'], json={**payload, 'writing_context': 'bad'})
-    assert invalid.status_code == 400
-    response = client.post(url, headers=form['headers'], json=payload)
-    assert response.status_code == 200 and response.json['grammar']['error_count'] == 0
-    assert calls == [payload['text']]
-    assert effects(form) == before
-    assert not stored(form)

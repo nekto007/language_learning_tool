@@ -4,7 +4,7 @@
 {% set lesson_completion_description = _('Вы завершили письменную практику на английском.') %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/writing-editor.css', v='20261209-brand-6') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/writing-editor.css', v='20261209-writing-editor') }}">
 {% endblock %}
 
 {% block lesson_header %}{% endblock %}
@@ -92,15 +92,6 @@
     <button class="writing-editor__link" type="button" id="writing-undo" hidden>{{ _('Отменить изменение') }}</button>
   </div>
 
-  {% if languagetool_enabled %}
-  <div class="writing-editor__language">
-    <button type="button" class="btn writing-editor__check" id="writing-language-check"
-            aria-describedby="writing-language-note" disabled>{{ _('Проверить текст') }}</button>
-    <p id="writing-language-note" class="writing-editor__note">{{ _('Проверка грамматики и орфографии.') }}</p>
-    <div id="grammar-feedback" class="writing-editor__diagnostics" aria-live="polite" hidden></div>
-  </div>
-  {% endif %}
-
   {% if hint_words or template_text or example_response %}
   <div class="writing-editor__helpers">
     {% if hint_words %}
@@ -129,8 +120,8 @@
   </div>
   {% endif %}
 
-  <section class="writing-prompt-checklist-section" id="checklist-section" aria-labelledby="writing-checklist-title">
-    <h2 id="writing-checklist-title">{{ _('Самопроверка') }}</h2>
+  <section class="writing-prompt-checklist-section" id="checklist-section" aria-labelledby="wp-checklist-title">
+    <h2 id="wp-checklist-title">{{ _('Самопроверка') }}</h2>
     <p class="writing-editor__note">
       {{ _('Проверьте, что выразили эти мысли подходящими английскими выражениями.') if introduction_actions
          else _('Отметки помогут проверить текст перед сохранением.') }}
@@ -174,7 +165,6 @@ const WP_EDITOR = document.getElementById('writing-response');
 const WP_COMPLETED = {{ saved_writing | tojson }};
 const WP_PLAN = {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
 let writingUndo = null;
-let writingCheckBusy = false;
 const WRITING_DRAFT_KEY = 'llt:writing:{{ current_user.id }}:{{ lesson.id }}';
 const WRITING_CONTEXT = {{ writing_context | default(none) | tojson }};
 const WRITING_DRAFT_REVISION = JSON.stringify({version: {{ issued_writing_version | default(lesson.content_version) | default(0, true) | tojson }}, content: {{ issued_writing_content | default(lesson.content) | tojson }}});
@@ -309,11 +299,6 @@ function rememberWritingEdit() {
   writingUndo = {text: WP_EDITOR.value, start: WP_EDITOR.selectionStart, end: WP_EDITOR.selectionEnd};
 }
 
-function invalidateWritingCheck() {
-  const box = document.getElementById('grammar-feedback');
-  if (box) { box.hidden = true; box.replaceChildren(); }
-}
-
 function insertWritingChip(word) {
   if (writingFinished || writingBusy) return;
   rememberWritingEdit();
@@ -324,7 +309,6 @@ function insertWritingChip(word) {
   const suffix = after && !/^\s|^[.,!?;:]/.test(after) ? ' ' : '';
   WP_EDITOR.setRangeText(prefix + word + suffix, start, end, 'end');
   WP_EDITOR.focus();
-  invalidateWritingCheck();
   updateWritingProgress();
 }
 
@@ -334,7 +318,6 @@ function insertTemplate(tpl) {
   rememberWritingEdit();
   WP_EDITOR.value = tpl;
   WP_EDITOR.focus();
-  invalidateWritingCheck();
   updateWritingProgress();
 }
 
@@ -350,12 +333,10 @@ document.getElementById('writing-undo').addEventListener('click', () => {
   WP_EDITOR.setSelectionRange(writingUndo.start, writingUndo.end);
   WP_EDITOR.focus();
   writingUndo = null;
-  invalidateWritingCheck();
   updateWritingProgress();
 });
 WP_EDITOR.addEventListener('input', () => {
   writingUndo = null;
-  invalidateWritingCheck();
   updateWritingProgress();
 });
 
@@ -459,8 +440,6 @@ function updateWritingProgress() {
   if (bar) bar.value = minWords ? words : sentences;
   renderWritingVolume(state);
   document.getElementById('writing-undo').hidden = !writingUndo;
-  const lt = document.getElementById('writing-language-check');
-  if (lt) lt.disabled = !text.trim() || writingBusy || writingCheckBusy || writingFinished;
   _autoCheckChecklist(text);
   renderWritingReadiness(state);
   saveWritingDraft();
@@ -642,87 +621,6 @@ async function sendWritingSubmission(submission) {
     showWritingPending(pendingMessage);
   }
 }
-
-async function checkWritingLanguage() {
-  if (!WP_EDITOR.value.trim() || writingBusy || writingCheckBusy || writingFinished) return;
-  const text = WP_EDITOR.value;
-  const box = document.getElementById('grammar-feedback');
-  const control = document.getElementById('writing-language-check');
-  writingCheckBusy = true;
-  control.disabled = true;
-  box.hidden = false;
-  box.classList.remove('writing-editor__notice');
-  box.textContent = 'Проверяем текст…';
-  try {
-    const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
-    const response = await fetch({{ url_for('curriculum_lessons.check_writing_text', lesson_id=lesson.id) | tojson }}, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': token},
-      body: JSON.stringify({text, writing_context: WRITING_CONTEXT}),
-    });
-    if (!response.ok) throw new Error('LanguageTool unavailable');
-    const data = await response.json();
-    if (WP_EDITOR.value === text && !writingFinished) renderWritingLanguage(data.grammar, text);
-  } catch (_) {
-    if (WP_EDITOR.value === text && !writingFinished) {
-      box.classList.add('writing-editor__notice');
-      box.textContent = 'Проверка текста сейчас недоступна. Работу можно сдать без неё.';
-    }
-  } finally {
-    writingCheckBusy = false;
-    control.disabled = !WP_EDITOR.value.trim() || writingBusy || writingFinished;
-  }
-}
-
-function renderWritingLanguage(grammar, text) {
-  const box = document.getElementById('grammar-feedback');
-  box.replaceChildren();
-  const findings = document.createElement('ul');
-  (grammar.matches || []).forEach(match => {
-    const start = match.offset, end = start + match.length;
-    if (!Number.isInteger(start) || !Number.isInteger(match.length) || start < 0 || end < start || end > text.length) return;
-    const item = document.createElement('li');
-    const original = text.slice(start, end);
-    const description = document.createElement('p');
-    description.textContent = (original ? '«' + original + '» · ' : '') + match.message;
-    item.append(description);
-    for (const replacement of match.replacements || []) {
-      const apply = document.createElement('button');
-      apply.type = 'button';
-      apply.className = 'writing-editor__link';
-      apply.textContent = replacement ? 'Применить: ' + replacement : 'Применить удаление';
-      apply.addEventListener('click', () => {
-        if (writingBusy || writingFinished || WP_EDITOR.value !== text
-            || WP_EDITOR.value.slice(start, end) !== original) return;
-        rememberWritingEdit();
-        WP_EDITOR.setRangeText(replacement, start, end, 'end');
-        WP_EDITOR.focus();
-        invalidateWritingCheck();
-        updateWritingProgress();
-      });
-      item.append(apply);
-    }
-    const skip = document.createElement('button');
-    skip.type = 'button';
-    skip.className = 'writing-editor__link';
-    skip.textContent = 'Пропустить';
-    skip.addEventListener('click', () => {
-      item.remove();
-      const next = findings.querySelector('button');
-      if (next) next.focus({preventScroll: true});
-      else {
-        box.textContent = 'Замечания просмотрены.';
-        document.getElementById('writing-language-check').focus({preventScroll: true});
-      }
-    });
-    item.append(skip);
-    findings.append(item);
-  });
-  if (findings.childElementCount) box.append(findings);
-  else box.textContent = grammar.error_count ? 'Проверка не вернула доступных подсказок.' : 'Автоматическая проверка не нашла ошибок.';
-}
-
-document.getElementById('writing-language-check')?.addEventListener('click', checkWritingLanguage);
 
 function showResult(data, silent = false) {
   document.querySelector('.writing-editor').hidden = true;

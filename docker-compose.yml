@@ -70,7 +70,6 @@ services:
       - ./uploads/covers:/app/uploads/covers
     environment:
       <<: *app_environment
-      LANGUAGETOOL_URL: ${LANGUAGETOOL_URL:-}
 
   scheduler:
     <<: *app_runtime

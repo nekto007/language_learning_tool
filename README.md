@@ -69,32 +69,8 @@ the release after correcting the cause. Restarting web only restarts Gunicorn.
 
 Publish learning materials through the admin panel. Under **Контент → Пакеты контента**, upload a ZIP of course module JSON files or individual final tests identified by their existing `external_key`. Review the targets and select **Применить пакет**. The same page links to the import forms for Grammar Lab exercises, dictionary entries, and books.
 
-#### Retiring the bundled LanguageTool container
-
-Writing lessons work with `LANGUAGETOOL_URL` unset or empty. Grammar and spelling
-hints are available when you set it to the base URL of a separately managed
-LanguageTool server reachable from web.
-
-If an existing installation used `http://languagetool:8010`, remove that
-value from `.env` and from the deployment shell environment, or replace it
-with the external server URL. Recreate web to apply the new configuration.
-
-```bash
-docker compose up -d --build web
-```
-
-If the former container remains, check its Compose project and service labels.
-
-```bash
-docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }} {{ index .Config.Labels "com.docker.compose.service" }}' language_learning_tool_languagetool
-```
-
-When the labels match this deployment and the `languagetool` service, stop and
-remove that container.
-
-```bash
-docker stop language_learning_tool_languagetool && docker rm language_learning_tool_languagetool
-```
+LanguageTool has been removed.
+You can remove `LANGUAGETOOL_URL` from `.env` because the application no longer reads it.
 
 ### Local Development
 

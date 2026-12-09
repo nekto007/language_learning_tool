@@ -87,22 +87,6 @@
 .writing-editor__progress::-webkit-progress-bar { background: var(--writing-line); }
 .writing-editor__progress::-webkit-progress-value { background: var(--writing-action); }
 .writing-editor__progress::-moz-progress-bar { background: var(--writing-action); }
-.writing-editor__language { display: grid; gap: .5rem; }
-.writing-editor .writing-editor__check {
-  width: 100%;
-  min-height: 48px;
-  border: 1px solid var(--writing-line);
-  border-radius: 12px;
-  background: var(--writing-tint);
-  color: var(--writing-accent);
-  font-weight: 600;
-}
-.writing-editor .writing-editor__check:hover:enabled { border-color: var(--writing-accent); }
-.writing-editor .writing-editor__check:disabled {
-  opacity: 1;
-  color: var(--writing-muted);
-  background: var(--writing-card);
-}
 .writing-editor :is(summary, .writing-editor__link, .wp-hint-chip),
 .writing-receipt summary {
   min-height: 44px;
@@ -183,17 +167,16 @@
   background: transparent;
   border: 0;
 }
-.writing-editor :is(.writing-editor__notice, .writing-editor__diagnostics) {
+.writing-editor .writing-editor__notice {
   margin: 0;
   padding: .8rem 1rem;
   border: 0;
   border-radius: 12px;
-  color: var(--writing-ink);
-  background: var(--writing-tint);
+  color: var(--writing-note-ink);
+  background: var(--writing-note);
 }
-.writing-editor .writing-editor__notice { color: var(--writing-note-ink); background: var(--writing-note); }
 .writing-editor .writing-editor__notice a { color: inherit; }
-.writing-editor :is(.writing-editor__notice, .writing-editor__diagnostics) ul { margin: 0; padding-inline-start: 1.25rem; }
+.writing-editor .writing-editor__notice ul { margin: 0; padding-inline-start: 1.25rem; }
 .writing-editor #submit-btn { width: 100%; min-height: 52px; border-radius: 12px; }
 .writing-editor #submit-btn:enabled { color: var(--llt-action-on-primary); background: var(--writing-action); border-color: var(--writing-action); }
 .writing-editor #submit-btn:enabled:hover { background: var(--writing-hover); }

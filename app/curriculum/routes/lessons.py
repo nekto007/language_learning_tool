@@ -33,7 +33,7 @@ from app.curriculum.service import (
 from app.curriculum.validators import ProgressUpdateSchema, validate_request_data
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
-from app.curriculum.writing_policy import DEFAULT_CHECKLIST, MAX_WRITING_LENGTH, WritingPolicy, writing_counts
+from app.curriculum.writing_policy import DEFAULT_CHECKLIST, WritingPolicy, writing_counts
 
 _DEFAULT_WRITING_CHECKLIST = list(DEFAULT_CHECKLIST)
 
@@ -2176,7 +2176,6 @@ def writing_prompt_lesson(lesson_id: int):
     words_required = _writing_words_required(lesson)
     policy = WritingPolicy.from_content(content, words_required=words_required)
     from app.curriculum.writing_reviews import enabled as writing_reviews_enabled
-    from app.utils.languagetool import is_languagetool_enabled
 
     display_progress = retry_display_progress(progress)
     is_completed = bool(display_progress and display_progress.status == 'completed')
@@ -2202,7 +2201,6 @@ def writing_prompt_lesson(lesson_id: int):
         hint_words=content.get('hint_words') or [],
         checklist=policy.checklist,
         writing_policy=policy,
-        languagetool_enabled=is_languagetool_enabled(),
         writing_reviews_enabled=writing_reviews_enabled(),
         saved_writing=saved_writing,
         writing_context=writing_context,
@@ -2232,34 +2230,6 @@ def _saved_writing_result(lesson_id: int, user_id: int, progress: LessonProgress
     return result
 
 
-@lessons_bp.post('/api/lesson/<int:lesson_id>/writing-check')
-@login_required
-@limiter.limit("15 per minute", key_func=get_authenticated_user_key)
-@require_lesson_access
-def check_writing_text(lesson_id: int) -> Response | tuple[Response, int]:
-    from app.curriculum.writing_context import resolve_web_context
-    from app.utils.languagetool import check_text, is_languagetool_enabled
-
-    lesson = Lessons.query.get_or_404(lesson_id)
-    if lesson.type != 'writing_prompt' or not is_languagetool_enabled():
-        return jsonify(success=False, error='writing_check_unavailable'), 404
-    data = request.get_json(silent=True)
-    text = data.get('text') if isinstance(data, dict) else None
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_WRITING_LENGTH:
-        return jsonify(success=False, error='invalid_input'), 400
-    _, error = resolve_web_context(
-        data.get('writing_context'), lesson, current_user.id, words_required=_writing_words_required(lesson),
-    )
-    if error:
-        return jsonify(success=False, error=error), {
-            'access_denied': 403, 'lesson_changed': 409, 'invalid_writing_context': 400,
-        }[error]
-    checked = check_text(text)
-    if checked is None:
-        return jsonify(success=False, error='writing_check_unavailable'), 503
-    return jsonify(success=True, grammar=checked)
-
-
 def _process_writing_prompt_submission(
     lesson: 'Lessons', user_id: int, data: dict, *, prompt_snapshot: dict[str, str | None] | None = None,
     web_submission_id: str | None = None,
@@ -2275,14 +2245,9 @@ def _process_writing_prompt_submission(
         return result
 
     response_text = result['response_text']
-    grammar_check = None
-    if web_submission_id is None:
-        from app.utils.languagetool import check_text
-        grammar_check = check_text(response_text)
-
     writing_attempt = save_writing_attempt(
         user_id, lesson.id, response_text, result['checklist_completed'], db,
-        grammar_check=grammar_check, prompt_snapshot=prompt_snapshot, web_submission_id=web_submission_id,
+        prompt_snapshot=prompt_snapshot, web_submission_id=web_submission_id,
     )
     if writing_attempt is not None and prompt_snapshot is not None:
         result['writing_attempt_id'] = writing_attempt.id
@@ -2352,11 +2317,6 @@ def _process_writing_prompt_submission(
         db.session.rollback()
         logger.warning(f"Writing achievements check failed for user {user_id}: {ach_err}")
 
-    result['grammar'] = {
-        'checked': grammar_check is not None,
-        'error_count': grammar_check['error_count'] if grammar_check else None,
-        'matches': grammar_check['matches'] if grammar_check else [],
-    }
     if example_response := content.get('example_response'):
         result['example_response'] = example_response
 

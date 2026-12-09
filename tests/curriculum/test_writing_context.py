@@ -12,7 +12,6 @@ from flask.testing import FlaskClient
 from app.api.native_lessons import _signer
 from app.auth.models import User
 from app.curriculum.models import LessonProgress, UserWritingAttempt, save_writing_attempt
-from app.utils import languagetool
 from app.utils.db import db
 from tests.api.test_course_receipt_expiry import effects, receipt, sign_in
 from tests.api.test_native_quiz_disputes import _headers
@@ -23,8 +22,7 @@ ANSWER = 'We shared a meal in the garden.'
 
 
 @pytest.fixture
-def writing(receipt: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:  # noqa: F811
-    monkeypatch.setattr(languagetool, 'check_text', lambda *_: None)
+def writing(receipt: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
     lesson = receipt['lesson']
     lesson.type, lesson.title, lesson.content = 'writing_prompt', 'A train trip', A
     db.session.commit()
@@ -145,8 +143,12 @@ def test_bound_history_keeps_writing_when_reimport_changes_current_lesson_type(
     web = app.test_client()
     sign_in(web, app, student)
     snapshot = {'title': lesson.title, 'prompt': A['prompt'], 'translation': None}
-    save_writing_attempt(student.id, lesson.id, 'A saved response about the train.', True, db, prompt_snapshot=snapshot)
-    save_writing_attempt(student.id, lesson.id, 'A legacy response.', True, db)
+    bound_attempt = save_writing_attempt(
+        student.id, lesson.id, 'A saved response about the train.', True, db, prompt_snapshot=snapshot,
+    )
+    bound_attempt.grammar_error_count = 2
+    legacy_attempt = save_writing_attempt(student.id, lesson.id, 'A legacy response.', True, db)
+    legacy_attempt.grammar_error_count = 0
     db.session.commit()
     assert len(cards(web)) == 2
     for lesson_type, content, expected in (
@@ -163,12 +165,14 @@ def test_bound_history_keeps_writing_when_reimport_changes_current_lesson_type(
         assert card.select_one('.writing-history__type-badge--writing_prompt')
         assert card.select_one('.writing-history__prompt').text == A['prompt']
         assert card.select_one('.writing-history__preview').text == 'A saved response about the train.'
+        assert 'замечаний: 2' in card.select_one('.writing-history__rejected').text
         assert 'A legacy response.' not in filtered.text
     g.pop('_login_user', None)
     translated = web.get('/study/writing?type=translation')
     card, = BeautifulSoup(translated.data, 'html.parser').select('.writing-history__item')
     assert card.select_one('.writing-history__prompt').text == 'A different current exercise.'
     assert card.select_one('.writing-history__preview').text == 'A legacy response.'
+    assert 'грамматика ок' in card.select_one('.writing-history__published').text
 
 
 @pytest.mark.parametrize('old_token', [False, True])
@@ -196,7 +200,9 @@ def test_native_bound_attempt_and_replay_after_edit(
     )}}
     submitted = native.post(endpoint + '/submit', headers=headers, json=body)
     assert submitted.status_code == 200 and submitted.json['completed']
+    assert 'grammar' not in submitted.json
     attempt, = stored(writing)
+    assert attempt.grammar_error_count is None and attempt.grammar_matches is None
     assert submitted.json.get('writing_attempt_id') == (None if old_token else attempt.id)
     assert attempt.prompt_snapshot == (None if old_token else proof)
     assert attempt.response_text == 'The train took us to the coast.'

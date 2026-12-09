@@ -71,14 +71,13 @@ def test_late_legacy_http_submit_returns_conflict_without_touching_native_receip
     assert len(attempts) == 1
 
 
-def test_completed_native_writing_allows_intentional_legacy_web_practice_repeat(course, monkeypatch):
+def test_completed_native_writing_allows_intentional_legacy_web_practice_repeat(course):
     from app.utils.db import db
     lesson = course[2]
     lesson.type = 'writing_prompt'
     lesson.content = {'prompt': 'Introduce yourself.', 'min_words': 1, 'min_sentences': 1,
                       'checklist': ['Name', 'Place'], 'min_checklist': 2}
     db.session.commit()
-    monkeypatch.setattr('app.utils.languagetool.check_text', lambda *a, **kw: None)
     first = submit(course, document(course), {'0': json.dumps({
         'text': 'Hello from the fixture.', 'checked': ['Name', 'Place']})})
     assert first.status_code == 200 and first.json['completed']
