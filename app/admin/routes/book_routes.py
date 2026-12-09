@@ -526,16 +526,24 @@ def book_publication(book_id: int) -> ResponseReturnValue:
         abort(400)
     book = Book.query.filter_by(id=book_id).with_for_update().populate_existing().first_or_404()
     publish = action == 'publish'
+    from app.auth.routes import get_safe_redirect_url
+
+    # The book list publishes in place; the card stays the default destination.
+    candidate = request.form.get('next')
+    back = url_for('.edit_book', book_id=book_id)
+    if candidate and get_safe_redirect_url(candidate, '.books') == candidate:
+        back = candidate
     if publish and not db.session.query(book_has_text(book_id)).scalar():
         flash('Сначала добавьте текст, пригодный для чтения.', 'warning')
-        return redirect(url_for('.edit_book', book_id=book_id), code=303)
+        return redirect(back, code=303)
     if book.is_published != publish:
         book.is_published = publish
         log_admin_action(current_user.id, f'book.{action}', target_type='book', target_id=book.id, required=True)
         db.session.commit()
         clear_admin_cache()
-        flash('Книга опубликована.' if publish else 'Книга снята с публикации.', 'success')
-    return redirect(url_for('.edit_book', book_id=book_id), code=303)
+        flash(f'Книга «{book.title}» опубликована.' if publish else f'Книга «{book.title}» снята с публикации.',
+              'success')
+    return redirect(back, code=303)
 
 
 @book_bp.get('/books/<int:book_id>/chapters')
