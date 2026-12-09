@@ -96,6 +96,8 @@
     const translateTrigger = document.getElementById('reader-sentence-trigger');
     const dialog = document.getElementById('readerPhrase');
     if (!dialog) return;
+    // Phrase saving needs the study module; translating a selection does not.
+    const canSave = Boolean(dialog.dataset.endpoint);
     const status = document.getElementById('reader-phrase-status');
     const translation = document.getElementById('reader-phrase-translation');
     const fields = document.getElementById('reader-phrase-fields');
@@ -125,14 +127,14 @@
                     const end = charOffset(paragraph, range.endContainer, range.endOffset);
                     candidate = {
                         selection: {paragraph: paragraphIndex.get(paragraph), start, end, revision: reader.dataset.revision},
-                        saveable: [...selected].length <= 200,
+                        saveable: canSave && [...selected].length <= 200,
                         sentence: sourceSpan(paragraph, start + [...raw].length - [...raw.trimStart()].length,
                             end - ([...raw].length - [...raw.trimEnd()].length)),
                     };
                 }
             }
         }
-        trigger.hidden = !candidate?.saveable;
+        if (trigger) trigger.hidden = !candidate?.saveable;
         if (translateTrigger) translateTrigger.hidden = !candidate?.sentence;
     }
 
@@ -175,7 +177,7 @@
         returnFocus = document.activeElement;
         const ticket = ++operation;
         result.hidden = fields.hidden = true;
-        trigger.hidden = true;
+        if (trigger) trigger.hidden = true;
         if (translateTrigger) translateTrigger.hidden = true;
         dialog.showModal();
         status.textContent = withTranslation ? 'Переводим…' : 'Открываем фразу…';

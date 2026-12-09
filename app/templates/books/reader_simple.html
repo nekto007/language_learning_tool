@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261209-sentence-translation-manual') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-selection-without-study') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -124,10 +124,11 @@
 
         </article>
     </main>
-    {% if phrase_url %}
+    {# Translating a selection does not depend on being allowed to save phrases (study module). #}
+    {% if phrase_url or sentence_url %}
     <div class="rdr-phrase-trigger">
         {% if sentence_url %}<button type="button" class="rdr-bottom-btn" id="reader-sentence-trigger" hidden>Перевести</button>{% endif %}
-        <button type="button" class="rdr-bottom-btn rdr-bottom-btn--primary" id="reader-phrase-trigger" hidden>Сохранить фразу</button>
+        {% if phrase_url %}<button type="button" class="rdr-bottom-btn rdr-bottom-btn--primary" id="reader-phrase-trigger" hidden>Сохранить фразу</button>{% endif %}
     </div>
     {% endif %}
     <!-- Translation popup -->
@@ -221,14 +222,14 @@
     </div>
 </dialog>
 
-{% if phrase_url %}
+{% if phrase_url or sentence_url %}
 <dialog class="rdr-panel" id="readerPhrase" aria-labelledby="readerPhraseTitle"
-        data-endpoint="{{ phrase_url }}" data-back="{{ back_url }}" data-plan="{{ plan_mode|tojson }}">
+        {% if phrase_url %}data-endpoint="{{ phrase_url }}" {% endif %}data-back="{{ back_url }}" data-plan="{{ plan_mode|tojson }}">
     <header class="rdr-panel-header">
         <h2 id="readerPhraseTitle">Фраза из книги</h2>
         <button type="button" class="rdr-control" data-phrase-close aria-label="Закрыть">×</button>
     </header>
-    <form method="post" action="{{ phrase_url }}" class="rdr-phrase-form">
+    <form method="post"{% if phrase_url %} action="{{ phrase_url }}"{% endif %} class="rdr-phrase-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <p id="reader-phrase-status" role="status" aria-live="polite"></p>
         <div id="reader-phrase-fields" hidden>
@@ -1272,7 +1273,7 @@ document.addEventListener('keydown', (e) => {
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
 {% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
-{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261209-sentence-translation-manual') }}"></script>{% endif %}
+{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-selection-without-study') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">
 (function() {

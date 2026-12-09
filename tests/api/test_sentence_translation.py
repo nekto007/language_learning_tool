@@ -195,3 +195,22 @@ def test_manual_translations_work_without_a_provider(configured_reader, native_a
     assert missing.status_code == 404 and missing.json['error'] == 'translation_not_ready'
     assert not SentenceTranslationUsage.query.filter_by(user_id=user.id).count()
     assert 'translation_not_ready' in EXPECTED_OUTCOME_CODES
+
+
+def test_selection_translation_does_not_need_phrase_saving(configured_reader, monkeypatch) -> None:
+    """Without the study module the phrase endpoint is absent, but selection translation must stay."""
+    from app.modules.service import ModuleService
+
+    client, _, _, book, _ = configured_reader
+    original = ModuleService.is_module_enabled_for_user
+
+    def without_study(user_id, code):
+        return False if code == 'study' else original(user_id, code)
+
+    monkeypatch.setattr(ModuleService, 'is_module_enabled_for_user', staticmethod(without_study))
+    html = client.get(f'/read/{book.id}?chapter=1', follow_redirects=True).get_data(as_text=True)
+    assert 'id="reader-sentence-trigger"' in html
+    assert 'id="readerPhrase"' in html
+    assert 'id="reader-phrase-trigger"' not in html
+    assert 'data-endpoint=' not in html.split('id="readerPhrase"', 1)[1].split('>', 1)[0]
+    assert 'js/books/reader_selection.js' in html
