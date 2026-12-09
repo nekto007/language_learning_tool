@@ -116,6 +116,8 @@
     let opened;
     let operation = 0;
     let returnFocus;
+    let placeDialog = null;
+    if (window.ResizeObserver) new ResizeObserver(() => { if (dialog.open) placeDialog?.(); }).observe(dialog);
 
     function updateSelection() {
         if (pressed || dialog.open) return;
@@ -141,7 +143,36 @@
         }
         if (trigger) trigger.hidden = !candidate?.saveable;
         if (translateTrigger) translateTrigger.hidden = !candidate?.sentence;
+        placeBar();
     }
+
+    // Keep the actions next to the selected text instead of a far corner of the page.
+    const bar = (translateTrigger || trigger)?.parentElement;
+    function placeBar() {
+        if (!bar) return;
+        const selection = window.getSelection();
+        const rect = candidate && selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
+        if (!rect || (!rect.width && !rect.height)) {
+            bar.classList.remove('rdr-phrase-trigger--floating');
+            return;
+        }
+        bar.classList.add('rdr-phrase-trigger--floating');
+        const gap = 8;
+        const margin = 12;
+        const width = bar.offsetWidth;
+        const height = bar.offsetHeight;
+        // Touch browsers draw their own copy menu above a selection, so go below it there.
+        const below = window.matchMedia('(pointer: coarse)').matches;
+        let top = below ? rect.bottom + gap : rect.top - height - gap;
+        if (top < margin) top = rect.bottom + gap;
+        if (top + height > window.innerHeight - margin) top = Math.max(margin, rect.top - height - gap);
+        const left = Math.min(Math.max(margin, rect.left + rect.width / 2 - width / 2),
+            Math.max(margin, window.innerWidth - width - margin));
+        bar.style.top = `${Math.round(top)}px`;
+        bar.style.left = `${Math.round(left)}px`;
+    }
+    reader.addEventListener('scroll', placeBar, {passive: true});
+    window.addEventListener('resize', placeBar);
 
     async function request(data) {
         const response = await fetch(dialog.dataset.endpoint, {
@@ -184,15 +215,29 @@
         result.hidden = fields.hidden = true;
         if (trigger) trigger.hidden = true;
         if (translateTrigger) translateTrigger.hidden = true;
+        const selected = window.getSelection();
+        const anchor = selected?.rangeCount ? selected.getRangeAt(0).getBoundingClientRect() : null;
         dialog.showModal();
+        // The panel grows as the translation arrives; keep it beside the selection while it does.
+        placeDialog = () => window.LLTAnchorReaderPanel?.(dialog, anchor?.width || anchor?.height ? anchor : null);
+        placeDialog();
         status.textContent = withTranslation ? 'Переводим…' : 'Открываем фразу…';
+        const phraseText = document.getElementById('reader-phrase-text');
+        const phraseContext = document.getElementById('reader-phrase-context');
+        phraseText.textContent = selection.sentence?.text || '';
+        phraseContext.textContent = '';
+        phraseContext.hidden = true;
         translation.value = '';
         let readyToSave = false;
         try {
             const data = opened ? await request(opened) : null;
             if (ticket !== operation) return;
-            document.getElementById('reader-phrase-text').textContent = data?.english || selection.sentence?.text || '';
-            document.getElementById('reader-phrase-context').textContent = data?.context || '';
+            phraseText.textContent = data?.english || selection.sentence?.text || '';
+            // A whole selected sentence is its own context; quoting it again only repeats it.
+            const context = data?.context || '';
+            const same = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+            phraseContext.textContent = context;
+            phraseContext.hidden = !context || same(context, phraseText.textContent);
             readyToSave = Boolean(opened && data);
             translation.value = data?.translation || '';
             translation.placeholder = translation.value ? '' : 'Введи свой вариант';

@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-translation-origin') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-anchored-panels') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -231,10 +231,10 @@
     </header>
     <form method="post"{% if phrase_url %} action="{{ phrase_url }}"{% endif %} class="rdr-phrase-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <strong id="reader-phrase-text"></strong>
+        <blockquote id="reader-phrase-context" hidden></blockquote>
         <p id="reader-phrase-status" role="status" aria-live="polite"></p>
         <div id="reader-phrase-fields" hidden>
-            <strong id="reader-phrase-text"></strong>
-            <blockquote id="reader-phrase-context"></blockquote>
             <label for="reader-phrase-translation">Перевод</label>
             <input id="reader-phrase-translation" name="translation" maxlength="200" required>
             <button type="submit" class="rdr-bottom-btn rdr-bottom-btn--primary">Сохранить</button>
@@ -1145,6 +1145,38 @@ function makeWordsClickable() {
     });
 }
 
+// On a desktop the word card and the phrase panel open next to the text they belong to;
+// phones keep the bottom sheet, which is where the thumb already is.
+function anchorReaderPanel(panel, rect) {
+    const anchored = Boolean(rect) && window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
+    panel.classList.toggle('rdr-anchored', anchored);
+    if (!anchored) {
+        panel.style.top = panel.style.left = '';
+        return;
+    }
+    const gap = 10;
+    const margin = 12;
+    const width = panel.offsetWidth;
+    const height = panel.offsetHeight;
+    let top = rect.bottom + gap;
+    if (top + height > window.innerHeight - margin) top = rect.top - height - gap;
+    top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
+    const left = Math.min(Math.max(margin, rect.left + rect.width / 2 - width / 2),
+        Math.max(margin, window.innerWidth - width - margin));
+    panel.style.top = `${Math.round(top)}px`;
+    panel.style.left = `${Math.round(left)}px`;
+}
+window.LLTAnchorReaderPanel = anchorReaderPanel;
+
+function anchorWordPanel() {
+    const popup = document.getElementById('translationPopup');
+    if (popup.style.display === 'none' || !selectedReaderWord) return;
+    anchorReaderPanel(popup, selectedReaderWord.getBoundingClientRect());
+}
+if (window.ResizeObserver) new ResizeObserver(anchorWordPanel).observe(document.getElementById('translationPopup'));
+readerBody.addEventListener('scroll', anchorWordPanel, {passive: true});
+window.addEventListener('resize', anchorWordPanel);
+
 let wordPanelRevision = 0;
 let selectedReaderWord = null;
 let readerWordAudio = null;
@@ -1175,6 +1207,7 @@ function handleWordClick(e) {
     document.getElementById('popupActions').replaceChildren();
     document.getElementById('popupStatus').textContent = '';
     window.LLTReaderSentence?.showWord(element);
+    anchorWordPanel();
     fetch(`/api/word-translation/${encodeURIComponent(word)}`)
         .then(response => { if (!response.ok) throw new Error('lookup'); return response.json(); })
         .then(data => {
@@ -1273,7 +1306,7 @@ document.addEventListener('keydown', (e) => {
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
 {% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
-{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-translation-origin') }}"></script>{% endif %}
+{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-anchored-panels') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">
 (function() {
