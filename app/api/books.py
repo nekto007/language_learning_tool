@@ -5,10 +5,11 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, make_response, request, url_for
 from flask.typing import ResponseReturnValue
-from flask_login import current_user
+from flask_login import current_user, login_required
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
+from app import limiter
 from app.api.decorators import api_auth_required
 from app.api.errors import api_error
 from app.api.book_policy import app_store_book_access, app_store_book_error, app_store_request, book_policy_endpoint
@@ -20,6 +21,7 @@ from app.books.text_access import chapter_text_revision, chapter_text_with_acces
 from app.curriculum.cache import cached
 from app.study.models import QuizDeck, QuizDeckWord
 from app.utils.db import db
+from app.utils.rate_limit_helpers import get_authenticated_user_key
 from app.words.models import CollectionWords
 
 logger = logging.getLogger(__name__)
@@ -299,6 +301,61 @@ def get_chapter_content(book_id, chapter_num):
 
 
 # CSRF protection REQUIRED
+@api_books.post('/books/<int:book_id>/chapters/<int:chapter_num>/translate-sentence')
+@login_required
+@limiter.limit('30 per minute', key_func=get_authenticated_user_key)
+def translate_sentence(book_id: int, chapter_num: int) -> ResponseReturnValue:
+    from app.books.sentence_translation import (
+        MAX_SOURCE, TranslationUnavailable, cached_translation, chapter_sentences, normalize_sentence,
+        openai_translation, reserve_translation_miss, sentence_hash, store_translation,
+        translation_allowed, translation_configured,
+    )
+    from app.books.text_access import visible_chapter_text
+
+    book = db.session.get(Book, book_id)
+    if book is None or not translation_allowed(book, current_user):
+        return api_error('not_found', 'Перевод недоступен для этой книги.', 404)
+    chapter = Chapter.query.filter_by(book_id=book_id, chap_num=chapter_num).first()
+    if chapter is None:
+        return api_error('not_found', 'Глава не найдена.', 404)
+    body = request.get_json(silent=True)
+    offset = body.get('offset') if isinstance(body, dict) else None
+    submitted = body.get('text') if isinstance(body, dict) else None
+    if (not isinstance(submitted, str) or not 1 <= len(submitted) <= MAX_SOURCE
+            or not isinstance(offset, dict)
+            or any(type(offset.get(key)) is not int or offset[key] < 0 for key in ('paragraph', 'start'))):
+        return api_error('invalid_input', 'Выберите предложение из открытой главы.', 400)
+    visible, truncated = visible_chapter_text(book, chapter.text_raw)
+    source = next((normalize_sentence(row.text) for row in chapter_sentences(visible, truncated=truncated)
+                   if (row.paragraph, row.start) == (offset['paragraph'], offset['start'])), None)
+    if not source or len(source) > MAX_SOURCE or source != normalize_sentence(submitted):
+        return api_error('invalid_input', 'Выберите предложение из открытой главы.', 400)
+
+    fingerprint = sentence_hash(source)
+    if translation := cached_translation(fingerprint):
+        db.session.commit()
+        return jsonify(success=True, translation=translation, cached=True)
+    if not translation_configured():
+        # Short readings are translated by hand in the admin; a gap there is not a provider failure.
+        return api_error('translation_not_ready', 'Перевод этого предложения ещё не добавлен.', 404)
+    if not reserve_translation_miss(current_user.id):
+        return api_error('sentence_translation_limit',
+                         'На сегодня лимит переводов исчерпан, продолжить можно завтра.', 429)  # noqa: RUF001
+    # Release the DB transaction before waiting on the provider.
+    db.session.commit()
+    try:
+        translation = openai_translation(source)
+    except TranslationUnavailable:
+        return api_error('translation_unavailable', 'Перевод сейчас недоступен', 502)
+    from flask import current_app
+
+    store_translation(source, translation, origin='openai', model=current_app.config['SENTENCE_TRANSLATION_OPENAI_MODEL'])
+    # An administrator could have saved a manual translation while HTTP was in flight.
+    saved = cached_translation(fingerprint)
+    db.session.commit()
+    return jsonify(success=True, translation=saved or translation, cached=False)
+
+
 @api_books.route('/progress', methods=['PATCH'])
 @api_auth_required
 @book_policy_endpoint

@@ -1,0 +1,33 @@
+{% extends 'admin/base.html' %}
+{% block title %}Загрузка переводов предложений{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('.index') }}">К переводам предложений</a></p>
+<h1 class="h3">Загрузить переводы (JSONL)</h1>
+{% if counts %}
+<div class="card mb-3"><div class="card-body">
+    <h2 class="h5">{{ 'Предпросмотр' if preview_token else 'Итог загрузки' }}</h2>
+    <dl class="row mb-0">
+        {% for label, amount in zip_labels %}
+        <dt class="col-sm-8">{{ label }}</dt><dd class="col-sm-4">{{ amount }}</dd>
+        {% endfor %}
+    </dl>
+    {% if rejected %}
+    <ul class="mt-2 mb-0">
+        {% for line, reason in rejected %}<li>Строка {{ line }} · {{ reason }}</li>{% endfor %}
+    </ul>
+    {% if counts[2] > rejected|length %}<p class="mb-0">Показаны первые {{ rejected|length }} отклонённых строк.</p>{% endif %}
+    {% endif %}
+</div></div>
+{% endif %}
+<form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if preview_token %}
+    <input type="hidden" name="preview_token" value="{{ preview_token }}">
+    {% endif %}
+    <label class="form-label" for="file">{{ 'Выберите тот же файл' if preview_token else 'Файл JSONL' }}</label>
+    <input required class="form-control" id="file" name="file" type="file" accept=".jsonl,application/x-ndjson">
+    <p class="form-text">До 2 МБ. Укажите перевод в поле translation.</p>
+    {% if preview_token %}<button class="btn btn-primary" name="action" value="apply">Применить</button>{% endif %}
+    <button class="btn {{ 'btn-outline-secondary' if preview_token else 'btn-primary' }}" name="action" value="preview">Предпросмотр</button>
+</form>
+{% endblock %}

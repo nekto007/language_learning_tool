@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 SETTING_DEFAULTS: dict[str, str] = {
     # Feature flags
     'daily_race_enabled': 'true',
+    'sentence_translation_daily_limit': '50',
     'streak_shield_enabled': 'true',
     'learner_failure_alert_mode': 'all',
     # SEO defaults
@@ -71,6 +72,10 @@ SETTING_DEFAULTS: dict[str, str] = {
 # SETTING_DEFAULTS exactly; an entry missing from SETTING_META falls back
 # to type='str' with no description.
 SETTING_META: dict[str, dict[str, str]] = {
+    'sentence_translation_daily_limit': {
+        'type': 'int', 'min': '0',
+        'description': 'Лимит новых машинных переводов на ученика за учебный день.',
+    },
     'daily_race_enabled': {
         'type': 'bool',
         'description': 'Включает функцию ежедневной гонки (daily race) на дашборде.',

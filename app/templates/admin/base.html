@@ -211,6 +211,10 @@
                     <i class="fas fa-book" aria-hidden="true"></i>
                     <span>Книги</span>
                 </a>
+                <a href="{{ url_for('sentence_translations_admin.index') }}" {{ nav_state(request.blueprint == 'sentence_translations_admin') }}>
+                    <i class="fas fa-language" aria-hidden="true"></i>
+                    <span>Переводы предложений</span>
+                </a>
                 <a href="{{ url_for('admin.book_courses') }}" {{ nav_state(nav_endpoint.startswith('admin.book_courses')) }}>
                     <i class="fas fa-graduation-cap" aria-hidden="true"></i>
                     <span>Книжные курсы</span>

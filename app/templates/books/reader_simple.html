@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261209-brand-5-r1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-selection-without-study') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -85,7 +85,8 @@
     <div class="rdr-reading">
     <main class="rdr-body" id="readerBody" tabindex="0" aria-label="Область чтения"
           data-saved-offset="{{ known_offset }}"{% if not can_track_reading %} data-disable-reading="true"{% endif %}
-          {% if chapter_revision %}data-revision="{{ chapter_revision }}"{% endif %}>
+          {% if chapter_revision %}data-revision="{{ chapter_revision }}"{% endif %}
+          {% if sentence_url %}data-sentence-endpoint="{{ sentence_url }}"{% endif %}>
         <article class="rdr-content">
             {% if learner_preview %}<p class="rdr-license-notice">Предпросмотр для ученика. Прогресс не сохраняется.</p>{% endif %}
             <h1>{{ chapter_label(current_chapter, book.is_short_reading) }}</h1>
@@ -123,8 +124,12 @@
 
         </article>
     </main>
-    {% if phrase_url %}
-    <button type="button" class="rdr-bottom-btn rdr-bottom-btn--primary rdr-phrase-trigger" id="reader-phrase-trigger" hidden>Сохранить фразу</button>
+    {# Translating a selection does not depend on being allowed to save phrases (study module). #}
+    {% if phrase_url or sentence_url %}
+    <div class="rdr-phrase-trigger">
+        {% if sentence_url %}<button type="button" class="rdr-bottom-btn" id="reader-sentence-trigger" hidden>Перевести</button>{% endif %}
+        {% if phrase_url %}<button type="button" class="rdr-bottom-btn rdr-bottom-btn--primary" id="reader-phrase-trigger" hidden>Сохранить фразу</button>{% endif %}
+    </div>
     {% endif %}
     <!-- Translation popup -->
 <div id="translationPopup" tabindex="-1" role="dialog" aria-labelledby="popupWord" aria-modal="false">
@@ -138,6 +143,12 @@
     </div>
   </div>
   <div class="word-actions" id="popupActions"></div>
+  {% if sentence_url %}
+  <div class="rdr-sentence-translation" id="reader-word-sentence" hidden>
+    <button class="rdr-bottom-btn" type="button" aria-controls="reader-word-sentence-result">Перевести предложение</button>
+    <p id="reader-word-sentence-result" class="rdr-word-status" role="status" aria-live="polite"></p>
+  </div>
+  {% endif %}
   <p id="popupStatus" class="rdr-word-status" role="status" aria-live="polite"></p>
 </div>
     </div>
@@ -211,16 +222,16 @@
     </div>
 </dialog>
 
-{% if phrase_url %}
+{% if phrase_url or sentence_url %}
 <dialog class="rdr-panel" id="readerPhrase" aria-labelledby="readerPhraseTitle"
-        data-endpoint="{{ phrase_url }}" data-back="{{ back_url }}" data-plan="{{ plan_mode|tojson }}">
+        {% if phrase_url %}data-endpoint="{{ phrase_url }}" {% endif %}data-back="{{ back_url }}" data-plan="{{ plan_mode|tojson }}">
     <header class="rdr-panel-header">
         <h2 id="readerPhraseTitle">Фраза из книги</h2>
         <button type="button" class="rdr-control" data-phrase-close aria-label="Закрыть">×</button>
     </header>
-    <form method="post" action="{{ phrase_url }}" class="rdr-phrase-form">
+    <form method="post"{% if phrase_url %} action="{{ phrase_url }}"{% endif %} class="rdr-phrase-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <p id="reader-phrase-status" role="status"></p>
+        <p id="reader-phrase-status" role="status" aria-live="polite"></p>
         <div id="reader-phrase-fields" hidden>
             <strong id="reader-phrase-text"></strong>
             <blockquote id="reader-phrase-context"></blockquote>
@@ -1139,6 +1150,7 @@ let selectedReaderWord = null;
 let readerWordAudio = null;
 function hideTranslationPopup(restoreFocus = false) {
     wordPanelRevision++;
+    window.LLTReaderSentence?.showWord(null);
     document.getElementById('translationPopup').style.display = 'none';
     if (readerWordAudio) { readerWordAudio.pause(); readerWordAudio = null; }
     if (selectedReaderWord) {
@@ -1162,6 +1174,7 @@ function handleWordClick(e) {
     document.getElementById('popupTranslation').textContent = 'Подбираем перевод…';
     document.getElementById('popupActions').replaceChildren();
     document.getElementById('popupStatus').textContent = '';
+    window.LLTReaderSentence?.showWord(element);
     fetch(`/api/word-translation/${encodeURIComponent(word)}`)
         .then(response => { if (!response.ok) throw new Error('lookup'); return response.json(); })
         .then(data => {
@@ -1259,7 +1272,8 @@ document.addEventListener('keydown', (e) => {
 {% if book.is_short_reading %}<script src="{{ url_for('static', filename='js/books/short_reading.js') }}?v=20261123-draft2"></script>{% endif %}
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
-{% if phrase_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261127-book-example') }}"></script>{% endif %}
+{% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
+{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-selection-without-study') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">
 (function() {

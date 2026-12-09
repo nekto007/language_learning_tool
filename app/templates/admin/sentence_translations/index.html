@@ -1,0 +1,35 @@
+{% extends 'admin/base.html' %}
+{% block title %}Переводы предложений{% endblock %}
+{% block content %}
+<h1 class="h3">Переводы предложений</h1>
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="btn btn-primary" href="{{ url_for('.upload') }}">Загрузить переводы (JSONL)</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('.download') }}">Скачать непереведённые (JSONL)</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('.download', all=1) }}">Скачать все</a>
+</div>
+<form class="row g-2 align-items-end mb-3" method="get">
+    <div class="col-sm-5"><label class="form-label" for="q">Название</label>
+        <input class="form-control" id="q" name="q" value="{{ q }}" maxlength="255"></div>
+    <div class="col-sm-3"><label class="form-label" for="kind">Тип</label>
+        <select class="form-select" id="kind" name="kind">
+            <option value="">Все</option>
+            <option value="short"{% if kind == 'short' %} selected{% endif %}>Короткие тексты</option>
+            <option value="books"{% if kind == 'books' %} selected{% endif %}>Книги</option>
+        </select></div>
+    <div class="col-sm-3"><label class="form-check">
+        <input class="form-check-input" type="checkbox" name="missing" value="1"{% if only_missing %} checked{% endif %}>
+        <span class="form-check-label">Только с непереведёнными</span>
+    </label></div>
+    <div class="col-auto"><button class="btn btn-outline-secondary">Найти</button></div>
+</form>
+<div style="overflow-x:auto">
+<table class="table align-middle">
+    <thead><tr><th scope="col">Название</th><th scope="col">Всего</th><th scope="col">Вручную</th>
+        <th scope="col">Машинно</th><th scope="col">Без перевода</th></tr></thead>
+    <tbody>{% for book, total, manual, machine, missing in summary %}
+    <tr><th scope="row"><a href="{{ url_for('.detail', book_id=book.id) }}">{{ book.title }}</a></th>
+        <td>{{ total }}</td><td>{{ manual }}</td><td>{{ machine }}</td><td>{{ missing }}</td></tr>
+    {% else %}<tr><td colspan="5">Тексты не найдены.</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endblock %}

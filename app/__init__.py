@@ -33,7 +33,7 @@ _ONBOARDING_SKIP_PREFIXES = (
     'api_native_translation.',
     'mobile_auth.', 'api_family.', 'family_web.', 'api_topics_collections.', 'api_daily_plan.', 'api_native_lessons.', 'api_native_srs.', 'api_native_reading.', 'api_native_cards.', 'api_native_activities.', 'api_native_catalog.', 'api_native_controls.', 'api_native_placement.', 'api_native_reader.',
     'uploads.',
-    'admin.', 'user_admin.', 'audio_admin.', 'book_admin.',
+    'admin.', 'user_admin.', 'audio_admin.', 'book_admin.', 'sentence_translations_admin.',
     'collection_admin.', 'topic_admin.', 'word_admin.',
     'system_admin.', 'grammar_lab_admin.', 'admin_curriculum.', 'content_packages_admin.', 'answer_disputes_admin.',
     'writing_reviews_admin.',

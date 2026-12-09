@@ -56,6 +56,7 @@ class Book(db.Model):
         String(20), nullable=False, default='companion_only',
         server_default='companion_only',
     )
+    machine_translation_allowed = Column(db.Boolean, nullable=False, default=False, server_default='false')
     source_url = Column(Text, nullable=True)
     source_edition_id = Column(String(255), nullable=True)
     source_format = Column(String(12), nullable=True)
@@ -130,6 +131,32 @@ class Book(db.Model):
         # or vice versa, near midnight.
         from datetime import datetime, timezone
         return self.expiration_date < datetime.now(timezone.utc).date()
+
+
+class SentenceTranslation(db.Model):
+    __tablename__ = 'sentence_translations'
+
+    id = Column(Integer, primary_key=True)
+    source_hash = Column(String(64), nullable=False, unique=True)
+    source_text = Column(Text, nullable=False)
+    translation = Column(Text, nullable=False)
+    origin = Column(String(8), nullable=False)
+    model = Column(String(128))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=db.func.now())
+    last_used_at = Column(DateTime(timezone=True))
+    hits = Column(Integer, nullable=False, server_default='0')
+
+    __table_args__ = (
+        CheckConstraint("origin IN ('manual', 'openai')", name='ck_sentence_translation_origin'),
+    )
+
+
+class SentenceTranslationUsage(db.Model):
+    __tablename__ = 'sentence_translation_usage'
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    study_day = Column(Date, primary_key=True)
+    misses = Column(Integer, nullable=False)
 
 
 class Chapter(db.Model):

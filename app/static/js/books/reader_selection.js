@@ -3,8 +3,101 @@
 
     const reader = document.getElementById('readerBody');
     const chapter = document.getElementById('chapterContent');
+    const rows = new Map();
+    const paragraphNodes = [...chapter.querySelectorAll(':scope > p')];
+    const paragraphIndex = new Map(paragraphNodes.map((node, index) => [node, index]));
+    const spans = document.getElementById('reader-sentence-ranges');
+    if (spans) for (const [paragraph, start, end] of JSON.parse(spans.textContent)) {
+        if (!rows.has(paragraph)) rows.set(paragraph, []);
+        rows.get(paragraph).push({start, end});
+    }
+
+    function paragraphFor(node) {
+        const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+        const paragraph = element?.closest('p');
+        return paragraphIndex.has(paragraph) ? paragraph : null;
+    }
+
+    function charOffset(paragraph, node, offset) {
+        const prefix = document.createRange();
+        prefix.selectNodeContents(paragraph);
+        prefix.setEnd(node, offset);
+        return [...prefix.toString()].length;
+    }
+
+    function sourceSpan(paragraph, start, end) {
+        if (!paragraph) return null;
+        const index = paragraphIndex.get(paragraph);
+        const span = (rows.get(index) || []).find(item => end == null
+            ? item.start <= start && start < item.end
+            : item.start === start && item.end === end);
+        if (!span) return null;
+        return {text: [...paragraph.textContent].slice(span.start, span.end).join(''),
+            offset: {paragraph: index, start: span.start}};
+    }
+
+    async function translate(source, signal) {
+        const unavailable = 'Перевод сейчас недоступен';
+        try {
+            const response = await fetch(reader.dataset.sentenceEndpoint, {
+                method: 'POST', credentials: 'same-origin', signal,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify(source),
+            });
+            const data = await response.json();
+            if (data.error === 'sentence_translation_limit' || data.error === 'translation_not_ready') {
+                const known = new Error(data.message);
+                known.known = true;
+                throw known;
+            }
+            if (!response.ok || !data.success) throw new Error(unavailable);
+            return data.translation;
+        } catch (error) {
+            if (error.name === 'AbortError' || error.known) throw error;
+            throw new Error(unavailable);
+        }
+    }
+
+    const wordPanel = document.getElementById('reader-word-sentence');
+    if (wordPanel) {
+        const button = wordPanel.querySelector('button');
+        const result = wordPanel.querySelector('[role=status]');
+        let source, previous;
+        window.LLTReaderSentence = {showWord(word) {
+            previous?.abort();
+            previous = null;
+            const paragraph = word ? paragraphFor(word) : null;
+            source = paragraph ? sourceSpan(paragraph, charOffset(paragraph, word, 0)) : null;
+            wordPanel.hidden = !source;
+            result.textContent = '';
+            button.disabled = false;
+        }};
+        button.addEventListener('click', async () => {
+            if (!source || button.disabled) return;
+            const controller = new AbortController();
+            previous = controller;
+            button.disabled = true;
+            result.textContent = 'Переводим…';
+            try {
+                const value = await translate(source, controller.signal);
+                if (previous === controller) result.textContent = 'Машинный перевод: ' + value;
+            } catch (error) {
+                if (previous === controller) result.textContent = error.message;
+            } finally {
+                if (previous === controller) button.disabled = false;
+            }
+        });
+    }
+
     const trigger = document.getElementById('reader-phrase-trigger');
+    const translateTrigger = document.getElementById('reader-sentence-trigger');
     const dialog = document.getElementById('readerPhrase');
+    if (!dialog) return;
+    // Phrase saving needs the study module; translating a selection does not.
+    const canSave = Boolean(dialog.dataset.endpoint);
     const status = document.getElementById('reader-phrase-status');
     const translation = document.getElementById('reader-phrase-translation');
     const fields = document.getElementById('reader-phrase-fields');
@@ -19,19 +112,6 @@
     let operation = 0;
     let returnFocus;
 
-    function paragraphFor(node) {
-        const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-        const paragraph = element?.closest('p');
-        return paragraph?.parentElement === chapter ? paragraph : null;
-    }
-
-    function charOffset(paragraph, node, offset) {
-        const prefix = document.createRange();
-        prefix.selectNodeContents(paragraph);
-        prefix.setEnd(node, offset);
-        return [...prefix.toString()].length;
-    }
-
     function updateSelection() {
         if (pressed || dialog.open) return;
         candidate = null;
@@ -40,18 +120,22 @@
             const range = selection.getRangeAt(0);
             const paragraph = paragraphFor(range.startContainer);
             if (paragraph && paragraph === paragraphFor(range.endContainer)) {
-                const selected = [...range.toString().trim()];
-                if (selected.length <= 200 && /[A-Za-z]/.test(selected.join(''))) {
+                const raw = range.toString();
+                const selected = raw.trim();
+                if (selected.length && /[A-Za-z]/.test(selected)) {
+                    const start = charOffset(paragraph, range.startContainer, range.startOffset);
+                    const end = charOffset(paragraph, range.endContainer, range.endOffset);
                     candidate = {
-                        paragraph: Array.prototype.indexOf.call(chapter.querySelectorAll(':scope > p'), paragraph),
-                        start: charOffset(paragraph, range.startContainer, range.startOffset),
-                        end: charOffset(paragraph, range.endContainer, range.endOffset),
-                        revision: reader.dataset.revision,
+                        selection: {paragraph: paragraphIndex.get(paragraph), start, end, revision: reader.dataset.revision},
+                        saveable: canSave && [...selected].length <= 200,
+                        sentence: sourceSpan(paragraph, start + [...raw].length - [...raw.trimStart()].length,
+                            end - ([...raw].length - [...raw.trimEnd()].length)),
                     };
                 }
             }
         }
-        trigger.hidden = !candidate;
+        if (trigger) trigger.hidden = !candidate?.saveable;
+        if (translateTrigger) translateTrigger.hidden = !candidate?.sentence;
     }
 
     async function request(data) {
@@ -73,39 +157,57 @@
     }
 
     document.addEventListener('selectionchange', updateSelection);
-    trigger.addEventListener('pointerdown', event => {
-        pressed = candidate;
-        if (event.pointerType === 'mouse') event.preventDefault();
-    });
-    trigger.addEventListener('pointercancel', () => {
+    for (const button of [trigger, translateTrigger].filter(Boolean)) {
+        button.addEventListener('pointerdown', event => {
+            pressed = candidate;
+            if (event.pointerType === 'mouse') event.preventDefault();
+        });
+        button.addEventListener('pointercancel', () => {
+            pressed = null;
+            updateSelection();
+        });
+        button.addEventListener('click', () => openPhrase(button === translateTrigger));
+    }
+
+    async function openPhrase(withTranslation) {
+        const selection = pressed ?? candidate;
         pressed = null;
-        updateSelection();
-    });
-    trigger.addEventListener('click', async () => {
-        opened = pressed ?? candidate;
-        pressed = null;
-        if (!opened) return;
+        if (!selection || (withTranslation && !selection.sentence)) return;
+        opened = selection.saveable ? selection.selection : null;
         returnFocus = document.activeElement;
         const ticket = ++operation;
         result.hidden = fields.hidden = true;
-        trigger.hidden = true;
+        if (trigger) trigger.hidden = true;
+        if (translateTrigger) translateTrigger.hidden = true;
         dialog.showModal();
-        status.textContent = 'Открываем фразу…';
+        status.textContent = withTranslation ? 'Переводим…' : 'Открываем фразу…';
+        translation.value = '';
+        let readyToSave = false;
         try {
-            const data = await request(opened);
+            const data = opened ? await request(opened) : null;
             if (ticket !== operation) return;
-            document.getElementById('reader-phrase-text').textContent = data.english;
-            document.getElementById('reader-phrase-context').textContent = data.context;
-            translation.value = data.translation;
-            translation.placeholder = data.translation ? '' : 'Введи свой вариант';
-            status.textContent = '';
-            fields.hidden = false;
-            translation.focus();
-            if (data.translation) translation.select();
+            document.getElementById('reader-phrase-text').textContent = data?.english || selection.sentence?.text || '';
+            document.getElementById('reader-phrase-context').textContent = data?.context || '';
+            readyToSave = Boolean(opened && data);
+            translation.value = data?.translation || '';
+            translation.placeholder = translation.value ? '' : 'Введи свой вариант';
+            if (withTranslation) {
+                const value = await translate(selection.sentence);
+                if (ticket !== operation) return;
+                // The phrase endpoint keeps its existing 200-character translation limit.
+                if (opened && [...value].length <= 200) translation.value = value;
+                status.textContent = 'Машинный перевод: ' + value;
+            } else status.textContent = '';
         } catch (error) {
             if (ticket === operation) status.textContent = error.message;
+        } finally {
+            if (ticket === operation && readyToSave) {
+                fields.hidden = false;
+                translation.focus();
+                if (translation.value) translation.select();
+            }
         }
-    });
+    }
     form.addEventListener('submit', async event => {
         event.preventDefault();
         const value = translation.value.trim();

@@ -214,8 +214,9 @@ def test_admin_current_navigation_marks_index_and_nested_profile(client, db_sess
 
     dashboard = BeautifulSoup(_get_dashboard_html(client, db_session), 'html.parser')
     links = dashboard.select('#sidebar a.nav-link')
-    assert len(links) == 41
+    assert len(links) == 42
     assert dashboard.select_one('#sidebar a[href="/admin/learner-failures"]')
+    assert dashboard.select_one('#sidebar a[href="/admin/sentence-translations/"]')
     assert dashboard.select_one('#sidebar a.active')['aria-current'] == 'page'
     admin = User.query.filter_by(is_admin=True).order_by(User.id.desc()).first()
     profile = client.get(f'/admin/users/{admin.id}')

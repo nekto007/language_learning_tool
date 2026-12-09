@@ -87,12 +87,17 @@ def edit(book_id: int) -> ResponseReturnValue:
         abort(409, 'Для короткого чтения требуется ровно одна глава.')
     chapter = chapters[0]
     current = {'slug': book.slug, 'title': book.title, 'text': chapter.text_raw, 'reading': book.reading}
+    current['machine_translation_allowed'] = book.machine_translation_allowed
+    translation_allowed = book.machine_translation_allowed
     revision = _digest([chapter.id, chapter.title, current])
     text, fields = text_for_edit(chapter.text_raw), _fields(book.reading)
     error, token, changes, structural, status = '', '', [], False, 200
     if request.method == 'POST':
         text = text_for_edit(request.form.get('text', ''))
-        candidate = {**current, 'text': text, 'reading': _submitted(book.reading, fields)}
+        if 'machine_translation_present' in request.form:
+            translation_allowed = request.form.get('machine_translation_allowed') == 'on'
+        candidate = {**current, 'text': text, 'reading': _submitted(book.reading, fields),
+                     'machine_translation_allowed': translation_allowed}
         try:
             if request.form.get('revision') != revision:
                 raise BadSignature('stale reading')
@@ -116,6 +121,9 @@ def edit(book_id: int) -> ResponseReturnValue:
                     if key in ('focus', 'estimated_minutes') or not isinstance(old, list):
                         old = str(old)
                     changes.append((label, old, str(new) if key == 'estimated_minutes' else new))
+            if translation_allowed != book.machine_translation_allowed:
+                changes.append(('Машинный перевод', 'Разрешён' if book.machine_translation_allowed else 'Выключен',
+                                'Разрешён' if translation_allowed else 'Выключен'))
             if action == 'preview':
                 token = signer.dumps(binding) if changes else ''
                 if not changes:
@@ -131,6 +139,7 @@ def edit(book_id: int) -> ResponseReturnValue:
                 if book.summary == book.reading.get('focus'):
                     book.summary = candidate['reading']['focus']
                 book.reading = candidate['reading']
+                book.machine_translation_allowed = translation_allowed
                 log_admin_action(current_user.id, 'book.short_reading.publish', 'book', book.id, required=True)
                 db.session.commit()
                 flash('Короткое чтение опубликовано.', 'success')
@@ -144,6 +153,6 @@ def edit(book_id: int) -> ResponseReturnValue:
             raise
     response = make_response(render_template('admin/books/edit_short_reading.html', book=book, text=text,
                                             fields=fields, revision=revision, error=error, token=token,
-                                            changes=changes, structural=structural), status)
+                                            changes=changes, structural=structural, translation_allowed=translation_allowed), status)
     response.headers['Cache-Control'] = 'private, no-store'
     return response
