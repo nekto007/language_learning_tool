@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-translation-origin') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-phrase-order') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -231,10 +231,10 @@
     </header>
     <form method="post"{% if phrase_url %} action="{{ phrase_url }}"{% endif %} class="rdr-phrase-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <strong id="reader-phrase-text"></strong>
+        <blockquote id="reader-phrase-context" hidden></blockquote>
         <p id="reader-phrase-status" role="status" aria-live="polite"></p>
         <div id="reader-phrase-fields" hidden>
-            <strong id="reader-phrase-text"></strong>
-            <blockquote id="reader-phrase-context"></blockquote>
             <label for="reader-phrase-translation">Перевод</label>
             <input id="reader-phrase-translation" name="translation" maxlength="200" required>
             <button type="submit" class="rdr-bottom-btn rdr-bottom-btn--primary">Сохранить</button>
@@ -1273,7 +1273,7 @@ document.addEventListener('keydown', (e) => {
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
 {% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
-{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-translation-origin') }}"></script>{% endif %}
+{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-phrase-order') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">
 (function() {

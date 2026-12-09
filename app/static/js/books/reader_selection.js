@@ -186,13 +186,22 @@
         if (translateTrigger) translateTrigger.hidden = true;
         dialog.showModal();
         status.textContent = withTranslation ? 'Переводим…' : 'Открываем фразу…';
+        const phraseText = document.getElementById('reader-phrase-text');
+        const phraseContext = document.getElementById('reader-phrase-context');
+        phraseText.textContent = selection.sentence?.text || '';
+        phraseContext.textContent = '';
+        phraseContext.hidden = true;
         translation.value = '';
         let readyToSave = false;
         try {
             const data = opened ? await request(opened) : null;
             if (ticket !== operation) return;
-            document.getElementById('reader-phrase-text').textContent = data?.english || selection.sentence?.text || '';
-            document.getElementById('reader-phrase-context').textContent = data?.context || '';
+            phraseText.textContent = data?.english || selection.sentence?.text || '';
+            // A whole selected sentence is its own context; quoting it again only repeats it.
+            const context = data?.context || '';
+            const same = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+            phraseContext.textContent = context;
+            phraseContext.hidden = !context || same(context, phraseText.textContent);
             readyToSave = Boolean(opened && data);
             translation.value = data?.translation || '';
             translation.placeholder = translation.value ? '' : 'Введи свой вариант';

@@ -652,6 +652,8 @@
 .rdr-sentence-translation button { min-height: 44px; }
 .reader-page [hidden] { display: none !important; }
 .rdr-phrase-form { padding: 12px 16px 16px; }
+.rdr-phrase-form > strong { display: block; margin-block-end: .5rem; overflow-wrap: anywhere; }
+.rdr-phrase-form > strong:empty { display: none; }
 .rdr-phrase-form blockquote {
   padding: .75rem;
   margin: .5rem 0 .75rem;
