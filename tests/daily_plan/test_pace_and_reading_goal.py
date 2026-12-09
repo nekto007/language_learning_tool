@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from unittest.mock import patch
 
 import pytest
@@ -33,11 +33,13 @@ from app.daily_plan.tier import (
 from app.study.models import StudySettings
 from app.utils.db import db as real_db
 from tests.conftest import unique_level_code
+from tests.study_day_clock import past_study_day_utc
+from tests.study_day_clock import study_day_clock as study_day_clock
 
 
 def _user(db_session, difficulty: str = 'normal') -> User:
     suffix = uuid.uuid4().hex[:10]
-    user = User(username=f'pace_{suffix}', email=f'pace_{suffix}@example.com', active=True)
+    user = User(username=f'pace_{suffix}', email=f'pace_{suffix}@example.com', active=True, timezone='UTC')
     user.set_password('Str0ng-Passw0rd!')
     user.plan_difficulty = difficulty
     db_session.add(user)
@@ -77,14 +79,14 @@ class TestPaceMapping:
 
 class TestRecommendPace:
     def _hit_days(self, db_session, user, lessons, days: int, per_day: int) -> None:
-        now = datetime.now(UTC).replace(tzinfo=None)
         i = 0
         for d in range(1, days + 1):
-            when = (now - timedelta(days=d)).replace(hour=12)
+            when = past_study_day_utc(d)
             for _ in range(per_day):
                 _complete(db_session, user, lessons[i], when)
                 i += 1
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_nudges_up_when_pace_is_met_most_days(self, app, db_session):
         user = _user(db_session, 'light')
         lessons = _lessons(db_session, PACE_UP_DAYS)

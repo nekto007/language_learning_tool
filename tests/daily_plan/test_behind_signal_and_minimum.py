@@ -13,6 +13,8 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.daily_plan.plan_builder import (
@@ -26,6 +28,8 @@ from app.study.models import WordSet, WordSetQuizResult, WordSetWord
 from app.utils.db import db as real_db
 from app.words.models import CollectionWords
 from tests.conftest import unique_level_code
+from tests.study_day_clock import past_study_day_utc
+from tests.study_day_clock import study_day_clock as study_day_clock
 
 
 def _now() -> datetime:
@@ -34,7 +38,7 @@ def _now() -> datetime:
 
 def _user(db_session, difficulty: str = 'light') -> User:
     suffix = uuid.uuid4().hex[:10]
-    user = User(username=f'bh_{suffix}', email=f'bh_{suffix}@example.com', active=True)
+    user = User(username=f'bh_{suffix}', email=f'bh_{suffix}@example.com', active=True, timezone='UTC')
     user.set_password('Str0ng-Passw0rd!')
     user.plan_difficulty = difficulty
     db_session.add(user)
@@ -64,7 +68,7 @@ def _complete(db_session, user, lesson, when: datetime) -> None:
 
 def _hit_days(db_session, user, lessons, days: int) -> None:
     for d in range(1, days + 1):
-        _complete(db_session, user, lessons[d - 1], (_now() - timedelta(days=d)).replace(hour=12))
+        _complete(db_session, user, lessons[d - 1], past_study_day_utc(d))
 
 
 def _published_set(db_session) -> WordSet:
@@ -84,6 +88,7 @@ def _published_set(db_session) -> WordSet:
 
 
 class TestPaceStatus:
+    @pytest.mark.usefixtures('study_day_clock')
     def test_behind_needs_history_and_few_hits(self, app, db_session):
         user = _user(db_session)
         lessons = _lessons(db_session, 12)
@@ -93,6 +98,7 @@ class TestPaceStatus:
         assert status['behind'] is True and status['recommended'] is None
         assert status['days_hit'] == PACE_BEHIND_DAYS - 1 and status['lessons_per_day'] == 1
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_newcomer_is_never_behind(self, app, db_session):
         user = _user(db_session)
         lessons = _lessons(db_session, 3)
@@ -100,6 +106,7 @@ class TestPaceStatus:
         status = pace_status(user.id, real_db)
         assert status['behind'] is False and status['days_hit'] == 1
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_enough_hits_is_not_behind(self, app, db_session):
         user = _user(db_session)
         lessons = _lessons(db_session, 12)
@@ -107,6 +114,7 @@ class TestPaceStatus:
         _hit_days(db_session, user, lessons, PACE_BEHIND_DAYS)
         assert pace_status(user.id, real_db)['behind'] is False
 
+    @pytest.mark.usefixtures('study_day_clock')
     def test_nudge_and_behind_are_exclusive(self, app, db_session):
         user = _user(db_session)
         lessons = _lessons(db_session, 12)
@@ -210,6 +218,6 @@ class TestHistoryBoundary:
     def test_lesson_inside_the_window_is_not_history(self, app, db_session):
         user = _user(db_session)
         lesson = _lessons(db_session, 1)[0]
-        _complete(db_session, user, lesson, (_now() - timedelta(days=3)).replace(hour=12))
+        _complete(db_session, user, lesson, past_study_day_utc(3))
         status = pace_status(user.id, real_db)
         assert status['days_hit'] == 1 and status['behind'] is False
