@@ -46,7 +46,7 @@
   let browserDraftAvailable = true, storageReadable = true, unloadGuarded = false;
   let resultPlan, resultActions, quizPlayer;
   let quizSpeed = 100, quizDraftTimer;
-  let quizDraftWrite = Promise.resolve();
+  let quizDraftWrite = Promise.resolve(), quizDraftGeneration = 0;
   const retryLayout = grammarLayout || Boolean(root.dataset.practiceRetryUrl);
   const practicePageUrl = retryLayout ? new URL(window.location.href) : null;
   const grammarPracticeHash = '#practice-screen';
@@ -189,8 +189,13 @@
   };
   const retryNotice = () => !state || !Object.keys(state.answers || {}).length ? 'Попробуй ещё раз.'
     : browserDraftAvailable ? 'Ответы сохранены — попробуй ещё раз.' : 'Ответы остались в этой вкладке. Не закрывай её и попробуй ещё раз.';
+  const cancelQuizDraft = () => {
+    clearTimeout(quizDraftTimer);
+    quizDraftGeneration += 1;
+  };
   const perform = async action => {
     if (busy) return;
+    cancelQuizDraft();
     focusAfterDraw = screen.contains(document.activeElement);
     busy = true; errorBox.hidden = true;
     refreshButton.hidden = true;
@@ -898,11 +903,15 @@
   };
 
   const syncQuizDraft = (q, answer) => {
-    if (!quizFamily || !lesson.web_round) return;
-    clearTimeout(quizDraftTimer);
+    if (!quizFamily || !lesson?.web_round || busy || state?.result || state?.roundView?.result
+        || state?.roundView?.question_id !== q.id) return;
+    cancelQuizDraft();
+    const generation = quizDraftGeneration;
     const value = {session_token: lesson.session_token, step: state.roundView.step, question_id: q.id, answer};
     quizDraftTimer = setTimeout(() => {
-      quizDraftWrite = quizDraftWrite.then(() => request('/round-draft', value)).catch(() => {
+      quizDraftWrite = quizDraftWrite.then(() => {
+        if (generation === quizDraftGeneration && !busy) return request('/round-draft', value);
+      }).catch(() => {
         // The local draft stays available when server sync fails.
       });
     }, 350);
@@ -1465,6 +1474,7 @@
     state.intro &&= round.step === 0;
   };
   const nextRoundQuestion = () => {
+    cancelQuizDraft();
     const q = lesson.questions[state.index];
     delete state.answers[q.id];
     advanceRound(state.roundView);
@@ -1472,7 +1482,6 @@
     screen.scrollIntoView({block: 'start'});
   };
   const checkRoundAnswer = async q => {
-    clearTimeout(quizDraftTimer);
     state.roundPending ||= {
       step: state.roundView.step, question_id: q.id, answer: state.answers[q.id],
       ...(listeningLayout && quizPlayer?.proof ? {playback: quizPlayer.proof} : {}),
@@ -2794,7 +2803,7 @@
       }
     }
   };
-  window.addEventListener('pagehide', () => { if (drafts) drafts.close(); });
+  window.addEventListener('pagehide', () => { cancelQuizDraft(); if (drafts) drafts.close(); });
   window.addEventListener('pageshow', event => { if (event.persisted) openEditor(true); });
   window.addEventListener('focus', () => { if (state?.result) updateResultPlan(true); });
   openEditor();

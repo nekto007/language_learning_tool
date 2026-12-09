@@ -510,8 +510,8 @@ def _legacy_quiz_answers(questions: list[dict], progress: LessonProgress) -> dic
 @limiter.limit("90 per minute", key_func=get_authenticated_user_key)
 @course_errors
 def practice_round_draft(lesson_id: int) -> Response:
-    web_practice_round.save_quiz_draft(lesson_id, request.get_json(silent=True))
-    return jsonify(success=True)
+    saved = web_practice_round.save_quiz_draft(lesson_id, request.get_json(silent=True))
+    return jsonify(success=True) if saved else jsonify(success=True, ignored=True)
 
 
 @lessons_bp.post("/api/lesson/<int:lesson_id>/practice/listen")

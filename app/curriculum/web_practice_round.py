@@ -1,6 +1,7 @@
 """Server-owned correction queue for the opt-in web practice renderer."""
 
 from copy import deepcopy
+from datetime import UTC, datetime
 from fractions import Fraction
 import json
 from typing import Any
@@ -307,8 +308,19 @@ def _finish(lesson: Lessons, progress: Any, sealed: dict, questions: list[dict],
     return result
 
 
-def _open_quiz_cursor(lesson_id: int, body: dict, *, native: bool = False,
-                      translation: bool = False) -> tuple[dict, dict, WebPracticeRound | None, dict]:
+def _completed_after_issue(progress: LessonProgress | None, sealed: dict) -> bool:
+    if progress is None or progress.status != 'completed' or progress.completed_at is None:
+        return False
+    completed_at = progress.completed_at
+    if completed_at.tzinfo is None:
+        completed_at = completed_at.replace(tzinfo=UTC)
+    return completed_at > datetime.fromisoformat(sealed['started_at'])
+
+
+def _open_quiz_cursor(
+    lesson_id: int, body: dict, *, native: bool = False, translation: bool = False,
+    for_draft: bool = False,
+) -> tuple[dict, dict, WebPracticeRound | None, dict] | None:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
     from app.curriculum.constants import QUIZ_FAMILY
 
@@ -323,13 +335,22 @@ def _open_quiz_cursor(lesson_id: int, body: dict, *, native: bool = False,
         raise NativeLessonError('not_found', 404)
     if translation and sealed.get('translation_help') is not True:
         raise NativeLessonError('lesson_changed', 409)
-    if (expired or sealed['version'] != _version(progress) or sealed['revision'] != _digest(_content(lesson))
+    if (sealed['revision'] != _digest(_content(lesson))
             or sealed['projection_version'] != NATIVE_PROJECTION_VERSION):
+        raise NativeLessonError('lesson_changed', 409)
+    row = _find_round(sealed['nonce'], lesson_id)
+    finished_draft = for_draft and (
+        (row is not None and row.completed and row.revision == sealed['revision']
+         and row.web_course == bool(sealed.get('web_course')))
+        or _completed_after_issue(progress, sealed)
+    )
+    if not finished_draft and (expired or sealed['version'] != _version(progress)):
         raise NativeLessonError('lesson_changed', 409)
     if not sealed.get('web_course') and _guard_plan(lesson_id) == 'challenge':
         raise NativeLessonError('access_denied', 403)
+    if finished_draft:
+        return None
     questions = project_questions(lesson)
-    row = _find_round(sealed['nonce'], lesson_id)
     if row is None and _active_round(lesson_id, sealed):
         raise NativeLessonError('round_step_changed', 409)
     state = row.state if row else _quiz_initial_state(
@@ -384,12 +405,18 @@ def open_quiz_audio(lesson_id: int, body: object, *, native: bool = False) -> st
     return start_receipt(sealed, question, body['step'])
 
 
-def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> None:
+def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> bool:
+    """Save an active draft, or return False for a verified finished attempt."""
     if (not isinstance(body, dict) or set(body) != _CURSOR_FIELDS | {'answer'}
             or not isinstance(body['answer'], str) or len(body['answer']) > 2000 or '\x00' in body['answer']):
         raise NativeLessonError('invalid_input')
+    # Use the same lesson-then-user order as grading and moderation.
+    Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).first()
     _lock_progress_writer(current_user.id)
-    sealed, question, row, state = _open_quiz_cursor(lesson_id, body, native=native)
+    cursor = _open_quiz_cursor(lesson_id, body, native=native, for_draft=True)
+    if cursor is None:
+        return False
+    sealed, question, row, state = cursor
     answer = body['answer']
     choices = {option['value'] for option in question['options']}
     if question['input'] == 'choice' and answer and answer not in choices:
@@ -413,6 +440,7 @@ def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> No
             next_state['translation_hints'] = []
     row.state = next_state
     db.session.commit()
+    return True
 
 
 def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
