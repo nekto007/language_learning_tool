@@ -546,6 +546,15 @@
   border-radius: var(--rdr-radius);
   box-shadow: 0 12px 40px rgba(var(--llt-shadow-rgb), 0.2);
 }
+#translationPopup.rdr-anchored,
+#readerPhrase.rdr-anchored {
+  position: fixed;
+  inset: auto;
+  transform: none;
+  margin: 0;
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(70vh, 480px);
+}
 .rdr-panel::backdrop { background: rgba(var(--llt-shadow-rgb), 0.439216); }
 .rdr-panel-header {
   position: sticky;
@@ -648,6 +657,14 @@
   pointer-events: none;
 }
 .rdr-phrase-trigger button { pointer-events: auto; min-height: 44px; }
+.rdr-phrase-trigger.rdr-phrase-trigger--floating {
+  position: fixed;
+  inset: auto;
+  z-index: 1050;
+  flex-wrap: nowrap;
+  max-width: calc(100vw - 24px);
+}
+.rdr-phrase-trigger--floating button { box-shadow: 0 6px 18px rgba(var(--llt-shadow-rgb), .22); }
 .rdr-sentence-translation { margin-block-start: 12px; }
 .rdr-sentence-translation button { min-height: 44px; }
 .reader-page [hidden] { display: none !important; }
