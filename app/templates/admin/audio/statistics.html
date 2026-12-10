@@ -250,14 +250,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     {{ stat.count }}{% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: [
+                backgroundColor: LLTChartTheme.series([
                     {% for stat in download_stats %}
-                    {% if stat.status == 'Available' %}'#28a745'
-                    {% elif stat.status == 'Not Available' %}'#ffc107'
-                    {% else %}'#6c757d'
+                    {% if stat.status == 'Available' %}'success-text'
+                    {% elif stat.status == 'Not Available' %}'hint-text'
+                    {% else %}'text-secondary'
                     {% endif %}{% if not loop.last %},{% endif %}
                     {% endfor %}
-                ]
+                ])
             }]
         },
         options: {
@@ -288,15 +288,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     {{ stat.count }}{% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: [
+                backgroundColor: LLTChartTheme.series([
                     {% for stat in listening_stats %}
-                    {% if stat.format_type == 'Anki Format' %}'#28a745'
-                    {% elif stat.format_type == 'HTTP URL' %}'#dc3545'
-                    {% elif stat.format_type == 'Empty' %}'#ffc107'
-                    {% else %}'#17a2b8'
+                    {% if stat.format_type == 'Anki Format' %}'success-text'
+                    {% elif stat.format_type == 'HTTP URL' %}'error-text'
+                    {% elif stat.format_type == 'Empty' %}'hint-text'
+                    {% else %}'brand-accent'
                     {% endif %}{% if not loop.last %},{% endif %}
                     {% endfor %}
-                ]
+                ])
             }]
         },
         options: {
@@ -328,8 +328,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     {{ stat.words_total }}{% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: '#e9ecef',
-                borderColor: '#adb5bd',
+                backgroundColor: () => LLTChartTheme.color('surface-accent'),
+                borderColor: () => LLTChartTheme.color('border-control'),
                 borderWidth: 1
             }, {
                 label: 'С аудио',
@@ -338,8 +338,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     {{ stat.with_audio }}{% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: '#28a745',
-                borderColor: '#1e7e34',
+                backgroundColor: () => LLTChartTheme.color('success-text'),
+                borderColor: () => LLTChartTheme.color('success-text'),
                 borderWidth: 1
             }]
         },

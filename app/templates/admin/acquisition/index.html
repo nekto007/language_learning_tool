@@ -69,30 +69,32 @@
     </div>
     <div class="card-body p-0">
         {% if overview.by_source %}
-        <table class="table table-striped mb-0">
-            <thead>
-                <tr>
-                    <th>source</th>
-                    <th>medium</th>
-                    <th>campaign</th>
-                    <th class="text-end">Регистраций</th>
-                    <th class="text-end">Онбординг</th>
-                    <th class="text-end">% онбординга</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in overview.by_source %}
-                <tr>
-                    <td><code>{{ row.source }}</code></td>
-                    <td><code>{{ row.medium }}</code></td>
-                    <td><code>{{ row.campaign }}</code></td>
-                    <td class="text-end fw-bold">{{ row.signups }}</td>
-                    <td class="text-end">{{ row.onboarded }}</td>
-                    <td class="text-end">{{ row.onboarded_pct }}%</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="overflow-auto" tabindex="0" role="region" aria-label="Регистрации по источникам">
+            <table class="table table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>source</th>
+                        <th>medium</th>
+                        <th>campaign</th>
+                        <th class="text-end">Регистраций</th>
+                        <th class="text-end">Онбординг</th>
+                        <th class="text-end">% онбординга</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in overview.by_source %}
+                    <tr>
+                        <td><code>{{ row.source }}</code></td>
+                        <td><code>{{ row.medium }}</code></td>
+                        <td><code>{{ row.campaign }}</code></td>
+                        <td class="text-end fw-bold">{{ row.signups }}</td>
+                        <td class="text-end">{{ row.onboarded }}</td>
+                        <td class="text-end">{{ row.onboarded_pct }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% else %}
         <div class="p-4 text-center text-muted">
             За выбранный период регистраций ещё нет.
@@ -109,22 +111,24 @@
     </div>
     <div class="card-body p-0">
         {% if referrers %}
-        <table class="table table-striped mb-0">
-            <thead>
-                <tr>
-                    <th>Хост</th>
-                    <th class="text-end">Регистраций</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for r in referrers %}
-                <tr>
-                    <td><code>{{ r.host }}</code></td>
-                    <td class="text-end fw-bold">{{ r.signups }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="overflow-auto" tabindex="0" role="region" aria-label="Источники переходов">
+            <table class="table table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>Хост</th>
+                        <th class="text-end">Регистраций</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in referrers %}
+                    <tr>
+                        <td><code>{{ r.host }}</code></td>
+                        <td class="text-end fw-bold">{{ r.signups }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% else %}
         <div class="p-4 text-center text-muted">
             Внешних рефереров пока не зафиксировано.
@@ -143,7 +147,6 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" nonce="{{ csp_nonce }}"></script>
 <script nonce="{{ csp_nonce }}">
 (function(){
     var ctx = document.getElementById('acquisitionDailyChart');
@@ -157,16 +160,16 @@
                 {
                     label: 'Регистрации',
                     data: daily.map(function(d){ return d.signups; }),
-                    borderColor: '#2563eb',
-                    backgroundColor: 'rgba(37,99,235,0.12)',
+                    borderColor: () => LLTChartTheme.color('brand-accent'),
+                    backgroundColor: () => LLTChartTheme.color('brand-accent', 0.12),
                     tension: 0.25,
                     fill: true,
                 },
                 {
                     label: 'Онбординг завершён',
                     data: daily.map(function(d){ return d.onboarded; }),
-                    borderColor: '#16a34a',
-                    backgroundColor: 'rgba(22,163,74,0.12)',
+                    borderColor: () => LLTChartTheme.color('success-text'),
+                    backgroundColor: () => LLTChartTheme.color('success-text', 0.12),
                     tension: 0.25,
                     fill: true,
                 }

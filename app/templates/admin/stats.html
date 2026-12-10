@@ -191,14 +191,14 @@ new Chart(registrationCtx, {
         datasets: [{
             label: 'Новые регистрации',
             data: regValues,
-            borderColor: '#4f46e5',
-            backgroundColor: 'rgba(79, 70, 229, 0.1)',
+            borderColor: () => LLTChartTheme.color('brand-accent'),
+            backgroundColor: () => LLTChartTheme.color('brand-accent', 0.1),
             tension: 0.4
         }, {
             label: 'Входы пользователей',
             data: loginValues,
-            borderColor: '#10b981',
-            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+            borderColor: () => LLTChartTheme.color('success-text'),
+            backgroundColor: () => LLTChartTheme.color('success-text', 0.1),
             tension: 0.4
         }]
     },
@@ -239,7 +239,7 @@ new Chart(hourlyCtx, {
         datasets: [{
             label: 'Активность',
             data: hourlyActivity,
-            backgroundColor: '#4f46e5',
+            backgroundColor: () => LLTChartTheme.color('brand-accent'),
         }]
     },
     options: {
@@ -269,7 +269,7 @@ new Chart(courseProgressCtx, {
         datasets: [{
             label: 'Процент завершения',
             data: levelRates,
-            backgroundColor: levelRates.map(r => r >= 70 ? '#10b981' : r >= 50 ? '#3b82f6' : r >= 30 ? '#f59e0b' : '#ef4444')
+            backgroundColor: LLTChartTheme.series(levelRates.map(rate => rate >= 70 ? 'success-text' : rate >= 50 ? 'brand-accent' : rate >= 30 ? 'hint-text' : 'error-text'))
         }]
     },
     options: {
@@ -293,7 +293,7 @@ new Chart(courseProgressCtx, {
 // Content Distribution Chart — real lesson-type distribution
 const contentLabels = [{% for c in content_distribution %}{{ c.type|tojson }},{% endfor %}];
 const contentCounts = [{% for c in content_distribution %}{{ c.count }},{% endfor %}];
-const contentPalette = ['#4f46e5','#10b981','#f59e0b','#ef4444','#3b82f6','#8b5cf6','#06b6d4','#ec4899','#84cc16','#6b7280'];
+const contentPalette = ['brand-accent', 'success-text', 'hint-text', 'error-text', 'text-secondary', 'text-primary'];
 const contentCtx = document.getElementById('contentDistributionChart').getContext('2d');
 new Chart(contentCtx, {
     type: 'doughnut',
@@ -301,7 +301,7 @@ new Chart(contentCtx, {
         labels: contentLabels,
         datasets: [{
             data: contentCounts,
-            backgroundColor: contentCounts.map((_, i) => contentPalette[i % contentPalette.length])
+            backgroundColor: LLTChartTheme.series(contentPalette)
         }]
     },
     options: {

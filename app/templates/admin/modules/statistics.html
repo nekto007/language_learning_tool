@@ -137,14 +137,7 @@ const enabledUsers = [{% for code, stat in stats.items() %}{{ stat.enabled_users
 const grantedByAdmin = [{% for code, stat in stats.items() %}{{ stat.granted_by_admin }},{% endfor %}];
 
 // Colors
-const colors = [
-    'rgba(79, 70, 229, 0.8)',   // Primary
-    'rgba(16, 185, 129, 0.8)',  // Success
-    'rgba(245, 158, 11, 0.8)',  // Warning
-    'rgba(239, 68, 68, 0.8)',   // Danger
-    'rgba(99, 102, 241, 0.8)',  // Info
-    'rgba(236, 72, 153, 0.8)',  // Pink
-];
+const levelRoles = ['brand-accent', 'success-text', 'hint-text', 'error-text', 'text-secondary', 'text-primary'];
 
 // User Distribution Chart
 const userDistCtx = document.getElementById('userDistributionChart').getContext('2d');
@@ -155,8 +148,8 @@ new Chart(userDistCtx, {
         datasets: [{
             label: 'Всего пользователей',
             data: totalUsers,
-            backgroundColor: colors,
-            borderColor: colors.map(c => c.replace('0.8', '1')),
+            backgroundColor: LLTChartTheme.series(levelRoles, .8),
+            borderColor: LLTChartTheme.series(levelRoles),
             borderWidth: 1
         }]
     },
@@ -184,15 +177,15 @@ new Chart(activationCtx, {
             {
                 label: 'Активных',
                 data: enabledUsers,
-                backgroundColor: 'rgba(16, 185, 129, 0.8)',
-                borderColor: 'rgba(16, 185, 129, 1)',
+                backgroundColor: () => LLTChartTheme.color('success-text', 0.8),
+                borderColor: () => LLTChartTheme.color('success-text'),
                 borderWidth: 1
             },
             {
                 label: 'Отключено',
                 data: totalUsers.map((total, i) => total - enabledUsers[i]),
-                backgroundColor: 'rgba(209, 213, 219, 0.8)',
-                borderColor: 'rgba(209, 213, 219, 1)',
+                backgroundColor: () => LLTChartTheme.color('border-subtle', 0.8),
+                borderColor: () => LLTChartTheme.color('border-subtle'),
                 borderWidth: 1
             }
         ]
@@ -225,15 +218,15 @@ new Chart(sourceCtx, {
             {
                 label: 'Выдано админом',
                 data: grantedByAdmin,
-                backgroundColor: 'rgba(245, 158, 11, 0.8)',
-                borderColor: 'rgba(245, 158, 11, 1)',
+                backgroundColor: () => LLTChartTheme.color('hint-text', 0.8),
+                borderColor: () => LLTChartTheme.color('hint-text'),
                 borderWidth: 1
             },
             {
                 label: 'По умолчанию',
                 data: totalUsers.map((total, i) => total - grantedByAdmin[i]),
-                backgroundColor: 'rgba(59, 130, 246, 0.8)',
-                borderColor: 'rgba(59, 130, 246, 1)',
+                backgroundColor: () => LLTChartTheme.color('brand-accent', 0.8),
+                borderColor: () => LLTChartTheme.color('brand-accent'),
                 borderWidth: 1
             }
         ]

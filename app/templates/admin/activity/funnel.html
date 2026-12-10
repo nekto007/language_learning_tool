@@ -37,12 +37,11 @@
 {% else %}<div class="alert alert-warning">Учебный отчёт недоступен. Нули не подставлены. Проверьте журнал приложения и схему БД.</div>{% endif %}
 {% endblock %}
 {% block scripts %}{{ super() }}
-{% if curriculum_report %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script nonce="{{ csp_nonce }}">
+{% if curriculum_report %}<script nonce="{{ csp_nonce }}">
 (function () {
   if (typeof Chart === 'undefined') return;
   var steps = {{ curriculum_report.progress_funnel.steps|tojson }};
-  new Chart(document.getElementById('funnelChart'), {type:'bar', data:{labels:steps.map(function(s){return s.label;}), datasets:[{data:steps.map(function(s){return s.count;}),backgroundColor:'#16a34a',borderRadius:5}]}, options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}});
+  new Chart(document.getElementById('funnelChart'), {type:'bar', data:{labels:steps.map(function(s){return s.label;}), datasets:[{data:steps.map(function(s){return s.count;}),backgroundColor:() => LLTChartTheme.color('success-text'),borderRadius:5}]}, options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}});
 })();
 </script>{% endif %}
 {% endblock %}

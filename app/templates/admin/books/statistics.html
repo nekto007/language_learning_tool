@@ -302,8 +302,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     {{ book.words_total }}{% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: '#4f46e5',
-                borderColor: '#4338ca',
+                backgroundColor: () => LLTChartTheme.color('brand-accent'),
+                borderColor: () => LLTChartTheme.color('brand-accent'),
                 borderWidth: 1
             }, {
                 label: 'Уникальных слов',
@@ -312,8 +312,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     {{ book.unique_words }}{% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: '#10b981',
-                borderColor: '#059669',
+                backgroundColor: () => LLTChartTheme.color('success-text'),
+                borderColor: () => LLTChartTheme.color('success-text'),
                 borderWidth: 1
             }]
         },
@@ -355,10 +355,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     {% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: [
-                    '#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
-                    '#06b6d4', '#84cc16', '#f97316', '#ec4899', '#6b7280'
-                ]
+                backgroundColor: LLTChartTheme.series([
+                    'brand-accent', 'success-text', 'hint-text', 'error-text', 'action-pressed',
+                    'text-primary', 'success-text', 'hint-text', 'error-text', 'text-secondary'
+                ])
             }]
         },
         options: {
