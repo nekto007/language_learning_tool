@@ -322,3 +322,51 @@ def test_replacement_without_visible_prompt_is_rejected(
 ])
 def test_practice_renderable_matches_the_practice_page(kind: str, content: dict, expected: bool) -> None:
     assert content_patch.practice_renderable(kind, content) is expected
+
+
+@pytest.mark.parametrize(('summary', 'error'), [
+    ({'rules': 1}, 'summary.rules'),
+    ({'rules': ['ok', 2]}, 'summary.rules'),
+    ({'table': [{'audio': 'x.mp3'}]}, 'видимых ячеек'),
+    ('Just text', 'строка не отображается'),
+    ({'title': 'Итог'}, 'нечего показать'),
+    ({'rows': []}, 'неизвестные ключи'),
+])
+def test_theory_summary_rejects_shapes_the_topic_page_cannot_render(summary: object, error: str) -> None:
+    with pytest.raises(ValueError, match=error):
+        content_patch._theory_summary(summary)
+
+
+@pytest.mark.parametrize('summary', [
+    {},
+    {'title': 'Итог', 'rules': ['Use did for questions.']},
+    {'affirmative': 'I worked.', 'negative': "I didn't work."},
+    [{'form': 'worked', 'example': 'I worked.'}],
+    {'table': [{'pronoun': 'I', 'form': 'worked'}]},
+])
+def test_theory_summary_accepts_rendered_shapes(summary: object) -> None:
+    content_patch._theory_summary(summary)
+
+
+def test_topic_summary_patch_that_would_break_the_page_is_rejected(db_session: scoped_session, test_module: Module) -> None:
+    from app.grammar_lab.content_catalog import content_digest
+
+    topic = GrammarTopic(slug='fixture-summary-patch', title='Past', title_ru='Прошедшее', level='A1',
+                         content={'rule': 'R'})
+    db_session.add(topic)
+    db_session.flush()
+    lesson = Lessons(module_id=test_module.id, number=90, title='Grammar', type='grammar',
+                     content={'rule': 'R'}, grammar_topic_id=topic.id)
+    db_session.add(lesson)
+    db_session.flush()
+
+    def op(summary: object) -> dict:
+        return {'op': 'grammar_theory.patch', 'lesson_id': lesson.id, 'topic_id': topic.id,
+                'before': {'lesson_sha256': content_digest([lesson.id, lesson.content]),
+                           'topic_sha256': content_digest([topic.id, topic.content]),
+                           'topic_values': {'summary': {'missing': True}}},
+                'set': {'topic': {'summary': summary}}}
+
+    broken = content_patch.plan([op({'rules': 1})])[0]
+    assert broken.status not in ('change', 'noop') and 'summary.rules' in str(broken.details)
+    assert content_patch.plan([op({'rules': ['Use did.']})])[0].status == 'change'

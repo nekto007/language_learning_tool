@@ -303,6 +303,45 @@ def _theory_leaf(value: object) -> None:
         raise ValueError('Неподдерживаемое значение теории.')
 
 
+_SUMMARY_KEYS = frozenset({'title', 'table', 'rules', 'affirmative', 'negative', 'question'})
+
+
+def _summary_rows(rows: object) -> None:
+    if not isinstance(rows, list) or not all(isinstance(row, dict) and row for row in rows):
+        raise ValueError('summary: таблица должна быть списком объектов-строк.')
+    for row in rows:
+        if not any(cell != 'audio' and isinstance(row[cell], (str, int, float)) and str(row[cell]).strip()
+                   for cell in ordered_theory_keys(row)):
+            raise ValueError('summary: строка таблицы не содержит видимых ячеек.')
+
+
+def _theory_summary(value: object) -> None:
+    """Accept only the shapes grammar_lab/topic_detail.html renders; an empty value clears the block."""
+    if value in ({}, []):
+        return
+    if isinstance(value, list):
+        _summary_rows(value)
+        return
+    if not isinstance(value, dict):
+        raise ValueError('summary: строка не отображается на странице темы — нужна таблица или объект.')
+    unknown = value.keys() - _SUMMARY_KEYS
+    if unknown:
+        raise ValueError(f'summary: неизвестные ключи {", ".join(sorted(unknown))}.')
+    if 'title' in value and not isinstance(value['title'], str):
+        raise ValueError('summary.title: ожидается текст.')
+    for key in ('affirmative', 'negative', 'question'):
+        if key in value and not isinstance(value[key], str):
+            raise ValueError(f'summary.{key}: ожидается текст.')
+    if 'rules' in value and (not isinstance(value['rules'], list) or not value['rules']
+                             or any(not isinstance(rule, str) or not rule.strip() for rule in value['rules'])):
+        raise ValueError('summary.rules: ожидается непустой список строк.')
+    if 'table' in value:
+        _summary_rows(value['table'])
+    if not (value.get('table') or value.get('rules')
+            or any(str(value.get(key) or '').strip() for key in ('affirmative', 'negative', 'question'))):
+        raise ValueError('summary: нечего показать — добавьте table, rules или affirmative/negative/question.')
+
+
 def _theory_sections(sections: object) -> None:
     if not isinstance(sections, list) or not all(isinstance(item, dict) for item in sections):
         raise ValueError('sections должен быть списком объектов.')
@@ -365,8 +404,9 @@ def _theory(op: dict, lesson: Lessons, topic: GrammarTopic) -> Change:
                     not isinstance(value, list) or any(not isinstance(item, str) for item in value)
                 ):
                     raise ValueError(f'{field}: ожидается список строк.')
-                if field == 'summary' and not isinstance(value, (str, dict)):
-                    raise ValueError('summary: ожидается текст или объект.')
+                if field == 'summary' and side == 'topic':
+                    # Only the Lab topic page renders summary; the course lesson keeps it as a mirror.
+                    _theory_summary(value)
                 if field == 'sections':
                     _theory_sections(value)
             changes[side] = _diff(model.content, after, fields)
