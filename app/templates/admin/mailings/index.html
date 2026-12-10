@@ -1,0 +1,97 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import breadcrumb %}
+{% block title %}Рассылки 2.0{% endblock %}
+{% block breadcrumb %}{{ breadcrumb([('Главная', url_for('dashboard_admin.dashboard')), ('Рассылки 2.0', '')]) }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/mailings.css', v='1') }}">{% endblock %}
+{% block content %}
+<div class="mailings-page">
+  <h1>Рассылки 2.0</h1>
+  {% if mailing_configuration_error %}<p class="alert alert-warning" role="alert">{{ mailing_configuration_error }}</p>{% endif %}
+  <nav class="mailings-links" aria-label="Рассылки">
+    <a href="#composer">Новая рассылка</a><a href="#rules">Сценарии</a><a href="#runs">История запусков</a>
+  </nav>
+
+  <form method="post" action="{{ url_for('.compose') }}" id="composer" class="mailings-card" data-audience="{{ url_for('.audience') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2>Кому отправить</h2>
+    <div class="mailings-grid">
+      <label>Готовый сегмент<select name="preset" class="form-select" data-segment-select><option value="">Выбрать</option>{% for key, preset in presets.items() %}<option value="{{ key }}" data-filters="{{ preset_filters[key]|tojson|forceescape }}">{{ preset }}</option>{% endfor %}</select></label>
+      <label>Сохранённый сегмент<select name="segment_id" class="form-select" data-segment-select><option value="">Выбрать</option>{% for entry in segments %}<option value="{{ entry.id }}" data-filters="{{ entry.filters|tojson|forceescape }}">{{ entry.name }}</option>{% endfor %}</select></label>
+      <label>Зарегистрированы с (UTC)<input type="date" name="filter_signup_from" class="form-control"></label>
+      <label>Зарегистрированы по (UTC)<input type="date" name="filter_signup_to" class="form-control"></label>
+      <label>Учебная активность<select name="filter_activity" class="form-select"><option value="">Любая</option><option value="any">Включая тех, кто ещё не начал</option><option value="started">Уже занимались</option><option value="never">Никогда</option></select></label>
+      <label>Нет занятий от, дней<input type="number" min="0" max="3650" name="filter_inactive_min" class="form-control"></label>
+      <label>Нет занятий до, дней<input type="number" min="0" max="3650" name="filter_inactive_max" class="form-control"></label>
+      <label>Закрывали план<select name="filter_plan" class="form-select"><option value="">Любое</option><option value="yes">Да</option><option value="no">Нет</option></select></label>
+      <label>Проверять план за N дней<input type="number" min="1" max="3650" name="filter_plan_days" class="form-control" placeholder="За всё время"></label>
+      <label>Уровень<select name="filter_level" class="form-select"><option value="">Любой</option>{% for level in ('A1','A2','B1','B2','C1') %}<option>{{ level }}</option>{% endfor %}</select></label>
+      {% for name, label in [('telegram','Telegram подключён'),('email','Доступен email')] %}
+      <label>{{ label }}<select name="filter_{{ name }}" class="form-select"><option value="">Любое</option><option value="yes">Да</option><option value="no">Нет</option></select></label>
+      {% endfor %}
+      <label>Источник регистрации<input name="filter_source" maxlength="100" class="form-control" placeholder="Например, Threads"></label>
+      <label>Канал<select name="channel" class="form-select"><option value="email">Email</option><option value="telegram">Telegram</option><option value="both">Оба</option></select></label>
+    </div>
+    <p class="form-text">Фильтры применяются вместе. Параметры готового сегмента можно уточнить перед отправкой.</p>
+    <button type="button" class="btn btn-outline-secondary" data-refresh>Обновить аудиторию</button>
+    <p data-recipient-count role="status">Считаем получателей…</p>
+    <details><summary>Первые 50 получателей</summary><ol data-recipients></ol></details>
+
+    <h2>Сообщение</h2>
+    <div class="mailings-grid">
+      <label>Готовый email-шаблон<select name="legacy" class="form-select"><option value="">Свой текст</option>{% for key, item in campaigns.items() %}<option value="{{ key }}">{{ item.label }}</option>{% endfor %}</select></label>
+      <label>Сохранённый шаблон<select class="form-select" data-template-select><option value="">Выбрать</option>{% for item in templates %}<option value="{{ item.id }}" data-template="{{ item.content|tojson|forceescape }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Тема письма<input class="form-control" name="subject" maxlength="180"></label>
+      <label>Текст письма<textarea class="form-control" name="email" rows="4" maxlength="6000"></textarea></label>
+      <label>Текст Telegram<textarea class="form-control" name="telegram" rows="4" maxlength="2000"></textarea></label>
+      <label>Подпись кнопки<input class="form-control" name="cta" maxlength="50" value="Открыть план"></label>
+      <label>Куда ведёт кнопка<select class="form-select" name="path">{% for path in paths %}<option value="{{ path }}">{{ {'/dashboard':'План дня','/books':'Книги','/study/':'Тренировки'}[path] }}</option>{% endfor %}</select></label>
+      <label>Когда отправить (UTC)<input type="datetime-local" class="form-control" name="schedule"></label>
+      <label>Получатель для предпросмотра<select class="form-select" name="learner_id" data-preview-user><option value="">Выбрать ученика</option></select></label>
+    </div>
+    {% raw %}<p class="form-text">Подстановки: <code>{{ name }}</code>, <code>{{ streak }}</code>, <code>{{ next_lesson }}</code>, <code>{{ plan_url }}</code>.</p>{% endraw %}
+    <div class="mailings-links">
+      <button class="btn btn-outline-secondary" name="action" value="preview">Предпросмотр</button>
+      <button class="btn btn-outline-secondary" name="action" value="test">Отправить тест себе</button>
+      <button class="btn btn-primary" name="action" value="confirm">Проверить и продолжить</button>
+    </div>
+    <div class="mailings-save">
+      <label>Название сегмента или шаблона<input class="form-control" name="name" maxlength="100"></label>
+      <button class="btn btn-outline-secondary" name="action" value="save_segment">Сохранить сегмент</button>
+      <button class="btn btn-outline-secondary" name="action" value="save_template">Сохранить шаблон</button>
+    </div>
+  </form>
+
+  <section id="rules" class="mailings-card">
+    <h2>Автоматические сценарии</h2>
+    <p>Один контакт удержания за учебный день. Информационные Telegram-уведомления идут по личному расписанию.</p>
+    {% for key, name in rules.items() %}
+    {% set rule = stored_rules.get(key) %}
+    {% set settings = rule.settings if rule else {} %}
+    {% set message = settings.get('content', {}) %}
+    <details>
+      <summary>{{ name }} · {{ 'Включён' if rule and rule.enabled else 'Выключен' }}</summary>
+      <form class="mailings-grid" method="post" action="{{ url_for('.update_rule', key=key) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label><input type="checkbox" class="form-check-input" name="enabled" value="yes" {{ 'checked' if rule and rule.enabled }}> Включить сценарий</label>
+        <label>Местный час<input type="number" class="form-control" min="8" max="19" name="hour" value="{{ settings.get('hour', 18) }}" required></label>
+        {% if key == 'return' %}<label>Дней без занятий<input type="number" class="form-control" min="1" max="365" name="silent" value="{{ settings.get('silent', 7) }}" required></label><label>Минимальный интервал, дней<input type="number" class="form-control" min="1" max="365" name="repeat" value="{{ settings.get('repeat', 14) }}" required></label>{% endif %}
+        <label>Канал<select name="channel" class="form-select"><option value="email">Email</option><option value="telegram" {{ 'selected' if settings.get('channel') == 'telegram' }}>Telegram</option></select></label>
+        <label>Тема письма<input class="form-control" name="subject" maxlength="180" value="{{ message.get('subject', 'Сегодня — второй день английского' if key == 'day2' else 'Возвращайтесь к английскому') }}"></label>
+        <label>Текст письма<textarea class="form-control" name="email" rows="3" maxlength="6000">{{ message.get('email', 'Вчера вы начали учиться. Сегодня хватит 10 минут, чтобы продолжить серию.' if key == 'day2' else 'Откройте план и вернитесь к английскому с короткого занятия.') }}</textarea></label>
+        <label>Текст Telegram<textarea class="form-control" name="telegram" rows="3" maxlength="2000">{{ message.get('telegram', 'Вчера вы начали учиться. Позанимайтесь 10 минут сегодня, чтобы продолжить серию.' if key == 'day2' else 'Вернитесь к английскому с короткого занятия.') }}</textarea></label>
+        <div><button class="btn btn-primary">Сохранить правило</button> <a href="{{ url_for('.history', key=key) }}">Журнал и результаты</a></div>
+      </form>
+    </details>
+    {% endfor %}
+    {% for label, description in legacy_rules %}<div class="mailings-rule"><strong>{{ label }}</strong><p>{{ description }}</p></div>{% endfor %}
+    <nav class="mailings-links" aria-label="История существующих сценариев">{% for key, name in legacy_history.items() %}<a href="{{ url_for('.history', key=key) }}">{{ name }}</a>{% endfor %}</nav>
+    <p class="form-text">Существующие правила управляются настройками доставки. Их время и шаблоны заданы в коде.</p>
+  </section>
+
+  <section id="runs" class="mailings-card">
+    <h2>История запусков</h2>
+    {% include 'admin/mailings/history.html' %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='1') }}" defer></script>{% endblock %}

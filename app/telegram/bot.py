@@ -21,11 +21,16 @@ def _progress_bar(pct: int, length: int = 10) -> str:
 
 def _send_message(chat_id: int, text: str, parse_mode: str | None = 'HTML',
                   reply_markup: dict | None = None) -> bool:
-    """Send a message via Telegram Bot API."""
+    return submit_message(chat_id, text, parse_mode, reply_markup)[0] == 'accepted'
+
+
+def submit_message(chat_id: int, text: str, parse_mode: str | None,
+                   reply_markup: dict | None) -> tuple[str, str | None]:
+    """Return a transport outcome without logging message contents or credentials."""
     token = current_app.config.get('TELEGRAM_BOT_TOKEN')
     if not token:
         logger.error('TELEGRAM_BOT_TOKEN not configured')
-        return False
+        return "failed", None
 
     payload: dict[str, Any] = {
         'chat_id': chat_id,
@@ -44,17 +49,21 @@ def _send_message(chat_id: int, text: str, parse_mode: str | None = 'HTML',
         )
         if not resp.ok:
             logger.warning('Telegram API error: HTTP %s', resp.status_code)
-            return False
+            return ('failed' if 400 <= resp.status_code < 500 else 'unknown'), None
         try:
             result = resp.json()
         except ValueError:
-            return False
-        return isinstance(result, dict) and result.get('ok') is True
+            return 'unknown', None
+        if isinstance(result, dict) and result.get('ok') is True:
+            message = result.get('result')
+            message_id = message.get('message_id') if isinstance(message, dict) else None
+            return 'accepted', str(message_id) if message_id is not None else None
+        return ('failed' if isinstance(result, dict) and result.get('ok') is False else 'unknown'), None
     except requests.RequestException as e:
         # Use type name only — full exception repr includes the request URL
         # which contains the bot token.
         logger.error('Failed to send Telegram message: %s', type(e).__name__)
-        return False
+        return 'unknown', None
 
 
 def send_message(chat_id: int, text: str, parse_mode: str | None = 'HTML',

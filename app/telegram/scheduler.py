@@ -116,6 +116,7 @@ def init_scheduler(app, *, monitor_learner_failures: bool = False) -> None:
             'interval',
             hours=1,
             args=[app],
+            kwargs={'info_only': monitor_learner_failures},
             id='telegram_hourly',
             replace_existing=True,
         )
@@ -211,12 +212,14 @@ def _channel_refill_queue(app) -> None:
             logger.exception('Channel publisher queue_upcoming failed')
 
 
-def _hourly_check(app) -> None:
+def _hourly_check(app, *, info_only: bool = False) -> None:
     """Run every hour: send notifications to users whose local time matches."""
     with app.app_context():
         now_utc = datetime.now(timezone.utc)
         users = TelegramUser.query.filter_by(is_active=True).all()
         site_url = app.config.get('SITE_URL') or ''
+        if not info_only:
+            send_retention_notifications(now_utc, kinds={'tgn_streak', 'tgn_repair', 'tgn_nudge'})
 
         for tg_user in users:
             try:
@@ -230,7 +233,7 @@ def _hourly_check(app) -> None:
             is_sunday = local_time.weekday() == 6
 
             try:
-                _process_user(tg_user, local_hour, local_date, is_sunday, site_url)
+                _process_user(tg_user, local_hour, local_date, is_sunday, site_url, kinds=INFORMATIONAL_KINDS)
                 # Persist the send claims made in _process_user so concurrent
                 # scheduler processes see them and can't re-send. Per-user commit
                 # keeps the window small and isolates failures.
@@ -242,12 +245,82 @@ def _hourly_check(app) -> None:
                 logger.exception('Error processing user %s', tg_user.telegram_id)
 
 
+INFORMATIONAL_KINDS = frozenset({'tgn_morning', 'tgn_wotd', 'tgn_weekly', 'tgn_evening'})
+
+
+def send_retention_notifications(now: datetime, *, kinds: set[str]) -> None:
+    from app.reminders.mailing_content import mailing_site_url
+    from app.reminders.mailing_models import MailingDelivery
+    from app.reminders.mailing_service import add_run, claim_day, lock_user, naive
+    from app.telegram.bot import submit_message
+    from app.utils.db import db
+
+    site_url = mailing_site_url()
+    if not site_url:
+        return
+    links = TelegramUser.query.filter_by(is_active=True).all()
+    for link in links:
+        if not ((link.streak_alert and kinds & {'tgn_streak', 'tgn_repair'}) or
+                (link.nudge_enabled and 'tgn_nudge' in kinds)):
+            continue
+        try:
+            tz = pytz.timezone(link.timezone)
+        except pytz.UnknownTimeZoneError:
+            tz = pytz.timezone(DEFAULT_TIMEZONE)
+        local = now.astimezone(tz)
+        if not ((local.hour == link.streak_hour and kinds & {'tgn_streak', 'tgn_repair'}) or
+                (local.hour == link.nudge_hour and 'tgn_nudge' in kinds)):
+            continue
+        messages = {}
+
+        def collect(kind: str, chat_id: int, body: str, *, reply_markup: dict | None = None) -> None:
+            messages[kind] = (chat_id, body, reply_markup)
+
+        _process_user(link, local.hour, local.date(), local.weekday() == 6, site_url,
+                      kinds=kinds, collect=collect)
+        user_id, link_id = link.user_id, link.id
+        db.session.rollback()
+        for kind in ('tgn_streak', 'tgn_repair', 'tgn_nudge'):
+            if kind not in messages:
+                continue
+            user = lock_user(user_id)
+            fresh_link = db.session.get(TelegramUser, link_id, populate_existing=True)
+            from app.auth.deletion_access import learning_suspended
+
+            if (user is None or not user.active or learning_suspended(user_id) or not fresh_link
+                    or not fresh_link.is_active or fresh_link.telegram_id != messages[kind][0]
+                    or not (fresh_link.nudge_enabled if kind == 'tgn_nudge' else fresh_link.streak_alert)
+                    or not claim_day(user, kind, now)
+                    or not TelegramNotificationLog.claim(user_id, kind, local.date())):
+                db.session.rollback()
+                continue
+            run, _ = add_run(f'legacy-tg:{kind}:{user_id}:{local.date()}', None, [(user, ('telegram',))],
+                          {}, {}, now, now, rule=kind)
+            delivery = MailingDelivery.query.filter_by(run_id=run.id).one()
+            delivery_id = delivery.id
+            delivery.state, delivery.claimed_at = 'claimed', naive(now)
+            db.session.commit()
+            chat, body, markup = messages[kind]
+            try:
+                status, message_id = submit_message(chat, body, 'HTML', markup)
+            except Exception:
+                status, message_id = 'unknown', None
+            MailingDelivery.query.filter_by(id=delivery_id, state='claimed').update({
+                'state': status, 'transport_id': message_id, 'resolved_at': naive(datetime.now(timezone.utc)),
+            })
+            db.session.commit()
+            break
+    db.session.rollback()
+
+
 def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
-                  is_sunday: bool, site_url: str) -> None:
+                  is_sunday: bool, site_url: str, *, kinds=None, collect=None) -> None:
     """Send appropriate notification based on user's local hour and preferences."""
     from app.auth.models import User
     from app.telegram.bot import send_message
 
+    if kinds is None:
+        kinds = INFORMATIONAL_KINDS | {'tgn_nudge', 'tgn_streak', 'tgn_repair'}
     user_id = tg_user.user_id
     chat_id = tg_user.telegram_id
     from app.auth.deletion_access import learning_suspended
@@ -262,7 +335,9 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
         Claim-before-send means a failed send won't be retried today — for
         these reminders, no-duplicate is preferred over guaranteed re-delivery.
         """
-        if TelegramNotificationLog.claim(user_id, kind, local_date):
+        if collect is not None:
+            collect(kind, *args, **kwargs)
+        elif TelegramNotificationLog.claim(user_id, kind, local_date):
             send_message(*args, **kwargs)
 
     user = User.query.get(user_id)
@@ -271,7 +346,7 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
     user_tz = tg_user.timezone
 
     # Morning reminder (user's custom hour)
-    if local_hour == tg_user.morning_hour and tg_user.morning_reminder:
+    if 'tgn_morning' in kinds and local_hour == tg_user.morning_hour and tg_user.morning_reminder:
         streak = get_current_streak(user_id, tz=user_tz)
         plan = get_daily_plan_for_telegram(user_id, tz=user_tz)
         if plan.get('mission'):
@@ -288,7 +363,7 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
     # (audit E-090). morning_hour is nullable=False default 9; use it directly
     # (the old `or 8` mistreated a valid 0 and disagreed with the line above).
     _morning_hour = tg_user.morning_hour if tg_user.morning_hour is not None else 9
-    if local_hour == _morning_hour + 1 and tg_user.morning_reminder:
+    if 'tgn_wotd' in kinds and local_hour == _morning_hour + 1 and tg_user.morning_reminder:
         from app.study.word_of_day import get_word_of_day
         word_data = get_word_of_day(user_id)
         if word_data:
@@ -297,7 +372,7 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
                 _guarded_send('tgn_wotd', chat_id, text, reply_markup=keyboard)
 
     # Nudge (user's custom hour, only if no activity today and has a quick action)
-    if local_hour == tg_user.nudge_hour and tg_user.nudge_enabled:
+    if 'tgn_nudge' in kinds and local_hour == tg_user.nudge_hour and tg_user.nudge_enabled:
         if not has_activity_today(user_id, tz=user_tz):
             quick_action = get_quickest_action(user_id, tz=user_tz)
             if quick_action:
@@ -307,13 +382,13 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
                 _guarded_send('tgn_nudge', chat_id, text)
 
     # Sunday weekly report (1 hour before evening summary)
-    if local_hour == max(tg_user.evening_hour - 1, 0) and is_sunday and tg_user.evening_summary:
+    if 'tgn_weekly' in kinds and local_hour == max(tg_user.evening_hour - 1, 0) and is_sunday and tg_user.evening_summary:
         report = get_weekly_report(user_id, tz=user_tz)
         text = format_weekly_report(report, site_url)
         _guarded_send('tgn_weekly', chat_id, text)
 
     # Evening summary (user's custom hour, only if there was activity)
-    if local_hour == tg_user.evening_hour and tg_user.evening_summary:
+    if 'tgn_evening' in kinds and local_hour == tg_user.evening_hour and tg_user.evening_summary:
         if has_activity_today(user_id, tz=user_tz):
             summary = get_daily_summary(user_id, tz=user_tz)
             streak = get_current_streak(user_id, tz=user_tz)
@@ -325,7 +400,7 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
             _guarded_send('tgn_evening', chat_id, text, reply_markup=reply_markup)
 
     # Streak alert (user's custom hour, only if no activity and streak > 0)
-    if local_hour == tg_user.streak_hour and tg_user.streak_alert:
+    if kinds & {'tgn_streak', 'tgn_repair'} and local_hour == tg_user.streak_hour and tg_user.streak_alert:
         if not has_activity_today(user_id, tz=user_tz):
             streak = get_current_streak(user_id, tz=user_tz)
             if streak > 0:

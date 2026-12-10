@@ -164,14 +164,8 @@ class TestBookRoutes:
         data = json.loads(response.data)
         assert data['success'] is False
 
-    @patch('app.admin.routes.book_routes.db.session.execute')
-    def test_cleanup_books_get(self, mock_execute, client, admin_user):
-        """Тест GET запроса страницы очистки"""
-        # Mock the SQL query results
-        mock_result = Mock()
-        mock_result.scalar.return_value = 0
-        mock_execute.return_value = mock_result
-
+    def test_cleanup_books_get(self, client, admin_user, db_session):
+        """GET renders the cleanup screen and shared inbox counts against the test database."""
         response = client.get('/admin/books/cleanup')
         assert response.status_code == 200
 

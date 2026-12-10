@@ -1,0 +1,51 @@
+.mailings-page {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 75rem;
+  overflow-wrap: anywhere;
+}
+
+.mailings-card {
+  background: var(--llt-surface-card, var(--admin-card-bg));
+  border: 1px solid var(--llt-border-default, var(--bs-border-color));
+  border-radius: .75rem;
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+}
+
+.mailings-grid {
+  display: grid;
+  gap: .875rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.mailings-grid > *,
+.mailings-save > * {
+  min-width: 0;
+}
+
+.mailings-links,
+.mailings-save {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.mailings-card details > form,
+.mailings-card details > ol {
+  margin-block-start: .75rem;
+}
+
+.mailings-rule p {
+  margin-block-end: 0;
+}
+
+.mailings-history li {
+  margin-block: .5rem;
+}
+
+.mailings-history span {
+  display: block;
+}

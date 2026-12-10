@@ -132,13 +132,15 @@ class TestReminderCampaignIsAudited:
         )
         body = ast.unparse(view)
         assert 'reminder.send_campaign' in body
-        # Before the first send, not merely before the last commit: mail cannot
-        # be recalled, so a crash mid-loop must still leave attribution behind.
-        assert body.index('log_admin_action(') < body.index('send_email(')
+        # The HTTP route must write the audit and queue entries in one commit.
+        # The separate worker reads committed rows and owns network delivery.
+        assert 'send_email(' not in body
+        add_at = body.index('add_run(')
         log_at = body.index('log_admin_action(')
-        assert 'db.session.commit()' in body[log_at:body.index('send_email(')], (
-            'the audit row is staged but not committed before the first send'
-        )
+        commit_at = body.index('db.session.commit()')
+        assert add_at < log_at < commit_at
+        assert 'required=True' in body[log_at:commit_at]
+
 
 
 class TestExportsAreAudited:

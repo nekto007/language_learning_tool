@@ -124,11 +124,11 @@ def send_day3_email(user: User) -> bool:
         'dashboard_url': canonical_external_url('words.dashboard'),
         'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
+    address, subject = user.email, f'{user.username}, мы скучаем! Продолжи изучение английского'
+    db.session.commit()
     return email_sender.send_email(
-        subject=f'{user.username}, мы скучаем! Продолжи изучение английского',
-        to_email=user.email,
-        template_name='reengagement/day3',
-        context=context,
+        subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day3',
+        context=context, standalone=True,
     )
 
 
@@ -146,11 +146,11 @@ def send_day7_email(user: User) -> bool:
         'dashboard_url': canonical_external_url('words.dashboard'),
         'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
+    address, subject = user.email, f'{user.username}, не теряй прогресс — уже {completed} уроков!'
+    db.session.commit()
     return email_sender.send_email(
-        subject=f'{user.username}, не теряй прогресс — уже {completed} уроков!',
-        to_email=user.email,
-        template_name='reengagement/day7',
-        context=context,
+        subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day7',
+        context=context, standalone=True,
     )
 
 
@@ -161,48 +161,49 @@ def send_day30_email(user: User) -> bool:
         'dashboard_url': canonical_external_url('words.dashboard'),
         'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
+    address, subject = user.email, f'{user.username}, у нас новые функции! Возвращайся'
+    db.session.commit()
     return email_sender.send_email(
-        subject=f'{user.username}, у нас новые функции! Возвращайся',
-        to_email=user.email,
-        template_name='reengagement/day30',
-        context=context,
+        subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day30',
+        context=context, standalone=True,
     )
 
 
-def run_reengagement_job() -> None:
-    """Main job: check for inactive users and send appropriate emails.
+def run_reengagement_job(*, now: datetime | None = None) -> None:
+    """Run the legacy email scenarios behind the shared retention and email claims."""
+    from app.auth.deletion_access import learning_suspended
+    from app.reminders.mailing_models import MailingDelivery
+    from app.reminders.mailing_service import add_run, claim_day, email_cooldown, lock_user, naive
+    from app.reminders.segments import email_eligible
 
-    Runs hourly so every timezone's delivery window is reached (audit E-088).
-    Each (user, campaign) is claimed before sending so the hourly cadence can't
-    produce duplicates (audit E-087); the claim is committed per user.
-    """
-    logger.info('Running re-engagement email job')
+    from app.utils.time_utils import study_day_date_for_tz
 
-    # Resolved at call time so the senders stay patchable in tests.
-    campaigns = (
-        (3, 'day3', send_day3_email),
-        (7, 'day7', send_day7_email),
-        (30, 'day30', send_day30_email),
-    )
-
-    sent = 0
-    for days_inactive, campaign, sender in campaigns:
-        for user in get_inactive_users(days_inactive):
-            if not is_delivery_window(user):
-                logger.debug('Skipping user %s: outside delivery window', user.id)
+    now = now or datetime.now(timezone.utc)
+    campaigns = ((3, 'day3', send_day3_email), (7, 'day7', send_day7_email), (30, 'day30', send_day30_email))
+    for days, campaign, sender in campaigns:
+        ids = [user.id for user in get_inactive_users(days)]
+        for user_id in ids:
+            user = lock_user(user_id)
+            if (user is None or not user.active or learning_suspended(user_id) or not email_eligible(user)
+                    or not is_delivery_window(user) or email_cooldown(user_id, now)
+                    or not claim_day(user, campaign, now) or not _claim_reengagement(user_id, campaign)):
+                db.session.rollback()
                 continue
-            if not _claim_reengagement(user.id, campaign):
-                continue  # already sent this campaign today
-            try:
-                ok = sender(user)
-            except Exception:
-                logger.exception('re-engagement send failed user=%s campaign=%s', user.id, campaign)
-                ok = False
-            if ok:
-                sent += 1
+            run, _ = add_run(f'legacy-email:{campaign}:{user_id}:{study_day_date_for_tz(user.timezone or 'UTC', now)}',
+                          None, [(user, ('email',))], {}, {}, now, now, rule=campaign)
+            delivery = MailingDelivery.query.filter_by(run_id=run.id).one()
+            delivery_id = delivery.id
+            delivery.state, delivery.claimed_at = 'claimed', naive(now)
             db.session.commit()
-
-    logger.info(f'Re-engagement emails sent: {sent}')
+            try:
+                accepted = sender(user)
+            except Exception:
+                logger.warning('Re-engagement transport failed campaign=%s', campaign)
+                accepted = False
+            MailingDelivery.query.filter_by(id=delivery_id, state='claimed').update({
+                'state': 'accepted' if accepted else 'unknown', 'resolved_at': naive(datetime.now(timezone.utc)),
+            })
+            db.session.commit()
 
 
 def run_lesson_progress_reconcile_job() -> None:
@@ -248,9 +249,14 @@ def init_email_scheduler(app, *, blocking: bool = False) -> None:
     def job_wrapper():
         with app.app_context():
             try:
-                run_reengagement_job()
-            except Exception as e:
-                logger.error(f'Re-engagement job failed: {e}')
+                from app.reminders.mailing_rules import dispatch_retention
+
+                dispatch_retention()
+            except Exception:
+                db.session.rollback()
+                logger.exception('Retention dispatch failed')
+            finally:
+                db.session.remove()
 
     def reconcile_wrapper():
         with app.app_context():
@@ -343,6 +349,21 @@ def init_email_scheduler(app, *, blocking: bool = False) -> None:
         max_instances=1,
         coalesce=True,
     )
+
+    def mailing_queue_wrapper() -> None:
+        from app.reminders.mailing_worker import process_queue
+
+        with app.app_context():
+            try:
+                process_queue()
+            except Exception:
+                db.session.rollback()
+                logger.exception('Mailing queue failed')
+            finally:
+                db.session.remove()
+
+    _scheduler.add_job(mailing_queue_wrapper, 'interval', seconds=30, id='mailing_queue',
+                       replace_existing=True, max_instances=1, coalesce=True)
 
     # Run hourly: a single daily 10:00-UTC fire never overlaps the local
     # 8-20 delivery window for far-east/west timezones, so those users would

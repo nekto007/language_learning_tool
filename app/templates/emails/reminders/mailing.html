@@ -1,0 +1,7 @@
+{% if legacy_template %}
+  {% include 'emails/reminders/' ~ legacy_template ~ '.html' %}
+{% else %}
+  {% with heading=subject, intro=email, hide_stats=true, primary_url=url, primary_label=cta %}
+    {% include 'emails/reminders/_modern.html' %}
+  {% endwith %}
+{% endif %}

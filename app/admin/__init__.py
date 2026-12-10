@@ -101,6 +101,9 @@ def register_admin_routes(flask_app):
     from app.admin.routes.activity_routes import activity_bp
     flask_app.register_blueprint(activity_bp, url_prefix='/admin')
 
+    from app.admin.routes.mailings import mailings_bp
+    flask_app.register_blueprint(mailings_bp, url_prefix='/admin/mailings')
+
     from app.admin.routes.growth_routes import growth_bp
     flask_app.register_blueprint(growth_bp, url_prefix='/admin')
 
