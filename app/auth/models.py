@@ -46,6 +46,9 @@ class User(db.Model, UserMixin):
     # Default deck for adding words to study (null = "только в изучение")
     default_study_deck_id = Column(Integer, ForeignKey('quiz_decks.id', ondelete='SET NULL'), nullable=True)
 
+    # Web reader appearance, with its own optimistic-lock revision.
+    reader_preferences = Column(JSONBCompat, nullable=True)
+
     # Email unsubscribe
     email_unsubscribe_token = Column(String(64), nullable=True, unique=True)
     email_opted_out = Column(Boolean, default=False, nullable=False)

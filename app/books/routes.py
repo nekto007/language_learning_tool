@@ -26,6 +26,7 @@ from app.books.forms import BookContentForm
 from app.books.chapter_indexing import chapter_index_status, enqueue_chapter_index
 from app.books.grammar_example import grammar_book_example
 from app.books.models import Book, Chapter, UserChapterProgress
+from app.books.reader_preferences import reader_preferences_document
 from app.books.readability import book_has_text, chapter_has_text
 from app.books.reading_session import CHAPTER_COMPLETION_THRESHOLD
 from app.books.text_access import book_allows_text, visible_chapter_text
@@ -280,8 +281,19 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
     if not chapters:
         return redirect(url_for('books.book_details', book_id=book_id))
 
+    from app.books.reader_positions import current_position, position_document
+
+    learner_preview = current_user.is_admin and request.args.get('preview') == 'learner'
+    position = None if learner_preview else current_position(current_user.id, book_id)
     if not chapter_num:
         chapter_num = request.args.get('chapter', type=int)
+
+    if not chapter_num and position:
+        active_chapter = next((chapter for chapter in chapters if chapter.id == position.chapter_id), None)
+        if active_chapter:
+            text, _ = visible_chapter_text(book, active_chapter.text_raw)
+            if text and (not position.revision or position.revision == sha256(text.encode()).hexdigest()):
+                chapter_num = active_chapter.chap_num
 
     if not chapter_num:
         latest_progress = UserChapterProgress.query.filter_by(
@@ -293,7 +305,6 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
 
     current_chapter = next((chapter for chapter in chapters if chapter.chap_num == chapter_num), chapters[0])
 
-    learner_preview = current_user.is_admin and request.args.get('preview') == 'learner'
     progress_by_chapter = {}
     if not learner_preview:
         progress_rows = db.session.query(UserChapterProgress).join(Chapter).filter(
@@ -395,7 +406,9 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
         if re.match(r'^chapter\s+(?:I|1)(?=$|[\s.:—–-])', (chapter.title or '').strip(), re.IGNORECASE)
     ), None)
     from app.books.progress import compute_book_progress_percent
+    from app.books.reader_word_lookup import chapter_word_highlights
 
+    highlights = chapter_word_highlights(chapter_text, current_user.id) if chapter_revision else {}
     book_progress = compute_book_progress_percent(current_user.id, book_id, db) if not learner_preview else 0
     return render_template(
         'books/reader_simple.html', book=book, chapters=chapters, current_chapter=current_chapter,
@@ -408,6 +421,10 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
         plan_mode=plan_mode, reader_query=reader_query, return_label=return_label,
         first_named_chapter=first_named_chapter,
         chapter_revision=chapter_revision, phrase_url=phrase_url,
+        reader_preferences=reader_preferences_document(current_user.reader_preferences), reader_highlights=highlights,
+        reader_position=position_document(position),
+        reader_position_url=(url_for('books_api.save_reader_position', book_id=book_id, chapter_num=current_chapter.chap_num)
+                             if chapter_revision and visible_chapter_text(book, current_chapter.text_raw)[0] == chapter_text else None),
         sentence_url=sentence_url, sentence_ranges=sentence_ranges,
         context_paragraph=context_paragraph, context_missing=context_missing,
         context_offset=request.args.get('reader_offset', type=int) if context_paragraph is not None else None,

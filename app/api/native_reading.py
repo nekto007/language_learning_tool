@@ -73,7 +73,7 @@ def start_reading_native():
     _id(body["chapter_id"])
     from app.books.api import reading_session_start
 
-    return reading_session_start()
+    return reading_session_start(native_resume=True)
 
 
 @api_native_reading.route("/reading/end", methods=["POST"])
@@ -87,7 +87,7 @@ def end_reading_native():
     _offset(body["current_offset_pct"])
     from app.books.api import close_reading_session_response
 
-    return close_reading_session_response(body, max_duration_seconds=90)
+    return close_reading_session_response(body, max_duration_seconds=90, native_resume=True)
 
 
 @api_native_reading.post('/books/access/v1/check')

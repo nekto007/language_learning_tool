@@ -180,6 +180,7 @@ class UserReadingSession(db.Model):
     ended_at = Column(DateTime(timezone=True), nullable=True)
     start_offset_pct = Column(Float, default=0.0, nullable=False)
     offset_delta = Column(Float, default=0.0, nullable=False)
+    resume_version = Column(Integer, nullable=True)
 
     __table_args__ = (
         Index('idx_user_reading_session_user_chapter', 'user_id', 'chapter_id'),

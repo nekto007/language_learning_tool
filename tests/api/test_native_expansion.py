@@ -769,7 +769,10 @@ def test_reading_end_adapter_requires_owner_core_and_caps_one_window(c, monkeypa
         json={"session_id": 9, "current_offset_pct": 0.5},
     )
     assert r.status_code == 200
-    assert called == [({"session_id": 9, "current_offset_pct": 0.5}, {"max_duration_seconds": 90})]
+    assert called == [(
+        {"session_id": 9, "current_offset_pct": 0.5},
+        {"max_duration_seconds": 90, "native_resume": True},
+    )]
     assert r.headers["Cache-Control"] == "private, no-store" and "Set-Cookie" not in r.headers
 
 

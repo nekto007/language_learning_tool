@@ -14,7 +14,7 @@ from flask import Blueprint, Response, current_app, jsonify, request, send_file,
 from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app import csrf
 from app.api.book_policy import app_store_book_error, app_store_request, book_policy_endpoint
@@ -276,6 +276,69 @@ logger.info(f"Pymorphy2 доступен: {pymorphy2_available}")
 # Если pymorphy2 недоступен, предупреждаем пользователя
 if not pymorphy2_available:
     logger.warning("Работа без pymorphy2: анализ русской морфологии будет ограничен")
+
+
+@books_api.patch('/api/reader/books/<int:book_id>/chapters/<int:chapter_num>/position')
+@login_required
+def save_reader_position(book_id: int, chapter_num: int) -> ResponseReturnValue:
+    from hashlib import sha256
+    from app.books.access import can_user_access_book
+    from app.books.reader_positions import current_position, parse_anchor, position_document, write_position
+    from app.books.text_access import visible_chapter_text
+
+    if (request.content_length or 0) > 1024:
+        return api_error('invalid_input', 'Некорректная закладка.', 413)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return api_error('invalid_input', 'Некорректная закладка.', 400)
+    chapter = Chapter.query.filter_by(book_id=book_id, chap_num=chapter_num).first_or_404()
+    if not chapter.book.is_published and not current_user.is_admin:
+        return api_error('not_found', 'Глава недоступна.', 404)
+    if not can_user_access_book(current_user, chapter.book):
+        return api_error('forbidden', 'Глава недоступна.', 403)
+    text, _ = visible_chapter_text(chapter.book, chapter.text_raw)
+    if not text:
+        return api_error('not_found', 'Глава недоступна.', 404)
+    if body.get('revision') != sha256(text.encode()).hexdigest():
+        return jsonify(error='reader_revision_changed',
+                       resume=position_document(current_position(current_user.id, book_id))), 409
+    anchor = parse_anchor(body, text)
+    if anchor is None:
+        return api_error('invalid_input', 'Некорректная закладка.', 400)
+    version, revision, paragraph, fraction, offset = anchor
+    row, saved = write_position(current_user.id, chapter, version, offset=offset,
+                                revision=revision, paragraph=paragraph, fraction=fraction)
+    resume = position_document(row)
+    if not saved:
+        return jsonify(error='reader_position_changed', resume=resume), 409
+    db.session.commit()
+    return jsonify(resume=resume)
+
+
+@books_api.patch('/api/reader/preferences')
+@login_required
+def save_reader_preferences() -> ResponseReturnValue:
+    from app.auth.models import User
+    from app.books.reader_preferences import reader_preferences_document, validate_reader_preferences
+
+    if (request.content_length or 0) > 2048:
+        return api_error('invalid_input', 'Некорректные настройки чтения.', 413)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or set(body) != {'version', 'values'}:
+        return api_error('invalid_input', 'Некорректные настройки чтения.', 400)
+    values = validate_reader_preferences(body['values'])
+    version = body['version']
+    if values is None or type(version) is not int or version < 0:
+        return api_error('invalid_input', 'Некорректные настройки чтения.', 400)
+
+    user = User.query.filter_by(id=current_user.id).populate_existing().with_for_update().one()
+    current = reader_preferences_document(user.reader_preferences)
+    if version != current['version']:
+        return jsonify(error='reader_preferences_changed', preferences=current), 409
+    if version == 0 or current['values'] != values:
+        user.reader_preferences = {'version': version + 1, 'values': values}
+        db.session.commit()
+    return jsonify(reader_preferences_document(user.reader_preferences))
 
 
 @books_api.route('/audio/<int:book_id>/chapter/<int:chapter_num>')
@@ -958,7 +1021,7 @@ def save_reading_position():
 
 @books_api.route('/api/books/reading-session/start', methods=['POST'])
 @login_required
-def reading_session_start():
+def reading_session_start(*, native_resume: bool = False) -> ResponseReturnValue:
     """Open a reading session. Frontend calls this on chapter scroll-in."""
     from app.api.errors import api_error
     from app.books.reading_session import start_session
@@ -984,6 +1047,11 @@ def reading_session_start():
         return api_error('forbidden', 'access to this book is not enabled for your account', 403)
 
     session = start_session(current_user.id, chapter_id, db)
+    if native_resume:
+        from app.books.reader_positions import current_position
+
+        position = current_position(current_user.id, chapter.book_id)
+        session.resume_version = position.version if position else 0
     db.session.commit()
 
     # Surface today's accumulated reading time for the book so the client
@@ -1112,7 +1180,8 @@ def reading_session_end():
     return close_reading_session_response(data)
 
 
-def close_reading_session_response(data, *, max_duration_seconds=None):
+def close_reading_session_response(data: dict, *, max_duration_seconds: int | None = None,
+                                   native_resume: bool = False) -> ResponseReturnValue:
     """Shared close operation; callers establish cookie+CSRF or Bearer auth."""
     from app.api.errors import api_error
     from app.books.reading_session import end_session
@@ -1176,6 +1245,20 @@ def close_reading_session_response(data, *, max_duration_seconds=None):
     )
     pre_offset = pre_progress.offset_pct if pre_progress else 0.0
 
+    if native_resume and current_offset_hint is not None and existing.ended_at is None:
+        from app.books.access import can_user_access_book
+        from app.books.reader_positions import capture_native_position
+        from app.books.text_access import visible_chapter_text
+
+        resume_chapter = db.session.get(Chapter, existing.chapter_id)
+        if (resume_chapter and can_user_access_book(current_user, resume_chapter.book)
+            and visible_chapter_text(resume_chapter.book, resume_chapter.text_raw)[0]
+        ):
+            try:
+                with db.session.begin_nested():
+                    capture_native_position(current_user.id, resume_chapter, current_offset_hint, active_session_id=session_id)
+            except SQLAlchemyError:
+                logger.warning("Native reader position could not be saved", exc_info=True)
     session = end_session(session_id, db, current_offset_pct=current_offset_hint, max_duration_seconds=max_duration_seconds)
     db.session.commit()
 
