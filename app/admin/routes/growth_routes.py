@@ -5,6 +5,7 @@ import logging
 from math import ceil
 
 from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, url_for
+from flask.typing import ResponseReturnValue
 from flask_login import current_user
 from sqlalchemy import text
 
@@ -30,7 +31,13 @@ def private_report(response):
 
 @growth_bp.route('/growth')
 @admin_required
-def index():
+def index() -> ResponseReturnValue:
+    filters = {name: request.args[name] for name in ('view', 'state', 'q', 'source', 'lesson_id', 'page')
+               if name in request.args}
+    return redirect(url_for('dashboard_admin.dashboard', tab='growth', **filters))
+
+
+def render_growth_report() -> ResponseReturnValue:
     view = request.args.get('view', 'overview')
     state = request.args.get('state', '')
     if view not in ('overview', 'exclusions') or state not in ('', 'active7', 'lost', *STATE_LABELS):
@@ -82,7 +89,7 @@ def account_visibility(user_id):
         abort(400)
     if user.is_admin:
         flash('Администраторы всегда исключены из цели.', 'info')
-        return redirect(url_for('growth_admin.index', view='exclusions'))
+        return redirect(url_for('dashboard_admin.dashboard', tab='growth', view='exclusions'))
     try:
         # A transaction-scoped lock also serializes the first insert and edits by
         # different admins. Read the setting only after acquiring the lock.
@@ -100,6 +107,9 @@ def account_visibility(user_id):
         db.session.rollback()
         logger.exception('Could not update growth account exclusions')
         flash('Не удалось сохранить исключение. Список не изменён.', 'danger')  # noqa: RUF001
-        return redirect(url_for('growth_admin.index', view='exclusions'))
+        return redirect(url_for('dashboard_admin.dashboard', tab='growth', view='exclusions'))
+    from app.admin.services.overview_service import invalidate_overview_growth
+
+    invalidate_overview_growth()
     flash('Учёт в аналитике обновлён. Аккаунт и учебные данные сохранены.', 'success')
-    return redirect(url_for('growth_admin.index', view='exclusions', _anchor=f'account-{user_id}'))
+    return redirect(url_for('dashboard_admin.dashboard', tab='growth', view='exclusions', _anchor=f'account-{user_id}'))

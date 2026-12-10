@@ -401,14 +401,17 @@ _STATS_PERIODS = {'week': 7, 'month': 30, 'quarter': 90}
 
 @user_bp.route('/stats')
 @admin_required
-def stats():
-    """Статистика приложения — активность пользователей + контент-аналитика."""
+def stats() -> str | Response:
+    """Keep the original CSV URL and redirect the HTML view to the overview."""
+    period = request.args.get('period', 'month')
+    if request.args.get('export') == 'csv':
+        return _export_stats_csv(_STATS_PERIODS.get(period, 30), period)
+    return redirect(url_for('dashboard_admin.dashboard', tab='stats', period=period))
+
+
+def render_platform_stats() -> str:
     period = request.args.get('period', 'month')
     days = _STATS_PERIODS.get(period, 30)
-
-    if request.args.get('export') == 'csv':
-        return _export_stats_csv(days, period)
-
     activity = UserManagementService.get_user_activity_stats(days=days)
     content = UserManagementService.get_platform_content_stats(days=days)
 

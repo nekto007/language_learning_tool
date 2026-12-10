@@ -1,0 +1,25 @@
+{% if admin_nav_full %}
+    {% if admin_nav_endpoint_raw == 'dashboard_admin.dashboard' %}
+        {% set tab = request.args.get('tab', 'overview') %}
+        <nav class="admin-section-tabs" aria-label="Разделы обзора">
+            {% for key, title in [('overview', 'Обзор'), ('growth', 'Рост и удержание'), ('stats', 'Статистика'), ('details', 'Состояние платформы')] %}
+                <a href="{{ url_for('dashboard_admin.dashboard', **({'tab': key} if key != 'overview' else {})) }}"
+                    {% if key == tab %}aria-current="page"{% endif %}>{{ title }}</a>
+            {% endfor %}
+        </nav>
+    {% else %}
+        {% for group_label, tabs in admin_nav_workspaces %}
+            {% set active = namespace(target='') %}
+            {% for target, _, prefix in tabs %}
+                {% if admin_nav_endpoint.startswith(prefix) %}{% set active.target = target %}{% endif %}
+            {% endfor %}
+            {% if active.target %}
+                <nav class="admin-section-tabs" aria-label="{{ group_label }}">
+                    {% for target, title, _ in tabs %}
+                        <a href="{{ url_for(target) }}"{% if target == active.target %} aria-current="page"{% endif %}>{{ title }}</a>
+                    {% endfor %}
+                </nav>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+{% endif %}

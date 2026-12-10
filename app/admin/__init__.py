@@ -112,6 +112,9 @@ def register_admin_routes(flask_app):
     from app.admin.routes.dashboard_routes import dashboard_bp
     flask_app.register_blueprint(dashboard_bp, url_prefix='/admin')
 
+    from app.admin.routes.inbox_routes import inbox_bp
+    flask_app.register_blueprint(inbox_bp, url_prefix='/admin')
+
     # Import and register admin feedback inbox blueprint
     from app.admin.routes.feedback_routes import feedback_admin_bp
     flask_app.register_blueprint(feedback_admin_bp, url_prefix='/admin')

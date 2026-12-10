@@ -25,7 +25,7 @@ class TestAdminStatsRoute:
     @patch('app.admin.routes.user_routes.UserManagementService.get_user_activity_stats', return_value=_ACTIVITY)
     @pytest.mark.smoke
     def test_stats_page_renders_real_data(self, m_act, m_cont, admin_client, mock_admin_user):
-        resp = admin_client.get('/admin/stats')
+        resp = admin_client.get('/admin/stats', follow_redirects=True)
         assert resp.status_code == 200
         body = resp.get_data(as_text=True)
         # real data surfaced (not the old hardcoded john_doe / Базовые приветствия)
@@ -36,7 +36,7 @@ class TestAdminStatsRoute:
     @patch('app.admin.routes.user_routes.UserManagementService.get_platform_content_stats', return_value=_CONTENT)
     @patch('app.admin.routes.user_routes.UserManagementService.get_user_activity_stats', return_value=_ACTIVITY)
     def test_period_week_maps_to_7_days(self, m_act, m_cont, admin_client, mock_admin_user):
-        resp = admin_client.get('/admin/stats?period=week')
+        resp = admin_client.get('/admin/stats?period=week', follow_redirects=True)
         assert resp.status_code == 200
         m_act.assert_called_once_with(days=7)
         m_cont.assert_called_once_with(days=7)

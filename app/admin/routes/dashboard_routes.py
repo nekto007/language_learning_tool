@@ -12,7 +12,7 @@ import logging
 import time as _time
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, make_response, render_template, request, url_for
+from flask import Blueprint, Response, abort, make_response, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import case, desc, distinct, func
 from sqlalchemy.exc import SQLAlchemyError
@@ -929,8 +929,34 @@ def increment_5xx_counter():
 
 @dashboard_bp.route('/')
 @admin_required
-def dashboard():
-    """Главная страница административной панели"""
+def dashboard() -> Response:
+    tab = request.args.get('tab', 'overview')
+    if tab == 'overview':
+        from app.admin.services.inbox_service import get_inbox_snapshot
+        from app.admin.services.overview_service import overview_growth
+
+        content = render_template(
+            'admin/overview.html', growth=overview_growth(), inbox=get_inbox_snapshot(current_user),
+        )
+    elif tab == 'growth':
+        from app.admin.routes.growth_routes import render_growth_report
+
+        content = render_growth_report()
+    elif tab == 'stats':
+        from app.admin.routes.user_routes import render_platform_stats
+
+        content = render_platform_stats()
+    elif tab == 'details':
+        content = _render_dashboard_details()
+    else:
+        abort(404)
+    response = make_response(content)
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
+def _render_dashboard_details() -> str:
+    """Load the original dashboard widgets only when the details tab opens."""
     from app.admin.utils.cache import cleanup_expired
     cleanup_expired(timeout=300)
 

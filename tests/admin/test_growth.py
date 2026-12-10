@@ -168,7 +168,7 @@ def test_reading_needs_time_and_actual_progress(db_session, test_chapter):
 def test_admin_page_and_reversible_exclusions_share_same_population(admin_client, db_session):
     user = make_user(db_session, acquisition_meta={'utm_source': 'teacher-pilot', 'landing_path': '/courses/'})
     db_session.commit()
-    page = admin_client.get('/admin/growth')
+    page = admin_client.get('/admin/growth', follow_redirects=True)
     assert page.status_code == 200
     assert page.headers['Cache-Control'] == 'private, no-store'
     assert user.username in page.get_data(as_text=True)
@@ -177,20 +177,20 @@ def test_admin_page_and_reversible_exclusions_share_same_population(admin_client
     assert response.status_code == 302
     assert load_overrides(db_session)[str(user.id)]['reason'] == 'family'
     assert db_session.get(User, user.id) is not None
-    overview = admin_client.get('/admin/growth').get_data(as_text=True)
+    overview = admin_client.get('/admin/?tab=growth').get_data(as_text=True)
     assert user.username not in overview and 'teacher-pilot' not in overview
-    settings = admin_client.get('/admin/growth?view=exclusions').get_data(as_text=True)
+    settings = admin_client.get('/admin/?tab=growth&view=exclusions').get_data(as_text=True)
     assert user.username in settings and 'Семья' in settings
     admin_client.post(f'/admin/growth/accounts/{user.id}/visibility', data={'action': 'include'})
-    assert user.username in admin_client.get('/admin/growth').get_data(as_text=True)
+    assert user.username in admin_client.get('/admin/?tab=growth').get_data(as_text=True)
 
 
 def test_filters_do_not_change_goal_and_id_search_is_exact(admin_client, db_session):
     user = make_user(db_session, acquisition_meta={'utm_source': 'test-source'})
     db_session.commit()
-    page = BeautifulSoup(admin_client.get(f'/admin/growth?view=exclusions&q={user.id}').data, 'html.parser')
+    page = BeautifulSoup(admin_client.get(f'/admin/?tab=growth&view=exclusions&q={user.id}').data, 'html.parser')
     assert len(page.select('tr[id^="account-"]')) == 1
-    filtered = admin_client.get('/admin/growth?source=missing').get_data(as_text=True)
+    filtered = admin_client.get('/admin/?tab=growth&source=missing').get_data(as_text=True)
     assert user.username not in filtered
     assert 'Нет учеников по этим условиям' in filtered
 
@@ -209,7 +209,7 @@ def test_bottleneck_link_has_exact_same_members_as_its_counter(admin_client, db_
     report = get_report(db_session)
     stop = next(b for b in report['bottlenecks'] if b['id'] == test_lesson_quiz.id)
     assert stop['user_ids'] == [recent.id]
-    page = admin_client.get(f'/admin/growth?lesson_id={test_lesson_quiz.id}').get_data(as_text=True)
+    page = admin_client.get(f'/admin/?tab=growth&lesson_id={test_lesson_quiz.id}').get_data(as_text=True)
     assert recent.username in page and old.username not in page
 
 
@@ -225,7 +225,7 @@ def test_invalid_exclusions_do_not_mutate_settings(admin_client, db_session, dat
 def test_corrupt_exclusion_settings_do_not_show_false_zero_goal(admin_client, db_session):
     set_site_setting(EXCLUSIONS_KEY, 'broken', db_session=db_session)
     db_session.commit()
-    response = admin_client.get('/admin/growth')
+    response = admin_client.get('/admin/?tab=growth')
     assert response.status_code == 503
     assert 'Не удалось рассчитать отчёт' in response.get_data(as_text=True)  # noqa: RUF001
 

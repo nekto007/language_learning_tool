@@ -14,9 +14,9 @@
 <div class="card mb-4">
     <div class="card-body">
         <div class="btn-group" role="group">
-            <a href="{{ url_for('user_admin.stats', period='week') }}" class="btn btn-outline-primary {% if period == 'week' %}active{% endif %}">Последние 7 дней</a>
-            <a href="{{ url_for('user_admin.stats', period='month') }}" class="btn btn-outline-primary {% if period == 'month' %}active{% endif %}">Последние 30 дней</a>
-            <a href="{{ url_for('user_admin.stats', period='quarter') }}" class="btn btn-outline-primary {% if period == 'quarter' %}active{% endif %}">Последние 90 дней</a>
+            <a href="{{ url_for('dashboard_admin.dashboard', tab='stats', period='week') }}" class="btn btn-outline-primary {% if period == 'week' %}active{% endif %}">Последние 7 дней</a>
+            <a href="{{ url_for('dashboard_admin.dashboard', tab='stats', period='month') }}" class="btn btn-outline-primary {% if period == 'month' %}active{% endif %}">Последние 30 дней</a>
+            <a href="{{ url_for('dashboard_admin.dashboard', tab='stats', period='quarter') }}" class="btn btn-outline-primary {% if period == 'quarter' %}active{% endif %}">Последние 90 дней</a>
         </div>
     </div>
 </div>

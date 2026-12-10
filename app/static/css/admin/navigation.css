@@ -1,0 +1,258 @@
+.admin-sidebar .sidebar-nav > a.nav-link {
+    margin-block-end: .25rem;
+}
+
+.admin-sidebar .nav-link {
+    min-width: 0;
+}
+
+.admin-sidebar .nav-link .admin-nav-count {
+    flex: 0 0 auto;
+}
+
+.admin-nav-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-inline-start: auto;
+    min-inline-size: 1.65rem;
+    padding: .08rem .4rem;
+    border-radius: 2rem;
+    background: var(--llt-surface-accent);
+    color: var(--llt-text-primary);
+    font-size: .8125rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.admin-section-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-block: 0 1rem;
+    border-block-end: 1px solid var(--llt-border-subtle);
+}
+
+.admin-section-tabs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: .55rem;
+    padding: .5rem .75rem;
+    border-block-end: 2px solid transparent;
+    color: var(--llt-text-secondary);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.admin-section-tabs a[aria-current="page"],
+.admin-section-tabs a:hover {
+    color: var(--llt-text-primary);
+    border-block-end-color: var(--llt-action-primary);
+}
+
+.admin-section-tabs a:focus-visible,
+.admin-stage-page a:focus-visible,
+.admin-overview-history summary:focus-visible {
+    outline: 2px solid var(--llt-action-primary);
+    outline-offset: 3px;
+}
+
+.admin-stage-page h1 {
+    margin-block-end: 1.15rem;
+    color: var(--llt-text-primary);
+}
+
+.admin-stage-panel {
+    min-width: 0;
+    padding: clamp(1rem, 3vw, 1.45rem);
+    border: 1px solid var(--llt-border-subtle);
+    border-radius: .75rem;
+    background: var(--llt-surface-card);
+    color: var(--llt-text-primary);
+}
+
+.admin-stage-panel h2 {
+    margin: 0;
+    color: var(--llt-text-primary);
+    font-size: 1.125rem;
+}
+
+.admin-stage-heading,
+.admin-inbox-detail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: .7rem;
+}
+
+.admin-stage-heading a {
+    color: var(--llt-action-primary);
+}
+
+.admin-stage-muted,
+.admin-stage-panel small {
+    color: var(--llt-text-secondary);
+}
+
+.admin-overview-grid {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+    align-items: start;
+    grid-template-areas: 'goal' 'inbox' 'retention';
+}
+
+.admin-overview-goal { grid-area: goal; }
+.admin-overview-inbox { grid-area: inbox; }
+.admin-overview-retention { grid-area: retention; }
+
+.admin-overview-value {
+    margin-block: .75rem .35rem;
+}
+
+.admin-overview-value strong,
+.admin-stage-number dd {
+    font-size: clamp(2rem, 5vw, 3rem);
+    line-height: 1.1;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-stage-panel progress {
+    width: 100%;
+    height: .75rem;
+    appearance: none;
+    border: 0;
+    border-radius: 1rem;
+    accent-color: var(--llt-action-primary);
+}
+
+.admin-stage-panel progress::-webkit-progress-bar {
+    background: var(--llt-surface-accent);
+    border-radius: 1rem;
+}
+
+.admin-stage-panel progress::-webkit-progress-value {
+    background: var(--llt-action-primary);
+    border-radius: 1rem;
+}
+
+.admin-overview-history ol {
+    margin-block: .65rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.admin-overview-history li {
+    display: grid;
+    grid-template-columns: 3rem 1fr 3rem;
+    align-items: center;
+    gap: .5rem;
+    color: var(--llt-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-overview-history meter {
+    width: 100%;
+}
+
+.admin-retention-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: .85rem;
+    margin-block: 1rem 0;
+}
+
+.admin-retention-grid div {
+    padding-inline-start: .7rem;
+    border-inline-start: 2px solid var(--llt-border-subtle);
+}
+
+.admin-retention-grid dt,
+.admin-stage-number dt {
+    color: var(--llt-text-secondary);
+    font-size: .875rem;
+    font-weight: 500;
+}
+
+.admin-retention-grid dd,
+.admin-stage-number dd {
+    margin-block: .28rem 0;
+}
+
+.admin-retention-grid strong {
+    display: block;
+    font-size: 1.35rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-overview-inbox ul {
+    list-style: none;
+    padding: 0;
+    margin: .55rem 0 0;
+}
+
+.admin-overview-inbox li + li {
+    border-block-start: 1px solid var(--llt-border-subtle);
+}
+
+.admin-overview-inbox li a {
+    display: grid;
+    grid-template-columns: 1.3rem minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: .65rem;
+    padding-block: .75rem;
+    color: var(--llt-text-primary);
+    text-decoration: none;
+}
+
+.admin-overview-inbox li a:hover span {
+    text-decoration: underline;
+}
+
+.admin-overview-inbox li small {
+    display: block;
+}
+
+.admin-stage-number {
+    margin-block: .8rem 0;
+}
+
+.admin-inbox-detail h2 i {
+    margin-inline-end: .3rem;
+}
+
+.admin-stage-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+    min-height: 44px;
+    padding: .55rem .85rem;
+    border-radius: .45rem;
+    background: var(--llt-action-primary);
+    color: var(--llt-action-on-primary);
+    text-decoration: none;
+}
+
+.admin-stage-action:hover {
+    background: var(--llt-action-hover);
+    color: var(--llt-action-on-primary);
+}
+
+@media (min-width: 1140px) {
+    .admin-overview-grid {
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
+        grid-template-areas: 'goal inbox' 'retention inbox';
+    }
+}
+
+@media (max-width: 575px) {
+    .admin-stage-action {
+        width: 100%;
+    }
+}

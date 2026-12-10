@@ -198,7 +198,7 @@ class TestDashboardRoute:
 
     def test_dashboard_contains_activity_data(self, app, client, admin_user):
         """Dashboard should contain activity chart labels in rendered HTML."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         assert response.status_code == 200
         data = response.data.decode('utf-8')
         # Chart should have real labels (date format dd.mm)
@@ -208,13 +208,13 @@ class TestDashboardRoute:
 
     def test_dashboard_shows_total_readings(self, app, client, admin_user):
         """Dashboard should display total_readings stat."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'Уникальных слов в книгах' in data
 
     def test_dashboard_shows_engagement_metrics(self, app, client, admin_user):
         """Dashboard should display DAU/WAU/MAU engagement metrics."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'DAU' in data
         assert 'WAU' in data
@@ -222,21 +222,21 @@ class TestDashboardRoute:
 
     def test_dashboard_shows_learning_metrics(self, app, client, admin_user):
         """Dashboard should display learning metrics section."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'Уроков сегодня' in data
         assert 'Средний балл' in data
 
     def test_dashboard_shows_content_metrics(self, app, client, admin_user):
         """Dashboard should display content metrics section."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'Контент' in data
         assert 'Грамматических тем' in data
 
     def test_dashboard_shows_srs_health(self, app, client, admin_user):
         """Dashboard should display SRS health sections."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'SRS: Слова' in data
         assert 'SRS: Грамматика' in data
@@ -878,44 +878,44 @@ class TestDashboardRouteRetentionReferrals:
 
     def test_dashboard_shows_retention(self, app, client, admin_user):
         """Dashboard should display retention section."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'Удержание' in data
         assert 'День 1' in data
 
     def test_dashboard_shows_streaks(self, app, client, admin_user):
         """Dashboard should display streak analytics section."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'Серии' in data
         assert 'Активных серий' in data
 
     def test_dashboard_shows_referrals(self, app, client, admin_user):
         """Dashboard should display referral section."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'Рефералы' in data
         assert 'Конверсия' in data
 
     def test_dashboard_shows_coins(self, app, client, admin_user):
         """Dashboard should display coin economy section."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'Экономика монет' in data
         assert 'В обращении' in data
 
     def test_dashboard_shows_content_quality(self, app, client, admin_user):
         """Dashboard should display content quality section."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
         assert 'Качество контента' in data
         assert 'Проблемные уроки' in data
 
     def test_dashboard_shows_system_health(self, app, client, admin_user):
         """Dashboard should display system health widget."""
-        response = client.get('/admin/')
+        response = client.get('/admin/?tab=details')
         data = response.data.decode('utf-8')
-        assert 'Система' in data
+        assert '5xx:' in data
 
 
 class TestContentQuality:
