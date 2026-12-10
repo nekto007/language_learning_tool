@@ -305,17 +305,13 @@ class SRSService:
     @staticmethod
     def _overdue_review_count(user_id: int) -> int:
         """Count actionable REVIEW cards whose next_review fell before today."""
-        from app.srs.visibility import personal_card_scope
+        from app.srs.counting import count_personal_cards
         from app.utils.time_utils import day_to_naive_utc
         today_start = day_to_naive_utc(user_id, db, days_ahead=0)
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        return int(
-            db.session.query(func.count(UserCardDirection.id)).filter(
-                personal_card_scope(user_id),
-                UserCardDirection.state == CardState.REVIEW.value,
-                UserCardDirection.next_review < today_start,
-                not_buried_filter(now),
-            ).scalar() or 0
+        return count_personal_cards(
+            user_id, db, UserCardDirection.state == CardState.REVIEW.value,
+            UserCardDirection.next_review < today_start, not_buried_filter(now),
         )
 
     @staticmethod

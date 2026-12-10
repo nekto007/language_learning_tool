@@ -1342,12 +1342,15 @@ def _render_unified_dashboard(tz: str):
 @module_required('words')
 def dashboard():
     """Main dashboard with daily plan, streak and activity summary."""
+    from app.srs.counting import dashboard_srs_day_snapshot
+
     tz = current_user.timezone or DEFAULT_TIMEZONE
 
     # Process deferred referral reward on first visit
     _process_referral_reward_on_first_visit(current_user)
 
-    return _render_unified_dashboard(tz)
+    with dashboard_srs_day_snapshot():
+        return _render_unified_dashboard(tz)
 
 
 @words.route('/words')

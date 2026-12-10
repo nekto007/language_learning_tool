@@ -137,3 +137,68 @@ def test_reader_phrase_srs_surfaces_grade_history_and_native_handoff(app, db_ses
     db.session.refresh(phrase)
     assert not phrase.srs_excluded and phrase.directions.count() == 2
     assert phrase.directions.filter_by(direction='eng-rus').one().next_review == old_due
+
+
+def test_mixed_owner_scope_keeps_word_phrase_exclusion_and_rest_separate(
+    app, db_session, enabled,
+) -> None:
+    from app.srs.visibility import personal_card_scope, personal_card_servable
+    from app.study.models import UserCardDirection, UserWord
+    from app.words.models import CollectionWords
+
+    user, _ = learner(app)
+    other, _ = learner(app)
+    word = CollectionWords(english_word='at dawn', russian_word='на рассвете', level='A1')
+    db.session.add(word)
+    db.session.flush()
+    owned_word = UserWord.get_or_create(user.id, word.id)
+    foreign_word = UserWord.get_or_create(other.id, word.id)
+    owned_card = UserCardDirection.get_or_create(owned_word.id, 'eng-rus')
+    UserCardDirection.get_or_create(foreign_word.id, 'eng-rus')
+    now = datetime.now(UTC).replace(tzinfo=None)
+
+    phrase_cards = {}
+    for kind, owner, excluded, resting in (
+        ('free', user, False, False),
+        ('resting', user, False, True),
+        ('excluded', user, True, False),
+        ('foreign', other, False, False),
+    ):
+        phrase = ReaderPhrase(
+            user_id=owner.id, identity=kind, english_word='at first light',
+            russian_word='на рассвете', srs_excluded=excluded,
+        )
+        direction = UserCardDirection(None, 'eng-rus', reader_phrase=phrase)
+        if resting:
+            direction.buried_until = now + timedelta(days=1)
+        db.session.add(direction)
+        phrase_cards[kind] = direction
+    db.session.flush()
+
+    def ids(predicate) -> set[int]:
+        return {card_id for card_id, in db.session.query(UserCardDirection.id).filter(predicate)}
+
+    assert ids(personal_card_servable(user.id, now)) == {owned_card.id, phrase_cards['free'].id}
+    assert ids(personal_card_scope(user.id, include_phrases=False)) == {owned_card.id}
+    assert ids(personal_card_scope(user.id, include_excluded=True)) == {
+        owned_card.id, phrase_cards['free'].id, phrase_cards['resting'].id, phrase_cards['excluded'].id,
+    }
+
+
+def test_dashboard_day_counts_are_shared_only_within_one_render(monkeypatch) -> None:
+    from app.srs import counting
+
+    now = datetime.now(UTC)
+    counters = iter(range(1, 8))
+    monkeypatch.setattr(counting, '_today_start_naive', lambda user_id, db, now_utc: now)
+    monkeypatch.setattr(counting, 'count_personal_cards', lambda *args: next(counters))
+
+    with counting.dashboard_srs_day_snapshot():
+        assert counting.count_reviews_today(1) == 1
+        assert counting.count_reviews_today(1) == 1
+        assert counting.count_new_cards_today(1) == 2
+        assert counting.count_reviews_today(2) == 3
+    assert counting.count_reviews_today(1) == 4
+    assert counting.count_reviews_today(1) == 5
+    with counting.dashboard_srs_day_snapshot():
+        assert counting.count_reviews_today(1) == 6

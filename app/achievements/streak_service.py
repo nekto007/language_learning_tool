@@ -620,7 +620,7 @@ def get_streak_calendar(user_id: int, days: int = 90, tz: str = DEFAULT_TIMEZONE
     from app.curriculum.daily_lessons import UserLessonProgress
     from app.curriculum.models import LessonProgress
     from app.grammar_lab.models import UserGrammarExercise
-    from app.srs.visibility import personal_card_scope
+    from app.srs.visibility import personal_card_branches
     from app.study.models import UserCardDirection
     from app.utils.time_utils import study_day_date_for_tz
 
@@ -670,14 +670,11 @@ def get_streak_calendar(user_id: int, days: int = 90, tz: str = DEFAULT_TIMEZONE
             UserGrammarExercise.last_reviewed.isnot(None),
         )
     )
-    q3 = (
-        db.session.query(_local_date(UserCardDirection.last_reviewed).label('d'))
-        .filter(
-            personal_card_scope(user_id, include_excluded=True),
-            UserCardDirection.last_reviewed >= start_utc,
-            UserCardDirection.last_reviewed.isnot(None),
-        )
+    srs_dates = db.session.query(_local_date(UserCardDirection.last_reviewed).label('d')).filter(
+        UserCardDirection.last_reviewed >= start_utc,
     )
+    word_dates, phrase_dates = personal_card_branches(srs_dates, user_id, include_excluded=True)
+    q3 = word_dates.union_all(phrase_dates)
     q4 = (
         db.session.query(_local_date(UserChapterProgress.updated_at).label('d'))
         .filter(

@@ -18,14 +18,20 @@ Design:
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta
-from typing import Any, Optional, Sequence
+from functools import lru_cache
+from typing import Any, Iterator, Optional, Sequence
 
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, bindparam, case, func, or_, select, union_all
 from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.selectable import Select
 
 from app.srs.constants import MASTERED_THRESHOLD_DAYS, STATUS_REVIEW, CardState
-from app.srs.visibility import naive_utc_now, personal_card_scope, personal_card_servable, srs_scope_filter
+from app.srs.visibility import (
+    naive_utc_now, not_buried_filter, personal_card_branches, personal_card_scope, phrase_scope_filter, srs_scope_filter,
+)
 from app.study.models import ReaderPhrase, StudySettings, UserCardDirection, UserWord
 from app.utils.db import db as _db
 from app.utils.db_utils import chunk_ids
@@ -40,6 +46,47 @@ _naive_utc_now = naive_utc_now
 
 def _today_start_naive(user_id: int, db: Any = _db, now_utc: Optional[datetime] = None) -> datetime:
     return day_to_naive_utc(user_id, db, days_ahead=0, now_utc=now_utc)
+
+
+def count_personal_cards(
+    user_id: int, db: Any, *conditions: ColumnElement,
+    include_phrases: bool = True, phrases_only: bool = False,
+) -> int:
+    """Apply card filters in each owner branch before summing the counts."""
+    if phrases_only and not include_phrases:
+        return 0
+    count = select(func.count(UserCardDirection.id).label('card_count')).filter(*conditions)
+    if not include_phrases:
+        return int(db.session.execute(count.join(UserWord).filter(srs_scope_filter(user_id))).scalar_one())
+    if phrases_only:
+        return int(db.session.execute(count.join(ReaderPhrase).filter(phrase_scope_filter(user_id))).scalar_one())
+    return int(db.session.execute(_sum_owned_card_counts(count, user_id)).scalar_one())
+
+
+def _sum_owned_card_counts(count: Select, owner: int | ColumnElement) -> Select:
+    counts = union_all(*personal_card_branches(count, owner)).subquery()
+    return select(func.sum(counts.c.card_count))
+
+
+def _due_card_conditions(now: datetime | ColumnElement, forward_only: bool) -> list[ColumnElement]:
+    conditions = [
+        not_buried_filter(now),
+        UserCardDirection.state.in_((CardState.LEARNING.value, CardState.RELEARNING.value, CardState.REVIEW.value)),
+        UserCardDirection.next_review <= now,
+    ]
+    if forward_only:
+        conditions.append(UserCardDirection.direction == 'eng-rus')
+    return conditions
+
+
+@lru_cache(maxsize=2)
+def _due_card_count_statement(forward_only: bool) -> Select:
+    # Called repeatedly by the dashboard. Cache only the SQL structure, with
+    # the current owner and clock bound anew on every execution.
+    count = select(func.count(UserCardDirection.id).label('card_count')).filter(
+        *_due_card_conditions(bindparam('srs_now'), forward_only),
+    )
+    return _sum_owned_card_counts(count, bindparam('srs_owner'))
 
 
 def count_due_cards(
@@ -67,28 +114,17 @@ def count_due_cards(
     actually serve. ``None`` counts all due cards the user has.
     """
     now = _naive_utc_now(now_utc)
-    query = (
-        db.session.query(func.count(UserCardDirection.id))
-        .filter(
-            personal_card_servable(user_id, now, include_phrases=word_ids is None),
-            UserCardDirection.state.in_(
-                (
-                    CardState.LEARNING.value,
-                    CardState.RELEARNING.value,
-                    CardState.REVIEW.value,
-                )
-            ),
-            UserCardDirection.next_review <= now,
-        )
-    )
-    if phrases_only:
-        query = query.filter(UserCardDirection.reader_phrase_id.is_not(None))
-    if forward_only:
-        query = query.filter(UserCardDirection.direction == 'eng-rus')
+    if word_ids is None and not phrases_only:
+        values = {'srs_owner': user_id, 'srs_now': now}
+        return int(db.session.execute(_due_card_count_statement(forward_only), values).scalar_one())
+
+    conditions = _due_card_conditions(now, forward_only)
     if word_ids is not None:
-        if not word_ids:
+        if not word_ids or phrases_only:
             return 0
-        query = query.join(UserWord, UserCardDirection.user_word_id == UserWord.id)
+        query = db.session.query(func.count(UserCardDirection.id)).join(UserWord).filter(
+            srs_scope_filter(user_id), *conditions,
+        )
         word_ids_list = list(word_ids)
         if len(word_ids_list) <= 1000:
             return int(query.filter(UserWord.word_id.in_(word_ids_list)).scalar() or 0)
@@ -96,7 +132,7 @@ def count_due_cards(
         for chunk in chunk_ids(word_ids_list):
             total += int(query.filter(UserWord.word_id.in_(chunk)).scalar() or 0)
         return total
-    return int(query.scalar() or 0)
+    return count_personal_cards(user_id, db, *conditions, phrases_only=phrases_only)
 
 
 def is_unseen_card(direction: Any) -> bool:
@@ -117,19 +153,46 @@ def is_unseen_card(direction: Any) -> bool:
     return direction.first_reviewed is None and (direction.state or CardState.NEW.value) == CardState.NEW.value
 
 
+# Only the read-side dashboard opts into this snapshot. Grade and submit
+# requests must see every committed count, even twice in one request.
+_dashboard_day_counts: ContextVar[dict[tuple[int, int, datetime, bool], int] | None] = ContextVar(
+    'dashboard_srs_day_counts', default=None,
+)
+
+
+@contextmanager
+def dashboard_srs_day_snapshot() -> Iterator[None]:
+    token = _dashboard_day_counts.set({})
+    try:
+        yield
+    finally:
+        _dashboard_day_counts.reset(token)
+
+
+def _count_study_day_cards(
+    user_id: int, db: Any, now_utc: datetime | None, *, new: bool,
+) -> int:
+    today_start = _today_start_naive(user_id, db, now_utc)
+    snapshot = _dashboard_day_counts.get()
+    key = (id(db), user_id, today_start, new)
+    if snapshot is not None and key in snapshot:
+        return snapshot[key]
+
+    if new:
+        count = count_personal_cards(user_id, db, UserCardDirection.first_reviewed >= today_start)
+    else:
+        count = count_personal_cards(
+            user_id, db, UserCardDirection.last_reviewed >= today_start,
+            UserCardDirection.first_reviewed < today_start,
+        )
+    if snapshot is not None:
+        snapshot[key] = count
+    return count
+
+
 def count_new_cards_today(user_id: int, db: Any = _db, now_utc: Optional[datetime] = None) -> int:
     """Count card directions first reviewed today (user-local day boundary)."""
-    today_start = _today_start_naive(user_id, db, now_utc)
-    return int(
-        db.session.query(func.count(UserCardDirection.id))
-        .filter(
-            personal_card_scope(user_id),
-            UserCardDirection.first_reviewed.isnot(None),
-            UserCardDirection.first_reviewed >= today_start,
-        )
-        .scalar()
-        or 0
-    )
+    return _count_study_day_cards(user_id, db, now_utc, new=True)
 
 
 def get_new_card_budget(
@@ -311,14 +374,10 @@ def interleave_old_debt(fresh: list, old: list) -> list:
 def count_old_review_debt(user_id: int, db: Any = _db, now_utc: datetime | None = None) -> int:
     """Due REVIEW cards overdue longer than ``OLD_DEBT_DAYS`` (servable ones only)."""
     now = _naive_utc_now(now_utc)
-    return int(
-        db.session.query(func.count(UserCardDirection.id))
-        .filter(
-            personal_card_servable(user_id, now),
-            UserCardDirection.state == CardState.REVIEW.value,
-            UserCardDirection.next_review < old_debt_cutoff(now),
-        )
-        .scalar() or 0
+    return count_personal_cards(
+        user_id, db, not_buried_filter(now),
+        UserCardDirection.state == CardState.REVIEW.value,
+        UserCardDirection.next_review < old_debt_cutoff(now),
     )
 
 
@@ -387,14 +446,10 @@ def count_due_by_states(
     if not states:
         return 0
     now = _naive_utc_now(now_utc)
-    return int(
-        db.session.query(func.count(UserCardDirection.id))
-        .filter(
-            personal_card_servable(user_id, now, include_phrases=include_phrases),
-            UserCardDirection.state.in_(tuple(states)),
-            UserCardDirection.next_review <= now,
-        )
-        .scalar() or 0
+    return count_personal_cards(
+        user_id, db, not_buried_filter(now),
+        UserCardDirection.state.in_(tuple(states)), UserCardDirection.next_review <= now,
+        include_phrases=include_phrases,
     )
 
 
@@ -412,19 +467,12 @@ def count_pending_new(
     creates NEW cards dated tomorrow, and they were counted as available today.
     """
     end_of_today = day_to_naive_utc(user_id, db, days_ahead=1, now_utc=now_utc)
-    return int(
-        db.session.query(func.count(UserCardDirection.id))
-        .filter(
-            personal_card_servable(user_id, now_utc, include_phrases=include_phrases),
-            UserCardDirection.reader_phrase_id.is_not(None) if phrases_only else True,
-            UserCardDirection.direction == 'eng-rus' if forward_only else True,
-            UserCardDirection.state == CardState.NEW.value,
-            or_(
-                UserCardDirection.next_review.is_(None),
-                UserCardDirection.next_review < end_of_today,
-            ),
-        )
-        .scalar() or 0
+    return count_personal_cards(
+        user_id, db, not_buried_filter(now_utc),
+        UserCardDirection.direction == 'eng-rus' if forward_only else True,
+        UserCardDirection.state == CardState.NEW.value,
+        or_(UserCardDirection.next_review.is_(None), UserCardDirection.next_review < end_of_today),
+        include_phrases=include_phrases, phrases_only=phrases_only,
     )
 
 
@@ -496,19 +544,20 @@ def next_card_review_at(
         (UserCardDirection.buried_until > UserCardDirection.next_review, UserCardDirection.buried_until),
         else_=UserCardDirection.next_review,
     )
-    query = db.session.query(func.min(available_at)).select_from(UserCardDirection).outerjoin(
-        UserWord, UserCardDirection.user_word_id == UserWord.id,
-    ).outerjoin(CollectionWords, UserWord.word_id == CollectionWords.id).filter(
-        personal_card_scope(user_id, include_phrases=word_ids is None),
+    minimum = select(func.min(available_at).label('next_at')).filter(
         UserCardDirection.state.in_(states), available_at > now,
-        or_(UserCardDirection.reader_phrase_id.is_not(None),
-            and_(CollectionWords.russian_word.isnot(None), CollectionWords.russian_word != '')),
+    )
+    if today_only:
+        minimum = minimum.filter(available_at < day_to_naive_utc(user_id, db, days_ahead=1, now_utc=now))
+
+    words, phrases = personal_card_branches(minimum, user_id)
+    words = words.join(CollectionWords, UserWord.word_id == CollectionWords.id).filter(
+        CollectionWords.russian_word.is_not(None), CollectionWords.russian_word != '',
     )
     if word_ids is not None:
-        query = query.filter(UserWord.word_id.in_(word_ids))
-    if today_only:
-        query = query.filter(available_at < day_to_naive_utc(user_id, db, days_ahead=1, now_utc=now))
-    return query.scalar()
+        return db.session.execute(words.filter(UserWord.word_id.in_(word_ids))).scalar_one()
+    minima = union_all(words, phrases).subquery()
+    return db.session.execute(select(func.min(minima.c.next_at))).scalar_one()
 
 
 def mastered_word_ids_subquery(user_id: int, db: Any = _db):
@@ -552,15 +601,14 @@ def multi_day_rest_filter(user_id: int, db: Any = _db, now_utc: Optional[datetim
 
 def count_resting_words(user_id: int, db: Any = _db, now_utc: Optional[datetime] = None) -> int:
     """Count distinct personal words that have an active multi-day rest."""
-    return int(
-        db.session.query(func.count(func.distinct(UserCardDirection.user_word_id))
-                          + func.count(func.distinct(UserCardDirection.reader_phrase_id)))
-        .filter(
-            personal_card_scope(user_id),
-            multi_day_rest_filter(user_id, db, now_utc),
-        )
-        .scalar() or 0
-    )
+    resting = multi_day_rest_filter(user_id, db, now_utc)
+    words = select(func.count(func.distinct(UserCardDirection.user_word_id)).label('rest_count')).filter(resting)
+    phrases = select(func.count(func.distinct(UserCardDirection.reader_phrase_id)).label('rest_count')).filter(resting)
+    counts = union_all(
+        words.join(UserWord).filter(srs_scope_filter(user_id)),
+        phrases.join(ReaderPhrase).filter(phrase_scope_filter(user_id)),
+    ).subquery()
+    return int(db.session.execute(select(func.sum(counts.c.rest_count))).scalar_one())
 
 
 def count_reviews_today(user_id: int, db: Any = _db, now_utc: Optional[datetime] = None) -> int:
@@ -572,19 +620,7 @@ def count_reviews_today(user_id: int, db: Any = _db, now_utc: Optional[datetime]
     cards carried over from prior days; same-day churn of freshly-activated
     cards is expected and not double-counted against the cap.
     """
-    today_start = _today_start_naive(user_id, db, now_utc)
-    return int(
-        db.session.query(func.count(UserCardDirection.id))
-        .filter(
-            personal_card_scope(user_id),
-            UserCardDirection.last_reviewed.isnot(None),
-            UserCardDirection.last_reviewed >= today_start,
-            UserCardDirection.first_reviewed.isnot(None),
-            UserCardDirection.first_reviewed < today_start,
-        )
-        .scalar()
-        or 0
-    )
+    return _count_study_day_cards(user_id, db, now_utc, new=False)
 
 
 def get_review_forecast(

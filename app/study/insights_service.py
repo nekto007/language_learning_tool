@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy import Date, cast, extract, func
 
-from app.srs.visibility import personal_card_scope
+from app.srs.visibility import personal_card_branches, personal_card_scope
 from app.utils.db import db
 from config.settings import DEFAULT_TIMEZONE
 
@@ -76,20 +76,11 @@ def get_activity_heatmap(user_id: int, days: int = 90,
     )
 
     # -- flashcards --
-    from app.study.models import UserWord
-
-    q3 = (
-        db.session.query(
-            _local_date(UserCardDirection.last_reviewed).label('d'),
-            func.count().label('cnt'),
-        )
-        .filter(
-            personal_card_scope(user_id, include_excluded=True),
-            UserCardDirection.last_reviewed >= start_date,
-            UserCardDirection.last_reviewed.isnot(None),
-        )
-        .group_by(_local_date(UserCardDirection.last_reviewed))
-    )
+    review_date = _local_date(UserCardDirection.last_reviewed)
+    reviews = db.session.query(review_date.label('d'), func.count().label('cnt')).filter(
+        UserCardDirection.last_reviewed >= start_date,
+    ).group_by(review_date)
+    word_reviews, phrase_reviews = personal_card_branches(reviews, user_id, include_excluded=True)
 
     # -- book chapter progress --
     q4 = (
@@ -120,7 +111,7 @@ def get_activity_heatmap(user_id: int, days: int = 90,
     )
 
     # UNION ALL, then sum record counts per day.
-    union = q1.union_all(q2, q3, q4, q5).subquery()
+    union = q1.union_all(q2, word_reviews, phrase_reviews, q4, q5).subquery()
 
     rows = (
         db.session.query(

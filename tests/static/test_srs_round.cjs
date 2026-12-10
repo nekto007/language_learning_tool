@@ -187,3 +187,24 @@ test('Card results show one source return and show only that return at course en
         if (example.back) assert.deepEqual([back.href, back.textContent], example.back);
     }
 });
+
+test('reader phrase badges describe the phrase on both sides without renaming word cards', () => {
+    const Session = vm.runInNewContext(
+        readFileSync('app/static/js/flashcard-session.js', 'utf8') + '\nFlashcardSession', {}
+    );
+    Session.prototype.init = () => {};
+    const session = new Session({});
+    session.els = { stateBadge: {}, backStateBadge: {} };
+    for (const [card, expected] of [
+        [{ word_id: 1, state: 'new' }, 'Новое слово'],
+        [{ phrase_id: 1, state: 'new' }, 'Новая фраза'],
+        [{ phrase_id: 1, state: 'review' }, 'На повторении'],
+        [{ phrase_id: 1, state: 'review', is_mastered: true }, 'Освоена'],
+        [{ phrase_id: 1, state: 'review', is_resting: true }, 'Временно отложена'],
+        [{ phrase_id: 1, state: 'review', srs_excluded: true }, 'Исключена из повторений'],
+    ]) {
+        session._updateStateDisplay(card);
+        assert.equal(session.els.stateBadge.textContent, expected);
+        assert.equal(session.els.backStateBadge.textContent, expected);
+    }
+});

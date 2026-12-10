@@ -1780,7 +1780,14 @@ class FlashcardSession {
     _updateStateDisplay(card) {
         const state = card.srs_excluded ? 'excluded' : (card.resting_until || card.is_resting) ? 'resting'
             : card.is_recovery ? 'recovery' : card.state === 'review' && card.is_mastered ? 'mastered' : card.state;
-        const text = this.STATE_LABELS[state] || this.STATE_LABELS.new;
+        const defaultLabel = card.phrase_id ? 'Новая фраза' : this.STATE_LABELS.new;
+        const phraseLabels = {
+            new: defaultLabel,
+            resting: 'Временно отложена',
+            mastered: 'Освоена',
+            excluded: 'Исключена из повторений',
+        };
+        const text = (card.phrase_id && phraseLabels[state]) || this.STATE_LABELS[state] || defaultLabel;
         for (const badge of [this.els.stateBadge, this.els.backStateBadge]) {
             if (badge) badge.textContent = text;
         }

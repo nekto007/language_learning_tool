@@ -9,7 +9,8 @@ from flask import Response, jsonify, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import Query, joinedload
+from sqlalchemy.sql.elements import ColumnElement
 
 from app import limiter
 from app.api.errors import api_error
@@ -92,7 +93,7 @@ def get_study_items():
 def build_study_items_response(*, native_plan: bool = False, native_phrases: bool = False) -> Response:
     """Shared website/native selection; native callers cannot override caps/source."""
     from app.srs.constants import CardState
-    from app.srs.visibility import personal_card_servable
+    from app.srs.visibility import not_buried_filter, personal_card_queue
     from app.study.web_card_round import phrase_card_key
 
     word_source = 'linear_plan' if native_plan else request.args.get('source', 'auto')
@@ -240,7 +241,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         due_budget = max(0, (settings.reviews_per_day or 0) - reviews_today)
     is_word_detail_study = word_source == 'word_detail' and deck_word_ids is not None
 
-    def format_card(direction, word, state_type):
+    def format_card(direction, word):
         phrase_id = direction.reader_phrase_id
         identity = {'word_id': None, 'phrase_id': phrase_id, 'kind': 'reader_phrase'} if phrase_id else {'word_id': word.id}
         audio_url = get_audio_url_for_word(word)
@@ -303,34 +304,24 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         - timedelta(microseconds=1)
     )
 
-    def base_due_query(include_learning_grace=False, include_today=False):
-        if is_word_detail_study and extra_study:
-            due_filter = None
-        elif include_today:
-            due_filter = UserCardDirection.next_review <= end_of_today
-        elif include_learning_grace:
-            due_filter = UserCardDirection.next_review <= (now + learning_grace_period)
-        else:
-            due_filter = UserCardDirection.next_review <= now
-
-        # UserCardDirection.state is authoritative; UserWord.status is a
-        # derived UI label and may lag behind direction grades.
-        filters = [personal_card_servable(current_user.id, now, include_phrases=include_phrases)]
-        if due_filter is not None:
-            filters.append(due_filter)
-
-        query = UserCardDirection.query \
-            .outerjoin(UserWord, UserCardDirection.user_word_id == UserWord.id) \
-            .options(
-                joinedload(UserCardDirection.user_word).joinedload(UserWord.word),
-                joinedload(UserCardDirection.reader_phrase),
-            ) \
-            .filter(*filters)
-        if deck_word_ids is not None:
-            query = query.filter(UserWord.word_id.in_(deck_word_ids))
+    def personal_queue(*conditions: ColumnElement) -> Query:
+        query = db.session.query(UserCardDirection.id).filter(not_buried_filter(now), *conditions)
         if exclude_card_ids:
             query = query.filter(~UserCardDirection.id.in_(exclude_card_ids))
-        return query
+        return personal_card_queue(
+            query, current_user.id, include_phrases=include_phrases, word_ids=deck_word_ids,
+        )
+
+    def base_due_query(include_learning_grace=False, include_today=False):
+        if is_word_detail_study and extra_study:
+            return personal_queue()
+        if include_today:
+            cutoff = end_of_today
+        elif include_learning_grace:
+            cutoff = now + learning_grace_period
+        else:
+            cutoff = now
+        return personal_queue(UserCardDirection.next_review <= cutoff)
 
     # PRIORITY 1: RELEARNING cards — first claim on the combined due budget.
     # Bounded by `due_budget` (base reviews_per_day) so the session can't grow
@@ -372,11 +363,6 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         due_budget -= len(relearning_cards)
         learning_cap -= len(relearning_cards)
 
-    for direction in relearning_cards:
-        word = direction.reader_phrase or direction.user_word.word
-        if word and word.russian_word:
-            result_items.append(format_card(direction, word, 'relearning'))
-
     # PRIORITY 2: LEARNING cards — share the same combined budget (after relearning).
     learning_query = base_due_query(include_learning_grace=not is_linear_plan_srs).filter(
         UserCardDirection.state == CardState.LEARNING.value
@@ -393,10 +379,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
     if due_budget is not None:
         due_budget -= len(learning_cards)
 
-    for direction in learning_cards:
-        word = direction.reader_phrase or direction.user_word.word
-        if word and word.russian_word:
-            result_items.append(format_card(direction, word, 'learning'))
+    ordered_rows = relearning_cards + learning_cards
 
     # A rested card is NOT pulled back early. It returns through the ordinary
     # queue once buried_until passes (next_review is already behind it by then),
@@ -408,33 +391,16 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
 
     # PRIORITY 2.5: NEW state cards (already have UserWord entries)
     if remaining_new > 0:
-        new_state_query = UserCardDirection.query \
-            .outerjoin(UserWord, UserCardDirection.user_word_id == UserWord.id) \
-            .options(
-                joinedload(UserCardDirection.user_word).joinedload(UserWord.word),
-                joinedload(UserCardDirection.reader_phrase),
-            ) \
-            .filter(
-                personal_card_servable(current_user.id, now, include_phrases=include_phrases),
-                UserCardDirection.state == CardState.NEW.value,
-                or_(
-                    UserCardDirection.next_review.is_(None),
-                    UserCardDirection.next_review <= end_of_today
-                ),
-            )
-        if deck_word_ids is not None:
-            new_state_query = new_state_query.filter(UserWord.word_id.in_(deck_word_ids))
-        if exclude_card_ids:
-            new_state_query = new_state_query.filter(~UserCardDirection.id.in_(exclude_card_ids))
+        new_state_query = personal_queue(
+            UserCardDirection.state == CardState.NEW.value,
+            or_(UserCardDirection.next_review.is_(None), UserCardDirection.next_review <= end_of_today),
+        )
 
         new_state_cards = new_state_query.order_by(
             UserCardDirection.next_review.nullsfirst()
         ).limit(remaining_new).all()
 
-        for direction in new_state_cards:
-            word = direction.reader_phrase or direction.user_word.word
-            if word and word.russian_word:
-                result_items.append(format_card(direction, word, 'new'))
+        ordered_rows.extend(new_state_cards)
         remaining_new -= len(new_state_cards)
 
     # PRIORITY 3: REVIEW cards (due today) — fill whatever the combined budget
@@ -483,17 +449,37 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 UserCardDirection.recovery_required.desc(),
                 UserCardDirection.next_review.desc(),
             )
-            fresh_take, old_take = old_debt_quota(review_cap, old_query.count(), fresh_query.count())
+            old_count, fresh_count = review_query.with_entities(
+                func.count().filter(UserCardDirection.next_review < cutoff),
+                func.count().filter(UserCardDirection.next_review >= cutoff),
+            ).one()
+            fresh_take, old_take = old_debt_quota(review_cap, old_count, fresh_count)
             fresh_cards = fresh_query.limit(fresh_take).all() if fresh_take > 0 else []
             old_cards = old_query.limit(old_take).all() if old_take > 0 else []
             # Old debt is spread through the batch, not parked at its end, so a
             # session cut short still touches it.
             review_cards = interleave_old_debt(fresh_cards, old_cards)
 
-        for direction in review_cards:
-            word = direction.reader_phrase or direction.user_word.word
-            if word and word.russian_word:
-                result_items.append(format_card(direction, word, 'review'))
+        ordered_rows.extend(review_cards)
+
+    # Hydrate only the selected directions, keeping the order of the quota
+    # queries. The owner and exclusion check also applies to the final read.
+    ordered_ids = [card_id for card_id, in ordered_rows]
+    if ordered_ids:
+        selected = personal_card_queue(
+            UserCardDirection.query.filter(UserCardDirection.id.in_(ordered_ids)),
+            current_user.id, include_phrases=include_phrases, word_ids=deck_word_ids,
+        ).options(
+            joinedload(UserCardDirection.user_word).joinedload(UserWord.word),
+            joinedload(UserCardDirection.reader_phrase),
+        ).all()
+        directions_by_id = {direction.id: direction for direction in selected}
+        for card_id in ordered_ids:
+            direction = directions_by_id.get(card_id)
+            if direction is not None:
+                word = direction.reader_phrase or direction.user_word.word
+                if word and word.russian_word:
+                    result_items.append(format_card(direction, word))
 
     # PRIORITY 4: NEW cards (words without UserCardDirection records)
     if remaining_new > 0:
