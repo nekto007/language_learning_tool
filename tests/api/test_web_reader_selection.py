@@ -59,14 +59,15 @@ def test_browser_selection_replays_and_converges_with_native(
     client, csrf = cookie_client(native_app, user)
     book, chapter = fixture_book
     url = f'/words/reading-vocabulary/selection/{book.id}/{chapter.chap_num}'
-    data = selection(chapter, 1, 'turn aside')
-    db.session.add(CollectionWords(english_word='turn aside', russian_word='свернуть', level='A2'))
+    chapter.text_raw = chapter.text_raw.replace('turn aside', 'veer away')
+    data = selection(chapter, 1, 'veer away')
+    db.session.add(CollectionWords(english_word='veer away', russian_word='свернуть', level='A2'))
     db.session.commit()
 
     assert client.post(url, json=data).status_code == 400
     preview = client.post(url, json=data, headers=csrf)
     assert preview.status_code == 200, preview.json
-    assert preview.json == {'english': 'turn aside', 'context': 'We turn aside at noon.', 'translation': 'свернуть'}
+    assert preview.json == {'english': 'veer away', 'context': 'We veer away at noon.', 'translation': 'свернуть'}
     assert db.session.get(NativeReaderVocabulary, user.id) is None
     data['translation'] = 'свернуть'  # noqa: RUF001 -- Russian translation fixture
     saved = client.post(url, json=data, headers=csrf)
@@ -80,13 +81,13 @@ def test_browser_selection_replays_and_converges_with_native(
     state = sync(native, bearer, [], str(uuid4())).json
     assert state['cursor'] == 1 and len(state['words']) == 1
     item = state['words'][0]
-    assert item['english'] == 'turn aside'
-    assert item['contexts'][0]['sentence'] == 'We turn aside at noon.'
+    assert item['english'] == 'veer away'
+    assert item['contexts'][0]['sentence'] == 'We veer away at noon.'
     assert item['contexts'][0]['location'] == {
         'title': book.title, 'bookID': book.id, 'chapter': 1, 'paragraph': 3,
     }
     assert not any(key.startswith('_') for key in item)
-    assert QuizDeckWord.query.filter_by(custom_english='turn aside').count() == 1
+    assert QuizDeckWord.query.filter_by(custom_english='veer away').count() == 0
     from app.study.services.deck_service import DeckService
     deck = db.session.get(QuizDeck, db.session.get(NativeReaderVocabulary, user.id).payload['deck'])
     updated, error = DeckService.update_deck(deck.id, user.id, is_public=True, generate_share=True)
@@ -102,7 +103,9 @@ def test_browser_selection_replays_and_converges_with_native(
     })
     assert questions.status_code == 200
     assert len(questions.json['questions']) == 2
-    assert all(q['word_id'] is None for q in questions.json['questions'])
+    assert all(q['word_id'] == item['serverWordID'] for q in questions.json['questions'])
+    assert deck.id == user.default_study_deck_id
+    assert QuizDeckWord.query.filter_by(deck_id=deck.id, word_id=item['serverWordID']).count() == 1
 
     soup = BeautifulSoup(review.get_data(as_text=True), 'html.parser')
     back = soup.find('a', string='Вернуться к чтению')['href']
@@ -110,12 +113,12 @@ def test_browser_selection_replays_and_converges_with_native(
     assert parse_qs(urlsplit(opened.location).query)['reader_paragraph'] == ['1']
     assert client.get(saved.json['collection_url']).status_code == 200
 
-    first_use = {**selection(chapter, 0, 'turn aside'), 'translation': data['translation']}
+    first_use = {**selection(chapter, 0, 'veer away'), 'translation': data['translation']}
     assert client.post(url, json=first_use, headers=csrf).status_code == 200
     both = sync(native, bearer, [], str(uuid4())).json
     assert both['cursor'] == 2 and len(both['words']) == 1
     assert {c['location']['paragraph'] for c in both['words'][0]['contexts']} == {1, 3}
-    assert QuizDeckWord.query.filter_by(custom_english='turn aside').count() == 1
+    assert QuizDeckWord.query.filter_by(custom_english='veer away').count() == 0
 
     other, _ = learner(native_app)
     other_client, _ = cookie_client(native_app, other)
@@ -126,7 +129,7 @@ def test_browser_selection_replays_and_converges_with_native(
     }).status_code == 403
 
     g.pop('_login_user', None)
-    chapter.text_raw = chapter.text_raw.replace('Far from the station.\nWe turn aside at noon.', 'Far from the station.')
+    chapter.text_raw = chapter.text_raw.replace('Far from the station.\nWe veer away at noon.', 'Far from the station.')
     db.session.commit()
     drift = client.get(back)
     assert parse_qs(urlsplit(drift.location).query)['reader_quote_missing'] == ['1']
@@ -251,9 +254,11 @@ def test_expression_eligibility_and_dictionary_priority(
         (3, 'in the middle of the road', True, True),
         (4, 'She waits. They leave.', False, False),
     ]
+    assert browser.post(url + '/eligibility', json=selection(chapter, 0, 'look after')).status_code == 400
     for paragraph, phrase, allowed, dictionary in cases:
         payload = selection(chapter, paragraph, phrase)
-        probe = browser.post(url, json={**payload, 'eligibility_only': True}, headers=csrf)
+        probe = browser.post(url + '/eligibility', json=payload, headers=csrf)
+        assert probe.json == browser.post(url, json={**payload, 'eligibility_only': True}, headers=csrf).json
         assert probe.json == {'saveable': allowed, 'dictionary': dictionary}, phrase
         if not allowed:
             rejected = browser.post(url, json={**payload, 'translation': 'вариант'}, headers=csrf)
@@ -275,3 +280,63 @@ def test_expression_eligibility_and_dictionary_priority(
     assert browser.post(url, json=payload, headers=csrf).status_code == 200
     word, = db.session.get(NativeReaderVocabulary, user.id).payload['words'].values()
     assert word['lemma'] == 'come along' and word.get('serverWordID')
+
+
+def test_reader_default_fallback_and_undo_do_not_remove_an_existing_phrase(
+    native_app: Flask, fixture_book: tuple[Book, Chapter],
+) -> None:
+    user, _ = learner(native_app)
+    browser, csrf = cookie_client(native_app, user)
+    book, chapter = fixture_book
+    public = QuizDeck(user_id=user.id, title='Общая', is_public=True, share_code='fixture-public')
+    private = QuizDeck(user_id=user.id, title='Мои слова', is_public=False)
+    db.session.add_all([public, private])
+    db.session.flush()
+    user.default_study_deck_id = public.id
+    row = QuizDeckWord(deck_id=private.id, custom_english='Turn  aside', custom_russian='Отойти',
+                       custom_sentences='Existing example.')
+    db.session.add(row)
+    db.session.commit()
+
+    url = f'/words/reading-vocabulary/selection/{book.id}/{chapter.chap_num}'
+    data = selection(chapter, 0, 'turn aside') | {'translation': 'отойти'}
+    saved = browser.post(url, json=data, headers=csrf)
+    assert saved.status_code == 200 and saved.json['undo_receipt']
+    db.session.refresh(user)
+    assert user.default_study_deck_id == private.id
+    assert public.is_public and public.share_code == 'fixture-public' and public.words.count() == 0
+    state = db.session.get(NativeReaderVocabulary, user.id)
+    assert next(iter(state.payload['words'].values()))['_deckWord'] == row.id
+    assert row.custom_sentences == 'Existing example.\n\nWe turn aside at noon.'
+
+    undone = browser.post('/words/reading-vocabulary/selection/undo', headers=csrf,
+                          json={'receipt': saved.json['undo_receipt']})
+    assert undone.status_code == 200
+    assert private.words.one().id == row.id
+
+
+def test_shared_text_mirror_survives_removal_of_one_reader_word(
+    native_app: Flask, fixture_book: tuple[Book, Chapter],
+) -> None:
+    user, bearer = learner(native_app)
+    browser, csrf = cookie_client(native_app, user)
+    book, chapter = fixture_book
+    url = f'/words/reading-vocabulary/selection/{book.id}/{chapter.chap_num}'
+    data = selection(chapter, 0, 'turn aside') | {'translation': 'отойти'}
+    saved = browser.post(url, json=data, headers=csrf)
+    assert saved.status_code == 200 and saved.json['undo_receipt']
+    native = native_app.test_client()
+    alternate = word(english='Turn  aside', lemma='turn-aside', translation='ОТОЙТИ')
+    assert sync(native, bearer, [alternate], str(uuid4())).status_code == 200
+    state = db.session.get(NativeReaderVocabulary, user.id)
+    first, second = state.payload['words'].values()
+    assert first['id'] != second['id'] and first['_deckWord'] == second['_deckWord']
+    deck = db.session.get(QuizDeck, user.default_study_deck_id)
+    row = deck.words.one()
+    assert row.custom_english == 'turn aside'
+    assert 'We turn aside at noon.' in row.custom_sentences
+    g.pop('_login_user', None)
+    undo = browser.post('/words/reading-vocabulary/selection/undo',
+                        headers=csrf, json={'receipt': saved.json['undo_receipt']})
+    assert undo.status_code == 200
+    assert deck.words.one().id == row.id

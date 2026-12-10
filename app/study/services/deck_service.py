@@ -24,11 +24,7 @@ class DeckService:
 
     @staticmethod
     def is_auto_deck(deck_title: str) -> bool:
-        """Check if deck is automatically managed (reading, topic, or collection)"""
-        # Check exact match for reading words deck
-        if deck_title == "Слова из чтения":
-            return True
-
+        """Check if deck is automatically managed (topic or collection)"""
         # Check prefix matches for topic and collection decks
         if deck_title.startswith("Топик: ") or deck_title.startswith("Коллекция: "):
             return True
@@ -91,7 +87,14 @@ class DeckService:
         """Update deck details including per-deck limits"""
         from datetime import datetime, timezone
 
-        deck = QuizDeck.query.get(deck_id)
+        if is_public:
+            from app.auth.models import User
+
+            # Serialize publication with private reader writes.
+            db.session.query(User.id).filter_by(id=user_id).with_for_update().one()
+            deck = db.session.get(QuizDeck, deck_id, populate_existing=True)
+        else:
+            deck = QuizDeck.query.get(deck_id)
 
         if not deck:
             return None, "Колода не найдена"
@@ -105,9 +108,17 @@ class DeckService:
         if is_public:
             from app.study.models import NativeReaderVocabulary
 
-            reader_vocab = db.session.get(NativeReaderVocabulary, user_id)
-            if reader_vocab and reader_vocab.payload.get('deck') == deck.id:
-                return None, "Колода из читалки доступна только её владельцу"  # noqa: RUF001 -- Russian UI
+            reader_vocab = db.session.get(NativeReaderVocabulary, user_id, populate_existing=True)
+            if reader_vocab:
+                private_entry_ids = [
+                    word['_deckWord'] for word in reader_vocab.payload.get('words', {}).values()
+                    if word.get('_deckWord')
+                ]
+                if (reader_vocab.payload.get('deck') == deck.id
+                    or deck.id in reader_vocab.payload.get('_privateContextDecks', [])
+                    or (private_entry_ids and deck.words.filter(QuizDeckWord.id.in_(private_entry_ids)).first())
+                ):
+                    return None, "Колода из читалки доступна только её владельцу"  # noqa: RUF001 -- Russian UI
 
         was_public = deck.is_public
 

@@ -174,7 +174,7 @@ class WordTranslator {
                     this.els.audioBtn.setAttribute('data-audio-url', data.audio_url);
                 }
 
-                if (data.id && !data.in_reading_deck) {
+                if (data.id && !(data.already_in_learning ?? (data.status > 0))) {
                     this.els.learnBtn.style.display = 'flex';
                     this.els.learnBtn.setAttribute('data-word-id', data.id);
                 }

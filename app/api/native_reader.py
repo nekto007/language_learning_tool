@@ -22,6 +22,7 @@ from app.utils.rate_limit_helpers import get_authenticated_user_key
 
 if TYPE_CHECKING:
     from app.study.models import NativeReaderVocabulary, QuizDeckWord
+    from app.words.models import CollectionWords
 
 api_native_reader = Blueprint('api_native_reader', __name__)
 api_native_reader.after_request(private_response)
@@ -166,62 +167,137 @@ def _owned_mirror_entry(word: dict) -> 'QuizDeckWord | None':
 def _mirror_contexts(entry: 'QuizDeckWord', word: dict) -> None:
     from bleach import clean
 
-    sentences = '\n\n'.join(c['sentence'] + ('\n' + c['translation'] if c.get('translation') else '')
-                            for c in word['contexts'])
-    entry.custom_sentences = clean(sentences, tags=[], strip=True)
+    if entry.word_id is not None:
+        return
+    contexts = (clean(c['sentence'] + ('\n' + c['translation'] if c.get('translation') else ''),
+                      tags=[], strip=True) for c in word['contexts'])
+    blocks = dict.fromkeys(filter(None, (entry.custom_sentences or '').split('\n\n')))
+    for context in contexts:
+        if context:
+            blocks[context] = None
+    entry.custom_sentences = '\n\n'.join(blocks)
 
 
-def _mirror(state, payload, word):
-    from app.study.models import QuizDeck, QuizDeckWord, UserWord, UserCardDirection
+def _detach_mirror(payload: dict, word: dict, entry: 'QuizDeckWord | None') -> None:
+    word.pop('_deckWord', None)
+    if entry is None:
+        return
+    managed = payload.get('_managedDeckWords', [])
+    if entry.id not in managed:
+        return
+    if any(other.get('_deckWord') == entry.id and not other.get('deletedAt') and other['status'] == 'studying'
+           for other in payload['words'].values()):
+        return
+    if entry.word_id is not None:
+        from app.study.models import UserCardDirection
+
+        owned = entry.user_word
+        if not owned or not owned.srs_excluded or owned.directions.filter(
+            UserCardDirection.first_reviewed.isnot(None),
+        ).first() is not None:
+            return
+    managed.remove(entry.id)
+    db.session.delete(entry)
+
+
+def _mirror(state: 'NativeReaderVocabulary', payload: dict, word: dict) -> None:
+    from app.study.deck_utils import ensure_word_in_default_deck, reader_default_deck
+    from app.study.models import QuizDeckWord, UserWord, UserCardDirection
     from app.words.models import CollectionWords
+
     entry = _owned_mirror_entry(word)
     if word.get('deletedAt') or word['status'] == 'known':
-        if entry is not None:
-            db.session.delete(entry)
-            word.pop('_deckWord', None)
-        # Undo may exclude only a newly provisioned, never-reviewed reader word.
+        # Only a newly provisioned, never-reviewed reader word can be excluded.
         if word.get('_createdOwned') and word.get('serverWordID'):
             other_active = any(w['id'] != word['id'] and not w.get('deletedAt') and w.get('status') == 'studying'
                                and w.get('serverWordID') == word['serverWordID'] for w in payload['words'].values())
             owned = UserWord.query.filter_by(user_id=current_user.id, word_id=word['serverWordID']).first()
-            if owned and not other_active:
-                reviewed = UserCardDirection.query.filter(UserCardDirection.user_word_id == owned.id,
-                                                          UserCardDirection.first_reviewed.isnot(None)).first()
-                if reviewed is None:
-                    owned.srs_excluded = True
+            if owned and not other_active and owned.directions.filter(
+                UserCardDirection.first_reviewed.isnot(None),
+            ).first() is None:
+                owned.srs_excluded = True
+        _detach_mirror(payload, word, entry)
         return
-    dictionary = CollectionWords.query.filter(func.lower(CollectionWords.english_word) == word['lemma']).first()
+    dictionary = CollectionWords.query.filter(func.lower(CollectionWords.english_word) == word['lemma']).order_by(
+        CollectionWords.id,
+    ).first()
     if dictionary is not None:
         from app.srs.cards import ensure_card_directions
-        from app.study.deck_utils import ensure_word_in_default_deck
+
+        deck = reader_default_deck(current_user.id)
         owned = UserWord.query.filter_by(user_id=current_user.id, word_id=dictionary.id).first()
+        if word.get('serverWordID') != dictionary.id:
+            word.pop('_createdOwned', None)
         if owned is None:
             word['_createdOwned'] = True
-        owned = UserWord.get_or_create(current_user.id, dictionary.id)
+            owned = UserWord.get_or_create(current_user.id, dictionary.id)
+        elif any(w.get('_createdOwned') and w.get('serverWordID') == dictionary.id for w in payload['words'].values()):
+            word['_createdOwned'] = True
         owned.srs_excluded = False
-        db.session.flush()
         ensure_card_directions(owned, source='book_reading')
-        ensure_word_in_default_deck(current_user.id, dictionary.id, owned.id)
+        target, created = ensure_word_in_default_deck(current_user.id, dictionary.id, owned.id, reader_deck=deck)
         word['serverWordID'] = dictionary.id
-    # The legacy deck stores sanitized plain text in shorter fields. Keep the
-    # full original meaning and contexts in the private reader collection.
-    import bleach
-    english = bleach.clean(word['english'],tags=[],strip=True)
-    meaning = bleach.clean(word['translation'],tags=[],strip=True)
-    if not english or not meaning or len(english) > 200 or len(meaning) > 200:
-        return
-    deck = db.session.get(QuizDeck, payload.get('deck')) if payload.get('deck') else None
-    if deck is None or deck.user_id != current_user.id:
-        deck = QuizDeck(user_id=current_user.id, title='Слова из книг', description='Личные слова и контексты из читалки LLT', is_public=False)
-        db.session.add(deck); db.session.flush(); payload['deck'] = deck.id
-    elif deck.is_public or deck.share_code:
-        deck.is_public = False
-        deck.share_code = None
-    if entry is None:
-        entry = QuizDeckWord(deck_id=deck.id, custom_english=english, custom_russian=meaning, order_index=0)
-        db.session.add(entry); db.session.flush(); word['_deckWord'] = entry.id
-    entry.custom_english = english; entry.custom_russian = meaning
-    _mirror_contexts(entry, word)
+    else:
+        import bleach
+
+        word.pop('serverWordID', None)
+        word.pop('_createdOwned', None)
+        english = bleach.clean(word['english'], tags=[], strip=True)
+        meaning = bleach.clean(word['translation'], tags=[], strip=True)
+        if not english or not meaning or len(english) > 200 or len(meaning) > 200:
+            _detach_mirror(payload, word, entry)
+            return
+        deck = reader_default_deck(current_user.id)
+        # Match the normalized EN+RU pair without replacing a user's own wording.
+        target = next((candidate for candidate in deck.words.filter_by(word_id=None).order_by(QuizDeckWord.id)
+                       if _key(candidate.custom_english or '') == _key(english)
+                       and _key(candidate.custom_russian or '') == _key(meaning)), None)
+        created = target is None
+        if created:
+            target = QuizDeckWord(deck_id=deck.id, custom_english=english, custom_russian=meaning, order_index=0)
+            db.session.add(target)
+            db.session.flush()
+        _mirror_contexts(target, word)
+        private_decks = payload.setdefault('_privateContextDecks', [])
+        if deck.id not in private_decks:
+            private_decks.append(deck.id)
+    if entry is not None and entry.id != target.id:
+        _detach_mirror(payload, word, entry)
+    if created:
+        payload.setdefault('_managedDeckWords', []).append(target.id)
+    payload['deck'] = deck.id
+    word['_deckWord'] = target.id
+
+
+def add_dictionary_word_from_reading(word_id: int) -> bool:
+    """Stage an explicit dictionary add. Return whether it was already studied."""
+    from app.api.native_srs import _lock_user
+    from app.srs.cards import ensure_card_directions
+    from app.study.deck_utils import ensure_word_in_default_deck, reader_default_deck
+    from app.study.models import NativeReaderVocabulary, UserWord
+
+    _lock_user()
+    deck = reader_default_deck(current_user.id)
+    owned = UserWord.query.filter_by(user_id=current_user.id, word_id=word_id).first()
+    already = owned is not None and not owned.srs_excluded
+    if owned is None:
+        owned = UserWord.get_or_create(current_user.id, word_id)
+    owned.srs_excluded = False
+    ensure_card_directions(owned, source='book_reading')
+    entry, _ = ensure_word_in_default_deck(current_user.id, word_id, owned.id, reader_deck=deck)
+    state = db.session.get(NativeReaderVocabulary, current_user.id)
+    if state:
+        payload = copy.deepcopy(state.payload)
+        managed = payload.get('_managedDeckWords', [])
+        changed = entry.id in managed
+        if changed:
+            managed.remove(entry.id)
+        for word in payload['words'].values():
+            if word.get('serverWordID') == word_id and word.pop('_createdOwned', None):
+                changed = True
+        if changed:
+            state.payload = payload
+    return already
 
 
 def _merge_alias(
@@ -390,15 +466,19 @@ def reader_dictionary():
 @reader_words.get('/reading-vocabulary')
 @login_required
 def collection():
-    from app.study.models import NativeReaderVocabulary
+    from app.study.models import NativeReaderVocabulary, QuizDeck, QuizDeckWord
     state = db.session.get(NativeReaderVocabulary, current_user.id)
     words = state.payload.get('words', {}).values() if state else ()
     active_words = [_public(word) for word in words if not word.get('deletedAt')]
-    mirrored = {word['id'] for word in words if word.get('_deckWord')}
-    deck_id = state.payload.get('deck') if state else None
+    entry_ids = {word['_deckWord'] for word in words if word.get('_deckWord')}
+    destinations = dict(db.session.query(QuizDeckWord.id, QuizDeckWord.deck_id).join(QuizDeck).filter(
+        QuizDeck.user_id == current_user.id, QuizDeck.is_public.is_not(True), QuizDeckWord.id.in_(entry_ids),
+    ).all()) if entry_ids else {}
+    mirrored = {word['id']: destinations[word['_deckWord']] for word in words
+                if word.get('_deckWord') in destinations}
     return render_template(
         'words/reader_vocabulary.html', words=sorted(active_words, key=lambda w: w['addedAt'], reverse=True),
-        context_key=_context_key, reader_deck_id=deck_id, mirrored=mirrored,
+        context_key=_context_key, mirrored=mirrored,
     )
 
 
@@ -533,22 +613,11 @@ def _selection(book_id: int, chapter: int, data: dict) -> tuple[str, dict, dict,
     return phrase, context, anchor, whole_sentence, translation_allowed(book, current_user)
 
 
-@reader_words.post('/reading-vocabulary/selection/<int:book_id>/<int:chapter>')
-@login_required
-@limiter.limit('60 per minute', key_func=get_authenticated_user_key)
-def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
-    from app.api.errors import api_error
-    from app.auth.routes import get_safe_redirect_url
-    from app.books.sentence_translation import cached_translation, sentence_hash
-    from app.study.models import QuizDeck
+def _checked_selection(
+    book_id: int, chapter: int, data: dict,
+) -> 'tuple[str, dict, dict, bool, CollectionWords | None, bool]':
     from app.words.models import CollectionWords
 
-    _require_reader_study()
-    if (request.content_length or 0) > 8192:
-        raise NativeLessonError('invalid_input', 413)
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        raise NativeLessonError('invalid_input')
     phrase, context, anchor, whole_sentence, cache_allowed = _selection(book_id, chapter, data)
     without_ending = _TERMINAL_PUNCTUATION.sub('', phrase).strip()
     exact, stripped = _key(phrase), _key(without_ending)
@@ -559,7 +628,45 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
     saveable = dictionary is not None or (
         not whole_sentence and 2 <= word_count <= _MAX_EXPRESSION_WORDS and not re.search(r'[.?!…]', without_ending)
     )
-    if data.get('eligibility_only') is True and 'translation' not in data:
+    return phrase, context, anchor, cache_allowed, dictionary, saveable
+
+
+def _selection_body() -> dict:
+    _require_reader_study()
+    if (request.content_length or 0) > 8192:
+        raise NativeLessonError('invalid_input', 413)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise NativeLessonError('invalid_input')
+    return data
+
+
+def _eligibility_only() -> bool:
+    data = request.get_json(silent=True) if request.is_json and (request.content_length or 0) <= 8192 else None
+    return isinstance(data, dict) and data.get('eligibility_only') is True and 'translation' not in data
+
+
+@reader_words.post('/reading-vocabulary/selection/<int:book_id>/<int:chapter>/eligibility')
+@login_required
+@limiter.limit('120 per minute', key_func=get_authenticated_user_key)
+def selection_eligibility(book_id: int, chapter: int) -> ResponseReturnValue:
+    *_, dictionary, saveable = _checked_selection(book_id, chapter, _selection_body())
+    return jsonify(saveable=saveable, dictionary=dictionary is not None)
+
+
+@reader_words.post('/reading-vocabulary/selection/<int:book_id>/<int:chapter>')
+@login_required
+@limiter.limit('60 per minute', key_func=get_authenticated_user_key, exempt_when=_eligibility_only)
+@limiter.limit('120 per minute', key_func=get_authenticated_user_key, exempt_when=lambda: not _eligibility_only())
+def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
+    from app.api.errors import api_error
+    from app.auth.routes import get_safe_redirect_url
+    from app.books.sentence_translation import cached_translation, sentence_hash
+    from app.study.models import UserWord
+
+    data = _selection_body()
+    phrase, context, anchor, cache_allowed, dictionary, saveable = _checked_selection(book_id, chapter, data)
+    if _eligibility_only():
         return jsonify(saveable=saveable, dictionary=dictionary is not None)
     if not saveable:
         return api_error('invalid_input', _SELECTION_LIMIT_MESSAGE, 400)
@@ -584,9 +691,17 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
             item for item in payload['words'].values()
             if not item.get('deletedAt') and _semantic(item) == semantic
         ), None)
+        already_added = existing is not None
+        if dictionary is not None:
+            owned = UserWord.query.filter_by(user_id=current_user.id, word_id=dictionary.id).first()
+            already_added = owned is not None and not owned.srs_excluded
         context_id = _context_key(context)
         if existing and any(_context_key(old) == context_id for old in existing['contexts']):
             word = existing
+            if word['status'] == 'studying' and (not _owned_mirror_entry(word) or (dictionary and not already_added)):
+                _mirror(state, payload, word)
+                state.payload = payload
+                state.updated_at = datetime.now(UTC)
         else:
             incoming = _public(existing) if existing else {
                 'id': str(uuid4()), 'english': english, 'lemma': _key(english), 'translation': meaning,
@@ -606,17 +721,16 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
                 raise NativeLessonError('invalid_input', 422)
             state.payload = payload
             state.updated_at = datetime.now(timezone.utc)
-        deck_id = payload.get('deck')
-        deck = db.session.get(QuizDeck, deck_id) if deck_id else None
+        entry = _owned_mirror_entry(word)
         review_url = None
-        if word.get('_deckWord') and deck and deck.user_id == current_user.id and not deck.is_public:
+        if entry and not entry.deck.is_public:
             back = data.get('back')
             try:
                 back = get_safe_redirect_url(back, 'books.book_list') if isinstance(back, str) else None
             except ValueError:
                 back = None
             review_url = url_for(
-                'study.quiz_deck', deck_id=deck.id, reader_card=word['id'],
+                'study.quiz_deck', deck_id=entry.deck_id, reader_card=word['id'],
                 reader_context=context_id, reader_plan=1 if data.get('plan') is True else None,
                 reader_back=back,
             )
@@ -625,7 +739,7 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
         )
         db.session.commit()
         return jsonify(success=True, review_url=review_url, collection_url=url_for('reader_words.collection'),
-                       already_added=existing is not None, undo_receipt=receipt)
+                       already_added=already_added, undo_receipt=receipt)
     except Exception:
         db.session.rollback()
         raise
