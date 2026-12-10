@@ -6,7 +6,9 @@ from datetime import UTC, datetime, timedelta
 from flask import current_app
 
 from app.auth.deletion_access import learning_suspended
-from app.reminders.mailing_content import SITE_URL_BLOCKED, mailing_site_url, personalize, require_mailing_site_url
+from app.reminders.mailing_content import (
+    SITE_URL_BLOCKED, mailing_site_url, personalize, require_mailing_site_origin, require_mailing_site_url,
+)
 from app.reminders.mailing_models import MailingDelivery, MailingRule
 from app.reminders.mailing_service import email_cooldown, lock_user, naive, next_window
 from app.reminders.segments import eligible_channels
@@ -80,7 +82,7 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
             return None
 
     # Render from the configured origin even in a background app context.
-    origin = require_mailing_site_url()
+    origin = require_mailing_site_origin()
     with current_app.test_request_context(base_url=origin):
         context = personalize(run.content, user, now)
     track = None if run.is_test else lambda target: _link(delivery.token, target)
@@ -116,7 +118,7 @@ def send(outbound: Outbound) -> Outcome:
         return Outcome(status, transport_id=message_id)
 
     message_id = f'<mailing-{outbound.token}@llt-english.com>'
-    with current_app.test_request_context(base_url=canonical_external_url('words.dashboard')):
+    with current_app.test_request_context(base_url=require_mailing_site_origin()):
         result = email_sender.submit_email(
             context['subject'], outbound.address, 'reminders/mailing', context,
             standalone=True, message_id=message_id,

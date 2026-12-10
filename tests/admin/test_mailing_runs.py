@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
@@ -201,3 +202,34 @@ def test_invalid_site_url_explains_configuration_and_leaves_existing_delivery_qu
     db_session.refresh(delivery)
     assert delivery.state == 'accepted'
     assert SITE_URL_ERROR not in admin_client.get('/admin/mailings/').get_data(as_text=True)
+
+
+def test_email_templates_build_links_from_the_site_origin(app, monkeypatch):
+    """A page URL as base_url becomes Flask's script root: /dashboard/auth/unsubscribe was a 404."""
+    from flask import url_for
+
+    from app.reminders import mailing_worker
+    from app.utils.email_utils import email_sender
+
+    monkeypatch.setitem(app.config, 'SITE_URL', 'https://llt-english.com')
+    seen = {}
+
+    def fake_submit(subject, to, template, context, **kwargs):
+        seen['unsubscribe'] = url_for('auth.unsubscribe', token='t', _external=True)
+        seen['settings'] = url_for('study.settings', _external=True)
+        return SimpleNamespace(accepted=True, message_id='m', error=None)
+
+    monkeypatch.setattr(email_sender, 'submit_email', fake_submit)
+    with app.app_context():
+        mailing_worker.send(mailing_worker.Outbound('email', 'learner@example.invalid', {'subject': 'S'}, 'tok'))
+    from urllib.parse import urlsplit
+
+    # The host may follow SERVER_NAME in a test environment; the path must not gain a prefix.
+    assert urlsplit(seen['unsubscribe']).path == url_for_path(app, 'auth.unsubscribe')
+    assert urlsplit(seen['settings']).path == url_for_path(app, 'study.settings')
+
+
+def url_for_path(app, endpoint: str) -> str:
+    rule = next(rule for rule in app.url_map.iter_rules() if rule.endpoint == endpoint)
+    return rule.rule
+

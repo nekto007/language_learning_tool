@@ -30,6 +30,16 @@ def require_mailing_site_url() -> str:
     return url
 
 
+def require_mailing_site_origin() -> str:
+    """Scheme and host only. A request context built from a page URL (``…/dashboard``)
+    makes Flask treat that path as the script root, so every ``url_for`` in the
+    email (unsubscribe, settings, plan) would gain a bogus ``/dashboard`` prefix."""
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(require_mailing_site_url())
+    return f'{parts.scheme}://{parts.netloc}'
+
+
 def _plain(value: str, limit: int, *, header: bool = False) -> str:
     if not isinstance(value, str) or len(value) > limit or (header and any(c in value for c in '\r\n')):
         raise ValueError('Текст слишком длинный или содержит перенос в заголовке.')
