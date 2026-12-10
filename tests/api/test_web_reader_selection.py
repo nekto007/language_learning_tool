@@ -72,7 +72,9 @@ def test_browser_selection_replays_and_converges_with_native(
     saved = client.post(url, json=data, headers=csrf)
     assert saved.status_code == 200, saved.json
     assert saved.headers['Cache-Control'] == 'private, no-store'
-    assert client.post(url, json=data, headers=csrf).json == saved.json
+    assert not saved.json['already_added'] and saved.json['undo_receipt']
+    replay = client.post(url, json=data, headers=csrf).json
+    assert replay == {**saved.json, 'already_added': True, 'undo_receipt': None}
 
     native = native_app.test_client()
     state = sync(native, bearer, [], str(uuid4())).json
@@ -182,3 +184,36 @@ def test_selection_context_handles_an_abbreviation_and_a_boundary() -> None:
     assert selection_context(paragraph, start, start + len('Avery')) == 'Dr. Avery will answer.'
     end = paragraph.index('wait') + len('wait')
     assert selection_context(paragraph, start, end) == 'Dr. Avery will answer. It can wait.'
+
+
+def test_phrase_undo_is_csrf_protected_owned_and_revision_bound(
+    native_app: Flask, fixture_book: tuple[Book, Chapter],  # noqa: F811 -- pytest fixture
+) -> None:
+    user, _ = learner(native_app)
+    browser, csrf = cookie_client(native_app, user)
+    book, chapter = fixture_book
+    url = f'/words/reading-vocabulary/selection/{book.id}/{chapter.chap_num}'
+    undo_url = '/words/reading-vocabulary/selection/undo'
+    data = selection(chapter, 1, 'turn aside') | {'translation': 'свернуть'}
+    receipt = browser.post(url, json=data, headers=csrf).json['undo_receipt']
+    body = {'receipt': receipt}
+    assert browser.post(undo_url, json=body).status_code == 400
+    other, _ = learner(native_app)
+    other_browser, other_csrf = cookie_client(native_app, other)
+    assert other_browser.post(undo_url, json=body, headers=other_csrf).status_code == 403
+    g.pop('_login_user', None)
+    assert browser.post(undo_url, json=body, headers=csrf).status_code == 200
+    word, = db.session.get(NativeReaderVocabulary, user.id).payload['words'].values()
+    assert word['deletedAt']
+    owned_deck = db.session.get(NativeReaderVocabulary, user.id).payload['deck']
+    mirror = QuizDeckWord.query.filter_by(deck_id=owned_deck, custom_english='turn aside')
+    assert mirror.count() == 0
+    assert browser.post(undo_url, json=body, headers=csrf).status_code == 409
+
+    fresh = browser.post(url, json=data, headers=csrf).json['undo_receipt']
+    assert fresh and fresh != receipt
+    another_context = selection(chapter, 0, 'turn aside') | {'translation': 'свернуть'}
+    duplicate = browser.post(url, json=another_context, headers=csrf).json
+    assert duplicate['already_added'] and duplicate['undo_receipt'] is None
+    assert browser.post(undo_url, json={'receipt': fresh}, headers=csrf).status_code == 409
+    assert mirror.count() == 1

@@ -4,13 +4,14 @@ import hashlib
 import json
 import re
 import unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from flask import Blueprint, abort, flash, jsonify, request, render_template, redirect, url_for
+from flask import Blueprint, abort, current_app, flash, jsonify, request, render_template, redirect, url_for
 from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required
+from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy import func
 
 from app import csrf, limiter
@@ -401,6 +402,46 @@ def collection():
     )
 
 
+def _mark_reader_word_deleted(word: dict) -> None:
+    word['deletedAt'] = datetime.now(UTC).isoformat(timespec='seconds').replace('+00:00', 'Z')
+    word['_deletedBy'] = 'web'
+
+
+def _selection_undo_signer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.secret_key, salt='web-reader-selection-undo')
+
+
+@reader_words.post('/reading-vocabulary/selection/undo')
+@login_required
+@limiter.limit('60 per minute', key_func=get_authenticated_user_key)
+def undo_selection() -> ResponseReturnValue:
+    _require_reader_study()
+    body = request.get_json(silent=True)
+    token = body.get('receipt') if isinstance(body, dict) else None
+    if not isinstance(token, str) or len(token) > 1024:
+        raise NativeLessonError('invalid_input')
+    try:
+        user_id, word_id, revision = _selection_undo_signer().loads(token, max_age=60)
+    except BadData as exc:
+        raise NativeLessonError('invalid_input') from exc
+    if user_id != current_user.id:
+        raise NativeLessonError('access_denied', 403)
+    state = _state()
+    payload = copy.deepcopy(state.payload)
+    word = payload['words'].get(word_id)
+    if word is None or word['serverRevision'] != revision or word.get('deletedAt'):
+        raise NativeLessonError('reader_word_changed', 409)
+    _mark_reader_word_deleted(word)
+    state.version += 1
+    word['serverRevision'] = state.version
+    word['updatedAt'] = word['deletedAt']
+    _mirror(state, payload, word)
+    state.payload = payload
+    state.updated_at = datetime.now(UTC)
+    db.session.commit()
+    return jsonify(success=True)
+
+
 @reader_words.post('/reading-vocabulary/<word_id>')
 @login_required
 def update_word(word_id):
@@ -414,8 +455,7 @@ def update_word(word_id):
         if word is None:
             raise NativeLessonError('not_found', 404)
         if status == 'remove':
-            word['deletedAt'] = datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
-            word['_deletedBy'] = 'web'
+            _mark_reader_word_deleted(word)
         else:
             word['status'] = status;word.pop('deletedAt', None);word.pop('_deletedBy', None)
         state.version += 1;word['serverRevision'] = state.version
@@ -546,8 +586,12 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
                 reader_context=context_id, reader_plan=1 if data.get('plan') is True else None,
                 reader_back=back,
             )
+        receipt = None if existing else _selection_undo_signer().dumps(
+            [current_user.id, word['id'], word['serverRevision']],
+        )
         db.session.commit()
-        return jsonify(success=True, review_url=review_url, collection_url=url_for('reader_words.collection'))
+        return jsonify(success=True, review_url=review_url, collection_url=url_for('reader_words.collection'),
+                       already_added=existing is not None, undo_receipt=receipt)
     except Exception:
         db.session.rollback()
         raise
