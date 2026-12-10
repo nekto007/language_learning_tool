@@ -340,3 +340,45 @@ def test_shared_text_mirror_survives_removal_of_one_reader_word(
                         headers=csrf, json={'receipt': saved.json['undo_receipt']})
     assert undo.status_code == 200
     assert deck.words.one().id == row.id
+
+
+@pytest.mark.parametrize('dictionary_translation', ['свернуть', ''], ids=['different-translation', 'blank-translation'])
+def test_reader_quiz_uses_saved_translation_without_changing_the_regular_deck(
+    native_app: Flask, fixture_book: tuple[Book, Chapter], dictionary_translation: str,
+) -> None:
+    user, _ = learner(native_app)
+    browser, csrf = cookie_client(native_app, user)
+    book, chapter = fixture_book
+    phrase = 'wheel about' if dictionary_translation else 'spin round'
+    chapter.text_raw = chapter.text_raw.replace('turn aside', phrase)
+    dictionary = CollectionWords(english_word=phrase, russian_word=dictionary_translation, level='A2')
+    db.session.add(dictionary)
+    db.session.commit()
+
+    saved_translation = 'резко повернуться'
+    url = f'/words/reading-vocabulary/selection/{book.id}/{chapter.chap_num}'
+    saved = browser.post(url, json=selection(chapter, 1, phrase) | {'translation': saved_translation}, headers=csrf)
+    assert saved.status_code == 200 and saved.json['review_url']
+
+    review_url = urlsplit(saved.json['review_url'])
+    deck_id = int(review_url.path.rsplit('/', 1)[-1])
+    reader_card, = parse_qs(review_url.query)['reader_card']
+    quiz_url = '/study/api/get-quiz-questions'
+    deck_query = {'source': 'deck', 'deck_id': deck_id}
+    reader = browser.get(quiz_url, query_string=deck_query | {'reader_card': reader_card})
+    assert reader.status_code == 200
+    assert {(q['text'], q['answer'], q['word_id']) for q in reader.json['questions']} == {
+        (phrase, saved_translation, dictionary.id), (saved_translation, phrase, dictionary.id),
+    }
+
+    regular = browser.get(quiz_url, query_string=deck_query)
+    assert regular.status_code == 200
+    assert {(q['text'], q['answer'], q['word_id']) for q in regular.json['questions']} == (
+        {(phrase, dictionary_translation, dictionary.id), (dictionary_translation, phrase, dictionary.id)}
+        if dictionary_translation else set()
+    )
+
+    db.session.refresh(dictionary)
+    entry = QuizDeckWord.query.filter_by(deck_id=deck_id, word_id=dictionary.id).one()
+    assert dictionary.russian_word == dictionary_translation
+    assert entry.custom_english is None and entry.custom_russian is None

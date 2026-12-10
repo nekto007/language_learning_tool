@@ -504,10 +504,10 @@ def get_quiz_questions():
         studied word happens to share the number.
         """
 
-        def __init__(self, deck_word):
+        def __init__(self, deck_word: QuizDeckWord, reader_word: dict | None = None) -> None:
             self.id = None
-            self.english_word = deck_word.english_word
-            self.russian_word = deck_word.russian_word
+            self.english_word = reader_word["english"] if reader_word is not None else deck_word.english_word
+            self.russian_word = reader_word["translation"] if reader_word is not None else deck_word.russian_word
             self.get_download = 0
             self.listening = None
             if deck_word.word_id and deck_word.word:
@@ -558,9 +558,10 @@ def get_quiz_questions():
             }), 403
 
         deck_words_query = deck.words.order_by(QuizDeckWord.order_index)
+        reader_word = None
         if reader_card:
             from app.api.native_reader import reader_quiz_card
-            _, entry_id = reader_quiz_card(reader_card, deck.id)
+            reader_word, entry_id = reader_quiz_card(reader_card, deck.id)
             deck_words_query = deck_words_query.filter(QuizDeckWord.id == entry_id)
         deck_words = deck_words_query.all()
 
@@ -571,7 +572,7 @@ def get_quiz_questions():
                 'questions': []
             })
 
-        words = [DeckWordAdapter(dw) for dw in deck_words]
+        words = [DeckWordAdapter(dw, reader_word) for dw in deck_words]
 
         if len(words) > question_count:
             words = random.sample(words, question_count)
