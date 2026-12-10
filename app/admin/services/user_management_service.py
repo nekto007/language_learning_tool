@@ -109,8 +109,11 @@ class UserManagementService:
         from app.achievements.models import LessonGrade, StreakCoins, UserStatistics
         from app.grammar_lab.models import UserGrammarTopicStatus
 
+        from app.srs.counting import reader_phrase_summary
+
         # Basic stats from get_user_statistics
         base_stats = cls.get_user_statistics(user_id)
+        base_stats['reader_phrases'] = reader_phrase_summary(user_id)
 
         # Streak and achievements
         user_stats = UserStatistics.query.filter_by(user_id=user_id).first()

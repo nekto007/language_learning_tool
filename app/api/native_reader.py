@@ -201,12 +201,14 @@ def _detach_mirror(payload: dict, word: dict, entry: 'QuizDeckWord | None') -> N
 
 
 def _mirror(state: 'NativeReaderVocabulary', payload: dict, word: dict) -> None:
+    from app.srs.reader_phrases import detach_reader_phrase, enroll_reader_phrase
     from app.study.deck_utils import ensure_word_in_default_deck, reader_default_deck
     from app.study.models import QuizDeckWord, UserWord, UserCardDirection
     from app.words.models import CollectionWords
 
     entry = _owned_mirror_entry(word)
     if word.get('deletedAt') or word['status'] == 'known':
+        detach_reader_phrase(current_user.id, payload, word)
         # Only a newly provisioned, never-reviewed reader word can be excluded.
         if word.get('_createdOwned') and word.get('serverWordID'):
             other_active = any(w['id'] != word['id'] and not w.get('deletedAt') and w.get('status') == 'studying'
@@ -222,6 +224,7 @@ def _mirror(state: 'NativeReaderVocabulary', payload: dict, word: dict) -> None:
         CollectionWords.id,
     ).first()
     if dictionary is not None:
+        detach_reader_phrase(current_user.id, payload, word)
         from app.srs.cards import ensure_card_directions
 
         deck = reader_default_deck(current_user.id)
@@ -242,6 +245,7 @@ def _mirror(state: 'NativeReaderVocabulary', payload: dict, word: dict) -> None:
 
         word.pop('serverWordID', None)
         word.pop('_createdOwned', None)
+        enroll_reader_phrase(current_user.id, payload, word)
         english = bleach.clean(word['english'], tags=[], strip=True)
         meaning = bleach.clean(word['translation'], tags=[], strip=True)
         if not english or not meaning or len(english) > 200 or len(meaning) > 200:
@@ -301,7 +305,7 @@ def add_dictionary_word_from_reading(word_id: int) -> bool:
 
 
 def _merge_alias(
-    state: 'NativeReaderVocabulary', target: dict, incoming: dict, receipt_key: str,
+    state: 'NativeReaderVocabulary', payload: dict, target: dict, incoming: dict, receipt_key: str,
 ) -> tuple[dict, bool]:
     receipts = target.setdefault('_aliasReceipts', {})
     if receipts.get(receipt_key, -1) >= incoming['revision']:
@@ -326,6 +330,10 @@ def _merge_alias(
     entry = _owned_mirror_entry(target)
     if entry is not None:
         _mirror_contexts(entry, target)
+    if target.get('_readerPhrase'):
+        from app.srs.reader_phrases import enroll_reader_phrase
+
+        enroll_reader_phrase(current_user.id, payload, target)
     return target, True
 
 
@@ -345,7 +353,7 @@ def _merge(state, payload, incoming, device):
                 # explicitly saves a new selection in the current request.
                 alias = max(matching, key=lambda w: w.get('serverRevision', 0))
         if alias is not None:
-            return _merge_alias(state, alias, incoming, receipt_key)
+            return _merge_alias(state, payload, alias, incoming, receipt_key)
     if target is None:
         if len(words) >= 4000:
             raise NativeLessonError('invalid_input', 422)
@@ -691,12 +699,13 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
             item for item in payload['words'].values()
             if not item.get('deletedAt') and _semantic(item) == semantic
         ), None)
-        already_added = existing is not None
+        active = existing is not None and existing['status'] == 'studying'
+        already_added = active
         if dictionary is not None:
             owned = UserWord.query.filter_by(user_id=current_user.id, word_id=dictionary.id).first()
             already_added = owned is not None and not owned.srs_excluded
         context_id = _context_key(context)
-        if existing and any(_context_key(old) == context_id for old in existing['contexts']):
+        if active and any(_context_key(old) == context_id for old in existing['contexts']):
             word = existing
             if word['status'] == 'studying' and (not _owned_mirror_entry(word) or (dictionary and not already_added)):
                 _mirror(state, payload, word)
@@ -710,7 +719,7 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
                 'intervalDays': 0, 'serverRevision': 0, 'alternateMeanings': [],
             }
             revision = existing.get('_receipts', {}).get(_WEB_SELECTION_DEVICE, 0) + 1 if existing else 1
-            incoming.update(contexts=[context], updatedAt=now, revision=revision)
+            incoming.update(contexts=[context], status='studying', updatedAt=now, revision=revision)
             word, _ = _merge(state, payload, _word(incoming), _WEB_SELECTION_DEVICE)
             metadata = word.setdefault('_webContextAnchors', {})
             metadata[context_id] = anchor
@@ -734,7 +743,7 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
                 reader_context=context_id, reader_plan=1 if data.get('plan') is True else None,
                 reader_back=back,
             )
-        receipt = None if existing else _selection_undo_signer().dumps(
+        receipt = None if active else _selection_undo_signer().dumps(
             [current_user.id, word['id'], word['serverRevision']],
         )
         db.session.commit()

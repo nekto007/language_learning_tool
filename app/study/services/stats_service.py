@@ -13,6 +13,7 @@ from sqlalchemy import desc, func
 
 from app.achievements.models import UserStatistics
 from app.auth.models import User
+from app.srs.visibility import personal_card_scope
 from app.study.models import (
     Achievement,
     GameScore,
@@ -54,39 +55,24 @@ class StatsService:
         # Word statistics
         word_stats = StatsService.get_user_word_stats(user_id)
 
-        # Recent sessions
-        recent_sessions = StudySession.query.filter_by(user_id=user_id) \
-            .order_by(StudySession.start_time.desc()).limit(10).all()
-
-        # Today's statistics
-        today = datetime.now(timezone.utc).date()
-        # UserCardDirection datetimes are naive-UTC; compare with naive UTC midnight
+        sessions = StudySession.query.filter(
+            StudySession.user_id == user_id, StudySession.session_type != 'srs_web_handoff',
+        )
+        recent_sessions = sessions.order_by(StudySession.start_time.desc()).limit(10).all()
+        # This statistics page and its session totals use UTC calendar days.
         today_start = datetime.now(timezone.utc).replace(
             hour=0, minute=0, second=0, microsecond=0, tzinfo=None
         )
-        today_sessions = StudySession.query.filter_by(user_id=user_id) \
-            .filter(func.date(StudySession.start_time) == today).all()
-
-        # Count unique cards studied today (not total review actions)
-        # New cards: first_reviewed is today
-        new_cards_today = db.session.query(func.count(UserCardDirection.id)).filter(
-            UserCardDirection.user_word_id.in_(
-                db.session.query(UserWord.id).filter(UserWord.user_id == user_id)
-            ),
-            UserCardDirection.first_reviewed >= today_start,
-            UserCardDirection.first_reviewed.isnot(None)
-        ).scalar() or 0
-
-        # Review cards: last_reviewed is today but first_reviewed was before today
-        reviews_today = db.session.query(func.count(UserCardDirection.id)).filter(
-            UserCardDirection.user_word_id.in_(
-                db.session.query(UserWord.id).filter(UserWord.user_id == user_id)
-            ),
-            UserCardDirection.last_reviewed >= today_start,
+        today_sessions = sessions.filter(func.date(StudySession.start_time) == today_start.date()).all()
+        studied_cards = db.session.query(func.count(UserCardDirection.id)).filter(
+            personal_card_scope(user_id, include_excluded=True),
+            UserCardDirection.first_reviewed.is_not(None),
+        )
+        new_cards_today = studied_cards.filter(UserCardDirection.first_reviewed >= today_start).scalar() or 0
+        reviews_today = studied_cards.filter(
             UserCardDirection.first_reviewed < today_start,
-            UserCardDirection.first_reviewed.isnot(None)
+            UserCardDirection.last_reviewed >= today_start,
         ).scalar() or 0
-
         today_words_studied = new_cards_today + reviews_today
         today_time_spent = sum(session.duration for session in today_sessions)
 
@@ -179,6 +165,7 @@ class StatsService:
         _SOURCE_LABELS = {
             'lesson_vocab': 'Слова из уроков',
             'book_reading': 'Из книг',
+            'reader_phrase': 'Фразы из книг',
             'custom_list': 'Из своих списков',
             'manual': 'Добавленные вручную',
             'other': 'Другие',
@@ -189,11 +176,7 @@ class StatsService:
             func.sum(UserCardDirection.correct_count).label('correct'),
             func.sum(UserCardDirection.incorrect_count).label('incorrect'),
             func.count(UserCardDirection.id).label('cards'),
-        ).join(
-            UserWord, UserCardDirection.user_word_id == UserWord.id
-        ).filter(
-            UserWord.user_id == user_id,
-        ).group_by(UserCardDirection.source).all()
+        ).filter(personal_card_scope(user_id, include_excluded=True)).group_by(UserCardDirection.source).all()
 
         result = []
         for row in rows:

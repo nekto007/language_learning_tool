@@ -278,6 +278,7 @@ class SRSService:
         which is exactly why the log exists; it stays only as a bridge.
         """
         from app.srs.grade_log import recent_mature_accuracy
+        from app.srs.visibility import personal_card_scope
 
         window = min(200, max(20, 2 * max(reviews_per_day, 0)))
         logged = recent_mature_accuracy(user_id, window)
@@ -286,12 +287,7 @@ class SRSService:
         recent = (
             db.session.query(UserCardDirection)
             .filter(
-                UserCardDirection.user_word_id.in_(
-                    db.session.query(UserWord.id).filter(
-                        UserWord.user_id == user_id,
-                        UserWord.srs_excluded.is_(False),
-                    )
-                ),
+                personal_card_scope(user_id),
                 UserCardDirection.last_reviewed.isnot(None),
                 UserCardDirection.state.in_(
                     (CardState.REVIEW.value, CardState.RELEARNING.value)
@@ -309,17 +305,13 @@ class SRSService:
     @staticmethod
     def _overdue_review_count(user_id: int) -> int:
         """Count actionable REVIEW cards whose next_review fell before today."""
+        from app.srs.visibility import personal_card_scope
         from app.utils.time_utils import day_to_naive_utc
         today_start = day_to_naive_utc(user_id, db, days_ahead=0)
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         return int(
             db.session.query(func.count(UserCardDirection.id)).filter(
-                UserCardDirection.user_word_id.in_(
-                    db.session.query(UserWord.id).filter(
-                        UserWord.user_id == user_id,
-                        UserWord.srs_excluded.is_(False),
-                    )
-                ),
+                personal_card_scope(user_id),
                 UserCardDirection.state == CardState.REVIEW.value,
                 UserCardDirection.next_review < today_start,
                 not_buried_filter(now),
@@ -549,7 +541,7 @@ class SRSService:
             Dict with 'due_count', 'new_count', 'new_today', 'new_limit', 'can_study_new',
             'nothing_to_study', 'limit_reached'
         """
-        from app.srs.counting import count_due_cards, count_new_cards_today, get_new_card_budget
+        from app.srs.counting import count_due_cards, count_new_cards_today, count_pending_new, get_new_card_budget
 
         now = datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -588,6 +580,8 @@ class SRSService:
                 CollectionWords.russian_word.isnot(None),
                 CollectionWords.russian_word != ''
             ).count()
+
+            new_count += count_pending_new(user_id, now_utc=now, phrases_only=True)
 
         # New cards today: first_reviewed is today (card was studied for the first time today).
         if deck is None:

@@ -199,7 +199,7 @@ def test_srs_slot_xp_waits_for_remaining_pool(context,monkeypatch):
     import app.daily_plan.linear.xp as linear
     calls=[]
     monkeypatch.setattr(linear,'maybe_award_srs_global_xp',lambda *a,**k:calls.append(True))
-    monkeypatch.setattr(c.native,'_remaining',lambda:4)
+    monkeypatch.setattr(c.native,'_remaining',lambda **_:4)
     run=start(c).json
     assert grade(c,run).json['complete']
     assert calls==[]

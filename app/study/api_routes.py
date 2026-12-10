@@ -25,7 +25,7 @@ from app.srs.counting import (
     old_debt_quota,
 )
 from app.srs.stats_service import srs_stats_service
-from app.srs.visibility import naive_utc_now, srs_servable_filter
+from app.srs.visibility import naive_utc_now
 from app.study.blueprint import get_audio_url_for_word, study
 from app.study.deck_utils import get_daily_plan_mix_word_ids
 from app.study.models import (
@@ -89,9 +89,11 @@ def get_study_items():
     return build_study_items_response()
 
 
-def build_study_items_response(*, native_plan=False):
+def build_study_items_response(*, native_plan: bool = False, native_phrases: bool = False) -> Response:
     """Shared website/native selection; native callers cannot override caps/source."""
     from app.srs.constants import CardState
+    from app.srs.visibility import personal_card_servable
+    from app.study.web_card_round import phrase_card_key
 
     word_source = 'linear_plan' if native_plan else request.args.get('source', 'auto')
     deck_id = None if native_plan else request.args.get('deck_id', type=int)
@@ -144,6 +146,8 @@ def build_study_items_response(*, native_plan=False):
                     deck_word_ids = [w.id for w in matched]
                 else:
                     deck_word_ids = []
+
+    include_phrases = deck_word_ids is None and (not native_plan or native_phrases)
 
     if deck_id and deck:
         new_cards_today, reviews_today = SRSService.get_deck_stats_today(current_user.id, deck_id)
@@ -237,6 +241,8 @@ def build_study_items_response(*, native_plan=False):
     is_word_detail_study = word_source == 'word_detail' and deck_word_ids is not None
 
     def format_card(direction, word, state_type):
+        phrase_id = direction.reader_phrase_id
+        identity = {'word_id': None, 'phrase_id': phrase_id, 'kind': 'reader_phrase'} if phrase_id else {'word_id': word.id}
         audio_url = get_audio_url_for_word(word)
         state = direction.state or CardState.NEW.value
         is_new = state == CardState.NEW.value
@@ -248,7 +254,7 @@ def build_study_items_response(*, native_plan=False):
         if direction.direction == 'eng-rus':
             return {
                 'id': direction.id,
-                'word_id': word.id,
+                **identity,
                 'direction': 'eng-rus',
                 'word': word.english_word,
                 'translation': word.russian_word,
@@ -262,13 +268,13 @@ def build_study_items_response(*, native_plan=False):
                 'is_recovery': is_recovery,
                 'difficulty_score': direction.difficulty_score or 0,
                 'leech_hint': leech_hint,
-                'frequency_band': word.frequency_band,
+                'frequency_band': getattr(word, 'frequency_band', None),
                 'source': direction.source,
             }
         else:
             return {
                 'id': direction.id,
-                'word_id': word.id,
+                **identity,
                 'direction': 'rus-eng',
                 'word': word.russian_word,
                 'translation': word.english_word,
@@ -282,7 +288,7 @@ def build_study_items_response(*, native_plan=False):
                 'is_recovery': is_recovery,
                 'difficulty_score': direction.difficulty_score or 0,
                 'leech_hint': leech_hint,
-                'frequency_band': word.frequency_band,
+                'frequency_band': getattr(word, 'frequency_band', None),
                 'source': direction.source,
             }
 
@@ -309,14 +315,15 @@ def build_study_items_response(*, native_plan=False):
 
         # UserCardDirection.state is authoritative; UserWord.status is a
         # derived UI label and may lag behind direction grades.
-        filters = [srs_servable_filter(current_user.id, now)]
+        filters = [personal_card_servable(current_user.id, now, include_phrases=include_phrases)]
         if due_filter is not None:
             filters.append(due_filter)
 
         query = UserCardDirection.query \
-            .join(UserWord, UserCardDirection.user_word_id == UserWord.id) \
+            .outerjoin(UserWord, UserCardDirection.user_word_id == UserWord.id) \
             .options(
-                joinedload(UserCardDirection.user_word).joinedload(UserWord.word)
+                joinedload(UserCardDirection.user_word).joinedload(UserWord.word),
+                joinedload(UserCardDirection.reader_phrase),
             ) \
             .filter(*filters)
         if deck_word_ids is not None:
@@ -366,7 +373,7 @@ def build_study_items_response(*, native_plan=False):
         learning_cap -= len(relearning_cards)
 
     for direction in relearning_cards:
-        word = direction.user_word.word
+        word = direction.reader_phrase or direction.user_word.word
         if word and word.russian_word:
             result_items.append(format_card(direction, word, 'relearning'))
 
@@ -387,7 +394,7 @@ def build_study_items_response(*, native_plan=False):
         due_budget -= len(learning_cards)
 
     for direction in learning_cards:
-        word = direction.user_word.word
+        word = direction.reader_phrase or direction.user_word.word
         if word and word.russian_word:
             result_items.append(format_card(direction, word, 'learning'))
 
@@ -402,12 +409,13 @@ def build_study_items_response(*, native_plan=False):
     # PRIORITY 2.5: NEW state cards (already have UserWord entries)
     if remaining_new > 0:
         new_state_query = UserCardDirection.query \
-            .join(UserWord, UserCardDirection.user_word_id == UserWord.id) \
+            .outerjoin(UserWord, UserCardDirection.user_word_id == UserWord.id) \
             .options(
-                joinedload(UserCardDirection.user_word).joinedload(UserWord.word)
+                joinedload(UserCardDirection.user_word).joinedload(UserWord.word),
+                joinedload(UserCardDirection.reader_phrase),
             ) \
             .filter(
-                srs_servable_filter(current_user.id, now),
+                personal_card_servable(current_user.id, now, include_phrases=include_phrases),
                 UserCardDirection.state == CardState.NEW.value,
                 or_(
                     UserCardDirection.next_review.is_(None),
@@ -424,7 +432,7 @@ def build_study_items_response(*, native_plan=False):
         ).limit(remaining_new).all()
 
         for direction in new_state_cards:
-            word = direction.user_word.word
+            word = direction.reader_phrase or direction.user_word.word
             if word and word.russian_word:
                 result_items.append(format_card(direction, word, 'new'))
         remaining_new -= len(new_state_cards)
@@ -483,7 +491,7 @@ def build_study_items_response(*, native_plan=False):
             review_cards = interleave_old_debt(fresh_cards, old_cards)
 
         for direction in review_cards:
-            word = direction.user_word.word
+            word = direction.reader_phrase or direction.user_word.word
             if word and word.russian_word:
                 result_items.append(format_card(direction, word, 'review'))
 
@@ -602,7 +610,8 @@ def build_study_items_response(*, native_plan=False):
         ).limit(1).first()
         has_more_reviews = more_reviews is not None
 
-    review_ids = {item['word_id'] for item in result_items if item['state'] == CardState.REVIEW.value}
+    review_ids = {item['word_id'] for item in result_items
+                  if item['word_id'] is not None and item['state'] == CardState.REVIEW.value}
     if review_ids:
         mastered_ids = {
             word_id for (word_id,) in mastered_word_ids_subquery(current_user.id, db)
@@ -620,7 +629,10 @@ def build_study_items_response(*, native_plan=False):
                     if key in request.args
                 }):
             return api_error('wrong_round', 'Этот проход карточек недоступен.', 409)
-        issued = {card_key(item['word_id'], item['direction']) for item in result_items}
+        issued = {
+            phrase_card_key(item['phrase_id'], item['direction']) if item.get('phrase_id')
+            else card_key(item['word_id'], item['direction']) for item in result_items
+        }
         session.card_round = {**session.card_round,
                               'issued': sorted(issued | set(session.card_round.get('issued', [])))}
         db.session.commit()
@@ -658,6 +670,8 @@ def _reject_grade(code: str, message: str, status: int, **context: object) -> tu
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
 def update_study_item():
     from app.srs.constants import CardState, quality_to_rating
+    from app.study.models import ReaderPhrase
+    from app.study.web_card_round import phrase_card_key
 
     if not request.is_json:
         return jsonify({'success': False, 'error': 'Content-Type must be application/json'}), 415
@@ -665,6 +679,7 @@ def update_study_item():
     if not isinstance(data, dict):
         return api_error('invalid_input', 'Invalid card grade', 400)
     word_id = data.get('word_id')
+    phrase_id = data.get('phrase_id')
     direction_str = data.get('direction', 'eng-rus')
     try:
         quality = int(data.get('quality', 0))
@@ -676,6 +691,10 @@ def update_study_item():
     extra_study = request.args.get('extra_study') == 'true' or data.get('extra_study', False)
     lesson_mode = data.get('lesson_mode', False)
 
+    if phrase_id is not None and (
+        grade_id is None or word_id is not None or not _is_valid_word_id(phrase_id) or deck_id is not None
+    ):
+        return api_error('invalid_input', 'Invalid reader phrase grade', 400)
     if grade_id is not None:
         from app.curriculum.services.progress_service import _lock_progress_writer
 
@@ -695,6 +714,8 @@ def update_study_item():
     key = None
     if modern:
         if course_round:
+            if phrase_id is not None:
+                return api_error('invalid_input', 'Invalid reader phrase grade', 400)
             from app.curriculum.security import check_lesson_access
 
             if not check_lesson_access(session.course_lesson_id):
@@ -705,8 +726,8 @@ def update_study_item():
             if not isinstance(key, str) or key not in required or required[key][:2] != [word_id, direction_str]:
                 return _reject_grade('wrong_card', 'Карточка не принадлежит этому уроку.', 409,
                                      word=word_id, direction=direction_str, session=session_id)
-        elif _is_valid_word_id(word_id):
-            key = card_key(word_id, direction_str)
+        elif phrase_id is not None or _is_valid_word_id(word_id):
+            key = phrase_card_key(phrase_id, direction_str) if phrase_id else card_key(word_id, direction_str)
             if key not in session.card_round.get('issued', []):
                 return _reject_grade('wrong_card', 'Карточка не принадлежит этому повторению.', 409,
                                      word=word_id, direction=direction_str, session=session_id)
@@ -726,22 +747,29 @@ def update_study_item():
         return _reject_grade('session_completed', 'Это повторение уже завершено.', 409,
                              word=word_id, session=session_id)
 
-    if not word_id and not course_round:
-        return jsonify({'success': False, 'error': 'word_id is required'}), 400
-    user_word = UserWord.get_or_create(current_user.id, word_id) if word_id else None
-    if user_word is None or user_word.srs_excluded:
-        if not course_round:
-            return _reject_grade('word_excluded', 'This word is excluded from SRS', 409, word=word_id)
-        # The course still requires this answer, independently of personal SRS.
-        response = {'success': True, 'rating': quality}
-        store_grade(session, grade_id, key, word_id, quality, response)
-        db.session.commit()
-        return jsonify(response)
+    if phrase_id is not None:
+        phrase = ReaderPhrase.query.filter_by(id=phrase_id, user_id=current_user.id, srs_excluded=False).first()
+        direction = phrase.directions.filter_by(direction=direction_str).with_for_update().first() if phrase else None
+        if direction is None:
+            return api_error('phrase_excluded', 'Фраза больше не доступна для повторения.', 409)
+        user_word = None
+    else:
+        if not word_id and not course_round:
+            return jsonify({'success': False, 'error': 'word_id is required'}), 400
+        user_word = UserWord.get_or_create(current_user.id, word_id) if word_id else None
+        if user_word is None or user_word.srs_excluded:
+            if not course_round:
+                return _reject_grade('word_excluded', 'This word is excluded from SRS', 409, word=word_id)
+            # The course still requires this answer, independently of personal SRS.
+            response = {'success': True, 'rating': quality}
+            store_grade(session, grade_id, key, word_id, quality, response)
+            db.session.commit()
+            return jsonify(response)
 
-    direction = UserCardDirection.query.filter_by(
-        user_word_id=user_word.id,
-        direction=direction_str
-    ).first()
+        direction = UserCardDirection.query.filter_by(
+            user_word_id=user_word.id,
+            direction=direction_str
+        ).first()
 
     from app.srs.counting import is_unseen_card
 
@@ -883,7 +911,8 @@ def update_study_item():
     if modern:
         response['rating'] = rating
         store_grade(session, grade_id, key, word_id, rating, response,
-                    schedule_updated=direction.next_review is not None and direction.next_review != previous_review)
+                    schedule_updated=direction.next_review is not None and direction.next_review != previous_review,
+                    phrase_id=phrase_id)
     db.session.commit()
 
     try:
@@ -965,7 +994,8 @@ def include_word_in_srs():
 def _plan_session_ratings(session: StudySession) -> dict[str, int] | None:
     """Count words once and every rating, including requeued cards, within this run."""
     row = db.session.query(
-        func.count(func.distinct(CardGradeEvent.word_id)),
+        func.count(func.distinct(CardGradeEvent.word_id))
+        + func.count(func.distinct(CardGradeEvent.reader_phrase_id)),
         func.count().filter(CardGradeEvent.rating == 1),
         func.count().filter(CardGradeEvent.rating == 2),
         func.count().filter(CardGradeEvent.rating == 3),
@@ -1187,6 +1217,10 @@ def complete_session():
 def api_srs_stats():
     deck_id = request.args.get('deck_id', type=int)
     stats = srs_stats_service.get_words_stats(current_user.id, deck_id=deck_id)
+    if not deck_id:
+        from app.srs.counting import reader_phrase_summary
+
+        stats['reader_phrases'] = reader_phrase_summary(current_user.id, db)
     return jsonify(stats)
 
 

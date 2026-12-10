@@ -408,13 +408,14 @@ def get_srs_health_metrics() -> dict:
     word_states = db.session.query(
         UserCardDirection.state,
         func.count(UserCardDirection.id),
-    ).group_by(UserCardDirection.state).all()
+    ).filter(UserCardDirection.user_word_id.is_not(None)).group_by(UserCardDirection.state).all()
     word_map = {row[0]: row[1] for row in word_states}
 
     # 180 was unreachable: intervals are capped at MAX_REVIEW_INTERVAL_DAYS,
     # so this counter always reported zero mastered words.
     from app.srs.constants import MASTERED_THRESHOLD_DAYS
     mastered_words = db.session.query(func.count(UserCardDirection.id)).filter(
+        UserCardDirection.user_word_id.is_not(None),
         UserCardDirection.state == 'review',
         UserCardDirection.interval >= MASTERED_THRESHOLD_DAYS,
     ).scalar() or 0

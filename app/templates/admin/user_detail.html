@@ -348,7 +348,9 @@
             ('Новые', detail.words.new, 'fa-plus-circle'),
             ('Изучаемые', detail.words.learning, 'fa-spinner'),
             ('Повторение', detail.words.review, 'fa-redo'),
-            ('Выучены', detail.words.mastered, 'fa-check-double')
+            ('Выучены', detail.words.mastered, 'fa-check-double'),
+            ('Фразы из книг', (detail.reader_phrases|default({})).total|default(0), 'fa-book-open'),
+            ('Карточек фраз к повторению', (detail.reader_phrases|default({})).due_cards|default(0), 'fa-redo')
           ]) }}
         </div>
       </div>

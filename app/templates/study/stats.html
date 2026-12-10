@@ -17,6 +17,16 @@
                 <dt>{{ _('Дней подряд') }}</dt><dd>{{ study_streak | default(0) }}</dd>
             </dl>
         </div>
+        {% if reader_phrases and reader_phrases.total %}
+        <div class="acct-card__stack">
+            <h3 id="stats-reader-phrases">{{ _('Фразы из книг') }}</h3>
+            <dl class="acct-facts" aria-labelledby="stats-reader-phrases">
+                <dt>{{ _('В изучении') }}</dt><dd>{{ reader_phrases.total }}</dd>
+                <dt>{{ _('Новые карточки') }}</dt><dd>{{ reader_phrases.new_cards }}</dd>
+                <dt>{{ _('Карточки к повторению') }}</dt><dd>{{ reader_phrases.due_cards }}</dd>
+            </dl>
+        </div>
+        {% endif %}
         {% if session_stats %}
         <div class="acct-card__stack">
             <h3 id="stats-week-summary">{{ _('За неделю') }}</h3>

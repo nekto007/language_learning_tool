@@ -6,7 +6,7 @@ import json
 from uuid import UUID
 from sqlalchemy.orm.attributes import flag_modified
 
-from flask import Blueprint, jsonify, request, current_app
+from flask import Blueprint, jsonify, request, current_app, url_for
 from flask_login import current_user
 
 from app import csrf, limiter
@@ -20,6 +20,8 @@ api_native_srs = Blueprint('api_native_srs', __name__)
 api_native_srs.after_request(private_response)
 api_native_srs.register_error_handler(NativeLessonError, native_error)
 MAX_BATCH = 200
+READER_PHRASE_CAPABILITY = 'reader_phrases_v1'
+WEB_REQUIRED_NOTICE = 'Остались фразы из книг. Продолжите повторение на сайте.'
 
 
 def _guard():
@@ -67,30 +69,47 @@ def _revision(card):
     return hashlib.sha256(json.dumps({k: str(getattr(card, k, None)) for k in fields}, sort_keys=True).encode()).hexdigest()
 
 
-def _pool():
+def _pool(*, include_phrases: bool = False) -> list:
     from app.study.api_routes import build_study_items_response
-    response = build_study_items_response(native_plan=True)
+    response = build_study_items_response(native_plan=True, native_phrases=include_phrases)
     if isinstance(response, tuple) or response.status_code != 200:
         raise NativeLessonError('server_error', 503)
     return response.get_json()['items'][:MAX_BATCH]
 
 
-def _pack_pool(items):
-    from app.study.models import UserCardDirection, UserWord
-    word_ids = [it['word_id'] for it in items]
-    rows = UserCardDirection.query.join(UserWord).filter(UserWord.user_id == current_user.id, UserWord.word_id.in_(word_ids)).all() if word_ids else []
-    by_key = {(r.user_word.word_id, r.direction): r for r in rows}
+def _phrase_or_word_key(card: dict) -> int | str | None:
+    return f"phrase:{card['phrase_id']}" if card.get('phrase_id') else card['word_id']
+
+
+def _pack_pool(items: list) -> list:
+    from app.study.models import ReaderPhrase, UserCardDirection, UserWord
+
+    word_ids = {it['word_id'] for it in items if it['word_id']}
+    phrase_ids = {it['phrase_id'] for it in items if it.get('phrase_id')}
+    words = UserCardDirection.query.join(UserWord).filter(
+        UserWord.user_id == current_user.id, UserWord.word_id.in_(word_ids),
+    ).all() if word_ids else []
+    phrases = UserCardDirection.query.join(ReaderPhrase).filter(
+        ReaderPhrase.user_id == current_user.id, ReaderPhrase.id.in_(phrase_ids),
+    ).all() if phrase_ids else []
+    by_key = {(r.user_word.word_id, r.direction): r for r in words}
+    by_key.update({(f'phrase:{r.reader_phrase_id}', r.direction): r for r in phrases})
     queue, seen = [], set()
     for item in items:
-        key = item['word_id'], item['direction']
-        if key in seen: continue
+        key = _phrase_or_word_key(item), item['direction']
+        if key in seen:
+            continue
         seen.add(key)
         card = by_key.get(key)
-        if card is not None: card.session_attempts = 0
-        queue.append({'word_id': item['word_id'], 'direction': item['direction'],
-            'front': plain(item['word']), 'back': plain(item['translation']),
-            'examples': _examples(item.get('examples')), 'audio_url': item.get('audio_url'),
-            'state': item.get('state', 'new'), 'revision': _revision(card)})
+        if card is not None:
+            card.session_attempts = 0
+        packed = {'word_id': item['word_id'], 'direction': item['direction'],
+                  'front': plain(item['word']), 'back': plain(item['translation']),
+                  'examples': _examples(item.get('examples')), 'audio_url': item.get('audio_url'),
+                  'state': item.get('state', 'new'), 'revision': _revision(card)}
+        if item.get('phrase_id'):
+            packed.update(kind='reader_phrase', phrase_id=item['phrase_id'])
+        queue.append(packed)
     return queue
 
 
@@ -129,12 +148,14 @@ def _response(run):
             'remaining': len(state['queue']), 'reviewed': state['reviewed'], 'remembered': state['remembered'],
             'complete': state['complete'], 'xp_earned': state.get('xp_earned', 0), 'notice': state.get('notice'),
             'statistics': _statistics(state)}
+    if state.get('continue_on_web'):
+        response.update(continue_on_web=True, continue_url=_web_srs_url())
     return response if state.get('lesson_id') is not None else _with_audio_preference(response)
 
 
 def _round_metadata(queue):
-    return {'round_keys': [str(c.get('key') or f"{c['word_id']}:{c['direction']}") for c in queue],
-            'round_words': len({c['word_id'] for c in queue}),
+    return {'round_keys': [str(c.get('key') or f"{_phrase_or_word_key(c)}:{c['direction']}") for c in queue],
+            'round_words': len({_phrase_or_word_key(c) for c in queue}),
             'rating_counts': {'1': 0, '2': 0, '3': 0}, 'reviewed_keys': [], 'reviewed_words': []}
 
 
@@ -143,11 +164,12 @@ def _record_rating(state, head, rating):
     if 'rating_counts' not in state:
         return
     state['rating_counts'][str(rating)] += 1
-    key = str(head.get('key') or f"{head['word_id']}:{head['direction']}")
+    key = str(head.get('key') or f"{_phrase_or_word_key(head)}:{head['direction']}")
     if key not in state['reviewed_keys']:
         state['reviewed_keys'].append(key)
-    if head['word_id'] not in state['reviewed_words']:
-        state['reviewed_words'].append(head['word_id'])
+    identity = _phrase_or_word_key(head)
+    if identity not in state['reviewed_words']:
+        state['reviewed_words'].append(identity)
 
 
 def _statistics(state):
@@ -159,15 +181,38 @@ def _statistics(state):
             'total_cards': len(state['round_keys']), 'total_words': state['round_words']}
 
 
-def _remaining():
-    from app.srs.counting import count_pending_new, count_due_by_states, get_new_card_budget, get_due_card_budget, split_due_budget
-    from app.srs.constants import CardState as CS
-    new_budget, reviews = get_new_card_budget(current_user.id, db)
-    learning, review = split_due_budget(current_user.id, db,
-        learning_due=count_due_by_states(current_user.id, db, states=(CS.LEARNING.value, CS.RELEARNING.value)),
-        review_due=count_due_by_states(current_user.id, db, states=(CS.REVIEW.value,)),
-        due_budget=get_due_card_budget(current_user.id, db), remaining_reviews=reviews)
-    return min(count_pending_new(current_user.id, db), new_budget) + learning + review
+def _remaining(*, include_phrases: bool = True) -> int:
+    from app.srs.counting import plan_srs_workload
+
+    if include_phrases:
+        return sum(plan_srs_workload(current_user.id, db))
+    return sum(plan_srs_workload(current_user.id, db, include_phrases=False))
+
+
+def _web_srs_url() -> str:
+    return url_for('study.cards', source='linear_plan', slot='srs', _external=True, **{'from': 'linear_plan'})
+
+
+def _web_required(day: str):
+    """Use a terminal, ungraded receipt so installed clients render notice."""
+    from app.study.models import StudySession
+
+    session = StudySession.query.filter_by(user_id=current_user.id, session_type='srs_web_handoff').order_by(
+        StudySession.id.desc(),
+    ).first()
+    if not session or (session.card_round or {}).get('day') != day:
+        now = datetime.now(UTC)
+        session = StudySession(user_id=current_user.id, session_type='srs_web_handoff', start_time=now, end_time=now,
+                               card_round={'day': day})
+        db.session.add(session)
+        db.session.flush()
+    response = _with_audio_preference({
+        'success': True, 'session_id': session.id, 'step': 0, 'card': None, 'remaining': 0,
+        'reviewed': 0, 'remembered': 0, 'complete': True, 'xp_earned': 0, 'notice': WEB_REQUIRED_NOTICE,
+        'continue_on_web': True, 'continue_url': _web_srs_url(),
+    })
+    db.session.commit()
+    return jsonify(response)
 
 
 def _finish(run, state):
@@ -182,7 +227,10 @@ def _finish(run, state):
     xp = _calculate_flashcard_xp(session.words_studied or 0, session.correct_answers or 0)['total_xp']
     state['xp_earned'] = award_xp(current_user.id, xp, 'study_cards_session').xp_awarded if xp else 0
     db.session.flush()
-    if _remaining() <= 0:
+    remaining = _remaining()
+    if remaining and not state.get('reader_phrases') and _remaining(include_phrases=False) == 0:
+        state.update(continue_on_web=True, notice=WEB_REQUIRED_NOTICE)
+    if remaining <= 0:
         award = maybe_award_srs_global_xp(current_user.id, db_session=db)
         if award is not None: state['xp_earned'] += award.xp_awarded
     # daily-status sweeps the perfect-day bonus after this transaction commits.
@@ -194,8 +242,15 @@ def _finish(run, state):
 @limiter.limit('30 per minute', key_func=get_authenticated_user_key)
 def start_srs():
     data = request.get_json(silent=True)
-    if not isinstance(data, dict) or set(data) != {'request_id'} or not isinstance(data['request_id'], str):
+    if (not isinstance(data, dict) or set(data) - {'request_id', 'capabilities'}
+            or not isinstance(data.get('request_id'), str)):
         raise NativeLessonError('invalid_input')
+    capabilities = data.get('capabilities', [])
+    if not isinstance(capabilities, list) or len(capabilities) > 8 or any(
+        not isinstance(value, str) or len(value) > 64 for value in capabilities
+    ):
+        raise NativeLessonError('invalid_input')
+    include_phrases = READER_PHRASE_CAPABILITY in capabilities
     try: UUID(data['request_id'])
     except (ValueError, AttributeError): raise NativeLessonError('invalid_input')
     try:
@@ -205,13 +260,22 @@ def start_srs():
         except NativeLessonError as error: guard_error = error
         if guard_error is not None and guard_error.code == 'access_denied': raise guard_error
         day = _day()
-        items = _pool() if guard_error is None else []
+        items = []
+        if guard_error is None:
+            items = _pool(include_phrases=True) if include_phrases else _pool()
         _lock_user()
         run = _run()
         if run and run.study_day == day and run.state.get('lesson_id') is None:
             if (run.state['start_id'] == data['request_id'] and run.state['complete']) or (not run.state['complete'] and guard_error is None):
+                if not include_phrases and run.state.get('reader_phrases') and any(
+                    item.get('phrase_id') for item in run.state['queue']
+                ):
+                    return _web_required(day)
                 return jsonify(_response(run))
-        if guard_error: raise guard_error
+        if guard_error:
+            raise guard_error
+        if not include_phrases and _remaining() > 0 and _remaining(include_phrases=False) == 0:
+            return _web_required(day)
         from app.study.models import PLAN_SRS_SESSION_TYPE, NativeSRSState, StudySession
         queue = _pack_pool(items)
         session = StudySession(user_id=current_user.id, session_type=PLAN_SRS_SESSION_TYPE, start_time=datetime.now(UTC))
@@ -222,7 +286,7 @@ def start_srs():
         run.session_id, run.study_day = session.id, day
         state = {'start_id': data['request_id'], 'queue': queue, 'step': 0, 'reviewed': 0,
                  'remembered': 0, 'complete': False, 'xp_earned': 0, 'notice': None,
-                 **_round_metadata(queue)}
+                 'reader_phrases': include_phrases, **_round_metadata(queue)}
         run.state = state
         if not queue: _finish(run, state)
         run.state, run.updated_at = state, datetime.now(UTC)
@@ -238,15 +302,25 @@ def start_srs():
 
 
 def _grade_card(head, rating, session_id):
-    from app.study.models import UserWord, UserCardDirection, StudySession, StudySettings
+    from app.study.models import ReaderPhrase, UserWord, UserCardDirection, StudySession, StudySettings
     from app.srs.cards import ensure_card_directions
     from app.srs.constants import CardState, MAX_SESSION_ATTEMPTS, LEARNING_STEPS, RELEARNING_STEPS
     from app.srs.service import UnifiedSRSService
     from app.srs.counting import count_new_cards_today, is_unseen_card
     StudySettings.get_settings(current_user.id, lock_for_update=True)
-    user_word = UserWord.get_or_create(current_user.id, head['word_id'])
-    if user_word.srs_excluded: return None, 'Это слово исключено из повторения.'
-    card = UserCardDirection.query.filter_by(user_word_id=user_word.id, direction=head['direction']).with_for_update().populate_existing().first()
+    if head.get('phrase_id'):
+        phrase = ReaderPhrase.query.filter_by(id=head['phrase_id'], user_id=current_user.id, srs_excluded=False).first()
+        card = phrase.directions.filter_by(direction=head['direction']).with_for_update().populate_existing().first() if phrase else None
+        if card is None:
+            return None, 'Эта фраза исключена из повторения.'
+        user_word = None
+    else:
+        user_word = UserWord.get_or_create(current_user.id, head['word_id'])
+        if user_word.srs_excluded:
+            return None, 'Это слово исключено из повторения.'
+        card = UserCardDirection.query.filter_by(
+            user_word_id=user_word.id, direction=head['direction'],
+        ).with_for_update().populate_existing().first()
     if _revision(card) != head['revision']:
         return None, 'Эта карточка уже изменилась на другом устройстве. Продолжаем со следующей.'
     if card is not None and card.is_buried:

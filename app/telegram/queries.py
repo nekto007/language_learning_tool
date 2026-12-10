@@ -11,7 +11,8 @@ from app.curriculum.book_courses import BookCourse, BookCourseEnrollment, BookCo
 from app.curriculum.daily_lessons import DailyLesson, UserLessonProgress
 from app.curriculum.models import LessonProgress, Lessons, Module
 from app.grammar_lab.models import GrammarTopic, UserGrammarExercise, UserGrammarTopicStatus
-from app.srs.visibility import srs_servable_filter
+from app.srs.counting import count_due_cards, count_pending_new
+from app.srs.visibility import personal_card_scope, srs_servable_filter
 from app.study.models import UserCardDirection, UserWord
 from app.telegram.notifications import LESSON_TIME
 from app.utils.db import db
@@ -1328,8 +1329,8 @@ def get_weekly_report(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
                 active_days.add(ge.last_reviewed.date())
 
         # Word reviews
-        for row in db.session.query(UserCardDirection.last_reviewed).join(UserWord).filter(
-            UserWord.user_id == user_id,
+        for row in db.session.query(UserCardDirection.last_reviewed).filter(
+            personal_card_scope(user_id, include_excluded=True),
             UserCardDirection.last_reviewed >= start,
             UserCardDirection.last_reviewed < end,
             UserCardDirection.direction == 'eng-rus',
@@ -1499,6 +1500,9 @@ def get_quickest_action(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any] | 
         UserCardDirection.next_review <= now,
         UserCardDirection.direction == 'eng-rus',
     ).scalar() or 0
+
+    words_due += count_due_cards(user_id, db, phrases_only=True, forward_only=True)
+    words_due += count_pending_new(user_id, db, phrases_only=True, forward_only=True)
 
     if words_due > 0:
         count = min(words_due, 10)

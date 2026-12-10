@@ -29,7 +29,7 @@ from typing import Any, Optional
 from sqlalchemy import and_, or_
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.study.models import UserCardDirection, UserWord
+from app.study.models import ReaderPhrase, UserCardDirection, UserWord
 
 
 def naive_utc_now(now_utc: Optional[datetime] = None) -> datetime:
@@ -57,6 +57,27 @@ def srs_scope_filter(user_id: int) -> ColumnElement:
         UserWord.srs_excluded.is_(False),
     )
 
+
+
+def personal_card_scope(
+    user_id: int, *, include_phrases: bool = True, include_excluded: bool = False,
+) -> ColumnElement:
+    """Owned directions in a personal SRS pool without a word-only join."""
+    word = UserCardDirection.user_word.has(
+        UserWord.user_id == user_id if include_excluded else srs_scope_filter(user_id),
+    )
+    if not include_phrases:
+        return word
+    phrase_owner = ReaderPhrase.user_id == user_id
+    if not include_excluded:
+        phrase_owner = and_(phrase_owner, ReaderPhrase.srs_excluded.is_(False))
+    return or_(word, UserCardDirection.reader_phrase.has(phrase_owner))
+
+
+def personal_card_servable(
+    user_id: int, now_utc: Optional[datetime] = None, *, include_phrases: bool = True,
+) -> ColumnElement:
+    return and_(personal_card_scope(user_id, include_phrases=include_phrases), not_buried_filter(now_utc))
 
 def not_buried_filter(now_utc: Optional[datetime] = None) -> ColumnElement:
     """The card is not resting right now."""
@@ -101,4 +122,5 @@ def is_card_servable(direction: Any, now_utc: Optional[datetime] = None) -> bool
         return False
     if is_card_resting(direction, now_utc):
         return False
-    return is_word_in_srs(getattr(direction, 'user_word', None))
+    owner = getattr(direction, 'user_word', None) or getattr(direction, 'reader_phrase', None)
+    return is_word_in_srs(owner)

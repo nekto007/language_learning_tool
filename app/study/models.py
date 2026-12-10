@@ -417,6 +417,33 @@ class UserWord(db.Model):
         )
 
 
+class ReaderPhrase(db.Model):
+    """Private phrase enrolled through the reader, independent of a deck row."""
+
+    __tablename__ = 'reader_phrases'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    identity = db.Column(db.String(64), nullable=False)
+    english_word = db.Column(db.String(400), nullable=False)
+    russian_word = db.Column(db.String(400), nullable=False)
+    contexts = db.Column(db.JSON, nullable=False, default=list)
+    srs_excluded = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    directions = db.relationship('UserCardDirection', backref='reader_phrase', lazy='dynamic',
+                                 cascade='all, delete-orphan')
+
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'identity', name='uq_reader_phrase_identity'),
+    )
+
+    @property
+    def sentences(self) -> str:
+        return '\n\n'.join(
+            c['sentence'] + ('\n' + c['translation'] if c.get('translation') else '')
+            for c in self.contexts
+        )
+
+
 class UserCardDirection(SRSFieldsMixin, db.Model):
     """
     Represents a specific direction (eng→rus or rus→eng) for a user's word.
@@ -428,7 +455,8 @@ class UserCardDirection(SRSFieldsMixin, db.Model):
     __tablename__ = 'user_card_directions'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_word_id = db.Column(db.Integer, db.ForeignKey('user_words.id', ondelete='CASCADE'), nullable=False)
+    user_word_id = db.Column(db.Integer, db.ForeignKey('user_words.id', ondelete='CASCADE'), nullable=True)
+    reader_phrase_id = db.Column(db.Integer, db.ForeignKey('reader_phrases.id', name='fk_srs_direction_reader_phrase', ondelete='CASCADE'), nullable=True)
     direction = db.Column(db.String(10), nullable=False)  # 'eng-rus' or 'rus-eng'
 
     # Anki-like card state: 'new', 'learning', 'review', 'relearning'
@@ -483,6 +511,9 @@ class UserCardDirection(SRSFieldsMixin, db.Model):
 
     __table_args__ = (
         db.UniqueConstraint('user_word_id', 'direction', name='uix_user_word_direction'),
+        db.UniqueConstraint('reader_phrase_id', 'direction', name='uq_reader_phrase_direction'),
+        db.CheckConstraint('(user_word_id IS NULL) <> (reader_phrase_id IS NULL)',
+                           name='ck_srs_direction_one_parent'),
         Index('idx_card_direction_user_word_id', 'user_word_id'),
         Index('idx_card_direction_next_review', 'next_review'),
         Index('idx_card_direction_state', 'state'),
@@ -647,7 +678,8 @@ class UserCardDirection(SRSFieldsMixin, db.Model):
         # Day-anchored review timestamps + next_review — shared with
         # grade_card so both grading surfaces schedule identically (user-local
         # midnight, not a raw UTC instant). See app/srs/scheduling.py.
-        user_id = self.user_word.user_id if self.user_word else None
+        owner = self.user_word or self.reader_phrase
+        user_id = owner.user_id if owner else None
         apply_review_schedule(
             self,
             update_result,
@@ -686,14 +718,14 @@ class UserCardDirection(SRSFieldsMixin, db.Model):
                 logging.getLogger(__name__).warning(
                     "record_tier_state failed for user=%s", user_id, exc_info=True,
                 )
-        self.update_user_word_status()
+        if self.user_word_id is not None:
+            self.update_user_word_status()
 
         # Increment total_cards_reviewed in UserStatistics (best-effort)
         try:
             from app.achievements.services import StatisticsService
-            _uid = self.user_word.user_id if self.user_word else None
-            if _uid is not None:
-                _stats = StatisticsService.get_or_create_statistics(_uid)
+            if user_id is not None:
+                _stats = StatisticsService.get_or_create_statistics(user_id)
                 _stats.total_cards_reviewed = (_stats.total_cards_reviewed or 0) + 1
         except Exception:
             pass
@@ -769,6 +801,7 @@ class CardGradeEvent(db.Model):
         db.Integer, db.ForeignKey('user_card_directions.id', ondelete='CASCADE'), nullable=False
     )
     word_id = db.Column(db.Integer, nullable=True)  # denormalised for analytics; no FK on purpose
+    reader_phrase_id = db.Column(db.Integer, nullable=True)  # same lifetime as the direction via its FK
     rating = db.Column(db.SmallInteger, nullable=False)  # 1 don't know · 2 doubt · 3 know
     state_before = db.Column(db.String(16), nullable=False)
     step_before = db.Column(db.SmallInteger, nullable=False, default=0)

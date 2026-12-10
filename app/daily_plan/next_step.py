@@ -220,48 +220,10 @@ def _check_unfinished_lesson(user_id: int, db) -> Optional[NextStep]:
 
 
 def _check_srs_due(user_id: int, db) -> Optional[NextStep]:
-    from app.auth.models import User
-    from app.study.models import QuizDeckWord, StudySettings, UserCardDirection, UserWord
+    from app.srs.counting import count_due_cards
+    from app.study.models import StudySettings
 
-    user = User.query.get(user_id)
-    default_deck_id = user.default_study_deck_id if user else None
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-
-    if default_deck_id:
-        user_word_subq = (
-            db.session.query(QuizDeckWord.user_word_id)
-            .filter(
-                QuizDeckWord.deck_id == default_deck_id,
-                QuizDeckWord.user_word_id.isnot(None),
-            )
-        )
-    else:
-        user_word_subq = db.session.query(UserWord.id).filter(UserWord.user_id == user_id)
-
-    # Match count_due_cards: only LEARNING/RELEARNING/REVIEW (NEW cards have
-    # next_review at today's midnight but aren't "due review"), and exclude
-    # buried (leech-suspended) cards — otherwise continuation claims cards are
-    # due that _get_due_cards won't actually serve (audit E-019).
-    from sqlalchemy import or_
-
-    from app.srs.constants import CardState
-    raw_due = (
-        db.session.query(func.count(UserCardDirection.id))
-        .filter(
-            UserCardDirection.user_word_id.in_(user_word_subq),
-            UserCardDirection.state.in_((
-                CardState.LEARNING.value,
-                CardState.RELEARNING.value,
-                CardState.REVIEW.value,
-            )),
-            UserCardDirection.next_review <= now,
-            or_(
-                UserCardDirection.buried_until.is_(None),
-                UserCardDirection.buried_until <= now,
-            ),
-        )
-        .scalar() or 0
-    )
+    raw_due = count_due_cards(user_id, db)
 
     if raw_due <= 0:
         return None
