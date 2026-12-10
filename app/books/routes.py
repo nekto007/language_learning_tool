@@ -394,13 +394,16 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
         chapter for chapter in chapters
         if re.match(r'^chapter\s+(?:I|1)(?=$|[\s.:—–-])', (chapter.title or '').strip(), re.IGNORECASE)
     ), None)
+    from app.books.progress import compute_book_progress_percent
+
+    book_progress = compute_book_progress_percent(current_user.id, book_id, db) if not learner_preview else 0
     return render_template(
         'books/reader_simple.html', book=book, chapters=chapters, current_chapter=current_chapter,
         previous_chapter=chapters[index - 1] if index else None,
         next_chapter=chapters[index + 1] if index + 1 < len(chapters) else None,
         chapter_text=chapter_text, text_truncated=text_truncated,
         chapter_progress=progress_by_chapter.get(current_chapter.id), completed_ids=completed_ids,
-        part_number=index + 1,
+        part_number=index + 1, book_progress=book_progress,
         learner_preview=learner_preview, can_track_reading=bool(chapter_text) and not learner_preview, back_url=back_url,
         plan_mode=plan_mode, reader_query=reader_query, return_label=return_label,
         first_named_chapter=first_named_chapter,

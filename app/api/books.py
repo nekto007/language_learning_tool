@@ -335,7 +335,7 @@ def translate_sentence(book_id: int, chapter_num: int) -> ResponseReturnValue:
     if cached := cached_translation(fingerprint):
         db.session.commit()
         return jsonify(success=True, translation=cached[0], origin=cached[1], cached=True)
-    if not translation_configured():
+    if body.get('cached_only') is True or not translation_configured():
         # Short readings are translated by hand in the admin; a gap there is not a provider failure.
         return api_error('translation_not_ready', 'Перевод этого предложения ещё не добавлен.', 404)
     if not reserve_translation_miss(current_user.id):
@@ -505,6 +505,10 @@ def update_chapter_progress():
             'offset_pct': effective_offset,
             'reading_slot_completed': reading_slot_completed,
         }
+        if data.get('include_book_progress') is True:
+            from app.books.progress import compute_book_progress_percent
+
+            response_data['book_progress'] = compute_book_progress_percent(current_user.id, book_id, db)
         if chapter_completed:
             response_data['chapter_completed'] = True
             response_data['xp_earned'] = chapter_xp_award.xp_awarded if chapter_xp_award else 0
@@ -759,6 +763,7 @@ def get_word_translation(word):
         response = {
             'word': original_word,
             'translation': word_entry.russian_word,
+            'ipa_transcription': word_entry.ipa_transcription,
             'in_dictionary': True,
             'id': word_entry.id,
             'status': status,

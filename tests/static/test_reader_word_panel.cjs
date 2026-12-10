@@ -8,10 +8,10 @@ function setup() {
         const classes = new Set();
         return {style:{}, dataset:{}, textContent:'', children:[], disabled:false,
             classList:{add:x=>classes.add(x), remove:x=>classes.delete(x), contains:x=>classes.has(x)},
-            replaceChildren(){this.children=[]}, appendChild(x){this.children.push(x)}, focus(){this.focused=true},
+            replaceChildren(){this.children=[]}, appendChild(x){this.children.push(x)}, setAttribute(k,v){this[k]=v}, focus(){this.focused=true},
         };
     }
-    const ids = ['translationPopup','popupWord','popupTranslation','popupActions','popupStatus'];
+    const ids = ['translationPopup','popupWord','popupTranslation','popupActions','popupStatus','popupAudio','popupIpa'];
     ids.forEach(id=>nodes.set(id,element()));
     const requests=[];
     const anchored=[];
@@ -40,11 +40,15 @@ test('switching words and closing invalidate late dictionary responses',async()=
 });
 test('one recording control, literal text and no action for unavailable dictionary ID',async()=>{
     const t=setup();t.choose('school');
-    await t.reply(0,{translation:'<img src=x>',id:1,has_audio:true,audio_url:'/school.mp3'});
+    await t.reply(0,{translation:'<img src=x>',id:1,ipa_transcription:'/skuːl/',has_audio:true,audio_url:'/school.mp3'});
     assert.equal(t.nodes.get('popupTranslation').textContent,'<img src=x>');
-    assert.deepEqual(t.nodes.get('popupActions').children.map(x=>x.textContent),['Послушать','+ Учить']);
+    assert.equal(t.nodes.get('popupIpa').textContent,'/skuːl/');
+    assert.deepEqual(t.nodes.get('popupAudio').children.map(x=>x['aria-label']),['Послушать']);
+    assert.deepEqual(t.nodes.get('popupActions').children.map(x=>x.textContent),['Добавить в изучение']);
     t.choose('unknown');await t.reply(1,{translation:'значение',has_audio:true,audio_url:'javascript:alert(1)'});
     assert.equal(t.nodes.get('popupActions').children.length,0);
+    assert.equal(t.nodes.get('popupAudio').children.length,0);
+    assert.equal(t.nodes.get('popupIpa').hidden,true);
 });
 test('save double-clicks deduplicate, failure allows retry, late save cannot overwrite another word',async()=>{
     const t=setup();t.choose('school');await t.reply(0,{translation:'школа',id:7});
@@ -54,10 +58,17 @@ test('save double-clicks deduplicate, failure allows retry, late save cannot ove
     await t.reply(1,{},false);assert.equal(button.disabled,false);
     t.context.addToLearning(7,'school');t.choose('book');
     await t.reply(3,{translation:'книга',id:8});await t.reply(2,{success:true});
-    assert.equal(t.nodes.get('popupActions').children[0].textContent,'+ Учить');
+    assert.equal(t.nodes.get('popupActions').children[0].textContent,'Добавить в изучение');
     assert.equal(t.nodes.get('popupStatus').textContent,'');
 });
 test('opening a word asks to place the card beside it',()=>{
     const t=setup();t.choose('school');
     assert.equal(t.anchored.length,1);
+});
+
+test('already studying is a status instead of a second button',async()=>{
+    const t=setup();t.choose('school');
+    await t.reply(0,{id:5,translation:'школа',status:1,in_reading_deck:false});
+    assert.equal(t.nodes.get('popupActions').children.length,0);
+    assert.equal(t.nodes.get('popupStatus').textContent,'Уже в изучении');
 });
