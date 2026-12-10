@@ -121,8 +121,11 @@ def password(value, name=None, email=None):
     try:
         value = text(value, 128, 8)
     except AuthProblem as exc:
-        if isinstance(value, str) and len(value) < 8:
-            exc.signup_reasons = ('password_too_short',)
+        if isinstance(value, str):
+            if len(value) < 8:
+                exc.signup_reasons = ('password_too_short',)
+            elif len(value) > 128:
+                exc.signup_reasons = ('password_too_long',)
         raise
     issues = PasswordStrengthValidator.validation_issues(value, username=name, email=email)
     if issues:

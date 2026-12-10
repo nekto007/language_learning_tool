@@ -13,7 +13,9 @@
         'learning_answered', 'lesson_completed'
     ]);
     var signupReasons = new Set([
-        'password_too_short', 'password_common', 'password_matches_identity', 'password_trivial',
+        'password_too_short', 'password_too_long', 'password_no_digit',
+        'password_no_upper', 'password_no_lower', 'password_no_letter',
+        'password_common', 'password_matches_identity', 'password_trivial',
         'passwords_mismatch', 'username_taken', 'username_invalid', 'email_taken', 'email_invalid',
         'csrf', 'other'
     ]);

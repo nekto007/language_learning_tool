@@ -783,7 +783,13 @@ class TestRateLimits:
         )
 
 
-def test_register_records_anonymous_failure_and_metrika_goal(client, db_session, monkeypatch) -> None:
+@pytest.mark.parametrize(('password', 'reason'), [
+    ('Ab1', 'password_too_short'),
+    ('Moscowcity', 'password_no_digit'),
+])
+def test_register_records_anonymous_failure_and_metrika_goal(
+    client, db_session, monkeypatch, password: str, reason: str,
+) -> None:
     monkeypatch.setitem(client.application.config, 'GOOGLE_ANALYTICS_ID', '')
     monkeypatch.setitem(client.application.config, 'TESTING', False)
     monkeypatch.setitem(client.application.config, 'YANDEX_METRIKA_ID', '114597985')
@@ -791,8 +797,8 @@ def test_register_records_anonymous_failure_and_metrika_goal(client, db_session,
     values = {
         'username': 'private_learner',
         'email': 'private_learner@example.com',
-        'password': 'Ab1',
-        'password2': 'Ab1',
+        'password': password,
+        'password2': password,
     }
     response = client.post('/register', data=values, base_url='https://llt-english.com',
                            environ_overrides={'REMOTE_ADDR': '192.0.2.18'})
@@ -800,10 +806,11 @@ def test_register_records_anonymous_failure_and_metrika_goal(client, db_session,
     event = SignupFailure.query.filter(SignupFailure.id > last_id).one()
     assert {column.name for column in event.__table__.columns} == {'id', 'created_at', 'platform', 'reasons'}
     assert event.platform == 'web'
-    assert event.reasons == ['password_too_short']
-    assert b'(["password_too_short"]).forEach' in response.data
+    assert event.reasons == [reason]
+    metrika_call = f'(["{reason}"]).forEach'.encode()
+    assert metrika_call in response.data
     reload = client.get('/register', base_url='https://llt-english.com')
-    assert b'(["password_too_short"]).forEach' not in reload.data
+    assert metrika_call not in reload.data
 
 
 def test_registration_csrf_failure_is_recorded_once(client, db_session, monkeypatch) -> None:

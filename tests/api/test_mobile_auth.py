@@ -129,7 +129,8 @@ def test_register_start_accepts_the_shared_password_policy(native_app, password:
 @pytest.mark.parametrize(("password", "reason"), [
     ("Ab1", "password_too_short"),
     ("Moscow123", "password_trivial"),
-    ("moscow2025", "other"),
+    ("moscow2025", "password_no_upper"),
+    ("Moscow2025!" * 12, "password_too_long"),
 ])
 def test_register_start_records_anonymous_failure(native_app, password: str, reason: str) -> None:
     from app.auth.signup_failures import SignupFailure

@@ -68,6 +68,17 @@ class TestPasswordStrengthValidator:
         assert not valid
         assert any(error in message for message in errors)
 
+    @pytest.mark.parametrize(("password", "codes"), [
+        ("Moscowcity", {"password_no_digit"}),
+        ("moscow2025", {"password_no_upper"}),
+        ("MOSCOW2025", {"password_no_lower"}),
+        ("!2@4#6$8", {"password_no_letter", "password_no_upper", "password_no_lower"}),
+        ("Moscow2025!" * 12, {"password_too_long"}),
+    ])
+    def test_password_composition_failure_codes(self, password: str, codes: set[str]) -> None:
+        issues = PasswordStrengthValidator.validation_issues(password)
+        assert {code for code, _ in issues} == codes
+
     def test_common_password(self):
         """Тест распространенного слабого пароля"""
         is_valid, errors = PasswordStrengthValidator.validate_password("password123")

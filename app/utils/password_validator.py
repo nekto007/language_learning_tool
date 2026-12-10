@@ -33,17 +33,17 @@ class PasswordStrengthValidator:
         if len(password) < 8:
             issues.append(('password_too_short', 'Пароль должен содержать минимум 8 символов'))
         if len(password) > 128:
-            issues.append(('other', 'Пароль не должен превышать 128 символов'))
+            issues.append(('password_too_long', 'Пароль не должен превышать 128 символов'))
 
         letters = [char for char in password if char.isalpha()]
         if not re.search(r'\d', password):
-            issues.append(('other', 'Пароль должен содержать хотя бы одну цифру'))
+            issues.append(('password_no_digit', 'Пароль должен содержать хотя бы одну цифру'))
         if not letters:
-            issues.append(('other', 'Пароль должен содержать хотя бы одну букву'))
+            issues.append(('password_no_letter', 'Пароль должен содержать хотя бы одну букву'))
         if not any(char.isupper() for char in letters):
-            issues.append(('other', 'Пароль должен содержать хотя бы одну заглавную букву'))
+            issues.append(('password_no_upper', 'Пароль должен содержать хотя бы одну заглавную букву'))
         if not any(char.islower() for char in letters):
-            issues.append(('other', 'Пароль должен содержать хотя бы одну строчную букву'))
+            issues.append(('password_no_lower', 'Пароль должен содержать хотя бы одну строчную букву'))
 
         if password.lower() in COMMON_PASSWORDS:
             issues.append(('password_common', 'Этот пароль слишком распространен и небезопасен'))

@@ -1,4 +1,7 @@
 """The real layouts deliver goals with GA disabled and keep admins excluded."""
+from pathlib import Path
+import shutil
+import subprocess
 from urllib.parse import urlsplit
 
 import pytest
@@ -74,3 +77,35 @@ def test_guest_response_headers_fit_nginx_with_attribution_cookie(client, path):
     assert directives['child-src'] == "'self' blob:"
     assert 'https://mc.yandex.com.tr' in directives['connect-src']
     assert 'wss://mc.webvisor.com' in directives['connect-src']
+
+
+def test_metrika_accepts_password_failure_reasons() -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node.js is not installed')
+    script = Path(__file__).resolve().parents[1] / 'app/static/js/metrika.js'
+    result = subprocess.run([node, '-e', """
+        const assert = require('node:assert/strict');
+        const calls = [];
+        global.window = { ym: (...args) => calls.push(args) };
+        global.document = {
+            getElementById: () => ({ textContent: '{"id":42,"options":{}}' }),
+            createElement: () => ({}),
+            head: { appendChild() {} },
+            addEventListener() {},
+        };
+        require(process.argv[1]);
+        const reasons = [
+            'password_no_digit', 'password_no_upper', 'password_no_lower',
+            'password_no_letter', 'password_too_long',
+        ];
+        for (const reason of reasons) {
+            window.lltMetrikaGoal('signup_failed', { reason, email: 'private@example.test' });
+        }
+        window.lltMetrikaGoal('signup_failed', { reason: 'private@example.test' });
+        assert.deepEqual(calls, [
+            [42, 'init', {}],
+            ...reasons.map((reason) => [42, 'reachGoal', 'signup_failed', { reason }]),
+        ]);
+    """, str(script)], capture_output=True, text=True, timeout=30, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
