@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-anchored-panels') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-reader-stage-1') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -22,14 +22,14 @@
         </a>
         <div class="rdr-book-meta">
             <span class="rdr-book-name" title="{{ chapter_label(current_chapter, book.is_short_reading) }}">{{ chapter_label(current_chapter, book.is_short_reading) }}</span>
-            <span class="rdr-progress-text"><span aria-label="Часть {{ part_number }} из {{ chapters|length }}">{{ part_number }}/{{ chapters|length }}</span><span id="rdr-visible-progress" hidden> · <span id="readingProgress"></span>% {{ 'фрагмента' if text_truncated else 'части' }}</span><span id="savingIndicator" aria-hidden="true">✓</span></span>
+            <span class="rdr-progress-text">{% if not book.is_short_reading %}Глава {{ part_number }} из {{ chapters|length }}{% endif %}<span id="savingIndicator" aria-hidden="true">✓</span></span>
         </div>
         <div class="rdr-toolbar-actions">
             <button type="button" class="rdr-control" data-reader-panel="readerToc" aria-haspopup="dialog">Оглавление</button>
             <button type="button" class="rdr-control rdr-aa" data-reader-panel="readerSettings" aria-haspopup="dialog" aria-label="Настройки оформления">Aa</button>
         </div>
     </header>
-    <div class="rdr-progress" aria-hidden="true"><div class="rdr-progress__bar" id="progressBar"></div></div>
+    <progress class="rdr-progress" id="book-progress" aria-label="Прогресс чтения книги" max="100" value="{{ book_progress }}"></progress>
 
   {% if current_chapter.audio_url %}
   <!-- Audio Player Bar -->
@@ -127,27 +127,30 @@
     {# Translating a selection does not depend on being allowed to save phrases (study module). #}
     {% if phrase_url or sentence_url %}
     <div class="rdr-phrase-trigger">
-        {% if sentence_url %}<button type="button" class="rdr-bottom-btn" id="reader-sentence-trigger" hidden>Перевести</button>{% endif %}
-        {% if phrase_url %}<button type="button" class="rdr-bottom-btn rdr-bottom-btn--primary" id="reader-phrase-trigger" hidden>Сохранить фразу</button>{% endif %}
+        {% if sentence_url %}<button type="button" id="reader-sentence-trigger" hidden><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 5h12m-6-2v2m-4 3c2 4 5 6 8 7m0-10c-1 5-4 8-9 10m10 5 4-9 4 9m-6-3h4"/></svg>Перевести</span></button>{% endif %}
+        {% if phrase_url %}<button type="button" id="reader-phrase-trigger" aria-label="Учить фразу" hidden><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Учить</span></button>{% endif %}
     </div>
     {% endif %}
     <!-- Translation popup -->
 <div id="translationPopup" tabindex="-1" role="dialog" aria-labelledby="popupWord" aria-modal="false">
   <div class="rdr-word-heading">
-    <div><span class="rdr-word-eyebrow">Слово из текста</span><div class="word-title" id="popupWord"></div></div>
+    <div class="rdr-word-identity">
+      <div class="rdr-word-title-row"><div class="word-title" id="popupWord" lang="en"></div><div id="popupAudio"></div></div>
+      <p class="rdr-word-ipa" id="popupIpa" hidden></p>
+    </div>
     <button type="button" class="rdr-word-close" data-action="close-word-panel" aria-label="Закрыть перевод">&times;</button>
   </div>
   <div class="word-translation" id="popupTranslation">
     <div class="spinner-border spinner-border-sm" role="status">
-      <span class="visually-hidden">Loading...</span>
+      <span class="visually-hidden">Загрузка…</span>
     </div>
   </div>
   <div class="word-actions" id="popupActions"></div>
   {% if sentence_url %}
-  <div class="rdr-sentence-translation" id="reader-word-sentence" hidden>
-    <button class="rdr-bottom-btn" type="button" aria-controls="reader-word-sentence-result">Перевести предложение</button>
+  <details class="rdr-sentence-translation" id="reader-word-sentence" hidden>
+    <summary aria-controls="reader-word-sentence-result">Перевести предложение</summary>
     <p id="reader-word-sentence-result" class="rdr-word-status" role="status" aria-live="polite"></p>
-  </div>
+  </details>
   {% endif %}
   <p id="popupStatus" class="rdr-word-status" role="status" aria-live="polite"></p>
 </div>
@@ -158,27 +161,29 @@
         {% if can_practice %}
         <p id="short-reading-save-status" role="status"></p>
         {% endif %}
-        <nav class="rdr-bottom-nav" aria-label="Переход между частями">
-            {% if previous_chapter %}
-            <a href="{{ chapter_url(previous_chapter.chap_num) }}" class="rdr-bottom-btn rdr-prev" id="prev-chapter-link" aria-label="Предыдущая часть" title="Предыдущая часть">← <span>Предыдущая</span></a>
-            {% endif %}
+        <nav class="rdr-bottom-nav" aria-label="Навигация по книге">
             {% if can_practice %}
-            <button id="short-reading-finish" type="button" class="rdr-bottom-btn rdr-bottom-btn--primary" disabled>Завершить чтение текста</button>
+            <button id="short-reading-finish" type="button" class="rdr-bottom-btn rdr-bottom-btn--primary" disabled>Завершить чтение</button>
             {% elif can_mark_read and not part_read %}
-            <button type="button" id="reader-mark-read" class="rdr-bottom-btn rdr-bottom-btn--primary"{% if next_chapter %} data-next-url="{{ chapter_url(next_chapter.chap_num) }}"{% endif %}>
-                {% if next_chapter %}
-                <span class="rdr-forward-label">Прочитано, дальше<span class="rdr-next-title">{{ chapter_label(next_chapter, book.is_short_reading) }}</span></span>
-                {% else %}Отметить прочитанной{% endif %}
-            </button>
-            {% endif %}
-            {% if next_chapter %}
-            <a href="{{ chapter_url(next_chapter.chap_num) }}" class="rdr-bottom-btn{% if not can_mark_read or part_read %} rdr-bottom-btn--primary{% endif %}" id="next-chapter-link"
-               title="{{ chapter_label(next_chapter, book.is_short_reading) }}">{{ 'Пропустить' if can_mark_read and not part_read else 'Следующая часть' }} →{% if not can_mark_read or part_read %}<span class="rdr-next-title">{{ chapter_label(next_chapter, book.is_short_reading) }}</span>{% endif %}</a>
+            <button type="button" id="reader-mark-read" class="rdr-bottom-btn rdr-bottom-btn--primary"{% if next_chapter %} data-next-url="{{ chapter_url(next_chapter.chap_num) }}"{% endif %}>{{ 'Следующая глава →' if next_chapter else 'Завершить чтение' }}</button>
+            {% elif next_chapter %}
+            <a href="{{ chapter_url(next_chapter.chap_num) }}" class="rdr-bottom-btn rdr-bottom-btn--primary" id="next-chapter-link">Следующая глава →</a>
             {% else %}
-            <a href="{{ back_url }}" class="rdr-bottom-btn">{{ return_label }}</a>
+            <a href="{{ back_url }}" class="rdr-bottom-btn rdr-bottom-btn--primary">{{ return_label }}</a>
+            {% endif %}
+            {% if previous_chapter %}
+            <a href="{{ chapter_url(previous_chapter.chap_num) }}" class="rdr-text-link" id="prev-chapter-link">Предыдущая глава</a>
+            {% endif %}
+            {% if can_mark_read and not part_read and next_chapter %}
+            <a href="{{ chapter_url(next_chapter.chap_num) }}" class="rdr-text-link" id="next-chapter-link">Пропустить</a>
+            {% elif not next_chapter and (can_practice or (can_mark_read and not part_read)) %}
+            <a href="{{ back_url }}" class="rdr-text-link">{{ return_label }}</a>
+            {% endif %}
+            {% if not book.is_short_reading %}
+            <button type="button" class="rdr-text-link" data-reader-panel="readerToc" aria-haspopup="dialog">Оглавление</button>
             {% endif %}
             {% if first_named_chapter and current_chapter.chap_num < first_named_chapter.chap_num and next_chapter != first_named_chapter %}
-            <a href="{{ chapter_url(first_named_chapter.chap_num) }}" class="rdr-first" id="first-chapter-link">К первой главе</a>
+            <a href="{{ chapter_url(first_named_chapter.chap_num) }}" class="rdr-text-link" id="first-chapter-link">К первой главе</a>
             {% endif %}
         </nav>
     </footer>
@@ -224,27 +229,29 @@
 
 {% if phrase_url or sentence_url %}
 <dialog class="rdr-panel" id="readerPhrase" aria-labelledby="readerPhraseTitle"
-        {% if phrase_url %}data-endpoint="{{ phrase_url }}" {% endif %}data-back="{{ back_url }}" data-plan="{{ plan_mode|tojson }}">
+        {% if phrase_url %}data-endpoint="{{ phrase_url }}" data-undo="{{ url_for('reader_words.undo_selection') }}" {% endif %}data-back="{{ back_url }}" data-plan="{{ plan_mode|tojson }}">
     <header class="rdr-panel-header">
-        <h2 id="readerPhraseTitle">Фраза из книги</h2>
+        <h2 id="readerPhraseTitle">{{ 'Учить фразу' if phrase_url else 'Перевод предложения' }}</h2>
         <button type="button" class="rdr-control" data-phrase-close aria-label="Закрыть">×</button>
     </header>
     <form method="post"{% if phrase_url %} action="{{ phrase_url }}"{% endif %} class="rdr-phrase-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <strong id="reader-phrase-text"></strong>
-        <blockquote id="reader-phrase-context" hidden></blockquote>
+        <p class="rdr-phrase-label">Английский</p>
+        <p class="rdr-phrase-text" id="reader-phrase-text" lang="en"></p>
         <p id="reader-phrase-status" role="status" aria-live="polite"></p>
         <div id="reader-phrase-fields" hidden>
             <label for="reader-phrase-translation">Перевод</label>
-            <input id="reader-phrase-translation" name="translation" maxlength="200" required>
-            <button type="submit" class="rdr-bottom-btn rdr-bottom-btn--primary">Сохранить</button>
-        </div>
-        <div id="reader-phrase-result" hidden>
-            <a id="reader-phrase-review" class="rdr-bottom-btn rdr-bottom-btn--primary" hidden>Повторить фразу</a>
-            <a id="reader-phrase-collection" class="rdr-bottom-btn">Слова из книг</a>
+            <textarea id="reader-phrase-translation" name="translation" maxlength="200" rows="3" required aria-describedby="reader-phrase-help"></textarea>
+            <p class="rdr-phrase-label" id="reader-phrase-help">При необходимости измените предложенный перевод</p>
+            <p class="rdr-phrase-label">Добавится в изучение · из книги «{{ book.title }}»</p>
+            <button type="submit" class="rdr-bottom-btn rdr-bottom-btn--primary">Добавить в изучение</button>
         </div>
     </form>
 </dialog>
+<div id="reader-phrase-toast" class="rdr-phrase-toast" hidden>
+    <p id="reader-phrase-toast-message" role="status" aria-live="polite"></p>
+    <button type="button" class="rdr-bottom-btn" id="reader-phrase-undo" hidden>Отменить</button>
+</div>
 {% endif %}
 
 <script nonce="{{ csp_nonce }}">
@@ -260,8 +267,7 @@ const bookmarkKey = {{ ('llt:reader-position:' ~ current_user.id ~ ':' ~ book.id
 const chapterRevision = readerBody.dataset.revision;
 let bookmarkDirty = false;
 let accountChanged = false;
-const progressBar = document.getElementById('progressBar');
-const progressText = document.getElementById('readingProgress');
+const bookProgress = document.getElementById('book-progress');
 let saveTimeout;
 let storedOffset = Number(readerBody.dataset.savedOffset) || 0;
 let pendingOffset = null;
@@ -292,7 +298,7 @@ if (shortFinish) shortFinish.addEventListener('click', async () => {
         shortFinish.textContent = 'Текст прочитан';
         document.dispatchEvent(new CustomEvent('shortReadingFinishSaved'));
     } else {
-        status.textContent = 'Не удалось сохранить результат. Попробуй ещё раз.';
+        status.textContent = 'Не удалось сохранить результат. Попробуйте ещё раз.';
         shortFinish.disabled = false;
     }
 });
@@ -301,46 +307,6 @@ if (shortFinish) shortFinish.addEventListener('click', async () => {
 function chapterStart() {
     return readerBody.scrollTop + chapterContent.getBoundingClientRect().top
         - readerBody.getBoundingClientRect().top;
-}
-
-let lastLine;
-function showVisibleProgress() {
-    const progress = document.getElementById('rdr-visible-progress');
-    if (!lastLine) {
-        progress.hidden = true;
-        return;
-    }
-    const viewport = readerBody.getBoundingClientRect();
-    const first = chapterContent.getBoundingClientRect().top;
-    const last = lastLine.getBoundingClientRect().bottom;
-    if (last <= first || viewport.height <= 0) {
-        progress.hidden = true;
-        return;
-    }
-    const scrolled = readerBody.scrollTop;
-    // Recover the scroll distance from the initial viewport to the last line.
-    // The line's measured position includes the chapter heading above it.
-    const distanceToEnd = Math.max(1, scrolled + last - viewport.bottom);
-    // The questions below the text can scroll the last line out at the top.
-    const percent = last <= viewport.bottom + 0.5
-        ? 100
-        : Math.max(0, Math.min(99, Math.floor(scrolled * 100 / distanceToEnd)));
-    progress.hidden = false;
-    progressBar.style.width = percent + '%';
-    progressText.textContent = percent;
-}
-
-function locateLastLine() {
-    const walker = document.createTreeWalker(chapterContent, NodeFilter.SHOW_TEXT);
-    let node;
-    while (walker.nextNode()) {
-        if (walker.currentNode.data.trim()) node = walker.currentNode;
-    }
-    if (!node) return;
-    const end = node.data.trimEnd().length;
-    lastLine = document.createRange();
-    lastLine.setStart(node, end - 1);
-    lastLine.setEnd(node, end);
 }
 
 function currentAnchor() {
@@ -409,7 +375,6 @@ function restorePosition(apply) {
         readerBody.scrollTop = chapterStart() + Math.min(storedOffset, 0.98) * chapterContent.offsetHeight;
         anchor = currentAnchor();
     }
-    showVisibleProgress();
     requestAnimationFrame(() => requestAnimationFrame(() => { restoring = false; }));
 }
 
@@ -442,7 +407,8 @@ function saveProgress(offsetPct, explicitFinish = false, keepalive = false) {
         body: JSON.stringify({
             book_id: {{ book.id }},
             chapter_id: {{ current_chapter.id }},
-            offset_pct: offsetPct
+            offset_pct: offsetPct,
+            include_book_progress: true
         })
     })
     .then(response => {
@@ -452,6 +418,7 @@ function saveProgress(offsetPct, explicitFinish = false, keepalive = false) {
     .then(data => {
         if (data.success !== true) return data;
         storedOffset = Math.max(Number(data.offset_pct ?? offsetPct), storedOffset);
+        if (Number.isFinite(data.book_progress)) bookProgress.value = Math.max(bookProgress.value, data.book_progress);
         if (pendingOffset !== null && pendingOffset <= storedOffset) pendingOffset = null;
         const indicator = document.getElementById('savingIndicator');
         if (indicator) {
@@ -491,16 +458,15 @@ if (markRead) markRead.addEventListener('click', async () => {
             window.location.assign(markRead.dataset.nextUrl);
             return;
         }
-        markRead.textContent = 'Часть прочитана';
+        markRead.textContent = 'Чтение завершено';
         document.querySelector('#readerToc [aria-current] .rdr-toc-read').hidden = false;
         status.textContent = result.book_completed === true ? 'Все части книги прочитаны.' : 'Отметка сохранена.';
     } else {
-        status.textContent = 'Не удалось сохранить отметку. Попробуй ещё раз.';
+        status.textContent = 'Не удалось сохранить отметку. Попробуйте ещё раз.';
         markRead.disabled = false;
     }
 });
 
-readerBody.addEventListener('scroll', showVisibleProgress, {passive: true});
 new ResizeObserver(() => {
     if (readerBody.clientHeight !== layoutHeight || readerBody.clientWidth !== layoutWidth) {
         window.readerReflow(() => {});
@@ -808,7 +774,7 @@ window.addEventListener('pagehide', () => {
             // checkpoint_only fallback: server isn't crediting the daily
             // plan slot (e.g. non-preference book), but the user still
             // crossed the active-reading boundary.
-            title = '☕ ' + checkpointMinutes + ' минут пройдено. Сделай вдох и продолжай, если хочешь.';
+            title = '☕ ' + checkpointMinutes + ' минут пройдено. Сделайте вдох и продолжайте, если хотите.';
         }
         titleEl.textContent = title;
 
@@ -1205,6 +1171,8 @@ function handleWordClick(e) {
     document.getElementById('popupWord').textContent = word;
     document.getElementById('popupTranslation').textContent = 'Подбираем перевод…';
     document.getElementById('popupActions').replaceChildren();
+    document.getElementById('popupAudio').replaceChildren();
+    document.getElementById('popupIpa').hidden = true;
     document.getElementById('popupStatus').textContent = '';
     window.LLTReaderSentence?.showWord(element);
     anchorWordPanel();
@@ -1213,31 +1181,40 @@ function handleWordClick(e) {
         .then(data => {
             if (revision !== wordPanelRevision || selectedReaderWord !== element) return;
             document.getElementById('popupTranslation').textContent = data.translation || 'Перевод не найден';
-            if (!data.translation) return;
-            const actions = document.getElementById('popupActions');
-            function action(label, name, className) {
-                const button = document.createElement('button');
-                button.type = 'button'; button.className = className;
-                button.textContent = label; button.dataset.action = name;
-                actions.appendChild(button); return button;
-            }
+            const ipa = document.getElementById('popupIpa');
+            ipa.textContent = data.ipa_transcription || '';
+            ipa.hidden = !ipa.textContent;
             if (data.has_audio && data.audio_url) {
                 try {
                     const url = new URL(data.audio_url, window.location.href);
                     if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) {
-                        action('Послушать', 'play-word-audio', 'rdr-popup-btn--audio').dataset.audioUrl = url.href;
+                        const play = document.createElement('button');
+                        play.type = 'button';
+                        play.className = 'rdr-popup-btn--audio';
+                        play.setAttribute('aria-label', 'Послушать');
+                        play.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>';
+                        play.dataset.action = 'play-word-audio';
+                        play.dataset.audioUrl = url.href;
+                        document.getElementById('popupAudio').appendChild(play);
                     }
                 } catch (_) { /* A missing recording leaves the translation usable. */ }
             }
-            if (data.in_reading_deck) {
-                document.getElementById('popupStatus').textContent = 'Уже в колоде для чтения';
-            } else if (Number.isInteger(data.id) && data.id > 0) {
-                const button = action('+ Учить', 'add-to-learning', 'rdr-popup-btn--add');
+            if (data.in_reading_deck || data.status > 0) {
+                document.getElementById('popupStatus').textContent = 'Уже в изучении';
+            } else if (data.translation && Number.isInteger(data.id) && data.id > 0
+                    && !document.getElementById('readerBody')?.dataset?.disableReading) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'rdr-popup-btn--add';
+                button.textContent = 'Добавить в изучение';
+                button.dataset.action = 'add-to-learning';
                 button.dataset.wordId = String(data.id); button.dataset.word = word;
+                document.getElementById('popupActions').appendChild(button);
             }
+            anchorWordPanel();
         })
         .catch(() => {
-            if (revision === wordPanelRevision) document.getElementById('popupTranslation').textContent = 'Не удалось получить перевод. Нажми на слово, чтобы попробовать снова.';
+            if (revision === wordPanelRevision) document.getElementById('popupTranslation').textContent = 'Не удалось получить перевод. Нажмите на слово, чтобы попробовать снова.';
         });
 }
 function playWordAudio(url) {
@@ -1261,12 +1238,12 @@ function addToLearning(wordId, word) {
       .then(data => {
           if (revision !== wordPanelRevision) return;
           if (!data.success) throw new Error('save');
-          button.textContent = '✓ В изучении';
-          document.getElementById('popupStatus').textContent = 'Слово добавлено. Можно продолжить чтение.';
+          document.getElementById('popupActions').replaceChildren();
+          document.getElementById('popupStatus').textContent = 'Уже в изучении';
       }).catch(() => {
           if (revision !== wordPanelRevision) return;
-          button.disabled = false; button.textContent = '+ Учить';
-          document.getElementById('popupStatus').textContent = 'Не удалось сохранить. Попробуй ещё раз.';
+          button.disabled = false; button.textContent = 'Добавить в изучение';
+          document.getElementById('popupStatus').textContent = 'Не удалось сохранить. Попробуйте ещё раз.';
       });
 }
 document.addEventListener('click', e => {
@@ -1277,12 +1254,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTranslat
 window.addEventListener('pagehide', () => hideTranslationPopup());
 
 makeWordsClickable();
-locateLastLine();
 const grammarExample = document.getElementById('reader-grammar-example');
 if (grammarExample) {
     chapterParagraphs[Number(grammarExample.dataset.paragraph)]?.after(grammarExample.content.cloneNode(true));
 }
-showVisibleProgress();
 
 // Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
@@ -1302,11 +1277,11 @@ document.addEventListener('keydown', (e) => {
 });
 
 </script>
-{% if book.is_short_reading %}<script src="{{ url_for('static', filename='js/books/short_reading.js') }}?v=20261123-draft2"></script>{% endif %}
+{% if book.is_short_reading %}<script src="{{ url_for('static', filename='js/books/short_reading.js') }}?v=20261210-reader-stage-1"></script>{% endif %}
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
 {% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
-{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-anchored-panels') }}"></script>{% endif %}
+{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-reader-stage-1') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">
 (function() {

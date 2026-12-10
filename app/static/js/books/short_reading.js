@@ -96,7 +96,7 @@
         let practice, reading;
         try { reading = JSON.parse(data.textContent); practice = new Practice(reading.questions); }
         catch (_) {
-            panel.textContent = 'Не удалось открыть вопросы к тексту. Обнови страницу.';
+            panel.textContent = 'Не удалось открыть вопросы к тексту. Обновите страницу.';
             return;
         }
         let store, unavailable = false, invalid = false, unloadGuarded = false, serverSaved = false;
@@ -132,7 +132,7 @@
             panel.replaceChildren();
             panel.append(node('h2', 'Проверим понимание'));
             panel.append(node('p', 'Можно вернуться к тексту выше. Ошибка — повод перечитать нужное место.'));
-            const warning = node('p', 'Не удалось сохранить ответы в браузере. Они остаются в этой вкладке. Не закрывай и не обновляй её до завершения чтения.', 'alert alert-warning');
+            const warning = node('p', 'Не удалось сохранить ответы в браузере. Они остаются в этой вкладке. Не закрывайте и не обновляйте её до завершения чтения.', 'alert alert-warning');
             warning.id = 'short-reading-draft-warning'; warning.setAttribute('role', 'status'); panel.append(warning);
             updateWarning();
             if (practice.completed) {
