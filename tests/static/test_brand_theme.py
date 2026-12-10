@@ -289,3 +289,37 @@ def test_remaining_site_styles_use_theme_roles() -> None:
         source = _without_comments(file.read_text())
         assert not COLOR_LITERAL.search(source), file.name
         assert not re.search(r'var\(--llt-(?:success|error|hint|info)-solid\b', source), file.name
+
+
+def test_admin_theme_uses_llt_roles_across_templates_and_assets() -> None:
+    admin_templates = ROOT / 'app/templates/admin'
+    admin_css = ROOT / 'app/static/css/admin'
+    admin_js = ROOT / 'app/static/js/admin'
+    literal = re.compile(
+        r'(?<![\w-])(?:#|%23)[\da-f]{3,8}(?![\w-])|\b(?:rgb|hsl)a?\(\s*\d', re.I,
+    )
+    fragments = re.compile(r'''((?:href|id|data-bs-target|aria-controls)=["'])#[a-z][\w-]*(?=["'])''', re.I)
+
+    for path in sorted(admin_templates.rglob('*.html')):
+        source = _without_comments(path.read_text())
+        assert not STYLE_TAG.search(source), path
+        assert not any(INLINE_COLOR.search(value) for _, value in INLINE_STYLE.findall(source)), path
+        assert not literal.search(fragments.sub(r'\1', source)), path
+        if path.name != 'base.html':
+            assert 'cdn.jsdelivr.net/npm/chart.js' not in source, path
+
+    shared_chart_theme = ROOT / 'app/static/js/llt-chart-theme.js'
+    for path in sorted((*admin_css.rglob('*.css'), *admin_js.rglob('*.js'), shared_chart_theme)):
+        assert not literal.search(_without_comments(path.read_text())), path
+
+    base = (admin_templates / 'base.html').read_text()
+    assert base.index('js/cabinet-theme.js') < base.index('rel="stylesheet"')
+    assert "theme_choice('admin-theme-choice'" in base
+    assert 'css/admin/theme.css' in base and 'js/llt-chart-theme.js' in base
+    css = (admin_css / 'theme.css').read_text()
+    assert '--bs-body-bg: var(--llt-surface-page)' in css
+    assert '--bs-btn-bg: var(--llt-action-primary)' in css
+    for status in (403, 404, 500):
+        source = (admin_templates / 'errors' / f'{status}.html').read_text()
+        assert source.index('js/cabinet-theme.js') < source.index('rel="stylesheet"')
+        assert 'css/admin/theme.css' in source
