@@ -100,7 +100,9 @@ def test_distinct_input_uuids_same_revision_keep_both_chapters_and_retry(
     state = db_session.get(NativeReaderVocabulary, user.id)
     stored, = state.payload['words'].values()
     entry = db_session.get(QuizDeckWord, stored['_deckWord'])
-    assert set(entry.custom_sentences.split('\n\n')) == {f'This passage is in chapter {i}.' for i in order}
+    assert entry.deck_id == user.default_study_deck_id
+    assert entry.word_id == dictionary.id and entry.custom_sentences is None
+    assert {c['sentence'] for c in stored['contexts']} == {f'This passage is in chapter {i}.' for i in order}
     for card in cards:
         db_session.refresh(card)
         assert (card.state, card.interval, card.repetitions) == ('review', 17, 9)

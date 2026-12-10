@@ -430,8 +430,8 @@ class TestDeckService:
         return DeckService
 
     def test_is_auto_deck_reading(self, deck_service):
-        """Test reading deck is auto deck"""
-        assert deck_service.is_auto_deck("Слова из чтения") is True
+        """Legacy reader titles no longer control auto deck behaviour."""
+        assert deck_service.is_auto_deck("Слова из чтения") is False
 
     def test_is_auto_deck_topic(self, deck_service):
         """Test topic decks are auto decks"""
@@ -511,7 +511,7 @@ class TestDeckServiceWithMocking:
         """Test cannot delete auto deck"""
         mock_deck = MagicMock()
         mock_deck.user_id = 1
-        mock_deck.title = "Слова из чтения"
+        mock_deck.title = "Топик: Fixture"
         mock_quiz_deck.query.get.return_value = mock_deck
 
         success, error = deck_service.delete_deck(1, 1)
@@ -589,7 +589,7 @@ class TestDeckServiceWithMocking:
         """Test cannot update auto deck"""
         mock_deck = MagicMock()
         mock_deck.user_id = 1
-        mock_deck.title = "Слова из чтения"
+        mock_deck.title = "Топик: Fixture"
         mock_quiz_deck.query.get.return_value = mock_deck
 
         result, error = deck_service.update_deck(1, 1, title="New Title")
@@ -652,7 +652,7 @@ class TestDeckServiceWithMocking:
         """Test cannot add word to auto deck"""
         mock_deck = MagicMock()
         mock_deck.user_id = 1
-        mock_deck.title = "Слова из чтения"
+        mock_deck.title = "Топик: Fixture"
         mock_quiz_deck.query.get.return_value = mock_deck
 
         result, error = deck_service.add_word_to_deck(
@@ -690,7 +690,7 @@ class TestDeckServiceWithMocking:
         """Test cannot remove word from auto deck"""
         mock_deck = MagicMock()
         mock_deck.user_id = 1
-        mock_deck.title = "Слова из чтения"
+        mock_deck.title = "Топик: Fixture"
         mock_quiz_deck.query.get.return_value = mock_deck
 
         success, error = deck_service.remove_word_from_deck(1, 1, 1)

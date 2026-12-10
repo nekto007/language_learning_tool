@@ -23,8 +23,8 @@ class TestIsAutoDeck:
     """Test is_auto_deck() function - Lines 20-33"""
 
     def test_reading_words_deck(self):
-        """Test exact match for 'Слова из чтения'"""
-        assert is_auto_deck('Слова из чтения') is True
+        """The legacy reader title does not make a deck automatic."""
+        assert is_auto_deck('Слова из чтения') is False
 
     def test_topic_prefix(self):
         """Test prefix match for 'Топик:' pattern"""

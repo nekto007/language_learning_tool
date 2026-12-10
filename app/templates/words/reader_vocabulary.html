@@ -22,8 +22,8 @@
       </blockquote>{% endfor %}
     </details>
     <div class="d-flex gap-2 mt-3 flex-wrap">
-    {% if reader_deck_id and word.id in mirrored and word.status == 'studying' %}
-    <a class="btn btn-outline-primary" href="{{ url_for('study.quiz_deck', deck_id=reader_deck_id, reader_card=word.id, reader_context=context_key(word.contexts[0]) if word.contexts[0].location.bookID else none) }}">Повторить</a>
+    {% if word.id in mirrored and word.status == 'studying' %}
+    <a class="btn btn-outline-primary" href="{{ url_for('study.quiz_deck', deck_id=mirrored[word.id], reader_card=word.id, reader_context=context_key(word.contexts[0]) if word.contexts[0].location.bookID else none) }}">Повторить</a>
     {% endif %}
     <form method="post" action="{{ url_for('reader_words.update_word',word_id=word.id) }}" class="d-flex gap-2 flex-wrap">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

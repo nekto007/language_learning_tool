@@ -577,3 +577,38 @@ class TestWordTranslation:
 
         # Should return empty result or 404
         assert response.status_code in [200, 404]
+
+
+def test_reader_add_uses_user_word_and_the_selected_private_default(
+    authenticated_client, db_session, test_user,
+) -> None:
+    from app.study.models import QuizDeck, QuizDeckWord, UserWord
+    from app.words.models import CollectionWords
+
+    word = CollectionWords(english_word=f'reader{uuid.uuid4().hex}', russian_word='слово', level='A1')
+    default = QuizDeck(user_id=test_user.id, title='Мои слова', is_public=False)
+    book_course = QuizDeck(user_id=test_user.id, title='Книга: Fixture', is_public=False)
+    db_session.add_all([word, default, book_course])
+    db_session.flush()
+    db_session.add(QuizDeckWord(deck_id=book_course.id, word_id=word.id))
+    test_user.default_study_deck_id = book_course.id
+    db_session.commit()
+
+    for index, (url, body) in enumerate((
+        ('/api/add-to-learning', {'word_id': word.id}),
+        ('/api/add-word-to-learning', {'word': word.english_word}),
+        ('/api/add-to-learning', {'word_id': word.id}),
+    )):
+        response = authenticated_client.post(url, json=body)
+        assert response.status_code == 200, response.json
+        assert response.json['already_in_learning'] is (index > 0)
+
+    lookup = authenticated_client.get(f'/books/api/word-translation/{word.english_word}')
+    assert lookup.status_code == 200 and lookup.json['already_in_learning']
+    assert 'in_reading_deck' not in lookup.json
+    owned = UserWord.query.filter_by(user_id=test_user.id, word_id=word.id).one()
+    assert owned.status == 'new' and owned.directions.count() == 2
+    assert test_user.default_study_deck_id == default.id
+    assert default.words.one().user_word_id == owned.id
+    assert book_course.words.one().word_id == word.id
+    assert {deck.title for deck in QuizDeck.query.filter_by(user_id=test_user.id)} == {'Мои слова', 'Книга: Fixture'}

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Optional
 
 from flask import Blueprint, Response, current_app, jsonify, request, send_file, url_for
+from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -24,6 +25,12 @@ from app.utils.db import db
 from app.words.models import CollectionWords
 
 books_api = Blueprint('books_api', __name__)
+
+def _already_in_learning(word_id: int) -> bool:
+    return db.session.query(UserWord.query.filter_by(
+        user_id=current_user.id, word_id=word_id, srs_excluded=False,
+    ).exists()).scalar()
+
 
 morph = None
 
@@ -204,6 +211,12 @@ if sys.version_info >= (3, 11):
         logger.error(f"Ошибка при попытке применить патч: {str(e)}")
 
 # Глобальная переменная для хранения анализатора
+def _already_in_learning(word_id: int) -> bool:
+    return db.session.query(UserWord.query.filter_by(
+        user_id=current_user.id, word_id=word_id, srs_excluded=False,
+    ).exists()).scalar()
+
+
 morph = None
 
 
@@ -426,80 +439,24 @@ def add_word_to_learning():
     """
     API for adding word to learning list (optimized reader)
     """
-    data = request.get_json()
-    word = data.get('word', '').strip().lower()
+    from app.api.native_reader import add_dictionary_word_from_reading
 
+    data = request.get_json(silent=True)
+    raw = data.get('word') if isinstance(data, dict) else None
+    word = raw.strip().lower() if isinstance(raw, str) else ''
     if not word:
         return jsonify({'success': False, 'error': 'Word is required'}), 400
 
     try:
-        # Normalize word to lowercase
-        word_normalized = word.lower().strip()
-
-        # Check if word exists in dictionary
-        word_entry = CollectionWords.query.filter_by(english_word=word_normalized).first()
-
-        if not word_entry:
-            # Create new word entry
-            word_entry = CollectionWords(
-                english_word=word_normalized,
-                russian_word='',  # Will be filled later
-                level='A1'  # Default level
-            )
+        word_entry = CollectionWords.query.filter_by(english_word=word).first()
+        if word_entry is None:
+            word_entry = CollectionWords(english_word=word, russian_word='', level='A1')
             db.session.add(word_entry)
+            db.session.flush()
 
-        # Check if user already has this word in learning
-        user_word = UserWord.query.filter_by(
-            user_id=current_user.id,
-            word_id=word_entry.id
-        ).first()
-
-        if not user_word:
-            user_word = UserWord.get_or_create(current_user.id, word_entry.id)
-
-        # Add word to "Reading Vocabulary" deck
-        from app.study.models import QuizDeck, QuizDeckWord
-
-        # Find or create "Reading Vocabulary" deck
-        deck_title = "Слова из чтения"
-        reading_deck = QuizDeck.query.filter_by(
-            user_id=current_user.id,
-            title=deck_title
-        ).first()
-
-        if not reading_deck:
-            reading_deck = QuizDeck(
-                title=deck_title,
-                description="Слова, добавленные во время чтения книг и уроков",
-                user_id=current_user.id,
-                is_public=False
-            )
-            db.session.add(reading_deck)
-            db.session.flush()  # Get deck ID
-
-        # Check if word already in deck
-        existing_deck_word = QuizDeckWord.query.filter_by(
-            deck_id=reading_deck.id,
-            word_id=word_entry.id
-        ).first()
-
-        if not existing_deck_word:
-            # Get max order index
-            max_order = db.session.query(func.max(QuizDeckWord.order_index)).filter(
-                QuizDeckWord.deck_id == reading_deck.id
-            ).scalar() or 0
-
-            # Add word to deck
-            deck_word = QuizDeckWord(
-                deck_id=reading_deck.id,
-                word_id=word_entry.id,
-                order_index=max_order + 1
-            )
-            db.session.add(deck_word)
-
+        already = add_dictionary_word_from_reading(word_entry.id)
         db.session.commit()
-
-        return jsonify({'success': True, 'message': f'Word "{word}" added to learning list'})
+        return jsonify(success=True, message=f'Word "{word}" added to learning list', already_in_learning=already)
 
     except Exception as e:
         db.session.rollback()
@@ -771,19 +728,6 @@ def get_word_translation(word):
                 audio_filename = audio_filename[6:-4]  # Убираем 'audio/' и '.mp3'
                 audio_url = url_for('static', filename=f'audio/{audio_filename}.mp3')
 
-        # Проверяем, есть ли слово в колоде "Слова из чтения"
-        from app.study.models import QuizDeck, QuizDeckWord
-        in_reading_deck = False
-        reading_deck = QuizDeck.query.filter_by(
-            user_id=current_user.id,
-            title="Слова из чтения"
-        ).first()
-        if reading_deck:
-            in_reading_deck = QuizDeckWord.query.filter_by(
-                deck_id=reading_deck.id,
-                word_id=word_entry.id
-            ).first() is not None
-
         # Формируем JSON-ответ
         response = {
             'word': original_word,
@@ -796,7 +740,7 @@ def get_word_translation(word):
             'base_form': word_form_info['base_form'] if word_form_info else None,
             'has_audio': has_audio,
             'audio_url': audio_url,
-            'in_reading_deck': in_reading_deck,
+            'already_in_learning': _already_in_learning(word_entry.id),
         }
 
         # Добавляем варианты перевода, если они есть
@@ -816,86 +760,25 @@ def get_word_translation(word):
 
 @books_api.route('/api/add-to-learning', methods=['POST'])
 @login_required
-def add_to_learning():
-    """API для добавления слова в очередь изучения и колоду 'Слова из чтения'"""
-    from app.study.models import QuizDeck, QuizDeckWord
+def add_to_learning() -> ResponseReturnValue:
+    """Add a dictionary word to the learner's default deck."""
+    from app.api.native_reader import add_dictionary_word_from_reading
 
-    data = request.get_json()
-    word_id = data.get('word_id')
+    data = request.get_json(silent=True)
+    word_id = data.get('word_id') if isinstance(data, dict) else None
+    if isinstance(word_id, str) and word_id.isascii() and word_id.isdecimal() and len(word_id) <= 10:
+        word_id = int(word_id)
+    if type(word_id) is not int or not 0 < word_id <= 2147483647:
+        return jsonify(success=False, error='Word ID is required'), 400
+    if db.session.get(CollectionWords, word_id) is None:
+        return jsonify(success=False, error='Word not found in dictionary'), 404
 
-    if not word_id:
-        return jsonify({'success': False, 'error': 'Word ID is required'}), 400
-
-    word_entry = CollectionWords.query.get(word_id)
-
-    if not word_entry:
-        return jsonify({'success': False, 'error': 'Word not found in dictionary'}), 404
-
-    current_status = current_user.get_word_status(word_id)
-    was_new = current_status == 0
-
-    # Если слово ещё не в изучении, добавляем
-    if was_new:
-        current_user.set_word_status(word_id, 1)  # 1 = queued for learning
-
-    # Всегда добавляем в колоду "Слова из чтения" (даже если слово уже изучается)
-    deck_title = "Слова из чтения"
-    reading_deck = QuizDeck.query.filter_by(
-        user_id=current_user.id,
-        title=deck_title
-    ).first()
-
-    if not reading_deck:
-        reading_deck = QuizDeck(
-            title=deck_title,
-            description="Слова, добавленные во время чтения книг и уроков",
-            user_id=current_user.id,
-            is_public=False
-        )
-        db.session.add(reading_deck)
-        db.session.flush()
-
-    # Проверяем, нет ли уже слова в колоде
-    existing = QuizDeckWord.query.filter_by(
-        deck_id=reading_deck.id,
-        word_id=word_id
-    ).first()
-
-    added_to_deck = False
-    if not existing:
-        max_order = db.session.query(func.max(QuizDeckWord.order_index)).filter(
-            QuizDeckWord.deck_id == reading_deck.id
-        ).scalar() or 0
-
-        deck_word = QuizDeckWord(
-            deck_id=reading_deck.id,
-            word_id=word_id,
-            order_index=max_order + 1
-        )
-        db.session.add(deck_word)
-        added_to_deck = True
-
+    already = add_dictionary_word_from_reading(word_id)
+    status = current_user.get_word_status(word_id)
     db.session.commit()
-
-    # Формируем ответ
-    if was_new:
-        return jsonify({
-            'success': True,
-            'message': 'Word added to learning queue',
-            'new_status': 1
-        })
-    elif added_to_deck:
-        return jsonify({
-            'success': True,
-            'message': 'Word added to reading deck',
-            'status': current_status
-        })
-    else:
-        return jsonify({
-            'success': True,
-            'message': 'Word is already in your list',
-            'status': current_status
-        })
+    if already:
+        return jsonify(success=True, already_in_learning=True, message='Word is already in your list', status=status)
+    return jsonify(success=True, already_in_learning=False, message='Word added to learning queue', new_status=1)
 
 
 @books_api.route('/api/save-reading-position', methods=['POST'])

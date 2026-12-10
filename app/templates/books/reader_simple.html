@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-reader-stage-1-1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-reader-single-deck') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -229,7 +229,7 @@
 
 {% if phrase_url or sentence_url %}
 <dialog class="rdr-panel" id="readerPhrase" aria-labelledby="readerPhraseTitle"
-        {% if phrase_url %}data-endpoint="{{ phrase_url }}" data-undo="{{ url_for('reader_words.undo_selection') }}" {% endif %}data-back="{{ back_url }}" data-plan="{{ plan_mode|tojson }}">
+        {% if phrase_url %}data-endpoint="{{ phrase_url }}" data-eligibility="{{ phrase_url }}/eligibility" data-undo="{{ url_for('reader_words.undo_selection') }}" {% endif %}data-back="{{ back_url }}" data-plan="{{ plan_mode|tojson }}">
     <header class="rdr-panel-header">
         <h2 id="readerPhraseTitle">{{ 'Учить фразу' if phrase_url else 'Перевод предложения' }}</h2>
         <button type="button" class="rdr-control" data-phrase-close aria-label="Закрыть">×</button>
@@ -1199,7 +1199,7 @@ function handleWordClick(e) {
                     }
                 } catch (_) { /* A missing recording leaves the translation usable. */ }
             }
-            if (data.in_reading_deck || data.status > 0) {
+            if (data.already_in_learning ?? (data.status > 0)) {
                 document.getElementById('popupStatus').textContent = 'Уже в изучении';
             } else if (data.translation && Number.isInteger(data.id) && data.id > 0
                     && !document.getElementById('readerBody')?.dataset?.disableReading) {
@@ -1281,7 +1281,7 @@ document.addEventListener('keydown', (e) => {
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
 {% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
-{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-reader-stage-1-1') }}"></script>{% endif %}
+{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-reader-single-deck') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">
 (function() {

@@ -748,17 +748,7 @@ def get_word_translation(word):
             elif form_type == 'plural':
                 form_text = 'множественное число от'
 
-        # Проверяем, есть ли слово в колоде "Слова из чтения"
-        in_reading_deck = False
-        reading_deck = QuizDeck.query.filter_by(
-            user_id=current_user.id,
-            title="Слова из чтения"
-        ).first()
-        if reading_deck:
-            in_reading_deck = QuizDeckWord.query.filter_by(
-                deck_id=reading_deck.id,
-                word_id=word_entry.id
-            ).first() is not None
+        from app.books.api import _already_in_learning
 
         response = {
             'word': original_word,
@@ -772,7 +762,7 @@ def get_word_translation(word):
             'is_form': word_form_info is not None,
             'form_text': form_text,
             'base_form': word_form_info['base_form'] if word_form_info else None,
-            'in_reading_deck': in_reading_deck
+            'already_in_learning': _already_in_learning(word_entry.id)
         }
 
         return jsonify(response)

@@ -191,7 +191,7 @@
                             const controller = new AbortController();
                             eligibilityRequest = controller;
                             try {
-                                const data = await request({...current.selection, eligibility_only: true}, controller.signal);
+                                const data = await request(current.selection, controller.signal, dialog.dataset.eligibility);
                                 if (candidate !== current || dialog.open) return;
                                 current.saveable = data.saveable && (data.dictionary || short);
                                 current.dictionary = data.dictionary;
@@ -241,8 +241,8 @@
     reader.addEventListener('scroll', placeBar, {passive: true});
     window.addEventListener('resize', placeBar);
 
-    async function request(data, signal) {
-        const response = await fetch(dialog.dataset.endpoint, {
+    async function request(data, signal, endpoint = dialog.dataset.endpoint) {
+        const response = await fetch(endpoint, {
             method: 'POST', signal,
             headers: {
                 'Content-Type': 'application/json',
