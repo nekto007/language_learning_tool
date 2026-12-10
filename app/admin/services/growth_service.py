@@ -7,10 +7,12 @@ is mutable, so the report describes recorded evidence rather than attendance.
 import json
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from sqlalchemy import inspect, or_
+from sqlalchemy.orm import Session
 
 from app.admin.services.retention_report_service import GRADED_LESSON_TYPES
 
@@ -158,6 +160,34 @@ def _read_events(session, ids, missing, now):
             yield {**item, 'kind': event_kind, 'title': title, 'graded': model is LessonAttempt}
 
 
+def qualified_completion(progress: dict, registered_at: datetime, now: datetime) -> bool:
+    start, end = utc(progress.get('started_at')), utc(progress.get('completed_at'))
+    return (
+        progress.get('status') == 'completed' and not progress.get('is_test_out')
+        and start is not None and end is not None and registered_at <= start <= end <= now
+    )
+
+
+def learning_evidence(session: Session, registrations: dict[int, datetime], now: datetime) -> Iterator[tuple[int, datetime]]:
+    """Use the same qualifying work as Growth without loading answers or learner reports."""
+    from app.curriculum.models import LessonProgress
+
+    ids = list(registrations)
+    for start in range(0, len(ids), 500):
+        batch = ids[start:start + 500]
+        for event in _read_events(session, batch, [], now):
+            at = utc(event['at'])
+            if utc(registrations[event['user_id']]) <= at <= now:
+                yield event['user_id'], at
+        rows = session.query(
+            LessonProgress.user_id, LessonProgress.status, LessonProgress.started_at, LessonProgress.completed_at,
+            LessonProgress.data['test_out'].as_boolean().label('is_test_out'),
+        ).filter(LessonProgress.user_id.in_(batch), LessonProgress.status == 'completed')
+        for row in rows.yield_per(500):
+            if qualified_completion(row._mapping, utc(registrations[row.user_id]), now):
+                yield row.user_id, utc(row.completed_at)
+
+
 def build_report(users, progress, events, *, now, overrides=None, missing=None):
     """One population and UTC timeline for goal, sources, cohorts and learner rows."""
     now, overrides = utc(now), overrides or {}
@@ -194,7 +224,7 @@ def build_report(users, progress, events, *, now, overrides=None, missing=None):
         item['observed_at'] = activity if activity and start <= activity <= now else end if end and start <= end <= now else start
         progresses[p['user_id']].append(item)
         learner['opened'] += 1
-        if p.get('status') == 'completed' and end and start <= end <= now:
+        if qualified_completion(p, learner['created_at'], now):
             learner['completed'] += 1
             completions.append({'user_id': p['user_id'], 'at': end, 'kind': 'course',
                                 'title': p.get('title') or 'Завершённый урок'})

@@ -158,6 +158,7 @@ def create_app(config_class=Config):
     from app.auth import welcome_email as welcome_email_models  # noqa: F401
     from app.landing import analytics as landing_analytics_models  # noqa: F401
     from app.reminders import models as reminders_models  # noqa: F401
+    from app.reminders import mailing_models  # noqa: F401
     from app.study import models as study_models  # noqa: F401
     from app.telegram import channel_models as telegram_channel_models  # noqa: F401
     from app.telegram import models as telegram_models  # noqa: F401
