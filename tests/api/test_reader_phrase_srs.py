@@ -202,3 +202,38 @@ def test_dashboard_day_counts_are_shared_only_within_one_render(monkeypatch) -> 
     assert counting.count_reviews_today(1) == 5
     with counting.dashboard_srs_day_snapshot():
         assert counting.count_reviews_today(1) == 6
+
+
+def test_new_browser_round_resets_phrase_attempts_but_word_scope_stays_word_only(
+    app, db_session, enabled,
+) -> None:
+    """Without the reset a phrase with 3 lifetime attempts is buried on its first answer of a new round."""
+    from app.srs.service import unified_srs_service
+    from app.study.models import UserCardDirection, UserWord
+    from app.words.models import CollectionWords
+
+    user, _ = learner(app)
+    other, _ = learner(app)
+    word = CollectionWords(english_word='by heart', russian_word='наизусть', level='A1')
+    db.session.add(word)
+    db.session.flush()
+    word_card = UserCardDirection.get_or_create(UserWord.get_or_create(user.id, word.id).id, 'eng-rus')
+    phrases = {}
+    for owner in (user, other):
+        phrase = ReaderPhrase(user_id=owner.id, identity=f'p{owner.id}', english_word='they walk',
+                              russian_word='они идут')
+        phrases[owner.id] = UserCardDirection(None, 'eng-rus', reader_phrase=phrase)
+        db.session.add(phrases[owner.id])
+    db.session.flush()
+    for card in (word_card, *phrases.values()):
+        card.session_attempts = 3
+    db.session.flush()
+
+    # A word-scoped round leaves phrases alone.
+    unified_srs_service.reset_session_attempts(user.id, word_ids=[word.id])
+    assert (word_card.session_attempts, phrases[user.id].session_attempts) == (0, 3)
+
+    word_card.session_attempts = 3
+    unified_srs_service.reset_session_attempts(user.id)
+    assert (word_card.session_attempts, phrases[user.id].session_attempts) == (0, 0)
+    assert phrases[other.id].session_attempts == 3  # another learner's phrase is untouched
