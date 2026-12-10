@@ -1,0 +1,47 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header, breadcrumb %}
+{% block title %}Сверка теории{% endblock %}
+{% block breadcrumb %}
+{{ breadcrumb([('Пакеты контента', url_for('content_packages_admin.index')), ('Сверка теории', '')]) }}
+{% endblock %}
+{% block content %}
+{{ page_header('Сверка теории', topic.title_ru or topic.title) }}
+<form method="post" action="{{ url_for('content_packages_admin.index') }}" class="card mb-4">
+<div class="card-body">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="theory">
+    <input type="hidden" name="topic_id" value="{{ topic.id }}">
+    {% for key, value in versions.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <fieldset>
+        <legend class="h5">Поля для сверки и копирования</legend>
+        <p><a href="{{ url_for('content_packages_admin.theory', topic_id=topic.id, download=1) }}">Выгрузить JSON для правки</a></p>
+        {% for field in fields + ['description'] %}
+        {% set left = lesson.content.get(field) %}
+        {% set right = topic.content.get(field) %}
+        <div class="border-top py-3">
+            <h2 class="h6">
+            {% if field in fields %}
+                <label><input class="form-check-input me-2" type="checkbox" name="fields" value="{{ field }}">{{ field }}</label>
+                <span class="ms-2">{{ 'Совпадает' if left == right and (field in lesson.content) == (field in topic.content) else 'Различается' }}</span>
+            {% else %}
+                {{ field }} <span class="ms-2">Только в уроке</span>
+            {% endif %}
+            </h2>
+            <div class="row g-3">
+                <div class="col-md-6"><strong>Урок №{{ lesson.id }}</strong>
+                {% if field in lesson.content %}<pre class="text-wrap text-break">{{ pretty(left) }}</pre>{% else %}<p>Поле отсутствует</p>{% endif %}</div>
+                {% if field in fields %}
+                <div class="col-md-6"><strong>Тема №{{ topic.id }}</strong>
+                {% if field in topic.content %}<pre class="text-wrap text-break">{{ pretty(right) }}</pre>{% else %}<p>Поле отсутствует</p>{% endif %}</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </fieldset>
+    <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-primary" type="submit" name="source" value="lesson">Предпросмотр копии из урока</button>
+        <button class="btn btn-outline-primary" type="submit" name="source" value="topic">Предпросмотр копии из темы</button>
+    </div>
+</div>
+</form>
+{% endblock %}

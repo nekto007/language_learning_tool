@@ -5,7 +5,7 @@
 {{ breadcrumb([('Админка', url_for('dashboard_admin.dashboard' if current_user.is_admin else 'answer_disputes_admin.index')), ('Пакеты контента', '')]) }}
 {% endblock %}
 {% block content %}
-{{ page_header('Пакеты контента', 'Обновите модули, итоговые тесты или отдельные задания из ZIP.') }}
+{{ page_header('Пакеты контента', 'Обновите учебные материалы или проверьте точечные правки перед применением.') }}
 {% if conflict %}
 <section class="alert alert-danger text-break" role="alert" aria-labelledby="package-conflict" data-persist="true">
     <h2 id="package-conflict" class="h6" tabindex="-1" data-admin-focus>Пакет не применён</h2>
@@ -85,19 +85,85 @@
     </div>
 </section>
 {% endif %}
+{% if patch %}
+<section class="card mb-4" aria-labelledby="content-patch-preview">
+    <div class="card-body">
+        <h2 class="h5" id="content-patch-preview" tabindex="-1" data-admin-focus>Предпросмотр правок</h2>
+        <p class="text-break">{{ patch.filename }} · {{ patch.summary|length }} операций</p>
+        {% set blocked = patch.summary|length - patch_ready %}
+        {% if blocked %}
+        <p role="status">Требуют проверки {{ blocked }}. Пакет можно применить только целиком.</p>
+        {% if patch_ready %}
+        <a class="btn btn-outline-primary mb-3" href="{{ url_for('.export_compatible') }}">Скачать пакет без конфликтных операций</a>
+        <p class="form-text">Операций в файле — {{ patch_ready }}. Загрузите его для нового предпросмотра.</p>
+        {% endif %}
+        {% else %}
+        <form class="mb-3" method="post" action="{{ url_for('.apply_patch') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="preview_token" value="{{ patch_token }}">
+            <button type="submit" class="btn btn-primary">Применить пакет</button>
+        </form>
+        {% endif %}
+        <ol class="list-group list-group-numbered">
+        {% for row in patch.summary %}
+            <li class="list-group-item text-break">
+                <div class="d-inline">
+                    <strong>{{ row.address }}</strong>
+                    <span class="ms-2">{{ patch_labels[row.status] }}</span>
+                    {% if row.details is string %}
+                    <p class="mb-0 mt-1">{{ row.details }}</p>
+                    {% elif row.details %}
+                    <details class="mt-1">
+                        <summary>Было → станет</summary>
+                        {% for field, difference in row.details.items() %}
+                        <h3 class="h6 mt-2">{{ field }}</h3>
+                        {% if difference.before is defined and difference.after is defined %}
+                        <div class="row g-2">
+                            <div class="col-md-6"><strong>Было</strong><pre class="text-wrap">{{ pretty(difference.before) }}</pre></div>
+                            <div class="col-md-6"><strong>Станет</strong><pre class="text-wrap">{{ pretty(difference.after) }}</pre></div>
+                        </div>
+                        {% else %}
+                        {% for key, delta in difference.items() %}
+                        <p class="mb-1">{{ key }}</p>
+                        <div class="row g-2">
+                            <div class="col-md-6"><strong>Было</strong><pre class="text-wrap">{{ pretty(delta.before) }}</pre></div>
+                            <div class="col-md-6"><strong>Станет</strong><pre class="text-wrap">{{ pretty(delta.after) }}</pre></div>
+                        </div>
+                        {% endfor %}
+                        {% endif %}
+                        {% endfor %}
+                    </details>
+                    {% endif %}
+                </div>
+            </li>
+        {% endfor %}
+        </ol>
+    </div>
+</section>
+{% endif %}
 <form class="card mb-4" method="post" action="{{ url_for('.index') }}" enctype="multipart/form-data">
     <div class="card-body">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label class="form-label fw-semibold" for="content-zip">ZIP с учебными материалами</label>
+        <label class="form-label fw-semibold" for="content-zip">Файл с учебными материалами</label>
         {% set upload_error = get_flashed_messages(category_filter=['danger', 'warning']) %}
-        <input class="form-control" type="file" name="file" id="content-zip" accept=".zip" required data-admin-focus
+        <input class="form-control" type="file" name="file" id="content-zip" accept=".zip,.json" required data-admin-focus
                aria-describedby="{% if upload_error %}admin-action-message {% endif %}package-format"{% if upload_error %} aria-invalid="true"{% endif %}>
-        <p class="form-text" id="package-format">Вложите JSON-файлы модулей или итоговых тестов. Точечные правки заданий загружайте отдельным ZIP. Размер ZIP — до 8 МиБ.</p>
+        <p class="form-text" id="package-format">Модули и тесты загружайте в ZIP до 8 МиБ. Правки на месте загружайте в JSON content_patch v1 до 4 МиБ.</p>
         {% if preview %}<p class="form-text">Загрузка другого архива заменит текущий предпросмотр.</p>{% endif %}
-        <button type="submit" class="btn btn-outline-primary">Проверить архив</button>
+        <button type="submit" class="btn btn-outline-primary">Проверить файл</button>
     </div>
 </form>
 {% if current_user.is_admin %}
+<form class="mb-3 d-flex align-items-end gap-2 flex-wrap" method="get" action="{{ url_for('.export_grammar') }}">
+    <div>
+        <label for="patch-export-level">Уровень Grammar Lab</label>
+        <select class="form-select" name="level" id="patch-export-level">
+            {% for level in ['A1', 'A2', 'B1', 'B2', 'C1'] %}<option>{{ level }}</option>{% endfor %}
+        </select>
+    </div>
+    <button class="btn btn-outline-primary" type="submit">Выгрузить задания в JSON</button>
+</form>
+<p><a href="{{ url_for('audit_admin.audit_index', action='content_patch.apply') }}">Правки на месте в журнале аудита</a></p>
 <p><a href="{{ url_for('audit_admin.audit_index', action='content_package.apply') }}">Публикации пакетов в журнале аудита</a></p>
 <section aria-labelledby="other-imports">
     <h2 class="h5" id="other-imports">Другие форматы</h2>

@@ -8,7 +8,7 @@ from copy import deepcopy
 from marshmallow import ValidationError
 
 from app.admin.services.guided_lesson_import import is_published_guided_lesson
-from app.curriculum.answer_disputes import AnswerDispute
+from app.curriculum.answer_disputes import keeps_applied_course_decisions
 from app.curriculum.grading import _quiz_option_index, normalize_quiz_answer
 from app.curriculum.models import CEFRLevel, Lessons, Module
 from app.curriculum.validators import LessonContentValidator
@@ -231,11 +231,9 @@ def plan_row_package(entries: list[dict], *, lock: bool = False) -> tuple[list[d
         try:
             if kind == 'writing_prompt' and guard != writing_guard(lesson.content):
                 raise ValueError('Условия письменного задания или образец изменились. Сверьте текущую версию.')
-            # Legacy approvals may bind the entire course document revision,
-            # including when the corrected question is outside this patch.
-            if AnswerDispute.query.filter_by(lesson_id=lesson.id, status='applied').first() is not None:
-                raise ValueError('Есть применённое решение спора. Сверьте его перед точечной правкой.')
             content, changes_summary = _plan_changes(lesson, changes)
+            if not keeps_applied_course_decisions(lesson, content):
+                raise ValueError('Правка затрагивает применённое решение спора или его нельзя подтвердить.')
         except QuestionAnchorConflict as error:
             error.target = {'file': name, 'level': level, 'module': number, 'lesson': lesson.title,
                             'lesson_id': lesson.id, 'lesson_number': lesson.number}
