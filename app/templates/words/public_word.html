@@ -129,6 +129,11 @@
   {% set word_profile_show_facts = false %}
   {% include 'words/_word_profile.html' %}
 
+  {% if word_check and not current_user.is_authenticated %}
+    {% include 'words/_word_check.html' %}
+    <script defer nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/words/word-check.js', v='20261211') }}"></script>
+  {% endif %}
+
   <!-- Не путай с -->
   {% if contrasts %}
   <div class="pubw-card pubw-animate pubw-animate--d2">

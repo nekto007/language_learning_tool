@@ -10,7 +10,8 @@
     var allowed = new Set([
         'landing_preview_started', 'landing_preview_answered', 'landing_registration_click',
         'study_start_view', 'study_start_click', 'signup_completed', 'signup_failed',
-        'learning_answered', 'lesson_completed'
+        'learning_answered', 'lesson_completed',
+        'word_check_started', 'word_check_completed', 'word_check_register_click'
     ]);
     var signupReasons = new Set([
         'password_too_short', 'password_too_long', 'password_no_digit',

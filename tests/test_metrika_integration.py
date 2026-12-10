@@ -79,7 +79,7 @@ def test_guest_response_headers_fit_nginx_with_attribution_cookie(client, path):
     assert 'wss://mc.webvisor.com' in directives['connect-src']
 
 
-def test_metrika_accepts_password_failure_reasons() -> None:
+def test_metrika_accepts_signup_failure_reasons_and_word_check_goals() -> None:
     node = shutil.which('node')
     if node is None:
         pytest.skip('Node.js is not installed')
@@ -103,9 +103,12 @@ def test_metrika_accepts_password_failure_reasons() -> None:
             window.lltMetrikaGoal('signup_failed', { reason, email: 'private@example.test' });
         }
         window.lltMetrikaGoal('signup_failed', { reason: 'private@example.test' });
+        const wordCheckGoals = ['word_check_started', 'word_check_completed', 'word_check_register_click'];
+        for (const goal of wordCheckGoals) window.lltMetrikaGoal(goal);
         assert.deepEqual(calls, [
             [42, 'init', {}],
             ...reasons.map((reason) => [42, 'reachGoal', 'signup_failed', { reason }]),
+            ...wordCheckGoals.map((goal) => [42, 'reachGoal', goal]),
         ]);
     """, str(script)], capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
