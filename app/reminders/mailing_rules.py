@@ -1,0 +1,86 @@
+"""Priority dispatcher for learning-retention scenarios in the dedicated scheduler."""
+
+from datetime import UTC, datetime, timedelta
+
+from flask import current_app
+from sqlalchemy import text
+
+from app.admin.services.growth_service import utc
+from app.auth.models import User
+from app.reminders.mailing_models import MailingRule, MailingRuleFire
+from app.reminders.mailing_service import add_run, claim_day, email_cooldown, lock_user, naive, zone_for
+from app.reminders.segments import candidate_rows, eligible_channels, latest_learning
+from app.utils.db import db
+from app.utils.time_utils import study_day_date_for_tz
+
+
+def rule_matches(key: str, user: User, last: datetime | None, settings: dict, now: datetime) -> bool:
+    if last is None or now.astimezone(zone_for(user)).hour != settings['hour']:
+        return False
+    zone = user.timezone or 'UTC'
+    today = study_day_date_for_tz(zone, now)
+    learned = study_day_date_for_tz(zone, last)
+    if key == 'day2':
+        registered = study_day_date_for_tz(zone, utc(user.created_at))
+        return today == registered + timedelta(days=1) and learned == registered
+    return (today - learned).days >= settings['silent']
+
+
+def enqueue_rule(key: str, now: datetime) -> None:
+    rule = db.session.get(MailingRule, key)
+    if not rule or not rule.enabled:
+        db.session.rollback()
+        return
+    settings = rule.settings
+    candidates = [(user, link) for user, link in candidate_rows({}, now)
+                  if now.astimezone(zone_for(user)).hour == settings['hour']]
+    latest = latest_learning([user for user, _ in candidates], now)
+    channel = settings['channel']
+    for user, link in candidates:
+        user_id = user.id
+        if not rule_matches(key, user, latest.get(user_id), settings, now):
+            continue
+        if not eligible_channels(user, link, channel):
+            continue
+        user = lock_user(user_id)
+        if user is None or not user.active:
+            db.session.rollback()
+            continue
+        fire = db.session.get(MailingRuleFire, (key, user_id), populate_existing=True)
+        if (fire and (key == 'day2' or naive(now) - fire.fired_at < timedelta(days=settings['repeat']))) or (
+            channel == 'email' and email_cooldown(user_id, now)
+        ) or not claim_day(user, key, now):
+            db.session.rollback()
+            continue
+        day = study_day_date_for_tz(user.timezone or 'UTC', now)
+        add_run(f'rule:{key}:{user_id}:{day.isoformat()}', None, [(user, (channel,))],
+                settings['content'], {'rule_settings': settings}, now, now, rule=key)
+        if fire is None:
+            fire = MailingRuleFire(rule=key, user_id=user_id)
+        fire.fired_at = naive(now)
+        db.session.add(fire)
+        db.session.commit()
+    db.session.rollback()
+
+
+def dispatch_retention(now: datetime | None = None) -> None:
+    """Single hourly pass. Every concurrent entry is excluded for the whole pass."""
+    from app.email_scheduler import run_reengagement_job
+    from app.telegram.scheduler import send_retention_notifications
+
+    now = now or datetime.now(UTC)
+    with db.engine.connect().execution_options(isolation_level='AUTOCOMMIT') as conn:
+        key = 0x4C4C5434
+        if not conn.execute(text('SELECT pg_try_advisory_lock(:key)'), {'key': key}).scalar():
+            return
+        try:
+            enqueue_rule('day2', now)
+            if current_app.config.get('TELEGRAM_BOT_TOKEN'):
+                send_retention_notifications(now, kinds={'tgn_streak', 'tgn_repair'})
+            enqueue_rule('return', now)
+            if current_app.config.get('TELEGRAM_BOT_TOKEN'):
+                send_retention_notifications(now, kinds={'tgn_nudge'})
+            run_reengagement_job(now=now)
+        finally:
+            db.session.rollback()
+            conn.execute(text('SELECT pg_advisory_unlock(:key)'), {'key': key})

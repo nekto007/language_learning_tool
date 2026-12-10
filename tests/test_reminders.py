@@ -434,33 +434,49 @@ def test_template_link_and_preview_do_not_send(admin_client):
     send.assert_not_called()
 
 
-def test_old_user_form_reports_mixed_smtp_result(admin_client, admin_user, db_session):
+def test_old_user_form_queues_and_records_handoff_results(admin_client, admin_user, db_session, monkeypatch):
+    from app.reminders.mailing_models import MailingDelivery, MailingRun
+    from app.reminders.mailing_worker import Outcome, process_queue
     from app.reminders.routes import REMINDER_CAMPAIGNS
 
-    sent, failed, recent = [_make_user(db_session) for _ in range(3)]
+    sent, failed, recent = [_make_user(db_session, timezone='UTC') for _ in range(3)]
+    now = datetime.now(timezone.utc).replace(hour=12)
     db_session.add(ReminderLog(
         user_id=recent.id, sent_by=admin_user.id, template='default', subject='Recent',
-        sent_at=datetime.now(timezone.utc).replace(tzinfo=None), token=uuid.uuid4().hex,
+        sent_at=now.replace(tzinfo=None) - timedelta(hours=1), token=uuid.uuid4().hex,
     ))
     db_session.commit()
-    with patch('app.reminders.routes.send_email', side_effect=lambda email, *_: email == sent.email) as send:
+    with patch('app.reminders.routes.send_email') as send:
         response = admin_client.post('/admin/reminders/send', data={
             'user_ids': [str(user.id) for user in (sent, failed, recent)],
             'reminder_template': 'default',
             'custom_subject': '   ',
         }, headers={'Referer': 'http://localhost/admin/users'})
+        send.assert_not_called()
 
     assert response.status_code == 302
     assert response.location.endswith('/admin/reminders/')
-    assert {call.args[:2] for call in send.call_args_list} == {
-        (sent.email, REMINDER_CAMPAIGNS['default']['subject']),
-        (failed.email, REMINDER_CAMPAIGNS['default']['subject']),
+    run = MailingRun.query.filter_by(actor_id=admin_user.id).one()
+    assert run.content['subject'] == REMINDER_CAMPAIGNS['default']['subject']
+    for delivery in run.deliveries:
+        delivery.due_at = now.replace(tzinfo=None)
+    db_session.commit()
+    submitted = []
+
+    def transport(outbound):
+        from app.admin.audit import AdminAuditLog
+
+        assert AdminAuditLog.query.filter_by(action='reminder.send_campaign', target_id=run.id).count() == 1
+        submitted.append(outbound.address)
+        return Outcome('accepted' if outbound.address == sent.email else 'failed')
+
+    monkeypatch.setattr('app.reminders.mailing_worker.send', transport)
+    assert process_queue(now) == 2
+    assert set(submitted) == {sent.email, failed.email}
+    assert {row.user_id: row.state for row in MailingDelivery.query.filter_by(run_id=run.id)} == {
+        sent.id: 'accepted', failed.id: 'failed', recent.id: 'skipped',
     }
-    assert ReminderLog.query.filter_by(user_id=sent.id).one().subject == REMINDER_CAMPAIGNS['default']['subject']
-    assert not ReminderLog.query.filter_by(user_id=failed.id).count()
     with admin_client.session_transaction() as session:
         category, message = session['_flashes'][-1]
-    assert category == 'warning'
-    assert 'Принято SMTP: 1.' in message
-    assert 'Временно пропущено из-за паузы между письмами: 1.' in message
-    assert 'Ошибка SMTP: 1.' in message
+    assert category == 'success'
+    assert 'Поставлено в очередь: 3' in message

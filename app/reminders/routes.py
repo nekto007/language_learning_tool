@@ -720,96 +720,37 @@ def send_reminders():
         flash('Не выбрано ни одного пользователя для отправки напоминаний.', 'warning')
         return redirect(url_for('reminders.reminder_dashboard'))
 
-    # ADM-002: ReminderLog records *that* a user was mailed, but nothing ties the
-    # campaign to the admin who launched it. Written and committed BEFORE the
-    # first send: mail cannot be recalled, so an exception part-way through the
-    # loop must not roll the attribution away along with it. It also has to be
-    # committed BEFORE the recipient list is materialised — commit expires every
-    # loaded instance, so logging afterwards turned each `user.*` read in the
-    # send loop into a refresh SELECT.
-    log_admin_action(
-        current_user.id,
-        'reminder.send_campaign',
-        'reminder_campaign',
-        None,
-    )
-    db.session.commit()
+    from hashlib import sha256
+    from app.reminders.mailing_content import validate_content
+    from app.reminders.mailing_service import MAX_RECIPIENTS, add_run
+    from app.reminders.segments import email_eligible
 
-    users = _eligible_users_query().filter(
-        User.id.in_(user_ids),
-    ).all()
-    success_count = 0
-    skipped_recent = 0
-    failed_smtp = 0
-
-    from sqlalchemy.exc import IntegrityError
+    if len(set(user_ids)) > MAX_RECIPIENTS or any(not value.isascii() or not value.isdecimal()
+                                                or len(value) > 10 or int(value) > 2147483647
+                                                for value in user_ids):
+        flash(f'Выберите до {MAX_RECIPIENTS} получателей.', 'warning')
+        return redirect(url_for('reminders.reminder_dashboard'))
 
     now = datetime.now(timezone.utc)
-    today = now.date()
-
-    for user in users:
-        if _was_recently_reminded(user.id):
-            logger.info(f"Skipping reminder for user {user.id}: sent within last {REMINDER_MIN_INTERVAL_HOURS}h")
-            skipped_recent += 1
-            continue
-
-        from app.email_scheduler import ensure_unsubscribe_token
-        unsubscribe_token = ensure_unsubscribe_token(user)
-
-        import secrets
-        tracking_token = secrets.token_hex(16)
-
-        # Claim the per-(user, day) slot BEFORE sending so two concurrent
-        # /send requests can't both pass the cooldown and double-email
-        # (audit E-079). uq_reminder_logs_user_sent_on enforces it at the DB.
-        log = ReminderLog(
-            user_id=user.id,
-            template=reminder_template,
-            subject=custom_subject,
-            sent_by=current_user.id,
-            token=tracking_token,
-            sent_on=today,
-        )
-        db.session.add(log)
-        try:
-            with db.session.begin_nested():
-                db.session.flush()
-        except IntegrityError:
-            logger.info(f"Skipping reminder for user {user.id}: already claimed for {today}")
-            skipped_recent += 1
-            continue
-
-        html_content = _render_reminder_template(
-            reminder_template, user, now, unsubscribe_token,
-            tracking_token=tracking_token,
-        )
-
-        if send_email(user.email, custom_subject, html_content):
-            success_count += 1
-        else:
-            # Release the claim so a later legitimate retry isn't blocked by a
-            # transient SMTP failure.
-            failed_smtp += 1
-            db.session.delete(log)
-            db.session.flush()
-
-    # Сохраняем изменения в базе данных
-    db.session.commit()
-
-    if not users:
+    users = _eligible_users_query().filter(User.id.in_(user_ids)).order_by(User.id).all()
+    recipients = [(user, ('email',)) for user in users if email_eligible(user)]
+    if not recipients:
         flash('Среди выбранных пользователей больше нет доступных получателей.', 'warning')
     else:
-        messages = [f'Принято SMTP: {success_count}.']
-        if skipped_recent:
-            messages.append(f'Временно пропущено из-за паузы между письмами: {skipped_recent}.')
-        if failed_smtp:
-            messages.append(f'Ошибка SMTP: {failed_smtp}. Проверьте настройки отправки.')
-        category = 'success'
-        if failed_smtp and not success_count:
-            category = 'danger'
-        elif failed_smtp or skipped_recent:
-            category = 'warning'
-        flash(' '.join(messages), category)
+        try:
+            content = validate_content({'subject': custom_subject, 'legacy': reminder_template}, ('email',))
+        except ValueError as error:
+            flash(str(error), 'warning')
+            return redirect(url_for('reminders.reminder_dashboard'))
+        # Legacy callers do not have a confirmation token. Deduplicate identical
+        # form submissions in a short bucket as well as by recipient cooldown.
+        key = sha256(repr((current_user.id, sorted(set(user_ids)), content, int(now.timestamp()) // 300)).encode())
+        run, created = add_run(key.hexdigest(), current_user.id, recipients, content, {}, now, now)
+        if created:
+            log_admin_action(current_user.id, 'reminder.send_campaign', 'mailing_run', run.id, required=True)
+        run_id = run.id
+        db.session.commit()
+        flash(f'Поставлено в очередь: {len(recipients)}. Рассылка №{run_id}.', 'success')
 
     # Возвращаемся на исходную страницу, если она указана (с проверкой безопасности)
     from app.auth.routes import get_safe_redirect_url
