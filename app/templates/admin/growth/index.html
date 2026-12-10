@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/components.html' import breadcrumb %}
 {% block title %}Цель: 100 учеников{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/growth.css') }}?v=2">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/growth.css', v='20261211') }}">{% endblock %}
 {% block breadcrumb %}{{ breadcrumb([('Главная', url_for('dashboard_admin.dashboard')), ('Цель: 100 учеников', '')]) }}{% endblock %}
 {% macro date_label(value) %}{{ value.strftime('%d.%m %H:%M') if value else '—' }}{% endmacro %}
 {% block content %}

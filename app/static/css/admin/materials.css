@@ -1,8 +1,8 @@
 .materials {
-    --materials-ink: #17283a;
-    --materials-muted: #4d5e70;
-    --materials-border: #dbe3ec;
-    --materials-blue: #254f8b;
+    --materials-ink: var(--llt-text-primary);
+    --materials-muted: var(--llt-text-secondary);
+    --materials-border: var(--llt-border-subtle);
+    --materials-blue: var(--llt-brand-accent);
     max-width: 76rem;
     margin-inline: auto;
     color: var(--materials-ink);
@@ -38,7 +38,7 @@
 }
 .materials-list, .materials-directories { list-style: none; padding: 0; margin: 0; }
 .materials-list {
-    background: #fff;
+    background: var(--llt-surface-card);
     border: 1px solid var(--materials-border);
     border-radius: .55rem;
 }
@@ -56,8 +56,8 @@
     margin-inline-end: .3rem;
     padding: .08rem .4rem;
     border-radius: .25rem;
-    background: #eaf1fb;
-    color: #23446f;
+    background: var(--llt-info-bg);
+    color: var(--llt-brand-accent);
     font-weight: 700;
 }
 .materials-secondary, .materials-pagination a, .materials-directories a {
@@ -79,7 +79,7 @@
     border: 1px solid var(--materials-border);
     border-radius: .5rem;
     padding: .1rem .85rem .65rem;
-    background: #fff;
+    background: var(--llt-surface-card);
 }
 .materials-directories a { font-weight: 650; }
 .materials-directories p { font-size: .875rem; margin: 0; }

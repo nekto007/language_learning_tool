@@ -4,11 +4,7 @@
 {% block title %}{{ title }} - Admin{% endblock %}
 
 {% block extra_css %}
-<style>
-    .form-label {
-        margin-bottom: 0.5rem;
-    }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/collections-form.css', v='20261211') }}">
 {% endblock %}
 
 {% block breadcrumb %}
