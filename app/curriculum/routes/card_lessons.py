@@ -810,7 +810,8 @@ def complete_srs_session(lesson_id: int) -> tuple[Response, int] | Response:
         newly_completed = progress.status != 'completed'
         progress.status = 'completed'
         progress.record_score(score)
-        progress.completed_at = datetime.now(UTC)
+        # The column is naive UTC; the plan is rebuilt below before this row is reloaded.
+        progress.completed_at = datetime.now(UTC).replace(tzinfo=None)
         attempt = LessonAttempt.create_attempt(user_id, lesson_id, progress.id)
         attempt.completed_at = progress.completed_at
         attempt.score = score
