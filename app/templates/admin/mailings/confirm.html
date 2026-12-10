@@ -1,0 +1,17 @@
+{% extends 'admin/base.html' %}
+{% block title %}Подтверждение рассылки{% endblock %}
+{% block content %}
+<section class="card card-body">
+  <h1>Подтверждение рассылки</h1>
+  <p>Получателей: <strong>{{ count }}</strong>. Канал: {{ {'email':'Email','telegram':'Telegram','both':'Email и Telegram'}[channel] }}.</p>
+  <p>{% for key, count in counts.items() %}{{ "Email" if key == "email" else "Telegram" }}: {{ count }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  <p>Отправка начнётся {{ 'с ' ~ values.schedule ~ ' UTC' if values.schedule else 'в ближайшее окно получателей' }}. Привязка, отписка и пауза между письмами проверяются перед отправкой.</p>
+  <form method="post" action="{{ url_for('.compose') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for key, value in values.items() if key not in ('action', 'confirmation', 'csrf_token') %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <input type="hidden" name="confirmation" value="{{ token }}">
+    <button class="btn btn-primary" name="action" value="launch">Поставить в очередь</button>
+    <a href="{{ url_for('.index') }}" class="btn btn-outline-secondary">Отмена</a>
+  </form>
+</section>
+{% endblock %}

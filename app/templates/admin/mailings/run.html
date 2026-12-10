@@ -1,0 +1,19 @@
+{% extends 'admin/base.html' %}
+{% block title %}{{ label }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/mailings.css', v='1') }}">{% endblock %}
+{% block content %}
+<div class="mailings-page">
+  <a href="{{ url_for('.index') }}">К рассылкам</a>
+  <h1>{{ label }}</h1>
+  <section class="mailings-card">
+    <h2>{{ 'Отправка идёт' if totals.get('queued') or totals.get('claimed') else 'Результаты отправки' }}</h2>
+    <dl class="mailings-grid">
+    {% for key, text in [('total','Всего отправок'),('queued','В очереди'),('claimed','В обработке'),('email_accepted','Принято SMTP'),('telegram_accepted','Принято Telegram API'),('delivered_unknown','Доставка не подтверждена'),('failed','Ошибки'),('unknown','Исход неизвестен'),('skipped','Пропущено'),('opens','Открыли письмо'),('clicks','Перешли по ссылке'),('returned','Вернулись к занятиям за 7 дней'),('secured','Закрыли план за 7 дней'),('maturing','Семидневное окно ещё открыто')] %}
+      <div><dt>{{ text }}</dt><dd>{{ totals.get(key, 0) }}</dd></div>
+    {% endfor %}
+    </dl>
+    <p class="form-text">Учебные события считаются по ученикам. Статистика описывает наблюдаемый результат после приёма транспортом.</p>
+  </section>
+  {% if page %}<section class="mailings-card"><h2>История</h2>{% include 'admin/mailings/history.html' %}</section>{% endif %}
+</div>
+{% endblock %}

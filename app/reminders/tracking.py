@@ -24,6 +24,7 @@ from typing import Optional
 from flask import Blueprint, abort, current_app, redirect, request, send_file
 from itsdangerous import BadSignature, URLSafeSerializer
 
+from app.reminders.mailing_models import MailingDelivery
 from app.reminders.models import ReminderLog
 from app.utils.db import db
 
@@ -53,6 +54,10 @@ def sign_click(token: str, target_url: str) -> str:
 def _record_open(token: str) -> None:
     log = ReminderLog.query.filter_by(token=token).first()
     if log is None:
+        delivery = MailingDelivery.query.filter_by(token=token).first()
+        if delivery is not None and delivery.opened_at is None and delivery.channel == 'email':
+            delivery.opened_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.session.commit()
         return
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if log.opened_at is None:
@@ -64,6 +69,10 @@ def _record_open(token: str) -> None:
 def _record_click(token: str) -> None:
     log = ReminderLog.query.filter_by(token=token).first()
     if log is None:
+        delivery = MailingDelivery.query.filter_by(token=token).first()
+        if delivery is not None and delivery.clicked_at is None:
+            delivery.clicked_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.session.commit()
         return
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if log.clicked_at is None:

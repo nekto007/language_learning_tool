@@ -39,7 +39,7 @@ _ONBOARDING_SKIP_PREFIXES = (
     'writing_reviews_admin.',
     'materials_admin.', 'guided_topics_admin.',
     'account_deletion_admin.', 'short_reading_admin.', 'placement_bank_admin.', 'public_copy_admin.',
-    'curriculum_admin.', 'reminders.', 'settings_admin.', 'seo_admin.',
+    'curriculum_admin.', 'reminders.', 'mailings_admin.', 'settings_admin.', 'seo_admin.',
     'activity_admin.', 'audit_admin.', 'dashboard_admin.', 'growth_admin.', 'inbox_admin.',
     'feedback.', 'feedback_admin.', 'learner_failure_admin.', 'acquisition_admin.',
     'telegram_channel_admin.', 'word_contrast_admin.', 'word_set_admin.',

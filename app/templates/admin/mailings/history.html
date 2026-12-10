@@ -1,0 +1,13 @@
+<ul class="mailings-history">
+{% for run in page.items %}
+  <li><a href="{{ url_for('.detail', run_id=run.id) }}">№{{ run.id }} · {{ run.content.get('subject') or run.rule or 'Рассылка' }}</a>
+  <span>{{ run.created_at.strftime('%d.%m.%Y %H:%M') }} UTC{% if run.is_test %} · Тест себе{% endif %}</span></li>
+{% else %}<li>Запусков пока нет.</li>{% endfor %}
+</ul>
+{% if page.has_prev or page.has_next %}
+<nav class="mailings-links" aria-label="Страницы истории">
+{% set endpoint = '.history' if request.view_args.get('key') else '.index' %}
+{% if page.has_prev %}<a href="{{ url_for(endpoint, page=page.prev_num, **request.view_args) }}">Назад</a>{% endif %}
+{% if page.has_next %}<a href="{{ url_for(endpoint, page=page.next_num, **request.view_args) }}">Далее</a>{% endif %}
+</nav>
+{% endif %}
