@@ -391,6 +391,46 @@ def attach_approved_lab_report(
     _attribute_report(session, case, claims["user"], grammar_attempt_id=claims["attempt"])
 
 
+def keeps_applied_course_decisions(lesson: "Lessons", content: dict) -> bool:
+    """Check that an in-place package leaves proven decisions at their original address."""
+    from types import SimpleNamespace
+
+    proposed = SimpleNamespace(id=lesson.id, type=lesson.type, content=content, title=lesson.title)
+    neutral = {'explanation', 'hint'}
+    cases = AnswerDispute.query.filter_by(lesson_id=lesson.id, status='applied').all()
+    for case in cases:
+        review = case.review if isinstance(case.review, dict) else {}
+        evidence = case.evidence if isinstance(case.evidence, dict) else {}
+        patch, original, original_context = review.get('patch'), evidence.get('row'), evidence.get('question')
+        if (review.get('label') not in ('valid_variant', 'wrong_key')
+                or type(review.get('decided_by_user_id', review.get('decided_by'))) is not int
+                or not isinstance(original, dict) or not isinstance(original_context, dict)
+                or not isinstance(patch, dict) or not patch or patch.keys() & neutral):
+            return False
+        previous = _current_dispute_source(case, lesson)
+        updated = _current_dispute_source(case, proposed)
+        if previous is None or updated is None:
+            return False
+        row, context, _ = previous
+        after, next_context, _ = updated
+        if (context != original_context or context != next_context
+                or _question_revision(lesson, original, context) != case.question_revision
+                or _question_revision(proposed, original, next_context) != case.question_revision
+                or any(row.get(key) != value for key, value in original.items()
+                       if key not in patch.keys() | set(ALIAS_FIELDS) | neutral)
+                or {key: value for key, value in row.items() if key not in neutral}
+                != {key: value for key, value in after.items() if key not in neutral}):
+            return False
+        for key, value in patch.items():
+            current = row.get(key)
+            if key in ALIAS_FIELDS and isinstance(value, list) and isinstance(current, list):
+                if current[:len(value)] != value:
+                    return False
+            elif current != value:
+                return False
+    return True
+
+
 def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
     """Replay owner decisions onto an exact imported source, before it is flushed."""
     if (lesson.type not in DISPUTABLE_LESSON_TYPES | {'translation', 'final_test'} or not isinstance(lesson.content, dict)

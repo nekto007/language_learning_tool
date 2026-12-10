@@ -23,6 +23,12 @@
                 <h5 class="mb-0">Topic Details</h5>
             </div>
             <div class="card-body">
+                {% if topic %}
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <a class="btn btn-outline-primary" href="{{ url_for('content_packages_admin.export_grammar', topic_id=topic.id) }}">Выгрузить задания в JSON</a>
+                    <a class="btn btn-outline-primary" href="{{ url_for('content_packages_admin.theory', topic_id=topic.id) }}">Сверить теорию с уроком</a>
+                </div>
+                {% endif %}
                 <form method="POST" id="topic-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 

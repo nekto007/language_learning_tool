@@ -15,6 +15,7 @@ from werkzeug.datastructures import FileStorage
 
 JSON_SOURCE = 'json_import'
 MODULE_SOURCE = 'module_import'
+EDITORIAL_REPLACEMENT_DIGEST = 'editorial_replacement_digest'
 _GUIDED_FIELDS = {'guided_key', 'guided_rule_id', 'guided_revision', 'guided_retired'}
 _EXERCISE_TYPES = {
     'fill_blank', 'multiple_choice', 'reorder', 'transformation',
@@ -45,7 +46,7 @@ def prepare_exercise(
         raise ValueError(f'Неподдерживаемый тип упражнения: {exercise_type!r}')
     if not isinstance(content, dict):
         raise ValueError('Содержимое упражнения должно быть объектом JSON.')
-    if _GUIDED_FIELDS.intersection(content):
+    if (_GUIDED_FIELDS | {EDITORIAL_REPLACEMENT_DIGEST}).intersection(content):
         raise ValueError('Служебные поля guided нельзя задавать через этот импорт.')
     authored = {**content, 'source': source}
     json.dumps(authored, allow_nan=False)
@@ -75,7 +76,7 @@ def guided_topic(topic: GrammarTopic) -> bool:
 def _identity(exercise_type: str, content: dict) -> str:
     # The source marker and the visibility flag are import metadata. The
     # caller scopes ownership separately. Authored lists retain their order.
-    authored = {key: value for key, value in content.items() if key not in ('source', 'guided_retired')}
+    authored = {key: value for key, value in content.items() if key not in ('source', 'guided_retired', EDITORIAL_REPLACEMENT_DIGEST)}
     return content_digest([exercise_type, authored])
 
 
