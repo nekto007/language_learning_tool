@@ -199,8 +199,32 @@ def _validate_exercise(exercise: Any, content: dict, fields: dict) -> None:
         if 'correct_answer' not in content and 'correct_index' in content:
             canonical = {**content, 'correct_answer': content['correct_index']}
     validate_exercise_content(kind, canonical)
+    if not practice_renderable(kind, content):
+        raise ValueError('Задание без видимого условия не покажется в практике: заполните условие.')
     if kind in EXERCISE_FIELDS.keys() - {'transformation'}:
         _validate(exercise, content)
+
+
+def practice_renderable(kind: str, content: dict) -> bool:
+    """Mirror ``isRenderable`` in static/js/grammar/practice.js, which silently drops the rest."""
+    def text(*keys: str) -> str:
+        # Same short-circuit as the JS ``a || b || c``: the first non-empty value wins.
+        return next((str(content[key]).strip() for key in keys
+                     if content.get(key) not in (None, '') and str(content[key]).strip()), '')
+
+    if kind == 'reorder':
+        return isinstance(content.get('words'), list) and len(content['words']) > 0
+    if kind == 'multiple_choice':
+        return isinstance(content.get('options'), list) and len(content['options']) >= 2
+    if kind == 'matching':
+        return isinstance(content.get('pairs'), list) and len(content['pairs']) > 0
+    if kind == 'true_false':
+        return bool(text('statement', 'question'))
+    if kind == 'error_correction':
+        return bool(text('sentence', 'question'))
+    if kind == 'fill_blank':
+        return bool(re.search(r'_{2,}', str(content.get('question') or ''))) or bool(text('sentence'))
+    return bool(text('question', 'sentence', 'statement', 'original'))
 
 
 def _exercise(op: dict, exercise: GrammarExercise, topic: GrammarTopic) -> Change:

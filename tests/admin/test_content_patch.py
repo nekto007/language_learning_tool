@@ -291,3 +291,34 @@ def test_csrf_required_for_json_apply(
     csrf_token = page.select_one(f'form[action="{APPLY_PATCH}"] input[name="csrf_token"]')['value']
     result = admin_client.post(APPLY_PATCH, data={'preview_token': _token(page), 'csrf_token': csrf_token})
     assert 'Изменено: 1' in _page(admin_client, result).get_text()
+
+
+def test_replacement_without_visible_prompt_is_rejected(
+    admin_client: FlaskClient, exercise: GrammarExercise, db_session: scoped_session, staged_files: Path,
+) -> None:
+    """practice.js drops a transformation with no prompt, so the patch must not create one."""
+    op = {'op': 'grammar_exercise.replace', 'exercise_id': exercise.id,
+          'before': {'sha256': editor_revision(exercise)},
+          'new': {'exercise_type': 'transformation', 'content': {'correct_answer': 'She worked yesterday.'},
+                  'difficulty': 2}}
+    page = _upload(admin_client, [op])
+    assert 'не покажется в практике' in page.get_text()
+    assert page.select_one('input[name=preview_token]') is None
+    assert GrammarExercise.query.filter_by(topic_id=exercise.topic_id).count() == 1
+
+    op['new']['content']['original'] = 'She works here. (yesterday)'
+    assert 'Изменится' in _upload(admin_client, [op]).get_text()
+
+
+@pytest.mark.parametrize(('kind', 'content', 'expected'), [
+    ('transformation', {'correct_answer': 'x'}, False),
+    ('transformation', {'question': '', 'original': 'He goes.'}, True),
+    ('translation', {'sentence': '  '}, False),
+    ('fill_blank', {'question': 'She ___ here.'}, True),
+    ('fill_blank', {'question': 'She _ here.'}, False),
+    ('error_correction', {'question': 'He go home.'}, True),
+    ('reorder', {'words': []}, False),
+    ('multiple_choice', {'options': ['a', 'b']}, True),
+])
+def test_practice_renderable_matches_the_practice_page(kind: str, content: dict, expected: bool) -> None:
+    assert content_patch.practice_renderable(kind, content) is expected
