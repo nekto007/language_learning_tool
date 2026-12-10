@@ -657,6 +657,7 @@
   inset: auto max(18px, env(safe-area-inset-right)) 8px auto;
   display: flex;
   align-items: stretch;
+  width: min(14rem, calc(100vw - 24px));
   pointer-events: none;
 }
 .rdr-phrase-trigger button {

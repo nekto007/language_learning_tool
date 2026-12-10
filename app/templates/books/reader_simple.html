@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-reader-stage-1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-reader-stage-1-1') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -22,7 +22,7 @@
         </a>
         <div class="rdr-book-meta">
             <span class="rdr-book-name" title="{{ chapter_label(current_chapter, book.is_short_reading) }}">{{ chapter_label(current_chapter, book.is_short_reading) }}</span>
-            <span class="rdr-progress-text">{% if not book.is_short_reading %}Глава {{ part_number }} из {{ chapters|length }}{% endif %}<span id="savingIndicator" aria-hidden="true">✓</span></span>
+            <span class="rdr-progress-text">{% if not book.is_short_reading %}Часть {{ part_number }} из {{ chapters|length }}{% endif %}<span id="savingIndicator" aria-hidden="true">✓</span></span>
         </div>
         <div class="rdr-toolbar-actions">
             <button type="button" class="rdr-control" data-reader-panel="readerToc" aria-haspopup="dialog">Оглавление</button>
@@ -127,7 +127,7 @@
     {# Translating a selection does not depend on being allowed to save phrases (study module). #}
     {% if phrase_url or sentence_url %}
     <div class="rdr-phrase-trigger">
-        {% if sentence_url %}<button type="button" id="reader-sentence-trigger" hidden><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 5h12m-6-2v2m-4 3c2 4 5 6 8 7m0-10c-1 5-4 8-9 10m10 5 4-9 4 9m-6-3h4"/></svg>Перевести</span></button>{% endif %}
+        {% if phrase_url or sentence_url %}<button type="button" id="reader-sentence-trigger" hidden><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 5h12m-6-2v2m-4 3c2 4 5 6 8 7m0-10c-1 5-4 8-9 10m10 5 4-9 4 9m-6-3h4"/></svg>Перевести</span></button>{% endif %}
         {% if phrase_url %}<button type="button" id="reader-phrase-trigger" aria-label="Учить фразу" hidden><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Учить</span></button>{% endif %}
     </div>
     {% endif %}
@@ -1281,7 +1281,7 @@ document.addEventListener('keydown', (e) => {
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
 {% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
-{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-reader-stage-1') }}"></script>{% endif %}
+{% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-reader-stage-1-1') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}
 <script nonce="{{ csp_nonce }}">
 (function() {

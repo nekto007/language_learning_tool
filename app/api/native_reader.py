@@ -478,10 +478,17 @@ def _context_key(context: dict) -> str:
     return hashlib.sha256(json.dumps(fields, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _selection(book_id: int, chapter: int, data: dict) -> tuple[str, dict, dict]:
+_MAX_EXPRESSION_WORDS = 4
+_SELECTION_WORDS = re.compile(r"[A-Za-z]+(?:[-'\u2019][A-Za-z]+)*")
+_TERMINAL_PUNCTUATION = re.compile(r"""[.?!…]+["'”\u2019»)]*$""")
+_SELECTION_LIMIT_MESSAGE = 'Выделите слово или короткое выражение — до 4 слов'
+
+
+def _selection(book_id: int, chapter: int, data: dict) -> tuple[str, dict, dict, bool, bool]:
     from app.books.reader_vocabulary import (
         paragraph_digest, plain_paragraphs, reader_source, selection_context, source_paragraph,
     )
+    from app.books.sentence_translation import chapter_sentences, translation_allowed
 
     source = reader_source(book_id, chapter, current_user)
     if source is None:
@@ -498,7 +505,8 @@ def _selection(book_id: int, chapter: int, data: dict) -> tuple[str, dict, dict]
     paragraph = paragraphs[index]
     if not start < end <= len(paragraph):
         raise NativeLessonError('invalid_input')
-    phrase = _text(paragraph[start:end], 200)
+    raw_phrase = paragraph[start:end]
+    phrase = _text(raw_phrase, 200)
     if not re.search('[A-Za-z]', phrase):
         raise NativeLessonError('invalid_input')
 
@@ -516,14 +524,22 @@ def _selection(book_id: int, chapter: int, data: dict) -> tuple[str, dict, dict]
         'digest': digest, 'offset': start,
         'revision': data['revision'] if sum(paragraph_digest(item) == digest for item in paragraphs) > 1 else None,
     }
-    return phrase, context, anchor
+    trimmed_start = start + len(raw_phrase) - len(raw_phrase.lstrip())
+    trimmed_end = start + len(raw_phrase.rstrip())
+    whole_sentence = any(
+        sent.paragraph == index and sent.start == trimmed_start and sent.end == trimmed_end
+        for sent in chapter_sentences(text)
+    )
+    return phrase, context, anchor, whole_sentence, translation_allowed(book, current_user)
 
 
 @reader_words.post('/reading-vocabulary/selection/<int:book_id>/<int:chapter>')
 @login_required
 @limiter.limit('60 per minute', key_func=get_authenticated_user_key)
 def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
+    from app.api.errors import api_error
     from app.auth.routes import get_safe_redirect_url
+    from app.books.sentence_translation import cached_translation, sentence_hash
     from app.study.models import QuizDeck
     from app.words.models import CollectionWords
 
@@ -533,19 +549,37 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         raise NativeLessonError('invalid_input')
-    phrase, context, anchor = _selection(book_id, chapter, data)
+    phrase, context, anchor, whole_sentence, cache_allowed = _selection(book_id, chapter, data)
+    without_ending = _TERMINAL_PUNCTUATION.sub('', phrase).strip()
+    exact, stripped = _key(phrase), _key(without_ending)
+    dictionary = CollectionWords.query.filter(func.lower(CollectionWords.english_word).in_({exact, stripped})).order_by(
+        (func.lower(CollectionWords.english_word) == exact).desc(), CollectionWords.id,
+    ).first()
+    word_count = len(_SELECTION_WORDS.findall(phrase))
+    saveable = dictionary is not None or (
+        not whole_sentence and 2 <= word_count <= _MAX_EXPRESSION_WORDS and not re.search(r'[.?!…]', without_ending)
+    )
+    if data.get('eligibility_only') is True and 'translation' not in data:
+        return jsonify(saveable=saveable, dictionary=dictionary is not None)
+    if not saveable:
+        return api_error('invalid_input', _SELECTION_LIMIT_MESSAGE, 400)
     if 'translation' not in data:
-        suggested = db.session.query(CollectionWords.russian_word).filter(
-            func.lower(CollectionWords.english_word) == _key(phrase),
-        ).order_by(CollectionWords.id).limit(1).scalar()
+        suggested = dictionary.russian_word if dictionary is not None else ''
+        if data.get('include_cached_translation') is True:
+            cached = cached_translation(sentence_hash(phrase)) if cache_allowed and not suggested else None
+            if cached:
+                db.session.commit()
+            return jsonify(english=phrase, context=context['sentence'], translation=suggested or (cached[0] if cached else ''),
+                           translation_origin=cached[1] if cached else None)
         return jsonify(english=phrase, context=context['sentence'], translation=(suggested or '')[:200])
 
+    english = dictionary.english_word if dictionary is not None else phrase
     meaning = _text(data['translation'], 200)
     try:
         state = _state()
         payload = copy.deepcopy(state.payload)
         now = context['date']
-        semantic = _semantic({'lemma': phrase, 'translation': meaning})
+        semantic = _semantic({'lemma': english, 'translation': meaning})
         existing = next((
             item for item in payload['words'].values()
             if not item.get('deletedAt') and _semantic(item) == semantic
@@ -555,7 +589,7 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
             word = existing
         else:
             incoming = _public(existing) if existing else {
-                'id': str(uuid4()), 'english': phrase, 'lemma': _key(phrase), 'translation': meaning,
+                'id': str(uuid4()), 'english': english, 'lemma': _key(english), 'translation': meaning,
                 'sentence': context['sentence'], 'book': context['location']['title'],
                 'status': 'studying', 'addedAt': now, 'dueAt': now, 'repetitions': 0,
                 'intervalDays': 0, 'serverRevision': 0, 'alternateMeanings': [],

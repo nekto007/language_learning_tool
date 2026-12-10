@@ -217,3 +217,61 @@ def test_phrase_undo_is_csrf_protected_owned_and_revision_bound(
     assert duplicate['already_added'] and duplicate['undo_receipt'] is None
     assert browser.post(undo_url, json={'receipt': fresh}, headers=csrf).status_code == 409
     assert mirror.count() == 1
+
+
+def test_expression_eligibility_and_dictionary_priority(
+    native_app: Flask, fixture_book: tuple[Book, Chapter],  # noqa: F811 -- pytest fixture
+) -> None:
+    from app.books.sentence_translation import store_translation
+
+    user, _ = learner(native_app)
+    browser, csrf = cookie_client(native_app, user)
+    book, chapter = fixture_book
+    book.machine_translation_allowed = True
+    chapter.text_raw = (
+        'We look after small cats outside.\n\nCome along.\n\nGo home now.\n\n'
+        'They stay in the middle of the road today.\n\nShe waits. They leave.'
+    )
+    db.session.add_all([
+        CollectionWords(english_word='look after', russian_word='присматривать', level='A2'),
+        CollectionWords(english_word='come along', russian_word='пойдём', level='A2'),
+        CollectionWords(english_word='in the middle of the road', russian_word='посреди дороги', level='A2'),
+    ])
+    store_translation('after small cats outside', 'за маленькими кошками снаружи', origin='manual')
+    db.session.commit()
+    url = f'/words/reading-vocabulary/selection/{book.id}/{chapter.chap_num}'
+    cases = [
+        (0, 'look after', True, True),
+        (0, 'small cats', True, False),
+        (0, 'after small cats outside', True, False),
+        (0, 'look after small cats outside', False, False),
+        (0, 'We look after small cats outside.', False, False),
+        (1, 'Come along.', True, True),
+        (2, 'Go home now.', False, False),
+        (3, 'in the middle of the road', True, True),
+        (4, 'She waits. They leave.', False, False),
+    ]
+    for paragraph, phrase, allowed, dictionary in cases:
+        payload = selection(chapter, paragraph, phrase)
+        probe = browser.post(url, json={**payload, 'eligibility_only': True}, headers=csrf)
+        assert probe.json == {'saveable': allowed, 'dictionary': dictionary}, phrase
+        if not allowed:
+            rejected = browser.post(url, json={**payload, 'translation': 'вариант'}, headers=csrf)
+            assert rejected.status_code == 400
+            assert rejected.json['error'] == 'invalid_input' and 'до 4 слов' in rejected.json['message']
+    assert db.session.get(NativeReaderVocabulary, user.id) is None
+
+    for paragraph, phrase, expected, origin in [
+        (0, 'look after', 'присматривать', None),
+        (0, 'after small cats outside', 'за маленькими кошками снаружи', 'manual'),
+        (0, 'small cats', '', None),
+        (1, 'Come along.', 'пойдём', None),
+    ]:
+        payload = selection(chapter, paragraph, phrase)
+        preview = browser.post(url, json={**payload, 'include_cached_translation': True}, headers=csrf)
+        assert preview.status_code == 200 and preview.json['translation'] == expected
+        assert preview.json['translation_origin'] == origin
+    payload = selection(chapter, 1, 'Come along.') | {'translation': 'пойдём'}
+    assert browser.post(url, json=payload, headers=csrf).status_code == 200
+    word, = db.session.get(NativeReaderVocabulary, user.id).payload['words'].values()
+    assert word['lemma'] == 'come along' and word.get('serverWordID')

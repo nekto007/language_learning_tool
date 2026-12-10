@@ -1,6 +1,14 @@
 (() => {
     'use strict';
 
+    // Free-form expressions are limited to four words. The server verifies the same rule.
+    const MAX_EXPRESSION_WORDS = 4;
+    function isShortExpression(text) {
+        const words = text.match(/[A-Za-z]+(?:[-'’][A-Za-z]+)*/g)?.length || 0;
+        return words >= 2 && words <= MAX_EXPRESSION_WORDS &&
+            !/[.?!…]/.test(text.replace(/[.?!…]+["'”’»)]*$/, ''));
+    }
+
     const reader = document.getElementById('readerBody');
     const chapter = document.getElementById('chapterContent');
     const rows = new Map();
@@ -113,7 +121,7 @@
     const form = dialog.querySelector('form');
     const submit = form.querySelector('button[type=submit]');
 
-    let candidate;
+    let candidate, eligibilityTimer, eligibilityRequest;
     let pressed;
     let opened;
     let operation = 0;
@@ -157,6 +165,8 @@
 
     function updateSelection() {
         if (pressed || dialog.open) return;
+        clearTimeout(eligibilityTimer);
+        eligibilityRequest?.abort();
         candidate = null;
         const selection = window.getSelection();
         if (selection?.rangeCount === 1 && !selection.isCollapsed) {
@@ -170,15 +180,36 @@
                     const end = charOffset(paragraph, range.endContainer, range.endOffset);
                     candidate = {
                         selection: {paragraph: paragraphIndex.get(paragraph), start, end, revision: reader.dataset.revision},
-                        saveable: canSave && [...selected].length <= 200,
+                        saveable: false,
                         sentence: sourceSpan(paragraph, start + [...raw].length - [...raw.trimStart()].length,
                             end - ([...raw].length - [...raw.trimEnd()].length)),
                     };
+                    if (canSave && [...selected].length <= 200) {
+                        const current = candidate;
+                        const short = !current.sentence && isShortExpression(selected);
+                        eligibilityTimer = setTimeout(async () => {
+                            const controller = new AbortController();
+                            eligibilityRequest = controller;
+                            try {
+                                const data = await request({...current.selection, eligibility_only: true}, controller.signal);
+                                if (candidate !== current || dialog.open) return;
+                                current.saveable = data.saveable && (data.dictionary || short);
+                                current.dictionary = data.dictionary;
+                                renderSelectionButtons();
+                            } catch (_) {
+                                // Whole sentences remain translatable if the vocabulary lookup fails.
+                            }
+                        }, 140);
+                    }
                 }
             }
         }
+        renderSelectionButtons();
+    }
+
+    function renderSelectionButtons() {
         if (trigger) trigger.hidden = !candidate?.saveable;
-        if (translateTrigger) translateTrigger.hidden = !candidate?.sentence;
+        if (translateTrigger) translateTrigger.hidden = !(candidate?.sentence || candidate?.saveable);
         placeBar();
     }
 
@@ -210,9 +241,9 @@
     reader.addEventListener('scroll', placeBar, {passive: true});
     window.addEventListener('resize', placeBar);
 
-    async function request(data) {
+    async function request(data, signal) {
         const response = await fetch(dialog.dataset.endpoint, {
-            method: 'POST',
+            method: 'POST', signal,
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content,
@@ -220,9 +251,12 @@
             body: JSON.stringify(data),
         });
         if (!response.ok) {
-            const message = response.status === 409
-                ? 'Текст главы изменился. Обновите страницу и выделите фразу снова.'
-                : 'Не удалось получить данные. Попробуйте ещё раз.';
+            const detail = await response.json().catch(() => null);
+            const message = detail?.error === 'invalid_input' && detail.message
+                ? detail.message
+                : response.status === 409
+                    ? 'Текст главы изменился. Обновите страницу и выделите фразу снова.'
+                    : 'Не удалось получить данные. Попробуйте ещё раз.';
             throw new Error(message);
         }
         return response.json();
@@ -244,7 +278,7 @@
     async function openPhrase(withTranslation) {
         const selection = pressed ?? candidate;
         pressed = null;
-        if (!selection || (withTranslation && !selection.sentence)) return;
+        if (!selection || !(selection.saveable || (withTranslation && selection.sentence))) return;
         opened = selection.saveable ? selection.selection : null;
         returnFocus = document.activeElement;
         const ticket = ++operation;
@@ -263,27 +297,19 @@
         translation.value = '';
         let readyToSave = false;
         try {
-            const data = opened ? await request(opened) : null;
+            const data = opened ? await request({...opened, include_cached_translation: true}) : null;
             if (ticket !== operation) return;
             phraseText.textContent = data?.english || selection.sentence?.text || '';
             readyToSave = Boolean(opened && data);
-            translation.value = data?.translation || '';
+            const translated = data?.translation ? {translation: data.translation, origin: data.translation_origin}
+                : withTranslation && selection.sentence ? await translate(selection.sentence) : null;
+            if (ticket !== operation) return;
+            const fitsField = translated && readyToSave && [...translated.translation].length <= 200;
+            if (fitsField) translation.value = translated.translation;
             translation.placeholder = translation.value ? '' : 'Введите свой вариант';
-            if (withTranslation || (readyToSave && selection.sentence)) {
-                let translated;
-                try {
-                    translated = await translate(withTranslation ? selection.sentence
-                        : {...selection.sentence, cached_only: true});
-                } catch (error) {
-                    if (withTranslation) throw error;
-                }
-                if (ticket !== operation) return;
-                const fitsField = translated && readyToSave && [...translated.translation].length <= 200;
-                if (fitsField) translation.value = translated.translation;
-                status.textContent = !translated ? '' : fitsField
-                    ? (translated.origin === 'openai' ? 'Машинный перевод' : '')
+            status.textContent = !translated ? (withTranslation ? 'Перевод этого выражения ещё не добавлен.' : '')
+                : fitsField ? (translated.origin === 'openai' ? 'Машинный перевод' : '')
                     : withTranslation ? shown(translated) : '';
-            } else status.textContent = '';
         } catch (error) {
             if (ticket === operation) status.textContent = error.message;
         } finally {
@@ -310,7 +336,8 @@
             announcePhrase(data.already_added ? 'Эта фраза уже в изучении' : 'Фраза добавлена в изучение',
                 data.undo_receipt);
         } catch (error) {
-            if (ticket === operation) status.textContent = 'Не удалось добавить. Попробуйте ещё раз';
+            if (ticket === operation) status.textContent = error.message.startsWith('Выделите')
+                ? error.message : 'Не удалось добавить. Попробуйте ещё раз';
         } finally {
             submit.disabled = false;
         }
