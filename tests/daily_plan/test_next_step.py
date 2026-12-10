@@ -204,71 +204,30 @@ class TestCheckUnfinishedLesson:
 
 class TestCheckSrsDue:
     def test_returns_step_when_cards_due(self, app):
-        """Returns SRS step when there are due cards."""
         with app.app_context():
             from app.daily_plan.next_step import _check_srs_due
 
-            mock_user = MagicMock()
-            mock_user.default_study_deck_id = None
-
-            mock_settings = MagicMock()
-            mock_settings.reviews_per_day = 20
-
             db = MagicMock()
-            scalar_mock = MagicMock()
-            scalar_mock.scalar.return_value = 12
-            db.session.query.return_value.filter.return_value = scalar_mock
-
-            with patch('app.auth.models.User') as MockUser, \
-                 patch('app.study.models.UserWord'), \
-                 patch('app.study.models.UserCardDirection') as MockUCD, \
-                 patch('app.study.models.StudySettings') as MockSS, \
-                 patch('app.daily_plan.next_step.func'):
-
-                MockUser.query.get.return_value = mock_user
-                MockSS.get_settings.return_value = mock_settings
-                MockUCD.next_review = _make_col_mock()
-                MockUCD.direction = _make_col_mock()
-                MockUCD.user_word_id = _make_col_mock()
-                MockUCD.state = _make_col_mock()
-                MockUCD.buried_until = _make_col_mock()
-
+            with patch('app.srs.counting.count_due_cards', return_value=12) as count_due, \
+                 patch('app.study.models.StudySettings') as settings:
+                settings.get_settings.return_value.reviews_per_day = 20
                 step = _check_srs_due(1, db)
 
+            count_due.assert_called_once_with(1, db)
             assert step is not None
             assert step.kind == 'srs'
             assert '12' in step.reason
             assert step.data['words_due'] == 12
 
     def test_returns_none_when_no_cards_due(self, app):
-        """Returns None when no cards are due."""
         with app.app_context():
             from app.daily_plan.next_step import _check_srs_due
 
-            mock_user = MagicMock()
-            mock_user.default_study_deck_id = None
-
             db = MagicMock()
-            scalar_mock = MagicMock()
-            scalar_mock.scalar.return_value = 0
-            db.session.query.return_value.filter.return_value = scalar_mock
+            with patch('app.srs.counting.count_due_cards', return_value=0) as count_due:
+                assert _check_srs_due(1, db) is None
 
-            with patch('app.auth.models.User') as MockUser, \
-                 patch('app.study.models.UserWord'), \
-                 patch('app.study.models.UserCardDirection') as MockUCD, \
-                 patch('app.study.models.StudySettings'), \
-                 patch('app.daily_plan.next_step.func'):
-
-                MockUser.query.get.return_value = mock_user
-                MockUCD.next_review = _make_col_mock()
-                MockUCD.direction = _make_col_mock()
-                MockUCD.user_word_id = _make_col_mock()
-                MockUCD.state = _make_col_mock()
-                MockUCD.buried_until = _make_col_mock()
-
-                step = _check_srs_due(1, db)
-
-            assert step is None
+            count_due.assert_called_once_with(1, db)
 
 
 # ── Priority 3: writing suggestion ───────────────────────────────────────────

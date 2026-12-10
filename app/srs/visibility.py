@@ -24,12 +24,14 @@ column (see ``app/srs/counting.py``). ``now`` is normalised before comparison.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Optional, TypeVar
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, select, union_all
+from sqlalchemy.orm import Query
 from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.selectable import Select
 
-from app.study.models import UserCardDirection, UserWord
+from app.study.models import ReaderPhrase, UserCardDirection, UserWord
 
 
 def naive_utc_now(now_utc: Optional[datetime] = None) -> datetime:
@@ -47,7 +49,7 @@ def _as_naive(value: Optional[datetime]) -> Optional[datetime]:
     return value
 
 
-def srs_scope_filter(user_id: int) -> ColumnElement:
+def srs_scope_filter(user_id: int | ColumnElement) -> ColumnElement:
     """The word belongs to ``user_id`` and was not excluded from SRS.
 
     The query must join (or select from) ``UserWord``.
@@ -58,9 +60,67 @@ def srs_scope_filter(user_id: int) -> ColumnElement:
     )
 
 
-def not_buried_filter(now_utc: Optional[datetime] = None) -> ColumnElement:
+
+def personal_card_scope(
+    user_id: int, *, include_phrases: bool = True, include_excluded: bool = False,
+) -> ColumnElement:
+    """Build the owned pool through the indexed parent links of each card type."""
+    if not include_phrases:
+        return UserCardDirection.user_word_id.in_(
+            select(UserWord.id).where(_word_owner(user_id, include_excluded))
+        )
+    words, phrases = personal_card_branches(select(UserCardDirection.id), user_id, include_excluded)
+    return UserCardDirection.id.in_(union_all(words, phrases))
+
+
+def _word_owner(user_id: int | ColumnElement, include_excluded: bool) -> ColumnElement:
+    return UserWord.user_id == user_id if include_excluded else srs_scope_filter(user_id)
+
+
+def phrase_scope_filter(user_id: int | ColumnElement, include_excluded: bool = False) -> ColumnElement:
+    owned = ReaderPhrase.user_id == user_id
+    return owned if include_excluded else and_(owned, ReaderPhrase.srs_excluded.is_(False))
+
+
+_CardQuery = TypeVar('_CardQuery', Query, Select)
+
+
+def personal_card_branches(
+    query: _CardQuery, user_id: int | ColumnElement, include_excluded: bool = False,
+) -> tuple[_CardQuery, _CardQuery]:
+    # The parent CHECK makes these branches disjoint. Both joins have indexes
+    # on the parent's owner and on the direction's foreign key.
+    return (
+        query.join(UserWord).filter(_word_owner(user_id, include_excluded)),
+        query.join(ReaderPhrase).filter(phrase_scope_filter(user_id, include_excluded)),
+    )
+
+
+def personal_card_queue(
+    query: Query, user_id: int, *, include_phrases: bool, word_ids: Optional[list[int]],
+) -> Query:
+    """Filter the queue with a single indexed join per eligible parent."""
+    if not include_phrases:
+        words = query.join(UserWord).filter(srs_scope_filter(user_id))
+        return words if word_ids is None else words.filter(UserWord.word_id.in_(word_ids))
+    return query.outerjoin(
+        UserWord, and_(UserWord.id == UserCardDirection.user_word_id, srs_scope_filter(user_id)),
+    ).outerjoin(
+        ReaderPhrase, and_(ReaderPhrase.id == UserCardDirection.reader_phrase_id,
+                           phrase_scope_filter(user_id)),
+    ).filter(
+        or_(UserWord.id.is_not(None), ReaderPhrase.id.is_not(None)),
+    )
+
+
+def personal_card_servable(
+    user_id: int, now_utc: Optional[datetime] = None, *, include_phrases: bool = True,
+) -> ColumnElement:
+    return and_(personal_card_scope(user_id, include_phrases=include_phrases), not_buried_filter(now_utc))
+
+def not_buried_filter(now_utc: datetime | ColumnElement | None = None) -> ColumnElement:
     """The card is not resting right now."""
-    now = naive_utc_now(now_utc)
+    now = now_utc if isinstance(now_utc, ColumnElement) else naive_utc_now(now_utc)
     return or_(
         UserCardDirection.buried_until.is_(None),
         UserCardDirection.buried_until <= now,
@@ -101,4 +161,5 @@ def is_card_servable(direction: Any, now_utc: Optional[datetime] = None) -> bool
         return False
     if is_card_resting(direction, now_utc):
         return False
-    return is_word_in_srs(getattr(direction, 'user_word', None))
+    owner = getattr(direction, 'user_word', None) or getattr(direction, 'reader_phrase', None)
+    return is_word_in_srs(owner)

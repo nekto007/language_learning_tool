@@ -7,7 +7,7 @@ activity sources so all callers count the same set of users.
 Sources:
 - LessonProgress.last_activity (curriculum lessons)
 - UserGrammarExercise.last_reviewed (grammar exercises)
-- UserCardDirection.last_reviewed (SRS card reviews, via UserWord join)
+- UserCardDirection.last_reviewed (personal SRS word and phrase reviews)
 - UserChapterProgress.updated_at (book reading)
 - UserLessonProgress.completed_at (book-course daily lessons)
 - StudySession.start_time (flashcard study sessions)
@@ -63,7 +63,8 @@ def has_learning_activity(user_id: int, start_utc: datetime,
     from app.curriculum.daily_lessons import UserLessonProgress
     from app.curriculum.models import LessonProgress, ListeningAttempt
     from app.grammar_lab.models import UserGrammarExercise
-    from app.study.models import StudySession, UserCardDirection, UserWord
+    from app.srs.visibility import personal_card_scope
+    from app.study.models import StudySession, UserCardDirection
     from app.utils.db import db
 
     session = db_session if db_session is not None else db.session
@@ -91,9 +92,9 @@ def has_learning_activity(user_id: int, start_utc: datetime,
     ).first():
         return True
 
-    # 3. SRS card reviews (naive, via UserWord join)
-    if session.query(UserCardDirection.id).join(UserWord).filter(
-        UserWord.user_id == user_id,
+    # 3. SRS card reviews (naive UTC)
+    if session.query(UserCardDirection.id).filter(
+        personal_card_scope(user_id, include_excluded=True),
         UserCardDirection.last_reviewed.isnot(None),
         UserCardDirection.last_reviewed >= start_naive,
         UserCardDirection.last_reviewed < end_naive,

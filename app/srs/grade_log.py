@@ -87,6 +87,7 @@ def record_grade_event(
         user_id=user_id,
         direction_id=card.id,
         word_id=getattr(user_word, 'word_id', None),
+        reader_phrase_id=getattr(card, 'reader_phrase_id', None),
         rating=int(rating),
         state_before=before.state,
         step_before=before.step_index,

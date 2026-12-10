@@ -1320,18 +1320,19 @@ class UnifiedSRSService:
         Returns:
             Количество сброшенных карточек
         """
-        query = (
-            UserCardDirection.query
-            .join(UserWord)
-            .filter(
-                UserWord.user_id == user_id,
-                UserWord.srs_excluded.is_(False),
-            )
-            .filter(UserCardDirection.session_attempts > 0)
+        from app.srs.visibility import personal_card_scope
+
+        # An unscoped round also serves the learner's reader phrases, which have
+        # no UserWord row; a word-scoped round (deck, word list) stays word-only.
+        query = UserCardDirection.query.filter(
+            personal_card_scope(user_id, include_phrases=word_ids is None),
+            UserCardDirection.session_attempts > 0,
         )
 
         if word_ids is not None:
-            query = query.filter(UserWord.word_id.in_(word_ids))
+            query = query.join(UserWord, UserCardDirection.user_word_id == UserWord.id).filter(
+                UserWord.word_id.in_(word_ids),
+            )
 
         cards = query.all()
 

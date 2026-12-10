@@ -91,6 +91,7 @@ def test_template_utils_logs_words_due_count_failure(app, caplog):
 
     broken_session = MagicMock()
     broken_session.query.side_effect = RuntimeError('synthetic db failure')
+    broken_session.execute.side_effect = RuntimeError('synthetic db failure')
 
     from app.utils import db as db_mod
 

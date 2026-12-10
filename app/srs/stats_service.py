@@ -325,11 +325,14 @@ class SRSStatsService:
         Returns:
             Dict with stats per module and totals
         """
+        from app.srs.counting import reader_phrase_summary
+
         words_stats = SRSStatsService.get_words_stats(user_id)
         grammar_stats = SRSStatsService.get_grammar_stats(user_id)
 
         return {
             'words': words_stats,
+            'reader_phrases': reader_phrase_summary(user_id),
             'grammar': grammar_stats,
             'totals': {
                 'new_count': words_stats['new_count'] + grammar_stats['new_count'],

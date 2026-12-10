@@ -45,6 +45,10 @@ def card_key(word_id: int, direction: str) -> str:
     return f'{word_id}:{direction}'
 
 
+def phrase_card_key(phrase_id: int, direction: str) -> str:
+    return f'phrase:{phrase_id}:{direction}'
+
+
 def course_cards(cards: list[dict]) -> dict[str, list]:
     """Freeze the required identities and mark the corresponding browser cards."""
     required = {}
@@ -61,11 +65,13 @@ def course_cards(cards: list[dict]) -> dict[str, list]:
 
 def store_grade(
     session: StudySession, grade_id: str, key: str, word_id: int | None, rating: int, response: dict,
-    *, schedule_updated: bool = False,
+    *, schedule_updated: bool = False, phrase_id: int | None = None,
 ) -> None:
     state = session.card_round
     grade = {'key': key, 'word_id': word_id, 'rating': rating, 'response': response,
              'ordinal': len(state['grades']), 'schedule_updated': schedule_updated}
+    if phrase_id is not None:
+        grade['phrase_id'] = phrase_id
     session.card_round = {**state, 'grades': {**state['grades'], grade_id: grade}}
 
 
@@ -76,7 +82,7 @@ def round_stats(session: StudySession) -> dict:
     ratings: Counter = Counter()
     for grade in sorted(session.card_round['grades'].values(), key=lambda item: item['ordinal']):
         first.setdefault(grade['key'], grade['rating'])
-        words.add(grade['word_id'] or grade['key'])
+        words.add(('phrase', grade['phrase_id']) if grade.get('phrase_id') else grade['word_id'] or grade['key'])
         ratings[grade['rating']] += 1
     return {
         'words': len(words), 'directions': len(first), 'presentations': sum(ratings.values()),

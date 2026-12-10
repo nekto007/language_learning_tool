@@ -40,6 +40,7 @@ class FlashcardSession {
         if (!this.config.gradePayload) {
             this.config.gradePayload = (card, rating, sessionId, extraParams) => ({
                 word_id: card.word_id,
+                phrase_id: card.phrase_id,
                 direction: card.direction,
                 quality: rating,
                 session_id: sessionId,
@@ -670,8 +671,9 @@ class FlashcardSession {
 
         const byWord = {};
         for (const card of cards) {
-            if (!byWord[card.word_id]) byWord[card.word_id] = [];
-            byWord[card.word_id].push(card);
+            const identity = card.phrase_id ? 'phrase:' + card.phrase_id : card.word_id;
+            if (!byWord[identity]) byWord[identity] = [];
+            byWord[identity].push(card);
         }
 
         const wordIds = Object.keys(byWord);
@@ -742,7 +744,7 @@ class FlashcardSession {
     }
 
     _courseCardKey(card) {
-        return JSON.stringify([card.word_id || null, card.direction, card.front, card.back]);
+        return JSON.stringify([card.phrase_id ? "phrase:" + card.phrase_id : card.word_id || null, card.direction, card.front, card.back]);
     }
 
     _readRoundDraft() {
@@ -1161,7 +1163,7 @@ class FlashcardSession {
         const card = this.cards[this.currentCardIndex];
 
         // Track session attempts
-        const cardKey = `${card.word_id}_${card.direction}`;
+        const cardKey = `${card.phrase_id ? "phrase:" + card.phrase_id : card.word_id}_${card.direction}`;
         this.sessionAttempts[cardKey] = (this.sessionAttempts[cardKey] || 0) + 1;
 
         if (!this.config.gradeUrl || (!card.word_id && !this.config.trackedRound)) {
@@ -1187,6 +1189,7 @@ class FlashcardSession {
                 } else {
                     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
                     body = {...body, grade_id: id, round_card_key: card.round_card_key};
+                    if (card.phrase_id) body.phrase_id = card.phrase_id;
                     this.pendingGrade = {index: this.currentCardIndex, body};
                     this._saveCourseDraft(this.currentCardIndex, true);
                 }
@@ -1275,7 +1278,7 @@ class FlashcardSession {
             }
             if (card.is_mastered && data.state && data.state !== 'review') {
                 for (const item of this.cards) {
-                    if (item.word_id === card.word_id) item.is_mastered = false;
+                    if (item.word_id && item.word_id === card.word_id) item.is_mastered = false;
                 }
             }
 
@@ -1777,7 +1780,14 @@ class FlashcardSession {
     _updateStateDisplay(card) {
         const state = card.srs_excluded ? 'excluded' : (card.resting_until || card.is_resting) ? 'resting'
             : card.is_recovery ? 'recovery' : card.state === 'review' && card.is_mastered ? 'mastered' : card.state;
-        const text = this.STATE_LABELS[state] || this.STATE_LABELS.new;
+        const defaultLabel = card.phrase_id ? 'Новая фраза' : this.STATE_LABELS.new;
+        const phraseLabels = {
+            new: defaultLabel,
+            resting: 'Временно отложена',
+            mastered: 'Освоена',
+            excluded: 'Исключена из повторений',
+        };
+        const text = (card.phrase_id && phraseLabels[state]) || this.STATE_LABELS[state] || defaultLabel;
         for (const badge of [this.els.stateBadge, this.els.backStateBadge]) {
             if (badge) badge.textContent = text;
         }

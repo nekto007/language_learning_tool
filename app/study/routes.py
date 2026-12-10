@@ -9,8 +9,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.modules.decorators import module_required
 from app.srs.cards import ensure_card_directions
-from app.srs.constants import CardState
-from app.srs.counting import count_resting_words, next_card_review_at
+from app.srs.counting import count_due_cards, count_pending_new, count_resting_words, next_card_review_at, reader_phrase_summary
 from app.srs.visibility import srs_servable_filter
 from app.study.blueprint import is_auto_deck, study
 from app.study.deck_utils import get_daily_plan_mix_word_ids
@@ -50,23 +49,8 @@ def index():
 
     now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
 
-    due_items_count = UserCardDirection.query \
-        .join(UserWord, UserCardDirection.user_word_id == UserWord.id) \
-        .filter(
-        srs_servable_filter(current_user.id, now_naive),
-        UserCardDirection.next_review <= now_naive
-    ).count()
-
-    new_items_count = UserCardDirection.query \
-        .join(UserWord, UserCardDirection.user_word_id == UserWord.id) \
-        .filter(
-        srs_servable_filter(current_user.id, now_naive),
-        UserCardDirection.state == CardState.NEW.value,
-        or_(
-            UserCardDirection.next_review.is_(None),
-            UserCardDirection.next_review <= now_naive
-        )
-    ).count()
+    due_items_count = count_due_cards(current_user.id, db, now_utc=now_naive)
+    new_items_count = count_pending_new(current_user.id, db, now_utc=now_naive)
 
     # Words the SRS put to rest — they are excluded from every count above, so
     # without this the user sees them vanish with no explanation.
@@ -730,6 +714,7 @@ def stats():
 
     return render_template(
         'study/stats.html',
+        reader_phrases=reader_phrase_summary(current_user.id, db),
         total_items=stats_data['total'],
         mastered_items=stats_data['mastered'],
         mastery_percentage=stats_data['mastery_percentage'],
