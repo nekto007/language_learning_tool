@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from bs4 import BeautifulSoup
 
 from app.admin.audit import AdminAuditLog
@@ -41,9 +42,10 @@ def test_composer_preview_and_confirmation_commit_once(admin_client, app, db_ses
     assert AdminAuditLog.query.filter_by(action='mailing.launch').count() == 1
 
 
-def test_worker_claim_cooldown_and_no_retry_on_unknown(admin_client, db_session, test_user, monkeypatch):
+def test_worker_claim_cooldown_and_no_retry_on_unknown(admin_client, app, db_session, test_user, monkeypatch):
     from app.reminders.mailing_service import add_run
 
+    monkeypatch.setitem(app.config, 'SITE_URL', 'https://llt-english.com')
     now = datetime.now(UTC).replace(hour=10, minute=0)
     test_user.created_at = naive(now - timedelta(days=10))
     test_user.timezone = 'UTC'
@@ -135,6 +137,7 @@ def test_day_two_wins_before_streak_and_return(db_session, test_user, monkeypatc
         db_session.rollback()
 
     from flask import current_app
+    monkeypatch.setitem(current_app.config, 'SITE_URL', 'https://llt-english.com')
     monkeypatch.setitem(current_app.config, 'TELEGRAM_BOT_TOKEN', 'mock-only')
     monkeypatch.setattr('app.telegram.scheduler.send_retention_notifications', legacy_telegram)
     monkeypatch.setattr('app.email_scheduler.run_reengagement_job', legacy_email)
@@ -154,3 +157,47 @@ def test_mailing_mutation_requires_csrf(admin_client, app, monkeypatch):
                                  headers={'Accept': 'application/json'})
     assert response.status_code == 400
     assert MailingRun.query.count() == 0
+
+@pytest.mark.parametrize('site_url', ('', 'llt-english.com'))
+def test_invalid_site_url_explains_configuration_and_leaves_existing_delivery_queued(
+    admin_client, app, db_session, test_user, monkeypatch, site_url,
+):
+    from app.reminders.mailing_content import SITE_URL_BLOCKED, SITE_URL_ERROR
+    from app.reminders.mailing_service import add_run
+
+    monkeypatch.setitem(app.config, 'SITE_URL', site_url)
+    message = {'channel': 'email', 'subject': 'Test', 'email': 'Text', 'learner_id': test_user.id}
+    assert SITE_URL_ERROR in admin_client.get('/admin/mailings/').get_data(as_text=True)
+    for action in ('preview', 'test', 'confirm', 'launch'):
+        response = admin_client.post('/admin/mailings/compose', data={**message, 'action': action})
+        assert response.status_code == 400
+        assert SITE_URL_ERROR in response.get_data(as_text=True)
+
+    response = admin_client.post('/admin/mailings/rules/day2', data={**message, 'enabled': 'yes'},
+                                 follow_redirects=True)
+    assert SITE_URL_ERROR in response.get_data(as_text=True)
+    response = admin_client.post('/admin/reminders/send', data={'user_ids': test_user.id, 'reminder_template': 'default'},
+                                 follow_redirects=True)
+    assert SITE_URL_ERROR in response.get_data(as_text=True)
+    assert MailingRun.query.count() == 0
+
+    now = datetime.now(UTC).replace(hour=10, minute=0)
+    content = {'legacy': '', 'subject': 'Test', 'email': 'Text', 'telegram': '',
+               'cta': 'Открыть', 'path': '/dashboard'}
+    test_user.timezone = 'UTC'
+    run, _ = add_run('already-queued', None, [(test_user, ('email',))], content, {}, now, now)
+    delivery = run.deliveries[0]
+    db_session.commit()
+    monkeypatch.setattr('app.reminders.mailing_worker.send', lambda _: pytest.fail('Unexpected sending'))
+    assert process_queue(now) == 0
+    db_session.refresh(delivery)
+    assert delivery.state == 'queued'
+    assert delivery.claimed_at is None
+    assert delivery.reason == SITE_URL_BLOCKED
+    monkeypatch.setitem(app.config, 'SITE_URL', 'https://llt-english.com')
+    assert SITE_URL_ERROR in admin_client.get('/admin/mailings/').get_data(as_text=True)
+    monkeypatch.setattr('app.reminders.mailing_worker.send', lambda _: Outcome('accepted'))
+    assert process_queue(now) == 1
+    db_session.refresh(delivery)
+    assert delivery.state == 'accepted'
+    assert SITE_URL_ERROR not in admin_client.get('/admin/mailings/').get_data(as_text=True)

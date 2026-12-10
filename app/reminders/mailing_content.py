@@ -6,12 +6,28 @@ from datetime import datetime
 from app.achievements.models import UserStatistics
 from app.auth.models import User
 from app.curriculum.models import LessonProgress, Lessons
-from app.utils.url_helpers import canonical_external_url, site_url_from_path
+from app.utils.url_helpers import canonical_external_url, site_url_for, site_url_from_path
 
 VARIABLES = {'name', 'streak', 'next_lesson', 'plan_url'}
 PLACEHOLDER = re.compile(r'\{\{\s*([a-z_]+)\s*\}\}')
 CTA_PATHS = ('/dashboard', '/books', '/study/')
-FALLBACK_PLAN = 'words.dashboard'
+SITE_URL_BLOCKED = 'site_url_configuration'
+SITE_URL_ERROR = 'Укажите корректный SITE_URL в настройках сервера. Для рассылок нужен полный адрес сайта (http:// или https://).'
+
+
+class MailingConfigurationError(ValueError):
+    """The configured public origin is missing or invalid."""
+
+
+def mailing_site_url() -> str | None:
+    return site_url_for('words.dashboard')
+
+
+def require_mailing_site_url() -> str:
+    url = mailing_site_url()
+    if not url:
+        raise MailingConfigurationError(SITE_URL_ERROR)
+    return url
 
 
 def _plain(value: str, limit: int, *, header: bool = False) -> str:
@@ -37,7 +53,7 @@ def validate_content(values: dict, channels: tuple[str, ...]) -> dict:
                'telegram': _plain(values.get('telegram', ''), 2000),
                'cta': _plain(values.get('cta') or 'Открыть план', 50, header=True)}
     path = (values.get('path') or '/dashboard').strip()
-    if path not in CTA_PATHS or not site_url_from_path(path):
+    if path not in CTA_PATHS:
         raise ValueError('Выберите страницу LLT для кнопки.')
     content['path'] = path
     if 'email' in channels and (not content['subject'] or not (legacy or content['email'])):
@@ -54,13 +70,16 @@ def snapshot(user: User) -> dict:
     lesson = Lessons.query.get(progress.lesson_id) if progress else None
     return {'name': user.username or 'ученик', 'streak': str(stats.current_streak_days or 0) if stats else '0',
             'next_lesson': lesson.title if lesson else 'следующий урок в плане',
-            'plan_url': site_url_from_path('/dashboard') or canonical_external_url(FALLBACK_PLAN)}
+            'plan_url': require_mailing_site_url()}
 
 
 def personalize(content: dict, user: User, now: datetime) -> dict:
     from app.reminders.routes import REMINDER_CAMPAIGNS, _reminder_links
 
     values = snapshot(user)
+    target = site_url_from_path(content['path'])
+    if target is None:
+        raise ValueError('Выберите страницу LLT для кнопки.')
     def substitute(value: str) -> str:
         return PLACEHOLDER.sub(lambda match: values[match.group(1)], value)
 
@@ -68,7 +87,7 @@ def personalize(content: dict, user: User, now: datetime) -> dict:
     for key, limit in (('subject', 255), ('cta', 64)):
         result[key] = ' '.join(result[key].split())[:limit]
     result['telegram'] = result['telegram'][:4000]
-    result.update(user={'username': user.username}, now=now, url=site_url_from_path(content['path']) or values['plan_url'],
+    result.update(user={'username': user.username}, now=now, url=target,
                   links={'settings': canonical_external_url('study.settings')})
     legacy = content['legacy']
     if legacy:

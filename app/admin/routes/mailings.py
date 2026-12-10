@@ -13,8 +13,11 @@ from werkzeug.datastructures import MultiDict
 
 from app.admin.audit import log_admin_action
 from app.admin.utils.decorators import admin_required
-from app.reminders.mailing_content import CTA_PATHS, personalize, validate_content
-from app.reminders.mailing_models import MailingRule, MailingRun, MailingSegment, MailingTemplate
+from app.reminders.mailing_content import (
+    CTA_PATHS, SITE_URL_BLOCKED, SITE_URL_ERROR, MailingConfigurationError, mailing_site_url, personalize,
+    require_mailing_site_url, validate_content,
+)
+from app.reminders.mailing_models import MailingDelivery, MailingRule, MailingRun, MailingSegment, MailingTemplate
 from app.reminders.mailing_service import MAX_RECIPIENTS, add_run, lock_user, naive, summarize
 from app.reminders.routes import REMINDER_CAMPAIGNS
 from app.reminders.segments import CHANNELS, FIELDS, PRESETS, learner_query, select_recipients, validate_filters
@@ -85,6 +88,14 @@ def no_store(response: Response) -> Response:
     return response
 
 
+@mailings_bp.context_processor
+def mailing_configuration() -> dict:
+    blocked = not mailing_site_url() or MailingDelivery.query.filter_by(
+        state='queued', reason=SITE_URL_BLOCKED,
+    ).with_entities(MailingDelivery.id).first() is not None
+    return {'mailing_configuration_error': SITE_URL_ERROR if blocked else None}
+
+
 @mailings_bp.get('/')
 @admin_required
 def index() -> ResponseReturnValue:
@@ -118,6 +129,8 @@ def compose() -> ResponseReturnValue:
     values = request.form
     action = values.get('action')
     try:
+        if action in {'preview', 'test', 'confirm', 'launch'}:
+            require_mailing_site_url()
         channel = _channel(values)
         filters = _filters(values)
         content = validate_content(values, CHANNELS[channel]) if action != 'save_segment' else None
@@ -198,7 +211,10 @@ def compose() -> ResponseReturnValue:
 def update_rule(key: str) -> ResponseReturnValue:
     if key not in RULES:
         abort(404)
+    enabled = request.form.get('enabled') == 'yes'
     try:
+        if enabled:
+            require_mailing_site_url()
         channel = _channel(request.form)
         if channel == 'both':
             raise ValueError('Выберите один канал для правила.')
@@ -209,11 +225,14 @@ def update_rule(key: str) -> ResponseReturnValue:
             raise ValueError('Проверьте час доставки и число дней.')
         settings = {'hour': hour, 'silent': silent, 'repeat': repeat, 'channel': channel,
                     'content': validate_content(request.form, CHANNELS[channel])}
+    except MailingConfigurationError as error:
+        flash(str(error), 'danger')
+        return redirect(url_for('.index', _anchor='rules'))
     except (TypeError, ValueError):
         flash('Проверьте время, пороги и текст правила.', 'danger')
         return redirect(url_for('.index', _anchor='rules'))
     rule = MailingRule.query.filter_by(key=key).with_for_update().first() or MailingRule(key=key)
-    rule.enabled = request.form.get('enabled') == 'yes'
+    rule.enabled = enabled
     rule.settings = settings
     db.session.add(rule)
     log_admin_action(current_user.id, 'mailing.update_rule', f'mailing_rule.{key}', None, required=True)

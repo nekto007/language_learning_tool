@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.admin.services.growth_service import utc
 from app.auth.models import User
+from app.reminders.mailing_content import mailing_site_url
 from app.reminders.mailing_models import MailingRule, MailingRuleFire
 from app.reminders.mailing_service import add_run, claim_day, email_cooldown, lock_user, naive, zone_for
 from app.reminders.segments import candidate_rows, eligible_channels, latest_learning
@@ -28,7 +29,7 @@ def rule_matches(key: str, user: User, last: datetime | None, settings: dict, no
 
 def enqueue_rule(key: str, now: datetime) -> None:
     rule = db.session.get(MailingRule, key)
-    if not rule or not rule.enabled:
+    if not rule or not rule.enabled or not mailing_site_url():
         db.session.rollback()
         return
     settings = rule.settings

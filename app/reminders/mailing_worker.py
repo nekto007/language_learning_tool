@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from flask import current_app
 
 from app.auth.deletion_access import learning_suspended
-from app.reminders.mailing_content import personalize
+from app.reminders.mailing_content import SITE_URL_BLOCKED, mailing_site_url, personalize, require_mailing_site_url
 from app.reminders.mailing_models import MailingDelivery, MailingRule
 from app.reminders.mailing_service import email_cooldown, lock_user, naive, next_window
 from app.reminders.segments import eligible_channels
@@ -80,7 +80,7 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
             return None
 
     # Render from the configured origin even in a background app context.
-    origin = canonical_external_url('words.dashboard')
+    origin = require_mailing_site_url()
     with current_app.test_request_context(base_url=origin):
         context = personalize(run.content, user, now)
     track = None if run.is_test else lambda target: _link(delivery.token, target)
@@ -133,6 +133,14 @@ def process_queue(now: datetime | None = None, limit: int = 100) -> int:
     MailingDelivery.query.filter_by(state='claimed').filter(
         MailingDelivery.claimed_at < initial - timedelta(minutes=5)
     ).update({'state': 'unknown', 'reason': 'worker_lost', 'resolved_at': initial})
+    if not mailing_site_url():
+        blocked = MailingDelivery.query.filter_by(state='queued').filter(
+            MailingDelivery.due_at <= initial, MailingDelivery.reason.is_distinct_from(SITE_URL_BLOCKED),
+        ).update({'reason': SITE_URL_BLOCKED}, synchronize_session=False)
+        db.session.commit()
+        if blocked:
+            current_app.logger.warning('Mailing queue blocked by missing or invalid SITE_URL')
+        return 0
     db.session.commit()
     processed = 0
     for _ in range(limit):
@@ -144,6 +152,8 @@ def process_queue(now: datetime | None = None, limit: int = 100) -> int:
             break
         delivery_id = row.id
         try:
+            if row.reason == SITE_URL_BLOCKED:
+                row.reason = None
             outbound = prepare(row, moment)
         except Exception as error:
             db.session.rollback()

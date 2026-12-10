@@ -5,6 +5,7 @@
 <div class="mailings-page">
   <a href="{{ url_for('.index') }}">К рассылкам</a>
   <h1>{{ label }}</h1>
+  {% if mailing_configuration_error %}<p class="alert alert-warning" role="alert">{{ mailing_configuration_error }}</p>{% endif %}
   <section class="mailings-card">
     <h2>{{ 'Отправка идёт' if totals.get('queued') or totals.get('claimed') else 'Результаты отправки' }}</h2>
     <dl class="mailings-grid">

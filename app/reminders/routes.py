@@ -721,7 +721,7 @@ def send_reminders():
         return redirect(url_for('reminders.reminder_dashboard'))
 
     from hashlib import sha256
-    from app.reminders.mailing_content import validate_content
+    from app.reminders.mailing_content import require_mailing_site_url, validate_content
     from app.reminders.mailing_service import MAX_RECIPIENTS, add_run
     from app.reminders.segments import email_eligible
 
@@ -738,6 +738,7 @@ def send_reminders():
         flash('Среди выбранных пользователей больше нет доступных получателей.', 'warning')
     else:
         try:
+            require_mailing_site_url()
             content = validate_content({'subject': custom_subject, 'legacy': reminder_template}, ('email',))
         except ValueError as error:
             flash(str(error), 'warning')

@@ -249,14 +249,15 @@ INFORMATIONAL_KINDS = frozenset({'tgn_morning', 'tgn_wotd', 'tgn_weekly', 'tgn_e
 
 
 def send_retention_notifications(now: datetime, *, kinds: set[str]) -> None:
-    from flask import current_app
-
+    from app.reminders.mailing_content import mailing_site_url
     from app.reminders.mailing_models import MailingDelivery
     from app.reminders.mailing_service import add_run, claim_day, lock_user, naive
     from app.telegram.bot import submit_message
     from app.utils.db import db
 
-    site_url = current_app.config.get('SITE_URL') or ''
+    site_url = mailing_site_url()
+    if not site_url:
+        return
     links = TelegramUser.query.filter_by(is_active=True).all()
     for link in links:
         if not ((link.streak_alert and kinds & {'tgn_streak', 'tgn_repair'}) or

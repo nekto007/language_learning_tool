@@ -6,6 +6,7 @@
 {% block content %}
 <div class="mailings-page">
   <h1>Рассылки 2.0</h1>
+  {% if mailing_configuration_error %}<p class="alert alert-warning" role="alert">{{ mailing_configuration_error }}</p>{% endif %}
   <nav class="mailings-links" aria-label="Рассылки">
     <a href="#composer">Новая рассылка</a><a href="#rules">Сценарии</a><a href="#runs">История запусков</a>
   </nav>
