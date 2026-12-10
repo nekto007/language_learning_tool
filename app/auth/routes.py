@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app import limiter
 from app.auth.forms import LoginForm, RegistrationForm, RequestResetForm, ResetPasswordForm
 from app.auth.models import PasswordResetToken, ReferralLog, User
+from app.auth.signup_failures import record_signup_failure
 from app.utils.db import db
 from app.utils.email_utils import email_sender
 from config.settings import Config
@@ -252,6 +253,7 @@ def reset_password(token):
         return redirect(url_for('auth.reset_request', **auth_context))
 
     form = ResetPasswordForm()
+    form.account = user
     if form.validate_on_submit():
         # Atomically mark token as used to prevent race conditions.
         # The conditional UPDATE ensures only one concurrent request can consume the token.
@@ -463,9 +465,14 @@ def register():
             return resp
         except IntegrityError as e:
             db.session.rollback()
-            err_str = str(e.orig).lower() if hasattr(e, 'orig') and e.orig else str(e).lower()
-            if 'email' in err_str:
-                logger.warning("Duplicate email registration attempt: %s", form.email.data)
+            constraint = getattr(getattr(e.orig, 'diag', None), 'constraint_name', '') or ''
+            if not constraint:
+                constraint = {
+                    'UNIQUE constraint failed: users.email': 'users_email_key',
+                    'UNIQUE constraint failed: users.username': 'users_username_key',
+                }.get(str(e.orig))
+            if constraint == 'users_email_key':
+                record_signup_failure('web', ['email_taken'])
                 learner_count = User.query.filter_by(active=True).count()
                 flash('Этот email уже зарегистрирован. Попробуйте войти.', 'danger')
                 return render_template('auth/register.html', form=form,
@@ -473,12 +480,16 @@ def register():
                                        level_param=level_param,
                                        entry_param=entry_param,
                                        ref_param=ref_param, auth_context=auth_context, next_url=next_url), 400
-            logger.error("Registration IntegrityError: %s", e, exc_info=True)
+            record_signup_failure('web', ['username_taken' if constraint == 'users_username_key' else 'other'])
+            logger.error("Registration IntegrityError")
             flash('Регистрация не удалась. Попробуйте позже.', 'danger')
-        except SQLAlchemyError as e:
+        except SQLAlchemyError:
             db.session.rollback()
-            logger.error("Registration failed: %s", e, exc_info=True)
+            record_signup_failure('web', ['other'])
+            logger.error("Registration failed")
             flash('Регистрация не удалась. Попробуйте позже.', 'danger')
+    elif request.method == 'POST':
+        record_signup_failure('web', form.signup_failure_codes())
 
     # Social proof
     learner_count = User.query.filter_by(active=True).count()

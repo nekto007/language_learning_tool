@@ -374,6 +374,10 @@ def create_app(config_class=Config):
         from flask import jsonify, request
 
         mark_csrf_failure()
+        if request.method == 'POST' and request.endpoint == 'auth.register':
+            from app.auth.signup_failures import record_signup_failure
+
+            record_signup_failure('web', ['csrf'])
         # Return JSON for AJAX requests and API endpoints
         is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
         is_api = request.path.startswith('/api/')

@@ -17,6 +17,7 @@ from unittest.mock import patch, MagicMock
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.auth.models import User
+from app.auth.signup_failures import SignupFailure
 from app.utils.db import db
 
 
@@ -179,8 +180,8 @@ class TestRegister:
         r = client.post('/register', data={
             'username': f'newuser_{unique}',
             'email': f'newuser_{unique}@example.com',
-            'password': 'Xk9$mP2vL!qw',
-            'password2': 'Xk9$mP2vL!qw',
+            'password': 'Привет2025',  # noqa: RUF001
+            'password2': 'Привет2025',  # noqa: RUF001
         }, follow_redirects=False)
         assert r.status_code == 302
 
@@ -450,10 +451,10 @@ class TestPasswordResetSingleUse:
         with client.application.app_context():
             token = get_reset_token(test_user.id)
 
-        # Submit the reset form (password must pass strength check: no sequences like 123)
+        # Submit the reset form
         r = client.post(f'/reset_password/{token}', data={
-            'password': 'Xk9$mP2vL!qw',
-            'password2': 'Xk9$mP2vL!qw',
+            'password': 'Привет2025',  # noqa: RUF001
+            'password2': 'Привет2025',  # noqa: RUF001
         }, follow_redirects=False)
         assert r.status_code == 302
 
@@ -526,8 +527,8 @@ class TestAuthExceptionHandling:
                     # and would never reach the commit this test is about.
                     authenticated_client.post('/change-password', data={
                         'current_password': 'testpass123',
-                        'new_password': 'Brand-New-Pass9',
-                        'confirm_password': 'Brand-New-Pass9',
+                        'new_password': 'Leto2025x',
+                        'confirm_password': 'Leto2025x',
                     })
                 except Exception:
                     pass
@@ -780,3 +781,35 @@ class TestRateLimits:
         assert limit_n <= 10, (
             f"register rate limit ({limit_n}/min) is too lenient; must be ≤ 10 to resist abuse"
         )
+
+
+def test_register_records_anonymous_failure_and_metrika_goal(client, db_session, monkeypatch) -> None:
+    monkeypatch.setitem(client.application.config, 'GOOGLE_ANALYTICS_ID', '')
+    monkeypatch.setitem(client.application.config, 'TESTING', False)
+    monkeypatch.setitem(client.application.config, 'YANDEX_METRIKA_ID', '114597985')
+    last_id = db_session.query(db.func.max(SignupFailure.id)).scalar() or 0
+    values = {
+        'username': 'private_learner',
+        'email': 'private_learner@example.com',
+        'password': 'Ab1',
+        'password2': 'Ab1',
+    }
+    response = client.post('/register', data=values, base_url='https://llt-english.com',
+                           environ_overrides={'REMOTE_ADDR': '192.0.2.18'})
+    assert response.status_code == 200
+    event = SignupFailure.query.filter(SignupFailure.id > last_id).one()
+    assert {column.name for column in event.__table__.columns} == {'id', 'created_at', 'platform', 'reasons'}
+    assert event.platform == 'web'
+    assert event.reasons == ['password_too_short']
+    assert b'(["password_too_short"]).forEach' in response.data
+    reload = client.get('/register', base_url='https://llt-english.com')
+    assert b'(["password_too_short"]).forEach' not in reload.data
+
+
+def test_registration_csrf_failure_is_recorded_once(client, db_session, monkeypatch) -> None:
+    monkeypatch.setitem(client.application.config, 'WTF_CSRF_ENABLED', True)
+    last_id = db_session.query(db.func.max(SignupFailure.id)).scalar() or 0
+    response = client.post('/register', data={}, follow_redirects=True)
+    assert response.status_code == 200
+    event = SignupFailure.query.filter(SignupFailure.id > last_id).one()
+    assert (event.platform, event.reasons) == ('web', ['csrf'])

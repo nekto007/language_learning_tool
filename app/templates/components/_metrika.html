@@ -1,9 +1,15 @@
 {% if metrika %}
 <script id="llt-metrika-config" type="application/json" nonce="{{ csp_nonce }}">{{ metrika|tojson }}</script>
-<script src="{{ url_for('static', filename='js/metrika.js') }}?v=20261123a" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='js/metrika.js') }}?v=20261211a" nonce="{{ csp_nonce }}"></script>
 <script nonce="{{ csp_nonce }}">
-  ({{ pending_gtag_events|default([], true)|map(attribute='name')|list|tojson }}).forEach(function (name) {
-    window.lltMetrikaGoal(name);
-  });
+  if (window.lltMetrikaGoal) {
+    {% set events = pending_gtag_events|default([], true) %}
+    ({{ events|rejectattr('name', 'equalto', 'signup_failed')|map(attribute='name')|list|tojson }}).forEach(function (name) {
+      window.lltMetrikaGoal(name);
+    });
+    ({{ events|selectattr('name', 'equalto', 'signup_failed')|map(attribute='params.reason', default='')|list|tojson }}).forEach(function (reason) {
+      window.lltMetrikaGoal('signup_failed', { reason: reason });
+    });
+  }
 </script>
 {% endif %}

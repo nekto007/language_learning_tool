@@ -1,4 +1,4 @@
-/* Bounded funnel goals. No account ids, answers, form values or event params. */
+/* Bounded funnel goals with an allowlisted signup failure reason. */
 (function () {
     'use strict';
     var element = document.getElementById('llt-metrika-config');
@@ -9,22 +9,35 @@
 
     var allowed = new Set([
         'landing_preview_started', 'landing_preview_answered', 'landing_registration_click',
-        'study_start_view', 'study_start_click', 'signup_completed',
+        'study_start_view', 'study_start_click', 'signup_completed', 'signup_failed',
         'learning_answered', 'lesson_completed'
+    ]);
+    var signupReasons = new Set([
+        'password_too_short', 'password_common', 'password_matches_identity', 'password_trivial',
+        'passwords_mismatch', 'username_taken', 'username_invalid', 'email_taken', 'email_invalid',
+        'csrf', 'other'
     ]);
     var oncePerPage = new Set();
     window.ym = window.ym || function () {
         (window.ym.a = window.ym.a || []).push(arguments);
     };
     window.ym.l = window.ym.l || Date.now();
-    window.lltMetrikaGoal = function (name) {
+    window.lltMetrikaGoal = function (name, params) {
         if (!allowed.has(name)) return;
         // First checked answer on this page, including an incorrect answer.
         if (name === 'learning_answered') {
             if (oncePerPage.has(name)) return;
             oncePerPage.add(name);
         }
-        try { window.ym(config.id, 'reachGoal', name); } catch (_) { /* optional analytics */ }
+        try {
+            if (name === 'signup_failed') {
+                if (params && signupReasons.has(params.reason)) {
+                    window.ym(config.id, 'reachGoal', name, { reason: params.reason });
+                }
+            } else {
+                window.ym(config.id, 'reachGoal', name);
+            }
+        } catch (_) { /* optional analytics */ }
     };
 
     window.ym(config.id, 'init', config.options);

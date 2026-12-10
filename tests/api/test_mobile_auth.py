@@ -121,6 +121,32 @@ def test_weak_password_missing_consent_and_malformed_input_do_not_create_proof(
     assert MobileAuthChallenge.query.count() == before
 
 
+@pytest.mark.parametrize("password", ["Moscow2025", "Привет2025", "Kotik2024!", "Leto2025x"])  # noqa: RUF001
+def test_register_start_accepts_the_shared_password_policy(native_app, password: str) -> None:
+    start(native_app.test_client(), password=password)
+
+
+@pytest.mark.parametrize(("password", "reason"), [
+    ("Ab1", "password_too_short"),
+    ("Moscow123", "password_trivial"),
+    ("moscow2025", "other"),
+])
+def test_register_start_records_anonymous_failure(native_app, password: str, reason: str) -> None:
+    from app.auth.signup_failures import SignupFailure
+    from app.utils.db import db
+
+    last_id = db.session.query(db.func.max(SignupFailure.id)).scalar() or 0
+    response = native_app.test_client().post(PREFIX + "/register/start", json={
+        "username": "private_learner",
+        "email": address(),
+        "password": password,
+        "terms_accepted": True,
+    })
+    assert response.status_code == 400
+    event = SignupFailure.query.filter(SignupFailure.id > last_id).one()
+    assert (event.platform, event.reasons) == ("mobile", [reason])
+
+
 def test_wrong_code_attempts_persist_and_lock_after_five(native_app):
     from app.auth.mobile_models import MobileAuthChallenge
 

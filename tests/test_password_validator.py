@@ -53,11 +53,20 @@ class TestPasswordStrengthValidator:
         assert is_valid is False
         assert any("строчн" in err for err in errors)
 
-    def test_no_special_chars(self):
-        """Тест пароля без специальных символов"""
-        is_valid, errors = PasswordStrengthValidator.validate_password("WeakPass123")
-        assert is_valid is False
-        assert any("специальн" in err for err in errors)
+    @pytest.mark.parametrize("password", ["Moscow2025", "Привет2025", "Kotik2024!", "Leto2025x"])  # noqa: RUF001
+    def test_accepts_unicode_letters_and_optional_special_characters(self, password: str) -> None:
+        assert PasswordStrengthValidator.validate_password(password) == (True, [])
+
+    @pytest.mark.parametrize(("password", "error"), [
+        ("moscow2025", "заглавную"),
+        ("Moscowcity", "цифру"),
+        ("Moscow123", "последовательности"),
+        ("Ab1", "минимум 8"),
+    ])
+    def test_existing_rules_still_apply(self, password: str, error: str) -> None:
+        valid, errors = PasswordStrengthValidator.validate_password(password)
+        assert not valid
+        assert any(error in message for message in errors)
 
     def test_common_password(self):
         """Тест распространенного слабого пароля"""
@@ -68,21 +77,17 @@ class TestPasswordStrengthValidator:
     def test_password_matches_username(self):
         """Тест пароля, совпадающего с именем пользователя"""
         is_valid, errors = PasswordStrengthValidator.validate_password(
-            "testuser",
-            username="testuser"
+            "Moscow2025",
+            username="moscow2025"
         )
         assert is_valid is False
-        # Будет несколько ошибок, включая совпадение с username
         assert any("имен" in err.lower() for err in errors)
 
-    def test_password_matches_email(self):
-        """Тест пароля, совпадающего с частью email"""
-        is_valid, errors = PasswordStrengthValidator.validate_password(
-            "testuser",
-            email="testuser@example.com"
-        )
-        assert is_valid is False
-        assert any("email" in err for err in errors)
+    @pytest.mark.parametrize("password", ["Moscow2025", "Moscow2025@example.com"])
+    def test_password_matches_email(self, password: str) -> None:
+        valid, errors = PasswordStrengthValidator.validate_password(password, email="moscow2025@example.com")
+        assert not valid
+        assert any("email" in error for error in errors)
 
     def test_sequential_numbers(self):
         """Тест пароля с последовательными числами"""
@@ -123,7 +128,7 @@ class TestPasswordStrengthValidator:
         is_valid, errors = PasswordStrengthValidator.validate_password("weak")
         assert is_valid is False
         # Должно быть несколько ошибок
-        assert len(errors) > 3
+        assert len(errors) >= 3
 
     def test_edge_case_exactly_8_chars(self):
         """Тест пароля ровно 8 символов"""
