@@ -118,24 +118,31 @@ def summarize(run_ids: list[int], now: datetime) -> dict:
     for channel, state, count, opens, clicks in rows:
         totals.update({state: count, f'{channel}_{state}': count, 'opens': opens, 'clicks': clicks, 'total': count})
     totals['delivered_unknown'] = totals['accepted']
-    first = dict(db.session.query(MailingDelivery.user_id, func.min(MailingDelivery.resolved_at))
-                 .join(MailingRun).filter(MailingDelivery.run_id.in_(run_ids), MailingRun.is_test.is_(False),
-                                         MailingDelivery.state == 'accepted')
-                 .group_by(MailingDelivery.user_id).all())
-    if not first:
+    # Every accepted contact opens its own 7-day window: a rule that reaches a learner
+    # on day 1 and again on day 15 must count a return on day 16 too.
+    accepted: dict[int, list[datetime]] = {}
+    for user_id, at in (db.session.query(MailingDelivery.user_id, MailingDelivery.resolved_at)
+                        .join(MailingRun).filter(MailingDelivery.run_id.in_(run_ids), MailingRun.is_test.is_(False),
+                                                 MailingDelivery.state == 'accepted',
+                                                 MailingDelivery.resolved_at.isnot(None))):
+        accepted.setdefault(user_id, []).append(at)
+    if not accepted:
         return dict(totals)
     window = timedelta(days=7)
-    totals['maturing'] = sum(naive(now) < at + window for at in first.values())
-    registrations = dict(db.session.query(User.id, User.created_at).filter(User.id.in_(first)).all())
+    moment = naive(now)
+    # A learner is still maturing while their latest window is open.
+    totals['maturing'] = sum(moment < max(times) + window for times in accepted.values())
+    registrations = dict(db.session.query(User.id, User.created_at).filter(User.id.in_(accepted)).all())
 
     def in_window(user_id: int, at: datetime) -> bool:
-        return first[user_id] < at < first[user_id] + window
+        return any(start < at < start + window for start in accepted.get(user_id, ()))
 
     totals['returned'] = len({uid for uid, at in learning_evidence(db.session, registrations, now)
                               if in_window(uid, naive(at))})
+    earliest = min(at for times in accepted.values() for at in times)
     closed = db.session.query(DailyPlanLog.user_id, DailyPlanLog.secured_at).filter(
-        DailyPlanLog.user_id.in_(first), DailyPlanLog.secured_at > min(first.values()),
-        DailyPlanLog.secured_at <= naive(now),
+        DailyPlanLog.user_id.in_(accepted), DailyPlanLog.secured_at > earliest,
+        DailyPlanLog.secured_at <= moment,
     )
     totals['secured'] = len({uid for uid, at in closed if in_window(uid, at)})
     return dict(totals)

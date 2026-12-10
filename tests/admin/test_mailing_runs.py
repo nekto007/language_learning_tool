@@ -233,3 +233,24 @@ def url_for_path(app, endpoint: str) -> str:
     rule = next(rule for rule in app.url_map.iter_rules() if rule.endpoint == endpoint)
     return rule.rule
 
+
+def test_repeated_rule_contacts_each_open_a_follow_up_window(db_session, test_user):
+    from app.daily_plan.models import DailyPlanLog
+    from app.reminders.mailing_service import add_run
+    from app.study.models import StudySession
+
+    now = datetime.now(UTC)
+    test_user.created_at = naive(now - timedelta(days=30))
+    runs = []
+    for key, days_ago in (('return-first', 20), ('return-second', 5)):
+        run, _ = add_run(key, None, [(test_user, ('email',))], {}, {}, now, now)
+        for delivery in run.deliveries:
+            delivery.state, delivery.resolved_at = 'accepted', naive(now - timedelta(days=days_ago))
+        runs.append(run.id)
+    activity = naive(now - timedelta(days=4))  # after the second contact, long after the first window
+    db_session.add(DailyPlanLog(user_id=test_user.id, plan_date=activity.date(), secured_at=activity))
+    db_session.add(StudySession(user_id=test_user.id, session_type='flashcards', words_studied=3, end_time=activity))
+    db_session.flush()
+    totals = summarize(runs, now)
+    assert totals['returned'] == totals['secured'] == 1
+    assert totals['maturing'] == 1  # the second window is still open
