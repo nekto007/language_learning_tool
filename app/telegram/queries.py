@@ -1156,7 +1156,13 @@ def get_daily_summary(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
     latest_lesson_score = None
     latest_lesson_title = None
     if lessons_completed:
-        last_lp = max(lessons_completed, key=lambda lp: lp.completed_at or datetime.min)
+        # A completion written earlier in the same request is still aware in memory,
+        # while rows loaded from the naive column are not; compare both as naive UTC.
+        def _completed(lp: LessonProgress) -> datetime:
+            value = lp.completed_at or datetime.min
+            return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
+        last_lp = max(lessons_completed, key=_completed)
         latest_lesson_score = last_lp.score
         lesson_obj = Lessons.query.get(last_lp.lesson_id)
         if lesson_obj:
