@@ -1,7 +1,7 @@
 {% extends "books/reader_base.html" %}
 {% from "books/_chapter_label.html" import chapter_label %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-reader-single-deck') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/books/reader_simple.css', v='20261210-reader-finish') }}">
 {% if book.is_short_reading %}<link rel="stylesheet" href="{{ url_for('static', filename='css/books/short_reading.css', v='20261209-brand-5') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ current_chapter.title or book.title }} · {{ book.title }}{% endblock %}
@@ -84,7 +84,8 @@
     </div>
     <div class="rdr-reading">
     <main class="rdr-body" id="readerBody" tabindex="0" aria-label="Область чтения"
-          data-saved-offset="{{ known_offset }}"{% if not can_track_reading %} data-disable-reading="true"{% endif %}
+          data-saved-offset="{{ known_offset }}" data-reader-account="{{ current_user.id }}"{% if not can_track_reading %} data-disable-reading="true"{% endif %}
+          {% if reader_position_url %}data-position-url="{{ reader_position_url }}"{% endif %}
           {% if chapter_revision %}data-revision="{{ chapter_revision }}"{% endif %}
           {% if sentence_url %}data-sentence-endpoint="{{ sentence_url }}"{% endif %}>
         <article class="rdr-content">
@@ -201,7 +202,9 @@
     </ol>
 </dialog>
 
-<dialog class="rdr-panel" id="readerSettings" aria-labelledby="readerSettingsTitle">
+<dialog class="rdr-panel" id="readerSettings" aria-labelledby="readerSettingsTitle"
+        data-preferences="{{ reader_preferences|tojson|forceescape }}"
+        data-save-url="{{ url_for('books_api.save_reader_preferences') }}">
     <header class="rdr-panel-header">
         <h2 id="readerSettingsTitle">Оформление</h2>
         <button type="button" class="rdr-control" data-reader-close aria-label="Закрыть настройки">×</button>
@@ -223,6 +226,8 @@
                 <label data-theme-choice="dark"><input type="radio" name="reader-theme" value="dark"> Ночная</label>
             </div>
         </fieldset>
+        <label><input id="reader-highlight-words" type="checkbox" checked> Подсвечивать мои слова</label>
+        <p id="reader-preferences-status" role="status" hidden></p>
         <button type="button" class="rdr-bottom-btn" id="reader-reset">Сбросить оформление</button>
     </div>
 </dialog>
@@ -266,6 +271,11 @@ const chapterParagraphs = [...chapterContent.children];
 const bookmarkKey = {{ ('llt:reader-position:' ~ current_user.id ~ ':' ~ book.id ~ ':' ~ current_chapter.id) | tojson }};
 const chapterRevision = readerBody.dataset.revision;
 let bookmarkDirty = false;
+let bookmarkTimer = null;
+let bookmarkPending = null;
+let bookmarkSending = false;
+const savedPosition = {{ reader_position|default(none)|tojson }};
+let bookmarkVersion = savedPosition?.version ?? 0;
 let accountChanged = false;
 const bookProgress = document.getElementById('book-progress');
 let saveTimeout;
@@ -337,9 +347,22 @@ function savedAnchor() {
 
 const requestedParagraph = {{ context_paragraph | tojson }};
 const requestedOffset = {{ context_offset | tojson }};
+const activeChapter = {{ current_chapter.id|tojson }};
+function serverAnchor() {
+    if (!savedPosition || savedPosition.chapter_id !== activeChapter) return null;
+    if (savedPosition.revision === chapterRevision && chapterParagraphs[savedPosition.paragraph]) {
+        // The very start of the first paragraph is how the top of the chapter is stored.
+        if (savedPosition.paragraph === 0 && savedPosition.fraction === 0) return {paragraph: -1, fraction: 0};
+        return {paragraph: savedPosition.paragraph, fraction: savedPosition.fraction};
+    }
+    if (savedPosition.revision === null && chapterParagraphs.length) {
+        return {paragraph: Math.floor(savedPosition.offset_pct * (chapterParagraphs.length - 1)), fraction: 0};
+    }
+    return null;
+}
 let anchor = Number.isInteger(requestedParagraph) && chapterParagraphs[requestedParagraph]
     ? {paragraph: requestedParagraph, fraction: 0, offset: requestedOffset}
-    : savedAnchor();
+    : serverAnchor() ?? savedAnchor();
 
 function sourceLineOffset(paragraph, offset) {
     if (!Number.isInteger(offset) || offset < 0) return 0;
@@ -385,6 +408,8 @@ function updateProgress() {
     if (accountChanged || !chapterContent.offsetHeight) return;
     anchor = currentAnchor();
     bookmarkDirty = true;
+    clearTimeout(bookmarkTimer);
+    bookmarkTimer = setTimeout(storeBookmark, 1200);
     const offset = Math.max(0, readerBody.scrollTop - chapterStart()) / chapterContent.offsetHeight;
     readingOffset = guardedReadingOffset(offset);
     if (readingOffset <= Math.max(storedOffset, pendingOffset ?? 0)) return;
@@ -478,14 +503,56 @@ readerBody.addEventListener('scroll', updateProgress);
 window.addEventListener('llt:account-changed', () => {
     accountChanged = true;
     clearTimeout(saveTimeout);
+    clearTimeout(bookmarkTimer);
     document.querySelector('dialog[open]')?.close();
 });
+async function flushBookmark() {
+    if (bookmarkSending || !bookmarkPending || accountChanged || !readerBody.dataset.positionUrl) return;
+    const values = bookmarkPending;
+    bookmarkPending = null;
+    bookmarkSending = true;
+    let failed = false;
+    try {
+        const response = await fetch(readerBody.dataset.positionUrl, {
+            method: 'PATCH', credentials: 'same-origin', keepalive: true,
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}'},
+            body: JSON.stringify({...values, version: bookmarkVersion}),
+        });
+        if (response.status === 409) {
+            const {resume} = await response.json();
+            bookmarkVersion = resume?.version ?? 0;
+            bookmarkPending = null;
+        } else if (response.ok) {
+            const {resume} = await response.json();
+            bookmarkVersion = resume.version;
+        } else {
+            throw new Error('reader position');
+        }
+    } catch (_) {
+        failed = true;
+        bookmarkPending ??= values;
+    } finally {
+        bookmarkSending = false;
+        if (!failed && bookmarkPending) void flushBookmark();
+    }
+}
+
 function storeBookmark() {
     if (!bookmarkDirty || !chapterRevision || accountChanged) return;
+    bookmarkDirty = false;
     try {
         localStorage.setItem(bookmarkKey, JSON.stringify({revision: chapterRevision, ...anchor}));
-    } catch (_) { /* The server still receives monotonic progress. */ }
+    } catch (_) { /* A closed storage still allows the account bookmark. */ }
+    // The top-of-chapter sentinel (-1) is a real position too: persist it as the
+    // first paragraph, or the account would keep sending the reader back down.
+    if (anchor && chapterParagraphs.length) {
+        const top = anchor.paragraph < 0;
+        bookmarkPending = {revision: chapterRevision, paragraph: top ? 0 : anchor.paragraph,
+            fraction: top ? 0 : anchor.fraction};
+        void flushBookmark();
+    }
 }
+window.addEventListener('online', flushBookmark);
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) storeBookmark();
 });
@@ -1058,6 +1125,8 @@ window.addEventListener('pagehide', () => {
 {% endif %}
 
 // Word translation
+const readerHighlights = {{ reader_highlights|default({})|tojson }};
+
 function makeWordsClickable() {
     const walker = document.createTreeWalker(chapterContent, NodeFilter.SHOW_TEXT);
     const textNodes = [];
@@ -1076,7 +1145,9 @@ function makeWordsClickable() {
             span.dataset.word = word;
             span.tabIndex = -1;
             span.setAttribute('role', 'button');
-            span.setAttribute('aria-label', 'Перевести: ' + word);
+            const state = Object.hasOwn(readerHighlights, word.toLowerCase()) ? readerHighlights[word.toLowerCase()] : '';
+            if (state) span.dataset.learningState = state;
+            span.setAttribute('aria-label', 'Перевести: ' + word + (state ? '. ' + readerWordStatus[state] : ''));
             fragment.append(span);
             words.push(span);
             end = index + word.length;
@@ -1144,6 +1215,7 @@ readerBody.addEventListener('scroll', anchorWordPanel, {passive: true});
 window.addEventListener('resize', anchorWordPanel);
 
 let wordPanelRevision = 0;
+const readerWordStatus = {learning: 'В изучении', mastered: 'Выучено'};
 let selectedReaderWord = null;
 let readerWordAudio = null;
 function hideTranslationPopup(restoreFocus = false) {
@@ -1200,7 +1272,7 @@ function handleWordClick(e) {
                 } catch (_) { /* A missing recording leaves the translation usable. */ }
             }
             if (data.already_in_learning ?? (data.status > 0)) {
-                document.getElementById('popupStatus').textContent = 'Уже в изучении';
+                document.getElementById('popupStatus').textContent = readerWordStatus[data.learning_state] || 'Уже в изучении';
             } else if (data.translation && Number.isInteger(data.id) && data.id > 0
                     && !document.getElementById('readerBody')?.dataset?.disableReading) {
                 const button = document.createElement('button');
@@ -1239,7 +1311,7 @@ function addToLearning(wordId, word) {
           if (revision !== wordPanelRevision) return;
           if (!data.success) throw new Error('save');
           document.getElementById('popupActions').replaceChildren();
-          document.getElementById('popupStatus').textContent = 'Уже в изучении';
+          document.getElementById('popupStatus').textContent = readerWordStatus[data.learning_state] || 'Уже в изучении';
       }).catch(() => {
           if (revision !== wordPanelRevision) return;
           button.disabled = false; button.textContent = 'Добавить в изучение';
@@ -1279,7 +1351,7 @@ document.addEventListener('keydown', (e) => {
 </script>
 {% if book.is_short_reading %}<script src="{{ url_for('static', filename='js/books/short_reading.js') }}?v=20261210-reader-stage-1"></script>{% endif %}
 {% if plan_mode %}<script src="{{ url_for('static', filename='js/linear-plan-context.js') }}"></script>{% endif %}
-<script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261209-brand-5') }}"></script>
+<script src="{{ url_for('static', filename='js/books/reader_preferences.js', v='20261210-reader-account') }}"></script>
 {% if sentence_url %}<script id="reader-sentence-ranges" type="application/json" nonce="{{ csp_nonce }}">{{ sentence_ranges|tojson }}</script>{% endif %}
 {% if phrase_url or sentence_url %}<script src="{{ url_for('static', filename='js/books/reader_selection.js', v='20261210-reader-single-deck') }}"></script>{% endif %}
 {% if current_chapter.audio_url %}

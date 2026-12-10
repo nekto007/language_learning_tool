@@ -334,6 +334,33 @@ class BlockVocab(db.Model):
         return f"<BlockVocab block={self.block_id} word={self.word_id}>"
 
 
+class ReaderPosition(db.Model):
+    """Last actual reading position, separate from earned chapter progress."""
+
+    __tablename__ = 'reader_positions'
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    book_id = Column(Integer, ForeignKey('book.id', ondelete='CASCADE'), primary_key=True)
+    chapter_id = Column(Integer, ForeignKey('chapter.id', ondelete='CASCADE'), nullable=False, index=True)
+    revision = Column(String(64), nullable=True)
+    paragraph = Column(Integer, nullable=True)
+    fraction = Column(Float, nullable=True)
+    offset_pct = Column(Float, nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
+    version = Column(Integer, nullable=False)
+    chapter = relationship('Chapter')
+
+    __table_args__ = (
+        CheckConstraint('offset_pct BETWEEN 0 AND 1', name='ck_reader_position_offset'),
+        CheckConstraint(
+            '(revision IS NULL AND paragraph IS NULL AND fraction IS NULL) OR '
+            '(revision IS NOT NULL AND paragraph IS NOT NULL AND paragraph >= 0 '
+            'AND fraction IS NOT NULL AND fraction BETWEEN 0 AND 1)',
+            name='ck_reader_position_anchor',
+        ),
+    )
+
+
 class UserChapterProgress(db.Model):
     """Reading position within a chapter"""
     __tablename__ = 'user_chapter_progress'

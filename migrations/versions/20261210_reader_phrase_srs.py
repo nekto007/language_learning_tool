@@ -10,7 +10,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = '20261210_reader_phrase_srs'
-down_revision = '20261210_reader_single_deck'
+down_revision = '20261210_reader_positions'
 branch_labels = None
 depends_on = None
 
