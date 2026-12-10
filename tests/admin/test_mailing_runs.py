@@ -8,9 +8,10 @@ from app.reminders.mailing_service import claim_day, naive, summarize
 from app.reminders.mailing_worker import Outcome, process_queue
 
 
-def test_composer_preview_and_confirmation_commit_once(admin_client, db_session, test_user):
+def test_composer_preview_and_confirmation_commit_once(admin_client, app, db_session, test_user, monkeypatch):
     from app.reminders.mailing_models import MailingSegment
 
+    monkeypatch.setitem(app.config, "SITE_URL", "https://llt-english.com")
     test_user.notify_email_reminders = True
     test_user.email_opted_out = False
     test_user.timezone = 'UTC'

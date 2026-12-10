@@ -434,11 +434,12 @@ def test_template_link_and_preview_do_not_send(admin_client):
     send.assert_not_called()
 
 
-def test_old_user_form_queues_and_records_handoff_results(admin_client, admin_user, db_session, monkeypatch):
+def test_old_user_form_queues_and_records_handoff_results(admin_client, admin_user, app, db_session, monkeypatch):
     from app.reminders.mailing_models import MailingDelivery, MailingRun
     from app.reminders.mailing_worker import Outcome, process_queue
     from app.reminders.routes import REMINDER_CAMPAIGNS
 
+    monkeypatch.setitem(app.config, 'SITE_URL', 'https://llt-english.com')
     sent, failed, recent = [_make_user(db_session, timezone='UTC') for _ in range(3)]
     now = datetime.now(timezone.utc).replace(hour=12)
     db_session.add(ReminderLog(
