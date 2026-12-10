@@ -24,6 +24,48 @@ def _event(client, visit, event, **extra):
     })
 
 
+_IPHONE_SAFARI = (
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+)
+_DESKTOP_CHROME = (
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+    'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+)
+
+
+@pytest.mark.parametrize(('method', 'user_agent'), [
+    ('GET', 'facebookexternalhit/1.1'),
+    ('GET', 'ClaudeBot'),
+    ('GET', 'Meta-ExternalAgent/1.1'),
+    ('GET', ''),
+    ('GET', 'Mozilla/5.0'),
+    ('HEAD', _DESKTOP_CHROME),
+])
+def test_landing_skips_visit_for_noninteractive_requests(client, db_session, method: str, user_agent: str) -> None:
+    before = db_session.query(LandingVisit).count()
+    response = client.open('/', method=method, headers={'User-Agent': user_agent})
+    assert response.status_code == 200
+    assert db_session.query(LandingVisit).count() == before
+    with client.session_transaction() as session:
+        assert 'landing_visit_id' not in session
+    if method == 'GET':
+        assert b'id="landing-preview"' in response.data
+        assert b'data-event-url=""' in response.data
+
+
+@pytest.mark.parametrize('user_agent', [_IPHONE_SAFARI, _DESKTOP_CHROME])
+def test_browser_landing_creates_visit_and_accepts_events(client, db_session, user_agent: str) -> None:
+    before = db_session.query(LandingVisit).count()
+    response = client.get('/', headers={'User-Agent': user_agent})
+    assert response.status_code == 200
+    assert b'data-event-url="/landing/events"' in response.data
+    assert db_session.query(LandingVisit).count() == before + 1
+    with client.session_transaction() as session:
+        visit = db_session.get(LandingVisit, session['landing_visit_id'])
+    assert _event(client, visit, 'preview_started').status_code == 204
+
+
 def test_reload_keeps_session_and_variant(client, db_session):
     visit = _visit(client, db_session)
     assert len(visit.id) == 43

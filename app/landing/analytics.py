@@ -5,7 +5,7 @@ import logging
 import secrets
 from datetime import datetime, timezone
 
-from flask import jsonify, request, session
+from flask import Request, jsonify, request, session
 from sqlalchemy.exc import DBAPIError
 
 from app import limiter
@@ -18,6 +18,22 @@ logger = logging.getLogger(__name__)
 PREVIEW_IDS = frozenset(PREVIEWS_BY_ID)
 _SESSION_KEY = 'landing_visit_id'
 _EVENTS = frozenset({'preview_started', 'preview_answered', 'registration_clicked'})
+
+_BOT_UA_MARKERS = (
+    'bot', 'crawl', 'spider', 'slurp', 'facebookexternalhit', 'meta-externalagent',
+    'preview', 'headless', 'python-requests', 'curl', 'wget', 'go-http-client',
+    'zgrab', 'censys', 'rootevidence',
+)
+
+
+def is_probable_bot(request: Request) -> bool:
+    """Identify non-interactive requests for landing visit analytics."""
+    user_agent = request.headers.get('User-Agent', '').strip().lower()
+    return (
+        request.method == 'HEAD'
+        or user_agent in ('', 'mozilla/5.0')
+        or any(marker in user_agent for marker in _BOT_UA_MARKERS)
+    )
 
 
 def _now():

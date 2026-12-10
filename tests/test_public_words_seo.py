@@ -5,6 +5,7 @@ import uuid
 from urllib.parse import quote
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.words.models import CollectionWords, Topic
 
@@ -139,11 +140,15 @@ class TestPublicWordRoute:
         assert 'application/ld+json' in html
         assert 'DefinedTerm' in html
 
-    def test_public_word_has_cta(self, client, sample_word):
+    def test_public_word_has_cta(self, client, sample_word) -> None:
         slug = sample_word.english_word.lower().replace(' ', '-')
         response = client.get(f'/dictionary/{slug}')
-        html = response.data.decode()
-        assert 'register' in html.lower() or 'auth/register' in html
+        assert response.status_code == 200
+        page = BeautifulSoup(response.data, 'html.parser')
+        for path in ('/register', '/login'):
+            links = page.select(f'#main-content a[href^="{path}?"]')
+            assert links
+            assert all('nofollow' in link.get('rel', []) for link in links)
 
     def test_public_word_404_for_nonexistent(self, client):
         response = client.get('/dictionary/nonexistentword99999')

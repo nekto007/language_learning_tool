@@ -64,7 +64,7 @@
   {% if not current_user.is_authenticated %}
   <div class="strk-cta">
     <p class="strk-cta__text">Начни свой стрик и учи английский каждый день!</p>
-    <a href="{{ url_for('auth.register') }}" class="strk-cta__btn">Начать бесплатно</a>
+    <a rel="nofollow" href="{{ url_for('auth.register') }}" class="strk-cta__btn">Начать бесплатно</a>
   </div>
   {% endif %}
 </div>

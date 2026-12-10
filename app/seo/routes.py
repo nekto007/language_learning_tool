@@ -310,6 +310,8 @@ def robots() -> Response:
         'Disallow: /dashboard\n'
         'Disallow: /achievements\n'
         'Disallow: /telegram/\n'
+        'Disallow: /register?\n'
+        'Disallow: /login?\n'
         'Disallow: /reset_password\n'
         'Disallow: /notifications/\n'
     )

@@ -115,11 +115,11 @@
           </form>
           {% else %}<p class="pubw-saved" role="status">Сохранение в словарь сейчас недоступно.</p>{% endif %}
         {% else %}
-        <a href="{{ url_for('auth.register', **word_auth_args) }}" class="pubw-cta">
+        <a rel="nofollow" href="{{ url_for('auth.register', **word_auth_args) }}" class="pubw-cta">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           {{ _('Начни учить это слово') }}
         </a>
-        <a href="{{ url_for('auth.login', **word_auth_args) }}" class="pubw-cta pubw-cta--glass">Войти</a>
+        <a rel="nofollow" href="{{ url_for('auth.login', **word_auth_args) }}" class="pubw-cta pubw-cta--glass">Войти</a>
         {% endif %}
       </div>
     </div>
@@ -267,7 +267,7 @@
     {% else %}
     <h2 class="pubw-banner__title">{{ _('Хочешь выучить это слово?') }}</h2>
     <p class="pubw-banner__desc">После регистрации вернём вас к этому слову. Добавить его в словарь можно будет отдельным нажатием.</p>
-    <a href="{{ url_for('auth.register', **word_auth_args) }}" class="pubw-banner__btn">
+    <a rel="nofollow" href="{{ url_for('auth.register', **word_auth_args) }}" class="pubw-banner__btn">
       {{ _('Начать бесплатно') }}
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
     </a>
