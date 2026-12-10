@@ -229,15 +229,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     {{ stat.count }}{% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: [
+                backgroundColor: LLTChartTheme.series([
                     {% for stat in status_stats %}
-                    {% if stat.status == 'new' %}'#6c757d'
-                    {% elif stat.status == 'learning' %}'#ffc107'
-                    {% elif stat.status == 'review' %}'#17a2b8'
-                    {% else %}'#28a745'
+                    {% if stat.status == 'new' %}'text-secondary'
+                    {% elif stat.status == 'learning' %}'hint-text'
+                    {% elif stat.status == 'review' %}'brand-accent'
+                    {% else %}'success-text'
                     {% endif %}{% if not loop.last %},{% endif %}
                     {% endfor %}
-                ]
+                ])
             }]
         },
         options: {
@@ -269,8 +269,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     {{ level.count }}{% if not loop.last %},{% endif %}
                     {% endfor %}
                 ],
-                backgroundColor: '#4f46e5',
-                borderColor: '#4338ca',
+                backgroundColor: () => LLTChartTheme.color('brand-accent'),
+                borderColor: () => LLTChartTheme.color('brand-accent'),
                 borderWidth: 1
             }]
         },

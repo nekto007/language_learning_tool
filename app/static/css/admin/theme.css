@@ -1,0 +1,343 @@
+/* Bridge Bootstrap's utilities and component variables to the LLT roles. */
+html.llt-admin-document[data-theme="light"] { color-scheme: light; }
+
+.llt-admin {
+    --bs-font-sans-serif: var(--llt-font-sans);
+    --bs-body-font-family: var(--llt-font-sans);
+    --bs-body-bg: var(--llt-surface-page);
+    --bs-body-bg-rgb: var(--llt-surface-page-rgb);
+    --bs-body-color: var(--llt-text-primary);
+    --bs-body-color-rgb: var(--llt-text-primary-rgb);
+    --bs-emphasis-color: var(--llt-text-primary);
+    --bs-emphasis-color-rgb: var(--llt-text-primary-rgb);
+    --bs-secondary-color: var(--llt-text-secondary);
+    --bs-secondary-color-rgb: var(--llt-text-secondary-rgb);
+    --bs-secondary-bg: var(--llt-surface-accent);
+    --bs-tertiary-bg: var(--llt-surface-card);
+    --bs-tertiary-bg-rgb: var(--llt-surface-card-rgb);
+    --bs-tertiary-color: var(--llt-text-secondary);
+    --bs-border-color: var(--llt-border-subtle);
+    --bs-border-color-translucent: var(--llt-border-subtle);
+    --bs-primary: var(--llt-action-primary);
+    --bs-primary-rgb: var(--llt-action-primary-rgb);
+    --bs-secondary: var(--llt-text-secondary);
+    --bs-secondary-rgb: var(--llt-text-secondary-rgb);
+    --bs-success: var(--llt-success-text);
+    --bs-success-rgb: var(--llt-success-text-rgb);
+    --bs-info: var(--llt-info-text);
+    --bs-info-rgb: var(--llt-info-text-rgb);
+    --bs-warning: var(--llt-hint-text);
+    --bs-warning-rgb: var(--llt-hint-text-rgb);
+    --bs-danger: var(--llt-error-text);
+    --bs-danger-rgb: var(--llt-error-text-rgb);
+    --bs-primary-text-emphasis: var(--llt-info-text);
+    --bs-primary-bg-subtle: var(--llt-info-bg);
+    --bs-primary-border-subtle: var(--llt-border-subtle);
+    --bs-secondary-text-emphasis: var(--llt-text-secondary);
+    --bs-secondary-bg-subtle: var(--llt-surface-accent);
+    --bs-secondary-border-subtle: var(--llt-border-subtle);
+    --bs-success-text-emphasis: var(--llt-success-text);
+    --bs-success-bg-subtle: var(--llt-success-bg);
+    --bs-success-border-subtle: var(--llt-border-subtle);
+    --bs-info-text-emphasis: var(--llt-info-text);
+    --bs-info-bg-subtle: var(--llt-info-bg);
+    --bs-info-border-subtle: var(--llt-border-subtle);
+    --bs-warning-text-emphasis: var(--llt-hint-text);
+    --bs-warning-bg-subtle: var(--llt-hint-bg);
+    --bs-warning-border-subtle: var(--llt-border-subtle);
+    --bs-danger-text-emphasis: var(--llt-error-text);
+    --bs-danger-bg-subtle: var(--llt-error-bg);
+    --bs-danger-border-subtle: var(--llt-border-subtle);
+    --bs-light: var(--llt-surface-card);
+    --bs-light-rgb: var(--llt-surface-card-rgb);
+    --bs-white-rgb: var(--llt-surface-card-rgb);
+    --bs-dark: var(--llt-text-primary);
+    --bs-dark-rgb: var(--llt-text-primary-rgb);
+    --bs-link-color: var(--llt-brand-accent);
+    --bs-link-color-rgb: var(--llt-brand-accent-rgb);
+    --bs-link-hover-color: var(--llt-text-primary);
+    --bs-link-hover-color-rgb: var(--llt-text-primary-rgb);
+    --bs-focus-ring-color: var(--llt-brand-accent);
+    --bs-form-valid-color: var(--llt-success-text);
+    --bs-form-valid-border-color: var(--llt-success-text);
+    --bs-form-invalid-color: var(--llt-error-text);
+    --bs-form-invalid-border-color: var(--llt-error-text);
+    --bs-code-color: var(--llt-text-primary);
+    background: var(--llt-surface-page);
+    color: var(--llt-text-primary);
+    font-family: var(--llt-font-sans);
+}
+
+.llt-admin :is(.admin-main h1, .admin-error-title) {
+    font: var(--llt-type-page-weight) var(--llt-type-page-size)/var(--llt-type-page-leading) var(--llt-font-display);
+}
+
+.llt-admin :is(pre, code, kbd, samp, .font-monospace) { font-family: var(--bs-font-monospace); }
+.llt-admin :is(.text-dark, .text-body) { color: var(--llt-text-primary) !important; }
+.llt-admin :is(.text-muted, .text-secondary, .text-body-secondary, .text-black-50) { color: var(--llt-text-secondary) !important; }
+.llt-admin :is(.bg-light, .bg-white) { background-color: var(--llt-surface-card) !important; }
+.llt-admin .text-primary { color: var(--llt-brand-accent) !important; }
+
+.llt-admin :is(.admin-header, .admin-sidebar) { background: var(--llt-surface-card); }
+.llt-admin .header-brand { color: var(--llt-brand-accent); }
+.llt-admin .admin-stage-heading a { color: var(--llt-brand-accent); }
+.llt-admin .admin-stage-heading a:hover { color: var(--llt-text-primary); }
+.llt-admin .admin-search-input { border-color: var(--llt-border-control); }
+.llt-admin .admin-search-input::placeholder { color: var(--llt-text-secondary); opacity: 1; }
+.llt-admin .header-brand:hover { color: var(--llt-text-primary); }
+.llt-admin .header-brand img { object-fit: contain; }
+.llt-admin .admin-sidebar .nav-section-title,
+.llt-admin .admin-sidebar .nav-link:not(.active),
+.llt-admin .admin-sidebar .nav-link:not(.active) i { color: var(--llt-text-secondary); }
+.llt-admin .admin-sidebar :is(.nav-section-title, .nav-link:not(.active)):is(:hover, :focus-visible) {
+    color: var(--llt-text-primary);
+    background: var(--llt-surface-accent);
+}
+.llt-admin .admin-sidebar .nav-link.active {
+    color: var(--llt-action-on-primary);
+    background: var(--llt-action-primary);
+}
+.llt-admin .admin-sidebar .nav-link.active i { color: inherit; }
+.llt-admin .admin-theme-choice { min-inline-size: 11rem; padding: .5rem .75rem; }
+.llt-admin :is(a, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--llt-brand-accent);
+    outline-offset: 2px;
+}
+
+.llt-admin .card {
+    --bs-card-bg: var(--llt-surface-card);
+    --bs-card-color: var(--llt-text-primary);
+    --bs-card-border-color: var(--llt-border-subtle);
+    --bs-card-cap-bg: var(--llt-surface-card);
+    background-color: var(--bs-card-bg);
+    color: var(--bs-card-color);
+}
+.llt-admin .list-group {
+    --bs-list-group-bg: var(--llt-surface-card);
+    --bs-list-group-color: var(--llt-text-primary);
+    --bs-list-group-border-color: var(--llt-border-subtle);
+    --bs-list-group-action-hover-bg: var(--llt-surface-accent);
+    --bs-list-group-action-hover-color: var(--llt-text-primary);
+    --bs-list-group-active-bg: var(--llt-action-primary);
+    --bs-list-group-active-color: var(--llt-action-on-primary);
+    --bs-list-group-active-border-color: var(--llt-action-primary);
+}
+.llt-admin .dropdown-menu {
+    --bs-dropdown-bg: var(--llt-surface-card);
+    --bs-dropdown-color: var(--llt-text-primary);
+    --bs-dropdown-border-color: var(--llt-border-subtle);
+    --bs-dropdown-divider-bg: var(--llt-border-subtle);
+    --bs-dropdown-link-color: var(--llt-text-primary);
+    --bs-dropdown-link-hover-bg: var(--llt-surface-accent);
+    --bs-dropdown-link-hover-color: var(--llt-text-primary);
+    --bs-dropdown-link-active-bg: var(--llt-action-primary);
+    --bs-dropdown-link-active-color: var(--llt-action-on-primary);
+    --bs-dropdown-link-disabled-color: var(--llt-text-secondary);
+    --bs-dropdown-header-color: var(--llt-text-secondary);
+}
+.llt-admin .modal {
+    --bs-modal-bg: var(--llt-surface-card);
+    --bs-modal-color: var(--llt-text-primary);
+    --bs-modal-border-color: var(--llt-border-subtle);
+    --bs-modal-header-border-color: var(--llt-border-subtle);
+    --bs-modal-footer-border-color: var(--llt-border-subtle);
+}
+.llt-admin .modal-backdrop { --bs-backdrop-bg: var(--llt-scrim); --bs-backdrop-opacity: 1; }
+.llt-admin .tooltip { --bs-tooltip-bg: var(--llt-surface-accent); --bs-tooltip-color: var(--llt-text-primary); }
+
+.llt-admin :is(.form-control, .form-select, .form-check-input) {
+    background-color: var(--llt-surface-card);
+    color: var(--llt-text-primary);
+    border-color: var(--llt-border-control);
+}
+.llt-admin :is(.form-control, .form-select)::placeholder { color: var(--llt-text-secondary); opacity: 1; }
+.llt-admin :is(.form-control, .form-select, .form-check-input):focus { border-color: var(--llt-brand-accent); }
+.llt-admin :is(.form-control, .form-select).is-invalid { border-color: var(--llt-error-text); }
+.llt-admin :is(.form-control, .form-select).is-valid { border-color: var(--llt-success-text); }
+.llt-admin .form-check-input:checked {
+    background-color: var(--llt-action-primary);
+    border-color: var(--llt-action-primary);
+}
+.llt-admin :is(.form-control, .form-select, .form-check-input):disabled {
+    background-color: var(--llt-surface-accent);
+    color: var(--llt-text-secondary);
+}
+.llt-admin .input-group-text { color: var(--llt-text-primary); background: var(--llt-surface-accent); }
+
+.llt-admin .table {
+    --bs-table-color: var(--llt-text-primary);
+    --bs-table-bg: var(--llt-surface-card);
+    --bs-table-border-color: var(--llt-border-subtle);
+    --bs-table-striped-color: var(--llt-text-primary);
+    --bs-table-striped-bg: var(--llt-surface-page);
+    --bs-table-active-color: var(--llt-text-primary);
+    --bs-table-active-bg: var(--llt-surface-accent);
+    --bs-table-hover-color: var(--llt-text-primary);
+    --bs-table-hover-bg: var(--llt-surface-accent);
+}
+.llt-admin .table:is(.table-light, .table-dark, .table-secondary),
+.llt-admin .table :is(.table-light, .table-dark, .table-secondary) {
+    --bs-table-bg: var(--llt-surface-accent);
+    --bs-table-color: var(--llt-text-primary);
+}
+.llt-admin .table thead th { color: var(--llt-text-primary); }
+.llt-admin .pagination {
+    --bs-pagination-bg: var(--llt-surface-card);
+    --bs-pagination-border-color: var(--llt-border-control);
+    --bs-pagination-hover-bg: var(--llt-surface-accent);
+    --bs-pagination-active-bg: var(--llt-action-primary);
+    --bs-pagination-active-border-color: var(--llt-action-primary);
+    --bs-pagination-active-color: var(--llt-action-on-primary);
+    --bs-pagination-disabled-bg: var(--llt-surface-page);
+}
+
+.llt-admin .admin-main :is(.btn, .action-btn) {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.llt-admin .btn {
+    --bs-btn-focus-box-shadow: 0 0 0 2px var(--llt-brand-accent);
+    --bs-btn-disabled-color: var(--llt-text-secondary);
+    --bs-btn-disabled-border-color: var(--llt-border-subtle);
+    --bs-btn-disabled-bg: var(--llt-surface-accent);
+    --bs-btn-disabled-opacity: 1;
+}
+.llt-admin .btn-primary {
+    --bs-btn-color: var(--llt-action-on-primary);
+    --bs-btn-bg: var(--llt-action-primary);
+    --bs-btn-border-color: var(--llt-action-primary);
+    --bs-btn-hover-color: var(--llt-action-on-primary);
+    --bs-btn-hover-bg: var(--llt-action-hover);
+    --bs-btn-hover-border-color: var(--llt-action-hover);
+    --bs-btn-active-color: var(--llt-action-on-primary);
+    --bs-btn-active-bg: var(--llt-action-pressed);
+    --bs-btn-active-border-color: var(--llt-action-pressed);
+}
+.llt-admin .btn:not(.btn-link) { border-style: solid; border-width: 1px; }
+.llt-admin .btn-primary i { color: inherit; }
+.llt-admin .stat-icon-primary { background: var(--llt-info-bg); color: var(--llt-info-text); }
+.llt-admin .progress {
+    --bs-progress-bg: var(--llt-surface-accent);
+    --bs-progress-bar-bg: var(--llt-action-primary);
+    --bs-progress-bar-color: var(--llt-action-on-primary);
+}
+.llt-admin .progress .progress-bar {
+    background-color: var(--bs-progress-bar-bg);
+    color: var(--bs-progress-bar-color);
+}
+.llt-admin .progress-bar.bg-info { background-color: var(--llt-info-solid) !important; }
+.llt-admin .progress-bar.bg-success { background-color: var(--llt-success-solid) !important; }
+.llt-admin .progress-bar.bg-warning { background-color: var(--llt-hint-solid) !important; }
+.llt-admin .progress-bar.bg-danger { background-color: var(--llt-error-solid) !important; }
+.llt-admin .btn-primary:disabled { background-color: var(--llt-surface-accent); color: var(--llt-text-secondary); }
+.llt-admin :is(.btn-info, .btn-outline-info, .btn-outline-primary, .alert-primary, .alert-info, .badge.bg-info, .badge.bg-primary, .badge-info, .badge-primary, .text-bg-info, .text-bg-primary, .text-white.bg-info, .table-info, .table-primary, .admin-tone-info) {
+    --admin-status-ink: var(--llt-info-text);
+    --admin-status-bg: var(--llt-info-bg);
+}
+.llt-admin :is(.btn-success, .btn-outline-success, .alert-success, .badge.bg-success, .badge-success, .text-bg-success, .text-white.bg-success, .table-success, .admin-tone-success) {
+    --admin-status-ink: var(--llt-success-text);
+    --admin-status-bg: var(--llt-success-bg);
+}
+.llt-admin :is(.btn-warning, .btn-outline-warning, .alert-warning, .badge.bg-warning, .badge-warning, .text-bg-warning, .text-white.bg-warning, .table-warning, .admin-tone-hint) {
+    --admin-status-ink: var(--llt-hint-text);
+    --admin-status-bg: var(--llt-hint-bg);
+}
+.llt-admin :is(.btn-danger, .btn-outline-danger, .alert-danger, .badge.bg-danger, .badge-danger, .text-bg-danger, .text-white.bg-danger, .table-danger, .admin-tone-error) {
+    --admin-status-ink: var(--llt-error-text);
+    --admin-status-bg: var(--llt-error-bg);
+}
+.llt-admin :is(.alert, .badge) {
+    --bs-alert-border-color: var(--llt-border-subtle);
+    --bs-alert-color: var(--admin-status-ink, var(--llt-text-primary));
+    --bs-alert-bg: var(--admin-status-bg, var(--llt-surface-accent));
+    color: var(--bs-alert-color);
+    background-color: var(--bs-alert-bg) !important;
+}
+.llt-admin .alert { border-color: var(--bs-alert-border-color); }
+.llt-admin :is(.text-bg-primary, .text-bg-info, .text-bg-success, .text-bg-warning, .text-bg-danger,
+               .text-bg-light, .text-bg-dark, .text-bg-secondary,
+               .text-white.bg-secondary, .text-white.bg-info, .text-white.bg-success,
+               .text-white.bg-warning, .text-white.bg-danger) {
+    color: var(--admin-status-ink, var(--llt-text-primary)) !important;
+    background-color: var(--admin-status-bg, var(--llt-surface-accent)) !important;
+}
+.llt-admin .text-white.bg-primary { color: var(--llt-action-on-primary) !important; }
+
+.llt-admin :is(.badge.text-white, .badge.text-dark) { color: var(--bs-alert-color) !important; }
+.llt-admin :is(.table-info, .table-primary, .table-success, .table-warning, .table-danger) {
+    --bs-table-color: var(--admin-status-ink);
+    --bs-table-bg: var(--admin-status-bg);
+    --bs-table-striped-color: var(--admin-status-ink);
+    --bs-table-striped-bg: var(--admin-status-bg);
+    --bs-table-hover-color: var(--admin-status-ink);
+    --bs-table-hover-bg: var(--admin-status-bg);
+    --bs-table-border-color: var(--llt-border-subtle);
+}
+.llt-admin :is(.btn-secondary,.btn-success,.btn-info,.btn-warning,.btn-danger,.btn-light,.btn-dark) {
+    --bs-btn-color: var(--admin-status-ink, var(--llt-text-primary));
+    --bs-btn-bg: var(--admin-status-bg, var(--llt-surface-accent));
+    --bs-btn-border-color: var(--llt-border-control);
+    --bs-btn-hover-color: var(--bs-btn-color);
+    --bs-btn-hover-bg: var(--bs-btn-bg);
+    --bs-btn-hover-border-color: var(--bs-btn-color);
+    --bs-btn-active-color: var(--bs-btn-color);
+    --bs-btn-active-bg: var(--bs-btn-bg);
+    --bs-btn-active-border-color: var(--bs-btn-color);
+    color: var(--bs-btn-color);
+    background-color: var(--bs-btn-bg);
+}
+.llt-admin .btn:is(.btn-secondary,.btn-success,.btn-info,.btn-warning,.btn-danger,.btn-light,.btn-dark):hover:not(:disabled) {
+    color: var(--bs-btn-hover-color);
+    background-color: var(--bs-btn-hover-bg);
+}
+.llt-admin :is(.btn-outline-primary,.btn-outline-secondary,.btn-outline-success,.btn-outline-danger,.btn-outline-warning,.btn-outline-info,.btn-outline-dark,.btn-outline-light) {
+    --bs-btn-color: var(--admin-status-ink, var(--llt-text-primary));
+    --bs-btn-border-color: var(--llt-border-control);
+    --bs-btn-hover-color: var(--bs-btn-color);
+    --bs-btn-hover-bg: var(--admin-status-bg, var(--llt-surface-accent));
+    --bs-btn-hover-border-color: var(--bs-btn-color);
+    --bs-btn-active-color: var(--bs-btn-color);
+    --bs-btn-active-bg: var(--bs-btn-hover-bg);
+    --bs-btn-active-border-color: var(--bs-btn-color);
+}
+
+.llt-admin .breadcrumb-link.admin-book-pill {
+    background: var(--llt-action-primary);
+    color: var(--llt-action-on-primary);
+    border-color: var(--llt-action-primary);
+}
+.llt-admin .admin-book-note {
+    background: var(--admin-status-bg);
+    color: var(--admin-status-ink);
+    border: 1px solid var(--llt-border-subtle);
+    border-radius: .5rem;
+    padding: 1rem;
+    margin-bottom: 1.5rem;
+}
+.llt-admin :is(.admin-book-delete, .admin-book-edit) {
+    border-color: var(--llt-border-control);
+}
+.llt-admin .admin-book-delete { color: var(--llt-error-text); }
+.llt-admin .admin-book-edit { color: var(--llt-hint-text); }
+.llt-admin .admin-book-remove {
+    background: transparent;
+    border: 0;
+    color: var(--llt-text-secondary);
+    cursor: pointer;
+    font-size: 1.25rem;
+    line-height: 1;
+    padding: 0;
+}
+.llt-admin .admin-book-search-frequency {
+    color: var(--llt-text-secondary);
+    font-size: var(--llt-type-caption-size);
+    margin-inline-start: .5rem;
+}
+.llt-admin .admin-feedback-attachment {
+    max-inline-size: 100%;
+    max-block-size: 480px;
+    border: 1px solid var(--llt-border-subtle);
+    border-radius: .5rem;
+    cursor: zoom-in;
+}

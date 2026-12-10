@@ -1,0 +1,469 @@
+.edit-form-container {
+    max-width: {% if lesson.lesson_type in ['vocabulary', 'context_review'] %}1200px{% else %}900px{% endif %};
+    margin: 0 auto;
+}
+
+.nav-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+}
+
+.breadcrumb-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--card-bg, var(--llt-surface-card));
+    border: 1px solid var(--border-color, var(--llt-border-subtle));
+    border-radius: 8px;
+    color: var(--text-secondary, var(--llt-text-secondary));
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: all 0.2s;
+}
+
+.breadcrumb-link:hover {
+    background: var(--bg-secondary, var(--llt-surface-accent));
+    color: var(--text-primary, var(--llt-text-primary));
+}
+
+.breadcrumb-sep {
+    color: var(--text-secondary, var(--llt-text-secondary));
+    font-size: 0.75rem;
+}
+
+.form-card {
+    background: var(--card-bg, var(--llt-surface-card));
+    border: 1px solid var(--border-color, var(--llt-border-subtle));
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+}
+
+.form-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.25rem 1.5rem;
+    background: var(--bg-secondary, var(--llt-surface-page));
+    border-bottom: 1px solid var(--border-color, var(--llt-border-subtle));
+}
+
+.form-header h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.form-header h2 i {
+    color: var(--accent-color, var(--llt-brand-accent));
+}
+
+.form-body {
+    padding: 1.5rem;
+}
+
+.form-group {
+    margin-bottom: 1.5rem;
+}
+
+.form-group label {
+    display: block;
+    font-weight: 600;
+    color: var(--text-primary, var(--llt-text-primary));
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+}
+
+.form-group .help-text {
+    font-size: 0.75rem;
+    color: var(--text-secondary, var(--llt-text-secondary));
+    margin-top: 0.25rem;
+}
+
+.form-control {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border-color, var(--llt-border-subtle));
+    border-radius: 8px;
+    font-size: 0.9375rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form-control:focus {
+    outline: none;
+    border-color: var(--accent-color, var(--llt-brand-accent));
+    box-shadow: 0 0 0 3px rgba(var(--info-500-rgb), 0.1);
+}
+
+textarea.form-control {
+    min-height: 300px;
+    font-family: inherit;
+    line-height: 1.6;
+    resize: vertical;
+}
+
+select.form-control {
+    appearance: auto;
+
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+    padding-right: 2.5rem;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.25rem 1.5rem;
+    background: var(--bg-secondary, var(--llt-surface-page));
+    border-top: 1px solid var(--border-color, var(--llt-border-subtle));
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: none;
+}
+
+.btn-primary {
+    background: var(--accent-color, var(--llt-action-primary));
+    color: var(--llt-action-on-primary);
+}
+
+.btn-primary:hover {
+    background: var(--llt-action-hover);
+}
+
+.btn-primary:disabled {
+    background: var(--llt-info-bg);
+    cursor: not-allowed;
+}
+
+.btn-secondary {
+    background: var(--llt-surface-card);
+    color: var(--text-secondary, var(--llt-text-secondary));
+    border: 1px solid var(--border-color, var(--llt-border-subtle));
+}
+
+.btn-secondary:hover {
+    background: var(--bg-secondary, var(--llt-surface-page));
+    color: var(--text-primary, var(--llt-text-primary));
+}
+
+.meta-info {
+    display: flex;
+    gap: 1.5rem;
+    padding: 1rem 1.5rem;
+    background: var(--llt-info-bg);
+    border-radius: 8px;
+    margin-bottom: 1.5rem;
+    font-size: 0.875rem;
+}
+
+.meta-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-secondary, var(--llt-text-secondary));
+}
+
+.meta-item i {
+    color: var(--accent-color, var(--llt-brand-accent));
+}
+
+.meta-item strong {
+    color: var(--text-primary, var(--llt-text-primary));
+}
+
+/* Vocabulary Editor Styles */
+.add-word-section {
+    background: var(--llt-success-bg);
+    border: 1px solid var(--llt-border-control);
+    border-radius: 8px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+}
+
+.add-word-section h4 {
+    margin: 0 0 0.75rem 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--llt-success-text);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.search-container {
+    position: relative;
+}
+
+#wordSearch {
+    width: 100%;
+    padding: 0.625rem 1rem;
+    padding-left: 2.25rem;
+    border: 1px solid var(--llt-border-control);
+    border-radius: 6px;
+    font-size: 0.875rem;
+}
+
+#wordSearch:focus {
+    outline: none;
+    border-color: var(--llt-success-text);
+    box-shadow: 0 0 0 2px rgba(var(--llt-shadow-rgb), 0.2);
+}
+
+.search-icon {
+    position: absolute;
+    left: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--llt-success-text);
+    font-size: 0.875rem;
+}
+
+#searchResults {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--llt-surface-card);
+    border: 1px solid var(--border-color, var(--llt-border-subtle));
+    border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(var(--llt-shadow-rgb), 0.15);
+    margin-top: 0.25rem;
+    max-height: 250px;
+    overflow-y: auto;
+    z-index: 100;
+    display: none;
+}
+
+.search-result-item {
+    padding: 0.625rem 1rem;
+    cursor: pointer;
+    border-bottom: 1px solid var(--llt-border-subtle);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.875rem;
+}
+
+.search-result-item:hover {
+    background: var(--llt-surface-page);
+}
+
+.search-result-item:last-child {
+    border-bottom: none;
+}
+
+.search-word-english {
+    font-weight: 600;
+}
+
+.search-word-russian {
+    color: var(--llt-text-secondary);
+    margin-left: 0.5rem;
+}
+
+.search-word-level {
+    padding: 0.125rem 0.375rem;
+    background: var(--llt-info-bg);
+    color: var(--llt-brand-accent);
+    border-radius: 4px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+}
+
+/* Vocabulary Table */
+.vocab-table-container {
+    overflow-x: auto;
+    margin: -1.5rem;
+    margin-top: 0;
+}
+
+#vocabularyTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+#vocabularyTable th {
+    background: var(--bg-secondary, var(--llt-surface-page));
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: var(--text-secondary, var(--llt-text-secondary));
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border-color, var(--llt-border-subtle));
+}
+
+#vocabularyTable td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--llt-border-subtle);
+    vertical-align: top;
+}
+
+#vocabularyTable tr:hover {
+    background: var(--llt-surface-card);
+}
+
+.word-english {
+    font-weight: 600;
+    color: var(--text-primary, var(--llt-text-primary));
+}
+
+.word-level {
+    display: inline-block;
+    padding: 0.125rem 0.375rem;
+    border-radius: 4px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    background: var(--llt-info-bg);
+    color: var(--llt-brand-accent);
+    margin-top: 0.25rem;
+}
+
+.input-small {
+    width: 50px;
+    padding: 0.375rem;
+    border: 1px solid var(--border-color, var(--llt-border-subtle));
+    border-radius: 4px;
+    text-align: center;
+    font-size: 0.8125rem;
+}
+
+.input-translation {
+    width: 130px;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--border-color, var(--llt-border-subtle));
+    border-radius: 4px;
+    font-size: 0.8125rem;
+}
+
+.input-context {
+    width: 100%;
+    min-width: 180px;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--border-color, var(--llt-border-subtle));
+    border-radius: 4px;
+    font-size: 0.8125rem;
+    resize: vertical;
+    min-height: 50px;
+}
+
+.input-small:focus,
+.input-translation:focus,
+.input-context:focus {
+    outline: none;
+    border-color: var(--accent-color, var(--llt-brand-accent));
+}
+
+.db-example {
+    font-size: 0.75rem;
+    color: var(--text-secondary, var(--llt-text-secondary));
+    max-width: 200px;
+    line-height: 1.4;
+}
+
+.btn-remove {
+    background: var(--llt-error-bg);
+    color: var(--llt-error-text);
+    border: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+}
+
+.btn-remove:hover {
+    background: var(--llt-error-bg);
+}
+
+.vocab-count {
+    background: var(--accent-color, var(--llt-action-primary));
+    color: var(--llt-action-on-primary);
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 2rem;
+    color: var(--text-secondary, var(--llt-text-secondary));
+}
+
+.empty-state i {
+    font-size: 2rem;
+    opacity: 0.3;
+    margin-bottom: 0.5rem;
+}
+
+/* Toast */
+.toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    padding: 1rem 1.5rem;
+    border-radius: 8px;
+    font-weight: 500;
+    box-shadow: 0 10px 25px rgba(var(--llt-shadow-rgb), 0.2);
+    z-index: 1000;
+    transform: translateY(100px);
+    opacity: 0;
+    transition: all 0.3s;
+}
+
+.toast.show {
+    transform: translateY(0);
+    opacity: 1;
+}
+
+.toast-success { background: var(--llt-success-bg); color: var(--llt-success-text); }
+.toast-error { background: var(--llt-error-bg); color: var(--llt-error-text); }
+
+@media (max-width: 768px) {
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+
+    .form-actions {
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .meta-info {
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+}

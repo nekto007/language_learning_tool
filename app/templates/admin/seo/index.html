@@ -337,7 +337,6 @@
 })();
 </script>
 {% if gsc_connected and gsc_data and gsc_data.chart_dates %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script nonce="{{ csp_nonce }}">
 (function () {
     var ctx = document.getElementById('gscChart');
@@ -350,8 +349,8 @@
                 {
                     label: 'Клики',
                     data: {{ gsc_data.chart_clicks | tojson }},
-                    borderColor: '#0d6efd',
-                    backgroundColor: 'rgba(13,110,253,0.08)',
+                    borderColor: () => LLTChartTheme.color('brand-accent'),
+                    backgroundColor: () => LLTChartTheme.color('brand-accent', 0.08),
                     tension: 0.3,
                     fill: true,
                     pointRadius: 2,
@@ -359,8 +358,8 @@
                 {
                     label: 'Показы',
                     data: {{ gsc_data.chart_impressions | tojson }},
-                    borderColor: '#6c757d',
-                    backgroundColor: 'rgba(108,117,125,0.05)',
+                    borderColor: () => LLTChartTheme.color('text-secondary'),
+                    backgroundColor: () => LLTChartTheme.color('text-secondary', 0.05),
                     tension: 0.3,
                     fill: false,
                     pointRadius: 2,

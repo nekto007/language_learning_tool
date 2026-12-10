@@ -1,0 +1,37 @@
+.admin-topic-words-page .topic-words-scroll {
+  height: 280px;
+  max-height: 280px;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+}
+
+.admin-topic-words-page .available-words-scroll {
+  height: min(52vh, 520px);
+  min-height: 280px;
+  max-height: 520px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.admin-topic-words-page .table-scroll-container .sticky-top {
+  top: 0;
+  z-index: 2;
+}
+
+@media (max-width: 767.98px) {
+  .admin-topic-words-page .topic-words-scroll,
+  .admin-topic-words-page .available-words-scroll {
+    height: 45vh;
+    min-height: 220px;
+    max-height: 45vh;
+  }
+
+  .admin-topic-words-page .card-header {
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .admin-topic-words-page .search-input-sm {
+    width: 100%;
+  }
+}

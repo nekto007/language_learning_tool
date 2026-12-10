@@ -1,6 +1,6 @@
 {% extends 'admin/base.html' %}
 {% block title %}Предпросмотр пошаговой темы{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/guided-topics.css') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/guided-topics.css', v='20261211') }}">{% endblock %}
 {% block content %}
 <div class="guided-editor">
     {% if editor_back %}<a class="guided-return me-3 fw-semibold" id="guided-lesson-editor-back" href="{{ editor_back }}">{{ editor_back_label }}</a>{% endif %}

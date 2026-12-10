@@ -11,101 +11,12 @@
 ]) }}
 {% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/user-detail.css', v='20261211') }}">
+{% endblock %}
+
 {% block content %}
-<style nonce="{{ csp_nonce }}">
-.user-admin-shell {
-  display: grid;
-  gap: 1rem;
-}
-.user-admin-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
-  padding-top: 1rem;
-}
-.user-admin-identity {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-.user-admin-avatar {
-  width: 56px;
-  height: 56px;
-  display: grid;
-  place-items: center;
-  border-radius: 0.5rem;
-  background: #eef2ff;
-  color: #4338ca;
-  font-weight: 800;
-  font-size: 1.1rem;
-}
-.user-admin-identity h1 {
-  margin: 0;
-  font-size: 1.7rem;
-}
-.user-admin-identity p {
-  margin: 0.25rem 0 0;
-  color: #64748b;
-}
-.user-admin-actions {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.user-admin-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
-  gap: 1rem;
-}
-.user-admin-card {
-  border: 1px solid #e5e7eb;
-  border-radius: 0.5rem;
-  background: #fff;
-}
-.user-admin-card__header {
-  padding: 0.9rem 1rem;
-  border-bottom: 1px solid #e5e7eb;
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: center;
-}
-.user-admin-card__header h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-.user-admin-card__body {
-  padding: 1rem;
-}
-.user-admin-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
-}
-.user-admin-toggles {
-  display: grid;
-  gap: 0.55rem;
-}
-.user-admin-links {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-.user-admin-links .btn {
-  text-align: left;
-}
-@media (max-width: 992px) {
-  .user-admin-grid { grid-template-columns: 1fr; }
-}
-@media (max-width: 768px) {
-  .user-admin-hero { display: block; }
-  .user-admin-actions { justify-content: flex-start; margin-top: 0.75rem; }
-  .user-admin-form-grid,
-  .user-admin-links { grid-template-columns: 1fr; }
-}
-</style>
+
 
 <div class="user-admin-shell">
   <header class="user-admin-hero">

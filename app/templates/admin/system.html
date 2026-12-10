@@ -73,46 +73,48 @@
                 <h5 class="mb-0">Информация о системе</h5>
             </div>
             <div class="card-body">
-                <table class="table table-sm">
-                    <tbody>
-                        <tr>
-                            <td class="text-muted">Платформа</td>
-                            <td>{{ system_info.platform }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Версия Python</td>
-                            <td>{{ system_info.python_version }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Версия Flask</td>
-                            <td>{{ system_info.flask_version }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Окружение</td>
-                            <td>
-                                {% if app_info.environment == 'production' %}
-                                    <span class="badge bg-success">Продакшн</span>
-                                {% else %}
-                                    <span class="badge bg-warning">Разработка</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Режим отладки</td>
-                            <td>
-                                {% if app_info.debug %}
-                                    <span class="badge bg-danger">Включён</span>
-                                {% else %}
-                                    <span class="badge bg-success">Выключен</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">База данных</td>
-                            <td>{{ app_info.database_url }}</td>
-                        </tr>
-                    </tbody>
-                </table>
+                <div class="overflow-auto" tabindex="0" role="region" aria-label="Информация о системе">
+                    <table class="table table-sm">
+                        <tbody>
+                            <tr>
+                                <td class="text-muted">Платформа</td>
+                                <td>{{ system_info.platform }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Версия Python</td>
+                                <td>{{ system_info.python_version }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Версия Flask</td>
+                                <td>{{ system_info.flask_version }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Окружение</td>
+                                <td>
+                                    {% if app_info.environment == 'production' %}
+                                        <span class="badge bg-success">Продакшн</span>
+                                    {% else %}
+                                        <span class="badge bg-warning">Разработка</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Режим отладки</td>
+                                <td>
+                                    {% if app_info.debug %}
+                                        <span class="badge bg-danger">Включён</span>
+                                    {% else %}
+                                        <span class="badge bg-success">Выключен</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">База данных</td>
+                                <td>{{ app_info.database_url }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -124,42 +126,44 @@
                 <h5 class="mb-0">Статистика базы данных</h5>
             </div>
             <div class="card-body">
-                <table class="table table-sm">
-                    <tbody>
-                        <tr>
-                            <td class="text-muted">Пользователи</td>
-                            <td>{{ db_stats.users }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Книги</td>
-                            <td>{{ db_stats.books }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Слова</td>
-                            <td>{{ db_stats.words }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Темы</td>
-                            <td>{{ db_stats.topics }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Коллекции</td>
-                            <td>{{ db_stats.collections }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Уровни CEFR</td>
-                            <td>{{ db_stats.levels }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Модули</td>
-                            <td>{{ db_stats.modules }}</td>
-                        </tr>
-                        <tr>
-                            <td class="text-muted">Уроки</td>
-                            <td>{{ db_stats.lessons }}</td>
-                        </tr>
-                    </tbody>
-                </table>
+                <div class="overflow-auto" tabindex="0" role="region" aria-label="Статистика базы данных">
+                    <table class="table table-sm">
+                        <tbody>
+                            <tr>
+                                <td class="text-muted">Пользователи</td>
+                                <td>{{ db_stats.users }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Книги</td>
+                                <td>{{ db_stats.books }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Слова</td>
+                                <td>{{ db_stats.words }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Темы</td>
+                                <td>{{ db_stats.topics }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Коллекции</td>
+                                <td>{{ db_stats.collections }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Уровни CEFR</td>
+                                <td>{{ db_stats.levels }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Модули</td>
+                                <td>{{ db_stats.modules }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">Уроки</td>
+                                <td>{{ db_stats.lessons }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -192,22 +196,24 @@
     <div class="card-body">
         <p class="text-muted small mb-2"><i class="fas fa-info-circle me-1"></i>{{ cache_stats.note }}</p>
         {% if cache_stats.entries %}
-        <table class="table table-sm table-hover mb-0">
-            <thead>
-                <tr>
-                    <th>Ключ</th>
-                    <th class="text-end">Возраст (сек)</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for entry in cache_stats.entries %}
-                <tr>
-                    <td class="font-monospace small text-truncate" style="max-width:400px">{{ entry.key }}</td>
-                    <td class="text-end">{{ entry.age_seconds }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="overflow-auto" tabindex="0" role="region" aria-label="Записи кэша">
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Ключ</th>
+                        <th class="text-end">Возраст (сек)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for entry in cache_stats.entries %}
+                    <tr>
+                        <td class="font-monospace small text-truncate" style="max-width:400px">{{ entry.key }}</td>
+                        <td class="text-end">{{ entry.age_seconds }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% else %}
         <p class="text-muted mb-0">Кэш пуст</p>
         {% endif %}
@@ -248,7 +254,7 @@ new Chart(cpuCtx, {
         labels: ['Использовано', 'Свободно'],
         datasets: [{
             data: [{{ system_info.cpu_percent }}, {{ 100 - system_info.cpu_percent }}],
-            backgroundColor: ['#4f46e5', '#e5e7eb'],
+            backgroundColor: LLTChartTheme.series(['brand-accent', 'surface-accent']),
             borderWidth: 0
         }]
     },
@@ -271,7 +277,7 @@ new Chart(memoryCtx, {
         labels: ['Использовано', 'Свободно'],
         datasets: [{
             data: [{{ system_info.memory.percent }}, {{ 100 - system_info.memory.percent }}],
-            backgroundColor: ['#10b981', '#e5e7eb'],
+            backgroundColor: LLTChartTheme.series(['success-text', 'surface-accent']),
             borderWidth: 0
         }]
     },
@@ -294,7 +300,7 @@ new Chart(diskCtx, {
         labels: ['Использовано', 'Свободно'],
         datasets: [{
             data: [{{ system_info.disk.percent }}, {{ 100 - system_info.disk.percent }}],
-            backgroundColor: ['#f59e0b', '#e5e7eb'],
+            backgroundColor: LLTChartTheme.series(['hint-text', 'surface-accent']),
             borderWidth: 0
         }]
     },

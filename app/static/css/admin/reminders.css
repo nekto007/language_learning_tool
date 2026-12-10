@@ -1,16 +1,15 @@
 .reminders {
-  color-scheme: light dark;
-  --rem-card: light-dark(#fff, #1d2032);
-  --rem-accent-card: light-dark(#eceefb, #2c2948);
-  --rem-ink: light-dark(#161b2b, #f2f1fa);
-  --rem-muted: light-dark(#626979, #a4a9bc);
-  --rem-border: light-dark(#e1e3eb, #35394d);
-  --rem-control: light-dark(#858b9b, #72778b);
-  --rem-accent: light-dark(#5143e5, #a49aff);
-  --rem-primary: light-dark(#5143e5, #6756e9);
-  --rem-hover: light-dark(#4335cc, #5143e5);
-  --rem-hint-ink: light-dark(#895b13, #f2c36b);
-  --rem-hint-surface: light-dark(#fff3da, #3b3020);
+  --rem-card: var(--llt-surface-card);
+  --rem-accent-card: var(--llt-surface-accent);
+  --rem-ink: var(--llt-text-primary);
+  --rem-muted: var(--llt-text-secondary);
+  --rem-border: var(--llt-border-subtle);
+  --rem-control: var(--llt-border-control);
+  --rem-accent: var(--llt-brand-accent);
+  --rem-primary: var(--llt-action-primary);
+  --rem-hover: var(--llt-action-hover);
+  --rem-hint-ink: var(--llt-hint-text);
+  --rem-hint-surface: var(--llt-hint-bg);
   --rem-pad: clamp(1rem, 2.4vw, 1.5rem);
   display: grid;
   gap: 1rem;
@@ -19,23 +18,6 @@
   min-inline-size: 0;
   color: var(--rem-ink);
   overflow-wrap: anywhere;
-}
-
-html[data-theme="light"] .reminders { color-scheme: light; }
-html[data-theme="dark"] .reminders { color-scheme: dark; }
-
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) body:has(.reminders) {
-    --rem-breadcrumb: #c8c9dc;
-    background: #121421;
-  }
-}
-html[data-theme="dark"] body:has(.reminders) {
-  --rem-breadcrumb: #c8c9dc;
-  background: #121421;
-}
-.admin-main:has(.reminders) .admin-breadcrumb :is(a, .current) {
-  color: var(--rem-breadcrumb, var(--text-primary));
 }
 
 .reminders :is(h1, h2, p, dl, dd) { margin: 0; }
@@ -152,9 +134,9 @@ html[data-theme="dark"] body:has(.reminders) {
 .reminders .reminders__primary {
   border-color: var(--rem-primary);
   background: var(--rem-primary);
-  color: #fff;
+  color: var(--llt-action-on-primary);
 }
-.reminders .reminders__primary:hover { background: var(--rem-hover); color: #fff; }
+.reminders .reminders__primary:hover { background: var(--rem-hover); color: var(--llt-action-on-primary); }
 .reminders .reminders__button:disabled {
   border-color: var(--rem-border);
   background: var(--rem-accent-card);
@@ -262,7 +244,7 @@ html[data-theme="dark"] body:has(.reminders) {
   background: var(--rem-card);
   color: var(--rem-ink);
 }
-.reminders__dialog::backdrop { background: rgb(18 20 33 / 68%); }
+.reminders__dialog::backdrop { background: var(--llt-scrim); }
 .reminders__confirm-facts { display: grid; gap: .65rem; padding-block: 1rem; }
 .reminders__dialog .reminders__links { justify-content: flex-end; }
 

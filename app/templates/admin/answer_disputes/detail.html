@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/components.html' import breadcrumb %}
 {% block title %}Спор №{{ case.id }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/answer-disputes.css', v='20261201-1') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/answer-disputes.css', v='20261211') }}">{% endblock %}
 {% block breadcrumb %}
 {{ breadcrumb(([('Админка', url_for('dashboard_admin.dashboard'))] if can_see_reporters else []) + [('Спорные ответы', url_for('.index')), ('Спор №' ~ case.id, '')]) }}
 {% endblock %}

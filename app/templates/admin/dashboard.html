@@ -366,15 +366,6 @@
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
-const styles = getComputedStyle(document.documentElement);
-const C = {
-    primary: styles.getPropertyValue('--chart-primary').trim(),
-    primaryL: styles.getPropertyValue('--chart-primary-light').trim(),
-    success: styles.getPropertyValue('--chart-success').trim(),
-    successL: styles.getPropertyValue('--chart-success-light').trim(),
-    danger: styles.getPropertyValue('--chart-danger').trim(),
-    info: styles.getPropertyValue('--chart-info').trim()
-};
 const activityLabels = {{ activity_data.labels | tojson }};
 const activityRegistrations = {{ activity_data.registrations | tojson }};
 const activityLogins = {{ activity_data.logins | tojson }};
@@ -386,9 +377,9 @@ new Chart(document.getElementById('activityChart').getContext('2d'), {
     data: {
         labels: activityLabels,
         datasets: [
-            {label:'Регистрации', data:activityRegistrations, borderColor:C.info, backgroundColor:'transparent', tension:.4, borderWidth:2},
-            {label:'Входы', data:activityLogins, borderColor:C.primary, backgroundColor:C.primaryL, tension:.4, fill:true},
-            {label:'Учебная активность', data:activityActiveUsers, borderColor:C.success, backgroundColor:C.successL, tension:.4, fill:true}
+            {label:'Регистрации', data:activityRegistrations, borderColor:() => LLTChartTheme.color('brand-accent'), backgroundColor:'transparent', tension:.4, borderWidth:2},
+            {label:'Входы', data:activityLogins, borderColor:() => LLTChartTheme.color('text-secondary'), backgroundColor:() => LLTChartTheme.color('text-secondary', .15), tension:.4, fill:true},
+            {label:'Учебная активность', data:activityActiveUsers, borderColor:() => LLTChartTheme.color('success-text'), backgroundColor:() => LLTChartTheme.color('success-text', .15), tension:.4, fill:true}
         ]
     },
     options: {responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}, scales:{y:{beginAtZero:true}}}
@@ -399,7 +390,7 @@ new Chart(document.getElementById('progressChart').getContext('2d'), {
     type: 'doughnut',
     data: {
         labels: ['Активные','Неактивные','Новые'],
-        datasets: [{data:[{{ active_users }},{{ [total_users - active_users - new_users, 0] | max }},{{ new_users }}], backgroundColor:[C.success,C.danger,C.info], borderWidth:0}]
+        datasets: [{data:[{{ active_users }},{{ [total_users - active_users - new_users, 0] | max }},{{ new_users }}], backgroundColor:LLTChartTheme.series(['success-text', 'error-text', 'brand-accent']), borderWidth:0}]
     },
     options: {responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}}
 });
@@ -413,7 +404,7 @@ document.querySelector('[href="#tab-users"]').addEventListener('shown.bs.tab', f
         var d = {{ streaks.distribution|tojson }};
         new Chart(el.getContext('2d'), {
             type:'bar',
-            data:{labels:Object.keys(d), datasets:[{label:'Польз.',data:Object.values(d),backgroundColor:[C.info,C.primary,C.success,'#ffc107',C.danger],borderWidth:0}]},
+            data:{labels:Object.keys(d), datasets:[{label:'Польз.',data:Object.values(d),backgroundColor:LLTChartTheme.series(['brand-accent', 'text-secondary', 'success-text', 'hint-text', 'error-text']),borderWidth:0}]},
             options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1}}}}
         });
     }

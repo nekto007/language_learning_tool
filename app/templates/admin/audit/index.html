@@ -4,11 +4,7 @@
 {% block title %}Аудит-лог{% endblock %}
 {% block extra_css %}
 {% if filter_chapter_id %}
-<style nonce="{{ csp_nonce }}">
-@media (max-width: 767.98px) {
-    .audit-chapter-wide { display: none; }
-}
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/audit-index.css', v='20261211') }}">
 {% endif %}
 {% endblock %}
 

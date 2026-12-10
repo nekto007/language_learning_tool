@@ -1,6 +1,6 @@
 {% extends 'admin/base.html' %}
 {% block title %}Пошаговая тема {{ topic.slug | upper }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/guided-topics.css') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/guided-topics.css', v='20261211') }}">{% endblock %}
 {% macro form_state() %}
     <input type="hidden" name="base_digest" value="{{ topic.content.guided_catalog_digest }}">
     {% if recovery %}<input type="hidden" name="recovery" value="{{ recovery }}">{% endif %}
