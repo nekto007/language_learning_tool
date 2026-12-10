@@ -1161,8 +1161,8 @@ function anchorReaderPanel(panel, rect) {
     let top = rect.bottom + gap;
     if (top + height > window.innerHeight - margin) top = rect.top - height - gap;
     top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
-    const left = Math.min(Math.max(margin, rect.left + rect.width / 2 - width / 2),
-        Math.max(margin, window.innerWidth - width - margin));
+    // Start where the word starts so the card stays over the text column; near the right edge it shifts inward.
+    const left = Math.min(Math.max(margin, rect.left), Math.max(margin, window.innerWidth - width - margin));
     panel.style.top = `${Math.round(top)}px`;
     panel.style.left = `${Math.round(left)}px`;
 }
