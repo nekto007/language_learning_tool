@@ -770,3 +770,13 @@
     transition-duration: .01ms !important;
   }
 }
+
+:root[data-reader-highlight-words="true"] .word-clickable[data-learning-state="learning"] {
+    text-decoration: underline solid var(--rdr-primary);
+    text-underline-offset: .22em;
+}
+
+:root[data-reader-highlight-words="true"] .word-clickable[data-learning-state="mastered"] {
+    text-decoration: underline dotted var(--rdr-muted, var(--rdr-text));
+    text-underline-offset: .22em;
+}

@@ -550,6 +550,18 @@ def get_book_chapter_progress(book_id):
     if _draft_hidden(book):
         return api_error('not_found', 'Book not found', 404)
 
+    from app.books.reader_positions import current_position, position_document
+    from app.books.text_access import visible_chapter_text
+
+    position = current_position(current_user.id, book_id) if can_user_access_book(current_user, book) else None
+    resume = position_document(position)
+    if resume:
+        from hashlib import sha256
+
+        text, _ = visible_chapter_text(book, position.chapter.text_raw)
+        if not text or (position.revision and position.revision != sha256(text.encode()).hexdigest()):
+            resume = None
+
     # Get all progress for this book's chapters
     progress_records = db.session.query(
         UserChapterProgress, Chapter
@@ -571,7 +583,8 @@ def get_book_chapter_progress(book_id):
         return jsonify({
             'current_chapter': first_chapter.chap_num if first_chapter else 1,
             'offset_pct': 0,
-            'chapters_read': []
+            'chapters_read': [],
+            'resume': resume,
         })
 
     # Get most recent progress
@@ -587,7 +600,8 @@ def get_book_chapter_progress(book_id):
     return jsonify({
         'current_chapter': latest_chapter.chap_num,
         'offset_pct': latest_progress.offset_pct,
-        'chapters_read': chapters_progress
+        'chapters_read': chapters_progress,
+        'resume': resume,
     })
 
 
@@ -602,112 +616,9 @@ def get_word_translation(word):
     word = word.lower().strip()
     original_word = word
 
-    # Expand dialect contractions (e.g., "orf" -> "off", "'arry" -> "harry")
-    from app.nlp.processor import expand_contractions
-    expanded = expand_contractions(word)
-    if expanded != word:
-        logger.debug(f"Expanded contraction: {word} -> {expanded}")
-        word = expanded.strip()
+    from app.books.reader_word_lookup import lookup_reader_word, reader_learning_state
 
-    # Dictionary of irregular verbs
-    irregular_verbs = {
-        'was': 'be', 'were': 'be', 'been': 'be',
-        'went': 'go', 'saw': 'see', 'ate': 'eat', 'drank': 'drink',
-        'spoke': 'speak', 'drove': 'drive', 'flew': 'fly', 'grew': 'grow',
-        'knew': 'know', 'ran': 'run', 'came': 'come', 'took': 'take',
-        'gave': 'give', 'found': 'find', 'thought': 'think', 'told': 'tell',
-        'became': 'become', 'felt': 'feel', 'stood': 'stand', 'heard': 'hear',
-        'brought': 'bring', 'bought': 'buy', 'caught': 'catch', 'taught': 'teach',
-        'sold': 'sell', 'built': 'build', 'sent': 'send', 'spent': 'spend',
-        'fell': 'fall', 'met': 'meet', 'paid': 'pay', 'said': 'say',
-        'understood': 'understand', 'kept': 'keep', 'left': 'leave',
-        'gone': 'go', 'seen': 'see', 'eaten': 'eat', 'drunk': 'drink',
-        'spoken': 'speak', 'driven': 'drive', 'flown': 'fly', 'grown': 'grow',
-        'known': 'know', 'taken': 'take', 'given': 'give', 'written': 'write',
-        'done': 'do', 'made': 'make', 'had': 'have', 'got': 'get',
-        'began': 'begin', 'begun': 'begin', 'broke': 'break', 'broken': 'break',
-        'chose': 'choose', 'chosen': 'choose', 'came': 'come', 'did': 'do'
-    }
-
-    # Ищем слово в базе
-    word_entry = CollectionWords.query.filter_by(english_word=word).first()
-
-    # Отслеживаем информацию о форме слова
-    word_form_info = None
-
-    # Если слово не найдено, пробуем найти его базовую форму
-    if not word_entry:
-        logger.debug(f"Слово '{word}' не найдено в базе, пробуем определить форму")
-
-        # Проверяем на неправильные глаголы
-        if word in irregular_verbs:
-            base_form = irregular_verbs[word]
-            logger.debug(f"Найден неправильный глагол: {word} -> {base_form}")
-            word_entry = CollectionWords.query.filter_by(english_word=base_form).first()
-            if word_entry:
-                word_form_info = {'type': 'past_tense', 'base_form': base_form}
-
-        # Если всё ещё не нашли, проверяем другие формы
-        if not word_entry:
-            # Проверка на -ing форму
-            if word.endswith('ing') and len(word) > 4:
-                base_form = word[:-3]
-                word_entry = CollectionWords.query.filter_by(english_word=base_form).first()
-
-                if not word_entry:
-                    base_form_e = base_form + 'e'
-                    word_entry = CollectionWords.query.filter_by(english_word=base_form_e).first()
-                    if word_entry:
-                        base_form = base_form_e
-
-                if not word_entry and len(base_form) >= 2 and base_form[-1] == base_form[-2]:
-                    base_form_single = base_form[:-1]
-                    word_entry = CollectionWords.query.filter_by(english_word=base_form_single).first()
-                    if word_entry:
-                        base_form = base_form_single
-
-                if word_entry:
-                    word_form_info = {'type': 'continuous', 'base_form': base_form}
-
-            # Проверка на -ed форму
-            if not word_entry and word.endswith('ed') and len(word) > 3:
-                base_form = word[:-2]
-                word_entry = CollectionWords.query.filter_by(english_word=base_form).first()
-
-                if not word_entry:
-                    base_form_e = word[:-1]
-                    word_entry = CollectionWords.query.filter_by(english_word=base_form_e).first()
-                    if word_entry:
-                        base_form = base_form_e
-
-                if not word_entry and len(base_form) >= 2 and base_form[-1] == base_form[-2]:
-                    base_form_single = base_form[:-1]
-                    word_entry = CollectionWords.query.filter_by(english_word=base_form_single).first()
-                    if word_entry:
-                        base_form = base_form_single
-
-                if word_entry:
-                    word_form_info = {'type': 'past_tense', 'base_form': base_form}
-
-            # Проверка на множественное число
-            if not word_entry and word.endswith('s') and not word.endswith('ss') and len(word) > 2:
-                base_form = word[:-1]
-                word_entry = CollectionWords.query.filter_by(english_word=base_form).first()
-
-                if not word_entry and word.endswith('es'):
-                    base_form_es = word[:-2]
-                    word_entry = CollectionWords.query.filter_by(english_word=base_form_es).first()
-                    if word_entry:
-                        base_form = base_form_es
-
-                if not word_entry and word.endswith('ies'):
-                    base_form_ies = word[:-3] + 'y'
-                    word_entry = CollectionWords.query.filter_by(english_word=base_form_ies).first()
-                    if word_entry:
-                        base_form = base_form_ies
-
-                if word_entry:
-                    word_form_info = {'type': 'plural', 'base_form': base_form}
+    word_entry, form_type = lookup_reader_word(word)
 
     if word_entry:
         # Получаем статус слова для пользователя
@@ -737,18 +648,12 @@ def get_word_translation(word):
                 has_audio = True
                 audio_url = url_for('static', filename=f'audio/{audio_filename}')
 
-        # Определяем текст для отображения информации о форме
-        form_text = None
-        if word_form_info:
-            form_type = word_form_info['type']
-            if form_type == 'past_tense':
-                form_text = 'прошедшее время от'
-            elif form_type == 'continuous':
-                form_text = 'длительная форма от'
-            elif form_type == 'plural':
-                form_text = 'множественное число от'
-
-        from app.books.api import _already_in_learning
+        form_text = {
+            'past_tense': 'прошедшее время от',
+            'continuous': 'длительная форма от',
+            'plural': 'множественное число от',
+        }.get(form_type)
+        learning_state = reader_learning_state(current_user.id, word_entry.id)
 
         response = {
             'word': original_word,
@@ -759,10 +664,11 @@ def get_word_translation(word):
             'status': status,
             'has_audio': has_audio,
             'audio_url': audio_url,
-            'is_form': word_form_info is not None,
+            'is_form': form_type is not None,
             'form_text': form_text,
-            'base_form': word_form_info['base_form'] if word_form_info else None,
-            'already_in_learning': _already_in_learning(word_entry.id)
+            'base_form': word_entry.english_word if form_type else None,
+            'already_in_learning': learning_state is not None,
+            'learning_state': learning_state
         }
 
         return jsonify(response)
