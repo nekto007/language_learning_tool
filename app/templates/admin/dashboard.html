@@ -1,10 +1,10 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/components.html' import page_header, stat_card, status_badge, action_btn, action_group, quick_stats %}
 
-{% block title %}Главная{% endblock %}
+{% block title %}Состояние платформы{% endblock %}
 
 {% block content %}
-{{ page_header('Панель управления', 'Добро пожаловать! Вот что происходит на вашей платформе.', show_date=true, date_str=now().strftime('%d %B %Y')) }}
+{{ page_header('Состояние платформы', '', show_date=true, date_str=now().strftime('%d %B %Y')) }}
 
 <!-- Top-level KPIs (always visible) -->
 <div class="row g-3 mb-3">

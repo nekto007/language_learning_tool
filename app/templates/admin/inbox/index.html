@@ -1,0 +1,28 @@
+{% extends 'admin/base.html' %}
+{% block title %}Входящие{% endblock %}
+{% block content %}
+<div class="admin-stage-page">
+    <h1>Входящие</h1>
+    <nav class="admin-section-tabs admin-inbox-tabs" aria-label="Очереди входящих">
+        {% for item in inbox.sections %}
+            <a href="{{ url_for('inbox_admin.index', tab=item.key) }}" data-inbox-tab="{{ item.key }}"
+               {% if item.key == section.key %}aria-current="page"{% endif %}>
+                <span>{{ item.title }}</span>
+                <span class="admin-nav-count" aria-label="{{ item.unit }}: {{ inbox.counts[item.key] }}">{{ inbox.counts[item.key] }}</span>
+            </a>
+        {% endfor %}
+    </nav>
+    <section class="admin-stage-panel admin-inbox-detail" aria-labelledby="inbox-section-title">
+        <div>
+            <h2 id="inbox-section-title"><i class="fas {{ section.icon }}" aria-hidden="true"></i> {{ section.title }}</h2>
+            <dl class="admin-stage-number">
+                <dt>{{ section.unit }}</dt>
+                <dd data-inbox-count="{{ section.key }}">{{ inbox.counts[section.key] }}</dd>
+            </dl>
+        </div>
+        <a class="admin-stage-action" href="{{ url_for(section.endpoint, **dict(section.query)) }}">
+            Открыть раздел <i class="fas fa-arrow-right" aria-hidden="true"></i>
+        </a>
+    </section>
+</div>
+{% endblock %}

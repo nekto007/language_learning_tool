@@ -1,0 +1,77 @@
+{% extends 'admin/base.html' %}
+{% block title %}Обзор{% endblock %}
+{% block content %}
+<div class="admin-stage-page">
+    <h1>Обзор</h1>
+    <div class="admin-overview-grid">
+        <section class="admin-stage-panel admin-overview-goal" aria-labelledby="overview-goal">
+            <div class="admin-stage-heading">
+                <h2 id="overview-goal">Цель: 100 учеников</h2>
+                <a href="{{ url_for('dashboard_admin.dashboard', tab='growth') }}">Отчёт роста</a>
+            </div>
+            {% if growth is not none %}
+                <p class="admin-overview-value"><strong>{{ growth.active7 }}</strong> занимались за последние 7 дней</p>
+                <progress value="{{ growth.progress_percent }}" max="100" aria-label="Недельная цель"></progress>
+                <p class="admin-stage-muted">
+                    Было {{ growth.previous7 }} за предыдущие 7 дней
+                    {% if growth.remaining %} · До цели {{ growth.remaining }}{% endif %}
+                </p>
+                {% set peak = ([1] + growth.trend|map(attribute='count')|list)|max %}
+                <details class="admin-overview-history">
+                    <summary>Активность за восемь недель</summary>
+                    <ol>
+                    {% for week in growth.trend %}
+                        <li>
+                            <span>{{ week.label }}</span>
+                            <meter min="0" max="{{ peak }}" value="{{ week.count }}" aria-label="Ученики, неделя до {{ week.label }}"></meter>
+                            <strong>{{ week.count }}</strong>
+                        </li>
+                    {% endfor %}
+                    </ol>
+                </details>
+                {% if growth.missing %}<p class="admin-stage-muted">Часть источников недоступна.</p>{% endif %}
+            {% else %}
+                <p class="admin-stage-muted">Показатели роста временно недоступны.</p>
+            {% endif %}
+        </section>
+        <section class="admin-stage-panel admin-overview-inbox" aria-labelledby="overview-inbox">
+            <div class="admin-stage-heading">
+                <h2 id="overview-inbox">Требует внимания</h2>
+                <a href="{{ url_for('inbox_admin.index') }}">Входящие</a>
+            </div>
+            <ul>
+                {% for section in inbox.sections %}
+                <li>
+                    <a href="{{ url_for(section.endpoint, **dict(section.query)) }}">
+                        <i class="fas {{ section.icon }}" aria-hidden="true"></i>
+                        <span>{{ section.title }}<small>{{ section.unit }}</small></span>
+                        <strong data-overview-count="{{ section.key }}">{{ inbox.counts[section.key] }}</strong>
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% if growth is not none %}
+        <section class="admin-stage-panel admin-overview-retention" aria-labelledby="overview-retention">
+            <h2 id="overview-retention">Активность новых учеников</h2>
+            <dl class="admin-retention-grid">
+                {% for key, title in [('first24', 'Начали в первые сутки'), ('return7', 'Вернулись в дни 1–6'), ('week2', 'Занимались в дни 7–13')] %}
+                    {% set metric = growth.metrics[key] %}
+                    <div>
+                        <dt>{{ title }}</dt>
+                        <dd>
+                            {% if metric.percent is not none %}
+                                <strong>{{ '%g'|format(metric.percent)|replace('.', ',') }}%</strong>
+                                <span>{{ metric.count }} из {{ metric.eligible }}</span>
+                            {% else %}
+                                <span>Пока нет данных</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                {% endfor %}
+            </dl>
+        </section>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

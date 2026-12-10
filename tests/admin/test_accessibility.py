@@ -124,7 +124,7 @@ def test_nav_section_buttons_have_aria_expanded(client, db_session):
 
 def test_nav_section_content_ids_present(client, db_session):
     body = _get_dashboard_html(client, db_session)
-    for section in ("main", "content", "tools", "analytics", "config"):
+    for section in ("learners", "mailings", "course", "dictionary", "books", "promotion", "system", "rare"):
         assert f'id="nav-content-{section}"' in body, (
             f"nav-section-content missing id for section '{section}'"
         )
@@ -213,8 +213,8 @@ def test_admin_current_navigation_marks_index_and_nested_profile(client, db_sess
     from bs4 import BeautifulSoup
 
     dashboard = BeautifulSoup(_get_dashboard_html(client, db_session), 'html.parser')
-    links = dashboard.select('#sidebar a.nav-link')
-    assert len(links) == 42
+    assert dashboard.select_one('#sidebar .sidebar-nav > a[href="/admin/"]')
+    assert dashboard.select_one('#sidebar .sidebar-nav > a[href="/admin/inbox"]')
     assert dashboard.select_one('#sidebar a[href="/admin/learner-failures"]')
     assert dashboard.select_one('#sidebar a[href="/admin/sentence-translations/"]')
     assert dashboard.select_one('#sidebar a.active')['aria-current'] == 'page'
@@ -240,7 +240,7 @@ def test_editor_navigation_has_only_content_sections(client, db_session):
     assert response.status_code == 200
     site = BeautifulSoup(response.data, 'html.parser')
     assert {a['href'] for a in site.select('#sidebar a.nav-link')} == {
-        '/admin/answer-disputes', '/admin/content-packages', '/admin/grammar-lab/guided',
+        '/admin/inbox', '/admin/answer-disputes', '/admin/content-packages', '/admin/grammar-lab/guided',
     }
     current = site.select('#sidebar a[aria-current="page"]')
     assert len(current) == 1 and current[0]['href'] == '/admin/grammar-lab/guided'
