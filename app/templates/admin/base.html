@@ -1,9 +1,12 @@
+{% from 'account/_theme.html' import theme_choice %}
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="llt-admin-document">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Панель управления{% endblock %} | LLT English</title>
+
+    <script src="{{ url_for('static', filename='js/cabinet-theme.js', v='4') }}"></script>
 
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
@@ -15,13 +18,17 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
     <!-- Design System -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261204-admin-nav') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261209-brand-final') }}">
 
     <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/navigation.css', v='1') }}">
 
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/theme.css', v='20261211') }}">
+
+    <script data-admin-chart-theme src="{{ url_for('static', filename='js/llt-chart-theme.js', v='20261211') }}"></script>
+
     {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body class="llt-admin">
     <a href="#main-content" class="skip-to-content">Перейти к содержимому</a>
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
@@ -32,7 +39,7 @@
         </button>
 
         <a href="{{ url_for('dashboard_admin.dashboard' if current_user.is_admin else 'inbox_admin.index') }}" class="header-brand" aria-label="LLT Admin — на главную">
-            <img src="{{ url_for('static', filename='media/llt_logo_mini.png') }}" alt="">
+            <img src="{{ url_for('static', filename='media/llt_logo_mini.png') }}" alt="" width="44" height="44" aria-hidden="true">
             <span>LLT Admin</span>
         </a>
 
@@ -70,6 +77,10 @@
                     <span class="admin-header-user-name">{{ current_user.username }}</span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end">
+                    <li class="admin-theme-choice" data-theme-control hidden>
+                        <label for="admin-theme-choice" class="form-label">{{ _('Тема') }}</label>
+                        {{ theme_choice('admin-theme-choice', 'form-select form-select-sm') }}
+                    </li>
                     <li>
                         <form method="post" action="{{ url_for('auth.logout') }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
