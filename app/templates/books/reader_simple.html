@@ -351,6 +351,8 @@ const activeChapter = {{ current_chapter.id|tojson }};
 function serverAnchor() {
     if (!savedPosition || savedPosition.chapter_id !== activeChapter) return null;
     if (savedPosition.revision === chapterRevision && chapterParagraphs[savedPosition.paragraph]) {
+        // The very start of the first paragraph is how the top of the chapter is stored.
+        if (savedPosition.paragraph === 0 && savedPosition.fraction === 0) return {paragraph: -1, fraction: 0};
         return {paragraph: savedPosition.paragraph, fraction: savedPosition.fraction};
     }
     if (savedPosition.revision === null && chapterParagraphs.length) {
@@ -541,9 +543,12 @@ function storeBookmark() {
     try {
         localStorage.setItem(bookmarkKey, JSON.stringify({revision: chapterRevision, ...anchor}));
     } catch (_) { /* A closed storage still allows the account bookmark. */ }
-    if (anchor?.paragraph >= 0) {
-        const {paragraph, fraction} = anchor;
-        bookmarkPending = {revision: chapterRevision, paragraph, fraction};
+    // The top-of-chapter sentinel (-1) is a real position too: persist it as the
+    // first paragraph, or the account would keep sending the reader back down.
+    if (anchor && chapterParagraphs.length) {
+        const top = anchor.paragraph < 0;
+        bookmarkPending = {revision: chapterRevision, paragraph: top ? 0 : anchor.paragraph,
+            fraction: top ? 0 : anchor.fraction};
         void flushBookmark();
     }
 }
