@@ -161,6 +161,13 @@
                                value="{{ settings.get('support_phone', '') }}" maxlength="50">
                         <div class="form-text">{{ setting_meta.get('support_phone', {}).get('description', '') }}</div>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="ios_app_store_id">Приложение iOS: Apple ID</label>
+                        <input type="text" class="form-control" id="ios_app_store_id" name="ios_app_store_id"
+                               value="{{ settings.get('ios_app_store_id', '') }}" maxlength="12"
+                               inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+                        <div class="form-text">{{ setting_meta.get('ios_app_store_id', {}).get('description', '') }}</div>
+                    </div>
                 </div>
             </div>
         </div>
