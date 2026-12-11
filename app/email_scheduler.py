@@ -124,7 +124,7 @@ def send_day3_email(user: User) -> bool:
         'dashboard_url': canonical_external_url('words.dashboard'),
         'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
-    address, subject = user.email, f'{user.username}, мы скучаем! Продолжи изучение английского'
+    address, subject = user.email, f'{user.username}, мы скучаем! Продолжите изучение английского'
     db.session.commit()
     return email_sender.send_email(
         subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day3',
@@ -146,7 +146,7 @@ def send_day7_email(user: User) -> bool:
         'dashboard_url': canonical_external_url('words.dashboard'),
         'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
-    address, subject = user.email, f'{user.username}, не теряй прогресс — уже {completed} уроков!'
+    address, subject = user.email, f'{user.username}, не теряйте прогресс — уже {completed} уроков!'
     db.session.commit()
     return email_sender.send_email(
         subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day7',
@@ -161,7 +161,7 @@ def send_day30_email(user: User) -> bool:
         'dashboard_url': canonical_external_url('words.dashboard'),
         'unsubscribe_url': canonical_external_url('auth.unsubscribe', token=ensure_unsubscribe_token(user)),
     }
-    address, subject = user.email, f'{user.username}, у нас новые функции! Возвращайся'
+    address, subject = user.email, f'{user.username}, у нас новые функции! Возвращайтесь'
     db.session.commit()
     return email_sender.send_email(
         subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day30',

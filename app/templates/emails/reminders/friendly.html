@@ -1,14 +1,14 @@
 {% extends 'emails/_base.html' %}
 {% from 'emails/_components.html' import asset, button, link, panel, preferences, absolute with context %}
 {% set email_title = 'Ваш персональный лисёнок скучает по вам!' %}
-{% set heading %}Привет, {{ user.username }}!{% endset %}
+{% set heading %}Здравствуйте, {{ user.username }}!{% endset %}
 {% set destination = absolute('words.dashboard') %}
 {% set hero_image = mailing_hero if mailing_hero is defined else asset('friendly.png') %}
 {% set hero_width = 218 if mailing_hero is defined else 300 %}
 {% block content %}
 <p>
-                Я соскучился по нашим занятиям.<br/>
-                Давай вернёмся к английскому — начнём всего с 5 минут?
+                Мне не хватало наших занятий.<br/>
+                Давайте вернёмся к английскому — начнём всего с 5 минут?
             </p>
 
             <p>

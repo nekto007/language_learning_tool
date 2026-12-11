@@ -2,5 +2,5 @@
 {% from 'emails/_components.html' import asset, button, link, panel, preferences, absolute with context %}
 
 {% block content %}
-<p>Код для {{ purpose }}:</p>{% call panel() %}<strong style="font-size:32px;letter-spacing:6px;">{{ code }}</strong>{% endcall %}<p>Действует 10 минут. Не сообщай этот код другим людям.</p><p>Если ты не запрашивал код, просто проигнорируй письмо.</p>
+<p>Код для {{ purpose }}:</p>{% call panel() %}<strong style="font-size:32px;letter-spacing:6px;">{{ code }}</strong>{% endcall %}<p>Действует 10 минут. Не сообщайте этот код другим людям.</p><p>Если вы не запрашивали код, просто проигнорируйте письмо.</p>
 {% endblock %}

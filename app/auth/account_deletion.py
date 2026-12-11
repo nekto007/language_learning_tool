@@ -269,7 +269,7 @@ def process_account_deletion_mail(batch_size=10):
         db.session.commit()
         try:
             ok = email_sender.send_email(to_email=cipher().decrypt(encrypted.encode()).decode(),
-                subject="LLT English — подтверди удаление аккаунта" if verification else "LLT English — аккаунт удалён",
+                subject="LLT English — подтвердите удаление аккаунта" if verification else "LLT English — аккаунт удалён",
                 template_name="account_deletion_reconfirmation" if verification else "account_deleted",
                 context=context, timeout=8, standalone=True)
         except Exception:
