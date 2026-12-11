@@ -14,8 +14,9 @@ from werkzeug.datastructures import MultiDict
 from app.admin.audit import log_admin_action
 from app.admin.utils.decorators import admin_required
 from app.reminders.mailing_content import (
-    CTA_PATHS, SITE_URL_BLOCKED, SITE_URL_ERROR, MailingConfigurationError, mailing_site_url, personalize,
-    require_mailing_site_url, validate_content,
+    CTA_PATHS, MAILING_IMAGE_LABELS, RULE_IMAGES, SITE_URL_BLOCKED, SITE_URL_ERROR, TELEGRAM_CAPTION_LIMIT,
+    MailingConfigurationError, TelegramCaptionTooLong, mailing_site_url, personalize,
+    require_mailing_site_url, validate_content, validate_telegram_caption,
 )
 from app.reminders.mailing_models import MailingDelivery, MailingRule, MailingRun, MailingSegment, MailingTemplate
 from app.reminders.mailing_service import MAX_RECIPIENTS, add_run, lock_user, naive, summarize
@@ -104,7 +105,7 @@ def index() -> ResponseReturnValue:
                            campaigns=REMINDER_CAMPAIGNS, segments=MailingSegment.query.order_by(MailingSegment.name).all(),
                            templates=MailingTemplate.query.order_by(MailingTemplate.name).all(),
                            rules=RULES, stored_rules={row.key: row for row in MailingRule.query.all()},
-                           legacy_rules=LEGACY_RULES, paths=CTA_PATHS,
+                           legacy_rules=LEGACY_RULES, paths=CTA_PATHS, images=MAILING_IMAGE_LABELS,
                            legacy_history={key: label for key, label in RULE_LABELS.items() if key not in RULES})
 
 
@@ -155,7 +156,8 @@ def compose() -> ResponseReturnValue:
             rendered = personalize(content, user, now)
             if 'email' in CHANNELS[channel]:
                 rendered['email_html'] = render_template('emails/reminders/mailing.html', **rendered)
-            return render_template('admin/mailings/preview.html', preview=rendered, channel=channel)
+            return render_template('admin/mailings/preview.html', preview=rendered, channel=channel,
+                                   caption_limit=TELEGRAM_CAPTION_LIMIT)
         if action == 'test':
             lock_user(current_user.id)
             recent = MailingRun.query.filter_by(actor_id=current_user.id, is_test=True).filter(
@@ -163,6 +165,8 @@ def compose() -> ResponseReturnValue:
             ).first()
             if recent:
                 return redirect(url_for('.detail', run_id=recent.id))
+            if 'telegram' in CHANNELS[channel]:
+                validate_telegram_caption(content, [current_user])
             run, created = add_run(uuid4().hex, current_user.id, [(current_user, CHANNELS[channel])], content, {},
                           now, now, test=True)
             if created:
@@ -186,6 +190,7 @@ def compose() -> ResponseReturnValue:
         _, recipients = select_recipients(filters, channel, now)
         if not 1 <= len(recipients) <= MAX_RECIPIENTS:
             raise ValueError(f'Выберите от 1 до {MAX_RECIPIENTS} доступных учеников.')
+        validate_telegram_caption(content, [user for user, channels in recipients if 'telegram' in channels])
         digest = _digest(filters, content, channel, schedule, recipients)
         if action == 'confirm':
             token = _serializer().dumps({'actor': current_user.id, 'key': uuid4().hex, 'digest': digest})
@@ -225,6 +230,11 @@ def update_rule(key: str) -> ResponseReturnValue:
             raise ValueError('Проверьте час доставки и число дней.')
         settings = {'hour': hour, 'silent': silent, 'repeat': repeat, 'channel': channel,
                     'content': validate_content(request.form, CHANNELS[channel])}
+        if channel == 'telegram':
+            validate_telegram_caption(settings['content'] | {'image': RULE_IMAGES[key]}, [current_user])
+    except TelegramCaptionTooLong:
+        flash('Сократите подпись Telegram до 1024 символов после подстановок.', 'danger')
+        return redirect(url_for('.index', _anchor='rules'))
     except MailingConfigurationError as error:
         flash(str(error), 'danger')
         return redirect(url_for('.index', _anchor='rules'))

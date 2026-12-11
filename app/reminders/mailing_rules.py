@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.admin.services.growth_service import utc
 from app.auth.models import User
-from app.reminders.mailing_content import mailing_site_url
+from app.reminders.mailing_content import RULE_IMAGES, mailing_site_url
 from app.reminders.mailing_models import MailingRule, MailingRuleFire
 from app.reminders.mailing_service import add_run, claim_day, email_cooldown, lock_user, naive, zone_for
 from app.reminders.segments import candidate_rows, eligible_channels, latest_learning
@@ -55,7 +55,7 @@ def enqueue_rule(key: str, now: datetime) -> None:
             continue
         day = study_day_date_for_tz(user.timezone or 'UTC', now)
         add_run(f'rule:{key}:{user_id}:{day.isoformat()}', None, [(user, (channel,))],
-                settings['content'], {'rule_settings': settings}, now, now, rule=key)
+                settings['content'] | {'image': RULE_IMAGES[key]}, {'rule_settings': settings}, now, now, rule=key)
         if fire is None:
             fire = MailingRuleFire(rule=key, user_id=user_id)
         fire.fired_at = naive(now)

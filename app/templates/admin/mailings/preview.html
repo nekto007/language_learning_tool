@@ -10,7 +10,12 @@
     <iframe title="Предпросмотр письма" sandbox srcdoc="{{ preview.email_html }}" width="100%" height="480"></iframe>
     {% endif %}
     {% if channel in ('telegram', 'both') %}
-    <h2>Telegram</h2><p class="text-break">{{ preview.telegram }}</p><p>{{ preview.cta }} · {{ preview.url }}</p>
+    <h2>Telegram</h2>
+    {% if preview.mailing_hero %}
+      <img src="{{ url_for('static', filename='media/' ~ preview.image) }}" alt="{{ preview.image_label }}" width="160" class="img-fluid">
+      {% if preview.telegram|length > caption_limit %}<p role="status">Для фото нужна подпись до {{ caption_limit }} символов после подстановок.</p>{% endif %}
+    {% endif %}
+    <p class="text-break">{{ preview.telegram }}</p><p>{{ preview.cta }} · {{ preview.url }}</p>
     {% endif %}
   {% endif %}
   <a href="{{ url_for('.index') }}">К рассылкам</a>

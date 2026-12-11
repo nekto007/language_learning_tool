@@ -323,3 +323,15 @@ def test_admin_theme_uses_llt_roles_across_templates_and_assets() -> None:
         source = (admin_templates / 'errors' / f'{status}.html').read_text()
         assert source.index('js/cabinet-theme.js') < source.index('rel="stylesheet"')
         assert 'css/admin/theme.css' in source
+
+
+def test_email_layouts_use_only_brand_palette_values() -> None:
+    from html import unescape
+
+    palette = set(re.findall(r'#[\da-fA-F]{6}\b', (ROOT / 'docs/design/llt-color-reference.md').read_text()))
+    allowed = {color.lower() for color in palette}
+    for path in (ROOT / 'app/templates/emails').rglob('*'):
+        if path.suffix not in {'.html', '.txt'}:
+            continue
+        colors = {value.lower() for value in COLOR_LITERAL.findall(unescape(path.read_text()))}
+        assert colors <= allowed, f'{path.name}: {colors - allowed}'

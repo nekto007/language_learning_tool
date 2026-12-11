@@ -1,0 +1,34 @@
+{% macro absolute(endpoint) -%}
+  {{ email_url(endpoint, **kwargs) if email_url is defined else url_for(endpoint, _external=True, **kwargs) }}
+{%- endmacro %}
+{% macro asset(filename) -%}{{ absolute('static', filename='media/' ~ filename) }}{%- endmacro %}
+{% macro button(url, label) -%}
+  <p style="margin:24px 0 0;">
+    <a class="cta" href="{{ url }}" style="display:inline-block;background-color:#5143E5;color:#FFFFFF;border-radius:10px;font-size:16px;font-weight:650;line-height:20px;padding:14px 22px;text-decoration:none;text-align:center;mso-padding-alt:0;"><!--[if mso]><i style="letter-spacing:22px;mso-font-width:-100%;mso-text-raise:18pt;">&nbsp;</i><![endif]--><span style="mso-text-raise:9pt;">{{ label }}</span><!--[if mso]><i style="letter-spacing:22px;mso-font-width:-100%;">&nbsp;</i><![endif]--></a>
+  </p>
+{%- endmacro %}
+{% macro link(url, label) -%}
+  <a class="link" href="{{ url }}" style="color:#5143E5;text-decoration:underline;overflow-wrap:anywhere;">{{ label }}</a>
+{%- endmacro %}
+{% macro panel() -%}
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:16px 0;">
+    <tr><td class="accent ink" style="background-color:#ECEEFB;color:#161B2B;padding:14px 16px;border-radius:10px;">{{ caller() }}</td></tr>
+  </table>
+{%- endmacro %}
+{% macro metrics(items) -%}
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:16px 0;">
+    <tr>
+    {% for number, label in items %}
+      <td class="accent ink border" align="center" style="padding:8px 4px;background-color:#ECEEFB;color:#161B2B;border:1px solid #E1E3EB;">
+        <strong style="font-size:20px;">{{ number }}</strong><br><span class="muted" style="color:#626979;font-size:12px;">{{ label }}</span>
+      </td>
+    {% endfor %}
+    </tr>
+  </table>
+{%- endmacro %}
+{% macro preferences(settings, unsubscribe=none, telegram=none) -%}
+  {% if telegram %}{{ link(telegram, 'Telegram-канал') }} <span aria-hidden="true">·</span> {% endif %}
+  {% if settings %}{{ link(settings, 'Настройки уведомлений') }}{% endif %}
+  {% if settings and unsubscribe %} <span aria-hidden="true">·</span> {% endif %}
+  {% if unsubscribe %}{{ link(unsubscribe, 'Отписаться') }}{% endif %}
+{%- endmacro %}

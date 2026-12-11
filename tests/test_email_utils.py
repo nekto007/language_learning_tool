@@ -92,8 +92,10 @@ class TestSendEmail:
 
         # Verify render_template calls
         assert mock_render.call_count == 2
-        mock_render.assert_any_call('emails/welcome.html', name='John')
-        mock_render.assert_any_call('emails/welcome.txt', name='John')
+        from app.utils.url_helpers import canonical_external_url
+
+        mock_render.assert_any_call('emails/welcome.html', name='John', email_url=canonical_external_url)
+        mock_render.assert_any_call('emails/welcome.txt', name='John', email_url=canonical_external_url)
 
     @patch.dict('os.environ', {
         'EMAIL_HOST': 'smtp.example.com',

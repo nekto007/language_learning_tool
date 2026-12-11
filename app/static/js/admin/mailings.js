@@ -67,6 +67,7 @@ if (composer) {
     composer.querySelector('[data-template-select]').addEventListener('change', (event) => {
         const option = event.target.selectedOptions[0];
         if (!option.dataset.template) return;
+        composer.elements.namedItem('image').value = 'none';
         for (const [key, value] of Object.entries(JSON.parse(option.dataset.template))) {
             const field = composer.elements.namedItem(key);
             if (field) field.value = value;

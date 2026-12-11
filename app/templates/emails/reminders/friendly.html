@@ -1,72 +1,31 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ваш персональный лисёнок скучает по вам!</title>
-</head>
-<body style="margin:0; padding:0; background:#f5f5f5; font-family: Arial, sans-serif;">
-    <div style="max-width:680px; margin:0 auto; padding:32px 20px; background:#ffffff;">
-        <div style="text-align:center;">
-            <div style="font-size:22px; margin-bottom:20px; color:#111827; font-weight:700;">
-                LLT English
-            </div>
-
-            <img
-                src="{{ url_for('static', filename='media/friendly.png', _external=True) }}"
-                alt="Лисёнок скучает"
-                width="300"
-                style="display:block; width:100%; max-width:300px; height:auto; margin:0 auto 34px; border:0;"
-            />
-
-            <h1 style="font-size:34px; line-height:1.2; color:#444; margin:0 0 24px;">
-                Привет, {{ user.username }}!
-            </h1>
-
-            <p style="font-size:24px; line-height:1.45; color:#555; margin:0 0 24px;">
-                Я соскучился по нашим занятиям.<br/>
-                Давай вернёмся к английскому — начнём всего с 5 минут?
+{% extends 'emails/_base.html' %}
+{% from 'emails/_components.html' import asset, button, link, panel, preferences, absolute with context %}
+{% set email_title = 'Ваш персональный лисёнок скучает по вам!' %}
+{% set heading %}Здравствуйте, {{ user.username }}!{% endset %}
+{% set destination = absolute('words.dashboard') %}
+{% set hero_image = mailing_hero if mailing_hero is defined else asset('fox-tired.png') %}
+{% set hero_width = 218 %}
+{% block content %}
+<p>
+                Мне не хватало наших занятий.<br/>
+                Давайте вернёмся к английскому — начнём всего с 5 минут?
             </p>
 
-            <p style="font-size:24px; line-height:1.45; color:#555; margin:0 0 42px;">
+            <p>
                 {% if user.last_login %}
                     Мы давно не виделись. Ваш план дня уже ждёт вас.
                 {% else %}
                     Ваше первое занятие уже готово — начнём вместе!
                 {% endif %}
             </p>
+{{ button(tracked(destination) if tracked else destination, 'Продолжить обучение') }}
 
-            {% set _friendly_cta = url_for('words.dashboard', _external=True) %}
-            <a
-                href="{{ tracked(_friendly_cta) if tracked else _friendly_cta }}"
-                style="display:inline-block; background:#ff7f2a; color:#fff; text-decoration:none; font-size:23px; line-height:1.2; font-weight:700; padding:22px 46px; border-radius:999px;"
-            >
-                Продолжить обучение
-            </a>
-
-            <p style="font-size:21px; line-height:1.45; color:#777; margin:34px 0 0;">
+            <p>
                 Всего <strong>5 минут в день</strong> — и английский снова станет привычкой.
             </p>
-        </div>
-
-        <div style="text-align:center; margin-top:48px; padding:28px 20px 0; border-top:1px solid #eeeeee; font-size:13px; line-height:1.5; color:#999;">
-            <p style="margin:0 0 8px;">
-                © {{ now.year }} LLT English. Вы получили это письмо, потому что зарегистрированы на LLT English.
-            </p>
-            <p style="margin:0;">
-                {% set _tg_url = 'https://t.me/llt_english_com' %}
-                <a href="{{ tracked(_tg_url) if tracked else _tg_url }}" style="color:#777;">Telegram-канал</a>
-                &nbsp;|&nbsp;
-                <a href="{{ url_for('study.settings', _external=True) }}" style="color:#777;">Настройки уведомлений</a>
-                {% if unsubscribe_token %}
-                    &nbsp;|&nbsp;
-                    <a href="{{ url_for('auth.unsubscribe', token=unsubscribe_token, _external=True) }}" style="color:#777;">Отписаться</a>
-                {% endif %}
-            </p>
-        </div>
-    </div>
-    {% if tracking_pixel_url %}
-      <img src="{{ tracking_pixel_url }}" alt="" width="1" height="1" style="display:block;width:1px;height:1px;border:0;" />
-    {% endif %}
-</body>
-</html>
+{% endblock %}
+{% block footer %}
+<p style="margin:0 0 8px;">Вы получили это письмо, потому что зарегистрированы на LLT English.</p>
+{% set telegram = 'https://t.me/llt_english_com' %}
+{{ preferences(absolute('study.settings'), unsubscribe_url or (absolute('auth.unsubscribe', token=unsubscribe_token) if unsubscribe_token else none), tracked(telegram) if tracked else telegram) }}
+{% endblock %}

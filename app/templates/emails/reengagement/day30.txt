@@ -6,7 +6,8 @@
 - Новые книги в библиотеке
 - Система достижений и недельные челленджи
 
-Посмотри: {{ site_url }}/dashboard
+Посмотрите: {{ dashboard_url }}
 
 ---
 Отписаться: {{ unsubscribe_url }}
+Настройки уведомлений: {{ email_url('study.settings') if email_url is defined else url_for('study.settings', _external=True) }}
