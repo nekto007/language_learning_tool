@@ -146,7 +146,7 @@ def test_three_windows_are_deduplicated_across_restarts_and_schedule_changes(nat
         assert tick(sender, instant+timedelta(minutes=5)) == 0
     assert len(sender.sent) == 3
     assert PushDelivery.query.count() == 3
-    assert all(p['account_key'].startswith('account:native_') for _, p in sender.sent)
+    assert all(p['account_key'].startswith('account-id:') for _, p in sender.sent)
     native_app.test_client().put(PREFIX+'/settings', headers=headers, json=dict(enabled=True,hours=[10,16,21]))
     assert tick(sender, NOW.replace(hour=21)) == 0
     assert tick(sender, NOW+timedelta(days=1)) == 0  # schedule now starts at 10
@@ -298,7 +298,7 @@ def test_test_push_is_owner_scoped_and_honest_about_unconfigured_server(native_a
     response = client.post(PREFIX+'/test',headers=headers,json=identity)
     assert response.status_code == 200
     assert sender.sent[0][1]['is_test'] is True
-    assert sender.sent[0][1]['account_key'] == 'account:'+user.username
+    assert sender.sent[0][1]['account_key'] == f'account-id:{user.id}'  # matches the app's accountKey
 
 
 def test_push_endpoints_keep_csrf_exemptions_explicit(native_app):
@@ -366,3 +366,12 @@ def test_apns_http2_signed_headers_payload_and_error_classification(native_app, 
     payload = json.loads(request.content)
     assert payload['account'] == 'account:learner' and payload['route'] == 'daily-plan'
     assert payload['aps']['alert']['body'] == 'Start today'
+
+
+def test_push_account_key_matches_the_ios_account_key():
+    """LLTCore SessionTokens.storageKey is 'account-id:' + JWT sub, and sub is the user id."""
+    from types import SimpleNamespace
+
+    from app.notifications.apns import push_account_key
+
+    assert push_account_key(SimpleNamespace(id=42, username='learner')) == 'account-id:42'

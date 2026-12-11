@@ -364,3 +364,19 @@ def test_flash_category_migration_is_additive_and_reversible(app: Flask) -> None
             assert conn.exec_driver_sql('SELECT flash_category FROM learner_failure_events').scalar_one() is None
             base.downgrade()
         conn.exec_driver_sql(f'DROP SCHEMA "{schema}"')
+
+
+def test_rate_limited_requests_are_recorded_but_not_alerted(
+    admin_user: User, db_session, telegram_transport: Mock,
+) -> None:
+    """The one-per-minute test push answers 429 without a code; that is a limit, not a failure."""
+    limited = event(_NOW, status=429, error_code=None)
+    db_session.add(limited)
+    db_session.flush()
+    assert run_failure_monitoring(_NOW) == 0
+    telegram_transport.assert_not_called()
+    assert limited.alerted_at == _NOW
+
+    db_session.add(event(_NOW, status=400, error_code=None))
+    db_session.flush()
+    assert run_failure_monitoring(_NOW) == 1  # other uncoded 4xx still reach Telegram

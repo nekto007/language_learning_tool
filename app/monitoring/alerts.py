@@ -200,7 +200,10 @@ def _read_digest(now: datetime) -> tuple[str, str] | None:
     events = [
         row for row in pending
         if (row.status or 0) >= 500 or row.error_code == CSRF_FAILURE_CODE
-        or (row.flash_category != 'warning' and row.error_code not in EXPECTED_OUTCOME_CODES)
+        or (row.flash_category != 'warning' and row.error_code not in EXPECTED_OUTCOME_CODES
+            # A rate limiter answer (e.g. the one-per-minute test push) is a designed
+            # outcome, not a failure; the event stays in the admin log.
+            and row.status != 429)
     ]
     for row in pending:
         row.alerted_at = now
