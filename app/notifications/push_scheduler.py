@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.models import User
-from app.notifications.apns import APNsClient, configured
+from app.notifications.apns import APNsClient, configured, push_account_key
 from app.notifications.push_models import PushDelivery, PushDevice, PushPreference
 from app.utils.activity_tracker import has_learning_activity
 from app.utils.db import db
@@ -107,7 +107,7 @@ def send_due_reminders(now=None, sender_factory=APNsClient):
                 title, body = MESSAGES[slot]
                 result = sender.send(device, title=title, body=body,
                     collapse_id=f'study-{day}-{slot}',
-                    account_key='account:' + user.username,
+                    account_key=push_account_key(user),
                     expires_at=int(local.replace(minute=30, second=0, microsecond=0).timestamp()))
                 if result.invalid_device:
                     device.active = False

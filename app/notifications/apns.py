@@ -6,6 +6,16 @@ import jwt
 from flask import current_app
 
 
+def push_account_key(user) -> str:
+    """Account marker the iOS app compares with its own ``accountKey``.
+
+    The app derives it from the access token subject (``sub`` = user id) as
+    ``account-id:<id>``; a mismatch hides the foreground test banner and makes a
+    tap on a reminder ignore the daily-plan route.
+    """
+    return f'account-id:{user.id}'
+
+
 def configured():
     return all(current_app.config.get(key) for key in (
         'APNS_TEAM_ID', 'APNS_KEY_ID', 'APNS_PRIVATE_KEY', 'APNS_TOPIC'))

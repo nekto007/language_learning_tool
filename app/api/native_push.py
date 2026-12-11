@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from app import csrf, limiter
 from app.api.decorators import api_bearer_required
 from app.api.native_lessons import NativeLessonError, native_error, private_response
-from app.notifications.apns import APNsClient, configured
+from app.notifications.apns import APNsClient, configured, push_account_key
 from app.notifications.push_models import PushDevice, PushPreference
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
@@ -141,7 +141,7 @@ def test_push():
             result = sender.send(device, title='Уведомления LLT English',
                 body='Всё готово! Напомним о занятиях, если сегодня ты ещё не занимался.',
                 collapse_id='study-test', expires_at=int((now+timedelta(minutes=5)).timestamp()),
-                account_key='account:' + current_user.username, is_test=True)
+                account_key=push_account_key(current_user), is_test=True)
     except Exception:
         current_app.logger.warning('APNs test could not be sent')
         return jsonify(success=False, error='push_unavailable'), 503
