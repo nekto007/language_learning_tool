@@ -13,6 +13,8 @@
       <div><dt>{{ text }}</dt><dd>{{ totals.get(key, 0) }}</dd></div>
     {% endfor %}
     </dl>
+    {% if totals.get('telegram_caption_text_only') %}<p>Telegram без фото: {{ totals.telegram_caption_text_only }}. Подпись после подстановок длиннее 1024 символов. Использован формат полного текстового сообщения.</p>{% endif %}
+    {% if totals.get('telegram_caption_too_long') %}<p>Telegram не отправлен: {{ totals.telegram_caption_too_long }}. Текст превышает лимит Telegram для выбранного формата.</p>{% endif %}
     <p class="form-text">Учебные события считаются по ученикам. Статистика описывает наблюдаемый результат после приёма транспортом.</p>
   </section>
   {% if page %}<section class="mailings-card"><h2>История</h2>{% include 'admin/mailings/history.html' %}</section>{% endif %}

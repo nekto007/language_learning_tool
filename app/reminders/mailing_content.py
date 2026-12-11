@@ -10,9 +10,20 @@ from app.utils.url_helpers import canonical_external_url, site_url_for, site_url
 
 VARIABLES = {'name', 'streak', 'next_lesson', 'plan_url'}
 PLACEHOLDER = re.compile(r'\{\{\s*([a-z_]+)\s*\}\}')
+MAILING_IMAGES = {'none': None, 'fox_cheerful': 'fox-cheerful.png'}
+MAILING_IMAGE_LABELS = {'none': 'Без картинки', 'fox_cheerful': 'Весёлая лиса'}
+RULE_IMAGE = 'fox_cheerful'
+TELEGRAM_CAPTION_LIMIT = 1024
+TELEGRAM_TEXT_LIMIT = 4096
+TELEGRAM_CAPTION_WARNING = 'Подпись Telegram с картинкой должна быть не длиннее 1024 символов после подстановок. Сократите текст или выберите «Без картинки».'
+CAPTION_FALLBACK = 'telegram_caption_text_only'
 CTA_PATHS = ('/dashboard', '/books', '/study/')
 SITE_URL_BLOCKED = 'site_url_configuration'
 SITE_URL_ERROR = 'Укажите корректный SITE_URL в настройках сервера. Для рассылок нужен полный адрес сайта (http:// или https://).'
+
+
+class TelegramCaptionTooLong(ValueError):
+    """The personalized photo caption exceeds Telegram's limit."""
 
 
 class MailingConfigurationError(ValueError):
@@ -62,6 +73,11 @@ def validate_content(values: dict, channels: tuple[str, ...]) -> dict:
                'email': _plain(values.get('email', ''), 6000),
                'telegram': _plain(values.get('telegram', ''), 2000),
                'cta': _plain(values.get('cta') or 'Открыть план', 50, header=True)}
+    if 'image' in values:
+        image = values.get('image')
+        if image not in MAILING_IMAGES:
+            raise ValueError('Выберите картинку из списка.')
+        content['image'] = image
     path = (values.get('path') or '/dashboard').strip()
     if path not in CTA_PATHS:
         raise ValueError('Выберите страницу LLT для кнопки.')
@@ -83,6 +99,20 @@ def snapshot(user: User) -> dict:
             'plan_url': require_mailing_site_url()}
 
 
+def rendered_telegram(text: str, user: User) -> str:
+    if PLACEHOLDER.search(text) is None:
+        return text
+    values = snapshot(user)
+    return PLACEHOLDER.sub(lambda match: values[match.group(1)], text)
+
+
+def validate_telegram_caption(content: dict, users: list[User]) -> None:
+    if not MAILING_IMAGES.get(content.get('image')) or not users:
+        return
+    if any(len(rendered_telegram(content['telegram'], user)) > TELEGRAM_CAPTION_LIMIT for user in users):
+        raise TelegramCaptionTooLong(TELEGRAM_CAPTION_WARNING)
+
+
 def personalize(content: dict, user: User, now: datetime) -> dict:
     from app.reminders.routes import REMINDER_CAMPAIGNS, _reminder_links
 
@@ -96,7 +126,12 @@ def personalize(content: dict, user: User, now: datetime) -> dict:
     result = {key: substitute(content[key]) for key in ('subject', 'email', 'telegram', 'cta')}
     for key, limit in (('subject', 255), ('cta', 64)):
         result[key] = ' '.join(result[key].split())[:limit]
-    result['telegram'] = result['telegram'][:4000]
+    if 'image' in content:
+        filename = MAILING_IMAGES[content['image']]
+        result['image'] = filename
+        result['mailing_hero'] = canonical_external_url('static', filename=f'media/{filename}') if filename else None
+    if not result.get('image'):
+        result['telegram'] = result['telegram'][:4000]
     result.update(user={'username': user.username}, now=now, url=target,
                   links={'settings': canonical_external_url('study.settings')})
     legacy = content['legacy']

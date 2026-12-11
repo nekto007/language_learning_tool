@@ -40,6 +40,7 @@
     <div class="mailings-grid">
       <label>Готовый email-шаблон<select name="legacy" class="form-select"><option value="">Свой текст</option>{% for key, item in campaigns.items() %}<option value="{{ key }}">{{ item.label }}</option>{% endfor %}</select></label>
       <label>Сохранённый шаблон<select class="form-select" data-template-select><option value="">Выбрать</option>{% for item in templates %}<option value="{{ item.id }}" data-template="{{ item.content|tojson|forceescape }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Картинка для email и Telegram<select name="image" class="form-select">{% for key, label in images.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
       <label>Тема письма<input class="form-control" name="subject" maxlength="180"></label>
       <label>Текст письма<textarea class="form-control" name="email" rows="4" maxlength="6000"></textarea></label>
       <label>Текст Telegram<textarea class="form-control" name="telegram" rows="4" maxlength="2000"></textarea></label>
@@ -94,4 +95,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='1') }}" defer></script>{% endblock %}
+{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='2') }}" defer></script>{% endblock %}

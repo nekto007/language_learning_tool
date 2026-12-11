@@ -2,12 +2,14 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from flask import current_app
 
 from app.auth.deletion_access import learning_suspended
 from app.reminders.mailing_content import (
-    SITE_URL_BLOCKED, mailing_site_url, personalize, require_mailing_site_origin, require_mailing_site_url,
+    CAPTION_FALLBACK, RULE_IMAGE, SITE_URL_BLOCKED, TELEGRAM_CAPTION_LIMIT, TELEGRAM_TEXT_LIMIT,
+    mailing_site_url, personalize, require_mailing_site_origin, require_mailing_site_url,
 )
 from app.reminders.mailing_models import MailingDelivery, MailingRule
 from app.reminders.mailing_service import email_cooldown, lock_user, naive, next_window
@@ -83,8 +85,12 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
 
     # Render from the configured origin even in a background app context.
     origin = require_mailing_site_origin()
+    content = run.content
+    if run.rule in {'day2', 'return'} and 'image' not in content:
+        content = content | {'image': RULE_IMAGE}
     with current_app.test_request_context(base_url=origin):
-        context = personalize(run.content, user, now)
+        context = personalize(content, user, now)
+    context['automatic'] = run.rule in {'day2', 'return'}
     track = None if run.is_test else lambda target: _link(delivery.token, target)
     if channel == 'telegram':
         context['url'] = track(context['url']) if track else context['url']
@@ -109,13 +115,25 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
 
 
 def send(outbound: Outbound) -> Outcome:
-    from app.telegram.bot import submit_message
+    from app.telegram.bot import submit_message, submit_photo
 
     context = outbound.context
     if outbound.channel == 'telegram':
         keyboard = {'inline_keyboard': [[{'text': context['cta'], 'url': context['url']}]]}
-        status, message_id = submit_message(outbound.address, context['telegram'], None, keyboard)
-        return Outcome(status, transport_id=message_id)
+        text = context['telegram']
+        image = context.get('image')
+        reason = None
+        if image and len(text) > TELEGRAM_CAPTION_LIMIT:
+            if not context.get('automatic') or len(text) > TELEGRAM_TEXT_LIMIT:
+                return Outcome('failed', 'telegram_caption_too_long')
+            image = None
+            reason = CAPTION_FALLBACK
+        if image:
+            photo = Path(current_app.static_folder) / 'media' / image
+            status, message_id = submit_photo(outbound.address, text, photo, keyboard)
+        else:
+            status, message_id = submit_message(outbound.address, text, None, keyboard)
+        return Outcome(status, reason, message_id)
 
     message_id = f'<mailing-{outbound.token}@llt-english.com>'
     with current_app.test_request_context(base_url=require_mailing_site_origin()):

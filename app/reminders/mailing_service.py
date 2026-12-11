@@ -5,12 +5,13 @@ from collections import Counter
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 
 from app.admin.services.growth_service import learning_evidence
 from app.auth.models import User
 from app.daily_plan.models import DailyPlanLog
+from app.reminders.mailing_content import CAPTION_FALLBACK
 from app.reminders.mailing_models import MailingAutoDayClaim, MailingDelivery, MailingRun
 from app.reminders.models import ReminderLog
 from app.utils.db import db
@@ -111,12 +112,15 @@ def email_cooldown(user_id: int, now: datetime) -> bool:
 
 def summarize(run_ids: list[int], now: datetime) -> dict:
     rows = (db.session.query(MailingDelivery.channel, MailingDelivery.state, func.count(),
-                            func.count(MailingDelivery.opened_at), func.count(MailingDelivery.clicked_at))
+                            func.count(MailingDelivery.opened_at), func.count(MailingDelivery.clicked_at),
+                            func.count(case((MailingDelivery.reason == CAPTION_FALLBACK, 1))),
+                            func.count(case((MailingDelivery.reason == 'telegram_caption_too_long', 1))))
             .filter(MailingDelivery.run_id.in_(run_ids))
             .group_by(MailingDelivery.channel, MailingDelivery.state).all())
     totals = Counter()
-    for channel, state, count, opens, clicks in rows:
+    for channel, state, count, opens, clicks, text_only, too_long in rows:
         totals.update({state: count, f'{channel}_{state}': count, 'opens': opens, 'clicks': clicks, 'total': count})
+        totals.update({'telegram_caption_text_only': text_only, 'telegram_caption_too_long': too_long})
     totals['delivered_unknown'] = totals['accepted']
     # Every accepted contact opens its own 7-day window: a rule that reaches a learner
     # on day 1 and again on day 15 must count a return on day 16 too.

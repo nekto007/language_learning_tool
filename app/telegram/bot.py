@@ -1,5 +1,7 @@
 """Telegram bot command handlers."""
+import json
 import logging
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -27,11 +29,6 @@ def _send_message(chat_id: int, text: str, parse_mode: str | None = 'HTML',
 def submit_message(chat_id: int, text: str, parse_mode: str | None,
                    reply_markup: dict | None) -> tuple[str, str | None]:
     """Return a transport outcome without logging message contents or credentials."""
-    token = current_app.config.get('TELEGRAM_BOT_TOKEN')
-    if not token:
-        logger.error('TELEGRAM_BOT_TOKEN not configured')
-        return "failed", None
-
     payload: dict[str, Any] = {
         'chat_id': chat_id,
         'text': text,
@@ -41,12 +38,23 @@ def submit_message(chat_id: int, text: str, parse_mode: str | None,
     if reply_markup:
         payload['reply_markup'] = reply_markup
 
+    return _submit('sendMessage', json=payload)
+
+
+def submit_photo(chat_id: int, caption: str, photo: Path, reply_markup: dict) -> tuple[str, str | None]:
+    payload = {'chat_id': str(chat_id), 'caption': caption, 'reply_markup': json.dumps(reply_markup)}
+    with photo.open('rb') as image:
+        return _submit('sendPhoto', data=payload, files={'photo': (photo.name, image, 'image/png')})
+
+
+def _submit(method: str, **payload: Any) -> tuple[str, str | None]:
+    token = current_app.config.get('TELEGRAM_BOT_TOKEN')
+    if not token:
+        logger.error('TELEGRAM_BOT_TOKEN not configured')
+        return "failed", None
+
     try:
-        resp = requests.post(
-            f'https://api.telegram.org/bot{token}/sendMessage',
-            json=payload,
-            timeout=10,
-        )
+        resp = requests.post(f'https://api.telegram.org/bot{token}/{method}', timeout=10, **payload)
         if not resp.ok:
             logger.warning('Telegram API error: HTTP %s', resp.status_code)
             return ('failed' if 400 <= resp.status_code < 500 else 'unknown'), None
