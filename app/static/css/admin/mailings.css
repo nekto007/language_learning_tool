@@ -49,3 +49,17 @@
 .mailings-history span {
   display: block;
 }
+
+/* Save button and the history link: one row across the whole form, the link never split. */
+.mailings-rule-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.25rem;
+  grid-column: 1 / -1;
+}
+
+.mailings-rule-actions a {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
