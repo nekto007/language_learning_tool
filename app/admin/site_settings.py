@@ -29,6 +29,9 @@ SETTING_DEFAULTS: dict[str, str] = {
     'site_description': '',
     'og_image_url': '',
     'meta_keywords': '',
+    # iOS app: numeric App Store ID (App Store Connect → App Information → Apple ID).
+    # Empty disables the Safari Smart App Banner on the site.
+    'ios_app_store_id': '',
     # Contact
     'support_email': '',
     'support_phone': '',
@@ -149,6 +152,16 @@ SETTING_META: dict[str, dict[str, str]] = {
         ),
         'max_length': '32',
     },
+    'ios_app_store_id': {
+        'type': 'str',
+        'description': (
+            'Числовой Apple ID приложения в App Store (App Store Connect → App Information → Apple ID). '
+            'Если заполнен, Safari на iPhone и iPad покажет над сайтом полоску «Открыть / Загрузить». '
+            'Пусто = баннер выключен.'
+        ),
+        'max_length': '12',
+        'digits': 'true',
+    },
     'telegram_channel_username': {
         'type': 'str',
         'description': 'Публичный @handle канала без @ (для построения ссылок в админке).',
@@ -259,6 +272,8 @@ def validate_setting_value(key: str, raw_value: str) -> str:
         raise SettingValidationError(
             f'{key}: длина превышает максимум {max_length} символов'
         )
+    if meta.get('digits') == 'true' and raw and not raw.isdigit():
+        raise SettingValidationError(f'{key}: нужны только цифры, например 6740000000')
 
     if raw == '':
         return ''
@@ -352,6 +367,7 @@ _PUBLIC_SETTING_KEYS = (
     'meta_keywords',
     'support_email',
     'support_phone',
+    'ios_app_store_id',
 )
 
 
