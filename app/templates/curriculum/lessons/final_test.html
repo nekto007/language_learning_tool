@@ -986,7 +986,8 @@ window.FinalTestApp = {
     const self = this;
     const headers = { 'X-Requested-With': 'XMLHttpRequest' };
     if (csrfToken) headers['X-CSRFToken'] = csrfToken.content;  // header + form field
-    window.LessonSave.request(window.location.href, {
+    // A graded submission can count toward the attempt limit even if the response is lost.
+    fetch(window.location.href, {
       method: 'POST',
       headers: headers,
       body: formData,
