@@ -67,7 +67,7 @@
     <p>Один контакт удержания за учебный день. Информационные Telegram-уведомления идут по личному расписанию.</p>
     {% for key, name in rules.items() %}
     {% set rule = stored_rules.get(key) %}
-    {% set settings = rule.settings if rule else {} %}
+    {% set settings = rule.settings if rule else rule_defaults.get(key, {}) %}
     {% set message = settings.get('content', {}) %}
     <details>
       <summary>{{ name }} · {{ 'Включён' if rule and rule.enabled else 'Выключен' }}</summary>
@@ -75,12 +75,28 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label><input type="checkbox" class="form-check-input" name="enabled" value="yes" {{ 'checked' if rule and rule.enabled }}> Включить сценарий</label>
         <label>Местный час<input type="number" class="form-control" min="8" max="19" name="hour" value="{{ settings.get('hour', 18) }}" required></label>
-        {% if key == 'return' %}<label>Дней без занятий<input type="number" class="form-control" min="1" max="365" name="silent" value="{{ settings.get('silent', 7) }}" required></label><label>Минимальный интервал, дней<input type="number" class="form-control" min="1" max="365" name="repeat" value="{{ settings.get('repeat', 14) }}" required></label>{% endif %}
+        {% if key == 'lesson_unfinished' %}
+        <label>Минимум учебных дней после открытия урока
+          <input type="number" class="form-control" min="1" max="{{ unfinished_max_days }}" name="silent" value="{{ settings.get('silent', 1) }}" required>
+        </label>
+        {% elif key == 'return' %}<label>Дней без занятий<input type="number" class="form-control" min="1" max="365" name="silent" value="{{ settings.get('silent', 7) }}" required></label><label>Минимальный интервал, дней<input type="number" class="form-control" min="1" max="365" name="repeat" value="{{ settings.get('repeat', 14) }}" required></label>{% endif %}
         <label>Канал<select name="channel" class="form-select"><option value="email">Email</option><option value="telegram" {{ 'selected' if settings.get('channel') == 'telegram' }}>Telegram</option></select></label>
         <label>Тема письма<input class="form-control" name="subject" maxlength="180" value="{{ message.get('subject', 'Сегодня — второй день английского' if key == 'day2' else 'Возвращайтесь к английскому') }}"></label>
         <label>Текст письма<textarea class="form-control" name="email" rows="3" maxlength="6000">{{ message.get('email', 'Вчера вы начали учиться. Сегодня хватит 10 минут, чтобы продолжить серию.' if key == 'day2' else 'Откройте план и вернитесь к английскому с короткого занятия.') }}</textarea></label>
         <label>Текст Telegram<textarea class="form-control" name="telegram" rows="3" maxlength="2000">{{ message.get('telegram', 'Вчера вы начали учиться. Позанимайтесь 10 минут сегодня, чтобы продолжить серию.' if key == 'day2' else 'Вернитесь к английскому с короткого занятия.') }}</textarea></label>
-        <div class="mailings-rule-actions"><button class="btn btn-primary">Сохранить правило</button><a href="{{ url_for('.history', key=key) }}">Журнал и результаты</a></div>
+        {% if key == 'lesson_unfinished' %}
+        <label>Подпись кнопки<input class="form-control" name="cta" maxlength="50" value="{{ message.get('cta', 'Продолжить урок') }}"></label>
+        <label>Картинка для email и Telegram
+          <select name="image" class="form-select">
+            {% for image, label in images.items() %}<option value="{{ image }}" {{ 'selected' if image == message.get('image', rule_defaults[key].content.image) }}>{{ label }}</option>{% endfor %}
+          </select>
+        </label>
+        {% endif %}
+        <div class="mailings-rule-actions">
+          <button class="btn btn-primary">Сохранить правило</button>
+          {% if key == 'lesson_unfinished' %}<button class="btn btn-outline-secondary" name="action" value="preview">Предпросмотр</button>{% endif %}
+          <a href="{{ url_for('.history', key=key) }}">Журнал и результаты</a>
+        </div>
       </form>
     </details>
     {% endfor %}

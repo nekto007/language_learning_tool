@@ -263,6 +263,15 @@ def response_for(user, provider=None):
     }
 
 
+def _registration_platform(user_agent: str) -> str:
+    if re.match(r"^LLT-English-Android/\d+(?:\.\d+)*(?:\s|$)", user_agent):
+        return "native_android"
+    # URLSession supplies the iOS app's bundle name (LLT) and network stack.
+    if re.fullmatch(r"LLT/[\d.]+ CFNetwork/[\d.]+ Darwin/[\d.]+", user_agent):
+        return "native_ios"
+    return "native"
+
+
 def create_user(name, address, encoded_password, level="A1"):
     from app.modules.models import UserModule
     from app.modules.service import ModuleService
@@ -287,8 +296,10 @@ def create_user(name, address, encoded_password, level="A1"):
     )
     user.password_hash = encoded_password["password_hash"]
     user.salt = encoded_password["salt"]
+    platform = _registration_platform(request.headers.get("User-Agent", ""))
     user.acquisition_meta = {
-        "entry_point": "native_ios",
+        "entry_point": platform,
+        "platform": platform,
         "terms_accepted_at": utcnow().isoformat(),
         "method": encoded_password.get("method", "email"),
     }

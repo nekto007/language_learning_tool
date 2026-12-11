@@ -545,13 +545,18 @@ def _course_entry_redirect(lesson: Lessons) -> Response | None:
 def lesson_by_id(lesson_id: int) -> Response | str:
     if request.method in ('GET', 'HEAD'):
         lesson = Lessons.query.get_or_404(lesson_id)
-        completed = LessonProgress.query.filter_by(
-            user_id=current_user.id, lesson_id=lesson_id, status='completed',
-        ).first() is not None
-        if request.args.get('from') == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES:
+        progress = LessonProgress.query.with_entities(LessonProgress.status).filter_by(
+            user_id=current_user.id, lesson_id=lesson_id,
+        ).first()
+        completed = progress is not None and progress.status == 'completed'
+        source = request.args.get('from')
+        if source == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES:
             entry = _plan_entry_redirect(lesson, completed=completed)
         else:
-            entry = None if completed else _course_entry_redirect(lesson)
+            # Resume the learner's own draft from the reminder. The normal
+            # access checks still run in _render_lesson_by_id below.
+            resume_draft = source == 'lesson_unfinished' and progress is not None
+            entry = None if completed or resume_draft else _course_entry_redirect(lesson)
         if entry is not None:
             return entry
     return _render_lesson_by_id(lesson_id=lesson_id)
