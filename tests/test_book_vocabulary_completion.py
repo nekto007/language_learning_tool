@@ -94,6 +94,22 @@ def test_vocabulary_retry_saves_once(
     assert LessonCompletionEvent.query.filter_by(daily_lesson_id=course.reading.id).count() == 2
 
 
+def test_book_reading_http_replay_preserves_first_completion(
+    authenticated_client: FlaskClient, vocabulary_course: VocabularyCourse, db_session: Session,
+) -> None:
+    reading = vocabulary_course.reading
+    url = f'/curriculum/api/v1/lesson/{reading.id}/complete'
+    first = authenticated_client.post(url, json={})
+    assert first.status_code == 201
+    progress = UserLessonProgress.query.filter_by(daily_lesson_id=reading.id).one()
+    first_date = progress.completed_at
+    retry = authenticated_client.post(url, json={}, headers={'X-LLT-Lesson-Retry': '1'})
+    assert (retry.status_code, retry.json) == (201, first.json)
+    db_session.refresh(progress)
+    assert progress.completed_at == first_date
+    assert LessonCompletionEvent.query.filter_by(daily_lesson_id=reading.id).count() == 1
+
+
 @pytest.mark.parametrize('with_event', [False, True])
 def test_legacy_completed_vocabulary_preserves_first_date_and_history(
     authenticated_client: FlaskClient, vocabulary_course: VocabularyCourse, db_session: Session, with_event: bool,

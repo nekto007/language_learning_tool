@@ -9,6 +9,7 @@
 {% endblock %}
 
 {% block content %}
+{% include "components/_lesson_save.html" %}
 {# UI language: ru (A1-A2), mixed (B1-B2), en (C1-C2) #}
 {% set ui_lang = 'ru' if (course.level or '')|upper in ('A1', 'A2') else ('en' if (course.level or '')|upper in ('C1', 'C2') else 'mixed') %}
 {% set t = {
@@ -175,7 +176,7 @@ function completeLesson(score = 100) {
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
   const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
 
-  fetch(endpoint, {
+  window.LessonSave.request(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

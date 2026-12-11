@@ -482,7 +482,10 @@
 
 <!-- Flashcard Session JS -->
 <script src="{{ url_for('static', filename='js/lesson-completion.js', v='20261203-course-plan-cta') }}"></script>
-<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261210-reader-phrase-srs-labels') }}"></script>
+{% if fc_require_completion_receipt or fc_mark_complete_url or (fc_complete_url|default('', true)).startswith('/curriculum/') %}
+{% include 'components/_lesson_save.html' %}
+{% endif %}
+<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261211-lesson-save') }}"></script>
 <script nonce="{{ csp_nonce }}">
     (function() {
         var url = new URL(window.location.href);

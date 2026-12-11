@@ -269,7 +269,7 @@ async function submitCorrection() {
 
   try {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    const resp = await fetch(`/curriculum/api/lesson/${lessonId}/submit`, {
+    const resp = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -539,7 +539,7 @@ async function _scSaveState() {
     snapshot.items.push(entry);
   }
   try {
-    await fetch('/curriculum/api/lesson/' + lessonId + '/progress', {
+    await window.LessonSave.snapshot('/curriculum/api/lesson/' + lessonId + '/progress', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({data: snapshot}),
@@ -649,7 +649,7 @@ async function _scSubmit() {
   }
   let data = null;
   try {
-    const resp = await fetch('/curriculum/api/lesson/' + lessonId + '/submit', {
+    const resp = await window.LessonSave.request('/curriculum/api/lesson/' + lessonId + '/submit', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({answers: answers, lesson_type: 'sentence_correction'}),

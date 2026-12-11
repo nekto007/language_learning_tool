@@ -242,7 +242,7 @@ async function finishLesson() {
 
   try {
     {% if daily_lesson %}
-    const response = await fetch(`/curriculum/api/v1/lesson/{{ daily_lesson.id }}/complete`, {
+    const response = await window.LessonSave.request(`/curriculum/api/v1/lesson/{{ daily_lesson.id }}/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
     });

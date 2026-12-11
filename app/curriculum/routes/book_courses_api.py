@@ -247,13 +247,11 @@ def complete_lesson_api_v1(lesson_id):
             return jsonify({'error': 'Not found'}), 404
 
         vocabulary = daily_lesson.lesson_type == 'vocabulary'
-        enrollment_query = BookCourseEnrollment.query.filter_by(
+        # Serialize first writes and interrupted HTTP replays for this enrollment.
+        enrollment = BookCourseEnrollment.query.filter_by(
             course_id=module.course_id,
-            user_id=current_user.id
-        )
-        if vocabulary:
-            enrollment_query = enrollment_query.with_for_update()
-        enrollment = enrollment_query.first()
+            user_id=current_user.id,
+        ).with_for_update().first()
 
         if not enrollment:
             return jsonify({'error': 'Not found'}), 404
@@ -263,7 +261,8 @@ def complete_lesson_api_v1(lesson_id):
             daily_lesson_id=lesson_id,
             enrollment_id=enrollment.id
         ).first()
-        if vocabulary and progress and progress.status == 'completed':
+        retry = request.headers.get('X-LLT-Lesson-Retry') == '1'
+        if (vocabulary or retry) and progress and progress.status == 'completed':
             return jsonify({'success': True, 'message': 'Lesson completed'}), 201
 
         previous_event = None

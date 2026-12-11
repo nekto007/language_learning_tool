@@ -568,7 +568,7 @@ function saveProgressToServer(data) {
   if (!lessonId) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    fetch(`/curriculum/api/v1/lesson/${lessonId}/progress`, {
+    window.LessonSave.snapshot(`/curriculum/api/v1/lesson/${lessonId}/progress`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() },
       body: JSON.stringify(data)
@@ -579,7 +579,7 @@ function saveProgressToServer(data) {
 function saveProgressNow(data) {
   if (!lessonId) return;
   clearTimeout(saveTimer);
-  fetch(`/curriculum/api/v1/lesson/${lessonId}/progress`, {
+  window.LessonSave.snapshot(`/curriculum/api/v1/lesson/${lessonId}/progress`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() },
     body: JSON.stringify(data)
@@ -766,7 +766,7 @@ async function completeAndNext() {
 
   try {
     {% if daily_lesson %}
-    const response = await fetch(`/curriculum/api/v1/lesson/{{ daily_lesson.id }}/complete`, {
+    const response = await window.LessonSave.request(`/curriculum/api/v1/lesson/{{ daily_lesson.id }}/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() }
     });

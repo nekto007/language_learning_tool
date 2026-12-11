@@ -443,7 +443,7 @@ async function finishLesson() {
 
   try {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
-    const resp = await fetch('/curriculum/api/lesson/' + lessonId + '/submit', {
+    const resp = await window.LessonSave.request('/curriculum/api/lesson/' + lessonId + '/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ self_assessed: true, lesson_type: 'listening_immersion', answers: listeningAnswers() }),

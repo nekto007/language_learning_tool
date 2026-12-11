@@ -333,7 +333,7 @@ function submitResults() {
   checkBtn.disabled = true;
   checkBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> {{ _("Проверка...") }}';
 
-  fetch(window.location.href, {
+  window.LessonSave.request(window.location.href, {
     method: 'POST',
     body: formData,
     headers: {
@@ -564,7 +564,7 @@ async function autoCompleteTheoryLesson() {
   button.disabled = true;
 
   try {
-    const response = await fetch('{{ url_for("curriculum_lessons.update_lesson_progress", lesson_id=lesson.id) }}', {
+    const response = await window.LessonSave.request('{{ url_for("curriculum_lessons.update_lesson_progress", lesson_id=lesson.id) }}', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
