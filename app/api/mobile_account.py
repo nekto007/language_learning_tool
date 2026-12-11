@@ -62,18 +62,18 @@ def deletion_confirm():
 
 def confirm_request(user, data):
     if data.get("confirm") is not True:
-        raise AuthProblem("confirmation_required", "Подтверди отправку заявки на удаление.")
+        raise AuthProblem("confirmation_required", "Подтвердите отправку заявки на удаление.")
     row = proof(data.get("challenge_id"), "account_deletion")
     if row.user_id != user.id or not hmac.compare_digest(
         row.payload.get("auth_version", ""), user.auth_version()
     ):
-        raise AuthProblem("challenge_expired", "Запроси подтверждение удаления заново.")
+        raise AuthProblem("challenge_expired", "Запросите подтверждение удаления заново.")
     from app.auth.account_deletion import AccountDeletionRequest
     pending = AccountDeletionRequest.query.filter_by(user_id=user.id).with_for_update(of=AccountDeletionRequest).first()
     if pending and pending.status == "pending" and pending.requires_reconfirmation:
         binding = pending.id + "|" + pending.reconfirmation_requested_at.isoformat()
         if row.payload.get("reconfirmation_for") != binding:
-            raise AuthProblem("challenge_expired", "Для проверки администратора запроси новый код подтверждения.")
+            raise AuthProblem("challenge_expired", "Для проверки администратора запросите новый код подтверждения.")
     if row.payload.get("method") == "email_code":
         check_code(row, data.get("code"))
     elif row.payload.get("method") == "password":
@@ -81,9 +81,9 @@ def confirm_request(user, data):
         if not user.check_password(password):
             row.attempts += 1
             db.session.commit()
-            raise AuthProblem("invalid_verification", "Пароль не подошёл. Попробуй ещё раз.")
+            raise AuthProblem("invalid_verification", "Пароль не подошёл. Попробуйте ещё раз.")
     else:
-        raise AuthProblem("challenge_expired", "Запроси подтверждение удаления заново.")
+        raise AuthProblem("challenge_expired", "Запросите подтверждение удаления заново.")
     if pending is None:
         pending = AccountDeletionRequest(user_id=user.id)
         db.session.add(pending)

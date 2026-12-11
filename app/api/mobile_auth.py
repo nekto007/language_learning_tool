@@ -73,7 +73,7 @@ def body(keys):
         raise AuthProblem("invalid_input", "Слишком большой запрос.", 413)
     value = request.get_json(silent=True)
     if not isinstance(value, dict) or set(value) - set(keys):
-        raise AuthProblem("invalid_input", "Проверь заполненные поля.")
+        raise AuthProblem("invalid_input", "Проверьте заполненные поля.")
     return value
 
 
@@ -83,11 +83,11 @@ def text(value, limit, minimum=1):
         or not minimum <= len(value) <= limit
         or "\x00" in value
     ):
-        raise AuthProblem("invalid_input", "Проверь заполненные поля.")
+        raise AuthProblem("invalid_input", "Проверьте заполненные поля.")
     try:
         value.encode("utf-8")
     except UnicodeEncodeError:
-        raise AuthProblem("invalid_input", "Проверь заполненные поля.") from None
+        raise AuthProblem("invalid_input", "Проверьте заполненные поля.") from None
     return value
 
 
@@ -97,7 +97,7 @@ def email_address(value):
             text(value, 120).strip(), check_deliverability=False, allow_smtputf8=False
         ).normalized.lower()
     except (EmailNotValidError, AuthProblem):
-        raise AuthProblem("invalid_email", "Проверь адрес электронной почты.") from None
+        raise AuthProblem("invalid_email", "Проверьте адрес электронной почты.") from None
     if len(value) > 120:
         raise AuthProblem("invalid_email", "Адрес почты слишком длинный.")
     return value
@@ -170,7 +170,7 @@ def throttle(address=None, channel="email"):
                 if row.count >= limit else cooldown - (now - row.last_at).total_seconds()
             )
             raise AuthProblem(
-                "rate_limited", "Подожди немного перед новой попыткой.", 429,
+                "rate_limited", "Подождите немного перед новой попыткой.", 429,
                 retry_after=max(1, math.ceil(wait)),
             )
         row.count += 1
@@ -204,7 +204,7 @@ def proof(identifier, kind):
         or row.attempts >= 5
     ):
         raise AuthProblem(
-            "challenge_expired", "Код больше не действует. Запроси новый."
+            "challenge_expired", "Код больше не действует. Запросите новый."
         )
     return row
 
@@ -212,15 +212,15 @@ def proof(identifier, kind):
 def check_code(row, value):
     value = text(value, 6, 6)
     if not value.isascii() or not value.isdigit():
-        raise AuthProblem("invalid_code", "Введи шесть цифр из письма.")
+        raise AuthProblem("invalid_code", "Введите шесть цифр из письма.")
     if not hmac.compare_digest(row.code_hash or "", digest(row.id + "|" + value)):
         row.attempts += 1
         db.session.commit()
         remaining = max(0, 5 - row.attempts)
         raise AuthProblem(
             "invalid_code" if remaining else "code_attempts_exhausted",
-            "Код не подошёл. Проверь письмо и попробуй ещё раз."
-            if remaining else "Попытки закончились. Запроси новый код.",
+            "Код не подошёл. Проверьте письмо и попробуйте ещё раз."
+            if remaining else "Попытки закончились. Запросите новый код.",
             attempts_remaining=remaining,
         )
 
@@ -243,17 +243,20 @@ def find_email(address):
 
 
 def response_for(user, provider=None):
+    from app.api.app_usage import note_native_usage
     from app.utils.jwt_auth import create_tokens_for_user
 
     if not user.active:
         raise AuthProblem(
-            "account_inactive", "Аккаунт недоступен. Обратись в поддержку.", 403
+            "account_inactive", "Аккаунт недоступен. Обратитесь в поддержку.", 403
         )
     user.last_login = utcnow()
+    tokens = create_tokens_for_user(user)
+    note_native_usage(user.id, getattr(user, 'timezone', None), success_only=True)
     return {
         "success": True,
         "status": "authenticated",
-        **create_tokens_for_user(user),
+        **tokens,
         "user": {
             "id": user.id,
             "username": user.username,
@@ -264,12 +267,10 @@ def response_for(user, provider=None):
 
 
 def _registration_platform(user_agent: str) -> str:
-    if re.match(r"^LLT-English-Android/\d+(?:\.\d+)*(?:\s|$)", user_agent):
-        return "native_android"
-    # URLSession supplies the iOS app's bundle name (LLT) and network stack.
-    if re.fullmatch(r"LLT/[\d.]+ CFNetwork/[\d.]+ Darwin/[\d.]+", user_agent):
-        return "native_ios"
-    return "native"
+    from app.api.app_usage import parse_native_client
+
+    client = parse_native_client(user_agent)
+    return client.platform if client else 'native'
 
 
 def create_user(name, address, encoded_password, level="A1"):
@@ -278,11 +279,11 @@ def create_user(name, address, encoded_password, level="A1"):
     from app.auth.welcome_email import enqueue_welcome_email
 
     if User.query.filter(func.lower(User.username) == name.lower()).first():
-        raise AuthProblem("username_taken", "Это имя уже занято. Выбери другое.", 409)
+        raise AuthProblem("username_taken", "Это имя уже занято. Выберите другое.", 409)
     if address and find_email(address):
         raise AuthProblem(
             "account_exists",
-            "Этот адрес уже зарегистрирован. Войди в аккаунт или восстанови пароль.",
+            "Этот адрес уже зарегистрирован. Войдите в аккаунт или восстановите пароль.",
             409,
         )
     user = User(
@@ -352,16 +353,16 @@ def register_start():
         )
     level = data.get("level", "A1")
     if level not in ["A1", "A2", "B1", "B2", "C1"]:
-        raise AuthProblem("invalid_level", "Выбери уровень английского.")
+        raise AuthProblem("invalid_level", "Выберите уровень английского.")
     throttle(address)
     if find_email(address):
         raise AuthProblem(
             "account_exists",
-            "Этот адрес уже зарегистрирован. Войди в аккаунт или восстанови пароль.",
+            "Этот адрес уже зарегистрирован. Войдите в аккаунт или восстановите пароль.",
             409,
         )
     if User.query.filter(func.lower(User.username) == name.lower()).first():
-        raise AuthProblem("username_taken", "Это имя уже занято. Выбери другое.", 409)
+        raise AuthProblem("username_taken", "Это имя уже занято. Выберите другое.", 409)
     temporary = User(username=name, email=address)
     temporary.set_password(raw)
     row = make_challenge(
@@ -402,7 +403,7 @@ def register_verify():
     except IntegrityError:
         db.session.rollback()
         raise AuthProblem(
-            "account_exists", "Имя или почта уже используются. Попробуй войти.", 409
+            "account_exists", "Имя или почта уже используются. Попробуйте войти.", 409
         ) from None
 
 
@@ -441,7 +442,7 @@ def password_verify():
         or not user.has_auth_version(row.payload.get("auth_version"))
     ):
         raise AuthProblem(
-            "invalid_code", "Код не подошёл или больше не действует. Запроси новый."
+            "invalid_code", "Код не подошёл или больше не действует. Запросите новый."
         )
     password(raw, user.username, user.email)
     user.set_password(raw)
@@ -470,7 +471,7 @@ def resend_code():
     ):
         raise AuthProblem(
             "challenge_expired",
-            "Открой регистрацию или восстановление и запроси новый код.",
+            "Откройте регистрацию или восстановление и запросите новый код.",
         )
     throttle(row.email)
     row.used_at = utcnow()

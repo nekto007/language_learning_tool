@@ -14,6 +14,7 @@ from sqlalchemy.orm import Query
 
 from app.admin.audit import log_admin_action
 from app.admin.utils.request_validators import escape_like
+from app.api.app_usage import app_usage_exists
 from app.auth.models import ReferralLog, User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.modules.models import UserModule
@@ -217,7 +218,7 @@ class UserManagementService:
     def filter_users(
         query: Query, *, search: str = '', status: str = 'all', role: str = 'all',
         email_state: str = 'all', activity: str = 'all', sort: str = 'last_login',
-        now: datetime | None = None,
+        now: datetime | None = None, app_usage: str = 'all',
     ) -> Query:
         """Apply the operator's filters and stable ordering to either user query."""
         now = now or datetime.now(UTC).replace(tzinfo=None)
@@ -250,6 +251,10 @@ class UserManagementService:
         for options, value in ((active, status), (roles, role), (email, email_state), (activities, activity)):
             if value in options:
                 query = query.filter(options[value])
+
+        if app_usage in {'yes', 'no'}:
+            seen = app_usage_exists(User.id)
+            query = query.filter(seen if app_usage == 'yes' else ~seen)
 
         order = {
             'created': User.created_at.desc(), 'username': func.lower(User.username).asc(),

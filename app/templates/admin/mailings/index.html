@@ -28,6 +28,12 @@
       {% for name, label in [('telegram','Telegram подключён'),('email','Доступен email')] %}
       <label>{{ label }}<select name="filter_{{ name }}" class="form-select"><option value="">Любое</option><option value="yes">Да</option><option value="no">Нет</option></select></label>
       {% endfor %}
+      <label>Приложение
+        <select name="filter_app_usage" class="form-select" aria-describedby="mailings-app-usage-help">
+          <option value="">Любое</option><option value="yes">Замечено</option><option value="no">Не замечено</option>
+        </select>
+        <small id="mailings-app-usage-help" class="form-text">До запуска учёта входы без пуш-уведомлений могли не учитываться.</small>
+      </label>
       <label>Источник регистрации<input name="filter_source" maxlength="100" class="form-control" placeholder="Например, Threads"></label>
       <label>Канал<select name="channel" class="form-select"><option value="email">Email</option><option value="telegram">Telegram</option><option value="both">Оба</option></select></label>
     </div>
@@ -111,4 +117,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='2') }}" defer></script>{% endblock %}
+{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='3') }}" defer></script>{% endblock %}

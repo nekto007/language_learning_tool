@@ -96,6 +96,9 @@ def api_login():
 
         # Create JWT tokens
         tokens = create_tokens_for_user(user)
+        from app.api.app_usage import note_native_usage
+
+        note_native_usage(user.id, getattr(user, 'timezone', None), success_only=True)
 
         return jsonify({
             'success': True,
