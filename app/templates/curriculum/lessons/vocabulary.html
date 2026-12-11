@@ -677,7 +677,7 @@ function queueSnapshotSave() {
 function sendSnapshot(keepalive) {
   if (cardsState.completed || cardsState.completing || cardsState.viewedCards.size === 0) return;
   try {
-    fetch(lessonConfig.progressUrl, {
+    window.LessonSave.snapshot(lessonConfig.progressUrl, {
       method: 'POST',
       keepalive: !!keepalive,
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': lessonConfig.csrfToken },
@@ -723,7 +723,7 @@ async function completeLesson() {
     if (cardsState.completed) {
       result = await readCompletedVocabulary();
     } else {
-      const response = await fetch(lessonConfig.resultUrl, {
+      const response = await window.LessonSave.request(lessonConfig.resultUrl, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': lessonConfig.csrfToken},
         body: JSON.stringify({...snapshotPayload().data, vocabulary_choices: ratings}),

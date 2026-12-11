@@ -840,7 +840,7 @@ window.FinalTestApp = {
       const csrfToken = document.querySelector('meta[name="csrf-token"]');
 
       try {
-        const response = await fetch('{{ url_for("curriculum_lessons.update_lesson_progress", lesson_id=lesson.id) }}', {
+        const response = await window.LessonSave.snapshot('{{ url_for("curriculum_lessons.update_lesson_progress", lesson_id=lesson.id) }}', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -986,6 +986,7 @@ window.FinalTestApp = {
     const self = this;
     const headers = { 'X-Requested-With': 'XMLHttpRequest' };
     if (csrfToken) headers['X-CSRFToken'] = csrfToken.content;  // header + form field
+    // A graded submission can count toward the attempt limit even if the response is lost.
     fetch(window.location.href, {
       method: 'POST',
       headers: headers,

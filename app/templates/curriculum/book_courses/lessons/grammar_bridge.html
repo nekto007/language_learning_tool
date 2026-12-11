@@ -422,7 +422,7 @@ function retryPractice() {
 function completeLesson() {
   const endpoint = `/curriculum/api/v1/lesson/${lessonId}/complete`;
 
-  fetch(endpoint, {
+  window.LessonSave.request(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({})

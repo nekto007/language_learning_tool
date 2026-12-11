@@ -701,7 +701,7 @@ function endGame(userInitiated = true) {
 // Сохранение результатов игры — сервер пересчитывает счёт и решает завершение
 async function saveGameResults() {
   try {
-    const response = await fetch('{{ url_for("curriculum_lessons.submit_lesson", lesson_id=lesson.id) }}', {
+    const response = await window.LessonSave.request('{{ url_for("curriculum_lessons.submit_lesson", lesson_id=lesson.id) }}', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

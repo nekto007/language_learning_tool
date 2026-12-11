@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -67,6 +68,7 @@ def _run_paging_js(html: str, item_count: int, after_ready: str = '') -> dict:
     scripts = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S)
     app_script = next((script for script in scripts if 'function _retryGivenUp()' in script), None)
     assert app_script, 'rendered sentence-completion script not found'
+    save_script = (Path(__file__).resolve().parents[2] / 'app/static/js/lesson-save.js').read_text(encoding='utf-8')
 
     harness = r"""
 globalThis.window = globalThis;
@@ -169,9 +171,10 @@ globalThis.document = {
 const fetchUrls = [];
 globalThis.fetch = async (url) => {
   fetchUrls.push(String(url));
-  return { ok: true, async json() { return {}; } };
+  return { ok: true, status: 200, async json() { return {}; } };
 };
 
+__SAVE_SCRIPT__
 __APP_SCRIPT__
 domReady.forEach((callback) => callback());
 __AFTER_READY__
@@ -190,6 +193,7 @@ process.stdout.write(JSON.stringify({
 }));
 """
     harness = (harness.replace('__ITEM_COUNT__', str(item_count))
+               .replace('__SAVE_SCRIPT__', save_script)
                .replace('__APP_SCRIPT__', app_script)
                .replace('__AFTER_READY__', after_ready))
     tmp = tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8')

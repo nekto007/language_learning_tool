@@ -521,7 +521,7 @@ async function finalizeLesson() {
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
   let data = {};
   try {
-    const resp = await fetch('/curriculum/api/lesson/' + lessonId + '/submit', {
+    const resp = await window.LessonSave.request('/curriculum/api/lesson/' + lessonId + '/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ user_pairs: userPairs, lesson_type: 'collocation_matching' }),

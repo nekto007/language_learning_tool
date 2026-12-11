@@ -299,7 +299,7 @@ function completeLessonAPI() {
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
   const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
 
-  fetch(`/curriculum/api/v1/lesson/${lessonId}/complete`, {
+  window.LessonSave.request(`/curriculum/api/v1/lesson/${lessonId}/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
     body: JSON.stringify({})

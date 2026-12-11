@@ -533,7 +533,7 @@ async function _saveState() {
     snapshot.items.push(entry);
   }
   try {
-    await fetch('/curriculum/api/lesson/' + lessonId + '/progress', {
+    await window.LessonSave.snapshot('/curriculum/api/lesson/' + lessonId + '/progress', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({data: snapshot}),
@@ -685,7 +685,7 @@ function submitCompletion() {
   // grading + XP + lesson completion bookkeeping.
   const answers = _allAnswers();
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-  fetch(`/curriculum/api/lesson/${lessonId}/submit`, {
+  window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

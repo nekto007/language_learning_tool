@@ -1,0 +1,8 @@
+<script src="{{ url_for('static', filename='js/lesson-save.js', v='20261211-retry-policy') }}" nonce="{{ csp_nonce }}"></script>
+<script nonce="{{ csp_nonce }}">
+// A peer on the previous release can return 404 for this newly added asset.
+if (!window.LessonSave) {
+  const save = (...args) => window.fetch(...args);
+  window.LessonSave = {request: save, snapshot: save};
+}
+</script>

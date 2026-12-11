@@ -359,7 +359,7 @@ function completeLessonAPI(score) {
     : `/curriculum/api/book-courses/${courseId}/modules/${moduleId}/complete-lesson`;
   const body = dailyLessonId ? {} : { lesson_number: lessonNumber, score: score };
 
-  fetch(endpoint, {
+  window.LessonSave.request(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
     body: JSON.stringify(body)

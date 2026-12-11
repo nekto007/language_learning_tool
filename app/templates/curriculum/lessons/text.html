@@ -564,7 +564,7 @@ const _readingAnswers = (READING_SAVED_STATE && READING_SAVED_STATE.reading_answ
 async function _saveReadingAnswers() {
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
   try {
-    await fetch('/curriculum/api/lesson/' + READING_LESSON_ID + '/progress', {
+    await window.LessonSave.snapshot('/curriculum/api/lesson/' + READING_LESSON_ID + '/progress', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
       body: JSON.stringify({data: {reading_answers: _readingAnswers}}),
@@ -1140,7 +1140,7 @@ function initReadingProgress() {
           answers: collectReadingAnswers(),
           reading_time: readingTime,
         };
-        const response = await fetch('/curriculum/api/lesson/' + READING_LESSON_ID + '/submit', {
+        const response = await window.LessonSave.request('/curriculum/api/lesson/' + READING_LESSON_ID + '/submit', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

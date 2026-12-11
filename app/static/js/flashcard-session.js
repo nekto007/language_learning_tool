@@ -1368,7 +1368,7 @@ class FlashcardSession {
                 ? this.config.completePayload(this.config.sessionId, this.sessionStats)
                 : {session_id: this.config.sessionId};
 
-            const response = await fetch(this.config.completeUrl, {
+            const response = await (window.LessonSave?.request ?? window.fetch)(this.config.completeUrl, {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -1509,7 +1509,7 @@ class FlashcardSession {
             const csrfMeta = document.querySelector('meta[name="csrf-token"]');
             const csrfToken = csrfMeta && csrfMeta.content;
 
-            return await fetch(this.config.markLessonCompleteUrl, {
+            return await (window.LessonSave?.request ?? window.fetch)(this.config.markLessonCompleteUrl, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

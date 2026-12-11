@@ -173,7 +173,7 @@ async function finishLesson() {
 
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
   try {
-    const resp = await fetch(`/curriculum/api/lesson/${lessonId}/submit`, {
+    const resp = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ lesson_type: 'idiom', finish: true }),

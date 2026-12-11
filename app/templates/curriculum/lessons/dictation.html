@@ -176,7 +176,7 @@ async function submitDictation() {
 
   try {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
-    const response = await fetch(`/curriculum/api/lesson/${lessonId}/submit`, {
+    const response = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
       body: JSON.stringify({answers, replay_count: replayCount, lesson_type: 'dictation'}),
