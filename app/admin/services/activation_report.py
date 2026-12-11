@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.achievements.models import StreakEvent
 from app.admin.services.acquisition_metrics import _bucket
 from app.admin.services.growth_service import exclusion_reason, load_overrides
+from app.admin.services.student_activity_service import _real_progress
 from app.auth.models import User
 from app.books.models import UserChapterProgress
 from app.curriculum.daily_lessons import UserLessonProgress
@@ -68,12 +69,12 @@ def _platform(meta: dict) -> str:
 def _latest_activity(
     session: Session, user_ids: Sequence[int], start: datetime, end: datetime,
 ) -> dict[int, datetime]:
-    """Use the activity_tracker sources, taking the latest timestamp per learner."""
+    """Use activity_tracker sources, excluding synthetic test-out progress."""
     # The book-course timestamp is timezone-aware. Filter in the native type
     # to retain the timestamp index, and normalize to naive UTC for the UNION.
     book_course_at = UserLessonProgress.completed_at
     sources = (
-        (LessonProgress.user_id, LessonProgress.last_activity, ()),
+        (LessonProgress.user_id, LessonProgress.last_activity, (_real_progress(LessonProgress),)),
         (UserGrammarExercise.user_id, UserGrammarExercise.last_reviewed, ()),
         (UserChapterProgress.user_id, UserChapterProgress.updated_at, ()),
         (StudySession.user_id, StudySession.start_time, ()),
@@ -152,6 +153,7 @@ def get_activation_report(db_session: Session, *, now: datetime | None = None) -
                     ),
                 ).where(
                     LessonProgress.user_id.in_(enrolled),
+                    _real_progress(LessonProgress),
                     or_(LessonProgress.started_at.is_(None), LessonProgress.started_at <= end),
                 ).group_by(LessonProgress.user_id)
             )

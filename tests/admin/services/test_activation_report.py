@@ -10,7 +10,7 @@ from app.admin.services.activation_report import get_activation_report
 from app.admin.services.growth_service import EXCLUSIONS_KEY
 from app.admin.site_settings import set_site_setting
 from app.auth.models import User
-from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module, ModuleTestOut
 from app.daily_plan.models import DailyPlanLog
 from app.study.models import ReaderPhrase, StudySession, UserCardDirection
 
@@ -95,6 +95,33 @@ def test_activation_funnel_segments_and_study_days(db_session: Session, course_l
     assert {row.label: row.counts[0] for row in report['by_platform'] if row.week == mature.week} == {
         'Веб': 2, 'iOS': 2, 'Android': 1, 'Неизвестно': 3,  # noqa: RUF001
     }
+
+
+@pytest.mark.parametrize('has_real_lesson', [False, True])
+def test_activation_ignores_test_out_progress_and_attempts(
+    db_session: Session, course_lessons: list[Lessons], test_user: User, has_real_lesson: bool,
+) -> None:
+    signup = datetime(2025, 11, 23, 16)
+    test_out_at = signup + timedelta(days=8)
+    test_user.created_at = signup
+    test_user.timezone = 'UTC'
+    test_user.onboarding_completed = True
+    for index, lesson in enumerate(course_lessons):
+        real = has_real_lesson and index == 0
+        at = signup if real else test_out_at
+        db_session.add(LessonProgress(
+            user_id=test_user.id, lesson_id=lesson.id, status='completed',
+            started_at=at, completed_at=at, last_activity=at, data={'test_out': not real},
+        ))
+    db_session.add(ModuleTestOut(
+        user_id=test_user.id, module_id=course_lessons[0].module_id,
+        score=100, passed=True, created_at=test_out_at,
+    ))
+    db_session.flush()
+
+    report = get_activation_report(db_session, now=datetime(2025, 12, 3, 12, tzinfo=UTC))
+    row = next(row for row in report['weekly'] if row.week == date(2025, 11, 17))
+    assert row.counts == [1, 1, int(has_real_lesson), int(has_real_lesson), 0, 0, 0, 0, 0, 0]
 
 
 @pytest.mark.smoke
