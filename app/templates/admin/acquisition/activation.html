@@ -1,0 +1,64 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header, breadcrumb %}
+
+{% block title %}Активация учеников{% endblock %}
+
+{% block breadcrumb %}
+{{ breadcrumb([
+    ('Главная', url_for('dashboard_admin.dashboard')),
+    ('Источники регистраций', url_for('acquisition_admin.acquisition_index')),
+    ('Активация учеников', '')
+]) }}
+{% endblock %}
+
+{% macro activation_table(title, rows, segment='') %}
+<section class="card mb-4">
+    <div class="card-header"><h2 class="h5 mb-0">{{ title }}</h2></div>
+    {% if rows %}
+    <div class="overflow-auto" tabindex="0" role="region" aria-label="{{ title }}">
+        <table class="table table-striped mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Неделя с</th>
+                    {% if segment %}<th scope="col">{{ segment }}</th>{% endif %}
+                    <th scope="col" class="text-end">Регистрация</th>
+                    <th scope="col" class="text-end">Онбординг</th>
+                    <th scope="col" class="text-end">Открыл урок</th>
+                    <th scope="col" class="text-end">Завершил урок</th>
+                    <th scope="col" class="text-end">Завершил 3 урока</th>
+                    <th scope="col" class="text-end">Закрыл день плана</th>
+                    <th scope="col" class="text-end">Вернулся с 1-го дня</th>
+                    <th scope="col" class="text-end">Активен с 7-го дня</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr>
+                    <th scope="row">
+                        <time datetime="{{ row.week.isoformat() }}">{{ row.week.strftime('%d.%m.%Y') }}</time>
+                        {% if row.immature %}<div class="small fw-normal text-muted">неделя ещё идёт</div>{% endif %}
+                    </th>
+                    {% if segment %}<td>{{ row.label }}</td>{% endif %}
+                    {% set percentages = row.percentages %}
+                    {% for count in row.counts %}
+                    <td class="text-end text-nowrap">{{ count }} <span class="text-muted">({{ percentages[loop.index0] }}%)</span></td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="card-body mb-0 text-muted">За этот период регистраций нет.</p>
+    {% endif %}
+</section>
+{% endmacro %}
+
+{% block content %}
+{{ page_header('Активация учеников') }}
+<p>Недели регистрации начинаются в понедельник по UTC. Каждый столбец показывает число учеников, дошедших до этого шага, и их долю от числа регистраций в строке.</p>
+<p class="text-muted">День регистрации — день 0. Учебный день начинается в 02:00 по часовому поясу ученика. Пометка «неделя ещё идёт» означает, что продолжается неделя регистрации или хотя бы у одного ученика ещё не наступил 7-й учебный день.</p>
+{{ activation_table('Все регистрации', report.weekly) }}
+{{ activation_table('По источнику', report.by_source, 'Источник') }}
+{{ activation_table('По платформе регистрации', report.by_platform, 'Платформа') }}
+{% endblock %}

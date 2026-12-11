@@ -142,7 +142,8 @@
     {% set admin_nav_groups = [
         ('learners', 'Ученики', [
             ('user_admin.users', 'Ученики', 'fa-users', ['user_admin.users', 'activity_admin.'], 'пользователи активность'),
-            ('acquisition_admin.acquisition_index', 'Источники регистраций', 'fa-bullhorn', ['acquisition_admin.'], '')
+            ('acquisition_admin.acquisition_index', 'Источники регистраций', 'fa-bullhorn', ['acquisition_admin.acquisition_index'], ''),
+            ('acquisition_admin.activation_index', 'Активация учеников', 'fa-chart-bar', ['acquisition_admin.activation_index'], 'когорты воронка')
         ]),
         ('mailings', 'Рассылки', [
             ('mailings_admin.index', 'Рассылки 2.0', 'fa-envelope', ['mailings_admin.'], 'сегменты кампании'),
