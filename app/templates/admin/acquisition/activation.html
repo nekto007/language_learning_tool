@@ -2,6 +2,9 @@
 {% from 'admin/components.html' import page_header, breadcrumb %}
 
 {% block title %}Активация учеников{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/activation.css') }}">
+{% endblock %}
 
 {% block breadcrumb %}
 {{ breadcrumb([
@@ -12,38 +15,51 @@
 {% endblock %}
 
 {% macro activation_table(title, rows, segment='') %}
-<section class="card mb-4">
-    <div class="card-header"><h2 class="h5 mb-0">{{ title }}</h2></div>
+<section class="activation-card">
+    <h2>{{ title }}</h2>
     {% if rows %}
-    <div class="overflow-auto" tabindex="0" role="region" aria-label="{{ title }}">
-        <table class="table table-striped mb-0">
+    <div class="activation-scroll" tabindex="0" role="region" aria-label="{{ title }}">
+        <table class="activation-table">
+            <colgroup><col class="activation-cohort-col"></colgroup>
+            <colgroup span="8"></colgroup>
+            <colgroup span="2"></colgroup>
             <thead>
                 <tr>
-                    <th scope="col">Неделя с</th>
-                    {% if segment %}<th scope="col">{{ segment }}</th>{% endif %}
-                    <th scope="col" class="text-end">Регистрация</th>
-                    <th scope="col" class="text-end">Онбординг</th>
-                    <th scope="col" class="text-end">Открыл урок</th>
-                    <th scope="col" class="text-end">Завершил урок</th>
-                    <th scope="col" class="text-end">Завершил 3 урока</th>
-                    <th scope="col" class="text-end">Закрыл день плана</th>
-                    <th scope="col" class="text-end">Вернулся с 1-го дня</th>
-                    <th scope="col" class="text-end">Активен с 7-го дня</th>
-                    <th scope="col" class="text-end">Вернулся D1+ (все)</th>
-                    <th scope="col" class="text-end">D7+ (все)</th>
+                    <th scope="col" rowspan="2" class="activation-cohort">Неделя с{% if segment %}<br>{{ segment }}{% endif %}</th>
+                    <th scope="colgroup" colspan="8" class="activation-group">Воронка</th>
+                    <th scope="colgroup" colspan="2" class="activation-group activation-return">Возврат</th>
+                </tr>
+                <tr>
+                    <th scope="col" title="Регистрация" aria-label="Регистрация">Рег.</th>
+                    <th scope="col" title="Онбординг" aria-label="Онбординг">Вводный<br>этап</th>
+                    <th scope="col" title="Открыл урок" aria-label="Открыл урок">Открыл<br>урок</th>
+                    <th scope="col" title="Завершил урок" aria-label="Завершил урок">Урок<br>закончен</th>
+                    <th scope="col" title="Завершил 3 урока" aria-label="Завершил 3 урока">3 урока<br>готовы</th>
+                    <th scope="col" title="Закрыл день плана" aria-label="Закрыл день плана">День<br>закрыт</th>
+                    <th scope="col" title="Вернулся с 1-го дня" aria-label="Вернулся с 1-го дня">D1+</th>
+                    <th scope="col" title="Активен с 7-го дня" aria-label="Активен с 7-го дня">D7+</th>
+                    <th scope="col" class="activation-return" title="Вернулся D1+ (все)" aria-label="Вернулся D1+ (все)">D1+</th>
+                    <th scope="col" class="activation-return" title="D7+ (все)" aria-label="D7+ (все)">D7+</th>
                 </tr>
             </thead>
             <tbody>
                 {% for row in rows %}
-                <tr>
-                    <th scope="row">
-                        <time datetime="{{ row.week.isoformat() }}">{{ row.week.strftime('%d.%m.%Y') }}</time>
-                        {% if row.immature %}<div class="small fw-normal text-muted">неделя ещё идёт</div>{% endif %}
+                <tr class="{% if row.immature or not row.counts[0] %}activation-muted{% endif %}{% if segment and loop.changed(row.week) %} activation-week-start{% endif %}">
+                    <th scope="row" class="activation-cohort">
+                        <span class="activation-week">
+                            <time datetime="{{ row.week.isoformat() }}">{{ row.week.strftime('%d.%m.%Y') }}</time>
+                            {% if row.immature %}<span class="activation-chip activation-chip--hint">неделя ещё идёт</span>{% endif %}
+                        </span>
+                        {% if segment %}<span class="activation-chip">{{ row.label }}</span>{% endif %}
                     </th>
-                    {% if segment %}<td>{{ row.label }}</td>{% endif %}
                     {% set percentages = row.percentages %}
                     {% for count in row.counts %}
-                    <td class="text-end text-nowrap">{{ count }} <span class="text-muted">({{ percentages[loop.index0] }}%)</span></td>
+                    {% set percentage = percentages[loop.index0] %}
+                    <td{% if loop.index > 8 %} class="activation-return"{% endif %}>
+                        <strong class="activation-count">{{ count }}</strong>
+                        <span class="activation-percent">{{ percentage }}%</span>
+                        <progress class="activation-progress" value="{{ percentage }}" max="100" aria-hidden="true"></progress>
+                    </td>
                     {% endfor %}
                 </tr>
                 {% endfor %}
@@ -51,15 +67,17 @@
         </table>
     </div>
     {% else %}
-    <p class="card-body mb-0 text-muted">За этот период регистраций нет.</p>
+    <p class="activation-empty">За этот период регистраций нет.</p>
     {% endif %}
 </section>
 {% endmacro %}
 
 {% block content %}
 {{ page_header('Активация учеников') }}
-<p>Недели регистрации начинаются в понедельник по UTC. Первые восемь показателей образуют последовательную воронку. Две последние колонки показывают возврат среди всех зарегистрировавшихся независимо от шагов воронки. Проценты считаются от числа регистраций в строке.</p>
-<p class="text-muted">День регистрации — день 0. Учебный день начинается в 02:00 по часовому поясу ученика. Пометка «неделя ещё идёт» означает, что продолжается неделя регистрации или хотя бы у одного ученика ещё не наступил 7-й учебный день.</p>
+<div class="activation-intro">
+    <p>Недели регистрации начинаются в понедельник по UTC. Воронка показывает восемь последовательных шагов. Возврат считается среди всех зарегистрировавшихся. Проценты даны от числа регистраций в строке.</p>
+    <p>Учебный день начинается в 02:00 по часовому поясу ученика. Чип «неделя ещё идёт» отмечает текущую неделю и когорты, в которых у кого-то ещё не наступил 7-й учебный день.</p>
+</div>
 {{ activation_table('Все регистрации', report.weekly) }}
 {{ activation_table('По источнику', report.by_source, 'Источник') }}
 {{ activation_table('По платформе регистрации', report.by_platform, 'Платформа') }}

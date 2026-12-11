@@ -1,0 +1,149 @@
+.activation-intro {
+    max-inline-size: 70ch;
+    margin: 0 0 1.25rem;
+    color: var(--llt-text-secondary);
+    font-size: var(--llt-type-caption-size);
+    line-height: var(--llt-type-caption-leading);
+}
+
+.activation-intro p { margin: 0 0 .4rem; }
+
+.activation-card {
+    min-inline-size: 0;
+    margin-block-end: 1.25rem;
+    border: 1px solid var(--llt-border-subtle);
+    border-radius: .9rem;
+    background: var(--llt-surface-card);
+}
+
+.activation-card h2 {
+    margin: 0;
+    padding: .875rem 1rem;
+    font-size: 1.125rem;
+    font-weight: 650;
+}
+
+.activation-scroll {
+    max-inline-size: 100%;
+    overflow-x: auto;
+    border-block-start: 1px solid var(--llt-border-subtle);
+    border-radius: 0 0 .9rem .9rem;
+}
+
+.activation-scroll:focus-visible {
+    outline: 2px solid var(--llt-brand-accent);
+    outline-offset: -2px;
+}
+
+.activation-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    font-variant-numeric: tabular-nums;
+}
+
+.activation-cohort-col { width: 11.75rem; }
+
+.activation-table th,
+.activation-table td {
+    padding: .46rem clamp(.25rem, .55vw, .65rem);
+    border-block-end: 1px solid var(--llt-border-subtle);
+    vertical-align: middle;
+}
+
+.activation-table thead th {
+    color: var(--llt-text-secondary);
+    text-align: start;
+    font-size: .75rem;
+    line-height: 1.25;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.activation-table thead .activation-group {
+    background: var(--llt-surface-accent);
+    color: var(--llt-brand-accent);
+}
+
+.activation-table .activation-return {
+    --activation-fill: var(--llt-brand-mascot);
+    border-inline-start: 1px solid var(--llt-border-subtle);
+    background: var(--llt-surface-page);
+}
+
+.activation-table thead .activation-group.activation-return {
+    background: var(--llt-hint-bg);
+    color: var(--llt-hint-text);
+}
+
+.activation-table .activation-cohort {
+    border-inline-end: 1px solid var(--llt-border-subtle);
+    background: var(--llt-surface-card);
+    text-align: start;
+}
+
+.activation-week {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    font-size: .75rem;
+    white-space: nowrap;
+}
+
+.activation-chip {
+    display: inline-block;
+    max-inline-size: 100%;
+    margin-block-start: .2rem;
+    padding: .12rem .45rem;
+    border-radius: 1rem;
+    background: var(--llt-surface-accent);
+    color: var(--llt-text-secondary);
+    font-size: .72rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.activation-chip--hint {
+    margin: 0;
+    padding-inline: .32rem;
+    background: var(--llt-hint-bg);
+    color: var(--llt-hint-text);
+    font-size: .65rem;
+}
+
+.activation-count,
+.activation-percent { display: block; }
+.activation-count { font-size: 1.1rem; line-height: 1.15; }
+.activation-percent { color: var(--llt-text-secondary); font-size: .72rem; }
+.activation-muted .activation-count,
+.activation-muted .activation-week time { color: var(--llt-text-secondary); }
+
+.activation-progress {
+    display: block;
+    appearance: none;
+    inline-size: 100%;
+    block-size: .22rem;
+    margin-block-start: .32rem;
+    border: 0;
+    border-radius: 1rem;
+    background: var(--llt-border-subtle);
+    accent-color: var(--activation-fill, var(--llt-action-primary));
+}
+
+.activation-progress::-webkit-progress-bar { background: var(--llt-border-subtle); border-radius: 1rem; }
+.activation-progress::-webkit-progress-value { background: var(--activation-fill, var(--llt-action-primary)); border-radius: 1rem; }
+.activation-progress::-moz-progress-bar { background: var(--activation-fill, var(--llt-action-primary)); border-radius: 1rem; }
+
+.activation-table tr + .activation-week-start > * { border-block-start: 1px solid var(--llt-border-control); }
+.activation-table tbody tr:last-child > * { border-block-end: 0; }
+.activation-empty { margin: 0; padding: 0 1rem .875rem; color: var(--llt-text-secondary); }
+
+@media (width < 1024px) {
+    .activation-table { min-inline-size: 62rem; }
+    .activation-table .activation-cohort {
+        position: sticky;
+        inset-inline-start: 0;
+        z-index: 1;
+    }
+}
