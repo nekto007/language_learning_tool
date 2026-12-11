@@ -1,0 +1,67 @@
+{% from 'emails/_components.html' import asset with context %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>{% block subject %}{{ email_title|default(heading|default('LLT English'), true) }}{% endblock %}</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    @media (max-width: 440px) {
+      .gutter { padding: 12px !important; }
+      .section { padding-right: 20px !important; padding-left: 20px !important; }
+      .title { font-size: 28px !important; }
+      .cta { display: block !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .page { background-color: #121421 !important; }
+      .card { background-color: #1D2032 !important; }
+      .accent { background-color: #2C2948 !important; }
+      .border { border-color: #35394D !important; }
+      .ink { color: #F2F1FA !important; }
+      .muted { color: #A4A9BC !important; }
+      .link { color: #A49AFF !important; }
+      .cta { background-color: #6756E9 !important; color: #FFFFFF !important; }
+    }
+  </style>
+</head>
+<body class="page" style="margin:0;background-color:#F6F7F9;color:#161B2B;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="page" style="background-color:#F6F7F9;">
+<tr><td align="center" class="gutter" style="padding:32px 16px;">
+  <!--[if mso]><table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="card border" style="max-width:600px;background-color:#FFFFFF;border:1px solid #E1E3EB;border-radius:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">
+    <tr><td class="section" style="padding:24px 32px 20px;">
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+        <tr><td valign="middle"><img src="{{ asset('llt-email-logo.png') }}" alt="" width="42" height="42" style="display:block;border:0;border-radius:10px;"></td><td class="ink" style="padding-left:12px;color:#161B2B;font-size:17px;font-weight:650;">LLT English</td></tr>
+      </table>
+    </td></tr>
+    {% if hero_image %}
+    <tr><td class="section" style="padding:0 32px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#ECEEFB;border-radius:14px;">
+        <tr><td align="center" style="padding:0;">
+          {% set image_width = hero_width|default(536) %}
+          <img src="{{ hero_image }}" width="{{ image_width }}" alt="{{ hero_image_alt|default('') }}" style="display:block;border:0;width:100%;max-width:{{ image_width }}px;height:auto;border-radius:14px;">
+        </td></tr>
+      </table>
+    </td></tr>
+    {% endif %}
+    <tr><td class="section ink" style="padding:28px 32px 32px;color:#161B2B;font-size:16px;line-height:1.55;overflow-wrap:anywhere;">
+      {% if eyebrow %}<p class="muted" style="color:#626979;font-size:13px;margin:0 0 8px;">{{ eyebrow }}</p>{% endif %}
+      {% if heading %}<h1 class="ink title" style="color:#161B2B;font-family:Georgia,'Times New Roman',serif;font-size:32px;font-weight:500;line-height:1.2;margin:0 0 14px;">{{ heading }}</h1>{% endif %}
+      {% block content %}{% endblock %}
+    </td></tr>
+    {% set footer_content %}{% block footer %}{% endblock %}{% endset %}
+    {% if footer_content|trim %}
+    <tr><td class="section border muted" style="padding:18px 32px 22px;border-top:1px solid #E1E3EB;color:#626979;font-size:13px;line-height:1.65;">
+      {{ footer_content }}
+    </td></tr>
+    {% endif %}
+  </table>
+  <!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
+{% if tracking_pixel_url %}<img src="{{ tracking_pixel_url }}" alt="" width="1" height="1" style="display:block;width:1px;height:1px;border:0;">{% endif %}
+</body>
+</html>

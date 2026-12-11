@@ -2,7 +2,8 @@
 
 Прошла уже неделя. Ты прошёл {{ lessons_completed or 0 }} уроков — не бросай на полпути!
 
-Вернись к обучению: {{ site_url }}/dashboard
+Вернись к обучению: {{ dashboard_url }}
 
 ---
 Отписаться: {{ unsubscribe_url }}
+Настройки уведомлений: {{ email_url('study.settings') if email_url is defined else url_for('study.settings', _external=True) }}

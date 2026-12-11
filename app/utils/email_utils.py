@@ -11,6 +11,8 @@ from email.utils import formatdate, make_msgid, parseaddr
 
 from flask import current_app, render_template
 
+from app.utils.url_helpers import canonical_external_url
+
 logger = logging.getLogger(__name__)
 
 
@@ -23,6 +25,20 @@ class MailSubmission:
     error: str | None = None
     smtp_code: int | None = None
     retryable: bool = True
+
+
+def _plain_legacy_reminder(document: str) -> str:
+    """Keep actual actions and prose in the plain alternative of a legacy preset."""
+    from bs4 import BeautifulSoup
+
+    body = BeautifulSoup(document, 'html.parser').body
+    for link in body.find_all('a', href=True):
+        link.replace_with(f"{link.get_text(' ', strip=True)} — {link['href']}")
+    for line_break in body.find_all('br'):
+        line_break.replace_with('\n')
+    for block in body.find_all(['p', 'li', 'h1', 'h2', 'td']):
+        block.append('\n')
+    return '\n'.join(line for raw in body.get_text().splitlines() if (line := raw.strip()))
 
 
 class EmailSender:
@@ -73,7 +89,7 @@ class EmailSender:
             return failure('configuration')
         if self.dedicated_auth and not (self.use_tls or self.use_ssl):
             return failure('tls_required')
-        context = context or {}
+        context = {'email_url': canonical_external_url, **(context or {})}
         msg = MIMEMultipart('alternative')
         msg['Subject'] = subject
         msg['From'] = self.default_from_email
@@ -82,12 +98,16 @@ class EmailSender:
         msg['Message-ID'] = message_id
 
         try:
-            if standalone:
-                html_body = current_app.jinja_env.get_template(f'emails/{template_name}.html').render(**context)
-                text_body = current_app.jinja_env.get_template(f'emails/{template_name}.txt').render(**context)
-            else:
-                html_body = render_template(f'emails/{template_name}.html', **context)
-                text_body = render_template(f'emails/{template_name}.txt', **context)
+            def render(extension: str) -> str:
+                name = f'emails/{template_name}.{extension}'
+                if standalone:
+                    return current_app.jinja_env.get_template(name).render(**context)
+                return render_template(name, **context)
+
+            html_body = render('html')
+            text_body = (_plain_legacy_reminder(html_body)
+                         if template_name == 'reminders/mailing' and context.get('legacy_template')
+                         else render('txt'))
             msg.attach(MIMEText(text_body, 'plain', 'utf-8'))
             msg.attach(MIMEText(html_body, 'html', 'utf-8'))
         except Exception:

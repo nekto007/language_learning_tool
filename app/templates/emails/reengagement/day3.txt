@@ -2,7 +2,8 @@
 
 Ты не заходил уже 3 дня. Всего 10 минут в день помогут не потерять прогресс.
 
-Продолжи обучение: {{ site_url }}/dashboard
+Продолжи обучение: {{ dashboard_url }}
 
 ---
 Отписаться: {{ unsubscribe_url }}
+Настройки уведомлений: {{ email_url('study.settings') if email_url is defined else url_for('study.settings', _external=True) }}
