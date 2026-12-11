@@ -1040,6 +1040,22 @@ def _build_weekly_report() -> dict | None:
         return None
 
 
+def _next_day_reminder(user_id: int) -> tuple[int | None, bool]:
+    """Return the enabled Telegram morning hour and whether to offer linking."""
+    from app.notifications.push_models import PushDevice
+    from app.telegram.models import TelegramUser
+
+    telegram = db.session.execute(db.select(
+        TelegramUser.morning_hour, TelegramUser.morning_reminder,
+    ).where(TelegramUser.user_id == user_id, TelegramUser.is_active.is_(True))).one_or_none()
+    if telegram is not None:
+        return telegram.morning_hour if telegram.morning_reminder else None, False
+    has_push = db.session.scalar(db.select(db.select(PushDevice.id).where(
+        PushDevice.user_id == user_id, PushDevice.active.is_(True),
+    ).exists()))
+    return None, not has_push
+
+
 def _render_unified_dashboard(tz: str):
     """Render the two-column dashboard for unified-plan users.
 
@@ -1053,6 +1069,7 @@ def _render_unified_dashboard(tz: str):
         process_streak_on_activity,
     )
     from app.achievements.xp_service import get_level_info, get_today_xp
+    from app.daily_plan.next_day import get_next_day
     from app.daily_plan.service import get_daily_plan_unified
     from app.telegram.queries import get_current_streak, get_daily_summary
 
@@ -1324,10 +1341,20 @@ def _render_unified_dashboard(tz: str):
     word_set_suggestion = _safe_widget_call(
         'word_set_suggestion', WordSetService.suggest_for_user, current_user.id, default=None)
 
+    next_day = get_next_day(current_user.id, unified_plan)
+    telegram_hour, offer_telegram_link = (None, False)
+    if next_day:
+        telegram_hour, offer_telegram_link = _safe_widget_call(
+            'next_day_reminder', _next_day_reminder, current_user.id, default=(None, False),
+        )
+
     return render_template(
         'words/dashboard_unified.html',
         study_start=study_start,
         unified_plan=unified_plan,
+        next_day=next_day,
+        telegram_hour=telegram_hour,
+        offer_telegram_link=offer_telegram_link,
         plan_completion=plan_completion,
         stats_card=stats_card,
         show_survey=show_survey,
