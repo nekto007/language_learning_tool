@@ -46,7 +46,8 @@ def test_activation_funnel_segments_and_study_days(db_session: Session, course_l
         if activity:
             db_session.add(StudySession(user_id=user.id, start_time=activity))
 
-    learner('activation_signup')
+    signup_only = learner('activation_signup')
+    db_session.add(StudySession(user_id=signup_only.id, start_time=datetime(2025, 11, 24, 17)))
     learner('activation_onboarded', onboarding_completed=True, acquisition_meta={'entry_point': 'native_ios'})
     legacy_web = learner('activation_opened', onboarding_completed=True,
                          acquisition_meta={'landing_path': '/start', 'utm_source': ' threads '})
@@ -83,11 +84,11 @@ def test_activation_funnel_segments_and_study_days(db_session: Session, course_l
     assert current.week == date(2025, 12, 1) and current.immature
     assert immature.week == date(2025, 11, 24) and immature.immature and immature.counts[0] == 1
     assert mature.week == date(2025, 11, 17) and not mature.immature
-    assert mature.counts == [8, 7, 6, 5, 4, 3, 2, 1]
-    assert mature.percentages == [100, 87.5, 75, 62.5, 50, 37.5, 25, 12.5]
+    assert mature.counts == [8, 7, 6, 5, 4, 3, 2, 1, 4, 2]
+    assert mature.percentages == [100, 87.5, 75, 62.5, 50, 37.5, 25, 12.5, 50, 25]
     assert not any(row.counts[0] for row in report['weekly'][3:])
     for rows in report.values():
-        assert all(row.counts == sorted(row.counts, reverse=True) for row in rows)
+        assert all(row.counts[:8] == sorted(row.counts[:8], reverse=True) for row in rows)
     assert {row.label: row.counts[0] for row in report['by_source'] if row.week == mature.week} == {
         _UNKNOWN_LABEL: 5, 'threads': 3,
     }
@@ -104,6 +105,7 @@ def test_activation_route_and_navigation(admin_client: FlaskClient) -> None:
     body = response.get_data(as_text=True)
     assert 'Активация учеников' in body
     assert 'неделя ещё идёт' in body
+    assert 'Вернулся D1+ (все)' in body and 'D7+ (все)' in body
     assert f'href="{path}"' in body.split('id="sidebar"', 1)[1].split('</nav>', 1)[0]
     assert f'href="{path}"' in admin_client.get('/admin/acquisition').get_data(as_text=True)
 

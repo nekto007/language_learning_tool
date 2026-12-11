@@ -24,6 +24,7 @@ from config.settings import DEFAULT_TIMEZONE
 
 _WEEK_COUNT = 8
 _STEP_COUNT = 8
+_COLUMN_COUNT = _STEP_COUNT + 2
 _PLATFORM_LABELS = {
     'web': 'Веб',  # noqa: RUF001
     'native_ios': 'iOS',
@@ -117,8 +118,8 @@ def _latest_activity(
 def get_activation_report(db_session: Session, *, now: datetime | None = None) -> ActivationReport:
     """Return 8 UTC registration weeks, including the current week.
 
-    The funnel requires every preceding step. The return steps compare the
-    latest recorded activity against the learner's day 1 and day 7 boundaries.
+    The funnel requires every preceding step. The last two columns measure
+    returns among all signups, regardless of earlier funnel steps.
     """
     end = now or datetime.now(UTC)
     if end.tzinfo is not None:
@@ -138,7 +139,6 @@ def get_activation_report(db_session: Session, *, now: datetime | None = None) -
     enrolled = [user['id'] for user in users if user['onboarding_completed']]
     lesson_counts = {}
     secured = set()
-    latest_activity = {}
     if enrolled:
         lesson_counts = {
             user_id: (opened, completed)
@@ -162,12 +162,11 @@ def get_activation_report(db_session: Session, *, now: datetime | None = None) -
                 DailyPlanLog.secured_at.between(start, end),
             ).distinct()
         ))
-        if secured:
-            latest_activity = _latest_activity(db_session, sorted(secured), start, end)
+    latest_activity = _latest_activity(db_session, [user['id'] for user in users], start, end) if users else {}
 
-    totals = {week: [0] * _STEP_COUNT for week in weeks}
-    by_source: dict[tuple[date, str], list[int]] = defaultdict(lambda: [0] * _STEP_COUNT)
-    by_platform: dict[tuple[date, str], list[int]] = defaultdict(lambda: [0] * _STEP_COUNT)
+    totals = {week: [0] * _COLUMN_COUNT for week in weeks}
+    by_source: dict[tuple[date, str], list[int]] = defaultdict(lambda: [0] * _COLUMN_COUNT)
+    by_platform: dict[tuple[date, str], list[int]] = defaultdict(lambda: [0] * _COLUMN_COUNT)
     immature = {current_week}
     for user in users:
         user_id, signup = user['id'], user['created_at']
@@ -180,10 +179,10 @@ def get_activation_report(db_session: Session, *, now: datetime | None = None) -
             immature.add(week)
         opened, completed = lesson_counts.get(user_id, (0, 0))
         last = latest_activity.get(user_id)
+        returned = (last is not None and last >= day_one, last is not None and last >= day_seven)
         steps = (
             True, user['onboarding_completed'], opened > 0, completed > 0, completed >= 3,
-            user_id in secured, last is not None and last >= day_one,
-            last is not None and last >= day_seven,
+            user_id in secured, *returned,
         )
         meta = user['acquisition_meta']
         meta = meta if isinstance(meta, dict) else {}
@@ -195,6 +194,9 @@ def get_activation_report(db_session: Session, *, now: datetime | None = None) -
                 break
             for counts in counters:
                 counts[index] += 1
+        for counts in counters:
+            counts[_STEP_COUNT] += returned[0]
+            counts[_STEP_COUNT + 1] += returned[1]
 
     return {
         'weekly': [ActivationRow(week, '', week in immature, totals[week]) for week in weeks],
