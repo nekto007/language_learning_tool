@@ -3,7 +3,7 @@
 
 {% block title %}Активация учеников{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/activation.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/activation.css', v='2') }}">
 {% endblock %}
 
 {% block breadcrumb %}
@@ -36,15 +36,16 @@
                     <th scope="col" title="Завершил урок" aria-label="Завершил урок">Урок<br>закончен</th>
                     <th scope="col" title="Завершил 3 урока" aria-label="Завершил 3 урока">3 урока<br>готовы</th>
                     <th scope="col" title="Закрыл день плана" aria-label="Закрыл день плана">День<br>закрыт</th>
-                    <th scope="col" title="Вернулся с 1-го дня" aria-label="Вернулся с 1-го дня">D1+</th>
-                    <th scope="col" title="Активен с 7-го дня" aria-label="Активен с 7-го дня">D7+</th>
-                    <th scope="col" class="activation-return" title="Вернулся D1+ (все)" aria-label="Вернулся D1+ (все)">D1+</th>
-                    <th scope="col" class="activation-return" title="D7+ (все)" aria-label="D7+ (все)">D7+</th>
+                    <th scope="col" title="Вернулся с 1-го учебного дня, пройдя все шаги выше" aria-label="Вернулся с 1-го учебного дня, пройдя все шаги выше">Вернулся</th>
+                    <th scope="col" title="Активен с 7-го дня, пройдя все шаги выше" aria-label="Активен с 7-го дня, пройдя все шаги выше">Неделя<br>спустя</th>
+                    <th scope="col" class="activation-return" title="Любая активность с 1-го учебного дня, независимо от воронки" aria-label="Любая активность с 1-го учебного дня, независимо от воронки">D1+</th>
+                    <th scope="col" class="activation-return" title="Любая активность с 7-го учебного дня, независимо от воронки" aria-label="Любая активность с 7-го учебного дня, независимо от воронки">D7+</th>
                 </tr>
             </thead>
             <tbody>
                 {% for row in rows %}
-                <tr class="{% if row.immature or not row.counts[0] %}activation-muted{% endif %}{% if segment and loop.changed(row.week) %} activation-week-start{% endif %}">
+                {% set empty_week = not row.counts[0] %}
+                <tr class="{% if empty_week %}activation-zero{% elif row.immature %}activation-muted{% endif %}{% if segment and loop.changed(row.week) %} activation-week-start{% endif %}">
                     <th scope="row" class="activation-cohort">
                         <span class="activation-week">
                             <time datetime="{{ row.week.isoformat() }}">{{ row.week.strftime('%d.%m.%Y') }}</time>
@@ -58,7 +59,9 @@
                     <td{% if loop.index > 8 %} class="activation-return"{% endif %}>
                         <strong class="activation-count">{{ count }}</strong>
                         <span class="activation-percent">{{ percentage }}%</span>
+                        {% if not empty_week %}
                         <progress class="activation-progress" value="{{ percentage }}" max="100" aria-hidden="true"></progress>
+                        {% endif %}
                     </td>
                     {% endfor %}
                 </tr>
@@ -75,7 +78,7 @@
 {% block content %}
 {{ page_header('Активация учеников') }}
 <div class="activation-intro">
-    <p>Недели регистрации начинаются в понедельник по UTC. Воронка показывает восемь последовательных шагов. Возврат считается среди всех зарегистрировавшихся. Проценты даны от числа регистраций в строке.</p>
+    <p>Недели регистрации начинаются в понедельник по UTC. «Вернулся» и «Неделя спустя» в воронке учитывают только тех, кто прошёл все предыдущие шаги. D1+ и D7+ в группе «Возврат» показывают любую активность с 1-го или 7-го учебного дня среди всех зарегистрировавшихся. Проценты даны от числа регистраций в строке.</p>
     <p>Учебный день начинается в 02:00 по часовому поясу ученика. Чип «неделя ещё идёт» отмечает текущую неделю и когорты, в которых у кого-то ещё не наступил 7-й учебный день.</p>
 </div>
 {{ activation_table('Все регистрации', report.weekly) }}

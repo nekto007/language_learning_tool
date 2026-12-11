@@ -1,12 +1,11 @@
 .activation-intro {
-    max-inline-size: 70ch;
     margin: 0 0 1.25rem;
     color: var(--llt-text-secondary);
     font-size: var(--llt-type-caption-size);
     line-height: var(--llt-type-caption-leading);
 }
 
-.activation-intro p { margin: 0 0 .4rem; }
+.activation-intro p { max-inline-size: 70ch; margin: 0 0 .4rem; }
 
 .activation-card {
     min-inline-size: 0;
@@ -117,7 +116,13 @@
 .activation-count { font-size: 1.1rem; line-height: 1.15; }
 .activation-percent { color: var(--llt-text-secondary); font-size: .72rem; }
 .activation-muted .activation-count,
-.activation-muted .activation-week time { color: var(--llt-text-secondary); }
+.activation-muted .activation-week time,
+.activation-table .activation-zero > * { color: var(--llt-text-secondary); }
+
+.activation-zero .activation-chip {
+    color: inherit;
+    background: var(--llt-surface-page);
+}
 
 .activation-progress {
     display: block;

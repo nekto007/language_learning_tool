@@ -132,7 +132,10 @@ def test_activation_route_and_navigation(admin_client: FlaskClient) -> None:
     body = response.get_data(as_text=True)
     assert 'Активация учеников' in body
     assert 'неделя ещё идёт' in body
-    assert 'Вернулся D1+ (все)' in body and 'D7+ (все)' in body
+    assert 'Вернулся с 1-го учебного дня, пройдя все шаги выше' in body  # noqa: RUF001
+    assert 'Активен с 7-го дня, пройдя все шаги выше' in body  # noqa: RUF001
+    for day in (1, 7):
+        assert f'Любая активность с {day}-го учебного дня, независимо от воронки' in body  # noqa: RUF001
     assert f'href="{path}"' in body.split('id="sidebar"', 1)[1].split('</nav>', 1)[0]
     assert f'href="{path}"' in admin_client.get('/admin/acquisition').get_data(as_text=True)
 
