@@ -3,8 +3,8 @@
 {% set email_title = 'Ваш персональный лисёнок скучает по вам!' %}
 {% set heading %}Здравствуйте, {{ user.username }}!{% endset %}
 {% set destination = absolute('words.dashboard') %}
-{% set hero_image = mailing_hero if mailing_hero is defined else asset('friendly.png') %}
-{% set hero_width = 218 if mailing_hero is defined else 300 %}
+{% set hero_image = mailing_hero if mailing_hero is defined else asset('fox-tired.png') %}
+{% set hero_width = 218 %}
 {% block content %}
 <p>
                 Мне не хватало наших занятий.<br/>

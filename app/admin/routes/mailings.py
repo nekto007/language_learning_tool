@@ -14,7 +14,7 @@ from werkzeug.datastructures import MultiDict
 from app.admin.audit import log_admin_action
 from app.admin.utils.decorators import admin_required
 from app.reminders.mailing_content import (
-    CTA_PATHS, MAILING_IMAGE_LABELS, RULE_IMAGE, SITE_URL_BLOCKED, SITE_URL_ERROR, TELEGRAM_CAPTION_LIMIT,
+    CTA_PATHS, MAILING_IMAGE_LABELS, RULE_IMAGES, SITE_URL_BLOCKED, SITE_URL_ERROR, TELEGRAM_CAPTION_LIMIT,
     MailingConfigurationError, TelegramCaptionTooLong, mailing_site_url, personalize,
     require_mailing_site_url, validate_content, validate_telegram_caption,
 )
@@ -231,7 +231,7 @@ def update_rule(key: str) -> ResponseReturnValue:
         settings = {'hour': hour, 'silent': silent, 'repeat': repeat, 'channel': channel,
                     'content': validate_content(request.form, CHANNELS[channel])}
         if channel == 'telegram':
-            validate_telegram_caption(settings['content'] | {'image': RULE_IMAGE}, [current_user])
+            validate_telegram_caption(settings['content'] | {'image': RULE_IMAGES[key]}, [current_user])
     except TelegramCaptionTooLong:
         flash('Сократите подпись Telegram до 1024 символов после подстановок.', 'danger')
         return redirect(url_for('.index', _anchor='rules'))

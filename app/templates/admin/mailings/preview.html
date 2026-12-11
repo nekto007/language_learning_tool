@@ -12,7 +12,7 @@
     {% if channel in ('telegram', 'both') %}
     <h2>Telegram</h2>
     {% if preview.mailing_hero %}
-      <img src="{{ url_for('static', filename='media/' ~ preview.image) }}" alt="Весёлая лиса" width="160" class="img-fluid">
+      <img src="{{ url_for('static', filename='media/' ~ preview.image) }}" alt="{{ preview.image_label }}" width="160" class="img-fluid">
       {% if preview.telegram|length > caption_limit %}<p role="status">Для фото нужна подпись до {{ caption_limit }} символов после подстановок.</p>{% endif %}
     {% endif %}
     <p class="text-break">{{ preview.telegram }}</p><p>{{ preview.cta }} · {{ preview.url }}</p>

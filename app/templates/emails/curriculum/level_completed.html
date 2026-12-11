@@ -1,6 +1,8 @@
 {% extends 'emails/_base.html' %}
 {% from 'emails/_components.html' import asset, button, link, panel, preferences, absolute with context %}
 {% set heading = 'Уровень завершен!' %}
+{% set hero_image = asset('fox-celebrating.png') %}
+{% set hero_width = 218 %}
 {% block content %}
 <div class="achievement-banner">
                 <span class="trophy">🏆</span>

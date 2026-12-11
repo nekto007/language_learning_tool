@@ -8,7 +8,7 @@ from flask import current_app
 
 from app.auth.deletion_access import learning_suspended
 from app.reminders.mailing_content import (
-    CAPTION_FALLBACK, RULE_IMAGE, SITE_URL_BLOCKED, TELEGRAM_CAPTION_LIMIT, TELEGRAM_TEXT_LIMIT,
+    CAPTION_FALLBACK, RULE_IMAGES, SITE_URL_BLOCKED, TELEGRAM_CAPTION_LIMIT, TELEGRAM_TEXT_LIMIT,
     mailing_site_url, personalize, require_mailing_site_origin, require_mailing_site_url,
 )
 from app.reminders.mailing_models import MailingDelivery, MailingRule
@@ -58,7 +58,7 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
     ):
         delivery.state, delivery.reason, delivery.resolved_at = 'skipped', 'ineligible', naive(now)
         return None
-    if run.rule in {'day2', 'return'}:
+    if run.rule in RULE_IMAGES:
         from app.reminders.mailing_rules import rule_matches
         from app.reminders.segments import latest_learning
         from app.utils.time_utils import study_day_date_for_tz
@@ -86,11 +86,11 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
     # Render from the configured origin even in a background app context.
     origin = require_mailing_site_origin()
     content = run.content
-    if run.rule in {'day2', 'return'} and 'image' not in content:
-        content = content | {'image': RULE_IMAGE}
+    if run.rule in RULE_IMAGES:
+        content = content | {'image': RULE_IMAGES[run.rule]}
     with current_app.test_request_context(base_url=origin):
         context = personalize(content, user, now)
-    context['automatic'] = run.rule in {'day2', 'return'}
+    context['automatic'] = run.rule in RULE_IMAGES
     track = None if run.is_test else lambda target: _link(delivery.token, target)
     if channel == 'telegram':
         context['url'] = track(context['url']) if track else context['url']

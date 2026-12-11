@@ -10,9 +10,14 @@ from app.utils.url_helpers import canonical_external_url, site_url_for, site_url
 
 VARIABLES = {'name', 'streak', 'next_lesson', 'plan_url'}
 PLACEHOLDER = re.compile(r'\{\{\s*([a-z_]+)\s*\}\}')
-MAILING_IMAGES = {'none': None, 'fox_cheerful': 'fox-cheerful.png'}
-MAILING_IMAGE_LABELS = {'none': 'Без картинки', 'fox_cheerful': 'Весёлая лиса'}
-RULE_IMAGE = 'fox_cheerful'
+MAILING_ARTWORK = {
+    'none': ('Без картинки', None),
+    'fox_cheerful': ('Весёлая лиса', 'fox-cheerful.png'),
+    'fox_celebrating': ('Лиса празднует', 'fox-celebrating.png'),
+    'fox_tired': ('Лиса скучает', 'fox-tired.png'),
+}
+MAILING_IMAGE_LABELS = {key: label for key, (label, _) in MAILING_ARTWORK.items()}
+RULE_IMAGES = {'day2': 'fox_cheerful', 'return': 'fox_tired'}
 TELEGRAM_CAPTION_LIMIT = 1024
 TELEGRAM_TEXT_LIMIT = 4096
 TELEGRAM_CAPTION_WARNING = 'Подпись Telegram с картинкой должна быть не длиннее 1024 символов после подстановок. Сократите текст или выберите «Без картинки».'
@@ -75,7 +80,7 @@ def validate_content(values: dict, channels: tuple[str, ...]) -> dict:
                'cta': _plain(values.get('cta') or 'Открыть план', 50, header=True)}
     if 'image' in values:
         image = values.get('image')
-        if image not in MAILING_IMAGES:
+        if image not in MAILING_ARTWORK:
             raise ValueError('Выберите картинку из списка.')
         content['image'] = image
     path = (values.get('path') or '/dashboard').strip()
@@ -107,7 +112,7 @@ def rendered_telegram(text: str, user: User) -> str:
 
 
 def validate_telegram_caption(content: dict, users: list[User]) -> None:
-    if not MAILING_IMAGES.get(content.get('image')) or not users:
+    if not users or content.get('image', 'none') == 'none':
         return
     if any(len(rendered_telegram(content['telegram'], user)) > TELEGRAM_CAPTION_LIMIT for user in users):
         raise TelegramCaptionTooLong(TELEGRAM_CAPTION_WARNING)
@@ -127,7 +132,8 @@ def personalize(content: dict, user: User, now: datetime) -> dict:
     for key, limit in (('subject', 255), ('cta', 64)):
         result[key] = ' '.join(result[key].split())[:limit]
     if 'image' in content:
-        filename = MAILING_IMAGES[content['image']]
+        label, filename = MAILING_ARTWORK[content['image']]
+        result['image_label'] = label
         result['image'] = filename
         result['mailing_hero'] = canonical_external_url('static', filename=f'media/{filename}') if filename else None
     if not result.get('image'):
