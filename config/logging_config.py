@@ -24,6 +24,12 @@ def configure_logging() -> None:
 
     root_logger = logging.getLogger()
 
+    # httpx logs every request URL at INFO, and APNs URLs carry the device token.
+    # Set this before the early return: whoever configured the root handler, tokens
+    # must not reach the application log.
+    for noisy in ('httpx', 'httpcore'):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
     # Avoid adding duplicate handlers when called multiple times (e.g. in tests)
     if root_logger.handlers:
         return
@@ -51,7 +57,3 @@ def configure_logging() -> None:
     handler.setFormatter(formatter)
     root_logger.addHandler(handler)
     root_logger.setLevel(log_level)
-    # httpx logs every request URL at INFO, and APNs URLs carry the device token.
-    # Keep transport chatter at WARNING so tokens never reach the application log.
-    for noisy in ('httpx', 'httpcore'):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
