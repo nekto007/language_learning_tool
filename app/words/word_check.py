@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from itertools import chain, islice
+from itertools import chain
 from random import Random
 
 from sqlalchemy import func
@@ -18,9 +18,10 @@ _POOL_LIMIT = 128
 
 @dataclass(frozen=True)
 class WordCheckQuestion:
-    english: str
+    prompt: str
     options: tuple[str, ...]
     correct_index: int
+    to_english: bool
 
 
 def _level_pool(level: str | None) -> list[CollectionWords]:
@@ -42,21 +43,25 @@ def _level_pool(level: str | None) -> list[CollectionWords]:
 
 
 def _question(
-    word: CollectionWords, pool: list[CollectionWords], random: Random,
+    word: CollectionWords, candidates: Iterable[CollectionWords], random: Random, *, to_english: bool = False,
 ) -> WordCheckQuestion | None:
-    correct = word.russian_word.strip()
+    english = word.english_word.strip()
+    translation = word.russian_word.strip()
+    prompt, correct = (translation, english) if to_english else (english, translation)
     options = [correct]
-    used = _answer_variants(correct)
-    term = word.english_word.strip().casefold()
-    for candidate in pool:
+    used = _answer_variants(translation)
+    terms = {english.casefold()}
+    for candidate in candidates:
+        term = candidate.english_word.strip()
         variants = _answer_variants(candidate.russian_word)
-        if not variants or used & variants or candidate.english_word.strip().casefold() == term:
+        if not variants or used & variants or term.casefold() in terms:
             continue
-        options.append(candidate.russian_word.strip())
+        options.append(term if to_english else candidate.russian_word.strip())
         used.update(variants)
+        terms.add(term.casefold())
         if len(options) == OPTION_COUNT:
             random.shuffle(options)
-            return WordCheckQuestion(word.english_word, tuple(options), options.index(correct))
+            return WordCheckQuestion(prompt, tuple(options), options.index(correct), to_english)
     return None
 
 
@@ -80,10 +85,6 @@ def build_word_check(
         return pools[level]
 
     source_pool = pool_for(word.level)
-    first = _question(word, source_pool, random)
-    if first is None:
-        return []
-
     seen = {word.english_word.strip().casefold()}
 
     def public_prompts(candidates: Iterable[CollectionWords]) -> Iterable[CollectionWords]:
@@ -93,7 +94,13 @@ def build_word_check(
                 seen.add(term)
                 yield candidate
 
-    preferred = list(islice(public_prompts(related), QUESTION_COUNT - 1))
+    related_prompts = list(public_prompts(related))
+    first = _question(word, chain(related_prompts, source_pool), random, to_english=True)
+    if first is None:
+        return []
+
+    preferred = related_prompts[:QUESTION_COUNT - 1]
+    seen = {word.english_word.strip().casefold(), *(item.english_word.strip().casefold() for item in preferred)}
     questions = [first]
     for candidate in chain(preferred, public_prompts(source_pool)):
         question = _question(candidate, pool_for(candidate.level), random)

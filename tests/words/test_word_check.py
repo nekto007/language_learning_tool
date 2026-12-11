@@ -40,12 +40,22 @@ def check_words(db_session) -> dict[str, CollectionWords]:
 
 def test_questions_prefer_related_and_keep_options_semantically_distinct(check_words: dict) -> None:
     word = check_words['shadow']
-    related = [check_words[name] for name in ('private', 'shade', 'lightning')]
+    related = [check_words[name] for name in ('private', 'shade', 'lightning', 'glare')]
     questions = build_word_check(word, related, _has_public_word_page)
-    assert [question.english for question in questions] == ['shadow', 'shade', 'lightning']
+    assert [question.prompt for question in questions] == ['тень', 'shade', 'lightning']
     assert build_word_check(word, related, _has_public_word_page) == questions
-    for question in questions:
-        original = check_words[question.english]
+    first = questions[0]
+    assert first.to_english
+    assert len(set(first.options)) == 4
+    assert first.options[first.correct_index] == 'shadow'
+    assert {'lightning', 'glare'} <= set(first.options)
+    assert 'shade' not in first.options and 'private' not in first.options
+    translations = [item.russian_word for item in CollectionWords.query.filter(CollectionWords.english_word.in_(first.options))]
+    assert all(_answer_variants(a).isdisjoint(_answer_variants(b)) for a, b in combinations(translations, 2))
+
+    for question in questions[1:]:
+        assert not question.to_english
+        original = check_words[question.prompt]
         assert len(question.options) == 4
         assert question.options[question.correct_index] == original.russian_word
         level_translations = {word.russian_word for word in CollectionWords.query.filter_by(level=original.level)}
@@ -69,8 +79,10 @@ def test_questions_fill_from_same_level_with_one_query(check_words: dict) -> Non
         event.remove(db.engine, 'before_cursor_execute', track_query)
 
     assert len(statements) == 1
-    assert len({question.english for question in questions}) == 3
-    prompts = [question.english for question in questions]
+    first = questions[0]
+    assert first.to_english and len(first.options) == 4
+    prompts = [first.options[first.correct_index], *(question.prompt for question in questions[1:])]
+    assert len(set(prompts)) == 3
     assert CollectionWords.query.filter(
         CollectionWords.english_word.in_(prompts), CollectionWords.level == 'A2',
     ).count() == 3
@@ -94,7 +106,12 @@ def test_guest_sees_word_check_before_contrasts(client, db_session, check_words:
     assert response.data.index(b'id="word-check-title"') < response.data.index(b'pubw-related-row--difference')
     page = BeautifulSoup(response.data, 'html.parser')
     section = page.select_one('.pubw-check')
-    assert len(section.select('fieldset legend')) == 3
+    legends = section.select('fieldset legend')
+    assert len(legends) == 3
+    assert 'Как по-английски «тень»?' in legends[0].get_text(' ', strip=True)
+    assert all(legend.select_one('[lang="en"]') for legend in legends[1:])
+    assert section.select_one('fieldset [data-correct] + [lang="en"]').get_text() == 'shadow'
+
     assert all(len(field.select('input[type="radio"]')) == 4 for field in section.select('fieldset'))
     assert len(section.select('noscript li')) == 3
     assert section.select_one('[data-word-check-feedback]')['aria-live'] == 'polite'

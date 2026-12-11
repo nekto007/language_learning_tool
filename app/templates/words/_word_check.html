@@ -7,14 +7,15 @@
     <fieldset class="pubw-check__question" hidden>
       <legend class="pubw-check__legend" tabindex="-1">
         <span class="pubw-check__progress">Вопрос {{ question_number }} из {{ word_check|length }}</span>
-        Как переводится <span lang="en">«{{ question.english }}»</span>?
+        {% if question.to_english %}Как по-английски «{{ question.prompt }}»?
+        {% else %}Как переводится <span lang="en">«{{ question.prompt }}»</span>?{% endif %}
       </legend>
       <div class="pubw-check__choices">
         {% for option in question.options %}
         <label class="pubw-check__choice">
           <input type="radio" name="word-check-{{ question_number }}" value="{{ loop.index0 }}"
                  {% if loop.index0 == question.correct_index %}data-correct{% endif %}>
-          <span>{{ option }}</span>
+          <span{% if question.to_english %} lang="en"{% endif %}>{{ option }}</span>
         </label>
         {% endfor %}
       </div>
@@ -32,7 +33,12 @@
   <noscript>
     <ul class="pubw-check__answers">
       {% for question in word_check %}
-      <li><span lang="en">{{ question.english }}</span> — {{ question.options[question.correct_index] }}</li>
+      {% set answer = question.options[question.correct_index] %}
+      {% if question.to_english %}
+      <li><span lang="en">{{ answer }}</span> — {{ question.prompt }}</li>
+      {% else %}
+      <li><span lang="en">{{ question.prompt }}</span> — {{ answer }}</li>
+      {% endif %}
       {% endfor %}
     </ul>
   </noscript>
