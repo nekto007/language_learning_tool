@@ -136,7 +136,7 @@ def run_welcome_email_job(*, batch_size: int = BATCH_SIZE) -> int:
                 _finish_claim(job_id, locked_at, attempt, sent=False, permanent_failure=True)
                 continue
             ok = email_sender.send_email(
-                subject='Добро пожаловать в Language Learning Tool!',
+                subject='Добро пожаловать в LLT English!',
                 to_email=recipient,
                 template_name='welcome',
                 context={'username': username, 'dashboard_url': canonical_external_url('onboarding.wizard')},

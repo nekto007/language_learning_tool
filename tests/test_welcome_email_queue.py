@@ -128,12 +128,15 @@ def test_worker_renders_real_templates_without_request_context(app, committed_we
         assert not has_request_context()
         assert not db.session().in_transaction()
         assert message['To'] == committed_welcome_job['email']
+        assert str(message['Subject']) == 'Добро пожаловать в LLT English!'
         parts = {part.get_content_type(): part for part in message.get_payload()}
         assert set(parts) == {'text/plain', 'text/html'}
         for part in parts.values():
             body = part.get_payload(decode=True).decode(part.get_content_charset())
             assert committed_welcome_job['username'] in body
             assert 'https://learn.example.com/onboarding' in body
+            assert 'Спасибо за регистрацию в LLT English.' in body
+            assert 'Команда LLT English' in body
 
     with patch('app.utils.email_utils.smtplib.SMTP') as smtp:
         transport = smtp.return_value.__enter__.return_value
