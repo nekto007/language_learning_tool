@@ -84,6 +84,13 @@ class TestRobots:
         text = response.data.decode('utf-8')
         assert 'Disallow: /admin/' in text
 
+    def test_robots_disallows_only_parameterized_auth_paths(self, client) -> None:
+        lines = client.get('/robots.txt').get_data(as_text=True).splitlines()
+        assert 'Disallow: /register?' in lines
+        assert 'Disallow: /login?' in lines
+        assert 'Disallow: /register' not in lines
+        assert 'Disallow: /login' not in lines
+
     def test_robots_contains_sitemap(self, client, app):
         response = client.get('/robots.txt')
         text = response.data.decode('utf-8')

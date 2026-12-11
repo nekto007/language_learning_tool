@@ -6,7 +6,7 @@ import re
 import secrets
 import math
 from datetime import timedelta
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, g, jsonify, request
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from email_validator import validate_email, EmailNotValidError
@@ -20,15 +20,20 @@ from app.auth.mobile_models import (
     utcnow,
 )
 from app.auth.mobile_mail import cipher, nudge_auth_mail
+from app.auth.signup_failures import record_signup_failure
 from app.utils.db import db
-from app.utils.password_validator import validate_password_strength
+from app.utils.password_validator import PasswordStrengthValidator
 
 mobile_auth = Blueprint("mobile_auth", __name__)
 mobile_auth.after_request(private_response)
 
 
 class AuthProblem(Exception):
-    def __init__(self, code, message, status=400, *, retry_after=None, attempts_remaining=None):
+    def __init__(
+        self, code, message, status=400, *, retry_after=None, attempts_remaining=None,
+        signup_reasons: tuple[str, ...] = (),
+    ):
+        self.signup_reasons = signup_reasons
         self.code, self.message, self.status = code, message, status
         self.retry_after = retry_after
         self.attempts_remaining = attempts_remaining
@@ -37,6 +42,13 @@ class AuthProblem(Exception):
 @mobile_auth.errorhandler(AuthProblem)
 def problem(error):
     db.session.rollback()
+    if request.endpoint == 'mobile_auth.register_start':
+        g.signup_failure_reasons = error.signup_reasons or ({
+            'invalid_email': 'email_invalid',
+            'invalid_username': 'username_invalid',
+            'username_taken': 'username_taken',
+            'account_exists': 'email_taken',
+        }.get(error.code, 'other'),)
     payload = dict(success=False, error=error.code, message=error.message)
     if error.retry_after is not None:
         payload["retry_after"] = error.retry_after
@@ -46,6 +58,13 @@ def problem(error):
     response.status_code = error.status
     if error.retry_after is not None:
         response.headers["Retry-After"] = str(error.retry_after)
+    return response
+
+
+@mobile_auth.after_request
+def record_register_start_failure(response: Response) -> Response:
+    if request.endpoint == 'mobile_auth.register_start' and response.status_code >= 400:
+        record_signup_failure('mobile', g.get('signup_failure_reasons', ('other',)))
     return response
 
 
@@ -85,7 +104,11 @@ def email_address(value):
 
 
 def username(value):
-    value = text(value, 64, 3).strip()
+    try:
+        value = text(value, 64, 3).strip()
+    except AuthProblem as exc:
+        exc.signup_reasons = ('username_invalid',)
+        raise
     if not re.fullmatch(r"[\w.-]{3,64}", value):
         raise AuthProblem(
             "invalid_username",
@@ -95,10 +118,21 @@ def username(value):
 
 
 def password(value, name=None, email=None):
-    value = text(value, 128, 8)
-    valid, errors = validate_password_strength(value, username=name, email=email)
-    if not valid:
-        raise AuthProblem("weak_password", " ".join(errors))
+    try:
+        value = text(value, 128, 8)
+    except AuthProblem as exc:
+        if isinstance(value, str):
+            if len(value) < 8:
+                exc.signup_reasons = ('password_too_short',)
+            elif len(value) > 128:
+                exc.signup_reasons = ('password_too_long',)
+        raise
+    issues = PasswordStrengthValidator.validation_issues(value, username=name, email=email)
+    if issues:
+        raise AuthProblem(
+            "weak_password", " ".join(message for _, message in issues),
+            signup_reasons=tuple(code for code, _ in issues),
+        )
     return value
 
 

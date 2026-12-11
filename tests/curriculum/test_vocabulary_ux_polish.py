@@ -238,6 +238,41 @@ class TestRender:
         assert origin.select_one('.word-etymology__text').get_text(strip=True) == 'Sample origin'
         assert origin.find_parent(class_='vocab-extra').find_next_sibling(class_='vocab-rating')
 
+    def test_vocabulary_route_loads_metrika_and_tracks_first_card_actions(
+        self, app, db_session, test_user, client, monkeypatch,
+    ) -> None:
+        lesson = _lesson(db_session, 'A1', [_word_item(_unique('meter'), 'т') for _ in range(2)])
+        origin = 'https://llt-english.com'
+        monkeypatch.setitem(app.config, 'TESTING', False)
+        monkeypatch.setitem(app.config, 'DEBUG', False)
+        monkeypatch.setitem(app.config, 'YANDEX_METRIKA_ID', '114597985')
+        with client.session_transaction(base_url=origin) as session:
+            session['_user_id'] = test_user.get_id()
+            session['_fresh'] = True
+        with app.test_request_context():
+            path = url_for('learn.lesson_by_id', lesson_id=lesson.id)
+        response = client.get(path, base_url=origin)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'js/metrika.js' in html
+        assert 'lesson_number: 1' in html and 'level: "A1"' in html
+
+        init = html.split('function init() {', 1)[1].split('function showCard(', 1)[0]
+        flip = html.split('function flipCard(card) {', 1)[1].split('function focusActiveCard()', 1)[0]
+        advance = html.split('function nextCard() {', 1)[1].split('function flipCard(', 1)[0]
+        assert init.index('showCard(startIndex, { autoplay: false, save: false });') < init.index(
+            "window.lltMetrikaGoal?.('vocab_deck_opened', vocabGoalParams);"
+        )
+        assert flip.index('cardsState.flippedCards.add(idx)') < flip.index('queueSnapshotSave();') < flip.index(
+            "window.lltMetrikaGoal?.('vocab_card_flipped', vocabGoalParams);"
+        )
+        assert advance.index('showCard(cardsState.currentIndex + 1);') < advance.index(
+            "window.lltMetrikaGoal?.('vocab_card_advanced', vocabGoalParams);"
+        )
+        assert init.index('choices.set(card.dataset.term, button.dataset.familiarity);') < init.index(
+            'queueSnapshotSave();'
+        )
+
     def test_template_has_no_auto_completion(self):
         src = TEMPLATE.read_text(encoding='utf-8')
         assert 'setTimeout(completeLesson' not in src
@@ -263,6 +298,17 @@ class TestSnapshotRoundTrip:
         assert progress.data['presented'] == [0, 1, 2]
         html = _get(app, client, lesson)
         assert 'resume: {"index": 2, "presented": [0, 1, 2]}' in html
+
+    def test_first_flip_snapshot_is_saved_before_advancing(self, app, db_session, test_user, client) -> None:
+        lesson = _lesson(db_session, 'A1', [_word_item(_unique('first'), 'т') for _ in range(2)])
+        _login(client, test_user)
+        assert 'resume: null' in _get(app, client, lesson)
+        snapshot = {'card_index': 0, 'presented': [0], 'flipped': [0], 'total_cards': 2}
+        response = client.post(_progress_url(app, lesson), json={'status': 'in_progress', 'data': snapshot})
+        assert response.status_code == 200
+        progress = db_session.query(LessonProgress).filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+        assert progress.data == snapshot
+        assert 'resume: {"flipped": [0], "index": 0, "presented": [0]}' in _get(app, client, lesson)
 
     def test_snapshot_cannot_downgrade_completed(self, app, db_session, test_user, client):
         lesson = _lesson(db_session, 'A2', [_word_item(_unique('w'), 'т') for _ in range(2)])

@@ -82,7 +82,7 @@
             <a href="{{ url_for('auth.profile') }}">Открыть кабинет</a>
             {% endif %}
             {% else %}
-            Уже знаете свой уровень? <a href="{{ url_for('auth.register') }}">Зарегистрироваться</a>
+            Уже знаете свой уровень? <a rel="nofollow" href="{{ url_for('auth.register') }}">Зарегистрироваться</a>
             {% endif %}
         </p>
     </section>
@@ -106,7 +106,7 @@
             <button id="preview-reset" class="land-preview__reset" type="button" hidden>Попробовать ещё раз</button>
             <noscript><p>Ответ: <strong lang="en">{{ preview.correct }}</strong>. {{ preview.explanation }}</p></noscript>
             <p class="land-preview__next">В курсе A1 начнёте с приветствий и знакомства. После регистрации предложим сразу перейти к первому занятию. Уровень можно изменить.</p>
-            <a class="land-btn land-btn--accent" id="preview-register" href="{{ url_for('auth.register', level='A1', entry='preview') }}">Начать курс A1</a>
+            <a class="land-btn land-btn--accent" id="preview-register" rel="nofollow" href="{{ url_for('auth.register', level='A1', entry='preview') }}">Начать курс A1</a>
             <p class="land-preview__note">Пример на этой странице не сохраняется в учебный прогресс.</p>
         </div>
     </section>
@@ -309,7 +309,7 @@
             </button>
             {% endif %}
             <div>
-                <a href="{{ url_for('auth.register') }}" class="land-wod-cta"  >
+                <a rel="nofollow" href="{{ url_for('auth.register') }}" class="land-wod-cta"  >
                     Учить больше слов
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                 </a>
@@ -344,7 +344,7 @@
             Открыть Grammar Lab
         </a>
         {% else %}
-        <a href="{{ url_for('auth.register') }}" class="land-btn land-btn--primary">
+        <a rel="nofollow" href="{{ url_for('auth.register') }}" class="land-btn land-btn--primary">
             <svg class="land-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12h14M12 5l7 7-7 7"/>
             </svg>

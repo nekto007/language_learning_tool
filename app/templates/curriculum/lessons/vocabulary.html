@@ -245,6 +245,11 @@ const lessonConfig = {
   progressUrl: {{ url_for("curriculum_lessons.update_lesson_progress", lesson_id=lesson.id)|tojson }}
 };
 
+const vocabGoalParams = {
+  lesson_number: {{ lesson.number|tojson }},
+  level: {{ (lesson.module.level.code if lesson.module and lesson.module.level else '')|tojson }}
+};
+
 // State management
 {% if starter and starter.builder and not saved_vocabulary_result %}
 document.getElementById('vocab-starter-form').addEventListener('submit', function (event) {
@@ -337,6 +342,7 @@ function init() {
   }
   initAutoplayToggle();
   showCard(startIndex, { autoplay: false, save: false });
+  window.lltMetrikaGoal?.('vocab_deck_opened', vocabGoalParams);
 
   // Add event listeners
   btnPrev.addEventListener('click', prevCard);
@@ -489,6 +495,7 @@ function nextCard() {
     completeLesson();
   } else {
     showCard(cardsState.currentIndex + 1);
+    window.lltMetrikaGoal?.('vocab_card_advanced', vocabGoalParams);
   }
 }
 
@@ -510,6 +517,7 @@ function flipCard(card) {
   const idx = parseInt(card.dataset.index, 10);
   if (Number.isInteger(idx)) cardsState.flippedCards.add(idx);
   queueSnapshotSave();
+  window.lltMetrikaGoal?.('vocab_card_flipped', vocabGoalParams);
 }
 
 function focusActiveCard() {

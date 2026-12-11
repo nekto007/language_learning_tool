@@ -75,7 +75,7 @@
       <div class="plvl-hero__badge">{{ level.code }}</div>
       <h1 class="plvl-hero__title">{{ level.name }}</h1>
       <p class="plvl-hero__desc">{{ level.description or '' }}</p>
-      <a href="{{ url_for('auth.register', level=level.code) }}" class="plvl-hero__cta">
+      <a rel="nofollow" href="{{ url_for('auth.register', level=level.code) }}" class="plvl-hero__cta">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
         {{ _('Начать с этого уровня') }}
       </a>

@@ -1,0 +1,45 @@
+<section class="pubw-check" aria-labelledby="word-check-title">
+  <h2 class="pubw-check__title" id="word-check-title">Проверь себя за минуту</h2>
+
+  <form data-word-check hidden>
+    {% for question in word_check %}
+    {% set question_number = loop.index %}
+    <fieldset class="pubw-check__question" hidden>
+      <legend class="pubw-check__legend" tabindex="-1">
+        <span class="pubw-check__progress">Вопрос {{ question_number }} из {{ word_check|length }}</span>
+        {% if question.to_english %}Как по-английски «{{ question.prompt }}»?
+        {% else %}Как переводится <span lang="en">«{{ question.prompt }}»</span>?{% endif %}
+      </legend>
+      <div class="pubw-check__choices">
+        {% for option in question.options %}
+        <label class="pubw-check__choice">
+          <input type="radio" name="word-check-{{ question_number }}" value="{{ loop.index0 }}"
+                 {% if loop.index0 == question.correct_index %}data-correct{% endif %}>
+          <span{% if question.to_english %} lang="en"{% endif %}>{{ option }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    <p class="pubw-check__feedback" data-word-check-feedback aria-live="polite"></p>
+    <button class="pubw-check__action" data-word-check-action type="submit" disabled>Проверить</button>
+    <div data-word-check-result hidden>
+      <p class="pubw-check__score" data-word-check-score tabindex="-1" aria-live="polite"></p>
+      <a class="pubw-check__action" rel="nofollow" href="{{ url_for('auth.register', **word_auth_args) }}"
+         data-word-check-register>Повторять эти слова бесплатно</a>
+    </div>
+  </form>
+
+  <noscript>
+    <ul class="pubw-check__answers">
+      {% for question in word_check %}
+      {% set answer = question.options[question.correct_index] %}
+      {% if question.to_english %}
+      <li><span lang="en">{{ answer }}</span> — {{ question.prompt }}</li>
+      {% else %}
+      <li><span lang="en">{{ question.prompt }}</span> — {{ answer }}</li>
+      {% endif %}
+      {% endfor %}
+    </ul>
+  </noscript>
+</section>

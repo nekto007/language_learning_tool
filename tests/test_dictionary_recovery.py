@@ -128,7 +128,7 @@ def test_password_policy_errors_keep_hints_and_accessible_fields(entry: Any, pas
     for name in ('password', 'password2'):
         assert page.select_one('#'+name)['autocomplete'] == 'new-password'
     hint = page.select_one('#password-hint').get_text()
-    assert all(text in hint for text in ('8 до 128', 'заглавная и строчная', 'спецсимвол', 'abc', 'трёх'))
+    assert all(text in hint for text in ('8 до 128', 'заглавная и строчная', 'цифра', 'Спецсимволы — по желанию'))
     failed = entry['client'].post(action, data={**fields, 'password': password, 'password2': password})
     page = BeautifulSoup(failed.data, 'html.parser'); field = page.select_one('#password')
     assert field['aria-invalid'] == 'true' and field.has_attr('autofocus')

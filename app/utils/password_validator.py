@@ -2,7 +2,6 @@
 Утилиты для валидации стойкости паролей
 """
 import re
-from typing import List, Tuple
 
 # Список наиболее распространенных слабых паролей
 COMMON_PASSWORDS = {
@@ -19,71 +18,47 @@ class PasswordStrengthValidator:
     """Валидатор стойкости паролей"""
 
     @staticmethod
-    def validate_password(password: str, username: str = None, email: str = None) -> Tuple[bool, List[str]]:
-        """
-        Проверяет стойкость пароля
+    def validate_password(
+        password: str, username: str | None = None, email: str | None = None,
+    ) -> tuple[bool, list[str]]:
+        issues = PasswordStrengthValidator.validation_issues(password, username, email)
+        return not issues, [message for _, message in issues]
 
-        Args:
-            password: Пароль для проверки
-            username: Имя пользователя (опционально, для проверки совпадений)
-            email: Email пользователя (опционально, для проверки совпадений)
-
-        Returns:
-            Tuple[bool, List[str]]: (is_valid, list_of_errors)
-        """
-        errors = []
-
-        # 1. Минимальная длина
+    @staticmethod
+    def validation_issues(
+        password: str, username: str | None = None, email: str | None = None,
+    ) -> list[tuple[str, str]]:
+        """Return stable failure codes with their display messages."""
+        issues = []
         if len(password) < 8:
-            errors.append("Пароль должен содержать минимум 8 символов")
-
-        # 2. Максимальная длина (защита от DoS)
+            issues.append(('password_too_short', 'Пароль должен содержать минимум 8 символов'))
         if len(password) > 128:
-            errors.append("Пароль не должен превышать 128 символов")
+            issues.append(('password_too_long', 'Пароль не должен превышать 128 символов'))
 
-        # 3. Наличие цифр
+        letters = [char for char in password if char.isalpha()]
         if not re.search(r'\d', password):
-            errors.append("Пароль должен содержать хотя бы одну цифру")
+            issues.append(('password_no_digit', 'Пароль должен содержать хотя бы одну цифру'))
+        if not letters:
+            issues.append(('password_no_letter', 'Пароль должен содержать хотя бы одну букву'))
+        if not any(char.isupper() for char in letters):
+            issues.append(('password_no_upper', 'Пароль должен содержать хотя бы одну заглавную букву'))
+        if not any(char.islower() for char in letters):
+            issues.append(('password_no_lower', 'Пароль должен содержать хотя бы одну строчную букву'))
 
-        # 4. Наличие букв
-        if not re.search(r'[a-zA-Z]', password):
-            errors.append("Пароль должен содержать хотя бы одну букву")
-
-        # 5. Наличие заглавных букв
-        if not re.search(r'[A-Z]', password):
-            errors.append("Пароль должен содержать хотя бы одну заглавную букву")
-
-        # 6. Наличие строчных букв
-        if not re.search(r'[a-z]', password):
-            errors.append("Пароль должен содержать хотя бы одну строчную букву")
-
-        # 7. Наличие специальных символов (опционально, но рекомендуется)
-        if not re.search(r'[!@#$%^&*()_+\-=\[\]{};:\'",.<>?/\\|`~]', password):
-            errors.append("Рекомендуется использовать специальные символы (!@#$%^&* и т.д.)")
-
-        # 8. Проверка на общие слабые пароли
         if password.lower() in COMMON_PASSWORDS:
-            errors.append("Этот пароль слишком распространен и небезопасен")
+            issues.append(('password_common', 'Этот пароль слишком распространен и небезопасен'))
 
-        # 9. Проверка на совпадение с username
-        if username and password.lower() == username.lower():
-            errors.append("Пароль не должен совпадать с именем пользователя")
+        folded = password.lower()
+        if username and folded == username.lower():
+            issues.append(('password_matches_identity', 'Пароль должен отличаться от имени пользователя'))
+        if email and folded in (email.lower(), email.partition('@')[0].lower()):
+            issues.append(('password_matches_identity', 'Адрес email и пароль должны различаться'))
 
-        # 10. Проверка на совпадение с частью email
-        if email:
-            email_parts = email.lower().split('@')
-            if email_parts and password.lower() == email_parts[0]:
-                errors.append("Пароль не должен совпадать с email")
-
-        # 11. Проверка на последовательности
         if PasswordStrengthValidator._has_sequential_chars(password):
-            errors.append("Пароль не должен содержать последовательности символов (abc, 123)")
-
-        # 12. Проверка на повторяющиеся символы
+            issues.append(('password_trivial', 'Пароль не должен содержать последовательности символов (abc, 123)'))
         if PasswordStrengthValidator._has_repeated_chars(password):
-            errors.append("Пароль не должен содержать более 3 повторяющихся символов подряд")
-
-        return len(errors) == 0, errors
+            issues.append(('password_trivial', 'Пароль не должен содержать более 3 повторяющихся символов подряд'))
+        return issues
 
     @staticmethod
     def _has_sequential_chars(password: str, min_length: int = 3) -> bool:
@@ -165,7 +140,9 @@ class PasswordStrengthValidator:
             return 'very_strong'
 
 
-def validate_password_strength(password: str, username: str = None, email: str = None) -> Tuple[bool, List[str]]:
+def validate_password_strength(
+    password: str, username: str | None = None, email: str | None = None,
+) -> tuple[bool, list[str]]:
     """
     Удобная функция-обертка для валидации пароля
 

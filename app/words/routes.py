@@ -16,6 +16,7 @@ from app.utils.db_utils import not_blank
 from app.words.detail_service import build_word_profile, build_word_study_summary, get_related_words
 from app.words.forms import WordFilterForm, WordSearchForm
 from app.words.models import CollectionWords
+from app.words.word_check import build_word_check
 from config.settings import DEFAULT_TIMEZONE
 
 logger = logging.getLogger(__name__)
@@ -297,6 +298,12 @@ def public_word(word_slug: str):
             continue
         contrasts.append({'other': other, 'note_ru': row.note_ru})
 
+    word_check = []
+    if not current_user.is_authenticated:
+        word_check = build_word_check(
+            word, [item['other'] for item in contrasts] + related_words, _has_public_word_page,
+        )
+
     meta_description = (
         f'{word.english_word} — перевод: {word.russian_word}. '
         f'Уровень {word.level or ""}. Примеры, произношение и упражнения.'
@@ -330,6 +337,7 @@ def public_word(word_slug: str):
         related_grammar=related_grammar,
         collocations=collocations,
         contrasts=contrasts,
+        word_check=word_check,
         meta_description=meta_description,
         canonical_url=canonical_url,
         word_saved=bool(saved_word), saved_summary=saved_summary,

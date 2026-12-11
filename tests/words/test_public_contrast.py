@@ -2,6 +2,7 @@
 import uuid
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.utils.db import db
 from app.words.models import CollectionWords, WordContrast
@@ -47,6 +48,15 @@ def test_public_contrast_page_returns_200(client, contrast_pair):
     assert contrast_pair.word_b.english_word in html
     # Note must render with curated bold markup intact.
     assert '<b>contX</b>' in html
+
+
+def test_contrast_registration_links_are_nofollow(client, contrast_pair: WordContrast) -> None:
+    response = client.get(_canonical_url(contrast_pair))
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, 'html.parser')
+    links = page.select('#main-content a[href="/register"]')
+    assert links
+    assert all('nofollow' in link.get('rel', []) for link in links)
 
 
 def test_public_contrast_reverse_order_301s_to_canonical(client, contrast_pair):

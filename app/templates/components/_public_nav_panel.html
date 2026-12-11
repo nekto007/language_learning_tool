@@ -9,9 +9,9 @@
         <a class="public-nav__link public-nav__link--primary" href="{{ url_for('words.dashboard') if has_module('words') else url_for('auth.profile') }}">Открыть кабинет</a>
         {% else %}
         {% if not compact_nav|default(false) %}
-        <a class="public-nav__link" href="{{ _public_login_url }}">Вход</a>
+        <a class="public-nav__link" rel="nofollow" href="{{ _public_login_url }}">Вход</a>
         {% endif %}
-        <a class="public-nav__link public-nav__link--primary" href="{{ url_for('auth.register', **(public_auth_args or {})) }}">Регистрация</a>
+        <a class="public-nav__link public-nav__link--primary" rel="nofollow" href="{{ url_for('auth.register', **(public_auth_args or {})) }}">Регистрация</a>
         {% endif %}
     </div>
 </div>

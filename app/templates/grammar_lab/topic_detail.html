@@ -443,8 +443,8 @@
             {% else %}
             <p class="practice-start__desc">После входа откроются упражнения по этой теме.</p>
             <div class="practice-start__actions">
-              <a href="{{ url_for('auth.register', next=practice_url) }}" class="topic-btn topic-btn--primary">Создать аккаунт</a>
-              <a href="{{ url_for('auth.login', next=practice_url) }}" class="topic-btn topic-btn--secondary">Войти</a>
+              <a rel="nofollow" href="{{ url_for('auth.register', next=practice_url) }}" class="topic-btn topic-btn--primary">Создать аккаунт</a>
+              <a rel="nofollow" href="{{ url_for('auth.login', next=practice_url) }}" class="topic-btn topic-btn--secondary">Войти</a>
             </div>
             {% endif %}
           </div>

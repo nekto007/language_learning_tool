@@ -13,7 +13,7 @@
       {{ message }} Откройте ссылку из самого свежего письма или отключите напоминания в настройках профиля.
     </p>
 
-    <a href="{{ url_for('auth.login') }}" class="unsubscribe-continue" >
+    <a rel="nofollow" href="{{ url_for('auth.login') }}" class="unsubscribe-continue" >
       Войти и отключить
     </a>
     <a href="{{ url_for('landing.index') }}" class="unsubscribe-return" >

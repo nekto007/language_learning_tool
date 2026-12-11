@@ -1,9 +1,9 @@
 from typing import Any, Callable
-from flask import Response, current_app, make_response, redirect, render_template, url_for
+from flask import Response, current_app, make_response, redirect, render_template, request, url_for
 from flask_login import AnonymousUserMixin, current_user
 
 from app.landing import landing_bp
-from app.landing.analytics import get_or_create_visit
+from app.landing.analytics import get_or_create_visit, is_probable_bot
 from app.landing.demo_publication import demo_for_landing
 from app.landing.previews import pick_preview
 from app.public_copy import copy_for_public_view
@@ -66,8 +66,9 @@ def render_landing(*, editorial_preview: bool = False, guest_view: bool = True) 
         )
 
     preview = pick_preview()
-    visit = (get_or_create_visit(preview['id'])
-             if not editorial_preview and not current_user.is_authenticated else None)
+    visit = None
+    if not editorial_preview and not current_user.is_authenticated and not is_probable_bot(request):
+        visit = get_or_create_visit(preview['id'])
     preview = demo_for_landing(visit.preview_id if visit else preview['id'])
     recorded_events = ','.join(name for name, timestamp in (
         ('preview_started', visit.started_at if visit else None),

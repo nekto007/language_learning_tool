@@ -89,7 +89,7 @@
   {% if not current_user.is_authenticated %}
   <div class="prof-cta">
     <p class="prof-cta__text">Присоединяйся и начни учить английский!</p>
-    <a href="{{ url_for('auth.register') }}" class="prof-cta__btn">Начать бесплатно</a>
+    <a rel="nofollow" href="{{ url_for('auth.register') }}" class="prof-cta__btn">Начать бесплатно</a>
   </div>
   {% endif %}
 </div>
