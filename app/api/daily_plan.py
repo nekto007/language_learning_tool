@@ -569,8 +569,10 @@ def daily_plan():
         onboarding: Onboarding suggestions for new users (null if not new)
         bonus: Extra tasks available
         route_state: Current route progress state
+        next_day: Next curriculum lesson preview after a secured day, or null
     """
     from app.achievements.streak_service import compute_plan_steps
+    from app.daily_plan.next_day import get_next_day
     from app.daily_plan.route_progress import get_route_state
     from app.daily_plan.service import get_daily_plan_unified
     from app.telegram.queries import get_daily_summary
@@ -596,7 +598,7 @@ def daily_plan():
     srs_limit_reason = SRSService.get_adaptive_limit_reason(user_id)
     if app_store_request():
         plan = project_app_store_plan(plan, current_user)
-    payload = {'success': True, 'route_state': route_state, **plan}
+    payload = {'success': True, 'route_state': route_state, **plan, 'next_day': get_next_day(user_id, plan)}
     if srs_limit_reason != 'normal':
         payload['srs_limit_reason'] = srs_limit_reason
     return jsonify(payload)

@@ -1,11 +1,23 @@
 {% if unified_plan.get('day_secured') and unified_plan.get('study_day') %}
 <section class="fox-complete" data-fox-complete="{{ current_user.id }}:{{ unified_plan.study_day }}" aria-labelledby="fox-complete-title">
   <img class="fox-complete__fox" src="{{ url_for('static', filename='media/llt_logo_mini.png') }}" alt="" width="112" height="112">
-  <div>
+  <div class="fox-complete__content">
     <p class="learning-journey__eyebrow">Сегодня получилось!</p>
     {% set streak_days = (stats_card or {}).get('streak_days', 0) or 0 %}
     <h2 id="fox-complete-title">{{ 'Серия продлена!' if streak_days > 1 else 'Первый день серии!' if streak_days == 1 else 'День выполнен!' }}</h2>
     <p>Основной план выполнен. Можно отдохнуть — продолжим завтра.</p>
+    {% if next_day %}
+    <div class="fox-complete__next-day">
+      <p class="fox-complete__next-lesson"><strong>Завтра:</strong>
+        {% if next_day.is_final_test %}итоговый тест модуля{% else %}урок {{ next_day.lesson_number }} «{{ next_day.title }}» <span class="fox-complete__eta">· ~{{ next_day.eta_minutes }} мин</span>{% endif %}
+      </p>
+      {% if telegram_hour is not none %}
+      <p class="fox-complete__reminder">Напомним в Telegram в {{ '%02d:00'|format(telegram_hour) }}</p>
+      {% elif offer_telegram_link %}
+      <a class="fox-complete__reminder-link" href="{{ url_for('study.settings', _anchor='telegram-section') }}">Напомнить завтра в Telegram</a>
+      {% endif %}
+    </div>
+    {% endif %}
     <button type="button" class="fox-complete__dismiss">Здорово!</button>
   </div>
 </section>
