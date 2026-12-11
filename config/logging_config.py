@@ -51,3 +51,7 @@ def configure_logging() -> None:
     handler.setFormatter(formatter)
     root_logger.addHandler(handler)
     root_logger.setLevel(log_level)
+    # httpx logs every request URL at INFO, and APNs URLs carry the device token.
+    # Keep transport chatter at WARNING so tokens never reach the application log.
+    for noisy in ('httpx', 'httpcore'):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
