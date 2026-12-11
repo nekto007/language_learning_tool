@@ -1,11 +1,15 @@
-/* One retry for lesson writes interrupted by a network or gateway failure. */
+/* One retry for a lesson write when its retry policy permits it. */
 (() => {
     'use strict';
 
-    const retryStatuses = new Set([502, 503, 504]);
+    // A lost response (504 or a network failure) can hide a committed grade.
+    // During a rollout, 502/503 come from an unavailable upstream. A worker
+    // crash after commit can still produce these statuses despite graceful shutdown.
+    const submissionRetry = {statuses: new Set([502, 503]), network: false};
+    const snapshotRetry = {statuses: new Set([502, 503, 504]), network: true};
     const latestSnapshot = new Map();
 
-    async function request(url, options, isCurrent = () => true) {
+    async function send(url, options, retryOn, isCurrent = () => true) {
         const headers = new Headers(options.headers);
         if (!headers.has('Accept')) headers.set('Accept', 'application/json');
         const init = {...options, headers};
@@ -14,10 +18,10 @@
 
         try {
             response = await window.fetch(url, init);
-            if (!retryStatuses.has(response.status)) return response;
+            if (!retryOn.statuses.has(response.status)) return response;
         } catch (error) {
             // fetch reports a network failure as TypeError. Abort is intentional.
-            if (!(error instanceof TypeError)) throw error;
+            if (!retryOn.network || !(error instanceof TypeError)) throw error;
             failure = error;
         }
 
@@ -33,12 +37,16 @@
         return response;
     }
 
+    function request(url, options) {
+        return send(url, options, submissionRetry);
+    }
+
     async function snapshot(url, options) {
         const token = Symbol();
         latestSnapshot.set(url, token);
         const isCurrent = () => latestSnapshot.get(url) === token;
         try {
-            return await request(url, options, isCurrent);
+            return await send(url, options, snapshotRetry, isCurrent);
         } finally {
             if (isCurrent()) latestSnapshot.delete(url);
         }

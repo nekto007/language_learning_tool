@@ -26,7 +26,9 @@ location / {
     proxy_next_upstream_tries 2;
     proxy_intercept_errors on;
     recursive_error_pages on;
-    error_page 502 503 504 = @maintenance;
+    error_page 502 503 = @maintenance;
+    # A timeout may follow a committed POST. Keep it out of the 503 retry path.
+    error_page 504 = @maintenance_timeout;
 }
 
 # Also inside the existing LLT server {}:
@@ -43,6 +45,18 @@ location @maintenance {
     set $llt_maintenance_method $request_method;
     error_page 503 =503 /__llt_maintenance.html;
     return 503;
+}
+
+location @maintenance_timeout {
+    default_type application/json;
+    add_header Cache-Control "no-store" always;
+    if ($llt_maintenance_json) {
+        return 504 '{"success": false, "error": "gateway_timeout"}';
+    }
+
+    set $llt_maintenance_method $request_method;
+    error_page 504 =504 /__llt_maintenance.html;
+    return 504;
 }
 
 location = /__llt_maintenance.html {

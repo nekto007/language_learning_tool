@@ -26,61 +26,86 @@ async function fireRetry(timers) {
 
 const params = {method: 'POST', headers: {'X-CSRFToken': 'test-token'}, body: '{"answer":42}'};
 
-for (const status of [502, 503, 504]) {
-    test(`retries HTTP ${status} just once with the same request`, async () => {
-        const calls = [];
-        const answer = {status};
-        const {save, timers} = harness(async (url, opts) => {
-            calls.push([url, opts]);
-            return answer;
+for (const [mode, statuses, endpoint] of [
+    ['request', [502, 503], '/curriculum/submit'],
+    ['snapshot', [502, 503, 504], '/curriculum/progress'],
+]) {
+    for (const status of statuses) {
+        test(`${mode} retries HTTP ${status} just once with the same request`, async () => {
+            const calls = [];
+            const answer = {status};
+            const {save, timers} = harness(async (url, opts) => {
+                calls.push([url, opts]);
+                return answer;
+            });
+            const pending = save[mode](endpoint, params);
+            await fireRetry(timers);
+            assert.equal(await pending, answer);
+            assert.equal(calls.length, 2);
+            assert.equal(calls[0][0], calls[1][0]);
+            assert.equal(calls[0][1].headers.get('X-LLT-Lesson-Retry'), null);
+            assert.equal(calls[1][1].headers.get('X-LLT-Lesson-Retry'), '1');
+            assert.equal(calls[1][1].body, params.body);
+            assert.equal(calls[1][1].headers.get('X-CSRFToken'), 'test-token');
+            assert.equal(calls[1][1].headers.get('Accept'), 'application/json');
+            assert.equal(timers.length, 0);
         });
-        const pending = save.request('/curriculum/submit', params);
-        await fireRetry(timers);
-        assert.equal(await pending, answer);
-        assert.equal(calls.length, 2);
-        assert.equal(calls[0][0], calls[1][0]);
-        assert.equal(calls[0][1].headers.get('X-LLT-Lesson-Retry'), null);
-        assert.equal(calls[1][1].headers.get('X-LLT-Lesson-Retry'), '1');
-        assert.equal(calls[1][1].body, params.body);
-        assert.equal(calls[1][1].headers.get('X-CSRFToken'), 'test-token');
-        assert.equal(calls[1][1].headers.get('Accept'), 'application/json');
-        assert.equal(timers.length, 0);
-    });
+    }
 }
 
-test('retries a network failure and returns the successful response', async () => {
+test('snapshot retries a network failure and returns the successful response', async () => {
     let count = 0;
     const answer = {status: 201};
     const {save, timers} = harness(async () => {
         if (++count === 1) throw new TypeError('network failure');
         return answer;
     });
-    const pending = save.request('/curriculum/submit', params);
+    const pending = save.snapshot('/curriculum/progress', params);
     await fireRetry(timers);
     assert.equal(await pending, answer);
     assert.equal(count, 2);
 });
 
-test('passes through second network failure without starting a third request', async () => {
+test('snapshot passes through a second network failure without starting a third request', async () => {
     const failure = new TypeError('network failure');
     const {save, timers} = harness(async () => { throw failure; });
-    const pending = save.request('/curriculum/submit', params);
+    const pending = save.snapshot('/curriculum/progress', params);
     const rejected = assert.rejects(pending, error => error === failure);
     await fireRetry(timers);
     await rejected;
     assert.equal(timers.length, 0);
 });
 
-test('leaves successes, client errors, 500 responses and aborts alone', async () => {
-    for (const status of [200, 400, 409, 422, 429, 500]) {
+test('request passes through success, 4xx, 500 and 504 without retrying', async () => {
+    for (const status of [200, 400, 409, 422, 429, 500, 504]) {
         const response = {status};
-        const {save, timers} = harness(async () => response);
-        assert.equal(await save.request('/curriculum/submit', params), response);
-        assert.equal(timers.length, 0);
+        let count = 0;
+        const {save, timers} = harness(async () => { count += 1; return response; });
+        const pending = save.request('/curriculum/submit', params);
+        await new Promise(setImmediate);
+        assert.equal(timers.length, 0, `unexpected retry for HTTP ${status}`);
+        assert.equal(await pending, response);
+        assert.equal(count, 1);
     }
-    const error = new DOMException('Aborted', 'AbortError');
-    const {save, timers} = harness(async () => { throw error; });
-    await assert.rejects(save.request('/curriculum/submit', params), error);
+});
+
+test('request propagates the original network failure without retrying', async () => {
+    const failure = new TypeError('network failure');
+    let count = 0;
+    const {save, timers} = harness(async () => { count += 1; throw failure; });
+    const rejected = assert.rejects(save.request('/curriculum/submit', params), error => error === failure);
+    await new Promise(setImmediate);
+    assert.equal(timers.length, 0);
+    await rejected;
+    assert.equal(count, 1);
+});
+
+test('neither mode retries an intentional abort', async () => {
+    const failure = new DOMException('Aborted', 'AbortError');
+    const {save, timers} = harness(async () => { throw failure; });
+    for (const mode of ['request', 'snapshot']) {
+        await assert.rejects(save[mode]('/curriculum/save', params), error => error === failure);
+    }
     assert.equal(timers.length, 0);
 });
 
