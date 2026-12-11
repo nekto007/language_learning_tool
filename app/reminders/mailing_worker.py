@@ -9,7 +9,7 @@ from flask import current_app
 from app.auth.deletion_access import learning_suspended
 from app.reminders.mailing_content import (
     CAPTION_FALLBACK, RULE_IMAGES, SITE_URL_BLOCKED, TELEGRAM_CAPTION_LIMIT, TELEGRAM_TEXT_LIMIT,
-    mailing_site_url, personalize, require_mailing_site_origin, require_mailing_site_url,
+    mailing_site_url, personalize, require_mailing_site_origin, require_mailing_site_url, rule_content,
 )
 from app.reminders.mailing_models import MailingDelivery, MailingRule
 from app.reminders.mailing_service import email_cooldown, lock_user, naive, next_window
@@ -58,9 +58,9 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
     ):
         delivery.state, delivery.reason, delivery.resolved_at = 'skipped', 'ineligible', naive(now)
         return None
+    content = run.content
     if run.rule in RULE_IMAGES:
-        from app.reminders.mailing_rules import rule_matches
-        from app.reminders.segments import latest_learning
+        from app.reminders.mailing_rules import rule_activity, rule_matches
         from app.utils.time_utils import study_day_date_for_tz
 
         zone = user.timezone or 'UTC'
@@ -69,11 +69,11 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
         # an evening retention contact into tomorrow's morning reminder.
         settings = run.segment['rule_settings']
         rule = db.session.get(MailingRule, run.rule)
-        if not rule or not rule.enabled or not same_day or not rule_matches(
-            run.rule, user, latest_learning([user], now).get(user.id), settings, now,
-        ):
+        activity = rule_activity(run.rule, [user], now).get(user.id) if rule and rule.enabled and same_day else None
+        if activity is None or not rule_matches(run.rule, user, activity.at, settings, now):
             delivery.state, delivery.reason, delivery.resolved_at = 'skipped', 'rule_no_longer_matches', naive(now)
             return None
+        content = rule_content(run.rule, content, activity.lesson_id)
     if not run.is_test:
         due = next_window(user, now)
         if due > now:
@@ -85,9 +85,6 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
 
     # Render from the configured origin even in a background app context.
     origin = require_mailing_site_origin()
-    content = run.content
-    if run.rule in RULE_IMAGES:
-        content = content | {'image': RULE_IMAGES[run.rule]}
     with current_app.test_request_context(base_url=origin):
         context = personalize(content, user, now)
     context['automatic'] = run.rule in RULE_IMAGES
