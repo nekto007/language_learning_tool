@@ -79,7 +79,7 @@ def test_guest_response_headers_fit_nginx_with_attribution_cookie(client, path):
     assert 'wss://mc.webvisor.com' in directives['connect-src']
 
 
-def test_metrika_accepts_signup_failure_reasons_and_word_check_goals() -> None:
+def test_metrika_accepts_allowlisted_goal_parameters_and_deduplicates_vocab_events() -> None:
     node = shutil.which('node')
     if node is None:
         pytest.skip('Node.js is not installed')
@@ -105,10 +105,21 @@ def test_metrika_accepts_signup_failure_reasons_and_word_check_goals() -> None:
         window.lltMetrikaGoal('signup_failed', { reason: 'private@example.test' });
         const wordCheckGoals = ['word_check_started', 'word_check_completed', 'word_check_register_click'];
         for (const goal of wordCheckGoals) window.lltMetrikaGoal(goal);
+        window.lltMetrikaGoal('vocab_deck_opened', {
+            lesson_number: 1, level: 'A0', user_id: 123, word: 'private', answer: 'private',
+        });
+        window.lltMetrikaGoal('vocab_card_flipped', { lesson_number: '1', level: 'C1', answer: 'private' });
+        window.lltMetrikaGoal('vocab_card_advanced', { lesson_number: 99, level: 'C2', user_id: 123 });
+        for (const goal of ['vocab_deck_opened', 'vocab_card_flipped', 'vocab_card_advanced']) {
+            window.lltMetrikaGoal(goal, { lesson_number: 9, level: 'B2' });
+        }
         assert.deepEqual(calls, [
             [42, 'init', {}],
             ...reasons.map((reason) => [42, 'reachGoal', 'signup_failed', { reason }]),
             ...wordCheckGoals.map((goal) => [42, 'reachGoal', goal]),
+            [42, 'reachGoal', 'vocab_deck_opened', { lesson_number: 1, level: 'A0' }],
+            [42, 'reachGoal', 'vocab_card_flipped', { level: 'C1' }],
+            [42, 'reachGoal', 'vocab_card_advanced', { lesson_number: 99 }],
         ]);
     """, str(script)], capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, result.stdout + result.stderr

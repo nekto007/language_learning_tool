@@ -1,4 +1,4 @@
-/* Bounded funnel goals with an allowlisted signup failure reason. */
+/* Bounded funnel goals with allowlisted parameters. */
 (function () {
     'use strict';
     var element = document.getElementById('llt-metrika-config');
@@ -7,11 +7,14 @@
     try { config = JSON.parse(element.textContent); } catch (_) { return; }
     if (!Number.isSafeInteger(config.id) || config.id <= 0) return;
 
+    var vocabGoals = new Set(['vocab_deck_opened', 'vocab_card_flipped', 'vocab_card_advanced']);
+    var vocabLevels = new Set(['A0', 'A1', 'A2', 'B1', 'B2', 'C1']);
     var allowed = new Set([
         'landing_preview_started', 'landing_preview_answered', 'landing_registration_click',
         'study_start_view', 'study_start_click', 'signup_completed', 'signup_failed',
         'learning_answered', 'lesson_completed',
-        'word_check_started', 'word_check_completed', 'word_check_register_click'
+        'word_check_started', 'word_check_completed', 'word_check_register_click',
+        ...vocabGoals
     ]);
     var signupReasons = new Set([
         'password_too_short', 'password_too_long', 'password_no_digit',
@@ -27,8 +30,8 @@
     window.ym.l = window.ym.l || Date.now();
     window.lltMetrikaGoal = function (name, params) {
         if (!allowed.has(name)) return;
-        // First checked answer on this page, including an incorrect answer.
-        if (name === 'learning_answered') {
+        // Track the first occurrence of these actions on this page.
+        if (name === 'learning_answered' || vocabGoals.has(name)) {
             if (oncePerPage.has(name)) return;
             oncePerPage.add(name);
         }
@@ -37,6 +40,13 @@
                 if (params && signupReasons.has(params.reason)) {
                     window.ym(config.id, 'reachGoal', name, { reason: params.reason });
                 }
+            } else if (vocabGoals.has(name)) {
+                var lesson = {};
+                if (params && Number.isInteger(params.lesson_number) && params.lesson_number >= 1 && params.lesson_number <= 99) {
+                    lesson.lesson_number = params.lesson_number;
+                }
+                if (params && vocabLevels.has(params.level)) lesson.level = params.level;
+                window.ym(config.id, 'reachGoal', name, lesson);
             } else {
                 window.ym(config.id, 'reachGoal', name);
             }
