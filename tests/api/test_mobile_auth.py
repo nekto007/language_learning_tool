@@ -95,6 +95,28 @@ def test_native_signup_creates_account_only_after_email_proof(native_app):
     assert User.query.filter_by(email=values["email"]).count() == 1
 
 
+@pytest.mark.parametrize(("user_agent", "platform"), [
+    ("LLT/42 CFNetwork/3826.400.120 Darwin/24.3.0", "native_ios"),
+    ("LLT-English-Android/1.0", "native_android"),
+    ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", "native"),
+    ("OtherApp/42 CFNetwork/3826.400.120 Darwin/24.3.0", "native"),
+])
+def test_native_signup_platform(native_app, user_agent: str, platform: str) -> None:
+    from app.auth.models import User
+
+    client = native_app.test_client()
+    challenge, values = start(client)
+    identifier = challenge["challenge_id"]
+    response = client.post(
+        PREFIX + "/register/verify",
+        headers={"User-Agent": user_agent},
+        json={"challenge_id": identifier, "code": code(identifier)},
+    )
+    assert response.status_code == 200, response.json
+    meta = User.query.filter_by(email=values["email"]).one().acquisition_meta
+    assert meta["entry_point"] == meta["platform"] == platform
+
+
 def test_weak_password_missing_consent_and_malformed_input_do_not_create_proof(
     native_app,
 ):
@@ -529,6 +551,7 @@ def test_returning_social_identity_keeps_the_existing_user_and_progress(
     ).json
     created = client.post(
         PREFIX + "/social/profile",
+        headers={"User-Agent": "LLT-English-Android/1.0"},
         json={
             "ticket": reply["ticket"],
             "username": "social" + uuid4().hex[:8],
@@ -540,6 +563,7 @@ def test_returning_social_identity_keeps_the_existing_user_and_progress(
     query, verifier = oauth(client, social, subject=subject)
     returning = client.post(
         PREFIX + "/social/exchange",
+        headers={"User-Agent": "LLT/42 CFNetwork/3826.400.120 Darwin/24.3.0"},
         json={
             "challenge_id": query["challenge_id"],
             "code": query["code"],
@@ -547,6 +571,9 @@ def test_returning_social_identity_keeps_the_existing_user_and_progress(
         },
     )
     assert returning.status_code == 200, returning.json
+    meta = db.session.get(User, user_id).acquisition_meta
+    assert meta["platform"] == meta["entry_point"] == "native_android"
+    assert meta["method"] == "google"
     assert (
         returning.json["user"]["id"] == user_id
         and returning.json["status"] == "authenticated"

@@ -123,3 +123,4 @@ def test_register_persists_acquisition_meta(client, db_session):
     assert user.acquisition_meta['utm_source'] == 'telegram'
     assert user.acquisition_meta['utm_medium'] == 'channel'
     assert user.acquisition_meta['utm_campaign'] == 'launch'
+    assert user.acquisition_meta['platform'] == 'web'

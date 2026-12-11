@@ -3,7 +3,7 @@
 """Admin acquisition attribution dashboard."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from flask import Blueprint, render_template, request
 
@@ -12,8 +12,9 @@ from app.admin.services.acquisition_metrics import (
     get_acquisition_overview,
     get_top_referrers,
 )
-from app.admin.utils.decorators import admin_required
+from app.admin.services.activation_report import get_activation_report
 from app.admin.services.landing_metrics import get_landing_overview
+from app.admin.utils.decorators import admin_required
 from app.utils.db import db
 
 acquisition_bp = Blueprint('acquisition_admin', __name__)
@@ -30,7 +31,7 @@ def acquisition_index():
     if days not in _ALLOWED_WINDOWS:
         days = 30
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     window = acquisition_window(days, now)
     overview = get_acquisition_overview(db.session, days=days, now=now)
     referrers = get_top_referrers(db.session, days=days, limit=10, now=now)
@@ -45,4 +46,12 @@ def acquisition_index():
         date_from=window[0].date(),
         date_to=window[1].date(),
         windows=_ALLOWED_WINDOWS,
+    )
+
+
+@acquisition_bp.get('/acquisition/activation')
+@admin_required
+def activation_index() -> str:
+    return render_template(
+        'admin/acquisition/activation.html', report=get_activation_report(db.session),
     )
