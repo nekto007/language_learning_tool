@@ -16,6 +16,32 @@ x-app-runtime: &app_runtime
   networks:
     - app_network
 
+x-web-runtime: &web_runtime
+  <<: *app_runtime
+  restart: always
+  stop_grace_period: 60s
+  healthcheck:
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health', timeout=2).close()"]
+    interval: 5s
+    timeout: 3s
+    retries: 3
+    start_period: 30s
+  logging:
+    driver: json-file
+    options:
+      max-size: "50m"
+      max-file: "10"
+  depends_on:
+    release:
+      condition: service_completed_successfully
+  volumes:
+    - ./app/static/audio:/app/app/static/audio
+    - ./uploads/covers:/app/uploads/covers
+    - ./uploads/feedback:/app/uploads/feedback
+    - ./uploads/import-staging:/app/app/temp/import_translations
+    - ./uploads/sentence-translation-uploads:/app/instance/sentence-translation-uploads
+    - ./uploads/curriculum-backups:/app/instance/backups/curriculum
+
 services:
   db:
     image: postgres:15
@@ -52,24 +78,16 @@ services:
     command: ["flask", "prepare-release"]
 
   web:
-    <<: *app_runtime
-    restart: always
+    <<: *web_runtime
     container_name: language_learning_tool_web
-    logging:
-      driver: json-file
-      options:
-        max-size: "50m"
-        max-file: "10"
-    depends_on:
-      release:
-        condition: service_completed_successfully
     ports:
       - "127.0.0.1:5001:5000"
-    volumes:
-      - ./app/static/audio:/app/app/static/audio
-      - ./uploads/covers:/app/uploads/covers
-    environment:
-      <<: *app_environment
+
+  web2:
+    <<: *web_runtime
+    container_name: language_learning_tool_web2
+    ports:
+      - "127.0.0.1:5002:5000"
 
   scheduler:
     <<: *app_runtime

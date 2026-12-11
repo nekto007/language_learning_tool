@@ -1,0 +1,56 @@
+# In http {}, outside server {}:
+upstream llt_web {
+    server 127.0.0.1:5001 max_fails=1 fail_timeout=5s;
+    server 127.0.0.1:5002 max_fails=1 fail_timeout=5s;
+    keepalive 16;
+}
+
+map $request_uri $llt_api_request {
+    default 0;
+    ~^/(api|curriculum/api)(/|\?|$) 1;
+}
+
+map "$llt_api_request:$http_accept" $llt_maintenance_json {
+    default 0;
+    ~^1: 1;
+    ~*application/json 1;
+}
+
+# In the existing LLT server {}: merge into location /, preserving its
+# existing proxy headers, limits and other site-specific directives.
+location / {
+    proxy_pass http://llt_web;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_next_upstream error timeout http_502 http_503;
+    proxy_next_upstream_tries 2;
+    proxy_intercept_errors on;
+    recursive_error_pages on;
+    error_page 502 503 504 = @maintenance;
+}
+
+# Also inside the existing LLT server {}:
+location @maintenance {
+    default_type application/json;
+    add_header Retry-After 5 always;
+    add_header Cache-Control "no-store" always;
+    if ($llt_maintenance_json) {
+        return 503 '{"success": false, "error": "service_restarting"}';
+    }
+
+    # The internal error_page changes non-GET/HEAD methods to GET to serve
+    # the file. Preserve the original method for the refresh instruction.
+    set $llt_maintenance_method $request_method;
+    error_page 503 =503 /__llt_maintenance.html;
+    return 503;
+}
+
+location = /__llt_maintenance.html {
+    internal;
+    alias /var/www/llt-maintenance/maintenance.html;
+    default_type text/html;
+    charset utf-8;
+    ssi on;
+    add_header Retry-After 5 always;
+    add_header Cache-Control "no-store" always;
+}
