@@ -2,7 +2,7 @@
 {% from 'admin/components.html' import breadcrumb %}
 {% block title %}Рассылки 2.0{% endblock %}
 {% block breadcrumb %}{{ breadcrumb([('Главная', url_for('dashboard_admin.dashboard')), ('Рассылки 2.0', '')]) }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/mailings.css', v='1') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/mailings.css', v='2') }}">{% endblock %}
 {% block content %}
 <div class="mailings-page">
   <h1>Рассылки 2.0</h1>
@@ -92,7 +92,7 @@
           </select>
         </label>
         {% endif %}
-        <div>
+        <div class="mailings-rule-actions">
           <button class="btn btn-primary">Сохранить правило</button>
           {% if key == 'lesson_unfinished' %}<button class="btn btn-outline-secondary" name="action" value="preview">Предпросмотр</button>{% endif %}
           <a href="{{ url_for('.history', key=key) }}">Журнал и результаты</a>
