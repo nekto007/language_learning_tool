@@ -369,9 +369,9 @@ def register():
         # consume() clears the session entry so it doesn't leak into a second
         # signup from the same browser.
         from app.middleware.acquisition import consume_acquisition_meta
-        acq_meta = consume_acquisition_meta()
+        acq_meta = {**(consume_acquisition_meta() or {}), 'platform': 'web'}
         if entry_param:
-            acq_meta = {**(acq_meta or {}), 'entry_point': 'landing_preview'}
+            acq_meta.setdefault('entry_point', 'landing_preview')
 
         user = User(
             username=form.username.data,
@@ -379,8 +379,7 @@ def register():
             active=True  # Set user as active by default
         )
         user.set_password(form.password.data)
-        if acq_meta:
-            user.acquisition_meta = acq_meta
+        user.acquisition_meta = acq_meta
 
         # Pre-fill onboarding level from param (validated against canonical CEFR codes)
         if level_param:
