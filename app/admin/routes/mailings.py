@@ -13,10 +13,12 @@ from werkzeug.datastructures import MultiDict
 
 from app.admin.audit import log_admin_action
 from app.admin.utils.decorators import admin_required
+from app.auth.models import User
+from app.curriculum.models import Lessons
 from app.reminders.mailing_content import (
-    CTA_PATHS, MAILING_IMAGE_LABELS, RULE_IMAGES, SITE_URL_BLOCKED, SITE_URL_ERROR, TELEGRAM_CAPTION_LIMIT,
-    MailingConfigurationError, TelegramCaptionTooLong, mailing_site_url, personalize,
-    require_mailing_site_url, validate_content, validate_telegram_caption,
+    CTA_PATHS, DEFAULT_UNFINISHED_RULE, LESSON_UNFINISHED, MAILING_IMAGE_LABELS, MAX_UNFINISHED_STUDY_DAYS,
+    SITE_URL_BLOCKED, SITE_URL_ERROR, TELEGRAM_CAPTION_LIMIT, MailingConfigurationError, TelegramCaptionTooLong,
+    mailing_site_url, personalize, require_mailing_site_url, rule_content, validate_content, validate_telegram_caption,
 )
 from app.reminders.mailing_models import MailingDelivery, MailingRule, MailingRun, MailingSegment, MailingTemplate
 from app.reminders.mailing_service import MAX_RECIPIENTS, add_run, lock_user, naive, summarize
@@ -31,7 +33,7 @@ PRESET_LABELS = {
     'has_progress': 'Занимались, но не возвращались 7+ дней',
     'all_eligible': 'Все доступные',
 }
-RULES = {'day2': 'Второй день', 'return': 'Возвращение'}
+RULES = {'day2': 'Второй день', LESSON_UNFINISHED: 'Первый урок не закончен', 'return': 'Возвращение'}
 RULE_LABELS = RULES | {
     'day3': 'Email · 3 дня', 'day7': 'Email · 7 дней', 'day30': 'Email · 30 дней',
     'tgn_nudge': 'Telegram · Напоминание', 'tgn_streak': 'Telegram · Серия', 'tgn_repair': 'Telegram · Восстановление',
@@ -105,6 +107,8 @@ def index() -> ResponseReturnValue:
                            campaigns=REMINDER_CAMPAIGNS, segments=MailingSegment.query.order_by(MailingSegment.name).all(),
                            templates=MailingTemplate.query.order_by(MailingTemplate.name).all(),
                            rules=RULES, stored_rules={row.key: row for row in MailingRule.query.all()},
+                           rule_defaults={LESSON_UNFINISHED: DEFAULT_UNFINISHED_RULE},
+                           unfinished_max_days=MAX_UNFINISHED_STUDY_DAYS,
                            legacy_rules=LEGACY_RULES, paths=CTA_PATHS, images=MAILING_IMAGE_LABELS,
                            legacy_history={key: label for key, label in RULE_LABELS.items() if key not in RULES})
 
@@ -121,6 +125,14 @@ def audience() -> ResponseReturnValue:
                            for channel in ('email', 'telegram')},
                    preview=[{'id': user.id, 'name': user.username, 'channels': channels}
                             for user, channels in recipients[:50]])
+
+
+def _message_preview(content: dict, user: User, channel: str, now: datetime) -> str:
+    rendered = personalize(content, user, now)
+    if 'email' in CHANNELS[channel]:
+        rendered['email_html'] = render_template('emails/reminders/mailing.html', **rendered)
+    return render_template('admin/mailings/preview.html', preview=rendered, channel=channel,
+                           caption_limit=TELEGRAM_CAPTION_LIMIT)
 
 
 @mailings_bp.post('/compose')
@@ -153,11 +165,7 @@ def compose() -> ResponseReturnValue:
             return redirect(url_for('.index'))
         if action == 'preview':
             user = learner_query().filter_by(id=int(values.get('learner_id', ''))).first_or_404()
-            rendered = personalize(content, user, now)
-            if 'email' in CHANNELS[channel]:
-                rendered['email_html'] = render_template('emails/reminders/mailing.html', **rendered)
-            return render_template('admin/mailings/preview.html', preview=rendered, channel=channel,
-                                   caption_limit=TELEGRAM_CAPTION_LIMIT)
+            return _message_preview(content, user, channel, now)
         if action == 'test':
             lock_user(current_user.id)
             recent = MailingRun.query.filter_by(actor_id=current_user.id, is_test=True).filter(
@@ -217,21 +225,27 @@ def update_rule(key: str) -> ResponseReturnValue:
     if key not in RULES:
         abort(404)
     enabled = request.form.get('enabled') == 'yes'
+    preview = key == LESSON_UNFINISHED and request.form.get('action') == 'preview'
     try:
-        if enabled:
+        if enabled or preview:
             require_mailing_site_url()
         channel = _channel(request.form)
         if channel == 'both':
             raise ValueError('Выберите один канал для правила.')
         hour = int(request.form.get('hour', ''))
-        silent = int(request.form.get('silent', '7'))
+        unfinished = key == LESSON_UNFINISHED
+        silent = int(request.form.get('silent', DEFAULT_UNFINISHED_RULE['silent'] if unfinished else 7))
         repeat = int(request.form.get('repeat', '14'))
-        if not 8 <= hour < 20 or not 1 <= silent <= 365 or not 1 <= repeat <= 365:
+        max_silent = MAX_UNFINISHED_STUDY_DAYS if unfinished else 365
+        if not 8 <= hour < 20 or not 1 <= silent <= max_silent or not 1 <= repeat <= 365:
             raise ValueError('Проверьте час доставки и число дней.')
         settings = {'hour': hour, 'silent': silent, 'repeat': repeat, 'channel': channel,
                     'content': validate_content(request.form, CHANNELS[channel])}
+        if preview:
+            lesson_id = db.session.scalar(db.select(Lessons.id).order_by(Lessons.id).limit(1))
+            return _message_preview(rule_content(key, settings['content'], lesson_id), current_user, channel, datetime.now(UTC))
         if channel == 'telegram':
-            validate_telegram_caption(settings['content'] | {'image': RULE_IMAGES[key]}, [current_user])
+            validate_telegram_caption(rule_content(key, settings['content']), [current_user])
     except TelegramCaptionTooLong:
         flash('Сократите подпись Telegram до 1024 символов после подстановок.', 'danger')
         return redirect(url_for('.index', _anchor='rules'))

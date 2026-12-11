@@ -17,7 +17,24 @@ MAILING_ARTWORK = {
     'fox_tired': ('Лиса скучает', 'fox-tired.png'),
 }
 MAILING_IMAGE_LABELS = {key: label for key, (label, _) in MAILING_ARTWORK.items()}
-RULE_IMAGES = {'day2': 'fox_cheerful', 'return': 'fox_tired'}
+LESSON_UNFINISHED = 'lesson_unfinished'
+RULE_IMAGES = {'day2': 'fox_cheerful', 'return': 'fox_tired', LESSON_UNFINISHED: 'fox_cheerful'}
+MAX_UNFINISHED_STUDY_DAYS = 7
+_UNFINISHED_BODY = 'Вы начали первый урок. Продолжите с того места, где остановились.'  # noqa: RUF001
+DEFAULT_UNFINISHED_RULE = {
+    'hour': 18,
+    'silent': 1,
+    'channel': 'email',
+    'content': {
+        'legacy': '',
+        'subject': 'Продолжите первый урок',
+        'email': _UNFINISHED_BODY,
+        'telegram': _UNFINISHED_BODY,
+        'cta': 'Продолжить урок',
+        'image': RULE_IMAGES[LESSON_UNFINISHED],
+        'path': '/dashboard',
+    },
+}
 TELEGRAM_CAPTION_LIMIT = 1024
 TELEGRAM_TEXT_LIMIT = 4096
 TELEGRAM_CAPTION_WARNING = 'Подпись Telegram с картинкой должна быть не длиннее 1024 символов после подстановок. Сократите текст или выберите «Без картинки».'
@@ -37,6 +54,18 @@ class MailingConfigurationError(ValueError):
 
 def mailing_site_url() -> str | None:
     return site_url_for('words.dashboard')
+
+
+def rule_content(key: str, content: dict, lesson_id: int | None = None) -> dict:
+    """Apply scenario artwork and the individual lesson target when supplied."""
+    image = RULE_IMAGES[key]
+    result = content | {'image': content.get('image', image) if key == LESSON_UNFINISHED else image}
+    if key == LESSON_UNFINISHED and lesson_id is not None:
+        url = site_url_for('learn.lesson_by_id', lesson_id=lesson_id, **{'from': LESSON_UNFINISHED})
+        if not url:
+            raise MailingConfigurationError(SITE_URL_ERROR)
+        result['path'] = url
+    return result
 
 
 def require_mailing_site_url() -> str:
