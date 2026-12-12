@@ -272,11 +272,13 @@ def _listening_spoken_prompt(row: dict, prompt: str) -> bool:
                 and re.search(r'[a-z]', prompt, re.I) and not re.search(r'[а-яё]', prompt, re.I))
 
 
-def _sentence_prompt(row):
+def _sentence_prompt(row, fallback_prompt=""):
     prefix = _prompt(row) or _plain(row.get("text_with_gap"))
     suffix = _plain(row.get("prompt_after"))
     if not prefix and not suffix and not _visible_context(row):
-        _error()
+        if not fallback_prompt:
+            _error()
+        prefix = fallback_prompt
     if not re.search(r"_{2,}", prefix):
         prefix = (prefix + " ___").strip()
     sentence = " ".join(filter(None, (prefix, suffix)))
@@ -310,15 +312,21 @@ def _question_hints(lesson, row, index, instruction):
     return _plain("\n".join(filter(None, values)))
 
 
-def _question(lesson, row, index):
+def _question(lesson, row, index, *, fallback_prompt=""):
     from app.curriculum.language_support import language_support_mode, question_translation
 
     if not isinstance(row, dict):
         _error()
     kind = row.get("type", "multiple_choice" if lesson.type in QUIZZES else "")
+    if lesson.type == "sentence_completion":
+        prompt = _sentence_prompt(row, fallback_prompt)
+    else:
+        prompt = _prompt(row)
+        if lesson.type in ("translation", "sentence_correction", "audio_fill_blank"):
+            prompt = prompt or _plain(row.get("text_with_gap"))
     question = {
         "id": str(index),
-        "prompt": _sentence_prompt(row) if lesson.type == "sentence_completion" else _prompt(row),
+        "prompt": prompt or fallback_prompt,
         "instruction": _plain(blank_instruction(row) if lesson.type in QUIZZES | READINGS | {"grammar"}
                               else row.get("instruction")),
         "options": [],
@@ -397,23 +405,13 @@ def _question(lesson, row, index):
             question["input"] = "long_text"
     else:
         _error()
-    if lesson.type in (
-        "translation",
-        "sentence_correction",
-        "sentence_completion",
-        "audio_fill_blank",
-    ):
-        question["prompt"] = (
-            _sentence_prompt(row) if lesson.type == "sentence_completion"
-            else _prompt(row) or _plain(row.get("text_with_gap"))
-        )
-        if lesson.type == "translation" and content_for(lesson).get("mode") in ("open", "rubric"):
-            question["input"] = "translation_review"
-        if lesson.type == "audio_fill_blank" and row.get("options"):
-            question["input"] = "choice"
-            question["options"] = [
-                {"value": str(i), "label": _plain(v)} for i, v in enumerate(row["options"])
-            ]
+    if lesson.type == "translation" and content_for(lesson).get("mode") in ("open", "rubric"):
+        question["input"] = "translation_review"
+    if lesson.type == "audio_fill_blank" and row.get("options"):
+        question["input"] = "choice"
+        question["options"] = [
+            {"value": str(i), "label": _plain(v)} for i, v in enumerate(row["options"])
+        ]
     if lesson.type == "dictation" and content_for(lesson).get("gap_text"):
         question["context"] = re.sub(
             r"\{(\d+)\}", lambda m: f" [{int(m.group(1))+1}] ____ ", content_for(lesson)["gap_text"]

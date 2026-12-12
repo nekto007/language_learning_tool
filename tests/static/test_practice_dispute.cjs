@@ -1,5 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
+const {webcrypto} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -32,6 +33,9 @@ async function editor(options={}) {
   const root=new Element('main'), screen=new Element('section'),error=new Element('p'),warning=new Element('p'),note=new Element('p'),goal=new Element('p');
   root.dataset={account:options.account||'7',lesson:'42',endpoint:'/curriculum/api/lesson/42/practice',resultExit:'/dashboard',...(options.review?{reviewOnly:'true'}:{})};
   if (options.errorReview) root.dataset.errorReview = 'true';
+  if (options.activity) Object.assign(root.dataset, {
+    endpoint: '/learn/error-review', startId: 'error_review:global', requestId: options.activity.requestId,
+  });
   if (options.round) root.dataset.quizFamily = 'true';
   const refs={'#practice-screen':screen,'#practice-error':error,'#practice-storage-warning':warning,'#practice-draft-note':note,'#practice-goal':goal};
   const exit=new Element('a');exit.href='/dashboard';
@@ -58,6 +62,11 @@ async function editor(options={}) {
   const roundRequests = [];
   let loadFails = options.loadFails;
   const fetch=async(url,init)=>{
+    if (options.activity) {
+      const action = url.split('/').at(-1);
+      const value = await options.activity[action](JSON.parse(init.body), lesson);
+      return {ok:true,status:200,json:async()=>({success:true,account_id:root.dataset.account,...value})};
+    }
     if (url.endsWith('/round-check') || url.endsWith('/round-draft')) {
       const call = {url, body: JSON.parse(init.body)};
       roundRequests.push(call);
@@ -88,7 +97,7 @@ async function editor(options={}) {
     requests.push({url,init,body:JSON.parse(init.body)});
     return options.send ? options.send(requests.at(-1),requests.length) : {ok:true,status:200,json:async()=>({success:true})};
   };
-  vm.runInNewContext(source,{document,window:{history,sessionStorage:storage,addEventListener(k,fn){events[k]=fn;},removeEventListener(){}},fetch,AbortController,setTimeout:fn=>{timers.push(fn);return fn;},clearTimeout:fn=>{const i=timers.indexOf(fn);if(i>=0)timers.splice(i,1);}});
+  vm.runInNewContext(source,{document,window:{history,crypto:options.crypto,sessionStorage:storage,addEventListener(k,fn){events[k]=fn;},removeEventListener(){}},fetch,AbortController,setTimeout:fn=>{timers.push(fn);return fn;},clearTimeout:fn=>{const i=timers.indexOf(fn);if(i>=0)timers.splice(i,1);}});
   await flush();await flush();
   const buttons=()=>root.querySelectorAll('button');
   const click=async label=>{const el=buttons().find(x=>x.textContent===label);assert(el,'Missing button '+label);const result=el.listeners.click();await result;await flush();return el;};
@@ -125,6 +134,61 @@ test('error review renders only the passage for the current comprehension questi
   assert.match(practice.screen.textContent, /I ___ here\./);
   assert.equal(practice.screen.querySelectorAll('article').length, 0);
 });
+
+for (const [label, crypto] of [
+  ['randomUUID', webcrypto],
+  ['getRandomValues fallback', {getRandomValues: webcrypto.getRandomValues.bind(webcrypto)}],
+]) {
+  test(`error review starts a new run on repeat and retains it across network retries (${label})`, async () => {
+    const requestId = 'c0e67b17-4ca0-4077-a70a-35077362f836';
+    const starts = [], submits = [];
+    const practice = await editor({clean: true, errorReview: true, type: 'error_review', crypto, activity: {
+      requestId,
+      start(body, lesson) {
+        starts.push(body);
+        if (starts.length === 2) throw Error('lost start response');
+        return {lesson: {...lesson, session_token: body.request_id}};
+      },
+      check({answer}) {
+        return {feedback: {correct: answer === 'your', expected: 'your'}};
+      },
+      submit(body) {
+        submits.push(body);
+        if (submits.length === 2) throw Error('lost submit response');
+        return {score: body.answers['0'] === 'your' ? 100 : 0};
+      },
+    }});
+    async function answer(value) {
+      await practice.click('К заданиям');
+      const field = practice.screen.querySelector('textarea');
+      field.value = value;
+      field.listeners.input();
+      await practice.click('Проверить ответ');
+      await practice.click('Дальше');
+    }
+
+    await answer('our');
+    const save = practice.buttons().find(button => button.textContent === 'Сохранить результат');
+    await Promise.all([save.listeners.click(), save.listeners.click()]);
+    assert.match(practice.screen.textContent, /0%/);
+    assert.deepEqual(starts, [{item_id: 'error_review:global', request_id: requestId}]);
+    assert.deepEqual(submits, [{session_token: requestId, answers: {'0': 'our'}}]);
+
+    await practice.click('Повторить урок');
+    await practice.click('Повторить загрузку');
+    const repeated = starts[1].request_id;
+    assert.notEqual(repeated, requestId);
+    assert.match(repeated, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.deepEqual(starts.slice(1), Array(2).fill({item_id: 'error_review:global', request_id: repeated}));
+
+    await answer('your');
+    await practice.click('Сохранить результат');
+    await practice.click('Повторить загрузку');
+    assert.deepEqual(submits.slice(1), Array(2).fill({session_token: repeated, answers: {'0': 'your'}}));
+    assert.equal(starts.length, 3);
+    assert.match(practice.screen.textContent, /100%/);
+  });
+}
 
 test('quiz and grammar send the exact checked answer with CSRF, without changing its verdict',async()=>{
   for(const type of ['quiz','grammar']) {

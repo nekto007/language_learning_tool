@@ -9,6 +9,7 @@
   const errorBox = root.querySelector('#practice-error');
   const storageWarning = root.querySelector('#practice-storage-warning');
   const endpoint = root.dataset.endpoint;
+  let requestId = root.dataset.requestId;
   const readingPreview = root.dataset.readingPreview === 'true';
   const errorReview = root.dataset.errorReview === 'true';
   const coursePractice = root.dataset.coursePractice === 'true';
@@ -264,6 +265,15 @@
     return value;
   };
   const request = (suffix = '', body, signal) => fetchJson(endpoint + suffix, body, signal);
+  const newRequestId = () => {
+    const crypto = window.crypto;
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  };
   const isCorrection = () => lesson.quiz_phase === 'correction';
   const isFinal = () => lesson.type === 'final_test';
   const completedResult = result => result?.completed === true
@@ -2638,8 +2648,10 @@
         }
       }
     }
+    // A retry after a failed /start must keep the ID of the attempt it was opening.
+    if (fresh && requestId) requestId = newRequestId();
     document ||= root.dataset.startId
-      ? await request('/start', {item_id: root.dataset.startId, request_id: root.dataset.requestId})
+      ? await request('/start', {item_id: root.dataset.startId, request_id: requestId})
       : await request(params.length ? '?' + params.join('&') : '');
     examDocumentOwner(document);
     lesson = document.lesson;

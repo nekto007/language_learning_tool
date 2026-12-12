@@ -9,6 +9,7 @@ from flask import g
 
 from app.daily_plan.linear.errors import get_review_pool, log_course_review, should_show_error_review
 from app.daily_plan.linear.models import QuizErrorLog
+from app.daily_plan.review_replay import log_legacy_course_errors
 from app.utils.db import db
 from tests.api.test_quiz_corrections import course, native_app  # noqa: F401
 from tests.api.test_web_objective_practice import cookie_client
@@ -133,12 +134,97 @@ def test_review_shares_one_passage_for_two_errors_and_keeps_grammar_independent(
     page = client.get('/learn/error-review/')
     g.pop('csrf_token', None)
     assert b'data-error-review="true"' in page.data
-    assert b'20261213-review-passage' in page.data
+    assert b'20261213-practice-retry' in page.data
     csrf = re.search(r'<meta name="csrf-token" content="([^"]+)"', page.text).group(1)
     web = client.post('/learn/error-review/start', headers={'X-CSRFToken': csrf}, json=body)
     assert web.status_code == 200, web.json
     assert web.json['lesson']['questions'] == document['questions']
     assert web.json['lesson']['theory'] == document['theory']
+
+
+@pytest.mark.parametrize('kind,content,result,expected', [
+    ('audio_fill_blank', {'items': [{'text_with_gap': 'That is ___ book.', 'answer': 'your'}]},
+     {'item_results': [{'correct': False}]}, {'prompt': 'That is ___ book.'}),
+    ('sentence_completion', {'items': [{'prompt': 'That is', 'prompt_after': 'book.', 'answer': 'your'}]},
+     {'item_results': [{'correct': False}]}, {'prompt': 'That is ___ book.'}),
+    ('sentence_completion', {'items': [{'sentence': 'That is ___ book.', 'answer': 'your'}]},
+     {'item_results': [{'correct': False}]}, {'prompt': 'That is ___ book.'}),
+    ('sentence_completion', {'items': [{'prompt_after': ', she left.', 'answer': 'After lunch'}]},
+     {'item_results': [{'correct': False}]}, {'prompt': '___, she left.'}),
+    ('dictation', {'gap_text': 'That is {0} book.', 'gaps': [{'answer': 'your', 'hint': 'Possessive'}],
+                   'audio_url': 'book.mp3'},
+     {'gap_results': [False]}, {'prompt': 'Пропуск 1 · подсказка: Possessive', 'context': 'That is  [1] ____  book.',
+                                'audio_url': '/static/audio/book.mp3'}),
+    ('dictation', {'transcript': 'That is your book.', 'audio_url': 'book.mp3'},
+     {'total_words': 4, 'correct_words': 3}, {'prompt': 'Запиши услышанный текст', 'input': 'long_text',
+                                           'audio_url': '/static/audio/book.mp3'}),
+    ('translation', {'russian': 'Это твоя книга.', 'english': 'That is your book.'},
+     {'item_results': [{'correct': False}]}, {'prompt': 'Это твоя книга.'}),
+    ('sentence_correction', {'incorrect_sentence': 'He go.', 'correct_sentence': 'He goes.'},
+     {'is_correct': False, 'correct_sentence': 'He goes.'}, {'prompt': 'He go.'}),
+    ('sentence_correction', {'original': 'He go.', 'correct_sentence': 'He goes.'},
+     {'is_correct': False, 'correct_sentence': 'He goes.'}, {'prompt': 'He go.'}),
+    ('matching', {'pairs': [{'left': 'your book', 'right': 'твоя книга'}]},
+     {'item_results': [{'correct': False}]}, {'prompt': 'Подбери соответствия', 'input': 'match',
+                                            'left_options': [{'label': 'your book', 'value': '0'}],
+                                            'options': [{'label': 'твоя книга', 'value': '0'}]}),
+    ('collocation_matching', {'pairs': [{'phrase': 'your book', 'translation': 'твоя книга'}]},
+     {'total_items': 1, 'correct_items': 0}, {'prompt': 'Подбери соответствия', 'input': 'match',
+                                            'left_options': [{'label': 'your book', 'value': '0'}],
+                                            'options': [{'label': 'твоя книга', 'value': '0'}]}),
+])
+def test_legacy_course_error_replays_original_question_text(course, kind, content, result, expected):
+    user, headers, lesson, client, _ = course
+    lesson.type, lesson.content = kind, content
+    log_legacy_course_errors(lesson, user.id, result, db)
+    db.session.commit()
+    error = QuizErrorLog.query.filter_by(user_id=user.id, lesson_id=lesson.id).one()
+    assert 'review_question' not in error.question_payload
+
+    response = client.post('/api/native/activities/error_review/start', headers=headers, json={
+        'item_id': 'error_review:global', 'request_id': str(uuid4()),
+    })
+    assert response.status_code == 200, response.json
+    question, = response.json['lesson']['questions']
+    assert {key: question[key] for key in expected} == expected
+
+
+def test_web_error_review_repeat_regrades_answers_and_retries_return_cached_result(course):
+    user, _, lesson, _, _ = course
+    client, lesson = cookie_client(course)
+    lesson.type = 'audio_fill_blank'
+    lesson.content = {'items': [{'text_with_gap': 'That is ___ book.', 'answer': 'your'}]}
+    log_legacy_course_errors(lesson, user.id, {'item_results': [{'correct': False}]}, db)
+    db.session.commit()
+    error = QuizErrorLog.query.filter_by(user_id=user.id, lesson_id=lesson.id).one()
+
+    page = client.get('/learn/error-review/')
+    assert page.status_code == 200
+    g.pop('csrf_token', None)
+    csrf = re.search(r'<meta name="csrf-token" content="([^"]+)"', page.text).group(1)
+    request_id = re.search(r'data-request-id="([^"]+)"', page.text).group(1)
+
+    def post(action, body):
+        response = client.post(f'/learn/error-review/{action}', headers={'X-CSRFToken': csrf}, json=body)
+        assert response.status_code == 200, response.json
+        return response.json
+
+    start = {'item_id': 'error_review:global', 'request_id': request_id}
+    token = post('start', start)['lesson']['session_token']
+    first = post('submit', {'session_token': token, 'answers': {'0': 'our'}})
+    assert first['feedback'][0]['correct'] is False
+    assert post('submit', {'session_token': token, 'answers': {'0': 'your'}}) == first
+    db.session.refresh(error)
+    assert error.resolved_at is None
+
+    repeated = post('start', {**start, 'request_id': str(uuid4())})['lesson']
+    assert repeated['session_token'] != token
+    answers = {'session_token': repeated['session_token'], 'answers': {'0': 'your'}}
+    fixed = post('submit', answers)
+    assert fixed['feedback'][0]['correct'] is True
+    assert post('submit', answers) == fixed
+    db.session.refresh(error)
+    assert error.resolved_at is not None
 
 
 @pytest.mark.parametrize('unavailable', ['missing_text', 'locked_lesson', 'missing_lesson'])

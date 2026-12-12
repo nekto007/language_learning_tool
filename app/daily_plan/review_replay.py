@@ -36,7 +36,7 @@ def review_passage(lesson, content: dict) -> dict | None:
 
 
 def snapshot_question(error: QuizErrorLog, row: dict, index: int) -> dict:
-    from app.api.native_content import _question
+    from app.api.native_content import _plain, _question
 
     payload = error.question_payload
     if isinstance(payload.get('review_question'), dict):
@@ -44,13 +44,16 @@ def snapshot_question(error: QuizErrorLog, row: dict, index: int) -> dict:
     else:
         lesson = error.lesson or SimpleNamespace(id=0, type='grammar', content={'exercises': []},
                                                module=SimpleNamespace(level=SimpleNamespace(code='A1')))
-        if replay_mode(payload) in _SPECIAL or payload.get('source') == 'grammar_lab':
-            row = {**row}
-            row.setdefault('type', '')
-            row.setdefault('prompt', row.get('original') or row.get('statement') or
-                           row.get('russian') or payload.get('question_text') or 'Исправьте ответ')
         original_index = payload.get('question_index', index)
-        question = _question(lesson, row, original_index)
+        if replay_mode(payload) in _SPECIAL | {'grammar_lab'}:
+            row = {'type': '', **row}
+            fallback = (_plain(row.get('original')) or _plain(row.get('gap_text'))
+                        or _plain(payload.get('question_text')))
+            if not fallback and row['type'] not in ('match', 'matching'):
+                fallback = 'Исправьте ответ'
+            question = _question(lesson, row, original_index, fallback_prompt=fallback)
+        else:
+            question = _question(lesson, row, original_index)
     if question['input'] == 'translation_review':
         question['input'] = 'text'
     question['id'] = str(index)
