@@ -92,9 +92,14 @@ class Module(db.Model):
     """Model representing a learning module within a CEFR level"""
     __tablename__ = 'modules'
 
+    PUBLICATION_STATUS_DRAFT = 'draft'
+    PUBLICATION_STATUS_PUBLISHED = 'published'
+
     id = Column(Integer, primary_key=True)
     level_id = Column(Integer, ForeignKey('cefr_levels.id', ondelete='CASCADE'), nullable=False)
     number = Column(Integer, nullable=False)  # Module number within the level
+    curriculum_version = Column(SmallInteger, nullable=False, server_default='1')
+    publication_status = Column(String(20), nullable=False, server_default=PUBLICATION_STATUS_PUBLISHED)
     title = Column(String(200), nullable=False)
     description = Column(Text)
     raw_content = Column(JSON)
@@ -113,6 +118,7 @@ class Module(db.Model):
 
     __table_args__ = (
         Index('idx_modules_level_number', 'level_id', 'number', unique=True),
+        Index('idx_modules_curriculum_version_level_number', 'curriculum_version', 'level_id', 'number', unique=True),
         Index('idx_modules_level_id', 'level_id'),
         Index('idx_modules_number', 'number'),
     )
