@@ -419,7 +419,7 @@
        hard-coded Russian. Object.assign-based, so lesson_base_template.html
        re-including it merges rather than clobbers. #}
     {% include 'components/_lesson_i18n.html' %}
-    <script src="{{ url_for('static', filename='js/answer-diff.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/answer-diff.js', v='20261213-answer-diff') }}"></script>
     {% block scripts %}{% endblock %}
     {% block extra_js %}{% endblock %}
 

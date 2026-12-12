@@ -2417,7 +2417,7 @@
       return;
     }
     if (feedback) {
-      if (!lessonCardLayout && !translationPractice) window.AnswerDiff.append(questionCard, feedback);
+      if (!lessonCardLayout && !translationPractice) window.AnswerDiff?.append(questionCard, feedback);
       if (translationPractice) {
         const detail = feedback.web_translation_feedback || {};
         const issue = detail.issue || (feedback.translation_needs_english ? 'english_required'
@@ -2442,7 +2442,7 @@
         const box = answerVerdict(feedback.correct,
           feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!')
             : 'Пока неверно');
-        const hasDiff = window.AnswerDiff.append(box, feedback);
+        const hasDiff = window.AnswerDiff?.append(box, feedback);
         if (!hasDiff && !feedback.correct && feedback.expected && !dialogueLayout && !listeningLayout && !audioBlankLayout) {
           if (orderingLayout) {
             box.append(node('p', 'Правильный порядок', 'grammar-verdict__label'),

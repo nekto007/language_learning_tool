@@ -538,7 +538,7 @@ function showCheckedExercise(exercise, result) {
   heading.className = 'practice-exercise__feedback-header';
   heading.textContent = result.correct ? (result.xp ? `Правильно! +${result.xp} XP` : 'Правильно!') : 'Неверно';
   feedback.append(heading);
-  const hasDiff = window.AnswerDiff.append(feedback, result);
+  const hasDiff = Boolean(window.AnswerDiff?.append(feedback, result));
   if (!hasDiff && !result.correct && result.expected) {
     const key = document.createElement('span');
     key.className = 'practice-exercise__feedback-answer';
