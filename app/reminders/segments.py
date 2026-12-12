@@ -11,7 +11,7 @@ from app.admin.services.growth_service import acquisition, exclusion_reason, lea
 from app.auth.deletion_access import learning_enabled_user_filter
 from app.auth.models import User
 from app.daily_plan.models import DailyPlanLog
-from app.reminders.mailing_service import MAX_RECIPIENTS, email_cooldown_users
+from app.reminders.mailing_service import MAX_RECIPIENTS, email_cooldown_users, next_window
 from app.telegram.models import TelegramUser
 from app.utils.db import db
 from app.utils.time_utils import study_day_date_for_tz
@@ -151,6 +151,20 @@ def latest_learning(users: list[User], now: datetime) -> dict[int, datetime]:
     return latest
 
 
+def _email_cooldown_at_delivery(candidates: list[tuple[User, TelegramUser | None]],
+                                scheduled: datetime) -> set[int]:
+    """Users still in the email cooldown when their own delivery window opens.
+
+    add_run() moves each delivery to the learner's next local window, so a
+    cooldown that ends before that window must not drop the email channel.
+    """
+    by_window: dict[datetime, list[int]] = {}
+    for user, _ in candidates:
+        if email_eligible(user):
+            by_window.setdefault(next_window(user, scheduled), []).append(user.id)
+    return set().union(*(email_cooldown_users(ids, window) for window, ids in by_window.items()))
+
+
 def _selected_ids(filters: dict) -> list[int]:
     return [int(token[1:]) for token in filters.get('user_ids', '').split()]
 
@@ -170,9 +184,8 @@ def select_recipients(filters: dict, channel: str, now: datetime, *,
                                    DailyPlanLog.secured_at <= now.replace(tzinfo=None))
                            .group_by(DailyPlanLog.user_id).all())
     matched, recipients = 0, []
-    cooldown = email_cooldown_users(
-        [user.id for user, _ in candidates if email_eligible(user)], cooldown_at or now,
-    ) if filters.get('user_ids') and 'email' in CHANNELS[channel] else set()
+    cooldown = _email_cooldown_at_delivery(candidates, cooldown_at or now) if (
+        filters.get('user_ids') and 'email' in CHANNELS[channel]) else set()
     for user, link in candidates:
         connected = bool(link and link.is_active)
         if filters.get('telegram') and connected != (filters['telegram'] == 'yes'):

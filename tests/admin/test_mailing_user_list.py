@@ -136,3 +136,26 @@ def test_saved_list_and_changed_confirmation_with_same_eligible_recipients(admin
     soup = BeautifulSoup(empty.data, 'html.parser')
     assert soup.select_one('[name=confirmation]') is None
     assert 'Аккаунт неактивен' in empty.get_data(as_text=True)
+
+
+def test_list_cooldown_is_checked_when_the_learners_window_opens(db_session) -> None:
+    """At 22:00 UTC the email goes out at 08:00; a cooldown from 23 hours ago has expired by then."""
+    from app.reminders.segments import select_recipients
+
+    now = datetime(2026, 12, 12, 22, 0, tzinfo=UTC)
+    created = naive(now - timedelta(days=30))
+    night = learner(db_session, 'night', timezone='UTC', created_at=created)
+    day = learner(db_session, 'day', timezone='Asia/Tokyo', created_at=created)  # 07:00 local -> 08:00 window
+    staff = learner(db_session, 'staff', is_admin=True)
+    for user, hours in ((night, 23), (day, 23)):
+        db_session.add(ReminderLog(user_id=user.id, sent_by=staff.id, sent_at=naive(now - timedelta(hours=hours)),
+                                   token=uuid4().hex, template='test', subject='test'))
+    still_cooling = learner(db_session, 'cooling', timezone='Europe/Berlin', created_at=created)  # 23:00 -> 08:00
+    db_session.add(ReminderLog(user_id=still_cooling.id, sent_by=staff.id, sent_at=naive(now - timedelta(hours=1)),
+                               token=uuid4().hex, template='test', subject='test'))
+    db_session.flush()
+
+    ids = ' '.join(f'#{user.id}' for user in (night, day, still_cooling))
+    _, recipients = select_recipients({'user_ids': ids}, 'email', now)
+
+    assert {user.id: channels for user, channels in recipients} == {night.id: ('email',), day.id: ('email',)}
