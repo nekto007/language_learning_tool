@@ -36,10 +36,14 @@ def _manifest() -> dict:
     return json.loads(_MANIFEST.read_text(encoding='utf-8'))
 
 
-@lru_cache(maxsize=256)
-def _check_file(path: Path, size: int, modified: int, changed: int, expected: str) -> bool:
+@lru_cache(maxsize=1024)
+def _file_identity(path: Path, size: int, modified: int, changed: int) -> tuple[str, int | None]:
+    """SHA-256 and exact duration of the served file, cached per file version."""
+    from app.curriculum.mp3_duration import mp3_duration_ms
+
     with path.open('rb') as audio:
-        return hashlib.file_digest(audio, 'sha256').hexdigest() == expected
+        digest = hashlib.file_digest(audio, 'sha256').hexdigest()
+    return digest, mp3_duration_ms(path)
 
 
 def recording_for(lesson: Lessons) -> Recording | None:
@@ -52,15 +56,39 @@ def recording_for(lesson: Lessons) -> Recording | None:
     return verified_recording(url, *_manifest()[url])
 
 
-def verified_recording(url: str, duration: int, revision: str) -> Recording | None:
-    path = Path(current_app.static_folder) / url.removeprefix('/static/')
+def verified_recording(url: str | None, duration: int | None = None,
+                       revision: str | None = None) -> Recording | None:
+    """Identify the recording by the file actually served.
+
+    ``duration``/``revision`` come from the committed manifests and are only a
+    shortcut: audio is re-voiced on the server without a code release, so a file
+    that differs from the manifest is measured instead of being refused.
+    """
+    if not isinstance(url, str) or not url.startswith('/static/audio/'):
+        return None
+    static = Path(current_app.static_folder).resolve()
+    path = (static / url.removeprefix('/static/')).resolve()
+    if not path.is_relative_to((static / 'audio').resolve()):
+        return None
     try:
         info = path.stat()
-        if _check_file(path, info.st_size, info.st_mtime_ns, info.st_ctime_ns, revision):
-            return Recording(url, duration, revision)
+        digest, measured = _file_identity(path, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
     except OSError:
-        pass
-    return None
+        return None
+    if revision == digest and duration:
+        return Recording(url, duration, digest)
+    if not measured:
+        logger.warning('Listening audio is not a readable MP3 url=%s', url)
+        return None
+    if revision is not None:
+        _note_manifest_drift(url, digest)
+    return Recording(url, measured, digest)
+
+
+@lru_cache(maxsize=1024)
+def _note_manifest_drift(url: str, digest: str) -> None:
+    # Once per file version and worker, not on every playback request.
+    logger.info('Listening audio differs from the manifest, using the served file url=%s sha256=%s', url, digest)
 
 
 def _now_ms() -> int:
