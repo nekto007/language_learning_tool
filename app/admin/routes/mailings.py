@@ -23,7 +23,7 @@ from app.reminders.mailing_content import (
 from app.reminders.mailing_models import MailingDelivery, MailingRule, MailingRun, MailingSegment, MailingTemplate
 from app.reminders.mailing_service import MAX_RECIPIENTS, add_run, lock_user, naive, summarize
 from app.reminders.routes import REMINDER_CAMPAIGNS
-from app.reminders.segments import CHANNELS, FIELDS, PRESETS, learner_query, select_recipients, validate_filters
+from app.reminders.segments import CHANNELS, FIELDS, PRESETS, learner_query, select_mailing_audience, validate_filters
 from app.utils.db import db
 
 mailings_bp = Blueprint('mailings_admin', __name__, url_prefix='/mailings')
@@ -110,29 +110,40 @@ def index() -> ResponseReturnValue:
                            rule_defaults={LESSON_UNFINISHED: DEFAULT_UNFINISHED_RULE},
                            unfinished_max_days=MAX_UNFINISHED_STUDY_DAYS,
                            legacy_rules=LEGACY_RULES, paths=CTA_PATHS, images=MAILING_IMAGE_LABELS,
-                           legacy_history={key: label for key, label in RULE_LABELS.items() if key not in RULES})
+                           legacy_history={key: label for key, label in RULE_LABELS.items() if key not in RULES},
+                           recipient_limit=MAX_RECIPIENTS)
 
 
-@mailings_bp.get('/audience')
-@admin_required
-def audience() -> ResponseReturnValue:
+def _audience_response(values: MultiDict, now: datetime) -> ResponseReturnValue:
     try:
-        matched, recipients = select_recipients(_filters(request.args), _channel(request.args), datetime.now(UTC))
+        filters = _filters(values)
+        scheduled = _schedule(values.get('schedule', ''), now) if 'user_ids' in filters else now
+        matched, recipients, report = select_mailing_audience(filters, _channel(values), now, max(scheduled, now))
     except (ValueError, TypeError, OverflowError) as error:
         return jsonify(error=str(error)), 400
     return jsonify(matched=matched, eligible=len(recipients), limit=MAX_RECIPIENTS,
                    counts={channel: sum(channel in channels for _, channels in recipients)
                            for channel in ('email', 'telegram')},
                    preview=[{'id': user.id, 'name': user.username, 'channels': channels}
-                            for user, channels in recipients[:50]])
+                            for user, channels in recipients[:50]],
+                   list_found=report['found'] if report is not None else None)
 
 
-def _message_preview(content: dict, user: User, channel: str, now: datetime) -> str:
-    rendered = personalize(content, user, now)
-    if 'email' in CHANNELS[channel]:
+@mailings_bp.get('/audience')
+@admin_required
+def audience() -> ResponseReturnValue:
+    if 'filter_user_ids' in request.args:
+        return jsonify(error='Отправьте список из конструктора рассылок.'), 400
+    return _audience_response(request.args, datetime.now(UTC))
+
+
+def _message_preview(content: dict, user: User | None, channel: str, now: datetime,
+                     report: dict | None = None) -> str:
+    rendered = personalize(content, user, now) if user is not None else None
+    if rendered and 'email' in CHANNELS[channel]:
         rendered['email_html'] = render_template('emails/reminders/mailing.html', **rendered)
     return render_template('admin/mailings/preview.html', preview=rendered, channel=channel,
-                           caption_limit=TELEGRAM_CAPTION_LIMIT)
+                           caption_limit=TELEGRAM_CAPTION_LIMIT, list_report=report)
 
 
 @mailings_bp.post('/compose')
@@ -141,6 +152,8 @@ def compose() -> ResponseReturnValue:
     now = datetime.now(UTC)
     values = request.form
     action = values.get('action')
+    if action == 'audience':
+        return _audience_response(values, now)
     try:
         if action in {'preview', 'test', 'confirm', 'launch'}:
             require_mailing_site_url()
@@ -164,8 +177,16 @@ def compose() -> ResponseReturnValue:
             flash('Сохранено.', 'success')
             return redirect(url_for('.index'))
         if action == 'preview':
-            user = learner_query().filter_by(id=int(values.get('learner_id', ''))).first_or_404()
-            return _message_preview(content, user, channel, now)
+            if 'user_ids' not in filters:
+                user = learner_query().filter_by(id=int(values.get('learner_id', ''))).first_or_404()
+                return _message_preview(content, user, channel, now)
+            when = max(_schedule(values.get('schedule', ''), now), now)
+            _, recipients, report = select_mailing_audience(filters, channel, now, when)
+            learner_id = values.get('learner_id', type=int)
+            user = next((user for user, _ in recipients if user.id == learner_id), None)
+            if user is None and recipients:
+                user = recipients[0][0]
+            return _message_preview(content, user, channel, now, report)
         if action == 'test':
             lock_user(current_user.id)
             recent = MailingRun.query.filter_by(actor_id=current_user.id, is_test=True).filter(
@@ -195,19 +216,23 @@ def compose() -> ResponseReturnValue:
             existing = MailingRun.query.filter_by(request_key=payload['key'], actor_id=current_user.id).first()
             if existing is not None:
                 return redirect(url_for('.detail', run_id=existing.id))
-        _, recipients = select_recipients(filters, channel, now)
-        if not 1 <= len(recipients) <= MAX_RECIPIENTS:
+        _, recipients, report = select_mailing_audience(filters, channel, now, max(scheduled, now))
+        digest = _digest(filters, content, channel, schedule, recipients)
+        if action == 'launch' and payload['digest'] != digest:
+            raise ValueError('Состав или текст изменился. Подтвердите новый запуск.')
+        if not 1 <= len(recipients) <= MAX_RECIPIENTS and not (action == 'confirm' and report and not recipients):
             raise ValueError(f'Выберите от 1 до {MAX_RECIPIENTS} доступных учеников.')
         validate_telegram_caption(content, [user for user, channels in recipients if 'telegram' in channels])
-        digest = _digest(filters, content, channel, schedule, recipients)
         if action == 'confirm':
-            token = _serializer().dumps({'actor': current_user.id, 'key': uuid4().hex, 'digest': digest})
+            token = _serializer().dumps({'actor': current_user.id, 'key': uuid4().hex, 'digest': digest}) if recipients else None
+            if report:
+                values = {key: value for key, value in values.items()
+                          if not key.startswith('filter_') and key not in {'preset', 'segment_id'}}
+                values.update({f'filter_{key}': value for key, value in filters.items()})
             return render_template('admin/mailings/confirm.html', token=token, values=values,
-                                   count=len(recipients), channel=channel,
+                                   count=len(recipients), channel=channel, list_report=report,
                                    counts={value: sum(value in allowed for _, allowed in recipients)
                                            for value in CHANNELS[channel]})
-        if payload['digest'] != digest:
-            raise ValueError('Состав или текст изменился. Подтвердите новый запуск.')
         run, created = add_run(payload['key'], current_user.id, recipients, content, {'version': 1, **filters},
                       max(scheduled, now), now)
         if created:

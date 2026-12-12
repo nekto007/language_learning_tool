@@ -3,7 +3,9 @@
 {% block content %}
 <section class="card card-body">
   <h1>Предпросмотр рассылки</h1>
-  {% if error %}<p class="alert alert-warning" role="alert">{{ error }}</p>{% endif %}
+  {% if error %}<p class="alert alert-warning text-break" role="alert">{{ error }}</p>{% endif %}
+  {% include 'admin/mailings/_list_report.html' %}
+  {% if list_report and not preview %}<p>По выбранным условиям нет получателей.</p>{% endif %}
   {% if preview %}
     {% if channel in ('email', 'both') %}
     <h2>Email</h2><p>{{ preview.subject }}</p>
