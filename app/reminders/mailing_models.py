@@ -56,6 +56,7 @@ class MailingDelivery(db.Model):
     resolved_at = db.Column(db.DateTime)
     reason = db.Column(db.String(48))
     transport_id = db.Column(db.String(255))
+    sent_payload = db.Column(db.JSON(none_as_null=True))
     token = db.Column(db.String(32), nullable=False, unique=True)
     opened_at = db.Column(db.DateTime)
     clicked_at = db.Column(db.DateTime)

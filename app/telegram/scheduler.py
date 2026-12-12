@@ -249,10 +249,12 @@ INFORMATIONAL_KINDS = frozenset({'tgn_morning', 'tgn_wotd', 'tgn_weekly', 'tgn_e
 
 
 def send_retention_notifications(now: datetime, *, kinds: set[str]) -> None:
+    from app.notifications.sent_text import capture, telegram_snapshot, with_failure
     from app.reminders.mailing_content import mailing_site_url
     from app.reminders.mailing_models import MailingDelivery
     from app.reminders.mailing_service import add_run, claim_day, lock_user, naive
-    from app.telegram.bot import submit_message
+    from app.reminders.mailing_worker import Outcome, finalize_delivery
+    from app.telegram.bot import TelegramSubmission, submit_message
     from app.utils.db import db
 
     site_url = mailing_site_url()
@@ -299,16 +301,19 @@ def send_retention_notifications(now: datetime, *, kinds: set[str]) -> None:
             delivery = MailingDelivery.query.filter_by(run_id=run.id).one()
             delivery_id = delivery.id
             delivery.state, delivery.claimed_at = 'claimed', naive(now)
+            link_key = fresh_link.delivery_key()
             db.session.commit()
             chat, body, markup = messages[kind]
             try:
-                status, message_id = submit_message(chat, body, 'HTML', markup)
-            except Exception:
-                status, message_id = 'unknown', None
-            MailingDelivery.query.filter_by(id=delivery_id, state='claimed').update({
-                'state': status, 'transport_id': message_id, 'resolved_at': naive(datetime.now(timezone.utc)),
-            })
-            db.session.commit()
+                submission = submit_message(chat, body, 'HTML', markup)
+            except Exception as error:
+                submission = TelegramSubmission('unknown', failure={'kind': type(error).__name__})
+            payload = capture(lambda: telegram_snapshot(body, markup, html=True))
+            finalize_delivery(delivery_id, Outcome(
+                submission.state, transport_id=submission.message_id,
+                sent_payload=with_failure(payload, submission.failure),
+                inactive_link=link_key if submission.inactive_chat else None,
+            ), datetime.now(timezone.utc))
             break
     db.session.rollback()
 
@@ -317,7 +322,9 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
                   is_sunday: bool, site_url: str, *, kinds=None, collect=None) -> None:
     """Send appropriate notification based on user's local hour and preferences."""
     from app.auth.models import User
-    from app.telegram.bot import send_message
+    from app.notifications.sent_text import capture, persist_snapshot, telegram_snapshot, with_failure
+    from app.telegram.bot import TelegramSubmission, submit_message
+    from app.utils.db import db
 
     if kinds is None:
         kinds = INFORMATIONAL_KINDS | {'tgn_nudge', 'tgn_streak', 'tgn_repair'}
@@ -327,7 +334,9 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
     if learning_suspended(user_id):
         return
 
-    def _guarded_send(kind: str, *args, **kwargs) -> None:
+    muted = False
+
+    def _guarded_send(kind: str, chat_id: int, text: str, *, reply_markup: dict | None = None) -> None:
         """Send only if this (user, kind, local_date) hasn't been claimed yet.
 
         The claim is atomic against the UNIQUE constraint, so even if several
@@ -335,10 +344,25 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
         Claim-before-send means a failed send won't be retried today — for
         these reminders, no-duplicate is preferred over guaranteed re-delivery.
         """
+        nonlocal muted
+        if muted:
+            return
         if collect is not None:
-            collect(kind, *args, **kwargs)
+            collect(kind, chat_id, text, reply_markup=reply_markup)
         elif TelegramNotificationLog.claim(user_id, kind, local_date):
-            send_message(*args, **kwargs)
+            link_key = tg_user.delivery_key()
+            try:
+                submission = submit_message(chat_id, text, 'HTML', reply_markup)
+            except Exception as error:
+                submission = TelegramSubmission('unknown', failure={'kind': type(error).__name__})
+                logger.warning('Telegram notification transport failed kind=%s type=%s', kind, type(error).__name__)
+            row = TelegramNotificationLog.query.filter_by(user_id=user_id, kind=kind, sent_on=local_date).one()
+            row.send_status = submission.state
+            if submission.inactive_chat:
+                TelegramUser.deactivate_delivery_link(link_key)
+                muted = True
+            payload = capture(lambda: telegram_snapshot(text, reply_markup, html=True))
+            persist_snapshot(TelegramNotificationLog, row.id, with_failure(payload, submission.failure))
 
     user = User.query.get(user_id)
     name = user.username if user else 'друг'

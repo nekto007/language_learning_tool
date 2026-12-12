@@ -4,13 +4,14 @@ import logging
 import os
 import smtplib
 import ssl
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formatdate, make_msgid, parseaddr
 
 from flask import current_app, render_template
 
+from app.notifications.sent_text import capture, diagnostic_text, email_snapshot, with_failure
 from app.utils.url_helpers import canonical_external_url
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ class MailSubmission:
     error: str | None = None
     smtp_code: int | None = None
     retryable: bool = True
+    sent_payload: dict | None = field(default=None, repr=False)
 
 
 def _plain_legacy_reminder(document: str) -> str:
@@ -74,21 +76,34 @@ class EmailSender:
         ).accepted
 
     def submit_email(self, subject, to_email, template_name, context=None, *, timeout=None,
-                     standalone=False, message_id=None):
-        """Return safe metadata, without raw SMTP replies or message contents."""
+                     standalone=False, message_id=None, capture_text: bool = False):
+        """Return transport metadata and an optional redacted text snapshot."""
         message_id = message_id or self.message_id()
+        payload = None
 
-        def failure(error, smtp_code=None, retryable=True):
+        def failure(error, smtp_code=None, retryable=True, *, reply=None, error_type=None):
             logger.warning('Email submission failed category=%s smtp_code=%s message_id=%s',
                            error, smtp_code, message_id)
-            return MailSubmission(False, message_id, error, smtp_code, retryable)
+            snapshot = payload
+            if capture_text:
+                details = {'kind': error_type or error}
+                if smtp_code is not None:
+                    details['code'] = smtp_code
+                memo = diagnostic_text(reply, secrets=(to_email, self.email_password, self.email_user))
+                if memo:
+                    details['description'] = memo
+                snapshot = with_failure(snapshot, details)
+            return MailSubmission(False, message_id, error, smtp_code, retryable, sent_payload=snapshot)
 
+        configuration_error = None
         if (not self.email_host or not self.default_from_email
                 or (self.use_tls and self.use_ssl)
                 or bool(self.email_user) != bool(self.email_password)):
-            return failure('configuration')
-        if self.dedicated_auth and not (self.use_tls or self.use_ssl):
-            return failure('tls_required')
+            configuration_error = 'configuration'
+        elif self.dedicated_auth and not (self.use_tls or self.use_ssl):
+            configuration_error = 'tls_required'
+        if configuration_error and not capture_text:
+            return failure(configuration_error)
         context = {'email_url': canonical_external_url, **(context or {})}
         msg = MIMEMultipart('alternative')
         msg['Subject'] = subject
@@ -108,10 +123,14 @@ class EmailSender:
             text_body = (_plain_legacy_reminder(html_body)
                          if template_name == 'reminders/mailing' and context.get('legacy_template')
                          else render('txt'))
+            if capture_text:
+                payload = capture(lambda: email_snapshot(subject, text_body))
             msg.attach(MIMEText(text_body, 'plain', 'utf-8'))
             msg.attach(MIMEText(html_body, 'html', 'utf-8'))
         except Exception:
-            return failure('template', retryable=False)
+            return failure(configuration_error or 'template', retryable=bool(configuration_error))
+        if configuration_error:
+            return failure(configuration_error)
 
         try:
             smtp_options = {'timeout': timeout if timeout is not None else 10}
@@ -127,22 +146,25 @@ class EmailSender:
                     server.login(self.email_user, self.email_password)
                 refused = server.send_message(msg)
                 if isinstance(refused, dict) and refused:
-                    code = next(iter(refused.values()))[0]
-                    return failure('recipient', smtp_code=code, retryable=400 <= code < 500)
-            return MailSubmission(True, message_id)
+                    code, reply = next(iter(refused.values()))
+                    return failure('recipient', smtp_code=code, retryable=400 <= code < 500, reply=reply)
+            return MailSubmission(True, message_id, sent_payload=payload)
         except smtplib.SMTPRecipientsRefused as error:
-            code = next(iter(error.recipients.values()))[0] if error.recipients else None
-            return failure('recipient', smtp_code=code, retryable=code is None or 400 <= code < 500)
+            code, reply = next(iter(error.recipients.values()), (None, None))
+            return failure('recipient', smtp_code=code, retryable=code is None or 400 <= code < 500,
+                           reply=reply, error_type=type(error).__name__)
         except smtplib.SMTPAuthenticationError as error:
-            return failure('authentication', smtp_code=error.smtp_code)
+            return failure('authentication', smtp_code=error.smtp_code, reply=error.smtp_error,
+                           error_type=type(error).__name__)
         except smtplib.SMTPResponseException as error:
-            return failure('smtp', smtp_code=error.smtp_code, retryable=400 <= error.smtp_code < 500)
-        except ssl.SSLError:
-            return failure('tls')
-        except OSError:
-            return failure('network')
-        except Exception:
-            return failure('transport')
+            return failure('smtp', smtp_code=error.smtp_code, retryable=400 <= error.smtp_code < 500,
+                           reply=error.smtp_error, error_type=type(error).__name__)
+        except ssl.SSLError as error:
+            return failure('tls', error_type=type(error).__name__)
+        except OSError as error:
+            return failure('network', error_type=type(error).__name__)
+        except Exception as error:
+            return failure('transport', error_type=type(error).__name__)
 
 
 email_sender = EmailSender()

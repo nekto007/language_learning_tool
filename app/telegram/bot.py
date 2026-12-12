@@ -1,6 +1,8 @@
 """Telegram bot command handlers."""
 import json
 import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -8,6 +10,7 @@ import requests
 from flask import current_app
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from app.notifications.sent_text import diagnostic_text
 from app.telegram.models import PendingTelegramLink, TelegramLinkCode, TelegramUser
 from app.utils.db import db
 from app.utils.url_helpers import canonical_external_url, site_url_for, site_url_from_path
@@ -21,57 +24,76 @@ def _progress_bar(pct: int, length: int = 10) -> str:
     return '▓' * filled + '░' * (length - filled)
 
 
+@dataclass(frozen=True)
+class TelegramSubmission:
+    state: str
+    message_id: str | None = None
+    failure: dict | None = field(default=None, repr=False)
+    inactive_chat: bool = False
+
+
+_TERMINAL_CHAT_ERRORS = ('bot was blocked by the user', 'user is deactivated', 'chat not found')
+
+
 def _send_message(chat_id: int, text: str, parse_mode: str | None = 'HTML',
                   reply_markup: dict | None = None) -> bool:
-    return submit_message(chat_id, text, parse_mode, reply_markup)[0] == 'accepted'
+    return submit_message(chat_id, text, parse_mode, reply_markup).state == 'accepted'
 
 
 def submit_message(chat_id: int, text: str, parse_mode: str | None,
-                   reply_markup: dict | None) -> tuple[str, str | None]:
-    """Return a transport outcome without logging message contents or credentials."""
-    payload: dict[str, Any] = {
-        'chat_id': chat_id,
-        'text': text,
-    }
+                   reply_markup: dict | None) -> TelegramSubmission:
+    """Return sanitized provider diagnostics without logging contents or credentials."""
+    payload: dict[str, Any] = {'chat_id': chat_id, 'text': text}
     if parse_mode:
         payload['parse_mode'] = parse_mode
     if reply_markup:
         payload['reply_markup'] = reply_markup
-
     return _submit('sendMessage', json=payload)
 
 
-def submit_photo(chat_id: int, caption: str, photo: Path, reply_markup: dict) -> tuple[str, str | None]:
+def submit_photo(chat_id: int, caption: str, photo: Path, reply_markup: dict) -> TelegramSubmission:
     payload = {'chat_id': str(chat_id), 'caption': caption, 'reply_markup': json.dumps(reply_markup)}
     with photo.open('rb') as image:
         return _submit('sendPhoto', data=payload, files={'photo': (photo.name, image, 'image/png')})
 
 
-def _submit(method: str, **payload: Any) -> tuple[str, str | None]:
+def _submit(method: str, **payload: Any) -> TelegramSubmission:
     token = current_app.config.get('TELEGRAM_BOT_TOKEN')
     if not token:
         logger.error('TELEGRAM_BOT_TOKEN not configured')
-        return "failed", None
+        return TelegramSubmission('failed', failure={'kind': 'configuration'})
+    try:
+        response = requests.post(f'https://api.telegram.org/bot{token}/{method}', timeout=10, **payload)
+    except requests.RequestException as error:
+        kind = type(error).__name__
+        logger.error('Failed to send Telegram message: %s', kind)
+        return TelegramSubmission('unknown', failure={'kind': kind})
 
     try:
-        resp = requests.post(f'https://api.telegram.org/bot{token}/{method}', timeout=10, **payload)
-        if not resp.ok:
-            logger.warning('Telegram API error: HTTP %s', resp.status_code)
-            return ('failed' if 400 <= resp.status_code < 500 else 'unknown'), None
-        try:
-            result = resp.json()
-        except ValueError:
-            return 'unknown', None
-        if isinstance(result, dict) and result.get('ok') is True:
-            message = result.get('result')
-            message_id = message.get('message_id') if isinstance(message, dict) else None
-            return 'accepted', str(message_id) if message_id is not None else None
-        return ('failed' if isinstance(result, dict) and result.get('ok') is False else 'unknown'), None
-    except requests.RequestException as e:
-        # Use type name only — full exception repr includes the request URL
-        # which contains the bot token.
-        logger.error('Failed to send Telegram message: %s', type(e).__name__)
-        return 'unknown', None
+        result = response.json()
+    except ValueError:
+        result = None
+    result = result if isinstance(result, dict) else {}
+    if response.ok and result.get('ok') is True:
+        message = result.get('result')
+        message_id = message.get('message_id') if isinstance(message, dict) else None
+        return TelegramSubmission('accepted', str(message_id) if message_id is not None else None)
+
+    http_status = response.status_code
+    raw_description = result.get('description')
+    description = diagnostic_text(raw_description, secrets=(token,))
+    failure = {'status': http_status}
+    if type(result.get('error_code')) is int:
+        failure['code'] = result['error_code']
+    if description:
+        failure['description'] = description
+    inactive_chat = http_status == 403 and isinstance(raw_description, str) and any(
+        reason in raw_description.casefold() for reason in _TERMINAL_CHAT_ERRORS
+    )
+    if not response.ok:
+        logger.warning('Telegram API error: HTTP %s', http_status)
+    state = 'failed' if 400 <= http_status < 500 or (response.ok and result.get('ok') is False) else 'unknown'
+    return TelegramSubmission(state, failure=failure, inactive_chat=inactive_chat)
 
 
 def send_message(chat_id: int, text: str, parse_mode: str | None = 'HTML',
@@ -123,30 +145,36 @@ def _handle_link(chat_id: int, telegram_id: int, username: str | None,
         _send_message(chat_id, 'Код неверный или истёк. Сгенерируй новый на сайте.')
         return
 
-    # Check if this telegram_id is already linked to another account
+    # A validated code may restore this learner's disabled binding. Never
+    # move an existing Telegram account away from another learner.
     existing = TelegramUser.query.filter_by(telegram_id=telegram_id).first()
-    if existing:
+    if existing and (existing.user_id != link_code.user_id or existing.is_active):
         _send_message(chat_id, 'Этот Telegram уже привязан к другому аккаунту. Сначала /unlink.')
         return
 
-    # Check if this user account is already linked to a different Telegram
-    existing_user_link = TelegramUser.query.filter_by(user_id=link_code.user_id).first()
-    if existing_user_link:
+    link = (TelegramUser.query.filter_by(user_id=link_code.user_id)
+            .populate_existing().with_for_update().first())
+    if link and link.is_active:
+        db.session.rollback()
         _send_message(chat_id, 'Этот аккаунт уже привязан к другому Telegram. Сначала /unlink на сайте.')
         return
 
-    # Create link — wrap in try/except to handle concurrent duplicate attempts
-    tg_user = TelegramUser(
-        user_id=link_code.user_id,
-        telegram_id=telegram_id,
-        username=username,
-    )
-    db.session.add(tg_user)
+    if link is None:
+        db.session.add(TelegramUser(user_id=link_code.user_id, telegram_id=telegram_id, username=username))
+    else:
+        link.telegram_id = telegram_id
+        link.username = username
+        link.is_active = True
+        link.linked_at = datetime.now(timezone.utc)
     try:
         link_code.consume()
     except IntegrityError:
         db.session.rollback()
         _send_message(chat_id, 'Этот Telegram уже привязан к аккаунту. Сначала /unlink.')
+        return
+
+    if link is not None:
+        _send_message(chat_id, 'Аккаунт Telegram снова привязан. Ваши настройки сохранены.')
         return
 
     _send_message(chat_id, (

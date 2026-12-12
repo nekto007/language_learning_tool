@@ -375,3 +375,40 @@ def test_push_account_key_matches_the_ios_account_key():
     from app.notifications.apns import push_account_key
 
     assert push_account_key(SimpleNamespace(id=42, username='learner')) == 'account-id:42'
+
+
+def test_scheduled_unknown_push_keeps_payload_and_claim(native_app):
+    from app.notifications.apns import PushResult
+    from app.notifications.push_models import PushDelivery
+
+    enroll(native_app)
+    sender = Sender(PushResult(False, unknown=True, reason='ReadTimeout'))
+    assert tick(sender) == tick(sender) == 0
+    assert len(sender.sent) == 1
+    sent = sender.sent[0][1]
+    row = PushDelivery.query.one()
+    assert row.send_status == 'unknown'
+    assert row.sent_payload == {'subject': sent['title'], 'body': sent['body'],
+                                'failures': [{'description': 'ReadTimeout'}]}
+
+
+@pytest.mark.parametrize('accepted', [True, False])
+def test_manual_push_receipt_captures_success_and_failure(native_app, monkeypatch, accepted):
+    import app.api.native_push as routes
+    from app.notifications.apns import PushResult
+    from app.notifications.push_models import PushTestDelivery
+
+    user, headers, identity, registration = enroll(native_app)
+    sender = Sender(PushResult(accepted, http_status=200 if accepted else 410,
+                               reason=None if accepted else 'Unregistered'))
+    monkeypatch.setattr(routes, 'APNsClient', lambda: sender)
+    response = native_app.test_client().post(PREFIX + '/test', headers=headers, json=identity)
+    assert response.status_code == (200 if accepted else 503)
+    receipt = PushTestDelivery.query.filter_by(user_id=user.id).one()
+    sent = sender.sent[0][1]
+    assert receipt.send_status == ('accepted' if accepted else 'failed')
+    expected = {'subject': sent['title'], 'body': sent['body']}
+    if not accepted:
+        expected['failures'] = [{'status': 410, 'description': 'Unregistered'}]
+    assert receipt.sent_payload == expected
+    assert registration['token'] not in str(receipt.sent_payload)

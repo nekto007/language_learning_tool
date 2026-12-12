@@ -1,12 +1,13 @@
 """Claim and commit before calling transports. Lost acknowledgement is terminal."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from flask import current_app
 
 from app.auth.deletion_access import learning_suspended
+from app.notifications.sent_text import capture, persist_snapshot, telegram_snapshot, with_failure
 from app.reminders.mailing_content import (
     CAPTION_FALLBACK, RULE_IMAGES, SITE_URL_BLOCKED, TELEGRAM_CAPTION_LIMIT, TELEGRAM_TEXT_LIMIT,
     mailing_site_url, personalize, require_mailing_site_origin, require_mailing_site_url, rule_content,
@@ -26,6 +27,7 @@ class Outbound:
     address: str | int
     context: dict
     token: str
+    telegram_key: tuple[int, int, datetime] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,8 @@ class Outcome:
     state: str
     reason: str | None = None
     transport_id: str | None = None
+    sent_payload: dict | None = field(default=None, repr=False)
+    inactive_link: tuple[int, int, datetime] | None = field(default=None, repr=False)
 
 
 def _link(token: str, target: str) -> str:
@@ -90,6 +94,7 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
     context['automatic'] = run.rule in RULE_IMAGES
     track = None if run.is_test else lambda target: _link(delivery.token, target)
     if channel == 'telegram':
+        context['snapshot_url'] = context['url']
         context['url'] = track(context['url']) if track else context['url']
         address = link.telegram_id
     else:
@@ -108,7 +113,7 @@ def prepare(delivery: MailingDelivery, now: datetime) -> Outbound | None:
             context['links'] = _wrap_links_with_tracking(context['links'], track)
             context['tracking_pixel_url'] = canonical_external_url('reminder_tracking.track_open', token=delivery.token)
     delivery.state, delivery.claimed_at = 'claimed', naive(now)
-    return Outbound(channel, address, context, delivery.token)
+    return Outbound(channel, address, context, delivery.token, link.delivery_key() if link else None)
 
 
 def send(outbound: Outbound) -> Outcome:
@@ -118,30 +123,40 @@ def send(outbound: Outbound) -> Outcome:
     if outbound.channel == 'telegram':
         keyboard = {'inline_keyboard': [[{'text': context['cta'], 'url': context['url']}]]}
         text = context['telegram']
+        payload = capture(lambda: telegram_snapshot(text, {'inline_keyboard': [[{
+            'text': context['cta'], 'url': context.get('snapshot_url', context['url']),
+        }]]}))
         image = context.get('image')
         reason = None
         if image and len(text) > TELEGRAM_CAPTION_LIMIT:
             if not context.get('automatic') or len(text) > TELEGRAM_TEXT_LIMIT:
-                return Outcome('failed', 'telegram_caption_too_long')
+                return Outcome('failed', 'telegram_caption_too_long',
+                               sent_payload=with_failure(payload, {'kind': 'telegram_caption_too_long'}))
             image = None
             reason = CAPTION_FALLBACK
-        if image:
-            photo = Path(current_app.static_folder) / 'media' / image
-            status, message_id = submit_photo(outbound.address, text, photo, keyboard)
-        else:
-            status, message_id = submit_message(outbound.address, text, None, keyboard)
-        return Outcome(status, reason, message_id)
+        try:
+            if image:
+                photo = Path(current_app.static_folder) / 'media' / image
+                submission = submit_photo(outbound.address, text, photo, keyboard)
+            else:
+                submission = submit_message(outbound.address, text, None, keyboard)
+        except Exception as error:
+            current_app.logger.warning('Telegram mailing transport failed type=%s', type(error).__name__)
+            return Outcome('unknown', 'transport',
+                           sent_payload=with_failure(payload, {'kind': type(error).__name__}))
+        return Outcome(submission.state, reason, submission.message_id,
+                       with_failure(payload, submission.failure), outbound.telegram_key if submission.inactive_chat else None)
 
     message_id = f'<mailing-{outbound.token}@llt-english.com>'
     with current_app.test_request_context(base_url=require_mailing_site_origin()):
         result = email_sender.submit_email(
             context['subject'], outbound.address, 'reminders/mailing', context,
-            standalone=True, message_id=message_id,
+            standalone=True, message_id=message_id, capture_text=True,
         )
     if result.accepted:
-        return Outcome('accepted', transport_id=result.message_id)
+        return Outcome('accepted', transport_id=result.message_id, sent_payload=result.sent_payload)
     confirmed = result.error in {'configuration', 'template', 'recipient', 'authentication'}
-    return Outcome('failed' if confirmed else 'unknown', result.error, result.message_id)
+    return Outcome('failed' if confirmed else 'unknown', result.error, result.message_id, result.sent_payload)
 
 
 def process_queue(now: datetime | None = None, limit: int = 100) -> int:
@@ -188,10 +203,18 @@ def process_queue(now: datetime | None = None, limit: int = 100) -> int:
         except Exception as error:
             current_app.logger.error('Mailing transport failed id=%s type=%s', delivery_id, type(error).__name__)
             result = Outcome('unknown', 'transport')
-        MailingDelivery.query.filter_by(id=delivery_id, state='claimed').update({
-            'state': result.state, 'reason': result.reason, 'transport_id': result.transport_id,
-            'resolved_at': naive(clock()),
-        })
-        db.session.commit()
+        finalize_delivery(delivery_id, result, clock())
         processed += 1
     return processed
+
+
+def finalize_delivery(delivery_id: int, result: Outcome, moment: datetime) -> None:
+    updated = MailingDelivery.query.filter_by(id=delivery_id, state='claimed').update({
+        'state': result.state, 'reason': result.reason, 'transport_id': result.transport_id,
+        'resolved_at': naive(moment),
+    })
+    if updated:
+        if result.inactive_link:
+            TelegramUser.deactivate_delivery_link(result.inactive_link)
+        persist_snapshot(MailingDelivery, delivery_id, result.sent_payload)
+    db.session.commit()

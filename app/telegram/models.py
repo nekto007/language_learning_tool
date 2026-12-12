@@ -17,7 +17,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
 )
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Query, relationship
 
 from app.utils.db import db
@@ -74,6 +74,20 @@ class TelegramUser(db.Model):
             cls.is_active.is_(True), User.active.is_(True), User.is_admin.is_(True),
         )
 
+    def delivery_key(self) -> tuple[int, int, datetime]:
+        return self.id, self.telegram_id, self.linked_at
+
+    @classmethod
+    def deactivate_delivery_link(cls, key: tuple[int, int, datetime]) -> None:
+        link_id, telegram_id, linked_at = key
+        try:
+            with db.session.begin_nested():
+                cls.query.filter_by(id=link_id, telegram_id=telegram_id, linked_at=linked_at, is_active=True).update(
+                    {'is_active': False}, synchronize_session='fetch',
+                )
+        except SQLAlchemyError as error:
+            logger.warning('Could not deactivate Telegram link id=%s type=%s', link_id, type(error).__name__)
+
     def to_dict(self) -> dict:
         return {
             'id': self.id,
@@ -110,6 +124,8 @@ class TelegramNotificationLog(db.Model):
     kind = Column(String(20), nullable=False)  # tgn_morning, tgn_wotd, ...
     sent_on = Column(Date, nullable=False)      # user-local date
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    send_status = Column(String(16))
+    sent_payload = Column(db.JSON(none_as_null=True))
 
     __table_args__ = (
         UniqueConstraint('user_id', 'kind', 'sent_on', name='uq_tg_notif_user_kind_date'),

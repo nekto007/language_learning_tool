@@ -14,7 +14,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.auth.models import User
 from app.utils.db import db
-from app.utils.email_utils import email_sender
+from app.utils.email_utils import MailSubmission, email_sender
 from app.utils.url_helpers import canonical_external_url
 
 logger = logging.getLogger(__name__)
@@ -117,7 +117,7 @@ def ensure_unsubscribe_token(user: User) -> str:
     return token
 
 
-def send_day3_email(user: User) -> bool:
+def send_day3_email(user: User) -> MailSubmission:
     """Send Day 3 inactive email with personalized content."""
     context = {
         'username': user.username,
@@ -126,13 +126,13 @@ def send_day3_email(user: User) -> bool:
     }
     address, subject = user.email, f'{user.username}, мы скучаем! Продолжите изучение английского'
     db.session.commit()
-    return email_sender.send_email(
+    return email_sender.submit_email(
         subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day3',
-        context=context, standalone=True,
+        context=context, standalone=True, capture_text=True,
     )
 
 
-def send_day7_email(user: User) -> bool:
+def send_day7_email(user: User) -> MailSubmission:
     """Send Day 7 inactive email with progress summary."""
     from app.curriculum.models import LessonProgress
 
@@ -148,13 +148,13 @@ def send_day7_email(user: User) -> bool:
     }
     address, subject = user.email, f'{user.username}, не теряйте прогресс — уже {completed} уроков!'
     db.session.commit()
-    return email_sender.send_email(
+    return email_sender.submit_email(
         subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day7',
-        context=context, standalone=True,
+        context=context, standalone=True, capture_text=True,
     )
 
 
-def send_day30_email(user: User) -> bool:
+def send_day30_email(user: User) -> MailSubmission:
     """Send Day 30 inactive email with new features."""
     context = {
         'username': user.username,
@@ -163,9 +163,9 @@ def send_day30_email(user: User) -> bool:
     }
     address, subject = user.email, f'{user.username}, у нас новые функции! Возвращайтесь'
     db.session.commit()
-    return email_sender.send_email(
+    return email_sender.submit_email(
         subject=' '.join(subject.split()), to_email=address, template_name='reengagement/day30',
-        context=context, standalone=True,
+        context=context, standalone=True, capture_text=True,
     )
 
 
@@ -179,6 +179,8 @@ def run_reengagement_job(*, now: datetime | None = None) -> None:
     from app.utils.time_utils import study_day_date_for_tz
 
     now = now or datetime.now(timezone.utc)
+    from app.reminders.mailing_worker import Outcome, finalize_delivery
+
     campaigns = ((3, 'day3', send_day3_email), (7, 'day7', send_day7_email), (30, 'day30', send_day30_email))
     for days, campaign, sender in campaigns:
         ids = [user.id for user in get_inactive_users(days)]
@@ -196,14 +198,16 @@ def run_reengagement_job(*, now: datetime | None = None) -> None:
             delivery.state, delivery.claimed_at = 'claimed', naive(now)
             db.session.commit()
             try:
-                accepted = sender(user)
+                submission = sender(user)
             except Exception:
                 logger.warning('Re-engagement transport failed campaign=%s', campaign)
-                accepted = False
-            MailingDelivery.query.filter_by(id=delivery_id, state='claimed').update({
-                'state': 'accepted' if accepted else 'unknown', 'resolved_at': naive(datetime.now(timezone.utc)),
-            })
-            db.session.commit()
+                submission = None
+            if isinstance(submission, MailSubmission):
+                result = Outcome('accepted' if submission.accepted else 'unknown',
+                                 sent_payload=submission.sent_payload)
+            else:
+                result = Outcome('accepted' if submission else 'unknown')
+            finalize_delivery(delivery_id, result, datetime.now(timezone.utc))
 
 
 def run_lesson_progress_reconcile_job() -> None:
@@ -388,6 +392,22 @@ def init_email_scheduler(app, *, blocking: bool = False) -> None:
         id='lesson_progress_reconcile',
         replace_existing=True,
     )
+
+    def scrub_sent_text_wrapper() -> None:
+        from app.notifications.sent_text import scrub_expired
+
+        with app.app_context():
+            try:
+                scrub_expired()
+                db.session.commit()
+            except Exception as error:
+                db.session.rollback()
+                logger.warning('Sent text cleanup failed type=%s', type(error).__name__)
+            finally:
+                db.session.remove()
+
+    _scheduler.add_job(scrub_sent_text_wrapper, 'cron', hour=4, minute=0, timezone='UTC',
+                       id='sent_text_retention', replace_existing=True, max_instances=1, coalesce=True)
 
     _scheduler.start()
     logger.info('Email scheduler started')

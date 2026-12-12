@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
@@ -217,7 +216,9 @@ def test_email_templates_build_links_from_the_site_origin(app, monkeypatch):
     def fake_submit(subject, to, template, context, **kwargs):
         seen['unsubscribe'] = url_for('auth.unsubscribe', token='t', _external=True)
         seen['settings'] = url_for('study.settings', _external=True)
-        return SimpleNamespace(accepted=True, message_id='m', error=None)
+        from app.utils.email_utils import MailSubmission
+
+        return MailSubmission(accepted=True, message_id='m')
 
     monkeypatch.setattr(email_sender, 'submit_email', fake_submit)
     with app.app_context():
