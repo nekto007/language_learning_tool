@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from flask import g
 
-from app.daily_plan.linear.errors import get_review_pool, should_show_error_review
+from app.daily_plan.linear.errors import get_review_pool, log_course_review, should_show_error_review
 from app.daily_plan.linear.models import QuizErrorLog
 from app.utils.db import db
 from tests.api.test_quiz_corrections import course, native_app  # noqa: F401
@@ -60,6 +60,9 @@ def test_course_wrong_answer_replays_original_item(course, kind, content, right,
         document = response.json['lesson']
         assert document['questions'][0]['prompt']
         assert 'review_row' not in str(document)
+        if kind == 'reading':
+            assert document['theory'] == [{'title': lesson.title, 'body': content['text']}]
+            assert document['questions'][0]['passage_index'] == 0
         token = document['session_token']
         checked = client.post(review + '/check', headers=headers, json={
             'session_token': token, 'question_id': '0', 'answer': answer,
@@ -76,6 +79,124 @@ def test_course_wrong_answer_replays_original_item(course, kind, content, right,
             ]
         db.session.refresh(error)
         assert (error.resolved_at is not None) is correct
+
+
+@pytest.mark.parametrize(('kind', 'level', 'expected_body'), [
+    ('reading', 'A1', 'Lou lives in Leeds.\nЛу живёт в Лидсе.\n\nLou works at a bakery.'),
+    ('text', 'A2', 'Lou lives in Leeds.\n\nLou works at a bakery.'),
+    ('listening_immersion_quiz', 'B1', 'Lou lives in Leeds.\n\nLou works at a bakery.'),
+])
+def test_review_shares_one_passage_for_two_errors_and_keeps_grammar_independent(
+    course, kind, level, expected_body,
+):
+    from app.curriculum.models import Lessons
+
+    user, headers, lesson, client, _ = course
+    questions = [
+        {'type': 'reading_comprehension', 'question': 'Where does Lou live?',
+         'options': ['Leeds', 'London'], 'answer': 'Leeds'},
+        {'type': 'reading_comprehension', 'question': 'Where does Lou work?',
+         'options': ['a bakery', 'a library'], 'answer': 'a bakery'},
+    ]
+    lesson.module.level.code = level
+    lesson.type, lesson.title = kind, 'Lou’s day'
+    lesson.content = {
+        'description': 'Read the story.',
+        'text': {'title': 'A weekday', 'paragraphs': [
+            {'text': '<p>Lou lives in Leeds.</p>', 'translation': 'Лу живёт в Лидсе.'},
+            'Lou works at a bakery.',
+        ]},
+        'comprehension_questions': questions,
+        'audio_url': 'lou.mp3',
+    }
+    grammar_row = {'type': 'fill_blank', 'question': 'I ___ here.', 'answer': 'am'}
+    grammar = Lessons(module_id=lesson.module_id, number=2, title='Be', type='grammar',
+                      content={'exercises': [grammar_row]})
+    db.session.add(grammar)
+    db.session.flush()
+    _, legacy_error = log_course_review(lesson, user.id, questions, [{'correct': False}] * 2, db)
+    legacy_error.question_payload = {key: value for key, value in legacy_error.question_payload.items()
+                                     if key != 'review_row'}
+    log_course_review(grammar, user.id, [grammar_row], [{'correct': False}], db)
+    db.session.commit()
+
+    body = {'item_id': 'error_review:global', 'request_id': str(uuid4())}
+    native = client.post('/api/native/activities/error_review/start', headers=headers, json=body)
+    assert native.status_code == 200, native.json
+    document = native.json['lesson']
+    assert document['theory'] == [{'title': 'Lou’s day', 'body': expected_body}]
+    assert [question.get('passage_index') for question in document['questions']] == [0, 0, None]
+    assert 'passage_index' not in document['questions'][2]
+    assert document['questions'][0]['audio_url'] == '/static/audio/lou.mp3'
+
+    client, _ = cookie_client(course)
+    page = client.get('/learn/error-review/')
+    g.pop('csrf_token', None)
+    assert b'data-error-review="true"' in page.data
+    assert b'20261213-review-passage' in page.data
+    csrf = re.search(r'<meta name="csrf-token" content="([^"]+)"', page.text).group(1)
+    web = client.post('/learn/error-review/start', headers={'X-CSRFToken': csrf}, json=body)
+    assert web.status_code == 200, web.json
+    assert web.json['lesson']['questions'] == document['questions']
+    assert web.json['lesson']['theory'] == document['theory']
+
+
+@pytest.mark.parametrize('unavailable', ['missing_text', 'locked_lesson', 'missing_lesson'])
+def test_unavailable_legacy_passage_is_skipped_and_error_stays_open(course, monkeypatch, unavailable):
+    from app.curriculum import security
+    from app.curriculum.models import Lessons
+
+    user, _, lesson, _, _ = course
+    client, lesson = cookie_client(course)
+    row = {'type': 'multiple_choice', 'question': 'Where is Lou?',
+           'options': ['Leeds', 'London'], 'answer': 'Leeds'}
+    lesson.type = 'reading'
+    lesson.content = {
+        'text': 'Lou lives in Leeds.' if unavailable == 'locked_lesson' else {
+            'lines': [{'text': ' ', 'translation': 'Лу живёт в Лидсе.'}],
+        },
+        'description': 'Read the story.',
+        'comprehension_questions': [row],
+    }
+    if unavailable == 'locked_lesson':
+        monkeypatch.setattr(security, 'check_lesson_access', lambda lesson_id: lesson_id != lesson.id)
+    missing = QuizErrorLog(
+        user_id=user.id, lesson_id=None if unavailable == 'missing_lesson' else lesson.id,
+        question_payload={'source': 'reading' if unavailable == 'missing_lesson' else 'quiz',
+                          'question_index': 0, 'question_type': row['type']},
+    )
+    grammar = Lessons(module_id=lesson.module_id, number=2, title='Be', type='grammar',
+                      content={'exercises': [{'type': 'fill_blank', 'question': 'I ___ here.', 'answer': 'am'}]})
+    db.session.add_all([missing, grammar])
+    db.session.flush()
+    other = QuizErrorLog(user_id=user.id, lesson_id=grammar.id,
+                         question_payload={'source': 'grammar', 'question_index': 0})
+    db.session.add(other)
+    db.session.commit()
+
+    page = client.get('/learn/error-review/')
+    g.pop('csrf_token', None)
+    assert b'data-error-review="true"' in page.data
+    csrf = re.search(r'<meta name="csrf-token" content="([^"]+)"', page.text).group(1)
+    headers = {'X-CSRFToken': csrf}
+    started = client.post('/learn/error-review/start', headers=headers, json={
+        'item_id': 'error_review:global', 'request_id': str(uuid4()),
+    })
+    assert started.status_code == 200, started.json
+    doc = started.json['lesson']
+    assert doc['theory'] == []
+    assert [(question['id'], question['prompt']) for question in doc['questions']] == [('0', 'I ___ here.')]
+    old_complete = client.post('/api/daily-plan/error-review/complete', headers=headers,
+                               json={'error_ids': [missing.id]})
+    assert old_complete.status_code == 400
+    submit = client.post('/learn/error-review/submit', headers=headers, json={
+        'session_token': doc['session_token'], 'answers': {'0': 'am'},
+    })
+    assert submit.status_code == 200, submit.json
+    db.session.refresh(missing)
+    db.session.refresh(other)
+    assert missing.resolved_at is None
+    assert other.resolved_at is not None
 
 
 def test_study_day_boundary_and_web_review(course) -> None:

@@ -213,8 +213,10 @@ def error_review_session():
     from uuid import uuid4
     from app.api.native_lessons import private_response
     from app.daily_plan.linear.errors import get_review_pool
+    from app.daily_plan.review_replay import requires_review_passage
 
-    if any((error.question_payload or {}).get('review_row') for error in get_review_pool(current_user.id, db)):
+    if any((error.question_payload or {}).get('review_row') or requires_review_passage(error)
+           for error in get_review_pool(current_user.id, db)):
         return private_response(make_response(render_template('curriculum/error_review_practice.html', request_id=str(uuid4()))))
 
     raw_groups = get_review_pool_grouped(current_user.id, db)

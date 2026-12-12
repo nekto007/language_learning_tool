@@ -22,7 +22,8 @@ QUIZZES = {
     "dialogue_completion_quiz",
     "final_test",
 }
-READINGS = {"reading", "text", "listening_immersion_quiz", "listening_immersion"}
+PASSAGE_READINGS = {"reading", "text", "listening_immersion_quiz"}
+READINGS = PASSAGE_READINGS | {"listening_immersion"}
 INPUTS = {
     "dictation",
     "audio_fill_blank",
@@ -461,6 +462,34 @@ def _question(lesson, row, index):
     return question
 
 
+def reading_text_blocks(lesson, text):
+    from app.curriculum.language_support import language_support_mode
+
+    if isinstance(text, str):
+        body = _plain(text)
+        return [{"title": "Чтение", "body": body}] if body else []
+    if not isinstance(text, dict):
+        return []
+    lines = text.get("lines") or text.get("paragraphs")
+    if not isinstance(lines, list):
+        return []
+    title = _plain(text.get("title")) or "Чтение"
+    mode = language_support_mode(lesson)
+    blocks = []
+    for line in lines:
+        body = _plain(line.get("text") if isinstance(line, dict) else line)
+        if not body:
+            continue
+        block = {"title": title, "body": body}
+        if mode != "off" and isinstance(line, dict) and (translation := _plain(line.get("translation"))):
+            if mode == "inline":
+                block["body"] += "\n" + translation
+            else:
+                block["translation"] = translation
+        blocks.append(block)
+    return blocks
+
+
 def theory_for(lesson):
     from app.api.native_lessons import _theory
 
@@ -474,23 +503,10 @@ def theory_for(lesson):
     blocks = _theory(c)
     text = c.get("text") or c.get("content")
     if isinstance(text, dict):
-        lines = text.get("lines") or text.get("paragraphs") or []
-        for line in lines:
-            body = _plain(line.get("text")) if isinstance(line, dict) else _plain(line)
-            if isinstance(line, dict):
-                from app.curriculum.language_support import language_support_mode
-
-                if language_support_mode(lesson) == "inline" and line.get("translation"):
-                    body += "\n" + _plain(line["translation"])
-            if body:
-                block = {"title": _plain(text.get("title")) or "Чтение", "body": body}
-                if (
-                    isinstance(line, dict)
-                    and language_support_mode(lesson) == "toggle"
-                    and line.get("translation")
-                ):
-                    block["translation"] = _plain(line["translation"])
-                blocks.append(block)
+        blocks.extend(reading_text_blocks(lesson, text))
+    elif lesson.type in PASSAGE_READINGS:
+        blocks.extend(block for block in reading_text_blocks(lesson, text)
+                      if all(other["body"] != block["body"] for other in blocks))
     if lesson.type == "listening_immersion" and not rows_for(lesson, c) and isinstance(text, str):
         reference = _plain(text)
         if reference:

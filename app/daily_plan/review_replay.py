@@ -16,6 +16,25 @@ def replay_mode(payload: dict) -> str:
     return source if source in _SPECIAL | {'grammar', 'grammar_lab'} else 'quiz'
 
 
+def requires_review_passage(error: QuizErrorLog) -> bool:
+    from app.api.native_content import PASSAGE_READINGS
+
+    payload = error.question_payload or {}
+    return payload.get('source') in PASSAGE_READINGS or (
+        error.lesson is not None and error.lesson.type in PASSAGE_READINGS
+    )
+
+
+def review_passage(lesson, content: dict) -> dict | None:
+    from app.api.native_content import _plain, reading_text_blocks
+
+    blocks = reading_text_blocks(lesson, content.get('text') or content.get('content'))
+    if not blocks:
+        return None
+    # Keep inline support. Older clients may show optional translations immediately.
+    return {'title': _plain(lesson.title), 'body': '\n\n'.join(block['body'] for block in blocks)}
+
+
 def snapshot_question(error: QuizErrorLog, row: dict, index: int) -> dict:
     from app.api.native_content import _question
 
@@ -93,14 +112,14 @@ def check_replay(row: dict, question: dict, answer: str, mode: str) -> dict:
 
 
 def log_legacy_course_errors(lesson: Any, user_id: int, result: dict, db: Any) -> None:
-    from app.api.native_content import QUIZZES, READINGS, rows_for
+    from app.api.native_content import PASSAGE_READINGS, QUIZZES, READINGS, rows_for
     from app.daily_plan.linear.errors import log_course_review, log_quiz_errors_from_result
 
     kind = lesson.type
     if kind in QUIZZES | READINGS | {'grammar'}:
         if result.get('feedback'):
             log_quiz_errors_from_result(user_id, lesson.id, rows_for(lesson), result, db,
-                                        source='grammar' if kind == 'grammar' else 'quiz')
+                                        source=kind if kind in PASSAGE_READINGS | {'grammar'} else 'quiz')
         return
     if kind not in _SPECIAL:
         return

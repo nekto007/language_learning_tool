@@ -17,6 +17,7 @@ from app.api.native_lessons import (
     NativeLessonError,
     native_error,
     private_response,
+    _content,
     _theory,
     _digest,
 )
@@ -199,7 +200,9 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
     elif kind == "error_review":
         from app.daily_plan.linear.errors import get_review_pool
         from app.api.native_content import media_url, rows_for
-        from app.daily_plan.review_replay import replay_mode, snapshot_question
+        from app.daily_plan.review_replay import (
+            replay_mode, requires_review_passage, review_passage, snapshot_question,
+        )
         from app.curriculum.security import check_lesson_access
 
         errors = get_review_pool(current_user.id, db)
@@ -208,19 +211,28 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
         revisions = []
         review_questions = []
         modes = []
+        passage_indices = {}
         for error in errors:
             if error.lesson_id is not None and not check_lesson_access(error.lesson_id):
                 continue
+            lesson = error.lesson
+            needs_passage = requires_review_passage(error)
+            if needs_passage and lesson is None:
+                continue
+            try:
+                content = _content(lesson) if lesson is not None and lesson.content else {}
+            except NativeLessonError:
+                continue
             p = error.question_payload or {}
-            revision = (error.lesson.content or {}).get("guided_catalog_digest") if error.lesson else None
+            revision = content.get("guided_catalog_digest")
             if (p.get("guided_revision") or None) != (revision or None):
                 continue
             raw = p.get("review_row")
             if not isinstance(raw, dict):
-                if error.lesson is None:
+                if lesson is None:
                     continue
                 try:
-                    original = rows_for(error.lesson)
+                    original = rows_for(lesson, content)
                     index = int(p.get("question_index", -1))
                     raw = deepcopy(original[index]) if 0 <= index < len(original) else None
                 except (ValueError, TypeError, NativeLessonError):
@@ -238,9 +250,21 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
                 question = snapshot_question(error, raw, len(rows))
             except NativeLessonError:
                 continue
+            if needs_passage:
+                if lesson.id not in passage_indices:
+                    try:
+                        passage = review_passage(lesson, content)
+                    except NativeLessonError:
+                        passage = None
+                    passage_indices[lesson.id] = len(theory) if passage else None
+                    if passage:
+                        theory.append(passage)
+                passage_index = passage_indices[lesson.id]
+                if passage_index is None:
+                    continue
+                question["passage_index"] = passage_index
             modes.append(replay_mode(p))
-            if error.lesson is not None and not question.get("audio_url"):
-                content = error.lesson.content or {}
+            if lesson is not None and not question.get("audio_url"):
                 question["audio_url"] = media_url(content.get("audio_url") or content.get("audio"))
             rows.append(raw)
             review_questions.append(question)
@@ -564,7 +588,7 @@ def _validate_error_revision(run, index):
 
         if not check_lesson_access(error.lesson_id):
             raise NativeLessonError("access_denied", 403)
-    current = (error.lesson.content or {}).get("guided_catalog_digest") if error.lesson else None
+    current = _content(error.lesson).get("guided_catalog_digest") if error.lesson and error.lesson.content else None
     revisions = source.get("error_revisions")
     expected = revisions[index] if isinstance(revisions, list) and index < len(revisions) else None
     logged = (error.question_payload or {}).get("guided_revision")

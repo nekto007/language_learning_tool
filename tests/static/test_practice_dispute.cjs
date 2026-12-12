@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = ['practice-question-view.js', 'guided-practice.js']
+const source = ['answer-diff.js', 'practice-question-view.js', 'guided-practice.js']
   .map(file => fs.readFileSync(path.join(__dirname, '../../app/static/js', file), 'utf8')).join('\n');
 const flush = () => new Promise(resolve=>setImmediate(resolve));
 
@@ -31,6 +31,7 @@ async function editor(options={}) {
   }
   const root=new Element('main'), screen=new Element('section'),error=new Element('p'),warning=new Element('p'),note=new Element('p'),goal=new Element('p');
   root.dataset={account:options.account||'7',lesson:'42',endpoint:'/curriculum/api/lesson/42/practice',resultExit:'/dashboard',...(options.review?{reviewOnly:'true'}:{})};
+  if (options.errorReview) root.dataset.errorReview = 'true';
   if (options.round) root.dataset.quizFamily = 'true';
   const refs={'#practice-screen':screen,'#practice-error':error,'#practice-storage-warning':warning,'#practice-draft-note':note,'#practice-goal':goal};
   const exit=new Element('a');exit.href='/dashboard';
@@ -39,10 +40,12 @@ async function editor(options={}) {
   document={activeElement:null,getElementById:id=>id==='guided-practice'?root:null,querySelector:()=>({content:'csrf-test'}),createElement:tag=>new Element(tag),createTextNode:text=>{const e=new Element('#text');e.textContent=text;return e;}};
   const answer=options.answer??'My exact ANSWER!';
   const lesson={type:options.type||'quiz',quiz_phase:options.correction?'correction':'first',content_revision:options.revision||'r1',session_token:'signed-session',questions:[{id:'0',input:'text',instruction:'Write an answer',prompt:'A question',options:[]}],theory:[],support_mode:'off'};
+  Object.assign(lesson, options.lesson);
   if (options.round) lesson.web_round = {id:'round', step:0, phase:'first', question_id:'0', remaining:0};
   if(options.correction) lesson.correction={attempt_id:'correction-id',first_score:50,previous_answers:{0:answer}};
   if(options.result||options.history) lesson.study_day='2026-11-24';
   const draft={revision:'r1',lessonType:lesson.type,index:options.result?1:0,answers:{0:answer},first:{0:answer},checks:{0:{correct:!!options.correct,expected:'Another answer',explanation:'An explanation'}},help:{},fragments:{},levels:{},readSteps:[],intro:false,disputes:options.disputes||{}};
+  Object.assign(draft, options.draft);
   const key='llt:practice:'+root.dataset.account+':42:'+(lesson.correction?.attempt_id||'first');
   const rows=new Map(options.clean?[]:[[key,JSON.stringify(draft)]]);
   if(options.pending) {
@@ -91,6 +94,37 @@ async function editor(options={}) {
   const click=async label=>{const el=buttons().find(x=>x.textContent===label);assert(el,'Missing button '+label);const result=el.listeners.click();await result;await flush();return el;};
   return {root,screen,error,warning,rows,requests,timers,buttons,click,draft,planRequests,events,history,writes,identities,roundRequests};
 }
+
+test('error review renders only the passage for the current comprehension question', async () => {
+  const practice = await editor({
+    errorReview: true,
+    lesson: {
+      support_mode: 'inline',
+      theory: [
+        {title: 'Lou’s day', body: 'Lou catches a bus.\n\nLou works at a bakery.'},
+        {title: 'A rainy day', body: 'It rained all afternoon.'},
+      ],
+      questions: [
+        {id: '0', input: 'text', prompt: 'Where does Lou work?', passage_index: 0},
+        {id: '1', input: 'text', prompt: 'When did it rain?', passage_index: 1},
+        {id: '2', input: 'text', prompt: 'I ___ here.'},
+      ],
+    },
+    draft: {intro: true, checks: {0: {correct: true}, 1: {correct: true}}},
+  });
+  assert.equal(practice.screen.querySelectorAll('article').length, 0);
+  await practice.click('К заданиям');
+  assert.match(practice.screen.textContent, /Where does Lou work\?/);
+  assert.deepEqual(practice.screen.querySelectorAll('article').map(article => article.textContent),
+    ['Lou’s dayLou catches a bus.\n\nLou works at a bakery.']);
+  await practice.click('Дальше');
+  assert.match(practice.screen.textContent, /When did it rain\?/);
+  assert.deepEqual(practice.screen.querySelectorAll('article').map(article => article.textContent),
+    ['A rainy dayIt rained all afternoon.']);
+  await practice.click('Дальше');
+  assert.match(practice.screen.textContent, /I ___ here\./);
+  assert.equal(practice.screen.querySelectorAll('article').length, 0);
+});
 
 test('quiz and grammar send the exact checked answer with CSRF, without changing its verdict',async()=>{
   for(const type of ['quiz','grammar']) {
