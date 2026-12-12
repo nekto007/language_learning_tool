@@ -46,7 +46,7 @@ _google_keys = jwt.PyJWKClient(
 def _challenge(value):
     value = text(value, 128, 43)
     if not re.fullmatch("[A-Za-z0-9_-]{43}", value):
-        raise AuthProblem("invalid_input", "Не получилось начать вход. Попробуй снова.")
+        raise AuthProblem("invalid_input", "Не получилось начать вход. Попробуйте снова.")
     return value
 
 
@@ -54,7 +54,7 @@ def _pkce(value):
     value = text(value, 128, 43)
     if not re.fullmatch(r"[A-Za-z0-9._~-]{43,128}", value):
         raise AuthProblem(
-            "invalid_input", "Не получилось завершить вход. Попробуй снова."
+            "invalid_input", "Не получилось завершить вход. Попробуйте снова."
         )
     return (
         base64.urlsafe_b64encode(hashlib.sha256(value.encode()).digest())
@@ -75,7 +75,7 @@ def _post_json(url, form):
     except Exception:
         raise AuthProblem(
             "social_unavailable",
-            "Не получилось войти через этот сервис. Попробуй ещё раз.",
+            "Не получилось войти через этот сервис. Попробуйте ещё раз.",
             503,
         ) from None
 
@@ -157,7 +157,7 @@ def _resolve(identity):
         user = db.session.get(User, found.user_id)
         if user is None or not user.active:
             raise AuthProblem(
-                "account_inactive", "Аккаунт недоступен. Обратись в поддержку.", 403
+                "account_inactive", "Аккаунт недоступен. Обратитесь в поддержку.", 403
             )
         if identity.get("encrypted_refresh"):
             found.encrypted_refresh = identity["encrypted_refresh"]
@@ -171,7 +171,7 @@ def _resolve(identity):
     existing = find_email(identity["email"]) if identity.get("email") else None
     if existing and not existing.active:
         raise AuthProblem(
-            "account_inactive", "Аккаунт недоступен. Обратись в поддержку.", 403
+            "account_inactive", "Аккаунт недоступен. Обратитесь в поддержку.", 403
         )
     ticket = make_challenge(
         "social_link" if existing else "social_join",
@@ -422,7 +422,7 @@ def social_profile():
     name = username(data.get("username"))
     level = data.get("level", "A1")
     if level not in ["A1", "A2", "B1", "B2", "C1"]:
-        raise AuthProblem("invalid_level", "Выбери уровень английского.")
+        raise AuthProblem("invalid_level", "Выберите уровень английского.")
     if data.get("terms_accepted") is not True:
         raise AuthProblem("consent_required", "Прими политику конфиденциальности.")
     temporary = User()
@@ -450,7 +450,7 @@ def social_profile():
     except IntegrityError:
         db.session.rollback()
         raise AuthProblem(
-            "account_exists", "Имя или почта уже используются. Попробуй войти.", 409
+            "account_exists", "Имя или почта уже используются. Попробуйте войти.", 409
         )
 
 
@@ -468,7 +468,7 @@ def social_link():
         db.session.commit()
         raise AuthProblem(
             "invalid_credentials",
-            "Пароль не подошёл. Проверь пароль от аккаунта LLT.",
+            "Пароль не подошёл. Проверьте пароль от аккаунта LLT.",
             401,
         )
     identity = row.payload

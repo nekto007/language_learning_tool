@@ -7,7 +7,7 @@ if (composer) {
     const preview = composer.querySelector('[data-recipients]');
     const users = composer.querySelector('[data-preview-user]');
     const fields = ['preset', 'segment_id', 'channel', ...['signup_from', 'signup_to', 'activity', 'inactive_min',
-        'inactive_max', 'plan', 'plan_days', 'level', 'telegram', 'email', 'source'].map((name) => 'filter_' + name)];
+        'inactive_max', 'plan', 'plan_days', 'level', 'telegram', 'email', 'source', 'app_usage'].map((name) => 'filter_' + name)];
     let request;
     let timer;
 

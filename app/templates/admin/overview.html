@@ -34,6 +34,12 @@
                 <p class="admin-stage-muted">Показатели роста временно недоступны.</p>
             {% endif %}
         </section>
+        <section class="admin-stage-panel" aria-labelledby="overview-app-usage">
+            <h2 id="overview-app-usage">Мобильное приложение</h2>
+            <p class="admin-overview-value">Пользовались за 7 дней: <strong data-app-usage="recent">{{ app_usage.recent }}</strong></p>
+            <p class="admin-stage-muted">iOS <strong data-app-usage="ios">{{ app_usage.ios }}</strong> · Android <strong data-app-usage="android">{{ app_usage.android }}</strong></p>
+            <p>Замечены за всё время: <strong data-app-usage="total">{{ app_usage.total }}</strong></p>
+        </section>
         <section class="admin-stage-panel admin-overview-inbox" aria-labelledby="overview-inbox">
             <div class="admin-stage-heading">
                 <h2 id="overview-inbox">Требует внимания</h2>

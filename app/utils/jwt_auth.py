@@ -152,6 +152,11 @@ def refresh_access_token():
         fresh=False
     )
 
+    if not family_claims:
+        from app.api.app_usage import note_native_usage
+
+        note_native_usage(user.id, getattr(user, 'timezone', None), success_only=True)
+
     return {
         'access_token': access_token,
         'token_type': 'Bearer',

@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Query
 
+from app.api.app_usage import app_usage_exists
 from app.admin.services.growth_service import acquisition, exclusion_reason, learning_evidence, load_overrides, utc
 from app.auth.deletion_access import learning_enabled_user_filter
 from app.auth.models import User
@@ -23,7 +24,7 @@ PRESETS = {
 }
 FIELDS = {
     'signup_from', 'signup_to', 'inactive_min', 'inactive_max', 'activity',
-    'plan', 'plan_days', 'level', 'telegram', 'email', 'source',
+    'plan', 'plan_days', 'level', 'telegram', 'email', 'source', 'app_usage',
 }
 EMAIL_PATTERN = re.compile(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+')
 
@@ -43,7 +44,7 @@ def validate_filters(values: dict) -> dict:
             value = int(value)
             if not (0 <= value <= 3650) or (key == 'plan_days' and not value):
                 raise ValueError('Укажите допустимое число дней.')
-        elif key in {'plan', 'telegram', 'email'} and value not in {'yes', 'no'}:
+        elif key in {'plan', 'telegram', 'email', 'app_usage'} and value not in {'yes', 'no'}:
             raise ValueError('Выберите «Да» или «Нет».')
         elif key == 'activity' and value not in {'started', 'never', 'any'}:
             raise ValueError('Неизвестное состояние активности.')
@@ -89,6 +90,9 @@ def candidate_rows(filters: dict, now: datetime) -> list[tuple[User, TelegramUse
             base = base.filter(comparator(bound + (timedelta(days=1) if key == 'signup_to' else timedelta())))
     if filters.get('level'):
         base = base.filter(User.onboarding_level == filters['level'])
+    if filters.get('app_usage') in {'yes', 'no'}:
+        seen = app_usage_exists(User.id)
+        base = base.filter(seen if filters['app_usage'] == 'yes' else ~seen)
     overrides = load_overrides(db.session)
     return [(user, link) for user, link in base.order_by(User.id)
             if not exclusion_reason({'id': user.id, 'username': user.username, 'is_admin': user.is_admin}, overrides)]

@@ -106,7 +106,8 @@ def api_auth_required(f):
                     'status_code': 403
                 }), 403
 
-            if not user.has_auth_version(get_jwt().get('auth_version')):
+            claims = get_jwt()
+            if not user.has_auth_version(claims.get('auth_version')):
                 return _invalid_token_response()
 
             # current_user is published for the duration of the handler and
@@ -117,6 +118,10 @@ def api_auth_required(f):
             previous = g._login_user if had_previous else None
             g._login_user = user
             request.environ['llt.learner_failure_actor'] = user_id
+            if 'family_link' not in claims:
+                from app.api.app_usage import note_native_usage
+
+                note_native_usage(user_id, getattr(user, 'timezone', None))
             try:
                 return f(*args, **kwargs)
             finally:
