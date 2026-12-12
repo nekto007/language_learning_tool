@@ -138,6 +138,9 @@ def create_app(config_class=Config):
     register_failure_monitoring(app)
 
     # Import all models in dependency order - MUST happen before any blueprint that uses models
+    from app.api.app_usage import record_native_usage
+    app.after_request(record_native_usage)
+
     from app.achievements import daily_race as achievements_daily_race  # noqa: F401
     from app.achievements import models as achievements_models  # noqa: F401
     from app.admin import audit as admin_audit  # noqa: F401

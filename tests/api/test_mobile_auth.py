@@ -102,6 +102,7 @@ def test_native_signup_creates_account_only_after_email_proof(native_app):
     ("OtherApp/42 CFNetwork/3826.400.120 Darwin/24.3.0", "native"),
 ])
 def test_native_signup_platform(native_app, user_agent: str, platform: str) -> None:
+    from app.api.app_usage import NativeAppUsage
     from app.auth.models import User
 
     client = native_app.test_client()
@@ -113,8 +114,11 @@ def test_native_signup_platform(native_app, user_agent: str, platform: str) -> N
         json={"challenge_id": identifier, "code": code(identifier)},
     )
     assert response.status_code == 200, response.json
-    meta = User.query.filter_by(email=values["email"]).one().acquisition_meta
+    user = User.query.filter_by(email=values["email"]).one()
+    meta = user.acquisition_meta
     assert meta["entry_point"] == meta["platform"] == platform
+    seen = NativeAppUsage.query.filter_by(user_id=user.id).all()
+    assert [row.platform for row in seen] == ([platform] if platform != 'native' else [])
 
 
 def test_weak_password_missing_consent_and_malformed_input_do_not_create_proof(

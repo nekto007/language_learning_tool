@@ -1,12 +1,15 @@
 """Bound the data and cache used by the admin landing page."""
 
 import logging
+from datetime import UTC, datetime, timedelta
 
 from flask import current_app
+from sqlalchemy import distinct, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.admin.services.growth_service import get_report
 from app.admin.utils.cache import clear_cache_by_prefix, get_cache, set_cache
+from app.api.app_usage import PLATFORM_LABELS, NativeAppUsage
 from app.utils.db import db
 
 logger = logging.getLogger(__name__)
@@ -33,3 +36,16 @@ def overview_growth() -> dict | None:
 
 def invalidate_overview_growth() -> None:
     clear_cache_by_prefix(_CACHE_PREFIX)
+
+
+def overview_app_usage(now: datetime | None = None) -> dict[str, int]:
+    cutoff = (now or datetime.now(UTC)).replace(tzinfo=None) - timedelta(days=7)
+    user_id = NativeAppUsage.user_id
+    recent = NativeAppUsage.last_seen_at >= cutoff
+    counts = select(
+        func.count(distinct(user_id)).label('total'),
+        func.count(distinct(user_id)).filter(recent).label('recent'),
+        *(func.count(distinct(user_id)).filter(recent, NativeAppUsage.platform == platform).label(label.lower())
+          for platform, label in PLATFORM_LABELS.items()),
+    )
+    return dict(db.session.execute(counts).mappings().one())

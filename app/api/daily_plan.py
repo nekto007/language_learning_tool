@@ -999,7 +999,7 @@ def record_daily_plan_event():
             )
         if (active_slot.get('data') or {}).get('quiz_phase') == 'correction':
             return api_error(
-                'correction_required', 'Сначала исправь ошибки уже выполненного квиза', 400,
+                'correction_required', 'Сначала исправьте ошибки уже выполненного квиза', 400,
             )
         event_mission_type = get_slot_skip_key(active_slot, active_index)[:20]
 
@@ -1595,7 +1595,7 @@ def skip_lesson():
         user_id=current_user.id, lesson_id=lesson_id,
     ).first()
     if is_pending_correction(progress):
-        return api_error('correction_required', 'Сначала исправь ошибки уже выполненного квиза', 400)
+        return api_error('correction_required', 'Сначала исправьте ошибки уже выполненного квиза', 400)
 
     today = get_user_local_date(current_user.id, db)
     tomorrow = today + timedelta(days=1)

@@ -53,6 +53,27 @@
     </div>
   </header>
 
+  <section class="card">
+    <div class="card-body">
+      <h2 class="h5">Приложение</h2>
+      {% if native_usage %}
+        <ul class="mb-0">
+        {% for usage in native_usage %}
+          <li>
+            <strong>{{ platform_labels[usage.platform] }}</strong>
+            {% if usage.app_version %} · версия {{ usage.app_version }}{% endif %}
+            {% if usage.os_version %} · {{ usage.os_version }}{% endif %}
+            · впервые {{ usage.first_seen_at.strftime('%d.%m.%Y %H:%M') }}
+            · последний раз {{ usage.last_seen_at.strftime('%d.%m.%Y %H:%M') }} UTC
+          </li>
+        {% endfor %}
+        </ul>
+      {% else %}
+        <p class="mb-0">Приложение: не замечено</p>
+      {% endif %}
+    </div>
+  </section>
+
   <div class="row g-3">
     <div class="col-sm-6 col-xl-3">
       {{ stat_card('Уроков завершено', detail.lessons.completed, 'fa-graduation-cap', 'success') }}

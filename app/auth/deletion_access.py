@@ -88,7 +88,7 @@ def deletion_access_guard():
         response = jsonify(
             success=False,
             error="account_deletion_pending",
-            message="Обучение приостановлено: аккаунт ожидает удаления. Отмени заявку, чтобы продолжить занятия.",
+            message="Обучение приостановлено: аккаунт ожидает удаления. Отмените заявку, чтобы продолжить занятия.",
             status_url="/account-deletion",
         )
         response.status_code = 403

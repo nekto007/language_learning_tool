@@ -17,6 +17,7 @@ from app.admin.audit import log_admin_action
 from app.admin.services import UserManagementService
 from app.admin.utils.decorators import admin_required
 from app.admin.utils.request_validators import get_int_arg
+from app.api.app_usage import PLATFORM_LABELS, NativeAppUsage
 from app.auth.models import User
 from app.utils.db import db
 
@@ -31,13 +32,13 @@ VALID_PLAN_DIFFICULTIES = {'light', 'normal', 'intensive'}
 VALID_ONBOARDING_LEVELS = {'', 'A1', 'A2', 'B1', 'B2', 'C1'}
 
 
-
 def _user_filters() -> dict[str, str]:
     return {
         'search': (request.args.get('search') or '').strip()[:120],
         'status': (request.args.get('status') or 'all').strip(),
         'role': (request.args.get('role') or 'all').strip(),
         'email_state': (request.args.get('email_state') or 'all').strip(),
+        'app_usage': (request.args.get('app_usage') or 'all').strip(),
         'activity': (request.args.get('activity') or 'all').strip(),
         'sort': (request.args.get('sort') or 'last_login').strip(),
     }
@@ -234,7 +235,9 @@ def user_detail(user_id):
         flash('Пользователь не найден.', 'danger')
         return redirect(url_for('user_admin.users'))
 
-    return render_template('admin/user_detail.html', detail=detail)
+    native_usage = NativeAppUsage.query.filter_by(user_id=user_id).order_by(NativeAppUsage.platform).all()
+    return render_template('admin/user_detail.html', detail=detail, native_usage=native_usage,
+                           platform_labels=PLATFORM_LABELS)
 
 
 @user_bp.route('/users/<int:user_id>/identity', methods=['POST'])
