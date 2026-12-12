@@ -9,8 +9,8 @@ nags users with minor backlogs:
   lesson attempts in a row. This is the "acute" tier.
 - ``optional`` when unresolved ≥ 5 (legacy trigger). Surfaces in the
   bonus list so users with smaller backlogs can pick it up voluntarily.
-- Errors from an earlier study day qualify immediately, regardless of backlog or cooldown.
-- The minimum and cooldown apply when every unresolved error is from today.
+- Errors from the previous study day qualify immediately, regardless of backlog or cooldown.
+- Older and same-day errors follow the usual backlog and cooldown thresholds.
 
 The orchestrator inspects ``count_unresolved`` and ``had_recent_failures``
 to decide which tier (or skip) — the builder itself simply builds an item
@@ -31,7 +31,7 @@ from app.daily_plan.linear.errors import (
     get_last_resolved_at,
     get_review_cooldown,
     get_review_pool_size,
-    pending_errors_from_previous_days,
+    pending_errors_from_previous_day,
     should_show_error_review,
 )
 
@@ -69,12 +69,12 @@ def determine_section(user_id: int, db: Any) -> Optional[str]:
     """Decide where error-review belongs (or None to skip).
 
     Returns:
-        ``'required'`` — unresolved ≥ 15 OR ``had_recent_failures`` AND
-                          cooldown elapsed.
+        ``'required'`` — an open error from the previous study day, or a
+                         review due by cooldown with ≥ 15 errors or recent failures.
         ``'optional'`` — unresolved ≥ 5 AND cooldown elapsed.
         ``None``       — below trigger, skip entirely.
     """
-    if pending_errors_from_previous_days(user_id, db):
+    if pending_errors_from_previous_day(user_id, db):
         return 'required'
     if not should_show_error_review(user_id, db):
         return None
@@ -164,7 +164,7 @@ def build_optional_error_review_item(
     data = dict(item.data or {})
     data['tier'] = section
     data['urgent'] = section == 'required'
-    data['due'] = pending_errors_from_previous_days(user_id, db)
+    data['due'] = pending_errors_from_previous_day(user_id, db)
     if data['due']:
         data['cooldown_remaining_hours'] = 0
     return replace(item, data=data)

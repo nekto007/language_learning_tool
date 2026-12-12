@@ -14,6 +14,12 @@ from app.grammar_lab.services.grader import GrammarExerciseGrader
     ('  BEAUTIFUL!  ', 'beautiful', True, False),
     ('he isn’t', 'he is not', True, False),
     ('my mom', 'my mum', True, False),
+    ("Hi I'm Kit", "Hi, I'm Kit.", True, False),
+    ('Hello! I am Kit', 'Hello, I am Kit.', True, False),
+    ("Hello. My name's Kit", 'Hello, my name is Kit.', True, False),
+    ('Hi, I’m Kit.', "Hi, I'm Kit.", True, False),
+    ('Hello: “I am Kit”; nice to meet you!', 'Hello—I am Kit. Nice to meet you.', True, False),
+    ("I'm Kit", 'I—am Kit', True, False),
     ('beautifull', 'beautiful', True, True),
     ('restaurnt', 'restaurant', True, True),
     ('our', 'your', False, False),
@@ -28,6 +34,9 @@ from app.grammar_lab.services.grader import GrammarExerciseGrader
     ('cat', 'cats', False, False),
     ('walk', 'walked', False, False),
     ('dont', "don't", False, False),
+    ('cant', "can't", False, False),
+    ('Hi! Whats your name?', "Hi, what's your name?", False, False),
+    ("Kit's name", 'Kit is name', False, False),
     ("the girls' books", "the girl's books", False, False),
     ('a beautifull day', 'a beautiful day', False, False),
 ])
@@ -58,6 +67,12 @@ def test_alternative_and_closest_diff():
     assert result['diff'] == [{'text': 'beautiful', 'kind': 'equal'}, {'text': 'l', 'kind': 'extra'}]
     assert grade_gap_answer('Kate', ["Kate's"])['diff'][-1] == {'text': "'s", 'kind': 'missing'}
     assert grade_gap_answer('hallo', ['hello'])['diff'][1] == {'text': 'a', 'kind': 'wrong'}
+
+
+def test_diff_ignores_punctuation_in_incorrect_answer() -> None:
+    result = grade_gap_answer('Hi! I am Kay', ['Hi, I am Kit.'])
+    assert result['correct'] is False
+    assert result['diff'] == [{'text': 'Hi I am K', 'kind': 'equal'}, {'text': 'ay', 'kind': 'wrong'}]
 
 
 def test_dictionary_word_is_not_a_typo(db_session):

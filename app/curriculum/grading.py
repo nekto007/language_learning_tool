@@ -293,7 +293,7 @@ def _normalize_keep_apostrophes(text) -> str:
     return re.sub(r'\s+', ' ', low).strip()
 
 
-def text_answer_variants(text, *, preserve_punctuation: bool = False) -> set[str]:
+def text_answer_variants(text, *, gap: bool = False) -> set[str]:
     """Normalised readings of a free-text answer: contractions expanded
     (each ambiguous one branching), lexical variants folded, punctuation
     dropped except apostrophes.
@@ -302,8 +302,15 @@ def text_answer_variants(text, *, preserve_punctuation: bool = False) -> set[str
     Shared by the course translation grader and the grammar-lab grader so
     both accept «my mom's a doctor» for «My mum is a doctor.» without the
     author listing every register × contraction combination."""
-    normalize = _normalize_gap if preserve_punctuation else _normalize_keep_apostrophes
-    return {normalize(fold_lexical_variants(value)) for value in _contraction_variants(text)}
+    normalize = _normalize_gap if gap else _normalize_keep_apostrophes
+    forms = (text,)
+    if gap:
+        text = _normalize_gap(text)
+        # A self-introduction can contract "my name is". Keep the general
+        # rule that a noun followed by 's may be possessive.
+        forms = {text, re.sub(r"\bmy name's(?= \w)", 'my name is', text)}
+    return {normalize(fold_lexical_variants(value))
+            for form in forms for value in _contraction_variants(form)}
 
 
 def _strict_text_match(user_answer, candidates):
@@ -362,18 +369,15 @@ _INFLECTIONS = ('s', 'es', 'ed', 'ing', 'er', 'est')
 _GAP_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "′": "'"})
 
 
-def _trim_gap_punctuation(value: str) -> str:
-    start, end = 0, len(value)
-    while start < end and value[start] != "'" and unicodedata.category(value[start]).startswith('P'):
-        start += 1
-    while end > start and value[end - 1] != "'" and unicodedata.category(value[end - 1]).startswith('P'):
-        end -= 1
-    return value[start:end].strip()
+def _gap_text(value: object) -> str:
+    text = unicodedata.normalize('NFKC', str(value or '')).translate(_GAP_APOSTROPHES)
+    words = ''.join(' ' if char != "'" and unicodedata.category(char).startswith('P') else char
+                    for char in text)
+    return ' '.join(words.split())
 
 
 def _normalize_gap(value: object) -> str:
-    text = unicodedata.normalize('NFKC', str(value or '')).translate(_GAP_APOSTROPHES)
-    return _trim_gap_punctuation(' '.join(text.lower().split()))
+    return _gap_text(value).lower()
 
 
 def _known_spelling(word: str) -> bool:
@@ -409,8 +413,7 @@ def _allows_gap_typo(given: str, expected: str) -> bool:
 
 
 def _gap_diff(answer: str, target: str) -> tuple[float, list[dict[str, str]]]:
-    display = unicodedata.normalize('NFKC', answer).translate(_GAP_APOSTROPHES)
-    display = _trim_gap_punctuation(' '.join(display.split()))
+    display = _gap_text(answer)
     normalized = display.lower()
     # Python lowercases a few Unicode characters to multiple codepoints.
     # Preserve the original characters whenever the offsets still agree.
@@ -440,7 +443,7 @@ def grade_gap_answer(
     keys = [str(candidate) for candidate in candidates if candidate is not None and str(candidate).strip()]
     canonical = keys[0] if keys else ''
     expected = _normalize_gap(user)
-    user_variants = text_answer_variants(expected, preserve_punctuation=True) - {''} if not exact else set()
+    user_variants = text_answer_variants(user, gap=True) - {''} if not exact else set()
     for key in keys:
         marker = key.strip().casefold() in EXPECTED_ZERO_ARTICLE_MARKERS
         if exact:
@@ -449,7 +452,7 @@ def grade_gap_answer(
             matches = user.strip().casefold() in ZERO_ARTICLE_MARKERS
         else:
             matches = bool(expected) and (expected == _normalize_gap(key) or bool(
-                user_variants & text_answer_variants(key, preserve_punctuation=True)))
+                user_variants & text_answer_variants(key, gap=True)))
         if matches:
             return {'correct': True, 'typo': False, 'expected': canonical, 'diff': [], 'accepted_form': key}
     if not exact and completed:

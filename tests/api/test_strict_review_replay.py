@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from flask import g
 
-from app.daily_plan.linear.errors import should_show_error_review
+from app.daily_plan.linear.errors import get_review_pool, should_show_error_review
 from app.daily_plan.linear.models import QuizErrorLog
 from app.utils.db import db
 from tests.api.test_quiz_corrections import course, native_app  # noqa: F401
@@ -78,7 +78,7 @@ def test_course_wrong_answer_replays_original_item(course, kind, content, right,
         assert (error.resolved_at is not None) is correct
 
 
-def test_study_day_boundary_and_web_review(course):
+def test_study_day_boundary_and_web_review(course) -> None:
     user, _, lesson, _, _ = course
     client, lesson = cookie_client(course)
     user.timezone = 'Europe/Istanbul'
@@ -93,10 +93,13 @@ def test_study_day_boundary_and_web_review(course):
     db.session.commit()
     assert not should_show_error_review(user.id, db, now=boundary - timedelta(seconds=1))
     assert should_show_error_review(user.id, db, now=boundary)
+    next_boundary, _ = study_day_bounds_utc(user.timezone, offset_days=1, now_utc=boundary)
+    assert not should_show_error_review(user.id, db, now=next_boundary)
     from app.daily_plan.items.error_review import build_optional_error_review_item
 
     item = build_optional_error_review_item(user.id, db)
-    assert item.section == 'optional' and item.data['urgent']
+    assert item.section == 'optional' and item.data['urgent'] and item.data['due']
+    assert item.data['cooldown_remaining_hours'] == 0
     from app.daily_plan.plan import build_optional
 
     optional, _ = build_optional(user.id, db, required_items=[], focus=None)
@@ -119,6 +122,36 @@ def test_study_day_boundary_and_web_review(course):
     assert submit.status_code == 200, submit.json
     db.session.refresh(error)
     assert error.resolved_at is not None
+
+
+def test_old_backlog_follows_cooldown_and_stays_behind_yesterday_in_pool(course) -> None:
+    from app.daily_plan.items.error_review import build_optional_error_review_item
+    from app.utils.time_utils import study_day_bounds_utc
+
+    user, _, lesson, _, _ = course
+    previous_start, today_start = study_day_bounds_utc(user.timezone, offset_days=-1)
+    old_errors = [QuizErrorLog(
+        user_id=user.id, lesson_id=lesson.id, question_payload={},
+        answered_wrong_at=previous_start - timedelta(minutes=index + 1),
+    ) for index in range(5)]
+    resolved = QuizErrorLog(
+        user_id=user.id, lesson_id=lesson.id, question_payload={},
+        answered_wrong_at=previous_start - timedelta(hours=1), resolved_at=today_start,
+    )
+    db.session.add_all([*old_errors, resolved])
+    db.session.flush()
+    assert build_optional_error_review_item(user.id, db) is None
+    assert not should_show_error_review(user.id, db, now=today_start + timedelta(days=3, seconds=-1))
+    assert should_show_error_review(user.id, db, now=today_start + timedelta(days=3))
+
+    yesterday, today = [QuizErrorLog(
+        user_id=user.id, lesson_id=lesson.id, question_payload={}, answered_wrong_at=start,
+    ) for start in (previous_start, today_start)]
+    db.session.add_all([yesterday, today])
+    db.session.flush()
+    item = build_optional_error_review_item(user.id, db)
+    assert item.section == 'optional' and item.data['urgent'] and item.data['due']
+    assert get_review_pool(user.id, db) == [yesterday, *old_errors, today]
 
 
 def test_standalone_lab_and_typo_logging(course):

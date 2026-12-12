@@ -3,8 +3,8 @@
 Writes one ``QuizErrorLog`` row per incorrect quiz answer at grading time,
 and surfaces an unresolved pool to the dashboard when the trigger fires.
 
-Earlier study days are due at the next 02:00 boundary. The original size
-and cooldown thresholds also let an acute same-day backlog surface.
+Errors from the previous study day are due at the next 02:00 boundary.
+Other errors follow the usual backlog and cooldown thresholds.
 """
 from __future__ import annotations
 
@@ -321,16 +321,18 @@ def log_course_review(
     return log_quiz_errors_from_result(user_id, lesson.id, rows, result, db, source=source)
 
 
-def pending_errors_from_previous_days(user_id: int, db: Any, now: datetime | None = None) -> bool:
-    """Check due errors at the learner's 02:00 study-day boundary."""
+def pending_errors_from_previous_day(user_id: int, db: Any, now: datetime | None = None) -> bool:
+    """Check for open errors in the previous 02:00-to-02:00 study day."""
     tz_name = get_user_timezone_name(user_id, db)
-    start, _ = study_day_bounds_utc(tz_name, now_utc=now)
+    previous_start, today_start = study_day_bounds_utc(tz_name, offset_days=-1, now_utc=now)
     return db.session.query(QuizErrorLog.id).filter(
         QuizErrorLog.user_id == user_id,
         QuizErrorLog.resolved_at.is_(None),
-        QuizErrorLog.answered_wrong_at < start,
+        QuizErrorLog.answered_wrong_at >= previous_start,
+        QuizErrorLog.answered_wrong_at < today_start,
         current_error_revision_clause(),
     ).first() is not None
+
 
 def resolve_quiz_error(
     error_id: int,
@@ -398,10 +400,10 @@ def get_review_pool(
     db: Any,
     limit: Optional[int] = None,
 ) -> list[QuizErrorLog]:
-    """Return oldest unresolved errors, capped at ``limit``.
+    """Return unresolved errors, capped at ``limit``.
 
-    Ordered by ``created_at`` ascending so the review session surfaces
-    the stalest mistakes first. ``limit=None`` (default) scales the cap
+    The previous study day comes first, then older errors, then today's.
+    ``limit=None`` (default) scales the cap
     to the user's unresolved backlog via ``get_review_pool_size`` so the
     pool grows from 10 → 15 → 20 as errors accumulate.
     """
@@ -770,10 +772,10 @@ def should_show_error_review(
 ) -> bool:
     """Trigger logic for the conditional 4th baseline slot.
 
-    Earlier study days bypass the cooldown. For today's errors, apply the
-    existing backlog threshold and time since the last resolved error.
+    The previous study day bypasses the cooldown. Otherwise, apply the
+    backlog threshold and time since the last resolved error.
     """
-    if pending_errors_from_previous_days(user_id, db, now):
+    if pending_errors_from_previous_day(user_id, db, now):
         return True
     unresolved = count_unresolved(user_id, db)
     if unresolved < REVIEW_TRIGGER_MIN_UNRESOLVED:
