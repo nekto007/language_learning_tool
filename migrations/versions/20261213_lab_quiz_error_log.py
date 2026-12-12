@@ -4,7 +4,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = '20261213_lab_quiz_error_log'
-down_revision = '20261213_sent_text_log'
+down_revision = '20261213_curriculum_v2_schema'
 branch_labels = None
 depends_on = None
 
