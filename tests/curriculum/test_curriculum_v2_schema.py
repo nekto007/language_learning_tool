@@ -7,15 +7,16 @@ from flask_migrate import downgrade, stamp, upgrade
 from sqlalchemy.exc import IntegrityError
 
 from app.admin.site_settings import SETTING_DEFAULTS, SettingValidationError, validate_setting_value
-from app.curriculum.models import Module
+from app.auth.models import User
+from app.curriculum.models import CEFRLevel, Module
 from app.utils.db import db
 
 ENROLLMENT_FLAG = 'curriculum_v2_enrollment_enabled'
 VERSION_INDEX = 'idx_modules_curriculum_version_level_number'
 VERSION_COLUMNS = ['curriculum_version', 'level_id', 'number']
 LEGACY_INDEX = 'idx_modules_level_number'
-PREVIOUS_REVISION = '20261212_native_app_usage'
-REVISION = '20261212_curriculum_v2_schema'
+PREVIOUS_REVISION = '20261213_sent_text_log'
+REVISION = '20261213_curriculum_v2_schema'
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
 
@@ -33,6 +34,51 @@ def test_legacy_inserts_use_server_defaults(db_session) -> None:
 
     assert module == (1, 'published')
     assert user == (1, None, None)
+
+
+def test_orm_defaults_are_available_after_flush(db_session) -> None:
+    user = User(username='orm-enrollment', password_hash='hash', salt='salt')
+    level = CEFRLevel(code='A1', name='A1')
+    module = Module(level=level, number=1, title='A1.01')
+
+    # Column defaults are applied at INSERT, after object construction.
+    assert user.curriculum_version is None
+    assert module.curriculum_version is None
+    assert module.publication_status is None
+
+    db_session.add_all([user, module])
+    db_session.flush()
+
+    assert sa.inspect(user).attrs.curriculum_version.loaded_value == 1
+    assert sa.inspect(module).attrs.curriculum_version.loaded_value == 1
+    assert sa.inspect(module).attrs.publication_status.loaded_value == Module.PUBLICATION_STATUS_PUBLISHED
+
+
+def _assert_curriculum_checks(conn: sa.engine.Connection) -> None:
+    invalid_updates = (
+        ('ck_modules_curriculum_version', 'UPDATE modules SET curriculum_version = 3'),
+        ('ck_modules_publication_status', "UPDATE modules SET publication_status = 'private'"),
+        ('ck_users_curriculum_version', 'UPDATE users SET curriculum_version = 0'),
+        ('ck_users_curriculum_assignment_reason', "UPDATE users SET curriculum_assignment_reason = 'other'"),
+    )
+    for constraint, statement in invalid_updates:
+        with pytest.raises(IntegrityError, match=constraint), conn.begin_nested():
+            conn.execute(sa.text(statement))
+
+    conn.execute(sa.text("UPDATE modules SET curriculum_version = 2, publication_status = 'draft'"))
+    for reason in ('signup', 'zero_lessons_batch', 'admin', None):
+        conn.execute(sa.text("""
+            UPDATE users SET curriculum_version = 2, curriculum_assignment_reason = :reason
+        """), {'reason': reason})
+
+
+def test_create_all_enforces_curriculum_checks(db_session) -> None:
+    user = User(username='checked-enrollment', password_hash='hash', salt='salt')
+    module = Module(level=CEFRLevel(code='A1', name='A1'), number=1, title='A1.01')
+    db_session.add_all([user, module])
+    db_session.flush()
+
+    _assert_curriculum_checks(db_session.connection())
 
 
 def test_create_all_has_unique_module_version_index(db_session) -> None:
@@ -76,6 +122,7 @@ def _assert_upgraded_schema(conn: sa.engine.Connection) -> None:
     assert indexes[VERSION_INDEX]['unique']
     assert indexes[VERSION_INDEX]['column_names'] == VERSION_COLUMNS
     assert indexes[LEGACY_INDEX]['unique']
+    _assert_curriculum_checks(conn)
 
 
 def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
@@ -115,6 +162,8 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                     assert [column['name'] for column in inspector.get_columns('users')] == ['id']
                     assert [column['name'] for column in inspector.get_columns('modules')] == ['id', 'level_id', 'number']
                     assert [index['name'] for index in inspector.get_indexes('modules')] == [LEGACY_INDEX]
+                    assert inspector.get_check_constraints('users') == []
+                    assert inspector.get_check_constraints('modules') == []
 
                 upgrade(directory=MIGRATIONS, revision='head')
                 with engine.connect() as conn:

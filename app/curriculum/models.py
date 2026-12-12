@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
@@ -98,8 +99,10 @@ class Module(db.Model):
     id = Column(Integer, primary_key=True)
     level_id = Column(Integer, ForeignKey('cefr_levels.id', ondelete='CASCADE'), nullable=False)
     number = Column(Integer, nullable=False)  # Module number within the level
-    curriculum_version = Column(SmallInteger, nullable=False, server_default='1')
-    publication_status = Column(String(20), nullable=False, server_default=PUBLICATION_STATUS_PUBLISHED)
+    curriculum_version = Column(SmallInteger, nullable=False, default=1, server_default='1')
+    publication_status = Column(
+        String(20), nullable=False, default=PUBLICATION_STATUS_PUBLISHED, server_default=PUBLICATION_STATUS_PUBLISHED,
+    )
     title = Column(String(200), nullable=False)
     description = Column(Text)
     raw_content = Column(JSON)
@@ -117,6 +120,8 @@ class Module(db.Model):
     lessons = relationship('Lessons', back_populates='module', cascade='all, delete-orphan')
 
     __table_args__ = (
+        CheckConstraint('curriculum_version IN (1, 2)', name='ck_modules_curriculum_version'),
+        CheckConstraint("publication_status IN ('draft', 'published')", name='ck_modules_publication_status'),
         Index('idx_modules_level_number', 'level_id', 'number', unique=True),
         Index('idx_modules_curriculum_version_level_number', 'curriculum_version', 'level_id', 'number', unique=True),
         Index('idx_modules_level_id', 'level_id'),
