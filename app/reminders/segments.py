@@ -11,6 +11,7 @@ from app.admin.services.growth_service import acquisition, exclusion_reason, lea
 from app.auth.deletion_access import learning_enabled_user_filter
 from app.auth.models import User
 from app.daily_plan.models import DailyPlanLog
+from app.reminders.mailing_service import MAX_RECIPIENTS, email_cooldown_users
 from app.telegram.models import TelegramUser
 from app.utils.db import db
 from app.utils.time_utils import study_day_date_for_tz
@@ -24,9 +25,45 @@ PRESETS = {
 }
 FIELDS = {
     'signup_from', 'signup_to', 'inactive_min', 'inactive_max', 'activity',
-    'plan', 'plan_days', 'level', 'telegram', 'email', 'source', 'app_usage',
+    'plan', 'plan_days', 'level', 'telegram', 'email', 'source', 'app_usage', 'user_ids',
 }
 EMAIL_PATTERN = re.compile(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+')
+
+
+def resolve_user_ids(value: str) -> str:
+    """Resolve the operator's entries to sorted, stable account IDs."""
+    if len(value) > MAX_RECIPIENTS * 260:
+        raise ValueError('Список слишком длинный. Удалите повторяющиеся записи.')
+    tokens = {token.lower(): token for token in re.split(r'[\s,]+', value) if token}
+    if not tokens:
+        raise ValueError('Укажите хотя бы один ID или логин.')
+
+    by_token: dict[str, int] = {}
+    id_tokens: dict[str, int] = {}
+    names: set[str] = set()
+    for token in tokens:
+        if re.fullmatch(r'#?[0-9]+', token):
+            digits = token.removeprefix('#').lstrip('0')
+            if digits and len(digits) <= 10 and int(digits) <= 2147483647:
+                id_tokens[token] = int(digits)
+        elif not token.startswith('#') and len(token) <= 64:
+            names.add(token)
+    name = func.lower(User.username)
+    condition = User.id.in_(set(id_tokens.values())) | name.in_(names)
+    rows = db.session.query(User.id, name).filter(condition).all()
+    ids = {user_id for user_id, _ in rows}
+    by_token.update({token: user_id for token, user_id in id_tokens.items() if user_id in ids})
+    for user_id, username in rows:
+        if username in names:
+            by_token[username] = user_id if username not in by_token else 0
+    unknown = [token for token in tokens if not by_token.get(token)]
+    if unknown:
+        labels = ', '.join(tokens[token][:64] for token in unknown)
+        raise ValueError(f'ID или логины не найдены либо неоднозначны: {labels}.')
+    selected = sorted(set(by_token.values()))
+    if len(selected) > MAX_RECIPIENTS:
+        raise ValueError(f'В списке должно быть не больше {MAX_RECIPIENTS} учеников.')
+    return ' '.join(f'#{user_id}' for user_id in selected)
 
 
 def validate_filters(values: dict) -> dict:
@@ -34,6 +71,12 @@ def validate_filters(values: dict) -> dict:
         raise ValueError('Неизвестный фильтр.')
     result = {}
     for key, value in values.items():
+        if key == 'user_ids':
+            if value is not None and value != '':
+                if not isinstance(value, str):
+                    raise ValueError('Укажите ID или логины текстом.')
+                result[key] = resolve_user_ids(value)
+            continue
         if isinstance(value, str):
             value = value.strip()
         if value is None or value == '':
@@ -81,6 +124,8 @@ def learner_query() -> Query:
 def candidate_rows(filters: dict, now: datetime) -> list[tuple[User, TelegramUser | None]]:
     base = learner_query().outerjoin(TelegramUser, TelegramUser.user_id == User.id).add_entity(TelegramUser)
     base = base.filter(User.created_at <= now.replace(tzinfo=None))
+    if filters.get('user_ids'):
+        base = base.filter(User.id.in_(_selected_ids(filters)))
     for key, comparator in (('signup_from', User.created_at.__ge__), ('signup_to', User.created_at.__lt__)):
         if key in filters:
             day = date.fromisoformat(filters[key])
@@ -106,7 +151,13 @@ def latest_learning(users: list[User], now: datetime) -> dict[int, datetime]:
     return latest
 
 
-def select_recipients(filters: dict, channel: str, now: datetime) -> tuple[int, list[tuple[User, tuple[str, ...]]]]:
+def _selected_ids(filters: dict) -> list[int]:
+    return [int(token[1:]) for token in filters.get('user_ids', '').split()]
+
+
+def select_recipients(filters: dict, channel: str, now: datetime, *,
+                      channel_report: dict[int, tuple[tuple[str, ...], tuple[str, ...]]] | None = None,
+                      cooldown_at: datetime | None = None) -> tuple[int, list[tuple[User, tuple[str, ...]]]]:
     candidates = candidate_rows(filters, now)
     last = latest_learning([user for user, _ in candidates], now) if (
         {'activity', 'inactive_min', 'inactive_max'} & filters.keys()) else {}
@@ -119,6 +170,9 @@ def select_recipients(filters: dict, channel: str, now: datetime) -> tuple[int, 
                                    DailyPlanLog.secured_at <= now.replace(tzinfo=None))
                            .group_by(DailyPlanLog.user_id).all())
     matched, recipients = 0, []
+    cooldown = email_cooldown_users(
+        [user.id for user, _ in candidates if email_eligible(user)], cooldown_at or now,
+    ) if filters.get('user_ids') and 'email' in CHANNELS[channel] else set()
     for user, link in candidates:
         connected = bool(link and link.is_active)
         if filters.get('telegram') and connected != (filters['telegram'] == 'yes'):
@@ -145,6 +199,48 @@ def select_recipients(filters: dict, channel: str, now: datetime) -> tuple[int, 
                 continue
         matched += 1
         channels = eligible_channels(user, link, channel)
+        if user.id in cooldown:
+            channels = tuple(value for value in channels if value != 'email')
+        if channel_report is not None:
+            reasons = []
+            if 'email' in CHANNELS[channel] and 'email' not in channels:
+                if user.email_opted_out or not user.notify_email_reminders:
+                    reasons.append('Email · отписка или уведомления отключены')
+                elif not EMAIL_PATTERN.fullmatch(user.email or ''):
+                    reasons.append('Email · нет подходящего адреса')
+                elif user.id in cooldown:
+                    reasons.append('Email · действует пауза между письмами')
+            if 'telegram' in CHANNELS[channel] and 'telegram' not in channels:
+                reasons.append('Telegram · не подключён' if not connected else 'Telegram · уведомления отключены')
+            channel_report[user.id] = (channels, tuple(reasons))
         if channels:
             recipients.append((user, channels))
     return matched, recipients
+
+
+def select_mailing_audience(filters: dict, channel: str, now: datetime, scheduled: datetime
+                           ) -> tuple[int, list[tuple[User, tuple[str, ...]]], dict | None]:
+    ids = _selected_ids(filters)
+    if not ids:
+        matched, recipients = select_recipients(filters, channel, now)
+        return matched, recipients, None
+
+    details = {}
+    matched, recipients = select_recipients(filters, channel, now, channel_report=details, cooldown_at=scheduled)
+    overrides = load_overrides(db.session)
+    permitted = learning_enabled_user_filter()
+    users = db.session.query(User, permitted.label('learning_enabled')).filter(User.id.in_(ids)).order_by(User.id)
+    exclusions = []
+    found = 0
+    for user, learning_enabled in users:
+        found += 1
+        channels, reasons = details.get(user.id, ((), ()))
+        if user.id not in details:
+            excluded = exclusion_reason({'id': user.id, 'username': user.username, 'is_admin': user.is_admin}, overrides)
+            reason = excluded or ('Аккаунт неактивен' if not user.active else
+                                  'Аккаунт ожидает удаления' if not learning_enabled else
+                                  'Не соответствует другим условиям сегмента')
+            reasons = (reason,)
+        if reasons:
+            exclusions.append({'id': user.id, 'name': user.username, 'channels': channels, 'reasons': reasons})
+    return matched, recipients, {'found': found, 'exclusions': exclusions}

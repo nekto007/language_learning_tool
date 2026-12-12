@@ -95,19 +95,30 @@ def claim_day(user: User, rule: str, now: datetime) -> bool:
     return True
 
 
-def email_cooldown(user_id: int, now: datetime) -> bool:
+def _email_cooldown_queries(now: datetime) -> tuple:
     from app.achievements.models import StreakEvent
 
     cutoff = naive(now - timedelta(hours=COOLDOWN_HOURS))
-    old_manual = db.session.query(ReminderLog.id).filter_by(user_id=user_id).filter(ReminderLog.sent_at > cutoff)
-    old_auto = db.session.query(StreakEvent.id).filter_by(user_id=user_id, event_type='reengagement_email').filter(
+    old_manual = db.session.query(ReminderLog.user_id).filter(ReminderLog.sent_at > cutoff)
+    old_auto = db.session.query(StreakEvent.user_id).filter_by(event_type='reengagement_email').filter(
         StreakEvent.created_at > cutoff,
     )
-    deliveries = db.session.query(MailingDelivery.id).join(MailingRun).filter(
-        MailingDelivery.user_id == user_id, MailingDelivery.channel == 'email',
+    deliveries = db.session.query(MailingDelivery.user_id).join(MailingRun).filter(
+        MailingDelivery.channel == 'email',
         MailingDelivery.claimed_at > cutoff, MailingRun.is_test.is_(False),
     )
-    return any(query.first() is not None for query in (old_manual, old_auto, deliveries))
+    return (old_manual, ReminderLog.user_id), (old_auto, StreakEvent.user_id), (deliveries, MailingDelivery.user_id)
+
+
+def email_cooldown(user_id: int, now: datetime) -> bool:
+    return any(query.filter(column == user_id).first() is not None for query, column in _email_cooldown_queries(now))
+
+
+def email_cooldown_users(user_ids: list[int], now: datetime) -> set[int]:
+    if not user_ids:
+        return set()
+    return {user_id for query, column in _email_cooldown_queries(now)
+            for user_id, in query.filter(column.in_(user_ids)).distinct()}
 
 
 def summarize(run_ids: list[int], now: datetime) -> dict:

@@ -5,6 +5,8 @@
   <h1>Подтверждение рассылки</h1>
   <p>Получателей: <strong>{{ count }}</strong>. Канал: {{ {'email':'Email','telegram':'Telegram','both':'Email и Telegram'}[channel] }}.</p>
   <p>{% for key, count in counts.items() %}{{ "Email" if key == "email" else "Telegram" }}: {{ count }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% include 'admin/mailings/_list_report.html' %}
+  {% if token %}
   <p>Отправка начнётся {{ 'с ' ~ values.schedule ~ ' UTC' if values.schedule else 'в ближайшее окно получателей' }}. Привязка, отписка и пауза между письмами проверяются перед отправкой.</p>
   <form method="post" action="{{ url_for('.compose') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -13,5 +15,9 @@
     <button class="btn btn-primary" name="action" value="launch">Поставить в очередь</button>
     <a href="{{ url_for('.index') }}" class="btn btn-outline-secondary">Отмена</a>
   </form>
+  {% else %}
+    <p>По выбранным условиям нет получателей.</p>
+    <a href="{{ url_for('.index') }}">К рассылкам</a>
+  {% endif %}
 </section>
 {% endblock %}

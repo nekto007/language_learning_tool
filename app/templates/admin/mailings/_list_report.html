@@ -1,0 +1,17 @@
+{% if list_report %}
+<section aria-labelledby="mailings-list-report">
+  <h2 id="mailings-list-report" class="h5">Ученики по списку</h2>
+  <p>Найдено по списку: <strong>{{ list_report.found }}</strong>.</p>
+  {% if list_report.exclusions %}
+    <p>Исключения по получателям и каналам</p>
+    <ul class="text-break">
+      {% for entry in list_report.exclusions %}
+      <li><strong>{{ entry.name }} · №{{ entry.id }}</strong>
+        <span>{{ entry.reasons|join('; ') }}</span>.
+        {% if entry.channels %}Получит через {{ 'Email' if entry.channels[0] == 'email' else 'Telegram' }}.{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+{% endif %}

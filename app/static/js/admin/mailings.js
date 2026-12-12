@@ -6,8 +6,8 @@ if (composer) {
     const status = composer.querySelector('[data-recipient-count]');
     const preview = composer.querySelector('[data-recipients]');
     const users = composer.querySelector('[data-preview-user]');
-    const fields = ['preset', 'segment_id', 'channel', ...['signup_from', 'signup_to', 'activity', 'inactive_min',
-        'inactive_max', 'plan', 'plan_days', 'level', 'telegram', 'email', 'source', 'app_usage'].map((name) => 'filter_' + name)];
+    const fields = ['preset', 'segment_id', 'channel', 'schedule', ...['signup_from', 'signup_to', 'activity', 'inactive_min',
+        'inactive_max', 'plan', 'plan_days', 'level', 'telegram', 'email', 'source', 'app_usage', 'user_ids'].map((name) => 'filter_' + name)];
     let request;
     let timer;
 
@@ -21,11 +21,20 @@ if (composer) {
             if (field.value) params.set(name, field.value);
         }
         try {
-            const response = await fetch(`${composer.dataset.audience}?${params}`, {signal: controller.signal});
+            let response;
+            if (params.has('filter_user_ids')) {
+                params.set('action', 'audience');
+                params.set('csrf_token', composer.elements.namedItem('csrf_token').value);
+                response = await fetch(composer.getAttribute('action'), {method: 'POST', body: params,
+                    headers: {'Accept': 'application/json'}, signal: controller.signal});
+            } else {
+                response = await fetch(`${composer.dataset.audience}?${params}`, {signal: controller.signal});
+            }
             const data = await response.json();
             if (controller.signal.aborted) return;
-            if (!response.ok) throw new Error(data.error);
-            status.textContent = `По фильтрам: ${data.matched}. Доступно: ${data.eligible}. Email: ${data.counts.email}, Telegram: ${data.counts.telegram}.`
+            if (!response.ok) throw new Error(data.error || 'Не удалось рассчитать аудиторию.');
+            status.textContent = (data.list_found === null ? '' : `Найдено по списку: ${data.list_found}. `)
+                + `По фильтрам: ${data.matched}. Доступно: ${data.eligible}. Email: ${data.counts.email}, Telegram: ${data.counts.telegram}.`
                 + (data.eligible > data.limit ? ` Уточните фильтры. Лимит: ${data.limit}.` : '');
             const selected = users.value;
             preview.replaceChildren();

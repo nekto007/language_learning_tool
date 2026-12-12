@@ -37,6 +37,10 @@
       <label>Источник регистрации<input name="filter_source" maxlength="100" class="form-control" placeholder="Например, Threads"></label>
       <label>Канал<select name="channel" class="form-select"><option value="email">Email</option><option value="telegram">Telegram</option><option value="both">Оба</option></select></label>
     </div>
+    <label for="mailings-user-list">Ученики по списку</label>
+    <textarea id="mailings-user-list" class="form-control" name="filter_user_ids" rows="3"
+              aria-describedby="mailings-user-list-help" placeholder="&#35;123, 456, login"></textarea>
+    <p id="mailings-user-list-help" class="form-text mt-0">До {{ recipient_limit }} учеников. Разделяйте ID или логины пробелами, запятыми или переносами строк.</p>
     <p class="form-text">Фильтры применяются вместе. Параметры готового сегмента можно уточнить перед отправкой.</p>
     <button type="button" class="btn btn-outline-secondary" data-refresh>Обновить аудиторию</button>
     <p data-recipient-count role="status">Считаем получателей…</p>
@@ -129,4 +133,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='3') }}" defer></script>{% endblock %}
+{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='4') }}" defer></script>{% endblock %}
