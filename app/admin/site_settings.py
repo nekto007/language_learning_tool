@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 # Values are stored as TEXT; callers cast to the appropriate type.
 SETTING_DEFAULTS: dict[str, str] = {
     # Feature flags
+    'curriculum_v2_enrollment_enabled': 'false',
     'daily_race_enabled': 'true',
     'sentence_translation_daily_limit': '50',
     'streak_shield_enabled': 'true',
@@ -75,6 +76,10 @@ SETTING_DEFAULTS: dict[str, str] = {
 # SETTING_DEFAULTS exactly; an entry missing from SETTING_META falls back
 # to type='str' with no description.
 SETTING_META: dict[str, dict[str, str]] = {
+    'curriculum_v2_enrollment_enabled': {
+        'type': 'bool',
+        'description': 'Разрешает назначение новой версии курса ученикам.',
+    },
     'sentence_translation_daily_limit': {
         'type': 'int', 'min': '0',
         'description': 'Лимит новых машинных переводов на ученика за учебный день.',

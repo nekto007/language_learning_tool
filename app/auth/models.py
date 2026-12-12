@@ -7,7 +7,21 @@ from datetime import datetime, timezone
 
 from flask import current_app
 from flask_login import UserMixin
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, desc, false
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    Text,
+    desc,
+    false,
+)
 from sqlalchemy.orm import relationship
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -22,6 +36,10 @@ def _generate_referral_code() -> str:
 
 class User(db.Model, UserMixin):
     __tablename__ = 'users'
+
+    CURRICULUM_ASSIGNMENT_REASON_SIGNUP = 'signup'
+    CURRICULUM_ASSIGNMENT_REASON_ZERO_LESSONS_BATCH = 'zero_lessons_batch'
+    CURRICULUM_ASSIGNMENT_REASON_ADMIN = 'admin'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     username = Column(String(64), unique=True, nullable=False)
@@ -38,6 +56,10 @@ class User(db.Model, UserMixin):
     placement_pending_level = Column(String(4), nullable=True)
     placement_pending_on = Column(Date, nullable=True)
     onboarding_focus = Column(String(100), nullable=True)  # Study focus chosen during onboarding
+
+    curriculum_version = Column(SmallInteger, nullable=False, default=1, server_default='1')
+    curriculum_assigned_at = Column(DateTime(timezone=False), nullable=True)  # Naive UTC
+    curriculum_assignment_reason = Column(String(32), nullable=True)
 
     # Referral system
     referral_code = Column(String(16), unique=True, nullable=True, default=_generate_referral_code)
@@ -98,6 +120,12 @@ class User(db.Model, UserMixin):
     referred_by = relationship('User', remote_side='User.id', foreign_keys=[referred_by_id])
 
     __table_args__ = (
+        CheckConstraint('curriculum_version IN (1, 2)', name='ck_users_curriculum_version'),
+        CheckConstraint(
+            "curriculum_assignment_reason IS NULL "
+            "OR curriculum_assignment_reason IN ('signup', 'zero_lessons_batch', 'admin')",
+            name='ck_users_curriculum_assignment_reason',
+        ),
         Index('idx_user_username', 'username'),
         Index('idx_user_email', 'email'),
     )
