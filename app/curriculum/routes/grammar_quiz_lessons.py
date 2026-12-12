@@ -24,6 +24,7 @@ from app.curriculum.routes.lessons import (
     _locked_grammar_submission_lesson,
     _lock_final_test_submission,
     is_lesson_retry_requested,
+    legacy_gap_check_token,
     lessons_bp,
     retry_display_progress,
 )
@@ -626,6 +627,8 @@ def _quiz_display_context(lesson, questions: list[dict]) -> dict:
         'option_label': lambda value: localized_option(value, lesson),
         'boolean_option_labels': {value: localized_option(value, lesson) for value in ('true', 'false')},
     }
+    if any(row.get('type') in BLANK_TYPES and not row.get('options') for row in questions):
+        context['legacy_gap_token'] = legacy_gap_check_token(lesson)
     if lesson.type == 'dialogue_completion_quiz':
         lesson_instruction, item_instructions = _dialogue_lesson_instruction(questions)
         context['lesson_instruction'] = lesson_instruction
@@ -1034,6 +1037,7 @@ def render_final_test_lesson(lesson):
     return render_template(
         'curriculum/lessons/final_test.html',
         lesson=lesson,
+        legacy_gap_token=legacy_gap_check_token(lesson),
         questions=questions,
         exercises=questions,
         sections=sections_meta,

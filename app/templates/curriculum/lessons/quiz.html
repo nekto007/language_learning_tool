@@ -1155,29 +1155,42 @@ window.QuizApp = {
     this.showFeedback(questionIndex, isCorrect, correctAnswer);
   },
 
-  submitTextAnswer(questionIndex) {
+  async submitTextAnswer(questionIndex) {
     const input = document.getElementById(`text-answer-${questionIndex}`);
     const answer = input.value.trim();
-
-    if (!answer) {
-      input.classList.add('is-invalid');
+    if (!answer || input.disabled) {
+      if (!answer) input.classList.add('is-invalid');
       return;
     }
-
-    input.disabled = true;
-    document.querySelector(`.text-submit-btn[data-question="${questionIndex}"]`).disabled = true;
+    const button = document.querySelector(`.text-submit-btn[data-question="${questionIndex}"]`);
+    input.disabled = button.disabled = true;
 
     const question = window.quizData.questions[questionIndex];
-
-    // Get correct answer from various possible fields
-    let correctAnswer = question.correct_answer || question.answer || question.correct;
-    
-    const isCorrect = quizTextEquals(answer, question, correctAnswer) || matchesCompletedBlank(answer, question);
+    const correctAnswer = question.correct_answer ?? question.answer ?? question.correct;
+    let isCorrect, writtenFeedback;
+    if (['fill_blank', 'fill-blank', 'fill_in_blank', 'fill-in-blank'].includes(question.type) && !question.options?.length) {
+      try {
+        writtenFeedback = await window.AnswerDiff.checkLegacyGap(
+          {{ url_for('curriculum_lessons.check_legacy_gap', lesson_id=lesson.id)|tojson }},
+          {{ legacy_gap_token|default(none)|tojson }}, questionIndex, answer
+        );
+        isCorrect = writtenFeedback.correct;
+      } catch (_) {
+        input.disabled = button.disabled = false;
+        input.setCustomValidity(window.I18N.answer_check_failed);
+        input.reportValidity();
+        input.addEventListener('input', () => input.setCustomValidity(''), {once: true});
+        return;
+      }
+    } else {
+      isCorrect = quizTextEquals(answer, question, correctAnswer);
+    }
 
     this.state.answers[questionIndex] = {
       value: answer,
       text: answer,
-      correct: isCorrect
+      correct: isCorrect,
+      writtenFeedback
     };
 
     this.showFeedback(questionIndex, isCorrect, correctAnswer);
@@ -1288,16 +1301,20 @@ window.QuizApp = {
       // Don't show user answer for matching, reorder, transformation - it's already visually shown
       const hideUserAnswer = ['matching', 'reorder', 'ordering', 'transformation'].includes(question.type);
 
-      if (userText && !hideUserAnswer) {
-        textEl.innerHTML += `{{ _("Ваш ответ:") }} <strong>${displayQuizAnswer(userText)}</strong><br>`;
+      if (!userAnswer?.writtenFeedback) {
+        if (userText && !hideUserAnswer) {
+          textEl.innerHTML += `{{ _("Ваш ответ:") }} <strong>${displayQuizAnswer(userText)}</strong><br>`;
+        }
+        textEl.innerHTML += `{{ _("Правильный ответ:") }} <strong>${displayQuizAnswer(correctText)}</strong>`;
       }
-      textEl.innerHTML += `{{ _("Правильный ответ:") }} <strong>${displayQuizAnswer(correctText)}</strong>`;
 
       // Add explanation if available
       if (question.explanation) {
         textEl.innerHTML += `<br><br><strong>{{ _("Объяснение:") }}</strong> ${question.explanation}`;
       }
     }
+
+    if (userAnswer?.writtenFeedback) window.AnswerDiff.append(textEl, userAnswer.writtenFeedback);
 
     // The spoken sentence is answer feedback, separate from the displayed
     // question/statement. Its meaning must not become a pre-answer hint.

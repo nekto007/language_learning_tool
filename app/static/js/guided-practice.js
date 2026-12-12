@@ -435,7 +435,7 @@
     renderResultActions();
   };
   const dispute = (parent, q, feedback) => {
-    if (feedback.correct || feedback.translation_needs_english || root.dataset.reviewOnly === 'true'
+    if (feedback.correct || feedback.translation_needs_english || (root.dataset.reviewOnly === 'true' || root.dataset.errorReview === 'true')
         || (!q.web_translation_dispute && !['quiz', 'grammar', 'translation_quiz'].includes(lesson.type))) return;
     const answer = state.answers[q.id];
     if (typeof answer !== 'string' || !answer.trim()) return;
@@ -2401,12 +2401,13 @@
       return;
     }
     if (feedback) {
+      if (!lessonCardLayout && !translationPractice) window.AnswerDiff.append(questionCard, feedback);
       if (translationPractice) {
         const detail = feedback.web_translation_feedback || {};
         const issue = detail.issue || (feedback.translation_needs_english ? 'english_required'
           : !feedback.correct && isChoiceQuestion(q) ? 'choice' : null);
-        const supportedReport = translationQuizLayout || (q.web_translation_dispute && lesson.web_round
-          && (feedback.answer || '').length <= 500 && !/[<>\x00-\x1f]/.test(feedback.answer || ''));
+        const supportedReport = root.dataset.errorReview !== 'true' && (translationQuizLayout || (q.web_translation_dispute && lesson.web_round
+          && (feedback.answer || '').length <= 500 && !/[<>\x00-\x1f]/.test(feedback.answer || '')));
         const canReport = supportedReport && !feedback.correct && !issue
           && /[a-z]/i.test(feedback.answer || '') && root.dataset.reviewOnly !== 'true';
         const box = window.TranslationFeedback.render(node('div'), {
@@ -2421,11 +2422,12 @@
         questionCard.append(box);
       } else if (lessonCardLayout) {
         const correcting = state.roundPhase === 'correction' || isCorrection();
-        const acceptedTypo = completionLayout && feedback.correct && feedback.accepted_typo;
+        const acceptedTypo = feedback.correct && feedback.typo;
         const box = answerVerdict(feedback.correct,
           feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!')
             : 'Пока неверно');
-        if (!feedback.correct && feedback.expected && !dialogueLayout && !listeningLayout && !audioBlankLayout) {
+        const hasDiff = window.AnswerDiff.append(box, feedback);
+        if (!hasDiff && !feedback.correct && feedback.expected && !dialogueLayout && !listeningLayout && !audioBlankLayout) {
           if (orderingLayout) {
             box.append(node('p', 'Правильный порядок', 'grammar-verdict__label'),
               node('p', feedback.expected));
@@ -2449,19 +2451,16 @@
         if (quizFamily) quizContext(box, feedback);
         dispute(box, q, feedback);
         questionCard.append(box);
-        if (acceptedTypo) {
-          const spelling = node('aside', null, 'sentence-practice-spelling');
-          spelling.append(node('strong', 'Обратите внимание на написание'),
-            node('p', `${feedback.answer} → ${feedback.accepted_form}`));
-          questionCard.append(spelling);
-        }
       } else if (compactLayout || completionLayout || audioBlankLayout || dictationLayout || orderingLayout || translationLayout) {
         appendReadingFeedback(questionCard, q, feedback, {reference});
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');
         box.setAttribute('role', 'status');
         box.append(node('h3', feedback.correct ? 'Верно' : 'Разберём ответ', 'h5'));
-        if (!feedback.correct) { if (!isCorrection()) box.append(node('p', 'Образец: ' + feedback.expected)); box.append(node('p', feedback.explanation)); }
+        if (!feedback.correct) {
+          if (!isCorrection() && !Array.isArray(feedback.diff)) box.append(node('p', 'Образец: ' + feedback.expected));
+          if (feedback.explanation) box.append(node('p', feedback.explanation));
+        }
         dispute(box, q, feedback);
         screen.append(box);
       }

@@ -435,6 +435,7 @@ async function checkItem(idx) {
       input.select();
     }
   }
+  window.AnswerDiff?.append(document.getElementById('feedback-' + idx), resp);
   _updateProgress();
   _updateProgressLabel();
   _saveState();
@@ -636,7 +637,9 @@ function _restoreCompleted(grading) {
       _lockGivenUp(i);
       _showCorrection(i, res.user_answer || '', expected);
     }
+    window.AnswerDiff?.append(document.getElementById('feedback-' + i), res);
   });
+
   _updateProgress();
   _updateProgressLabel();
   // Render the final summary panel right away.

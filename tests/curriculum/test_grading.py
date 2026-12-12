@@ -101,7 +101,8 @@ def test_quiz_submission_fill_in_blank_strict():
 def test_quiz_submission_fill_in_blank_does_not_accept_wrong_word():
     questions = [{"type": "fill_in_blank", "answer": "apple"}]
     result = process_quiz_submission(questions, {0: "aple"})
-    assert result["correct_answers"] == 0
+    assert result["correct_answers"] == 1
+    assert result["feedback"]["0"]["typo"] is True
     result = process_quiz_submission(questions, {0: "banana"})
     assert result["correct_answers"] == 0
 

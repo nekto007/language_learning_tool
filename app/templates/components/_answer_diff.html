@@ -1,0 +1,14 @@
+{% macro answer_diff(feedback, correct) %}
+{% if feedback.diff is defined and (feedback.typo or not correct) %}
+<div class="answer-diff">
+  {% if feedback.typo %}<strong>{{ _('Засчитано, но проверьте написание') }}</strong>{% endif %}
+  <p>{{ _('Ваш ответ:') }} {% for segment in feedback.diff -%}
+    {%- if segment.kind == 'missing' -%}<ins class="answer-diff__missing" title="{{ _('Пропущено') }}">{{ segment.text }}</ins>
+    {%- elif segment.kind == 'extra' -%}<del class="answer-diff__extra" title="{{ _('Лишнее') }}">{{ segment.text }}</del>
+    {%- else -%}<span class="answer-diff__{{ segment.kind }}"{% if segment.kind == 'wrong' %} title="{{ _('Ошибка') }}"{% endif %}>{{ segment.text }}</span>
+    {%- endif -%}
+  {%- endfor %}</p>
+  <p>{{ _('Правильная форма:') }} {{ feedback.expected }}</p>
+</div>
+{% endif %}
+{% endmacro %}

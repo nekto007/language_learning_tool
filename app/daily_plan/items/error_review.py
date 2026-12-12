@@ -9,7 +9,8 @@ nags users with minor backlogs:
   lesson attempts in a row. This is the "acute" tier.
 - ``optional`` when unresolved ≥ 5 (legacy trigger). Surfaces in the
   bonus list so users with smaller backlogs can pick it up voluntarily.
-- Skipped entirely when unresolved < 5 OR the cooldown has not elapsed.
+- Errors from an earlier study day qualify immediately, regardless of backlog or cooldown.
+- The minimum and cooldown apply when every unresolved error is from today.
 
 The orchestrator inspects ``count_unresolved`` and ``had_recent_failures``
 to decide which tier (or skip) — the builder itself simply builds an item
@@ -25,11 +26,12 @@ from typing import Any, Optional
 from app.daily_plan.items import PlanItem
 from app.daily_plan.linear.context import LinearSlotKind, build_slot_url
 from app.daily_plan.linear.errors import (
-    REVIEW_TRIGGER_COOLDOWN,
     REVIEW_TRIGGER_MIN_UNRESOLVED,
     count_unresolved,
     get_last_resolved_at,
+    get_review_cooldown,
     get_review_pool_size,
+    pending_errors_from_previous_days,
     should_show_error_review,
 )
 
@@ -72,6 +74,8 @@ def determine_section(user_id: int, db: Any) -> Optional[str]:
         ``'optional'`` — unresolved ≥ 5 AND cooldown elapsed.
         ``None``       — below trigger, skip entirely.
     """
+    if pending_errors_from_previous_days(user_id, db):
+        return 'required'
     if not should_show_error_review(user_id, db):
         return None
     unresolved = count_unresolved(user_id, db)
@@ -106,7 +110,7 @@ def build_error_review_item(
         elapsed_seconds = max(0.0, elapsed.total_seconds())
         hours_since_resolved = int(elapsed_seconds // 3600)
         last_resolved_iso = last_resolved_aware.isoformat()
-        remaining = REVIEW_TRIGGER_COOLDOWN.total_seconds() - elapsed_seconds
+        remaining = get_review_cooldown(unresolved).total_seconds() - elapsed_seconds
         if remaining > 0:
             cooldown_remaining_hours = int(math.ceil(remaining / 3600))
 
@@ -114,7 +118,7 @@ def build_error_review_item(
         id='error_review:global',
         section=section,  # type: ignore[arg-type]
         kind='error_review',
-        title=f'Разбор ошибок ({unresolved})',
+        title=f'Работа над ошибками ({unresolved})',
         subtitle=f'{pool_size} вопросов · {unresolved} в очереди',
         lesson_type=None,
         eta_minutes=_ERROR_REVIEW_ETA_MINUTES,
@@ -160,6 +164,9 @@ def build_optional_error_review_item(
     data = dict(item.data or {})
     data['tier'] = section
     data['urgent'] = section == 'required'
+    data['due'] = pending_errors_from_previous_days(user_id, db)
+    if data['due']:
+        data['cooldown_remaining_hours'] = 0
     return replace(item, data=data)
 
 

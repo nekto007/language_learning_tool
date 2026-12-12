@@ -338,7 +338,8 @@ def test_requeue_reload_receipt_and_weighted_progress(web_round: dict[str, Any])
     progress = LessonProgress.query.filter_by(user_id=r['user'].id, lesson_id=r['lesson'].id).one()
     attempt = LessonAttempt.query.filter_by(user_id=r['user'].id, lesson_id=r['lesson'].id).one()
     assert (progress.last_score, progress.best_score, attempt.score, progress.status) == (86, 86, 86, 'completed')
-    assert QuizErrorLog.query.filter_by(user_id=r['user'].id, lesson_id=r['lesson'].id, resolved_at=None).count() == 0
+    errors = QuizErrorLog.query.filter_by(user_id=r['user'].id, lesson_id=r['lesson'].id, resolved_at=None).all()
+    assert {error.question_payload['question_index'] for error in errors} == {3, 4, 5, 6}
     assert UserStatistics.query.filter_by(user_id=r['user'].id).one().total_xp == 9
     assert document(r, '&round=' + recovered['web_round']['id'])['web_round']['result'] == result
 
@@ -493,16 +494,17 @@ def test_web_sentence_masks_are_requested_and_typo_records_accepted_form(web_rou
 
     first = send(web_round, doc, 0, '0', 'Say hello to them.')
     assert first.json['feedback']['correct'] is False
-    typo = send(web_round, doc, 1, '1', 'can').json['feedback']
-    assert (typo['correct'], typo['accepted_typo'], typo['accepted_form']) == (True, True, "can't")
+    missing = send(web_round, doc, 1, '1', 'can').json['feedback']
+    assert (missing['correct'], missing['typo'], missing['expected']) == (False, False, "can't")
     assert send(web_round, doc, 2, '2', 'how are you').json['feedback']['accepted_typo'] is False
     alias = send(web_round, doc, 3, '3', 'teach').json['feedback']
     assert (alias['correct'], alias['accepted_typo'], alias['accepted_form']) == (True, False, 'teach')
-    done = send(web_round, doc, 4, '0', 'helo').json
+    send(web_round, doc, 4, '0', 'helo')
+    done = send(web_round, doc, 5, '1', "can't").json
     assert (done['feedback']['correct'], done['feedback']['accepted_form'], done['feedback']['accepted_typo']) == (
-        True, 'hello', True,
+        True, "can't", False,
     )
-    assert done['round']['result']['score'] == 95
+    assert done['round']['result']['score'] == 90
     assert done['round']['result']['feedback'][0]['web_resolution']['answer'] == 'hello'
 
 

@@ -10,6 +10,13 @@ JS-set CTA read identically.
 See docs/design/lesson-completion-contract.md §2.4. #}
 <script nonce="{{ csp_nonce }}">
 window.I18N = Object.assign(window.I18N || {}, {
+  answer_typo: {{ _('Засчитано, но проверьте написание')|tojson }},
+  answer_given: {{ _('Ваш ответ:')|tojson }},
+  answer_expected: {{ _('Правильная форма:')|tojson }},
+  answer_check_failed: {{ _('Не удалось проверить ответ. Попробуйте ещё раз.')|tojson }},
+  answer_diff_missing: {{ _('Пропущено')|tojson }},
+  answer_diff_extra: {{ _('Лишнее')|tojson }},
+  answer_diff_wrong: {{ _('Ошибка')|tojson }},
   plan_next: {{ _('Следующий урок плана')|tojson }},
   dashboard: {{ _('На дашборд')|tojson }},
   back_to_daily_plan: {{ _('К плану дня')|tojson }},

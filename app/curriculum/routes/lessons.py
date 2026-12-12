@@ -464,6 +464,50 @@ def update_lesson_progress(lesson_id):
         return jsonify({'success': False, 'error': 'Server error'}), 500
 
 
+def legacy_gap_check_token(lesson: 'Lessons') -> str:
+    """Bind the written-answer preview to a legacy page already opened by the learner."""
+    from app.api.native_lessons import _digest, _signer
+    from app.api.native_content import content_for
+
+    return _signer().dumps({'legacy_gap': lesson.id, 'user': current_user.id,
+                            'revision': _digest(content_for(lesson))})
+
+
+@lessons_bp.post('/api/lesson/<int:lesson_id>/legacy-gap')
+@login_required
+@limiter.limit("120 per minute", key_func=get_authenticated_user_key)
+@require_lesson_access
+def check_legacy_gap(lesson_id: int) -> Response | tuple[Response, int]:
+    from itsdangerous import BadSignature
+    from app.api.native_content import content_for, rows_for
+    from app.api.native_lessons import _digest, _signer
+    from app.curriculum.blank_answers import BLANK_TYPES, canonical_blank_key
+    from app.curriculum.grading import gap_feedback, grade_blank_row
+
+    lesson = Lessons.query.get_or_404(lesson_id)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(success=False), 400
+    index, answer, token = body.get('index'), body.get('answer'), body.get('token')
+    if (type(index) is not int or index < 0 or not isinstance(answer, str) or not answer.strip()
+            or len(answer) > 20000 or not isinstance(token, str)):
+        return jsonify(success=False), 400
+    try:
+        scope = _signer().loads(token, max_age=21600)
+    except BadSignature:
+        return jsonify(success=False), 409
+    content = content_for(lesson)
+    if scope != {'legacy_gap': lesson.id, 'user': current_user.id, 'revision': _digest(content)}:
+        return jsonify(success=False), 409
+    rows = rows_for(lesson, content)
+    if index >= len(rows) or rows[index].get('type') not in BLANK_TYPES or rows[index].get('options'):
+        return jsonify(success=False), 400
+    row = rows[index]
+    checked = grade_blank_row(answer, row, canonical_blank_key(row))
+    fields = {'typo': checked['typo']} if lesson.type == 'final_test' else gap_feedback(checked)
+    return jsonify(success=True, correct=checked['correct'], **fields)
+
+
 @lessons_bp.route('/api/lesson/<int:lesson_id>/check-item', methods=['POST'])
 @login_required
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
@@ -473,9 +517,8 @@ def check_sentence_completion_item(lesson_id):
 
     The expected answer is NOT sent to the client in the page (no data-answer
     attribute). The client posts {index, answer, final} on each blur/Enter and
-    this endpoint returns {correct: bool}. The canonical answer is included ONLY
-    when the learner already solved it (correct) or signalled give-up
-    (``final=true`` after MAX_ATTEMPTS) — a pending item's answer is never leaked.
+    the endpoint returns the written verdict and its feedback. The legacy
+    ``answer`` field still follows the solved or give-up contract.
     Rate-limited to blunt brute-force extraction via crafted requests.
     """
     lesson = Lessons.query.get_or_404(lesson_id)
@@ -501,7 +544,9 @@ def check_sentence_completion_item(lesson_id):
     if idx < 0 or idx >= len(items):
         return jsonify({'success': False, 'error': 'index_out_of_range'}), 400
 
-    from app.curriculum.grading import _strict_text_match, _normalize_answer
+    from app.curriculum.grading import (
+        _normalize_answer, _quiz_text_candidates, _strict_text_match, gap_feedback, grade_gap_answer,
+    )
     item = items[idx]
     if lesson.type == 'translation' and content.get('mode') in ('open', 'rubric'):
         from app.curriculum.translation_review import review_item
@@ -545,6 +590,7 @@ def check_sentence_completion_item(lesson_id):
             extra = [translation_reference(str(value), russian)[0] for value in extra]
     candidates = [canonical] + [str(a) for a in extra if str(a).strip()]
     user_answer = str(data.get('answer', ''))
+    checked = {}
     if is_collocation:
         # A matching game has a CLOSED answer set, so grade by exact normalized
         # equality (matching the authoritative /submit grader). _strict_text_match's
@@ -555,9 +601,13 @@ def check_sentence_completion_item(lesson_id):
         )
         if not is_correct and user_answer.strip():
             _record_collocation_miss(current_user.id, lesson.id, idx)
+    elif lesson.type in ('sentence_completion', 'audio_fill_blank') and not item.get('options'):
+        checked = grade_gap_answer(user_answer, _quiz_text_candidates(item, canonical),
+                                   exact=item.get('exact_answer') is True)
+        is_correct = checked['correct']
     else:
         is_correct = _strict_text_match(user_answer, candidates)
-    resp = {'success': True, 'correct': is_correct}
+    resp = {'success': True, 'correct': is_correct, **gap_feedback(checked)}
     if lesson.type == 'translation':
         from app.curriculum.translation_feedback import translation_verdict
         from app.curriculum.translation_help import mark_legacy_check
@@ -1454,6 +1504,7 @@ def _process_dictation_submission(lesson: 'Lessons', user_id: int, data: dict) -
         grade = grade_dictation_gaps(
             batch_answers, [{'answer': item['display']} for item in word_items], passing_score=passing,
         )
+        grade['gap_answers'] = batch_answers
         user_text = ' '.join(batch_answers)
     else:
         grade = grade_dictation(user_text, reference_text, hint_chars, passing_score=passing)

@@ -96,6 +96,8 @@ def _error_candidates(user_id: int, db: Any) -> list[dict[str, Any]]:
     seen_answers: set[str] = set()
     for row in rows:
         payload = row.question_payload if isinstance(row.question_payload, dict) else {}
+        if payload.get('review_row'):
+            continue
         item = _candidate(
             identifier=f'error:{row.id}',
             prompt=payload.get('question_text'),

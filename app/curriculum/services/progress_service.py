@@ -383,6 +383,10 @@ class ProgressService:
                 progress.completed_at = now
             db.session.add(progress)
 
+        from app.daily_plan.review_replay import log_legacy_course_errors
+
+        log_legacy_course_errors(lesson, user_id, result, db)
+
         atomic_attempt = atomic_final or submission_nonce is not None
         if atomic_attempt:
             # Retain the caller's account lock until the attempt is durable.

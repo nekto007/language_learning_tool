@@ -57,7 +57,7 @@ class QuizErrorLog(db.Model):
     lesson_id = Column(
         Integer,
         ForeignKey('lessons.id', ondelete='CASCADE'),
-        nullable=False,
+        nullable=True,
     )
     question_payload = Column(JSONBCompat, nullable=False)
     answered_wrong_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)

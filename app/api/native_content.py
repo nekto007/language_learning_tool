@@ -854,13 +854,13 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
                 ):
                     expected = row["options"][int(str(expected))]
             feedback.append(
-                _order_feedback(q, answers[q["id"]], fb(
+                _order_feedback(q, answers[q["id"]], {**fb(
                     q,
                     checked.get("status") == "correct" or checked.get("is_correct") is True,
                     given,
                     expected,
                     checked.get("explanation") or row.get("explanation"),
-                ))
+                ), **graders.gap_feedback(checked)})
             )
     elif t in (
         "dictation",
@@ -940,6 +940,7 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
                 checked.get("answer") or checked.get("reference_answer") or "",
                 rows[index].get("explanation", ""),
             )
+            verdict.update(graders.gap_feedback(checked))
             if "accepted_form" in checked:
                 verdict.update(accepted_form=_plain(checked["accepted_form"]), accepted_typo=checked["accepted_typo"])
             feedback.append(verdict)
@@ -1092,7 +1093,7 @@ def _user_id():
 
 def persist(lesson, progress, grade, feedback, assessment, completed, sealed, passing,
             answers=None, questions=None, *, xp_score: float | None = None, commit: bool = True,
-            include_xp: bool = False):
+            include_xp: bool = False, review_rows=None):
     """Commit progress, attempt, diagnostics and repeat receipt atomically."""
     from datetime import datetime, UTC
     from flask_login import current_user
@@ -1250,16 +1251,12 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         log_pronunciation_attempt(
             current_user.id, attempt["word"], attempt["recognized"], attempt["matched"], db
         )
-    if lesson.type in QUIZZES | {"grammar"} and not weighted:
-        from app.daily_plan.linear.errors import log_quiz_errors_from_result
+    if score is not None and lesson.type in QUIZZES | READINGS | INPUTS | {"grammar", "matching", "collocation_matching"}:
+        from app.daily_plan.linear.errors import log_course_review
 
-        log_quiz_errors_from_result(
-            current_user.id,
-            lesson.id,
-            rows_for(lesson),
-            grade,
-            db,
-            source="grammar" if lesson.type == "grammar" else "quiz",
+        log_course_review(
+            lesson, current_user.id, rows_for(lesson) if review_rows is None else review_rows,
+            feedback, db, questions=questions, correction=grade.get("quiz_correction"),
         )
     award = listening_award = None
     if completed:

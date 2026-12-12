@@ -432,6 +432,9 @@ def build_optional(
     targeted = [it for it in practice_items if it.data.get('placement_review_id')]
     ordinary = [it for it in practice_items if not it.data.get('placement_review_id')]
     items = completed_subset + targeted + short_items + queue_items_accepted + ordinary
+    if error_review_item is not None and error_review_item.data.get('due') and error_review_item in items:
+        items.remove(error_review_item)
+        items.insert(0, error_review_item)
     items = items[:max_items]
     has_more = (
         queue_truncated

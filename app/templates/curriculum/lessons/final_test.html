@@ -757,41 +757,39 @@ window.FinalTestApp = {
     this.saveProgress();
   },
 
-  submitTextAnswer(questionIndex) {
+  async submitTextAnswer(questionIndex) {
     const input = document.getElementById(`text-answer-${questionIndex}`);
     const answer = input.value.trim();
-
-    if (!answer) {
-      input.classList.add('is-invalid');
+    if (!answer || input.disabled) {
+      if (!answer) input.classList.add('is-invalid');
       return;
     }
-
-    input.disabled = true;
-    document.querySelector(`.text-submit-btn[data-question="${questionIndex}"]`).disabled = true;
+    const button = document.querySelector(`.text-submit-btn[data-question="${questionIndex}"]`);
+    input.disabled = button.disabled = true;
 
     const question = window.finalTestData.questions[questionIndex];
-    let correctAnswer = question.correct_answer || question.answer || question.correct;
-
-    const normalize = (text) => {
-      if (!text) return '';
-      return text.toLowerCase()
-        .replace(/[^\w\sа-яёА-ЯЁ]/gi, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    };
-
-    let isCorrect = false;
-    if (Array.isArray(correctAnswer)) {
-      isCorrect = correctAnswer.some(ans => normalize(ans) === normalize(answer));
+    const correctAnswer = question.correct_answer ?? question.answer ?? question.correct;
+    let isCorrect, writtenFeedback;
+    if (['fill_blank', 'fill-blank', 'fill_in_blank', 'fill-in-blank'].includes(question.type) && !question.options?.length) {
+      try {
+        writtenFeedback = await window.AnswerDiff.checkLegacyGap(
+          {{ url_for('curriculum_lessons.check_legacy_gap', lesson_id=lesson.id)|tojson }},
+          {{ legacy_gap_token|default(none)|tojson }}, questionIndex, answer
+        );
+        isCorrect = writtenFeedback.correct;
+      } catch (_) {
+        input.disabled = button.disabled = false;
+        input.setCustomValidity(window.I18N.answer_check_failed);
+        input.reportValidity();
+        input.addEventListener('input', () => input.setCustomValidity(''), {once: true});
+        return;
+      }
     } else {
-      isCorrect = normalize(answer) === normalize(correctAnswer);
+      const normalize = value => String(value ?? '').toLowerCase()
+        .replace(/[^\w\sа-яёА-ЯЁ]/gi, '').replace(/\s+/g, ' ').trim();
+      const aliases = [correctAnswer, question.alternatives, question.alternative_answers, question.acceptable_answers].flat();
+      isCorrect = aliases.some(value => normalize(value) === normalize(answer));
     }
-
-    const aliases = [question.alternatives, question.alternative_answers, question.acceptable_answers].flatMap(
-      values => Array.isArray(values) ? values : []
-    );
-    isCorrect = isCorrect || aliases.some(ans => normalize(ans) === normalize(answer)) ||
-      matchesCompletedBlank(answer, question);
 
     this.state.answers[questionIndex] = {
       value: answer,

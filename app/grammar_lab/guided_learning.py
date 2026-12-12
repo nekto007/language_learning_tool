@@ -105,6 +105,7 @@ def check_answer(row, question, answer, *, grammar=True, exercise=None):
     """Feedback only: no attempts, XP, mastery, or SRS writes."""
     from app.api.native_content import _converted, display_answer, matching_answer
     from app.api.native_lessons import NativeLessonError, plain
+    from app.curriculum.grading import gap_feedback
 
     if (not isinstance(answer, str) or not answer.strip() or len(answer) > 20000
             or (question.get("input") in (None, "choice") and question.get("options")
@@ -159,4 +160,4 @@ def check_answer(row, question, answer, *, grammar=True, exercise=None):
         explanation = explanation or "Сравни свой ответ с правильным вариантом: " + plain(expected)  # noqa: RUF001
     return {"id": question["id"], "prompt": question["prompt"], "correct": bool(correct),
             "answer": display_answer(question, answer), "expected": plain(expected),
-            "explanation": explanation}
+            "explanation": explanation, **gap_feedback(checked)}

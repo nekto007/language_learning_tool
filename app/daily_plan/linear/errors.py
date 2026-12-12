@@ -3,15 +3,8 @@
 Writes one ``QuizErrorLog`` row per incorrect quiz answer at grading time,
 and surfaces an unresolved pool to the dashboard when the trigger fires.
 
-Trigger for the 4th baseline slot (error review):
-    count(unresolved) >= 5
-    AND (
-        max(resolved_at) IS NULL
-        OR max(resolved_at) < now() - 3 days
-    )
-
-The trigger favors "old enough + many enough" errors — avoids nagging the
-user right after they just finished a review session.
+Earlier study days are due at the next 02:00 boundary. The original size
+and cooldown thresholds also let an acute same-day backlog surface.
 """
 from __future__ import annotations
 
@@ -20,6 +13,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
 
 from sqlalchemy import case, func, select
+
+from app.utils.time_utils import get_user_timezone_name, study_day_bounds_utc
 
 from app.daily_plan.linear.models import QuizErrorLog
 
@@ -73,7 +68,7 @@ def _sanitize_payload(question_payload: Any) -> dict:
 
 def log_quiz_error(
     user_id: int,
-    lesson_id: int,
+    lesson_id: int | None,
     question_payload: Any,
     db: Any,
     *,
@@ -219,7 +214,7 @@ def log_quiz_errors_from_result(
     for raw_idx, entry in feedback.items():
         if not isinstance(entry, dict):
             continue
-        if entry.get('status') != 'incorrect':
+        if entry.get('typo') or (entry.get('status') != 'incorrect' and entry.get('is_correct') is not False):
             continue
 
         try:
@@ -242,6 +237,8 @@ def log_quiz_errors_from_result(
             or question.get('sentence')
             or question.get('text')
         )
+        if not question:
+            continue
         payload = {
             'question_index': q_idx,
             'question_type': question.get('type'),
@@ -250,7 +247,10 @@ def log_quiz_errors_from_result(
             'user_answer': entry.get('user_answer'),
             'correct_answer': entry.get('correct_answer'),
             'source': source,
+            'review_row': question,
         }
+        if isinstance(entry.get('review_question'), dict):
+            payload['review_question'] = entry['review_question']
         if tagged_quiz:
             payload.update(quiz_revision=quiz_revision, quiz_attempt_id=quiz_attempt_id)
         # Preserve the original GrammarExercise id and difficulty when we have
@@ -267,6 +267,70 @@ def log_quiz_errors_from_result(
         already_logged.add(q_idx)
     return logged
 
+
+
+def log_grammar_lab_error(user_id: int, exercise: Any, checked: dict, db: Any) -> None:
+    """Save a standalone Lab error with its effective authored exercise."""
+    if checked.get('is_correct') is not False or checked.get('typo') or checked.get('error'):
+        return
+    from app.grammar_lab.answer_review import effective_content
+
+    exists = db.session.query(QuizErrorLog.id).filter(
+        QuizErrorLog.user_id == user_id,
+        QuizErrorLog.lesson_id.is_(None),
+        QuizErrorLog.resolved_at.is_(None),
+        QuizErrorLog.question_payload['exercise_id'].as_integer() == exercise.id,
+    ).first()
+    if exists:
+        return
+    row = {**effective_content(exercise), 'type': exercise.exercise_type}
+    log_quiz_error(user_id, None, {
+        'source': 'grammar_lab',
+        'exercise_id': exercise.id,
+        'topic_id': exercise.topic_id,
+        'question_type': exercise.exercise_type,
+        'question_text': next((row[field] for field in ('question', 'sentence', 'statement', 'original')
+                               if row.get(field)), ''),
+        'options': row.get('options'),
+        'user_answer': checked.get('user_answer'),
+        'correct_answer': checked.get('correct_answer'),
+        'review_row': row,
+    }, db)
+
+
+def log_course_review(
+    lesson: Any, user_id: int, rows: list[dict], feedback: list[dict], db: Any,
+    *, questions: list[dict] | None = None, correction: dict | None = None,
+    first_index: int = 0,
+) -> list[QuizErrorLog]:
+    """Record objective feedback using the original row and learner-facing prompt."""
+    source = lesson.type
+    result = {'feedback': {}}
+    if correction:
+        result['quiz_correction'] = correction
+    for index, checked in enumerate(feedback, start=first_index):
+        if checked.get('correct') is not False:
+            continue
+        projection = questions[index] if questions and index < len(questions) else None
+        result['feedback'][str(index)] = {
+            'status': 'incorrect', 'typo': checked.get('typo', False),
+            'user_answer': checked.get('user_answer', checked.get('answer')),
+            'correct_answer': checked.get('expected', checked.get('correct_answer') or checked.get('correct_sentence') or checked.get('answer')),
+            'review_question': projection,
+        }
+    return log_quiz_errors_from_result(user_id, lesson.id, rows, result, db, source=source)
+
+
+def pending_errors_from_previous_days(user_id: int, db: Any, now: datetime | None = None) -> bool:
+    """Check due errors at the learner's 02:00 study-day boundary."""
+    tz_name = get_user_timezone_name(user_id, db)
+    start, _ = study_day_bounds_utc(tz_name, now_utc=now)
+    return db.session.query(QuizErrorLog.id).filter(
+        QuizErrorLog.user_id == user_id,
+        QuizErrorLog.resolved_at.is_(None),
+        QuizErrorLog.answered_wrong_at < start,
+        current_error_revision_clause(),
+    ).first() is not None
 
 def resolve_quiz_error(
     error_id: int,
@@ -345,6 +409,8 @@ def get_review_pool(
         limit = get_review_pool_size(count_unresolved(user_id, db))
     if limit <= 0:
         return []
+    tz_name = get_user_timezone_name(user_id, db)
+    yesterday, today = study_day_bounds_utc(tz_name, offset_days=-1)
     return (
         db.session.query(QuizErrorLog)
         .filter(
@@ -352,7 +418,15 @@ def get_review_pool(
             QuizErrorLog.resolved_at.is_(None),
             current_error_revision_clause(),
         )
-        .order_by(QuizErrorLog.created_at.asc(), QuizErrorLog.id.asc())
+        .order_by(
+            # Yesterday's tasks go first, then the oldest remaining work.
+            case(
+                (QuizErrorLog.answered_wrong_at >= today, 2),
+                (QuizErrorLog.answered_wrong_at >= yesterday, 0),
+                else_=1,
+            ),
+            QuizErrorLog.created_at.asc(), QuizErrorLog.id.asc(),
+        )
         .limit(limit)
         .all()
     )
@@ -696,10 +770,11 @@ def should_show_error_review(
 ) -> bool:
     """Trigger logic for the conditional 4th baseline slot.
 
-    True iff there are at least ``REVIEW_TRIGGER_MIN_UNRESOLVED`` unresolved
-    errors AND the cooldown since the last resolve has elapsed (or the
-    user has never resolved one).
+    Earlier study days bypass the cooldown. For today's errors, apply the
+    existing backlog threshold and time since the last resolved error.
     """
+    if pending_errors_from_previous_days(user_id, db, now):
+        return True
     unresolved = count_unresolved(user_id, db)
     if unresolved < REVIEW_TRIGGER_MIN_UNRESOLVED:
         return False

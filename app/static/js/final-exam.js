@@ -408,9 +408,11 @@
           if (row.original_correct === false && row.correct) {
             card.append(node('p', 'При сдаче ответ не был зачтён.', 'exam-muted'));
           }
-          if (!row.correct || row.original_correct === false) {
+          if (!window.AnswerDiff.append(card, row) && (!row.correct || row.original_correct === false)) {
             const expected = row.pairs?.map(([left, right]) => left + ' → ' + right).join('\n') || row.expected;
-            if (expected) card.append(node('p', 'Авторский ответ: ' + expected, 'exam-preserve exam-answer-good'));
+            if (expected) {
+              card.append(node('p', 'Авторский ответ: ' + expected, 'exam-preserve exam-answer-good'));
+            }
           }
           if (row.explanation) card.append(node('p', row.explanation, 'exam-preserve'));
           if (row.dispute_status) card.append(node('p', ({
