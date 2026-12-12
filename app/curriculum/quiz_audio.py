@@ -20,8 +20,8 @@ def _metadata() -> dict:
 
 def quiz_recording(question: dict) -> Recording | None:
     url = question.get('audio_url')
-    metadata = _metadata().get(url)
-    return verified_recording(url, *metadata) if metadata else None
+    # The overlay is a shortcut; new or re-voiced files are measured on the server.
+    return verified_recording(url, *_metadata().get(url, (None, None)))
 
 
 def _identity(sealed: dict, question_id: str, step: int, recording: Recording) -> list:
