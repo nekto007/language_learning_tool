@@ -1,0 +1,9 @@
+{% if recent_messages %}
+<ul class="list-unstyled mb-0">
+  {% for message in recent_messages %}
+  <li class="border-bottom py-2">{% include 'admin/_message_receipt.html' %}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="text-muted mb-0">Сообщений пока нет.</p>
+{% endif %}

@@ -20,7 +20,8 @@ def test_app_usage_migration_round_trip_and_idempotent_backfill(app):
     config = Config(str(directory / 'alembic.ini'))
     config.set_main_option('script_location', str(directory))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == [MIGRATION]
+    assert len(script.get_heads()) == 1
+    assert MIGRATION in {item.revision for item in script.walk_revisions()}
     migration = importlib.import_module(f'migrations.versions.{MIGRATION}')
     schema = f'usage_{uuid4().hex}'
     first = datetime(2026, 12, 1)

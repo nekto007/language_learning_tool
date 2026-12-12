@@ -5,8 +5,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.models import User
-from app.notifications.apns import APNsClient, configured, push_account_key
+from app.notifications.apns import APNsClient, PushResult, configured, push_account_key
 from app.notifications.push_models import PushDelivery, PushDevice, PushPreference
+from app.notifications.sent_text import capture, persist_snapshot, push_snapshot, with_failure
 from app.utils.activity_tracker import has_learning_activity
 from app.utils.db import db
 from app.utils.time_utils import _study_day_date, study_day_start_utc
@@ -105,17 +106,31 @@ def send_due_reminders(now=None, sender_factory=APNsClient):
                 if not device.active or device.user_id != user_id or device.auth_version != str(user.auth_version()):
                     continue
                 title, body = MESSAGES[slot]
-                result = sender.send(device, title=title, body=body,
-                    collapse_id=f'study-{day}-{slot}',
-                    account_key=push_account_key(user),
-                    expires_at=int(local.replace(minute=30, second=0, microsecond=0).timestamp()))
+                try:
+                    result = sender.send(device, title=title, body=body,
+                        collapse_id=f'study-{day}-{slot}',
+                        account_key=push_account_key(user),
+                        expires_at=int(local.replace(minute=30, second=0, microsecond=0).timestamp()))
+                except Exception as error:
+                    _record_push_result(claim, PushResult(False, unknown=True, reason=type(error).__name__), title, body)
+                    raise
                 if result.invalid_device:
                     device.active = False
                 if result.accepted:
                     claim.accepted += 1
                     accepted += 1
-                db.session.commit()
-    # Bound operational history without depending on a second maintenance job.
-    PushDelivery.query.filter(PushDelivery.created_at < now.replace(tzinfo=None)-timedelta(days=90)).delete()
-    db.session.commit()
+                _record_push_result(claim, result, title, body)
     return accepted
+
+
+def _record_push_result(claim: PushDelivery, result: PushResult, title: str, body: str) -> None:
+    status = result.status
+    if status == 'accepted' or claim.send_status is None or (
+        status == 'unknown' and claim.send_status == 'failed'
+    ):
+        claim.send_status = status
+    previous = claim.sent_payload
+    payload = with_failure(previous or capture(lambda: push_snapshot(title, body)), result.diagnostic())
+    if payload != previous:
+        persist_snapshot(PushDelivery, claim.id, payload)
+    db.session.commit()

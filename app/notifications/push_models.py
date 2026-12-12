@@ -32,4 +32,16 @@ class PushDelivery(db.Model):
     slot = db.Column(db.Integer, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     accepted = db.Column(db.Integer, nullable=False, default=0)
+    send_status = db.Column(db.String(16))
+    sent_payload = db.Column(db.JSON(none_as_null=True))
     __table_args__ = (db.UniqueConstraint('user_id', 'study_date', 'slot', name='uq_native_push_user_day_slot'),)
+
+
+
+class PushTestDelivery(db.Model):
+    __tablename__ = 'native_push_test_deliveries'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    send_status = db.Column(db.String(16), nullable=False)
+    sent_payload = db.Column(db.JSON(none_as_null=True))

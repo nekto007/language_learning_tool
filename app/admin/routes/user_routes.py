@@ -9,7 +9,7 @@ import io
 import logging
 from datetime import UTC, date, datetime, timedelta
 
-from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, make_response, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import func
 
@@ -236,8 +236,14 @@ def user_detail(user_id):
         return redirect(url_for('user_admin.users'))
 
     native_usage = NativeAppUsage.query.filter_by(user_id=user_id).order_by(NativeAppUsage.platform).all()
-    return render_template('admin/user_detail.html', detail=detail, native_usage=native_usage,
-                           platform_labels=PLATFORM_LABELS)
+    from app.admin.services.message_history import latest_messages
+
+    response = make_response(render_template(
+        'admin/user_detail.html', detail=detail, native_usage=native_usage,
+        platform_labels=PLATFORM_LABELS, recent_messages=latest_messages(user_id),
+    ))
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @user_bp.route('/users/<int:user_id>/identity', methods=['POST'])

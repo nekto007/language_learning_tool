@@ -25,6 +25,26 @@ def configured():
 class PushResult:
     accepted: bool
     invalid_device: bool = False
+    unknown: bool = False
+    http_status: int | None = None
+    reason: str | None = None
+
+    @property
+    def status(self) -> str:
+        return 'accepted' if self.accepted else 'unknown' if self.unknown else 'failed'
+
+    def diagnostic(self) -> dict | None:
+        if self.accepted:
+            return None
+        from app.notifications.sent_text import diagnostic_text
+
+        result = {}
+        if self.http_status is not None:
+            result['status'] = self.http_status
+        reason = diagnostic_text(self.reason)
+        if reason:
+            result['description'] = reason
+        return result or {'kind': self.status}
 
 
 class APNsClient:
@@ -56,11 +76,11 @@ class APNsClient:
             }, json={'aps': {'alert': {'title': title, 'body': body}, 'sound': 'default',
                             'thread-id': 'study-reminders'}, 'route': 'daily-plan',
                      'account': account_key, 'test': is_test})
-        except httpx.HTTPError:
+        except httpx.HTTPError as error:
             # A timeout may already have been accepted by APNs. The durable
             # claim deliberately prevents resending that window.
             current_app.logger.warning('APNs transport failed; reminder window consumed')
-            return PushResult(False)
+            return PushResult(False, unknown=True, reason=type(error).__name__)
         try:
             reason = reply.json().get('reason') if reply.status_code != 200 else None
         except (ValueError, AttributeError):
@@ -68,4 +88,4 @@ class APNsClient:
         invalid = reply.status_code == 410 or reason in ('BadDeviceToken', 'DeviceTokenNotForTopic', 'Unregistered')
         if reply.status_code != 200:
             current_app.logger.warning('APNs rejected notification status=%s', reply.status_code)
-        return PushResult(reply.status_code == 200, invalid)
+        return PushResult(reply.status_code == 200, invalid, http_status=reply.status_code, reason=reason)

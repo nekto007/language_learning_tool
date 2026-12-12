@@ -12,8 +12,9 @@ from sqlalchemy.exc import IntegrityError
 from app import csrf, limiter
 from app.api.decorators import api_bearer_required
 from app.api.native_lessons import NativeLessonError, native_error, private_response
-from app.notifications.apns import APNsClient, configured, push_account_key
-from app.notifications.push_models import PushDevice, PushPreference
+from app.notifications.apns import APNsClient, PushResult, configured, push_account_key
+from app.notifications.push_models import PushDevice, PushPreference, PushTestDelivery
+from app.notifications.sent_text import capture, persist_snapshot, push_snapshot, with_failure
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 from app.utils.time_utils import get_user_timezone_name
@@ -136,16 +137,31 @@ def test_push():
     if not configured():
         return jsonify(success=False, error='push_unavailable'), 503
     now = datetime.now(timezone.utc)
+    title = 'Уведомления LLT English'
+    body = 'Всё готово! Напомним о занятиях, если сегодня ты ещё не занимался.'
     try:
         with APNsClient() as sender:
-            result = sender.send(device, title='Уведомления LLT English',
-                body='Всё готово! Напомним о занятиях, если сегодня ты ещё не занимался.',
+            result = sender.send(device, title=title, body=body,
                 collapse_id='study-test', expires_at=int((now+timedelta(minutes=5)).timestamp()),
                 account_key=push_account_key(current_user), is_test=True)
-    except Exception:
+    except Exception as error:
         current_app.logger.warning('APNs test could not be sent')
-        return jsonify(success=False, error='push_unavailable'), 503
+        result = PushResult(False, unknown=True, reason=type(error).__name__)
     if result.invalid_device:
         device.active = False
-        db.session.commit()
-    return (jsonify(success=True) if result.accepted else (jsonify(success=False, error='push_unavailable'), 503))
+    _record_test_push(current_user.id, now, result, title, body)
+    return (jsonify(success=True) if result.accepted
+            else (jsonify(success=False, error='push_unavailable'), 503))
+
+
+def _record_test_push(user_id: int, now: datetime, result: PushResult, title: str, body: str) -> None:
+    try:
+        with db.session.begin_nested():
+            row = PushTestDelivery(user_id=user_id, created_at=now.replace(tzinfo=None), send_status=result.status)
+            db.session.add(row)
+            db.session.flush()
+            payload = capture(lambda: push_snapshot(title, body))
+            persist_snapshot(PushTestDelivery, row.id, with_failure(payload, result.diagnostic()))
+    except Exception as error:
+        current_app.logger.warning('Push test receipt failed type=%s', type(error).__name__)
+    db.session.commit()

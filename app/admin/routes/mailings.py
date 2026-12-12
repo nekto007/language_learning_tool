@@ -292,9 +292,14 @@ def update_rule(key: str) -> ResponseReturnValue:
 @mailings_bp.get('/runs/<int:run_id>')
 @admin_required
 def detail(run_id: int) -> ResponseReturnValue:
+    from app.admin.services.message_history import run_messages
+
     run = db.get_or_404(MailingRun, run_id)
+    page_number = max(1, request.args.get('recipients_page', 1, type=int))
+    recipients, recipient_page = run_messages(run, page_number)
     return render_template('admin/mailings/run.html', run=run, label=f'Рассылка №{run.id}',
-                           totals=summarize([run.id], datetime.now(UTC)))
+                           totals=summarize([run.id], datetime.now(UTC)),
+                           recipients=recipients, recipient_page=recipient_page)
 
 
 @mailings_bp.get('/rules/<key>')

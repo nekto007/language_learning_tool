@@ -17,6 +17,26 @@
     {% if totals.get('telegram_caption_too_long') %}<p>Telegram не отправлен: {{ totals.telegram_caption_too_long }}. Текст превышает лимит Telegram для выбранного формата.</p>{% endif %}
     <p class="form-text">Учебные события считаются по ученикам. Статистика описывает наблюдаемый результат после приёма транспортом.</p>
   </section>
+  {% if run %}
+  <section class="mailings-card" aria-labelledby="mailing-recipients">
+    <h2 id="mailing-recipients">Получатели</h2>
+    {% for user_id, username, message in recipients %}
+    <article class="border-bottom pb-3">
+      <a href="{{ url_for('user_admin.user_detail', user_id=user_id) }}">{{ username }} · №{{ user_id }}</a>
+      {% include 'admin/_message_receipt.html' %}
+    </article>
+    {% else %}
+    <p>Получателей на этой странице нет.</p>
+    {% endfor %}
+    {% if recipient_page.pages > 1 %}
+    <nav class="mailings-links" aria-label="Страницы получателей">
+      {% if recipient_page.has_prev %}<a href="{{ url_for('.detail', run_id=run.id, recipients_page=recipient_page.prev_num, _anchor='mailing-recipients') }}">Назад</a>{% endif %}
+      <span>{{ recipient_page.page }} из {{ recipient_page.pages }}</span>
+      {% if recipient_page.has_next %}<a href="{{ url_for('.detail', run_id=run.id, recipients_page=recipient_page.next_num, _anchor='mailing-recipients') }}">Далее</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+  {% endif %}
   {% if page %}<section class="mailings-card"><h2>История</h2>{% include 'admin/mailings/history.html' %}</section>{% endif %}
 </div>
 {% endblock %}
