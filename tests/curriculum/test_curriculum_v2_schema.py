@@ -23,7 +23,7 @@ SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
 PR2_REVISION = '20261213_published_route'
 PR3_REVISION = '20261213_course_audio_overrides'
-PR4_REVISION = '20261213_course_pin_checks'
+PR4_REVISION = '20261213_course_transfer_metrics'
 TRANSFER_TABLES = ('course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions', 'course_pin_checks')
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
@@ -196,6 +196,12 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                     conn.execute(sa.text("""INSERT INTO cefr_levels (code, name, "order") VALUES ('A1', 'A1', 0)"""))
                     conn.execute(sa.text('CREATE TABLE quiz_error_log (lesson_id INTEGER NOT NULL)'))
                     conn.execute(sa.text('CREATE TABLE admin_audit_log (id INTEGER PRIMARY KEY)'))
+                    conn.execute(sa.text(
+                        'CREATE TABLE lesson_attempts (id INTEGER PRIMARY KEY, passed BOOLEAN, completed_at TIMESTAMP)'
+                    ))
+                    conn.execute(sa.text(
+                        "INSERT INTO lesson_attempts VALUES (1, true, '2026-12-01 10:00'), (2, false, '2026-12-01 11:00')"
+                    ))
 
                 config = Config()
                 config.set_main_option('script_location', MIGRATIONS)
@@ -219,6 +225,13 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             column['name'] for column in inspector.get_columns('admin_course_publication_audit')
                         } == {'audit_id', 'published_before', 'published_after'}
                         assert all(inspector.has_table(table) for table in TRANSFER_TABLES)
+                        assert 'first_passed_at' in {column['name'] for column in inspector.get_columns('lesson_attempts')}
+                        assert conn.execute(sa.text(
+                            'SELECT id, first_passed_at IS NOT NULL FROM lesson_attempts ORDER BY id',
+                        )).all() == [(1, True), (2, False)]
+                        assert {'metrics_before', 'metrics_after'} <= {
+                            column['name'] for column in inspector.get_columns('course_transfer_learners')
+                        }
                         assert conn.scalar(sa.text('SELECT course_entry_is_pin FROM users')) is False
                     if cycle == 0:
                         with engine.begin() as conn:
@@ -230,6 +243,7 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             inspector = sa.inspect(conn)
                             assert not any(inspector.has_table(table) for table in TRANSFER_TABLES)
                             assert 'course_entry_is_pin' not in {col['name'] for col in inspector.get_columns('users')}
+                            assert 'first_passed_at' not in {col['name'] for col in inspector.get_columns('lesson_attempts')}
                             assert conn.execute(sa.text(
                                 'SELECT course_entry_module_id FROM users ORDER BY id',
                             )).all() == [(None,), (1,)]
