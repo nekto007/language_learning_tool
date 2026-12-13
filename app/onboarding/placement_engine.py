@@ -12,6 +12,7 @@ from app.onboarding.placement_bank import LEVELS, SKILL_LABELS
 from app.onboarding.placement_models import PlacementAttempt, PlacementBank, PlacementGuest, utcnow
 from app.utils.db import db
 from app.utils.normalization import normalize_quiz_answer
+from app.utils.request_cache import clear_request_cache
 
 CORE = ('grammar', 'vocabulary', 'reading', 'listening')
 STARTER_SCOPE = 'starter'
@@ -293,6 +294,38 @@ def abandon(user_id: int | str, attempt_id: str) -> dict:
     return {'id': row.id, 'status': row.status}
 
 
+def _apply_course_level(user: User, level: str) -> None:
+    from app.curriculum.models import CEFRLevel, Module
+    from app.curriculum.progression import course_pin, published_course_entry
+    from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption
+    from app.daily_plan.snapshot import _get_or_create_log_row
+    from app.utils.time_utils import study_day_date_for_tz
+
+    if user.course_entry_module_id is not None:
+        entry = course_pin(user, db) or published_course_entry(user, db)
+        if entry is None or entry.level.code != level:
+            # Keep an existing learner anchored for future rollouts while
+            # allowing them to study from the boundary of the chosen level.
+            anchor = (Module.query.join(CEFRLevel).filter(CEFRLevel.code == level)
+                      .order_by(Module.is_published.desc(), Module.number, Module.id).first())
+            user.course_entry_module_id = anchor.id if anchor else None
+            user.course_entry_is_pin = anchor is not None
+    # Choosing the level explicitly supersedes its transfer exemption.
+    batches = db.select(CourseTransferBatch.id).join(CEFRLevel).where(
+        CEFRLevel.code == level, CourseTransferBatch.rolled_back_at.is_(None),
+    )
+    CourseTransferExemption.query.filter(
+        CourseTransferExemption.user_id == user.id, CourseTransferExemption.batch_id.in_(batches),
+    ).delete(synchronize_session='fetch')
+
+    user.onboarding_level = level
+    user.placement_pending_level = None
+    user.placement_pending_on = None
+    log = _get_or_create_log_row(user.id, study_day_date_for_tz(user.timezone), db)
+    log.plan_json = {'placement_rebuild': True}
+    clear_request_cache()
+
+
 def adopt_level(user_id: int, attempt_id: str) -> dict:
     user = _owner(user_id)
     if not isinstance(user, User):
@@ -314,19 +347,11 @@ def adopt_level(user_id: int, attempt_id: str) -> dict:
         start, end = get_user_local_day_bounds(user.id, db)
         studied = has_learning_activity(user.id, start, min(end, utcnow()))
         if not studied:
-            user.onboarding_level = level
-            user.placement_pending_level = None
-            user.placement_pending_on = None
-            from app.daily_plan.snapshot import _get_or_create_log_row
-            log = _get_or_create_log_row(user.id, study_day_date_for_tz(user.timezone), db)
-            log.plan_json = {'placement_rebuild': True}
+            _apply_course_level(user, level)
         else:
-            from app.utils.time_utils import study_day_date_for_tz
             user.placement_pending_level = level
             user.placement_pending_on = study_day_date_for_tz(user.timezone) + timedelta(days=1)
-        from flask import has_request_context, g
-        if has_request_context():
-            getattr(g, '_request_cache', {}).clear()
+            clear_request_cache()
         row.applied_at = utcnow()
         row.result = {**row.result, 'effective_on': user.placement_pending_on.isoformat() if user.placement_pending_on else None}
         db.session.flush()
@@ -337,18 +362,17 @@ def adopt_level(user_id: int, attempt_id: str) -> dict:
             'effective_on': row.result.get('effective_on')}
 
 
-def activate_pending(user: User) -> None:
-    """Flush-only; called before assembling a new study day, never reset progress."""
+def activate_pending(user: User, *, nowait: bool = False) -> None:
+    """Stage a due placement choice in the caller's transaction."""
     if not user.placement_pending_level or not user.placement_pending_on:
         return
     from app.utils.time_utils import study_day_date_for_tz
     if user.placement_pending_on > study_day_date_for_tz(user.timezone):
         return
-    locked = _owner(user.id)
+    locked = User.query.filter_by(id=user.id).populate_existing().with_for_update(nowait=nowait, key_share=True).one()
     if locked.placement_pending_level and locked.placement_pending_on and locked.placement_pending_on <= study_day_date_for_tz(locked.timezone):
         from app.utils.activity_tracker import has_learning_activity
         from app.utils.time_utils import get_user_local_day_bounds
-        from app.daily_plan.snapshot import _get_or_create_log_row
         today = study_day_date_for_tz(locked.timezone)
         start, end = get_user_local_day_bounds(locked.id, db)
         if has_learning_activity(locked.id, start, min(end, utcnow())):
@@ -357,9 +381,5 @@ def activate_pending(user: User) -> None:
             return
         # An explicit new starting level supersedes yesterday's rollover,
         # but only before any activity in this study day.
-        log = _get_or_create_log_row(locked.id, today, db)
-        log.plan_json = {'placement_rebuild': True}
-        locked.onboarding_level = locked.placement_pending_level
-        locked.placement_pending_level = None
-        locked.placement_pending_on = None
+        _apply_course_level(locked, locked.placement_pending_level)
         db.session.flush()

@@ -21,6 +21,7 @@ from app.daily_plan.challenge import get_today_challenge
 from app.daily_plan.linear.progression import find_next_lesson_state
 from app.daily_plan.plan import get_daily_plan
 from app.daily_plan.quiz_corrections import pending_quiz_corrections
+from app.onboarding.placement_engine import activate_pending
 from app.study.models import StudySettings
 from app.utils.db import db
 
@@ -229,6 +230,8 @@ def check_course_pins(admin_id, *, retry_after=None):
     portion = candidates[:PIN_CHECK_LIMIT]
     if not portion:
         return 0, None
+    for row in portion:
+        activate_pending(row.user, nowait=True)
     before = pin_fingerprints([row.user for row in portion])
     modules = Module.query.filter(Module.is_published).join(CEFRLevel).order_by(
         CEFRLevel.order, Module.number, Module.id,

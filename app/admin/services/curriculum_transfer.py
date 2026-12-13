@@ -23,6 +23,7 @@ from app.curriculum.progression import course_pin, published_course_entry
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption, CourseTransferLearner
 from app.curriculum.url_helpers import get_beautiful_lesson_url
 from app.notifications.services import create_notification
+from app.onboarding.placement_engine import activate_pending
 from app.utils.db import db
 from app.utils.request_cache import clear_request_cache
 
@@ -82,7 +83,20 @@ def _learner_position(user, legacy_modules, progress, v2_modules):
     })
 
 
-def preview_level_transfer(level, *, users=None):
+def preview_level_transfer(level):
+    """Show the route after due placements without saving changes on preview."""
+    savepoint = db.session.begin_nested()
+    clear_request_cache()
+    try:
+        return _preview_level_transfer(level, learners_with_course_progress())
+    finally:
+        savepoint.rollback()
+        clear_request_cache()
+
+
+def _preview_level_transfer(level, users):
+    for user in users:
+        activate_pending(user)
     modules = _level_modules(level.id)
     legacy = [module for module in modules if module.curriculum_version == 1 and module.is_published]
     entries = [module for module in modules if module.curriculum_version == 2]
@@ -94,8 +108,6 @@ def preview_level_transfer(level, *, users=None):
     if level.code != 'A0' and not legacy:
         problems.append('На уровне нет опубликованных модулей v1 для замены.')
 
-    if users is None:
-        users = learners_with_course_progress()
     progress_by_user = defaultdict(list)
     for progress, level_id, order, module_id in (
         db.session.query(LessonProgress, Module.level_id, CEFRLevel.order, Module.id)
@@ -137,12 +149,16 @@ def preview_level_transfer(level, *, users=None):
                 rows.append(row)
 
     latest = db.session.query(db.func.max(CourseTransferBatch.id)).filter_by(level_id=level.id).scalar()
+    revisions = [
+        (module.id, module.updated_at, sorted((lesson.id, lesson.updated_at) for lesson in module.lessons))
+        for module in entries
+    ]
     payload = [
-        level.id, latest, [module.id for module in legacy], [module.id for module in entries], below, above,
+        level.id, latest, [module.id for module in legacy], revisions, below, above,
         [(row.user.id, row.user.course_entry_module_id, row.user.course_entry_is_pin, row.entry.id, row.position)
          for row in rows],
     ]
-    token = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    token = hashlib.sha256(json.dumps(payload, sort_keys=True, default=datetime.isoformat).encode()).hexdigest()
     return TransferPreview(level, entries, rows, below, above, unpinned, problems, token)
 
 
@@ -168,7 +184,7 @@ def apply_level_transfer(level_id, admin_id, preview_token, overrides):
     if any(user.id not in learner_ids for user in users):
         raise PublicationError('Состав учеников изменился. Проверьте обновлённый предпросмотр.')
     clear_request_cache()
-    preview = preview_level_transfer(level, users=users)
+    preview = _preview_level_transfer(level, users)
     if preview.problems:
         raise PublicationError(*preview.problems)
     if preview.unpinned:

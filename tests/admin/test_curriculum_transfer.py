@@ -14,6 +14,7 @@ from app.admin.services.curriculum_pins import check_course_pins, pin_course_pos
 from app.admin.services.curriculum_publication import change_level_publication
 from app.admin.services.curriculum_transfer import apply_level_transfer, preview_level_transfer
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
+from app.admin.services.curriculum_v2_import import import_v2_draft
 from app.auth.models import User
 from app.books.reading_session import UserReadingSession
 from app.curriculum.book_courses import BookCourse, BookCourseModule
@@ -33,6 +34,8 @@ from app.daily_plan.snapshot import SNAPSHOT_VERSION
 from app.feedback.models import Feedback
 from app.grammar_lab.models import GrammarAttempt, GrammarExercise, GrammarTopic, UserGrammarExercise
 from app.notifications.models import Notification
+from app.onboarding.placement_engine import activate_pending, adopt_level
+from app.onboarding.placement_models import PlacementAttempt, PlacementBank
 from app.study.insights_service import get_level_eta
 from app.study.models import ReaderPhrase, UserCardDirection
 from app.utils.db import db
@@ -276,6 +279,129 @@ def _level_form(client, target):
     return url, {'confirm': 'yes', 'preview_token': fields.select_one('input[name=preview_token]')['value']}
 
 
+def test_pin_check_applies_due_placement_before_saving_fingerprint(db_session, admin_user):
+    a1 = module(level('A1', 0), 1)
+    a2 = module(level('A2', 1), 1)
+    user = learner('due-pin', 'A1')
+    complete(user, a1.lessons[0])
+    db.session.flush()
+    user.placement_pending_level = 'A2'
+    user.placement_pending_on = get_user_local_date(user.id, db)
+
+    check_course_pins(admin_user.id)
+    assert user.onboarding_level == 'A2'
+    assert user.placement_pending_on is None
+    verified = preview_course_pins()[0]
+    assert verified.module == a2 and not verified.needs_check
+    pin_course_positions(admin_user.id)
+    assert user.course_entry_module_id == a2.id
+
+
+@pytest.mark.parametrize('timing', ['due', 'future', 'already-studied'])
+def test_transfer_classifies_after_activating_due_placement(admin_client, admin_user, timing):
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    b1 = module(level('B1', 2), 1)
+    user = learner('pending-transfer', 'A2')
+    complete(user, old.lessons[0])
+    db.session.flush()
+    user.course_entry_module_id = old.id
+    user.course_entry_is_pin = True
+    today = get_user_local_date(user.id, db)
+    user.placement_pending_level = 'B1'
+    user.placement_pending_on = today + timedelta(days=1) if timing == 'future' else today
+    db.session.commit()
+
+    if timing == 'already-studied':
+        start, _ = get_user_local_day_bounds(user.id, db)
+        LessonProgress.query.filter_by(user_id=user.id).one().last_activity = start
+        db.session.commit()
+
+    url, form = _level_form(admin_client, a2)
+    assert user.onboarding_level == 'A2'
+    response = admin_client.post(url, data=form)
+    if timing == 'due':
+        assert response.status_code == 302, response.text
+        assert user.onboarding_level == 'B1' and user.placement_pending_level is None
+        assert user.course_entry_module_id == b1.id and user.course_entry_is_pin
+        assert CourseTransferLearner.query.count() == 0
+        assert CourseTransferExemption.query.filter_by(user_id=user.id).count() == 1
+        assert new.is_published
+    else:
+        assert response.status_code == 409 and 'ожидается смена уровня' in response.text
+        assert user.onboarding_level == 'A2' and user.placement_pending_level == 'B1'
+        assert old.is_published and not new.is_published
+
+
+@pytest.mark.parametrize('deferred', [False, True])
+def test_placement_reanchors_learner_at_a_transferred_level(db_session, admin_user, deferred):
+    a1 = level('A1', 0)
+    old, new = module(a1, 1), module(a1, 1, version=2)
+    a2 = module(level('A2', 1), 1)
+    user = learner('choose-a1', 'A1')
+    complete(user, old.lessons[0], a2.lessons[0])
+    db.session.flush()
+    user.course_entry_module_id = a2.id
+    user.course_entry_is_pin = True
+    batch = apply_level_transfer(a1.id, admin_user.id, preview_level_transfer(a1).token, {})
+    assert {row.user_id for row in batch.exempt_learners} == {user.id}
+    progress_ids = {row.id for row in LessonProgress.query.filter_by(user_id=user.id)}
+    assert find_next_lesson(user.id, db).module_id == a2.id
+    bank = PlacementBank(id='a1-placement-bank', label='Placement', content={'items': []})
+    db.session.add(bank)
+    db.session.flush()
+    attempt = PlacementAttempt(user_id=user.id, bank_id=bank.id, mode='quick', status='completed',
+                               result={'recommended_level': 'A1'})
+    db.session.add(attempt)
+    db.session.flush()
+
+    with patch('app.utils.activity_tracker.has_learning_activity', return_value=deferred):
+        adoption = adopt_level(user.id, attempt.id)
+    if deferred:
+        assert adoption['effective_on'] and user.course_entry_module_id == a2.id
+        assert CourseTransferExemption.query.filter_by(user_id=user.id).count() == 1
+        user.placement_pending_on = get_user_local_date(user.id, db)
+        activate_pending(user)
+
+    assert user.course_entry_module_id == new.id and user.course_entry_is_pin
+    assert CourseTransferExemption.query.filter_by(user_id=user.id).count() == 0
+    assert find_next_lesson(user.id, db).id == new.lessons[0].id
+    assert {row.id for row in LessonProgress.query.filter_by(user_id=user.id)} == progress_ids
+
+
+def test_transfer_refuses_preview_after_reimport_and_lesson_edit(admin_client, admin_user):
+    from tests.admin.test_curriculum_v2_import import authored_module, final_lesson
+
+    a2 = level('A2', 1)
+    old = module(a2, 1)
+    payload = authored_module(level='A2')
+    payload['module']['lessons'].append(final_lesson())
+    new = import_v2_draft(payload, admin_id=admin_user.id)['module']
+    db.session.commit()
+    lesson = Lessons.query.filter_by(module_id=new.id, number=1).one()
+    module_id, lesson_id = new.id, lesson.id
+
+    url, form = _level_form(admin_client, a2)
+    payload['module']['lessons'][0]['title'] = 'Reimported lesson'
+    imported = import_v2_draft(payload, admin_id=admin_user.id)
+    db.session.commit()
+    assert imported['module'].id == module_id
+    assert Lessons.query.filter_by(module_id=module_id, number=1).one().id == lesson_id
+    response = admin_client.post(url, data=form)
+    assert response.status_code == 409 and 'Проверьте обновлённый предпросмотр' in response.text
+    assert old.is_published and not new.is_published
+
+    _, form = _level_form(admin_client, a2)
+    lesson.title = 'Edited separately'
+    db.session.commit()
+    response = admin_client.post(url, data=form)
+    assert response.status_code == 409 and 'Проверьте обновлённый предпросмотр' in response.text
+    assert CourseTransferBatch.query.count() == 0
+
+    _, form = _level_form(admin_client, a2)
+    assert admin_client.post(url, data=form).status_code == 302
+
+
 @pytest.mark.parametrize('operation', ['apply', 'rollback', 'pin'])
 def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, operation):
     engine = db.engine
@@ -295,6 +421,8 @@ def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, oper
         user.course_entry_is_pin = True
     db.session.commit()
     admin_id, user_id, level_id = admin.id, user.id, target.id
+    g.pop('_login_user', None)
+    g.pop('_request_cache', None)
     client = app.test_client()
     with client.session_transaction() as session:
         session['_user_id'] = admin.get_id()

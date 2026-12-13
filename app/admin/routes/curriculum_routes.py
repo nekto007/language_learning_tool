@@ -277,8 +277,10 @@ def transfer_pin_check():
     except PublicationError as error:
         db.session.rollback()
         return _render_transfer_pins(errors=error.problems), 409
-    except Exception:
+    except Exception as error:
         db.session.rollback()
+        if _transfer_lock_busy(error):
+            return _render_transfer_pins(errors=[TRANSFER_BUSY]), 409
         logger.exception('Could not check course positions')
         return render_template('admin/curriculum/transfer_pins.html', rows=[],
                                errors=['Не удалось проверить позиции.']), 500
