@@ -1,12 +1,14 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+import pytest
 from bs4 import BeautifulSoup
 from flask import g
+from sqlalchemy import text
 
 from app.achievements.models import UserStatistics
 from app.admin.audit import AdminAuditLog
-from app.admin.services.curriculum_pins import pin_course_positions, preview_course_pins
+from app.admin.services.curriculum_pins import check_course_pins, pin_course_positions, preview_course_pins
 from app.admin.services.curriculum_publication import change_level_publication
 from app.admin.services.curriculum_transfer import preview_level_transfer
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
@@ -15,7 +17,7 @@ from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.navigation import find_next_lesson
 from app.curriculum.progression import CourseProgression
 from app.curriculum.security import check_lesson_access
-from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption, CourseTransferLearner
+from app.curriculum.transfer_models import CoursePinCheck, CourseTransferBatch, CourseTransferExemption, CourseTransferLearner
 from app.daily_plan.models import DailyPlanLog
 from app.daily_plan.plan import get_daily_plan
 from app.daily_plan.service import compute_day_secured_from_activity, get_daily_plan_unified
@@ -105,6 +107,7 @@ def test_pins_preserve_live_route_and_plan_before_publishing_a0(db_session, admi
     assert not any(user.course_entry_module_id for user in [*existing, fresh])
     assert DailyPlanLog.query.count() == 0
     before = {user.id: state(user) for user in existing}
+    check_course_pins(admin_user.id)
     rows = pin_course_positions(admin_user.id)
     assert not [row.problem for row in rows if row.problem]
     assert {user.id: state(user) for user in existing} == before
@@ -134,11 +137,119 @@ def test_pin_preview_refuses_a_change_and_keeps_database_untouched(db_session, a
     db.session.flush()
     monkeypatch.setattr(curriculum_pins, 'get_daily_plan', lambda *_: {'changed': user.course_entry_is_pin})
 
+    check_course_pins(admin_user.id)
     rows = pin_course_positions(admin_user.id)
 
     assert len(rows) == 1 and rows[0].problem == 'Изменения после закрепления: план дня.'
     assert user.course_entry_module_id is None and not user.course_entry_is_pin
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.pin', target_id=user.id).count() == 0
+
+
+@pytest.mark.parametrize('which', ['seed', 'plan'])
+def test_pin_simulation_rejects_commit_and_rolls_back_trial_writes(db_session, admin_user, monkeypatch, which):
+    from app.admin.services import curriculum_pins
+    from app.daily_plan.models import DailyChallenge
+    from app.study.models import StudySettings
+
+    old = module(level('A1', 0), 1)
+    user = learner('commit-during-simulation')
+    complete(user, old.lessons[0])
+    db.session.commit()
+    get_plan = curriculum_pins.get_daily_plan
+    get_challenge = curriculum_pins.get_today_challenge
+
+    def committing_seed(*args):
+        get_challenge(*args)  # Its own savepoint must be allowed to commit.
+        db.session.commit()
+
+    def committing_plan(*args):
+        plan = get_plan(*args)
+        if user.course_entry_is_pin:
+            db.session.commit()
+        return plan
+
+    if which == 'seed':
+        monkeypatch.setattr(curriculum_pins, 'get_today_challenge', committing_seed)
+    else:
+        monkeypatch.setattr(curriculum_pins, 'get_daily_plan', committing_plan)
+
+    check_course_pins(admin_user.id)
+    db.session.commit()
+    assert CoursePinCheck.query.one().problem == curriculum_pins.SIMULATION_FAILED
+    assert user.course_entry_module_id is None and not user.course_entry_is_pin
+    assert DailyChallenge.query.count() == DailyPlanLog.query.count() == StudySettings.query.count() == 0
+    assert AdminAuditLog.query.filter_by(action='curriculum.transfer.pin').count() == 0
+
+
+def test_pin_check_route_saves_portions_and_requires_fresh_checks(admin_client, admin_user, monkeypatch):
+    from app.admin.services import curriculum_pins
+
+    old = module(level('A1', 0), 1)
+    first, second, third = (learner(name) for name in ('pin-first', 'pin-second', 'pin-third'))
+    for user in (first, second, third):
+        complete(user, old.lessons[0])
+    db.session.commit()
+    monkeypatch.setattr(curriculum_pins, 'PIN_CHECK_LIMIT', 2)
+
+    url = '/admin/curriculum/transfer/pins'
+    assert 'Ожидают проверки — 3' in admin_client.get(url).text
+    assert CoursePinCheck.query.count() == 0
+    verify = curriculum_pins._check_course_pin
+
+    def check_without_progress_lock(*args):
+        with db.engine.begin() as writer:
+            writer.execute(text('LOCK TABLE lesson_progress IN ROW EXCLUSIVE MODE NOWAIT'))
+        return verify(*args)
+
+    with patch.object(curriculum_pins, '_check_course_pin', side_effect=check_without_progress_lock):
+        assert admin_client.post(url + '/check', follow_redirects=True).status_code == 200
+    assert {row.user_id for row in CoursePinCheck.query} == {first.id, second.id}
+    assert AdminAuditLog.query.filter_by(action='curriculum.transfer.pin_check').count() == 1
+
+    # A score edit without a timestamp update invalidates the first check.
+    LessonProgress.query.filter_by(user_id=first.id).one().set_score(85)
+    db.session.commit()
+    assert curriculum_pins.CHECK_CHANGED in admin_client.get(url).text
+    with db.engine.begin() as vacuum:
+        vacuum.execute(text('LOCK TABLE modules, lessons IN SHARE UPDATE EXCLUSIVE MODE NOWAIT'))
+        with patch.object(curriculum_pins, '_check_course_pin', side_effect=AssertionError('apply simulated a plan')):
+            assert admin_client.post(url, data={'confirm': 'yes'}).status_code == 302
+    assert second.course_entry_module_id == old.id
+    assert first.course_entry_module_id is third.course_entry_module_id is None
+
+    assert admin_client.post(url + '/check').status_code == 302
+    assert admin_client.post(url, data={'confirm': 'yes'}).status_code == 302
+    assert all(user.course_entry_module_id == old.id for user in (first, second, third))
+    assert CoursePinCheck.query.count() == 0
+
+
+@pytest.mark.parametrize('changed', ['entry', 'placement', 'revision', 'publication', 'study_day', 'snapshot'])
+def test_pin_result_expires_when_course_or_plan_inputs_change(db_session, admin_user, monkeypatch, changed):
+    from app.admin.services import curriculum_pin_state
+    from app.admin.site_settings import set_site_setting
+    from app.curriculum.cache import COURSE_REVISION_KEY
+
+    a1 = level('A1', 0)
+    old, draft = module(a1, 1), module(a1, 2, version=2)
+    user = learner('checked')
+    complete(user, old.lessons[0])
+    check_course_pins(admin_user.id)
+    assert preview_course_pins()[0].module == old
+    today = get_user_local_date(user.id, db)
+    if changed == 'entry':
+        user.course_entry_module_id = draft.id
+    elif changed == 'placement':
+        user.placement_pending_level, user.placement_pending_on = 'B1', today
+    elif changed == 'revision':
+        set_site_setting(COURSE_REVISION_KEY, 'changed')
+    elif changed == 'publication':
+        draft.publication_status = 'published'
+    elif changed == 'study_day':
+        monkeypatch.setattr(curriculum_pin_state, 'get_user_local_date', lambda *_: today + timedelta(days=1))
+    elif changed == 'snapshot':
+        db.session.add(DailyPlanLog(user_id=user.id, plan_date=today, plan_json={'items': []}))
+    assert pin_course_positions(admin_user.id)[0].needs_check
+    assert not user.course_entry_is_pin
 
 
 def _level_form(client, target):
@@ -171,6 +282,7 @@ def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_cl
     phrase = ReaderPhrase(identity='custom-phrase', english_word='Hello', russian_word='Привет', user_id=custom.id)
     card = UserCardDirection(None, 'eng-rus', reader_phrase=phrase, state='review', lapses=2)
     db.session.add_all([stats, phrase, card])
+    check_course_pins(admin_user.id)
     pin_course_positions(admin_user.id)
     db.session.commit()
     old_entries = {user.id: user.course_entry_module_id for user in (lower, early, mid, custom, upper, finished)}
@@ -217,17 +329,17 @@ def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_cl
 
     progress_before = [(row.id, row.status, row.score) for row in LessonProgress.query.order_by(LessonProgress.id)]
     notices = Notification.query.filter_by(type='course_updated').order_by(Notification.user_id).all()
-    assert [row.user_id for row in notices] == [early.id, custom.id]
-    assert notices[1].link == f'/learn/{new[2].lessons[0].id}/'
-    assert notices[1].title == 'Курс обновился.'
-    assert f'Вы продолжаете с модуля «{new[2].title}».' in notices[1].message
+    assert [row.user_id for row in notices] == [early.id, mid.id, custom.id]
+    assert notices[2].link == f'/learn/{new[2].lessons[0].id}/'
+    assert notices[2].title == 'Курс обновился.'
+    assert f'Вы продолжаете с модуля «{new[2].title}».' in notices[2].message
     batch = CourseTransferBatch.query.one()
     assert {row.user_id: row.notification_sent for row in batch.learners} == {
-        early.id: True, mid.id: False, custom.id: True,
+        early.id: True, mid.id: True, custom.id: True,
     }
     assert admin_client.post(url, data=form).location == result.location
     assert CourseTransferBatch.query.count() == 1
-    assert Notification.query.filter_by(type='course_updated').count() == 2
+    assert Notification.query.filter_by(type='course_updated').count() == 3
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.apply').count() == 1
 
     rollback = result.location + '/rollback'
@@ -236,13 +348,20 @@ def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_cl
     assert {user.id: user.course_entry_module_id for user in (lower, early, mid, custom, upper, finished)} == old_entries
     assert early.course_entry_is_pin and custom.course_entry_is_pin
     assert batch.status == 'rolled_back' and batch.rolled_back_by_id == admin_user.id
-    assert Notification.query.filter_by(type='course_updated').count() == 2
+    assert Notification.query.filter_by(type='course_updated').count() == 3
     assert [(row.id, row.status, row.score) for row in LessonProgress.query.order_by(LessonProgress.id)] == progress_before
     assert (stats.total_xp, stats.current_streak_days, card.state, card.lapses) == (300, 8, 'review', 2)
     assert admin_client.post(rollback, data={'confirm': 'yes'}).status_code == 302
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.rollback').count() == 1
     assert admin_client.post(url, data=form).status_code == 409
     assert CourseTransferBatch.query.count() == 1
+    learner_client = admin_client.application.test_client()
+    with learner_client.session_transaction() as session:
+        session['_user_id'] = custom.get_id()
+        session['_fresh'] = True
+    g.pop('_login_user', None)
+    expired_link = learner_client.get(notices[2].link)
+    assert expired_link.status_code == 404 and BeautifulSoup(expired_link.text, 'html.parser').get_text(strip=True)
 
 
 def test_transfer_rolls_back_after_one_notification_has_been_staged(admin_client, admin_user, monkeypatch):
@@ -255,6 +374,7 @@ def test_transfer_rolls_back_after_one_notification_has_been_staged(admin_client
     users = [learner('first'), learner('second')]
     for user in users:
         complete(user, old.lessons[0])
+    check_course_pins(admin_user.id)
     pin_course_positions(admin_user.id)
     db.session.commit()
     revision = get_site_setting(COURSE_REVISION_KEY)
@@ -284,6 +404,7 @@ def test_learner_who_passes_the_level_after_pinning_is_not_sent_back(admin_clien
     b1 = module(level('B1', 2), 1)
     finished = learner('finished_after_pin')
     complete(finished, old.lessons[0])
+    check_course_pins(admin_user.id)
     pin_course_positions(admin_user.id)
     assert finished.course_entry_module_id == old.id
     complete(finished, *old.lessons[1:])
@@ -330,6 +451,7 @@ def test_transfer_drops_unreachable_snapshot_items_preserving_credit(admin_clien
     frozen = {'version': SNAPSHOT_VERSION, 'date': today.isoformat(), 'items': items}
     log = DailyPlanLog(user_id=user.id, plan_date=today, plan_json=frozen)
     db.session.add(log)
+    check_course_pins(admin_user.id)
     pin_course_positions(admin_user.id)
     db.session.commit()
 
@@ -339,7 +461,7 @@ def test_transfer_drops_unreachable_snapshot_items_preserving_credit(admin_clien
     assert log.plan_json == frozen
     assert [(x['id'], x['completed'], x['url']) for x in plan['required']] == [(items[0]['id'], True, None)]
     assert compute_day_secured_from_activity(plan, {})
-    assert find_next_lesson(user.id, db).id == new.lessons[0].id
+    assert find_next_lesson(user.id, db).id == min(new.lessons, key=lambda lesson: lesson.number).id
 
 
 def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_session, admin_user):

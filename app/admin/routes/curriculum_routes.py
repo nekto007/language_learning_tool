@@ -10,12 +10,13 @@ import logging
 from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import distinct, func, or_
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import contains_eager, load_only, selectinload
 
 from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_audio import change_audio_binding, course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
-from app.admin.services.curriculum_pins import pin_course_positions, preview_course_pins
+from app.admin.services.curriculum_pins import check_course_pins, pin_course_positions, preview_course_pins
 from app.admin.services.curriculum_publication import (
     PublicationError, final_test_publication_blocker, publish_v2_module,
 )
@@ -252,25 +253,56 @@ def transfer_index():
 @curriculum_bp.get('/curriculum/transfer/pins')
 @admin_required
 def transfer_pins():
-    return render_template('admin/curriculum/transfer_pins.html', rows=preview_course_pins())
+    return _render_transfer_pins(retry_after=request.args.get('retry_after', type=int))
+
+
+def _render_transfer_pins(*, errors=(), retry_after=None):
+    return render_template('admin/curriculum/transfer_pins.html', rows=preview_course_pins(),
+                           errors=errors, retry_after=retry_after)
+
+
+@curriculum_bp.post('/curriculum/transfer/pins/check')
+@admin_audit_required('curriculum.transfer.pin_check', 'user', audit_in_view=True)
+def transfer_pin_check():
+    try:
+        checked, retry_after = check_course_pins(current_user.id, retry_after=request.form.get('retry_after', type=int))
+        db.session.commit()
+    except PublicationError as error:
+        db.session.rollback()
+        return _render_transfer_pins(errors=error.problems), 409
+    except Exception:
+        db.session.rollback()
+        logger.exception('Could not check course positions')
+        return render_template('admin/curriculum/transfer_pins.html', rows=[],
+                               errors=['Не удалось проверить позиции.']), 500
+    if checked:
+        flash(f'Проверено позиций в этой порции — {checked}.', 'success')
+    return redirect(url_for('admin_curriculum.transfer_pins', retry_after=retry_after))
 
 
 @curriculum_bp.post('/curriculum/transfer/pins')
 @admin_audit_required('curriculum.transfer.pin', 'user', audit_in_view=True)
 def transfer_pin_apply():
     if request.form.get('confirm') != 'yes':
-        return render_template('admin/curriculum/transfer_pins.html', rows=preview_course_pins(),
-                               errors=['Подтвердите закрепление позиций.']), 400
+        return _render_transfer_pins(errors=['Подтвердите закрепление позиций.']), 400
     try:
         rows = pin_course_positions(current_user.id)
         db.session.commit()
-    except Exception:
+    except PublicationError as error:
         db.session.rollback()
+        return _render_transfer_pins(errors=error.problems), 409
+    except Exception as error:
+        db.session.rollback()
+        if isinstance(error, OperationalError) and getattr(error.orig, 'pgcode', None) == '55P03':
+            return _render_transfer_pins(errors=['Ученик или курс обновляется. Повторите попытку.']), 409
         logger.exception('Could not pin course positions')
         return render_template('admin/curriculum/transfer_pins.html', rows=[],
                                errors=['Не удалось закрепить позиции.']), 500
-    CurriculumCacheService.invalidate_course_cache()
-    return render_template('admin/curriculum/transfer_pins.html', rows=rows, applied=True)
+    pinned = sum(row.module is not None and not row.existing for row in rows)
+    if pinned:
+        CurriculumCacheService.invalidate_course_cache()
+    flash(f'Закреплено позиций — {pinned}.', 'success')
+    return redirect(url_for('admin_curriculum.transfer_pins'))
 
 
 def _render_transfer_preview(level, *, errors=(), overrides=None):

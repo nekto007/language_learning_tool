@@ -23,8 +23,8 @@ SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
 PR2_REVISION = '20261213_published_route'
 PR3_REVISION = '20261213_course_audio_overrides'
-PR4_REVISION = '20261213_course_transfer'
-TRANSFER_TABLES = ('course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions')
+PR4_REVISION = '20261213_course_pin_checks'
+TRANSFER_TABLES = ('course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions', 'course_pin_checks')
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
 

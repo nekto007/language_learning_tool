@@ -179,12 +179,12 @@ def test_audio_upload_mp3_zip_provenance_preview_and_reimport(admin_client, admi
     old_audio = admin_client.get(old_url)
     assert old_audio.status_code == 200 and old_audio.data == mp3_frames()
 
-    import_v2_draft(payload, admin_id=admin_user.id)
-    assert lesson.content['audio_url'] == asset.url
+    updated = import_v2_draft(payload, admin_id=admin_user.id)
+    assert min(updated['module'].lessons, key=lambda lesson: lesson.number).content['audio_url'] == asset.url
     amended = authored_module(audio_todo=[{'kind': 'text', 'text': 'Same position, different recording.'}])
     updated = import_v2_draft(amended, admin_id=admin_user.id)
     assert updated['audio'].missing_slots == [1]
-    assert 'audio_url' not in lesson.content
+    assert 'audio_url' not in min(updated['module'].lessons, key=lambda lesson: lesson.number).content
     assert old_path.is_file()
     assert admin_client.get(asset.url).status_code == 200
     assert AdminAuditLog.query.filter_by(action='curriculum.v2.upload_audio', target_id=module.id).count() == 2
@@ -405,8 +405,9 @@ def test_level_switch_requires_entries_coursewide_and_rolls_back_without_progres
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.apply').count() == 0
 
     pins = '/admin/curriculum/transfer/pins'
-    assert 'Готовы к закреплению — 1' in admin_client.get(pins).text
-    assert admin_client.post(pins, data={'confirm': 'yes'}).status_code == 200
+    assert 'Ожидают проверки — 1' in admin_client.get(pins).text
+    assert 'Готовы к закреплению — 1' in admin_client.post(pins + '/check', follow_redirects=True).text
+    assert admin_client.post(pins, data={'confirm': 'yes'}).status_code == 302
     response = _apply_level(admin_client, level.id)
     assert response.status_code == 302
     assert 'Всего по партии' in admin_client.get(response.location).text

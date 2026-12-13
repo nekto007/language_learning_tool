@@ -8,10 +8,20 @@
 {% for error in errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
 {% set ready = rows|rejectattr('existing')|selectattr('module')|list %}
 {% set blocked = rows|selectattr('problem')|list %}
+{% set pending = rows|selectattr('needs_check')|list %}
+{% set retryable = blocked|rejectattr('needs_check')|list %}
 <p>Учеников с курсовым прогрессом — {{ rows|length }}.
-    {% if applied %}Закреплено сейчас{% else %}Готовы к закреплению{% endif %} — {{ ready|length }}.
+    Готовы к закреплению — {{ ready|length }}.
     Уже имеют точку входа — {{ rows|selectattr('existing')|list|length }}.
-    Требуют проверки — {{ blocked|length }}.</p>
+    Ожидают проверки — {{ pending|length }}.
+    Не прошли проверку — {{ retryable|length }}.</p>
+
+{% if pending %}
+<form class="mb-3" method="post" action="{{ url_for('admin_curriculum.transfer_pin_check') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-primary" type="submit">Проверить следующую порцию</button>
+</form>
+{% endif %}
 
 {% if blocked %}
 <div class="table-responsive">
@@ -26,7 +36,15 @@
 </div>
 {% endif %}
 
-{% if ready and not applied %}
+{% if retryable %}
+<form class="mb-3" method="post" action="{{ url_for('admin_curriculum.transfer_pin_check') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="retry_after" value="{{ retry_after or 0 }}">
+    <button class="btn btn-outline-secondary" type="submit">{{ 'Продолжить повторную проверку' if retry_after else 'Повторить неудачные проверки' }}</button>
+</form>
+{% endif %}
+
+{% if ready %}
 <form method="post" action="{{ url_for('admin_curriculum.transfer_pin_apply') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-check mb-3">

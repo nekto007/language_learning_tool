@@ -5,6 +5,15 @@ from sqlalchemy import false
 from app.utils.db import db
 
 
+class CoursePinCheck(db.Model):
+    __tablename__ = 'course_pin_checks'
+
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    module_id = db.Column(db.Integer, db.ForeignKey('modules.id', ondelete='SET NULL'))
+    fingerprint = db.Column(db.String(64), nullable=False)
+    problem = db.Column(db.Text)
+
+
 class CourseTransferBatch(db.Model):
     __tablename__ = 'course_transfer_batches'
 

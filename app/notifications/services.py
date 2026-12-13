@@ -14,7 +14,7 @@ _PREF_MAP = {
     'rank_up': 'notify_in_app_achievements',
     'streak_milestone': 'notify_in_app_streaks',
     'plan_streak_milestone': 'notify_in_app_achievements',
-    'course_updated': 'notify_in_app_achievements',
+    'course_updated': None,  # one-time service notice when a learner is transferred
     'weekly_challenge': 'notify_in_app_weekly',
     'referral': None,  # always send referral notifications
 }
