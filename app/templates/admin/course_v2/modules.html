@@ -1,0 +1,64 @@
+{% extends 'admin/course_v2/layout.html' %}
+{% block title %}Модули курса v2{% endblock %}
+{% block workspace_content %}
+<section class="card card-body mb-4" id="upload-json">
+    <h2 class="h5">Загрузить JSON модулей</h2>
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('course_v2_admin.import_v2_modules') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label" for="module-json">Один или несколько JSON-файлов</label>
+        <div class="course-v2-upload-line">
+            <input id="module-json" class="form-control" type="file" name="file" accept=".json,application/json" multiple required>
+            <button type="submit" class="btn btn-primary">Загрузить JSON</button>
+        </div>
+    </form>
+    {% for error in errors %}<p class="alert alert-danger mt-3 mb-0" role="alert">{{ error }}</p>{% endfor %}
+    {% if results %}
+    <ul class="mt-3 mb-0" aria-label="Результат загрузки">
+        {% for result in results %}
+        <li><a href="{{ url_for('course_v2_admin.module_detail', module_id=result.module_id) }}">{{ result.code }} · {{ result.module.title }}</a>
+            · {{ 'Создан' if result.created else 'Обновлён' }} · уроков добавлено {{ result.lessons_created }}, обновлено {{ result.lessons_updated }}
+            {% for warning in result.warnings %}<div class="text-muted">{{ warning }}</div>{% endfor %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</section>
+<h2 class="h4" id="module-list">Модули</h2>
+<nav class="course-v2-levels mb-3" aria-label="Фильтр по уровню">
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('course_v2_admin.import_v2_modules', _anchor='module-list') }}"{% if not level_filter %} aria-current="page"{% endif %}>Все</a>
+    {% for code in level_codes %}
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('course_v2_admin.import_v2_modules', level=code, _anchor='module-list') }}"{% if level_filter == code %} aria-current="page"{% endif %}>{{ code }}</a>
+    {% endfor %}
+</nav>
+{% for level in levels if level.modules or level_filter %}
+<section class="mb-4" aria-label="Модули {{ level.code }}">
+    <h3 class="h5">{{ level.code }}</h3>
+    {% if level.modules %}
+    <div class="table-responsive">
+        <table class="table align-middle course-v2-stacked" role="table">
+            <thead role="rowgroup">
+                <tr role="row"><th scope="col">Модуль</th><th scope="col">Статус</th><th scope="col">Уроки</th>
+                    <th scope="col">Загрузка JSON, UTC</th><th scope="col">Аудио</th><th scope="col">Готовность</th></tr>
+            </thead>
+            <tbody role="rowgroup">
+            {% for row in level.modules %}
+            <tr role="row">
+                <th scope="row" role="rowheader"><a href="{{ url_for('course_v2_admin.module_detail', module_id=row.module.id) }}">
+                    {{ '%02d'|format(row.module.number) }} · {{ row.module.title }}</a></th>
+                <td role="cell" data-label="Статус">{{ 'Опубликован' if row.module.is_published else 'Черновик' }}</td>
+                <td role="cell" data-label="Уроки">{{ row.module.lessons|length }}</td>
+                <td role="cell" data-label="Загрузка JSON, UTC">{{ row.imported_at.strftime('%d.%m.%Y %H:%M') if row.imported_at else '—' }}</td>
+                <td role="cell" data-label="Аудио"><a href="{{ url_for('course_v2_admin.module_detail', module_id=row.module.id, tab='audio') }}">
+                    {{ row.audio_ready }} из {{ row.audio_total }} мест</a></td>
+                <td role="cell" data-label="Готовность"><a class="{{ 'text-success' if not row.check.blockers else 'text-danger' }}"
+                        href="{{ url_for('course_v2_admin.module_detail', module_id=row.module.id, tab='readiness') }}">
+                    {{ '✓ Готов' if not row.check.blockers else '✗ Есть блокеры' }}</a></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="text-muted">Для {{ level.code }} ещё нет модулей v2.</p>{% endif %}
+</section>
+{% else %}<p class="text-muted">Загрузите первый JSON модуля v2.</p>{% endfor %}
+{% endblock %}

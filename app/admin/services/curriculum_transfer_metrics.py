@@ -85,7 +85,7 @@ def capture_transfer_baseline(batch):
     return bool(learners)
 
 
-def transfer_metrics(batch, *, now=None):
+def transfer_metrics(batch, *, now=None, save_snapshots: bool = True):
     """Read metrics and stage any snapshots that the caller needs to commit."""
     now = now or datetime.now(UTC)
     if now.tzinfo is not None:
@@ -95,25 +95,33 @@ def transfer_metrics(batch, *, now=None):
     after_end = max(applied_at, min(deadline, now))
     after_complete = now >= deadline
 
-    if any(row.metrics_before is None or (after_complete and row.metrics_after is None) for row in batch.learners):
+    if save_snapshots and any(
+        row.metrics_before is None or (after_complete and row.metrics_after is None) for row in batch.learners
+    ):
         # Serialize first views and reload the snapshots after waiting for another viewer.
         batch = (
             CourseTransferBatch.query.options(selectinload(CourseTransferBatch.learners))
             .filter_by(id=batch.id).populate_existing().with_for_update().one()
         )
 
-    saved_baseline = capture_transfer_baseline(batch)
+    missing_baseline = [row.user_id for row in batch.learners if row.metrics_before is None]
+    baseline = {}
+    if save_snapshots:
+        capture_transfer_baseline(batch)
+    elif missing_baseline:
+        baseline = _window(missing_baseline, applied_at - _WINDOW, applied_at)
     pending = [row for row in batch.learners if row.metrics_after is None]
     users = [row.user_id for row in pending]
     after = _window(users, applied_at, after_end)
     feedback = _counts(Feedback.user_id, Feedback.created_at, users, applied_at, after_end) if users else {}
     live = {user_id: (*after[user_id], feedback.get(user_id, 0)) for user_id in users}
-    if after_complete:
+    if save_snapshots and after_complete:
         for row in pending:
             row.metrics_after = list(live[row.user_id])
 
     per_user = {
-        row.user_id: (*row.metrics_before, *live.get(row.user_id, row.metrics_after))
+        row.user_id: (*(baseline[row.user_id] if row.metrics_before is None else row.metrics_before),
+                      *live.get(row.user_id, row.metrics_after))
         for row in batch.learners
     }
     return {
@@ -122,5 +130,6 @@ def transfer_metrics(batch, *, now=None):
         'before_start': applied_at - _WINDOW,
         'after_end': after_end,
         'after_complete': after_complete,
-        'snapshots_changed': saved_baseline or (after_complete and bool(pending)),
+        'snapshots_pending': not save_snapshots and (bool(missing_baseline) or after_complete and bool(pending)),
+        'snapshots_changed': save_snapshots and (bool(missing_baseline) or after_complete and bool(pending)),
     }

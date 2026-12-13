@@ -1,15 +1,16 @@
 """Transactional publication and rollback of curriculum modules."""
 
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from sqlalchemy import text
 from werkzeug.exceptions import NotFound
 
-from app.admin.services.curriculum_audio import course_audio_report
+from app.admin.services.curriculum_audio import AudioReport, course_audio_report
 from app.admin.services.curriculum_v2_import import lock_curriculum_level
 from app.auth.models import User
-from app.curriculum.models import LessonProgress, Module
+from app.curriculum.models import LessonProgress, Lessons, Module
 from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
 from app.utils.db import db
 
@@ -27,24 +28,44 @@ def _locked_modules(level_id):
     )
 
 
-def final_test_publication_blocker(module):
+def final_test_publication_blocker(module: Module, *, projected_contents: dict | None = None) -> str | None:
     from app.curriculum.final_exam import has_passing_answers
 
     tests = [lesson for lesson in module.lessons if lesson.type == 'final_test']
     if len(tests) != 1:
         return f'Нужен ровно один итоговый тест (final_test). Найдено: {len(tests)}.'
-    if not has_passing_answers(tests[0]):
+    lesson = tests[0]
+    if projected_contents is not None and (content := projected_contents[lesson.number]) != lesson.content:
+        # The final-test projector reads this lesson without making it part of the session.
+        lesson = Lessons(id=lesson.id, type=lesson.type, title=lesson.title, content=content,
+                         content_keys=lesson.content_keys)
+    if not has_passing_answers(lesson):
         return 'В итоговом тесте недостаточно вопросов, по которым можно набрать проходной балл.'
     return None
+
+
+@dataclass
+class ModulePublicationCheck:
+    audio: AudioReport
+    final_test: str | None
+
+    @property
+    def blockers(self) -> list[str]:
+        return [*self.audio.blockers, *([self.final_test] if self.final_test else [])]
+
+
+def module_publication_check(module: Module, *, bind_audio: bool = False) -> ModulePublicationCheck:
+    audio = course_audio_report(module, bind=bind_audio, project=not bind_audio)
+    return ModulePublicationCheck(audio, final_test_publication_blocker(
+        module, projected_contents=audio.projected_contents if not bind_audio else None,
+    ))
 
 
 def _require_publication_content(level, modules):
     errors = []
     for module in modules:
-        problems = list(course_audio_report(module, bind=True).blockers)
-        if blocker := final_test_publication_blocker(module):
-            problems.append(blocker)
-        errors.extend(f'{level.code}.{module.number:02d}: {problem}' for problem in problems)
+        errors.extend(f'{level.code}.{module.number:02d}: {problem}'
+                      for problem in module_publication_check(module, bind_audio=True).blockers)
     if errors:
         raise PublicationError(*errors)
 
@@ -82,6 +103,21 @@ def _apply_publication(level, modules, publish):
     return {'before': before, 'after': after}
 
 
+def level_sequence_blocker(level_code: str, modules: list[Module]) -> str | None:
+    if not modules:
+        return 'На уровне нет модулей v2.'
+    gaps = []
+    previous = 0
+    for module in modules:
+        if module.number != previous + 1:
+            first, last = previous + 1, module.number - 1
+            gaps.append(f'{first:02d}' if first == last else f'{first:02d}–{last:02d}')
+        previous = module.number
+    if gaps:
+        return f'{level_code}: пропущены номера модулей v2 ({", ".join(gaps)}).'
+    return None
+
+
 def change_level_publication(level_id, *, restore_v1=False, restore_module_ids=None):
     """Stage an entire level switch in the caller's transaction.
 
@@ -102,15 +138,8 @@ def change_level_publication(level_id, *, restore_v1=False, restore_module_ids=N
                 raise PublicationError('Модули v1 из записи публикации больше недоступны.')
         return _apply_publication(level, modules, v1)
 
-    gaps = []
-    previous = 0
-    for module in v2:
-        if module.number != previous + 1:
-            first, last = previous + 1, module.number - 1
-            gaps.append(f'{first:02d}' if first == last else f'{first:02d}–{last:02d}')
-        previous = module.number
-    if gaps:
-        raise PublicationError(f'{level.code}: пропущены номера модулей v2 ({", ".join(gaps)}).')
+    if blocker := level_sequence_blocker(level.code, v2):
+        raise PublicationError(blocker)
     _require_publication_content(level, v2)
     _require_course_entries()
     return _apply_publication(level, modules, v2)

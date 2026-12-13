@@ -1,16 +1,32 @@
-{% extends 'admin/base.html' %}
+{% extends 'admin/course_v2/transfer_shell.html' %}
 {% from 'admin/components.html' import page_header %}
 {% block title %}Предпросмотр переноса {{ level.code }}{% endblock %}
-{% block content %}
-<p><a href="{{ url_for('admin_curriculum.transfer_index') }}">← Перенос на v2</a></p>
+{% block transfer_content %}
+<p><a href="{{ url_for('.transfer_index') }}">← {{ 'Публикация и перенос' if in_workspace else 'Перенос на v2' }}</a></p>
 {{ page_header('Предпросмотр переноса ' ~ level.code) }}
 
 {% for error in errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
 {% if preview is defined %}
+{% if in_workspace %}
+    {% set missing_sequence, blocked_modules = transfer_content_check(preview) %}
+    {% if missing_sequence %}<p class="alert alert-warning">{{ missing_sequence }}
+        <a href="{{ url_for('course_v2_admin.import_v2_modules', level=level.code, _anchor='upload-json') }}">Загрузить JSON</a></p>{% endif %}
+    {% if blocked_modules %}
+    <div class="alert alert-warning">
+        <p>Перед публикацией исправьте блокеры в модулях:</p>
+        <ul class="mb-0">
+        {% for module in blocked_modules %}
+            <li><a href="{{ url_for('course_v2_admin.module_detail', module_id=module.id, tab='readiness') }}">
+                {{ level.code }}.{{ '%02d'|format(module.number) }} · {{ module.title }}</a></li>
+        {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+{% endif %}
 {% for problem in preview.problems %}<p class="alert alert-warning">{{ problem }}</p>{% endfor %}
 {% if preview.unpinned %}
 <p class="alert alert-warning">
-    Сначала <a href="{{ url_for('admin_curriculum.transfer_pins') }}">закрепите позиции</a>.
+    Сначала <a href="{{ url_for('.transfer_pins') }}">закрепите позиции</a>.
     Учеников без точки входа — {{ preview.unpinned|length }}.
 </p>
 {% endif %}
@@ -20,11 +36,11 @@
 <p>К переносу — {{ preview.learners|length }}. Ниже уровня или ещё не начали его — {{ preview.below }}.
    Выше уровня или уже завершили его — {{ preview.above|length }}.</p>
 
-<form method="post" action="{{ url_for('admin_curriculum.transfer_apply', level_id=preview.level.id) }}">
+<form method="post" action="{{ url_for('.transfer_apply', level_id=preview.level.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="preview_token" value="{{ preview.token }}">
     {% if preview.learners %}
-    <div class="table-responsive">
+    <div class="table-responsive"{% if in_workspace %} tabindex="0" role="region" aria-label="Позиции учеников"{% endif %}>
         <table class="table table-hover align-middle">
             <thead>
             <tr><th scope="col">Логин</th><th scope="col">Позиция v1</th><th scope="col">Уроки v1</th>
@@ -56,7 +72,7 @@
         </table>
     </div>
     {% endif %}
-    {% if not preview.problems and not preview.unpinned %}
+    {% if not preview.problems and not preview.unpinned and not missing_sequence and not blocked_modules %}
     <div class="form-check mb-3">
         <input class="form-check-input" id="confirm" type="checkbox" name="confirm" value="yes" required>
         <label class="form-check-label" for="confirm">Подтверждаю публикацию {{ preview.level.code }} и выбранные точки входа</label>
@@ -64,9 +80,11 @@
     <button class="btn btn-primary" type="submit">
         {{ 'Опубликовать A0' if preview.level.code == 'A0' else 'Применить перенос' }}
     </button>
+    {% elif in_workspace and preview.level.code == 'A0' %}
+    <button class="btn btn-primary" type="button" disabled>Опубликовать A0</button>
     {% endif %}
 </form>
 {% else %}
-<p><a href="{{ url_for('admin_curriculum.transfer_preview', level_id=level.id) }}">Открыть предпросмотр</a></p>
+<p><a href="{{ url_for('.transfer_preview', level_id=level.id) }}">Открыть предпросмотр</a></p>
 {% endif %}
 {% endblock %}

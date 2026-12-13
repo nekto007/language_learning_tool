@@ -1,0 +1,49 @@
+{% extends 'admin/course_v2/layout.html' %}
+{% block title %}Публикация и перенос курса v2{% endblock %}
+{% block workspace_content %}
+<h2 class="h4 mb-3">Публикация и перенос</h2>
+<div class="course-v2-callout mb-4">
+    <p>Порядок выкладки: закрепите позиции учеников, опубликуйте A0, перенесите A2 и B1 отдельными партиями. Изучите результаты этих партий перед переносом A1.</p>
+    <p class="mb-2">{% if needs_pins %}Есть ученики, чьи позиции нужно закрепить.
+       {% elif pins_count %}Позиции учеников закреплены.
+       {% else %}Ученики с курсовым прогрессом пока отсутствуют.{% endif %}</p>
+    <a class="btn {{ 'btn-primary' if needs_pins else 'btn-outline-primary' }}" href="{{ url_for('course_v2_admin.transfer_pins') }}">Проверить закрепление позиций</a>
+</div>
+<div class="course-v2-publication-list mb-4">
+    {% for level in levels %}
+    <section class="card card-body" id="publish-{{ level.code }}">
+        <div class="course-v2-title-actions">
+            <div>
+                <h3 class="h5 mb-1">{{ level.code }}</h3>
+                <p class="mb-0">{% if level.versions %}Опубликовано {{ level.versions }}. {% endif %}
+                    {% if level.drafts %}{{ level.ready_drafts }} из {{ level.drafts|length }} черновиков готово.
+                    {% elif not level.modules %}Модули v2 ещё не загружены.{% endif %}</p>
+                {% if level.modules and level.sequence_blocker %}<p class="text-danger mb-0">{{ level.sequence_blocker }}</p>{% endif %}
+            </div>
+            {% if level.batch %}
+                <a class="btn btn-outline-primary" href="{{ url_for('course_v2_admin.transfer_batch', batch_id=level.batch.id) }}">Открыть партию</a>
+            {% elif level.code == 'A0' and level.versions != 'v2' %}
+                {% if level.can_publish and not needs_pins %}
+                    <a class="btn btn-primary" href="{{ url_for('course_v2_admin.transfer_preview', level_id=level.level_id) }}">Опубликовать A0</a>
+                {% else %}
+                    <button class="btn btn-primary" type="button" disabled>Опубликовать A0</button>
+                {% endif %}
+            {% elif level.drafts and level.versions == 'v1' %}
+                <a class="btn btn-outline-primary" href="{{ url_for('course_v2_admin.transfer_preview', level_id=level.level_id) }}">Предпросмотр переноса</a>
+            {% endif %}
+        </div>
+        {% if not level.can_publish and level.versions != 'v2' and (not level.modules or level.sequence_blocker) %}
+            <p class="mb-0 mt-2"><a href="{{ url_for('course_v2_admin.import_v2_modules', level=level.code, _anchor='upload-json') }}">Загрузить JSON модулей {{ level.code }}</a></p>
+        {% endif %}
+        {% for row in level.drafts if row.check.blockers %}
+            {% if loop.first %}<ul class="mt-2 mb-0">{% endif %}
+            <li><a href="{{ url_for('course_v2_admin.module_detail', module_id=row.module.id, tab='readiness') }}">
+                {{ level.code }}.{{ '%02d'|format(row.module.number) }} · {{ row.module.title }} — исправить блокеры</a></li>
+            {% if loop.last %}</ul>{% endif %}
+        {% endfor %}
+    </section>
+    {% endfor %}
+</div>
+{% from 'admin/course_v2/_batch_history.html' import batch_history %}
+{{ batch_history(batches) }}
+{% endblock %}

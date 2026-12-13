@@ -1,8 +1,8 @@
-{% extends 'admin/base.html' %}
+{% extends 'admin/course_v2/transfer_shell.html' %}
 {% from 'admin/components.html' import page_header %}
 {% block title %}Закрепить позиции{% endblock %}
-{% block content %}
-<p><a href="{{ url_for('admin_curriculum.transfer_index') }}">← Перенос на v2</a></p>
+{% block transfer_content %}
+<p><a href="{{ url_for('.transfer_index') }}">← {{ 'Публикация и перенос' if in_workspace else 'Перенос на v2' }}</a></p>
 {{ page_header('Закрепить позиции') }}
 
 {% for error in errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
@@ -17,7 +17,7 @@
     Не прошли проверку — {{ retryable|length }}.</p>
 
 {% if pending %}
-<form class="mb-3" method="post" action="{{ url_for('admin_curriculum.transfer_pin_check') }}">
+<form class="mb-3" method="post" action="{{ url_for('.transfer_pin_check') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="btn btn-primary" type="submit">Проверить следующую порцию</button>
 </form>
@@ -37,7 +37,7 @@
 {% endif %}
 
 {% if retryable %}
-<form class="mb-3" method="post" action="{{ url_for('admin_curriculum.transfer_pin_check') }}">
+<form class="mb-3" method="post" action="{{ url_for('.transfer_pin_check') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="retry_after" value="{{ retry_after or 0 }}">
     <button class="btn btn-outline-secondary" type="submit">{{ 'Продолжить повторную проверку' if retry_after else 'Повторить неудачные проверки' }}</button>
@@ -45,7 +45,7 @@
 {% endif %}
 
 {% if ready %}
-<form method="post" action="{{ url_for('admin_curriculum.transfer_pin_apply') }}">
+<form method="post" action="{{ url_for('.transfer_pin_apply') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-check mb-3">
         <input class="form-check-input" id="confirm" type="checkbox" name="confirm" value="yes" required>

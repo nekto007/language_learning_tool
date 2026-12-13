@@ -203,6 +203,11 @@ def import_v2_draft(data, *, admin_id):
         for slot in slots
     ):
         raise ValueError(f'{code}: записи audio_todo должны содержать kind и text')
+    for index, slot in enumerate(slots, 1):
+        if 'unused_reason' in slot:
+            reason = slot['unused_reason']
+            if not isinstance(reason, str) or not 0 < len(reason.strip()) <= 500:
+                raise ValueError(f'{code}: причина исключения записи №{index:02d} должна содержать от 1 до 500 символов')
 
     level = _module_level(level_code)
     module = (

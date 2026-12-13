@@ -1,0 +1,239 @@
+"""Admin workspace for importing, preparing and publishing the v2 course."""
+
+# ruff: noqa: RUF001
+from typing import Any
+
+from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
+from flask_login import current_user
+from sqlalchemy.orm import selectinload
+
+from app.admin.audit import log_admin_action
+from app.admin.routes import curriculum_routes as curriculum
+from app.admin.services.course_v2_workspace import (
+    LEVEL_CODES, ROLLOUT_ORDER, LevelRow, audio_places_by_lesson, expected_filename, lesson_type_label,
+    module_rows, place_label, workspace_levels,
+)
+from app.admin.services.curriculum_audio import (
+    change_audio_binding, check_published_audio_change, course_audio_report, load_audio_script,
+    mark_unbound_audio_unused, stage_audio_batch,
+)
+from app.admin.services.curriculum_pins import preview_course_pins
+from app.admin.services.curriculum_publication import level_sequence_blocker, module_publication_check
+from app.admin.services.curriculum_transfer import TransferPreview
+from app.admin.services.curriculum_transfer_metrics import transfer_metrics
+from app.admin.services.curriculum_v2_import import lock_curriculum_level
+from app.admin.utils.decorators import admin_required
+from app.curriculum.localizations import BASE_LOCALE
+from app.curriculum.models import CourseAudioAsset, ExplanationLocale, Module
+from app.curriculum.transfer_models import CourseTransferBatch
+from app.utils.db import db
+
+course_v2_bp = Blueprint('course_v2_admin', __name__, url_prefix='/admin/course-v2')
+
+# Keep both URLs on the same handlers, including locking, audit and validation.
+for path, view, method in (
+    ('/modules', curriculum.import_v2_modules, ('GET', 'POST')),
+    ('/publication/pins', curriculum.transfer_pins, ('GET',)),
+    ('/publication/pins/check', curriculum.transfer_pin_check, ('POST',)),
+    ('/publication/pins', curriculum.transfer_pin_apply, ('POST',)),
+    ('/publication/levels/<int:level_id>', curriculum.transfer_preview, ('GET',)),
+    ('/publication/levels/<int:level_id>', curriculum.transfer_apply, ('POST',)),
+    ('/publication/batches/<int:batch_id>', curriculum.transfer_batch, ('GET',)),
+    ('/publication/batches/<int:batch_id>/rollback', curriculum.transfer_rollback, ('POST',)),
+):
+    course_v2_bp.add_url_rule(path, view_func=view, methods=method)
+
+
+def _next_action(row: LevelRow, *, needs_pins: bool) -> tuple[str, str]:
+    if row.batch:
+        return url_for('.transfer_batch', batch_id=row.batch.id), f'Откройте партию {row.code}.'
+    if not row.modules or row.sequence_blocker:
+        return (url_for('.import_v2_modules', level=row.code, _anchor='upload-json'),
+                f'Загрузите JSON модулей {row.code}.')
+    for module_row in row.drafts:
+        if module_row.check.blockers:
+            return (url_for('.module_detail', module_id=module_row.module.id, tab='readiness'),
+                    f'Снимите блокеры в {row.code}.{module_row.module.number:02d}.')
+    if row.can_publish and (row.code == 'A0' or row.versions == 'v1'):
+        if needs_pins:
+            return url_for('.transfer_pins'), 'Проверьте и закрепите позиции учеников.'
+        return (url_for('.transfer_preview', level_id=row.level_id),
+                'Проверьте публикацию A0.' if row.code == 'A0' else f'Откройте предпросмотр переноса {row.code}.')
+    return url_for('.import_v2_modules', level=row.code), f'Проверьте список модулей {row.code}.'
+
+
+@course_v2_bp.context_processor
+def workspace_context() -> dict:
+    levels, modules = db.session.query(db.func.count(db.distinct(Module.level_id)), db.func.count(Module.id)).filter(
+        Module.curriculum_version == 2,
+    ).one()
+    published = db.session.query(db.func.count(db.distinct(Module.level_id))).filter(
+        Module.curriculum_version == 2, Module.is_published,
+    ).scalar()
+    locales = ExplanationLocale.query.filter(ExplanationLocale.code != BASE_LOCALE).count()
+    return {'workspace_levels_count': levels, 'workspace_modules_count': modules,
+            'workspace_published_count': published, 'workspace_locales_count': locales,
+            'lesson_type_label': lesson_type_label, 'transfer_content_check': _transfer_content_check}
+
+
+@course_v2_bp.get('')
+@admin_required
+def overview() -> str:
+    levels = workspace_levels()
+    pins = preview_course_pins()
+    needs_pins = any(not row.existing for row in pins)
+    actions = {row.code: _next_action(row, needs_pins=needs_pins) for row in levels}
+    by_code = {row.code: row for row in levels}
+    next_row = next((by_code[code] for code in ROLLOUT_ORDER if by_code[code].versions != 'v2'), None)
+    if needs_pins:
+        suggestion = (url_for('.transfer_pins'), 'Проверьте и закрепите позиции учеников перед публикацией.')
+    elif next_row:
+        suggestion = actions[next_row.code]
+    else:
+        suggestion = (url_for('.transfer_index'), 'Откройте историю публикаций и переноса.')
+    return render_template('admin/course_v2/overview.html', levels=levels, needs_pins=needs_pins,
+                           pins_count=len(pins), actions=actions, suggestion=suggestion, workspace_step='overview')
+
+
+def render_modules(*, results: list, errors: list) -> str:
+    level_code = request.args.get('level') if request.method == 'GET' else None
+    levels = workspace_levels(level_code)
+    if level_code and not levels:
+        abort(404)
+    return render_template('admin/course_v2/modules.html', levels=levels, level_filter=level_code,
+                           level_codes=LEVEL_CODES, results=results, errors=errors, workspace_step='modules')
+
+
+def _module(module_id: int) -> Module:
+    return (Module.query.filter_by(id=module_id, curriculum_version=2).options(
+        selectinload(Module.lessons), selectinload(Module.audio_assets),
+    ).first_or_404())
+
+
+def _last_upload() -> CourseAudioAsset | None:
+    return (CourseAudioAsset.query.filter_by(uploaded_by=current_user.id)
+            .order_by(CourseAudioAsset.uploaded_at.desc(), CourseAudioAsset.id.desc()).first())
+
+
+def _render_module(module: Module, tab: str, *, error: str | None = None) -> str:
+    row = module_rows([module])[0]
+    lessons = sorted(module.lessons, key=lambda lesson: (lesson.number, lesson.id))
+    ctx: dict[str, Any] = {}
+    if tab == 'audio':
+        report = course_audio_report(module, include_choices=True)
+        last_upload = _last_upload()
+        by_number = {lesson.number: lesson for lesson in lessons}
+        incoming = request.form if error and request.form.get('operation') == 'upload' else {}
+        ctx.update(
+            groups=audio_places_by_lesson(lessons, report), report=report,
+            extra=[index for index, slot in report.slots.items()
+                   if index in report.unbound_slots or index in report.unused
+                   or (slot.get('review_note') and index not in report.assets)],
+            place_names={token: place_label(place, by_number[place.lesson_number])
+                         for choices in report.choices.values() for token, place in choices.items()},
+            expected_filename=expected_filename,
+            source=incoming.get('source', last_upload.source if last_upload else ''),
+            license_name=incoming.get('license', last_upload.license if last_upload else ''),
+            source_url=incoming.get('source_url', (last_upload.source_url or '') if last_upload else ''),
+        )
+    return render_template(f'admin/course_v2/module_{tab}.html', row=row, module=module, lessons=lessons,
+                           tab=tab, workspace_step='module', audio_error=error, **ctx)
+
+
+@course_v2_bp.get('/modules/<int:module_id>')
+@admin_required
+def module_detail(module_id: int) -> str:
+    tab = request.args.get('tab', 'lessons')
+    if tab not in ('lessons', 'audio', 'readiness'):
+        abort(404)
+    return _render_module(_module(module_id), tab)
+
+
+@course_v2_bp.post('/modules/<int:module_id>/audio')
+@admin_required
+def update_audio(module_id: int) -> Response | tuple[str, int]:
+    candidate = Module.query.filter_by(id=module_id, curriculum_version=2).first_or_404()
+    try:
+        lock_curriculum_level(candidate.level_id)
+        module = Module.query.filter_by(id=module_id, curriculum_version=2).populate_existing().with_for_update().one()
+        previous = set(course_audio_report(module).blockers) if module.is_published else set()
+        operation = request.form.get('operation')
+        if operation == 'upload':
+            with stage_audio_batch(
+                module, request.files.getlist('file'), source=request.form.get('source', ''),
+                license_name=request.form.get('license', ''), source_url=request.form.get('source_url', ''),
+                admin_id=current_user.id, script=load_audio_script(request.files.get('tts_script')),
+            ) as uploaded:
+                check_published_audio_change(module, previous)
+                log_admin_action(current_user.id, 'curriculum.v2.upload_audio', 'module', module_id, required=True)
+                db.session.commit()
+            flash(f'Загружено записей: {len(uploaded)}.', 'success')
+        elif operation in ('bind', 'exclude_all'):
+            if operation == 'bind':
+                change_audio_binding(module, request.form.get('recording', type=int), request.form.get('place', ''),
+                                     request.form.get('reason', ''))
+                message = 'Решение по записи сохранено.'
+                audit_action = 'curriculum.v2.bind_audio'
+            else:
+                count = mark_unbound_audio_unused(module, request.form.get('reason', ''))
+                message = f'Исключено записей: {count}.'
+                audit_action = 'curriculum.v2.exclude_unbound_audio'
+            check_published_audio_change(module, previous)
+            log_admin_action(current_user.id, audit_action, 'module', module_id, required=True)
+            db.session.commit()
+            flash(message, 'success')
+        else:
+            raise ValueError('Выберите действие с записью.')
+    except ValueError as exc:
+        db.session.rollback()
+        return _render_module(_module(module_id), 'audio', error=str(exc)), 400
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Could not update course audio for module %s', module_id)
+        return _render_module(_module(module_id), 'audio', error='Не удалось сохранить аудио.'), 500
+    return redirect(url_for('.module_detail', module_id=module_id, tab='audio'))
+
+
+@course_v2_bp.get('/publication')
+@admin_required
+def transfer_index() -> str:
+    levels = workspace_levels()
+    pins = preview_course_pins()
+    needs_pins = any(not row.existing for row in pins)
+    by_code = {row.code: row for row in levels}
+    levels = [by_code[code] for code in ROLLOUT_ORDER] + [row for row in levels if row.code not in ROLLOUT_ORDER]
+    batches = CourseTransferBatch.query.order_by(CourseTransferBatch.id.desc()).all()
+    return render_template('admin/course_v2/publication.html', levels=levels, batches=batches,
+                           needs_pins=needs_pins, pins_count=len(pins), workspace_step='publication')
+
+
+def _transfer_content_check(preview: TransferPreview) -> tuple[str | None, list[Module]]:
+    models = sorted(preview.entries, key=lambda module: module.number)
+    return (level_sequence_blocker(preview.level.code, models),
+            [module for module in models if module_publication_check(module).blockers])
+
+
+@course_v2_bp.post('/publication/batches/<int:batch_id>/metrics')
+@admin_required
+def save_batch_metrics(batch_id: int) -> Response:
+    batch = CourseTransferBatch.query.get_or_404(batch_id)
+    try:
+        metrics = transfer_metrics(batch)
+        if metrics['snapshots_changed']:
+            log_admin_action(current_user.id, 'curriculum.transfer.save_metrics', 'transfer_batch', batch.id,
+                             required=True)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Could not save course transfer metrics for %s', batch_id)
+        flash('Не удалось зафиксировать показатели партии.', 'danger')
+    else:
+        if metrics['snapshots_changed']:
+            flash('Показатели партии зафиксированы.', 'success')
+    return redirect(url_for('.transfer_batch', batch_id=batch_id))
+
+
+@course_v2_bp.get('/translations')
+@admin_required
+def translations() -> str:
+    return render_template('admin/course_v2/translations.html', workspace_step='translations')
