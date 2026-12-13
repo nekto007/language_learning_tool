@@ -12,9 +12,8 @@ from typing import Any, Optional
 
 from sqlalchemy import case, func
 
-from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-from app.daily_plan.level_utils import _cefr_code_to_order
+from app.curriculum.progression import CourseProgression, module_position, spine_position, user_course_floor
 
 logger = logging.getLogger(__name__)
 
@@ -29,19 +28,8 @@ class LevelProgress:
 
 
 def _user_min_level_order(user_id: int, db: Any) -> int:
-    """Return the lowest CEFRLevel.order the user is allowed to see.
-
-    Uses User.onboarding_level when present; otherwise returns 0 so every
-    level is eligible. A missing/unknown onboarding code also yields 0.
-    """
-    user = db.session.get(User, user_id)
-    if isinstance(user, User) and user.placement_pending_level and user.placement_pending_on:
-        from app.onboarding.placement_engine import activate_pending
-        activate_pending(user)
-    if not user or not user.onboarding_level:
-        return 0
-    order = _cefr_code_to_order(user.onboarding_level, db)
-    return max(order, 0)
+    """Return the CEFR order of the learner's effective course floor."""
+    return user_course_floor(user_id, db).level_order
 
 
 def find_next_lesson_linear(
@@ -92,7 +80,7 @@ def find_next_lesson_state(
         if cache_key in cache:
             return cache[cache_key]
 
-    min_order = _user_min_level_order(user_id, db)
+    route = CourseProgression(user_id, db)
 
     completed_subq = (
         db.session.query(LessonProgress.lesson_id)
@@ -110,13 +98,15 @@ def find_next_lesson_state(
         .join(Module, Module.id == Lessons.module_id)
         .join(CEFRLevel, CEFRLevel.id == Module.level_id)
         .filter(
-            CEFRLevel.order >= min_order,
+            Module.is_published,
+            route.floor.includes(),
             Lessons.id.notin_(db.session.query(completed_subq.c.lesson_id)),
             *([Lessons.id.notin_(list(skip_ids))] if skip_ids else []),
         )
         .order_by(
             CEFRLevel.order.asc(),
             Module.number.asc(),
+            Module.id.asc(),
             Lessons.number.asc(),
             Lessons.id.asc(),
         )
@@ -157,17 +147,12 @@ def find_next_lesson_state(
 
         accessible = module_access.get(module_id)
         if accessible is None:
-            # Pass min_level_order so a placement-test C1 student
-            # isn't blocked by «complete B1 module» prerequisites
-            # they were never asked to study.
-            ok, _reasons = module.check_prerequisites(
-                user_id, min_level_order=min_order,
-            )
-            accessible = bool(ok)
-            if not ok:
+            reasons = route.blockers(module)
+            accessible = not reasons
+            if reasons:
                 logger.debug(
                     "linear_progression user=%s module=%s blocked prereqs=%s",
-                    user_id, module_id, _reasons,
+                    user_id, module_id, reasons,
                 )
             module_access[module_id] = accessible
         if not accessible:
@@ -187,14 +172,16 @@ def find_next_lesson_state(
         if cache is not None and cache_key is not None:
             cache[cache_key] = (lesson, None)
         return lesson, None
+    if blocking_module_id is None and route.first_unfinished_v2 is not None:
+        blocking_module_id = route.first_unfinished_v2.id
     if blocking_module_id is not None:
         logger.info(
             "linear_progression user=%s spine_blocked_by_module=%s min_order=%s",
-            user_id, blocking_module_id, min_order,
+            user_id, blocking_module_id, route.floor.level_order,
         )
     else:
         logger.debug(
-            "linear_progression user=%s no_eligible_lesson min_order=%s", user_id, min_order,
+            "linear_progression user=%s no_eligible_lesson min_order=%s", user_id, route.floor.level_order,
         )
     if cache is not None and cache_key is not None:
         cache[cache_key] = (None, blocking_module_id)
@@ -215,18 +202,19 @@ def get_user_level_progress(
     ``next_lesson`` may be passed by the plan assembler to avoid a second
     DB round-trip when it already resolved the next lesson.
     """
-    min_order = _user_min_level_order(user_id, db)
+    floor = user_course_floor(user_id, db)
 
     if next_lesson is None:
         next_lesson = find_next_lesson_linear(user_id, db)
 
     if next_lesson is not None:
         module = db.session.get(Module, next_lesson.module_id)
-        current_level = db.session.get(CEFRLevel, module.level_id) if module else None
+        current_level = module.level if module and module.is_published and not floor.skips(module) else None
     else:
         current_level = (
             db.session.query(CEFRLevel)
-            .filter(CEFRLevel.order >= min_order)
+            .join(Module)
+            .filter(Module.is_published, floor.includes())
             .order_by(CEFRLevel.order.desc())
             .first()
         )
@@ -255,7 +243,8 @@ def get_user_level_progress(
             (LessonProgress.lesson_id == Lessons.id)
             & (LessonProgress.user_id == user_id),
         )
-        .filter(Module.level_id == current_level.id)
+        .join(CEFRLevel, CEFRLevel.id == Module.level_id)
+        .filter(Module.level_id == current_level.id, Module.is_published, floor.includes())
         .one()
     )
     total_in_level = int(total_in_level or 0)
@@ -297,7 +286,11 @@ def get_module_upcoming(
 
     return (
         db.session.query(Lessons)
+        .join(Module)
+        .join(CEFRLevel)
         .filter(
+            Module.is_published,
+            user_course_floor(user_id, db).includes(),
             Lessons.module_id == current_lesson.module_id,
             Lessons.follows(current_lesson),
             Lessons.id.notin_(db.session.query(completed_subq.c.lesson_id)),
@@ -323,12 +316,9 @@ def get_spine_upcoming(
     if current_lesson is None or limit <= 0:
         return []
 
-    min_order = _user_min_level_order(user_id, db)
+    route = CourseProgression(user_id, db)
     current_module = db.session.get(Module, current_lesson.module_id)
-    if current_module is None:
-        return []
-    current_level = db.session.get(CEFRLevel, current_module.level_id)
-    if current_level is None:
+    if current_module is None or not current_module.is_published or current_module.level is None:
         return []
 
     completed_subq = (
@@ -345,27 +335,17 @@ def get_spine_upcoming(
         .join(Module, Module.id == Lessons.module_id)
         .join(CEFRLevel, CEFRLevel.id == Module.level_id)
         .filter(
-            CEFRLevel.order >= min_order,
+            Module.is_published,
+            route.floor.includes(),
             Lessons.id.notin_(db.session.query(completed_subq.c.lesson_id)),
-            (
-                (CEFRLevel.order > current_level.order)
-                | (
-                    (CEFRLevel.order == current_level.order)
-                    & (Module.number > current_module.number)
-                )
-                | (
-                    (CEFRLevel.order == current_level.order)
-                    & (Lessons.module_id == current_module.id)
-                    & (Lessons.follows(current_lesson))
-                )
+            (spine_position() > module_position(current_module))
+            | ((Lessons.module_id == current_module.id) & Lessons.follows(current_lesson)),
+            *(
+                [spine_position() <= module_position(route.first_unfinished_v2)]
+                if route.first_unfinished_v2 is not None else []
             ),
         )
-        .order_by(
-            CEFRLevel.order.asc(),
-            Module.number.asc(),
-            Lessons.number.asc(),
-            Lessons.id.asc(),
-        )
+        .order_by(CEFRLevel.order, Module.number, Module.id, Lessons.number, Lessons.id)
         .limit(limit)
         .all()
     )

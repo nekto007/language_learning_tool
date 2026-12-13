@@ -36,7 +36,7 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
     from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 
     # --- progress-based level ---
-    progress_order: int = -1
+    progress_order: int | None = None
     progress_code: str | None = None
 
     row = (
@@ -45,6 +45,7 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
         .join(Lessons, Lessons.module_id == Module.id)
         .join(LessonProgress, LessonProgress.lesson_id == Lessons.id)
         .filter(
+            Module.is_published,
             LessonProgress.user_id == user_id,
             LessonProgress.status == "completed",
         )
@@ -55,17 +56,21 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
         progress_order, progress_code = row[0], row[1]
 
     # --- onboarding-based level ---
-    onboarding_order: int = -1
+    onboarding_order: int | None = None
     onboarding_code: str | None = None
 
     user = db.session.get(User, user_id)
     if user and user.onboarding_level:
-        onboarding_order = _cefr_code_to_order(user.onboarding_level, db)
-        if onboarding_order >= 0:
-            onboarding_code = user.onboarding_level
+        levels = db.session.query(CEFRLevel).filter(CEFRLevel.code == user.onboarding_level)
+        if user.onboarding_level == 'A0':
+            levels = levels.join(Module).filter(Module.is_published)
+        level = levels.first()
+        if level is not None:
+            onboarding_order, onboarding_code = level.order or 0, level.code
 
-    # --- pick higher ---
-    if progress_order >= onboarding_order and progress_code is not None:
+    if progress_code is not None and (
+        onboarding_order is None or (progress_order or 0) >= onboarding_order
+    ):
         return progress_code
     if onboarding_code is not None:
         return onboarding_code

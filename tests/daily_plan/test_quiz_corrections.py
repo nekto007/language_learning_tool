@@ -246,7 +246,7 @@ def test_spine_stays_at_quiz_until_assisted_completion(native_app, course, monke
     from app.utils.db import db
     from app.utils.request_cache import _get_cache
     user, lessons, rows = course
-    monkeypatch.setattr(progression, '_user_min_level_order', lambda uid, database: lessons[0].module.level.order)
+    user.onboarding_level = lessons[0].module.level.code
     monkeypatch.setattr('app.curriculum.security.check_module_access', lambda module_id, **kwargs: True)
     _get_cache().clear()
     assert progression.find_next_lesson_linear(user.id, db).id == lessons[2].id

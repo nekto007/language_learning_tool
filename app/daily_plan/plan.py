@@ -710,16 +710,17 @@ def _describe_blocking_module(
         return None
 
     from app.curriculum.models import Module
-    from app.daily_plan.linear.progression import _user_min_level_order
+    from app.curriculum.progression import CourseProgression
 
     module = db.session.get(Module, module_id)
     if module is None:
         return None
 
     try:
-        _ok, reasons = module.check_prerequisites(
-            user_id, min_level_order=_user_min_level_order(user_id, db),
-        )
+        route = CourseProgression(user_id, db)
+        reasons = route.blockers(module)
+        if not reasons and route.first_unfinished_v2 == module:
+            reasons = ['Пройдите не менее 80% уроков и сдайте итоговый тест.']
     except Exception:  # noqa: BLE001 — a missing reason must not break the plan
         logger.exception("blocked module %s: could not collect reasons", module_id)
         reasons = []

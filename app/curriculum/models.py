@@ -138,7 +138,7 @@ class Module(db.Model):
     )
 
     def check_prerequisites(
-        self, user_id: int, min_level_order: int | None = None,
+        self, user_id: int, min_level_order: int | None = None, *, course_floor=None,
     ) -> tuple[bool, list[str]]:
         """
         Check if user meets prerequisites for this module.
@@ -175,7 +175,7 @@ class Module(db.Model):
         prereq_modules = {
             m.id: m for m in (
                 Module.query
-                .filter(Module.id.in_(prereq_ids))
+                .filter(Module.id.in_(prereq_ids), Module.is_published)
                 .options(joinedload(Module.level))
                 .all()
             )
@@ -189,6 +189,8 @@ class Module(db.Model):
 
             # Placement-aware skip: a C1 student shouldn't be told to
             # finish a B1 prereq they were never expected to study.
+            if course_floor is not None and course_floor.skips(prereq_module):
+                continue
             if min_level_order is not None and prereq_module.level is not None:
                 if (prereq_module.level.order or 0) < min_level_order:
                     continue
