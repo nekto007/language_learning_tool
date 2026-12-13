@@ -31,13 +31,16 @@ MIN_PROGRESS = 80
 def normalize_prerequisites(
     prerequisites: Any,
     level_id: Optional[int],
+    *,
+    curriculum_version: Optional[int] = None,
 ) -> Any:
     """Return ``prerequisites`` with level-relative slugs resolved to module ids.
 
-    Non-list values, dict entries and unresolvable slugs are returned
-    unchanged — an authored intent we cannot resolve is better kept visible
-    than deleted.
+    When a version is provided, resolve module references strictly within
+    the level and version. Legacy callers retain unresolved authored slugs.
     """
+    if curriculum_version is not None and not isinstance(prerequisites, list):
+        raise ValueError('prerequisites должен быть списком')
     if not isinstance(prerequisites, list) or not prerequisites or level_id is None:
         return prerequisites
 
@@ -46,18 +49,31 @@ def normalize_prerequisites(
     rewritten: list[Any] = []
     for entry in prerequisites:
         match = _SLUG_RE.match(entry.strip()) if isinstance(entry, str) else None
-        if match is None:
+        if match is None and curriculum_version is None:
             rewritten.append(entry)
             continue
 
-        target = Module.query.filter_by(
-            level_id=level_id, number=int(match.group(1)),
-        ).first()
+        targets = Module.query.filter_by(level_id=level_id)
+        if curriculum_version is not None:
+            targets = targets.filter_by(curriculum_version=curriculum_version)
+        if match:
+            target = targets.filter_by(number=int(match.group(1))).first()
+        elif isinstance(entry, dict) and entry.get('type') == 'module' and type(entry.get('id')) is int:
+            target = targets.filter_by(id=entry['id']).first()
+        else:
+            raise ValueError(f'Некорректная ссылка в prerequisites: {entry!r}')
         if target is None:
+            if curriculum_version is not None:
+                raise ValueError(
+                    f'Prerequisite {entry!r} не найден в этом уровне и версии v{curriculum_version}'
+                )
             logger.warning(
                 "prerequisite slug %r does not resolve inside level %s — kept verbatim",
                 entry, level_id,
             )
+            rewritten.append(entry)
+            continue
+        if match is None:
             rewritten.append(entry)
             continue
 

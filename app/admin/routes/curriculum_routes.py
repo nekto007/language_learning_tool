@@ -14,11 +14,13 @@ from sqlalchemy.orm import contains_eager, load_only
 
 from app.admin.audit import log_admin_action
 from app.admin.services.curriculum_import_service import CurriculumImportService
+from app.admin.services.curriculum_v2_import import draft_key, import_v2_draft
 from app.admin.utils.decorators import admin_required
 from app.admin.utils.request_validators import escape_like
 from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.utils.db import db
+from app.utils.file_security import validate_text_file_upload
 
 # Создаем blueprint для curriculum routes
 # Note: Using 'admin_curriculum' to avoid conflict with 'curriculum_admin' in app/curriculum
@@ -73,6 +75,54 @@ def render_level_list() -> str:
 @admin_required
 def module_list() -> str:
     return render_module_list()
+
+
+@curriculum_bp.route('/curriculum/v2/import', methods=['GET', 'POST'])
+@admin_required
+def import_v2_modules():
+    results = []
+    errors = []
+    if request.method == 'POST':
+        uploads = {}
+        for file in request.files.getlist('file'):
+            if not file.filename:
+                continue
+            valid, error = validate_text_file_upload(file, allowed_extensions={'json'}, max_size_mb=10)
+            if not valid:
+                errors.append(f'{file.filename}: {error}')
+                continue
+            try:
+                data = json.load(file)
+                key = draft_key(data)
+                if key in uploads:
+                    raise ValueError(f'В пачке уже есть файл для {key[0]}.{key[1]:02d}')
+                uploads[key] = (file.filename, data)
+            except (ValueError, UnicodeError) as error:
+                errors.append(f'{file.filename}: {error}')
+        if not uploads and not errors:
+            errors.append('Выберите один или несколько JSON-файлов.')
+
+        # Import earlier same-level prerequisites first, regardless of file order.
+        for key in sorted(uploads):
+            filename, data = uploads[key]
+            try:
+                result = import_v2_draft(data, admin_id=current_user.id)
+                module_id = result['module'].id
+                log_admin_action(
+                    current_user.id, 'curriculum.v2.import', 'module', module_id, required=True,
+                )
+                db.session.commit()
+            except ValueError as error:
+                db.session.rollback()
+                errors.append(f'{filename}: {error}')
+            except Exception:
+                db.session.rollback()
+                logger.exception('Could not import curriculum draft %s', key)
+                errors.append(f'{filename}: не удалось сохранить черновик.')
+            else:
+                results.append({**result, 'module_id': module_id, 'filename': filename})
+
+    return render_template('admin/curriculum/import_v2.html', results=results, errors=errors)
 
 
 def render_module_list() -> str:

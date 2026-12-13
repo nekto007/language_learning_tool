@@ -69,7 +69,7 @@ class CurriculumImportService:
         return level_orders.get(level_code, 99)
 
     @staticmethod
-    def process_vocabulary(vocabulary_data, collection, level_code):
+    def process_vocabulary(vocabulary_data, collection, level_code, *, update_existing=True):
         """
         Обрабатывает словарь без тегов (поддержка двух форматов)
 
@@ -125,7 +125,7 @@ class CurriculumImportService:
                 db.session.add(word)
                 db.session.flush()
                 existing_words_map[english_word] = word
-            else:
+            elif update_existing:
                 # Update all fields if provided
                 if word_data.get('frequency_rank'):
                     word.frequency_rank = word_data['frequency_rank']
@@ -142,7 +142,7 @@ class CurriculumImportService:
                 if sentences_text and not word.sentences and word.russian_word == translation:
                     word.sentences = sentences_text
 
-            if english_word in CURRICULUM_DICTIONARY_EXAMPLES:
+            if update_existing and english_word in CURRICULUM_DICTIONARY_EXAMPLES:
                 word.sentences = CURRICULUM_DICTIONARY_EXAMPLES[english_word]
 
             # Link the word to the collection (guard against duplicate words in source)
@@ -336,6 +336,8 @@ class CurriculumImportService:
         # Формат 2 (новый): {"module": {"id": 6, "level": "A1", "lessons": [...]}}
         if 'module' in data and isinstance(data['module'], dict):
             module_data = data['module']
+            if module_data.get('curriculum_version', 1) != 1:
+                raise ValueError('Для версии v2 используйте импорт черновиков v2 в админке')
             data = {
                 'level': module_data.get('level'),
                 'module': module_data.get('order') or module_data.get('id') or module_data.get('number'),
@@ -383,7 +385,7 @@ class CurriculumImportService:
 
         # Ищем модуль по level_id + number (единственный надёжный способ)
         # НЕ используем explicit_module_id для поиска — id в JSON относительный, не DB PK
-        module = (Module.query.filter_by(level_id=level.id, number=module_number)
+        module = (Module.query.filter_by(level_id=level.id, number=module_number, curriculum_version=1)
                   .populate_existing().with_for_update().first())
 
         # Получаем prerequisites из JSON. Слаги вида "module_3" резолвим в
