@@ -30,6 +30,9 @@
         {% if recordings is defined and recordings is sequence and recordings is not string and recordings is not mapping %}
           {% set clip = recordings[loop.index0]|default(none) %}
         {% endif %}
+        {% if example is mapping %}
+          {% set clip = example.audio_url or clip %}
+        {% endif %}
         {{ audio(clip, (label or _('Пример')) ~ ' · ' ~ loop.index) }}
       </li>
     {% endfor %}
@@ -73,6 +76,7 @@
 <div class="theory-section{% if grammar_audio_url %} grammar-authored{% endif %}">
   {% if grammar_explanation %}
     {% if grammar_explanation.title %}<h3 class="section-title">{{ grammar_explanation.title }}</h3>{% endif %}
+    {{ audio(grammar_explanation.audio_url, _('Прослушать примеры')) }}
     {% if grammar_explanation.tldr %}
       <aside class="grammar-tldr" aria-label="{{ _('Главное за 20 секунд') }}">
         {% if grammar_explanation.introduction %}
@@ -106,12 +110,14 @@
         {% if section.description %}
           <div class="grammar-theory-description">{{ section.description|grammar_theory_text }}</div>
         {% endif %}
+        {{ audio(section.audio_url, section.subtitle) }}
         {% if section.table %}{{ table(section.table, section.subtitle) }}{% endif %}
         {% if section.rules %}
           <div class="rules-list">
             {% for rule_item in section.rules %}
               <div class="rule-item">
                 <p><strong>{{ (rule_item.rule or rule_item.pattern)|grammar_theory_text }}</strong></p>
+                {{ audio(rule_item.audio_url, section.subtitle) }}
                 {% if rule_item.examples %}
                   {{ items(rule_item.examples, rule_item.audio, section.subtitle) }}
                 {% elif rule_item.example %}

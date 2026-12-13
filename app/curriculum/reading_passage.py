@@ -80,6 +80,7 @@ def reading_passage(lesson: Any, content: dict | None = None, *, legacy_audio: b
             'speaker': speaker,
             'translation': field(row.get('translation')),
             'audio': field(row.get('audio')) if legacy_audio else '',
+            'audio_url': field(row.get('audio_url')),
         })
     if not lines:
         return None
@@ -87,6 +88,7 @@ def reading_passage(lesson: Any, content: dict | None = None, *, legacy_audio: b
     speakers = {line['speaker'].casefold() for line in lines if line['speaker']}
     return {
         'title': field(source.get('title')),
+        'audio_url': field(content.get('audio_url') or content.get('audio')),
         'dialogue': len(speakers) >= 2,
         'lines': lines,
         'has_translation': any(line['translation'] for line in lines),

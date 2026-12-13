@@ -43,6 +43,16 @@ class ChapterEditAudit(db.Model):
     paragraph = db.Column(db.Integer, nullable=True)
 
 
+class CoursePublicationAudit(db.Model):
+    """Published module IDs for a course switch, linked to its audit entry."""
+
+    __tablename__ = 'admin_course_publication_audit'
+
+    audit_id = db.Column(db.Integer, db.ForeignKey('admin_audit_log.id', ondelete='CASCADE'), primary_key=True)
+    published_before = db.Column(db.ARRAY(db.Integer).with_variant(db.JSON(), 'sqlite'), nullable=False)
+    published_after = db.Column(db.ARRAY(db.Integer).with_variant(db.JSON(), 'sqlite'), nullable=False)
+
+
 def log_admin_action(
     admin_id: int,
     action: str,

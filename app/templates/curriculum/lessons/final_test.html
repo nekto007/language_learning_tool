@@ -146,15 +146,13 @@
             </details>
           {% endif %}
 
-          {# Listening choice questions - show audio player and instruction #}
+          {% set audio_src = (question.audio_url or question.audio)|course_audio_src %}
+          {% if audio_src %}
+            <div class="final-test-audio-container">
+              <audio controls preload="none" class="final-test-audio-player" src="{{ audio_src }}"></audio>
+            </div>
+          {% endif %}
           {% if question.type == 'listening_choice' %}
-            {% if question.audio %}
-              <div class="final-test-audio-container">
-                <audio controls class="final-test-audio-player">
-                  <source src="{{ url_for('static', filename='audio/' + question.audio.replace('[sound:', '').replace(']', '')) }}" type="audio/mpeg">
-                </audio>
-              </div>
-            {% endif %}
             {% if question.instruction %}
               <p class="final-test-instruction">
                 <i class="fas fa-headphones"></i> {{ question.instruction }}

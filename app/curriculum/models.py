@@ -17,6 +17,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     event,
     func,
     tuple_,
@@ -107,6 +108,7 @@ class Module(db.Model):
     title = Column(String(200), nullable=False)
     description = Column(Text)
     raw_content = Column(JSON)
+    course_audio_overrides = Column(JSON)
     prerequisites = Column(JSON)  # JSON array of prerequisite module IDs or conditions
     min_score_required = Column(Integer, default=PASSING_SCORE_PERCENT)  # Minimum score to unlock next module
     allow_skip_test = Column(Boolean, default=False)  # Allow skip test for this module
@@ -119,6 +121,7 @@ class Module(db.Model):
     # Relationships
     level = relationship('CEFRLevel', back_populates='modules')
     lessons = relationship('Lessons', back_populates='module', cascade='all, delete-orphan')
+    audio_assets = relationship('CourseAudioAsset', cascade='all, delete-orphan', passive_deletes=True)
 
     @hybrid_property
     def is_published(self):
@@ -263,6 +266,31 @@ class Module(db.Model):
 
     def __repr__(self):
         return f"<Module {self.number}: {self.title} ({self.level.code if self.level else 'No Level'})>"
+
+
+class CourseAudioAsset(db.Model):
+    """A self-hosted recording for one authored module audio slot."""
+
+    __tablename__ = 'course_audio_assets'
+
+    id = Column(Integer, primary_key=True)
+    module_id = Column(Integer, ForeignKey('modules.id', ondelete='CASCADE'), nullable=False)
+    slot = Column(Integer, nullable=False)
+    slot_signature = Column(String(64), nullable=False)
+    spoken_text = Column(Text)
+    url = Column(String(255), nullable=False, unique=True)
+    source = Column(String(200), nullable=False)
+    license = Column(String(200), nullable=False)
+    source_url = Column(String(2048))
+    size_bytes = Column(Integer, nullable=False)
+    duration_ms = Column(Integer, nullable=False)
+    uploaded_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
+    uploaded_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint('module_id', 'slot', name='uq_course_audio_assets_module_slot'),
+        CheckConstraint('slot > 0', name='ck_course_audio_assets_slot'),
+    )
 
 
 class Lessons(db.Model):

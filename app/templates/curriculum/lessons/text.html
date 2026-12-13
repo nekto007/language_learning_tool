@@ -33,6 +33,10 @@
 
 {% block lesson_content %}
 <div class="text-lesson"{% if reading_passage %} data-reading-lesson{% endif %}>
+  {% set source = (lesson.content.get('audio_url') or lesson.content.get('audio'))|course_audio_src if lesson.content is mapping else none %}
+  {% if source and not reading_passage %}
+    <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать текст') }}"></audio>
+  {% endif %}
   <!-- Информация о тексте -->
   {% if text_content %}
     <div class="text-info">

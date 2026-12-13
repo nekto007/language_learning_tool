@@ -1,7 +1,10 @@
 """Versioned receipts, review and submission rules for module final exams."""
 from __future__ import annotations
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta
+from functools import cache
+import json
 import re
 from typing import Any
 
@@ -10,9 +13,12 @@ from flask_login import current_user
 
 from app.api.native_lessons import NativeLessonError, _digest, plain
 from app.curriculum.constants import PASSING_SCORE_FINAL_TEST
-from app.curriculum.grading import check_final_test_attempts_exhausted, process_quiz_submission
+from app.curriculum.grading import (
+    _quiz_text_candidates, check_final_test_attempts_exhausted, process_quiz_submission, quiz_answer_key,
+)
 from app.curriculum.models import FinalExamReceipt, FinalExamSession, LessonAttempt, Lessons
 from app.utils.db import db
+from app.utils.normalization import normalize_quiz_answer
 
 VERSION = 'final_exam_v1'
 _EDITION_SCHEMA = 1
@@ -191,6 +197,71 @@ def source_questions(lesson: Lessons, content: dict) -> list[tuple[dict, str | N
 
 def authored_rows(lesson: Lessons, content: dict) -> list[dict]:
     return [row for row, _ in source_questions(lesson, content)]
+
+
+def _can_assemble(words: list[str], answer: str) -> bool:
+    target = normalize_quiz_answer(answer).split()
+    if Counter(target) != Counter(normalize_quiz_answer(' '.join(words)).split()):
+        return False
+    counts = Counter(tuple(normalize_quiz_answer(word).split()) for word in words)
+    counts.pop((), None)  # Punctuation-only tiles do not affect the quiz grade.
+    if all(len(tile) == 1 for tile in counts):
+        return True
+    tiles = tuple(counts)
+
+    @cache
+    def matches(offset, remaining):
+        if offset == len(target):
+            return True
+        for index, tile in enumerate(tiles):
+            end = offset + len(tile)
+            if remaining[index] and tuple(target[offset:end]) == tile:
+                rest = remaining[:index] + (remaining[index] - 1,) + remaining[index + 1:]
+                if matches(end, rest):
+                    return True
+        return False
+
+    return matches(0, tuple(counts.values()))
+
+
+def _grading_examples(row: dict, question: dict) -> list:
+    """Provide candidate answers in the form consumed by the quiz grader."""
+    from app.api.native_content import _converted
+
+    input_type = question['input']
+    if input_type == 'choice':
+        return [option['value'] for option in question['options']]
+    if input_type == 'match':
+        indexes = {option['value']: option['value'] for option in question['left_options']}
+        return [_converted(row, question, json.dumps(indexes))]
+
+    key = quiz_answer_key(row)
+    candidates = [' '.join(map(str, key))] if input_type == 'order' and isinstance(key, list) else (
+        _quiz_text_candidates(row, key)
+    )
+    if row.get('type') == 'error_correction':
+        candidates.append(row.get('full_correct'))
+    examples = [value for value in candidates if isinstance(value, str) and value.strip()]
+    if input_type == 'order':
+        words = row.get('words') or row.get('tokens')
+        examples = [value for value in examples if _can_assemble(words, value)]
+    return examples
+
+
+def has_passing_answers(lesson: Lessons) -> bool:
+    """Check that the student exam projects and can reach the passing score."""
+    from app.api.native_content import project, rows_for
+
+    try:
+        questions = project(lesson)
+        correct = sum(
+            any(process_quiz_submission([row], {'0': answer})['correct_answers']
+                for answer in _grading_examples(row, question))
+            for row, question in zip(rows_for(lesson), questions, strict=True)
+        )
+        return passed(correct, len(questions))
+    except (NativeLessonError, AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return False
 
 
 def _translation_language(text: str) -> str | None:
@@ -385,6 +456,7 @@ def grade_variant(row: dict, answer: str) -> dict:
 
 def _review(lesson: Lessons, questions: list[dict], answers: dict, feedback: list[dict],
             edition: FinalExamSession | None = None) -> list[dict]:
+    from app.api.native_content import media_url
     from app.api.native_lessons import _content
     from app.curriculum.answer_disputes import _question_evidence, _question_revision
 
@@ -402,6 +474,8 @@ def _review(lesson: Lessons, questions: list[dict], answers: dict, feedback: lis
         if source := question.get('audio_url'):
             item.update(audio_url=source, transcript=plain(row.get('transcript') or row.get('audio_text')),
                         translation=plain(row.get('translation')))
+        if row.get('type') == 'dialogue_completion' and (source := media_url(row.get('review_audio_url'))):
+            item['review_audio_url'] = source
         if question['input'] == 'match':
             from app.api.native_content import _pair
 

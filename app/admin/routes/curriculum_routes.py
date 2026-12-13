@@ -10,15 +10,22 @@ import logging
 from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import distinct, func, or_
-from sqlalchemy.orm import contains_eager, load_only
+from sqlalchemy.orm import contains_eager, load_only, selectinload
 
-from app.admin.audit import log_admin_action
+from app.admin.audit import CoursePublicationAudit, log_admin_action
+from app.admin.services.curriculum_audio import change_audio_binding, course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
+from app.admin.services.curriculum_publication import (
+    PublicationError, change_level_publication, final_test_publication_blocker, publish_v2_module,
+)
+from app.admin.services.curriculum_v2_import import draft_key, import_v2_draft, lock_curriculum_level
 from app.admin.utils.decorators import admin_required
 from app.admin.utils.request_validators import escape_like
 from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
 from app.utils.db import db
+from app.utils.file_security import validate_text_file_upload
 
 # Создаем blueprint для curriculum routes
 # Note: Using 'admin_curriculum' to avoid conflict with 'curriculum_admin' in app/curriculum
@@ -75,8 +82,170 @@ def module_list() -> str:
     return render_module_list()
 
 
-def render_module_list() -> str:
-    level_id = request.args.get('level_id', type=int)
+@curriculum_bp.route('/curriculum/v2/import', methods=['GET', 'POST'])
+@admin_required
+def import_v2_modules():
+    results = []
+    errors = []
+    if request.method == 'POST':
+        uploads = {}
+        for file in request.files.getlist('file'):
+            if not file.filename:
+                continue
+            valid, error = validate_text_file_upload(file, allowed_extensions={'json'}, max_size_mb=10)
+            if not valid:
+                errors.append(f'{file.filename}: {error}')
+                continue
+            try:
+                data = json.load(file)
+                key = draft_key(data)
+                if key in uploads:
+                    raise ValueError(f'В пачке уже есть файл для {key[0]}.{key[1]:02d}')
+                uploads[key] = (file.filename, data)
+            except ValueError as error:
+                errors.append(f'{file.filename}: {error}')
+        if not uploads and not errors:
+            errors.append('Выберите один или несколько JSON-файлов.')
+
+        # Import earlier same-level prerequisites first, regardless of file order.
+        for key in sorted(uploads):
+            filename, data = uploads[key]
+            try:
+                result = import_v2_draft(data, admin_id=current_user.id)
+                module_id = result['module'].id
+                final_test_blocker = final_test_publication_blocker(result['module'])
+                log_admin_action(
+                    current_user.id, 'curriculum.v2.import', 'module', module_id, required=True,
+                )
+                db.session.commit()
+            except ValueError as error:
+                db.session.rollback()
+                errors.append(f'{filename}: {error}')
+            except Exception:
+                db.session.rollback()
+                logger.exception('Could not import curriculum draft %s', key)
+                errors.append(f'{filename}: не удалось сохранить черновик.')
+            else:
+                results.append({
+                    **result, 'module_id': module_id, 'filename': filename,
+                    'final_test_blocker': final_test_blocker,
+                })
+
+    return render_template('admin/curriculum/import_v2.html', results=results, errors=errors)
+
+
+@curriculum_bp.route('/curriculum/modules/<int:module_id>/audio-v2', methods=['GET', 'POST'])
+@admin_required
+def module_v2_audio(module_id):
+    module = Module.query.filter_by(id=module_id, curriculum_version=2).first_or_404()
+    errors = []
+    if request.method == 'POST':
+        try:
+            lock_curriculum_level(module.level_id)
+            module = (Module.query.filter_by(id=module_id, curriculum_version=2)
+                      .populate_existing().with_for_update().one())
+            previous_blockers = set(course_audio_report(module).blockers) if module.is_published else set()
+            if request.form.get('operation') == 'binding':
+                change_audio_binding(
+                    module, request.form.get('slot', type=int), request.form.get('place', ''),
+                    request.form.get('reason', ''),
+                )
+                _check_published_audio_change(module, previous_blockers)
+                log_admin_action(
+                    current_user.id, 'curriculum.v2.bind_audio', 'module', module_id, required=True,
+                )
+                db.session.commit()
+                flash('Привязка аудио сохранена.', 'success')
+                return redirect(url_for('admin_curriculum.module_v2_audio', module_id=module_id))
+            script = None
+            script_file = request.files.get('tts_script')
+            if script_file and script_file.filename:
+                valid, error = validate_text_file_upload(script_file, allowed_extensions={'json'}, max_size_mb=1)
+                if not valid:
+                    raise ValueError(f'TTS-сценарий: {error}')
+                script = json.load(script_file)
+                if not isinstance(script, dict):
+                    raise ValueError('TTS-сценарий должен быть объектом JSON.')
+            with stage_audio_batch(
+                module, request.files.getlist('file'),
+                source=request.form.get('source', ''), license_name=request.form.get('license', ''),
+                source_url=request.form.get('source_url', ''), admin_id=current_user.id, script=script,
+            ) as slots:
+                _check_published_audio_change(module, previous_blockers)
+                log_admin_action(
+                    current_user.id, 'curriculum.v2.upload_audio', 'module', module_id, required=True,
+                )
+                db.session.commit()
+        except ValueError as error:
+            db.session.rollback()
+            errors.append(str(error))
+        except Exception:
+            db.session.rollback()
+            logger.exception('Could not save course audio for module %s', module_id)
+            errors.append('Не удалось сохранить аудио.')
+        else:
+            flash(f'Загружены слоты {", ".join(f"{slot:02d}" for slot in slots)}.', 'success')
+            return redirect(url_for('admin_curriculum.module_v2_audio', module_id=module_id))
+    return render_template(
+        'admin/curriculum/audio_v2.html', module=module, module_id=module_id,
+        audio=course_audio_report(module, include_choices=True), errors=errors,
+        final_test_blocker=final_test_publication_blocker(module),
+    ), 400 if errors else 200
+
+
+def _check_published_audio_change(module, previous_blockers):
+    if module.is_published:
+        new_blockers = [problem for problem in course_audio_report(module).blockers if problem not in previous_blockers]
+        if new_blockers:
+            raise ValueError('Изменение нарушит воспроизведение опубликованного урока. ' + ' '.join(new_blockers))
+
+
+@curriculum_bp.post('/curriculum/levels/<int:level_id>/publication-v2')
+@curriculum_bp.post('/curriculum/modules/<int:module_id>/publish-v2')
+@admin_required
+def publish_curriculum_v2(level_id=None, module_id=None):
+    restore = False
+    if module_id is None:
+        CEFRLevel.query.get_or_404(level_id)
+        operation = request.form.get('operation')
+        if operation not in ('replace', 'restore'):
+            return render_module_list(level_id, errors=['Выберите действие для уровня.']), 400
+        restore = operation == 'restore'
+        action = 'curriculum.v2.restore_level' if restore else 'curriculum.v2.replace_level'
+        target_type, target_id = 'level', level_id
+    else:
+        module = Module.query.filter_by(id=module_id, curriculum_version=2).first_or_404()
+        level_id = module.level_id
+        action = 'curriculum.v2.publish_module'
+        target_type, target_id = 'module', module_id
+
+    try:
+        if module_id is None:
+            details = change_level_publication(level_id, restore_v1=restore)
+        else:
+            level_id, details = publish_v2_module(module_id)
+        if details['before'] != details['after']:
+            audit_id = log_admin_action(current_user.id, action, target_type, target_id, required=True)
+            db.session.add(
+                CoursePublicationAudit(
+                    audit_id=audit_id, published_before=details['before'], published_after=details['after'],
+                )
+            )
+        db.session.commit()
+    except PublicationError as error:
+        db.session.rollback()
+        return render_module_list(level_id, errors=error.problems), 409
+    except Exception:
+        db.session.rollback()
+        logger.exception('Could not change course publication for %s %s', target_type, target_id)
+        return render_module_list(level_id, errors=['Не удалось изменить публикацию.']), 500
+    CurriculumCacheService.invalidate_course_cache()
+    flash('Публикация курса обновлена.', 'success')
+    return redirect(url_for('admin_curriculum.module_list', level_id=level_id))
+
+
+def render_module_list(level_id=None, *, errors=()) -> str:
+    level_id = level_id if level_id is not None else request.args.get('level_id', type=int)
     counts = (db.session.query(Lessons.module_id, func.count(Lessons.id).label('total'))
               .group_by(Lessons.module_id).subquery())
     query = (db.session.query(Module, func.coalesce(counts.c.total, 0))
@@ -88,8 +257,22 @@ def render_module_list() -> str:
     for module, lesson_count in query.order_by(CEFRLevel.order, Module.number, Module.id):
         module.lesson_count = lesson_count
         modules.append(module)
+    v2_ids = [module.id for module in modules if module.curriculum_version == 2]
+    v2_modules = (
+        Module.query.filter(Module.id.in_(v2_ids)).options(
+            selectinload(Module.lessons), selectinload(Module.audio_assets),
+        ).all() if v2_ids else []
+    )
+    audio_reports = {module.id: course_audio_report(module) for module in v2_modules}
+    final_test_blockers = {module.id: final_test_publication_blocker(module) for module in v2_modules}
     levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
-    return render_template('admin/curriculum/module_list.html', modules=modules, levels=levels, level_id=level_id)
+    selected_level = next((level for level in levels if level.id == level_id), None)
+    return render_template(
+        'admin/curriculum/module_list.html', modules=modules, levels=levels, level_id=level_id,
+        audio_reports=audio_reports, final_test_blockers=final_test_blockers,
+        selected_level=selected_level, publication_errors=errors,
+        has_published_v2=any(module.curriculum_version == 2 and module.is_published for module in modules),
+    )
 
 
 def _lesson_list_filters() -> dict[str, int | str]:

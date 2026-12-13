@@ -117,6 +117,11 @@ def _autoplay_default(level_code: str) -> bool:
 
 
 def _vocabulary_audio(item: dict, word: CollectionWords | None = None) -> str | None:
+    from app.api.native_content import media_url
+
+    english = item.get('english') or item.get('front') or item.get('word') or ''
+    if len(english.split()) >= 2 and (source := media_url(item.get('audio_url'))):
+        return source
     audio_dir = Path(current_app.static_folder) / 'audio'
     for name in (get_audio_filename(word), parse_audio_filename(item.get('audio'))):
         if name and Path(name).name == name and (audio_dir / name).is_file():

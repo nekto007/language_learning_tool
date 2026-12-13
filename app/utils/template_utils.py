@@ -434,6 +434,12 @@ def init_template_utils(app):
     from app.curriculum.grammar_theory import grammar_theory_text
     app.add_template_filter(grammar_theory_text)
 
+    @app.template_filter('course_audio_src')
+    def course_audio_src(value):
+        from app.api.native_content import media_url
+
+        return media_url(value) if isinstance(value, str) and len(value) <= 4096 else None
+
     @app.template_filter('unescape')
     def unescape_filter(text):
         """

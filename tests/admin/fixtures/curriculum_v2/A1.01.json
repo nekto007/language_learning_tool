@@ -1,0 +1,1863 @@
+{
+  "module": {
+    "id": 1,
+    "number": 1,
+    "order": 1,
+    "code": "A1.01",
+    "level": "A1",
+    "curriculum_version": 2,
+    "publication_status": "draft",
+    "title": "Знакомство и страны",
+    "title_en": "Introductions and Countries",
+    "description": "Познакомьтесь с участниками языкового клуба, уточните, откуда они, и заполните профиль по сообщению.",
+    "input_mode": "mixed",
+    "estimated_time": 120,
+    "total_xp": 196,
+    "prerequisites": [],
+    "skills_learned": [
+      "Поздороваться, представиться, назвать страну и язык.",
+      "Спросить, откуда собеседник, и ответить на уточняющий вопрос.",
+      "Перенести имя, фамилию и город из сообщения в профиль."
+    ],
+    "grammar": {
+      "new": "Настоящее время be: am/is/are, утверждение и сокращения, отрицание, вопросы с инверсией и краткие ответы.",
+      "review": ""
+    },
+    "vocabulary_plan": {
+      "productive": [
+        "country",
+        "language",
+        "Russian",
+        "Russia",
+        "Spain",
+        "Spanish",
+        "from",
+        "live",
+        "city",
+        "surname",
+        "where",
+        "in",
+        "address",
+        "member",
+        "contact",
+        "Japanese"
+      ],
+      "receptive": [
+        "France",
+        "French",
+        "Germany",
+        "German",
+        "Italy",
+        "Italian",
+        "Canada",
+        "Canadian",
+        "Turkey",
+        "Turkish",
+        "nationality",
+        "town",
+        "form"
+      ],
+      "review": [
+        "English",
+        "nice to meet you",
+        "student"
+      ]
+    },
+    "audio_todo": [
+      {
+        "text": "Where are you from?",
+        "kind": "phrase",
+        "reason": "нет записи"
+      },
+      {
+        "text": "I'm from Spain.",
+        "kind": "phrase",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Hi, I'm Lena.",
+        "kind": "phrase",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Nice to meet you.",
+        "kind": "phrase",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Sam: Hi! I'm here for Japanese. Is this the right room?\nRita: Yes, it is. I'm Rita, a member of the club.\nSam: Nice to meet you. I'm Sam.\nRita: Where are you from, Sam?\nSam: I'm from Canada. I live in Toronto.\nRita: Is your first language English?\nSam: Yes, it is.\nRita: What's your surname?\nSam: Lee. Sam Lee.\nRita: Thanks. You're on the list.\n\nAnya: Hi, I'm Anya Petrova. My surname is Petrova. I'm from Russia, and I live in Kazan. Russian is my first language. I'm here for Spanish. You can contact me in the club chat.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Hi, I'm Anya. I live in Kazan.",
+        "kind": "text",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Hi, I'm Lina Vidal. My first language is Spanish. I'm here for Japanese.",
+        "kind": "text",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Hello, I'm Marc. I'm from France. I live in Lyon. Nice to meet you!",
+        "kind": "text",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Hi, I'm Ines. I'm from Spain. My home address isn't on the form.",
+        "kind": "text",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Hi, I'm Nora. I'm from Spain. I'm here for Japanese.",
+        "kind": "phrase",
+        "reason": "нет записи"
+      },
+      {
+        "text": "A: Ada and Lev are new members.\nB: [пауза]\nA: They're from Russia.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "A: Ada and Lev are new members.\nB: Where are they from?\nA: They're from Russia.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "A: Are you from Spain, Nia?\nB: [пауза] I'm from Canada.\nA: Oh, I see. And your city?\nB: Ottawa.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "A: Are you from Spain, Nia?\nB: No, I'm not. I'm from Canada.\nA: Oh, I see. And your city?\nB: Ottawa.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "A: This is Hugo. His surname is Vale.\nB: [пауза]\nA: Yes, he is. He's here for Japanese. He's from a small town in Germany. His first language is German.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "A: This is Hugo. His surname is Vale.\nB: Is he a student?\nA: Yes, he is. He's here for Japanese. He's from a small town in Germany. His first language is German.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "A: Are you and Eva from Italy?\nB: [пауза] We're from France.\nA: Thanks! Country: France.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "A: Are you and Eva from Italy?\nB: No, we aren't. We're from France.\nA: Thanks! Country: France.",
+        "kind": "dialogue",
+        "reason": "нет записи"
+      },
+      {
+        "text": "Hi, I'm Cleo Marin. I'm from France. Nice to meet you!",
+        "kind": "text",
+        "reason": "нет записи"
+      },
+      {
+        "text": "I live in Lyon. French is my first language. I'm here for Japanese.",
+        "kind": "text",
+        "reason": "нет записи"
+      },
+      {
+        "text": "I'm a new member. I'm not a student.",
+        "kind": "text",
+        "reason": "нет записи"
+      }
+    ],
+    "lessons": [
+      {
+        "id": 1,
+        "number": 1,
+        "order": 1,
+        "type": "vocabulary",
+        "title": "Первая реплика у стойки языкового клуба",
+        "xp_reward": 18,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:vocabulary",
+          "starter": {
+            "title": "Ответьте ведущему",
+            "goal": "Послушайте ведущего, ответьте по флагу и заполните Country. После короткой тренировки вспомните названия языка и страны. Подсказка к произношению доступна в разборе.",
+            "lines": [
+              {
+                "english": "Where are you from?",
+                "russian": "Откуда ты?",
+                "audio_url": null,
+                "transliteration": "Уэр ар ю фром?",
+                "transliteration_mode": "on_demand"
+              },
+              {
+                "english": "Hi, I'm Lena.",
+                "russian": "Привет, я Лена.",
+                "audio_url": null,
+                "transliteration": "Хай, айм Лэна.",
+                "transliteration_mode": "on_demand"
+              },
+              {
+                "english": "Nice to meet you.",
+                "russian": "Приятно познакомиться.",
+                "audio_url": null,
+                "transliteration": "Найс ту мит ю.",
+                "transliteration_mode": "on_demand"
+              }
+            ],
+            "exercises": [
+              {
+                "type": "multiple_choice",
+                "question": "На вашей карточке флаг 🇪🇸. Включите запись и выберите, как ответить ведущему.",
+                "options": [
+                  "I'm from France.",
+                  "I'm from Spain.",
+                  "I'm from Spanish."
+                ],
+                "correct": "I'm from Spain.",
+                "correct_index": 1,
+                "explanation": "Сравните ответ с флагом на карточке. После from здесь нужно название страны.",
+                "audio_url": null,
+                "audio_text": "Where are you from?"
+              },
+              {
+                "type": "fill_in_blank",
+                "question": "Как по-английски называется испанский язык? Запишите одно слово.",
+                "correct_answer": "Spanish",
+                "explanation": "Spanish — название испанского языка."
+              },
+              {
+                "type": "fill_in_blank",
+                "question": "Запишите по-английски название страны с флагом 🇪🇸. Впишите одно слово.",
+                "correct_answer": "Spain",
+                "explanation": "Spain — Испания."
+              }
+            ],
+            "builder": {
+              "template": "Hi, I'm {name}.\nI'm from {country}.",
+              "fields": [
+                {
+                  "name": "name",
+                  "label": "Учебное имя латиницей",
+                  "placeholder": "Lena",
+                  "max_length": 40
+                },
+                {
+                  "name": "country",
+                  "label": "Страна по-английски",
+                  "placeholder": "",
+                  "max_length": 40
+                }
+              ],
+              "button_label": "Собрать реплику",
+              "result_title": "Ваше знакомство"
+            }
+          },
+          "vocabulary": [
+            {
+              "id": 7,
+              "dictionary_id": 31,
+              "english": "from",
+              "russian": "из (о происхождении)",
+              "productive": true,
+              "live_audio": true,
+              "example": "I'm from Spain.",
+              "example_translation": "Я из Испании."
+            },
+            {
+              "id": 5,
+              "dictionary_id": 20908,
+              "english": "Spain",
+              "russian": "Испания",
+              "productive": true,
+              "live_audio": true,
+              "example": "Is Sara from Spain?",
+              "example_translation": "Сара из Испании?"
+            },
+            {
+              "id": 6,
+              "dictionary_id": 1625,
+              "english": "Spanish",
+              "russian": "испанский язык, испанский",
+              "productive": true,
+              "live_audio": true,
+              "example": "I'm here for Spanish.",
+              "example_translation": "Я пришёл на испанский."
+            },
+            {
+              "id": 1,
+              "dictionary_id": 295,
+              "english": "country",
+              "russian": "страна",
+              "productive": true,
+              "live_audio": true,
+              "example": "Country: Spain.",
+              "example_translation": "Страна — Испания."
+            },
+            {
+              "id": 11,
+              "dictionary_id": 236,
+              "english": "where",
+              "russian": "где, откуда в вопросе с from",
+              "productive": true,
+              "live_audio": true,
+              "example": "Where are you from?",
+              "example_translation": "Откуда ты?"
+            },
+            {
+              "id": 4,
+              "dictionary_id": 3180,
+              "english": "Russia",
+              "russian": "Россия",
+              "productive": true,
+              "live_audio": true,
+              "example": "We're from Russia.",
+              "example_translation": "Мы из России."
+            },
+            {
+              "id": 3,
+              "dictionary_id": 3142,
+              "english": "Russian",
+              "russian": "русский язык, русский",
+              "productive": true,
+              "live_audio": true,
+              "example": "Is your first language Russian?",
+              "example_translation": "Твой родной язык — русский?"
+            },
+            {
+              "id": 8,
+              "dictionary_id": 140,
+              "english": "live",
+              "russian": "жить",
+              "productive": true,
+              "live_audio": true,
+              "example": "I live in Kazan.",
+              "example_translation": "Я живу в Казани."
+            },
+            {
+              "id": 12,
+              "dictionary_id": 26,
+              "english": "in",
+              "russian": "в",
+              "productive": true,
+              "live_audio": true,
+              "example": "I live in Milan.",
+              "example_translation": "Я живу в Милане."
+            },
+            {
+              "id": 9,
+              "dictionary_id": 212,
+              "english": "city",
+              "russian": "город",
+              "productive": true,
+              "live_audio": true,
+              "example": "And your city? — Madrid.",
+              "example_translation": "А город? — Мадрид."
+            },
+            {
+              "id": 2,
+              "dictionary_id": 288,
+              "english": "language",
+              "russian": "язык",
+              "productive": true,
+              "live_audio": true,
+              "example": "Spanish is my first language.",
+              "example_translation": "Испанский — мой родной язык."
+            },
+            {
+              "id": 10,
+              "dictionary_id": 4563,
+              "english": "surname",
+              "russian": "фамилия",
+              "productive": true,
+              "live_audio": true,
+              "example": "My surname is Mora.",
+              "example_translation": "Моя фамилия — Мора."
+            },
+            {
+              "id": 13,
+              "dictionary_id": 860,
+              "english": "address",
+              "russian": "адрес",
+              "productive": true,
+              "live_audio": true,
+              "example": "My address isn't on the form.",
+              "example_translation": "Моего адреса в анкете нет."
+            },
+            {
+              "id": 14,
+              "dictionary_id": 1761,
+              "english": "member",
+              "russian": "участник, член клуба",
+              "productive": true,
+              "live_audio": true,
+              "example": "Hi, I'm a new member.",
+              "example_translation": "Привет, я только вступила в клуб."
+            },
+            {
+              "id": 15,
+              "dictionary_id": 4908,
+              "english": "contact",
+              "russian": "контакт, данные для связи",
+              "productive": true,
+              "live_audio": true,
+              "example": "Contact: Lina in the club chat.",
+              "example_translation": "Для связи — Лина в чате клуба."
+            },
+            {
+              "id": 16,
+              "dictionary_id": 3685,
+              "english": "Japanese",
+              "russian": "японский язык, японский",
+              "productive": true,
+              "live_audio": true,
+              "example": "Are you here for Japanese?",
+              "example_translation": "Ты пришёл на японский?"
+            },
+            {
+              "id": 17,
+              "dictionary_id": 20907,
+              "english": "France",
+              "russian": "Франция",
+              "productive": false,
+              "live_audio": true,
+              "example": "I'm from France.",
+              "example_translation": "Я из Франции."
+            },
+            {
+              "id": 18,
+              "dictionary_id": 9139,
+              "english": "French",
+              "russian": "французский язык, французский",
+              "productive": false,
+              "live_audio": true,
+              "example": "My first language is French.",
+              "example_translation": "Мой родной язык — французский."
+            },
+            {
+              "id": 19,
+              "dictionary_id": 20906,
+              "english": "Germany",
+              "russian": "Германия",
+              "productive": false,
+              "live_audio": true,
+              "example": "He is from Germany.",
+              "example_translation": "Он из Германии."
+            },
+            {
+              "id": 20,
+              "dictionary_id": 1494,
+              "english": "German",
+              "russian": "немецкий язык, немецкий",
+              "productive": false,
+              "live_audio": true,
+              "example": "Language: German.",
+              "example_translation": "Язык — немецкий."
+            },
+            {
+              "id": 21,
+              "dictionary_id": 20909,
+              "english": "Italy",
+              "russian": "Италия",
+              "productive": false,
+              "live_audio": true,
+              "example": "Are you from Italy?",
+              "example_translation": "Ты из Италии?"
+            },
+            {
+              "id": 22,
+              "dictionary_id": 13591,
+              "english": "Italian",
+              "russian": "итальянский язык, итальянский, итальянец, итальянка",
+              "productive": false,
+              "live_audio": true,
+              "example": "I'm from Italy. I'm Italian.",
+              "example_translation": "Я из Италии. Я итальянка."
+            },
+            {
+              "id": 23,
+              "dictionary_id": 18288,
+              "english": "Canada",
+              "russian": "Канада",
+              "productive": false,
+              "live_audio": true,
+              "example": "Country: Canada.",
+              "example_translation": "Страна — Канада."
+            },
+            {
+              "id": 24,
+              "dictionary_id": 14730,
+              "english": "Canadian",
+              "russian": "канадский, канадец, канадка",
+              "productive": false,
+              "live_audio": true,
+              "example": "I'm from Canada. I'm Canadian.",
+              "example_translation": "Я из Канады. Я канадец."
+            },
+            {
+              "id": 25,
+              "dictionary_id": 15392,
+              "english": "Turkish",
+              "russian": "турецкий язык, турецкий",
+              "productive": false,
+              "live_audio": true,
+              "example": "Turkish is my first language.",
+              "example_translation": "Турецкий — мой родной язык."
+            },
+            {
+              "id": 26,
+              "dictionary_id": 8602,
+              "english": "nationality",
+              "russian": "национальность (в анкете — гражданство)",
+              "productive": false,
+              "live_audio": true,
+              "example": "Nationality: Canadian.",
+              "example_translation": "Гражданство — канадское."
+            },
+            {
+              "id": 27,
+              "dictionary_id": 1194,
+              "english": "town",
+              "russian": "небольшой город, городок",
+              "productive": false,
+              "live_audio": true,
+              "example": "I live in a small town.",
+              "example_translation": "Я живу в небольшом городе."
+            },
+            {
+              "id": 28,
+              "dictionary_id": 1248,
+              "english": "form",
+              "russian": "бланк, анкета",
+              "productive": false,
+              "live_audio": true,
+              "example": "Please write your name on the form.",
+              "example_translation": "Пожалуйста, впишите своё имя в анкету."
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "number": 2,
+        "order": 2,
+        "type": "card",
+        "title": "Вспомните страну и язык",
+        "xp_reward": 20,
+        "note": "Вспомните английское слово по смыслу. Скажите его или запишите. Затем переверните карточку, послушайте запись и придумайте короткую фразу с этим словом. Фразу можно произнести или записать.",
+        "content": {
+          "external_key": "curriculum:v2:A1:01:card",
+          "cards": [
+            {
+              "id": 7,
+              "front": "from",
+              "back": "из (о происхождении)",
+              "example": "I'm from Spain.",
+              "example_translation": "Я из Испании.",
+              "word_id": 31
+            },
+            {
+              "id": 5,
+              "front": "Spain",
+              "back": "Испания",
+              "example": "I'm from Spain.",
+              "example_translation": "Я из Испании.",
+              "word_id": 20908
+            },
+            {
+              "id": 6,
+              "front": "Spanish",
+              "back": "испанский язык",
+              "example": "Is Spanish your first language?",
+              "example_translation": "Твой родной язык — испанский?",
+              "word_id": 1625
+            },
+            {
+              "id": 1,
+              "front": "country",
+              "back": "страна",
+              "example": "Country: Spain.",
+              "example_translation": "Страна — Испания.",
+              "word_id": 295
+            },
+            {
+              "id": 11,
+              "front": "where",
+              "back": "где, откуда с from",
+              "example": "Where is he from?",
+              "example_translation": "Откуда он?",
+              "word_id": 236
+            },
+            {
+              "id": 4,
+              "front": "Russia",
+              "back": "Россия",
+              "example": "Are you from Russia?",
+              "example_translation": "Ты из России?",
+              "word_id": 3180
+            },
+            {
+              "id": 3,
+              "front": "Russian",
+              "back": "русский язык",
+              "example": "My first language is Russian.",
+              "example_translation": "Мой родной язык — русский.",
+              "word_id": 3142
+            },
+            {
+              "id": 8,
+              "front": "live",
+              "back": "жить",
+              "example": "I live in Toronto.",
+              "example_translation": "Я живу в Торонто.",
+              "word_id": 140
+            },
+            {
+              "id": 12,
+              "front": "in",
+              "back": "в",
+              "example": "I live in Lyon.",
+              "example_translation": "Я живу в Лионе.",
+              "word_id": 26
+            },
+            {
+              "id": 9,
+              "front": "city",
+              "back": "город",
+              "example": "City: Kazan.",
+              "example_translation": "Город — Казань.",
+              "word_id": 212
+            },
+            {
+              "id": 2,
+              "front": "language",
+              "back": "язык",
+              "example": "Language: Spanish.",
+              "example_translation": "Язык — испанский.",
+              "word_id": 288
+            },
+            {
+              "id": 10,
+              "front": "surname",
+              "back": "фамилия",
+              "example": "My surname is Tan.",
+              "example_translation": "Моя фамилия — Тан.",
+              "word_id": 4563
+            },
+            {
+              "id": 13,
+              "front": "address",
+              "back": "адрес",
+              "example": "Home address: 12 Hill Street.",
+              "example_translation": "Домашний адрес — Хилл-стрит, 12.",
+              "word_id": 860
+            },
+            {
+              "id": 14,
+              "front": "member",
+              "back": "участник, член клуба",
+              "example": "I'm a member of the club.",
+              "example_translation": "Я участник клуба.",
+              "word_id": 1761
+            },
+            {
+              "id": 15,
+              "front": "contact",
+              "back": "контакт, данные для связи",
+              "example": "Contact: Alex in the club chat.",
+              "example_translation": "Для связи — Алекс в чате клуба.",
+              "word_id": 4908
+            },
+            {
+              "id": 16,
+              "front": "Japanese",
+              "back": "японский язык",
+              "example": "We're here for Japanese.",
+              "example_translation": "Мы пришли на японский.",
+              "word_id": 3685
+            }
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "number": 3,
+        "order": 3,
+        "type": "grammar",
+        "title": "Как выбрать am, is или are",
+        "xp_reward": 18,
+        "grammar_focus": "Настоящее время be: утверждение, сокращения, отрицание, вопросы и краткие ответы.",
+        "content": {
+          "external_key": "curriculum:v2:A1:01:grammar",
+          "title": "Настоящее время be",
+          "rule": "Выберите форму be по подлежащему. В утверждении поставьте её после подлежащего, для отрицания добавьте not, а в вопросе переставьте am, is или are перед подлежащим.",
+          "description": "По-русски мы говорим «Я из Испании». В английской фразе нужна связка am: I am from Spain. Та же связка помогает спросить, откуда человек, или ответить коротко.",
+          "tldr": [
+            "I → am, he/she/it → is, you/we/they → are.",
+            "Отрицание: I’m not, she isn’t или she’s not, they aren’t или they’re not.",
+            "Вопрос: Are you from Spain? Where are you from? Краткий ответ: Yes, I am. / No, I’m not."
+          ],
+          "sections": [
+            {
+              "subtitle": "Утверждение и сокращения",
+              "description": "С I пишем am. С he, she, it и одним именем пишем is. С you, we, they и двумя именами пишем are. В коротких репликах обычно слышны сокращения.",
+              "table": [
+                {
+                  "pronoun": "I",
+                  "form": "am → I'm",
+                  "example": "I'm from Spain.",
+                  "translation": "Я из Испании."
+                },
+                {
+                  "pronoun": "he / she / it",
+                  "form": "is → he's / she's / it's",
+                  "example": "She's from France.",
+                  "translation": "Она из Франции."
+                },
+                {
+                  "pronoun": "you / we / they",
+                  "form": "are → you're / we're / they're",
+                  "example": "They're from Canada.",
+                  "translation": "Они из Канады."
+                }
+              ]
+            },
+            {
+              "subtitle": "Отрицание",
+              "description": "Сначала выберите форму be, затем добавьте not. С is и are можно сократить либо подлежащее со связкой, либо связку с not. С I допустимо I'm not.",
+              "table": [
+                {
+                  "form": "am not → I'm not",
+                  "example": "I'm not a student.",
+                  "translation": "Я не студент."
+                },
+                {
+                  "form": "is not → isn't / she's not",
+                  "example": "She isn't from Italy.",
+                  "translation": "Она не из Италии."
+                },
+                {
+                  "form": "are not → aren't / we're not",
+                  "example": "We aren't from France.",
+                  "translation": "Мы не из Франции."
+                }
+              ]
+            },
+            {
+              "subtitle": "Вопрос и короткий ответ",
+              "description": "В вопросе с ответом «да» или «нет» начинайте с am, is или are. Если спрашиваете «откуда», начните с where и сразу поставьте форму be. В кратком ответе на yes связка остаётся полной. В ответе собеседнику you меняется на I, если отвечаете за себя, или на we, если отвечаете за двоих.",
+              "table": [
+                {
+                  "form": "are + you",
+                  "example": "Are you a student? — Yes, I am.",
+                  "translation": "Ты студент? — Да."
+                },
+                {
+                  "form": "is + he",
+                  "example": "Is he from France? — No, he isn't.",
+                  "translation": "Он из Франции? — Нет."
+                },
+                {
+                  "form": "where + are + you",
+                  "example": "Where are you from? — I'm from Spain.",
+                  "translation": "Откуда ты? — Я из Испании."
+                }
+              ]
+            }
+          ],
+          "important_notes": [
+            "В I from Spain пропущена связка. Скажите I am from Spain или I'm from Spain.",
+            "В Where you are from? сохранился порядок слов утверждения. После where сразу ставим are.",
+            "В Do you are a student? лишнее do. Форма are сама начинает вопрос.",
+            "В коротком ответе Yes, I am слово am несёт ударение. Сокращение I'm здесь не употребляется."
+          ],
+          "examples": [
+            {
+              "english": "I'm from Spain.",
+              "russian": "Я из Испании.",
+              "audio_url": null
+            },
+            {
+              "english": "Where are you from?",
+              "russian": "Откуда ты?",
+              "audio_url": null
+            },
+            {
+              "english": "Hi, I'm Lena. I'm from Spain.",
+              "russian": "Привет, я Лена. Я из Испании."
+            },
+            {
+              "english": "Are you a student? — No, I'm not.",
+              "russian": "Ты студент? — Нет."
+            },
+            {
+              "english": "Where is Alex from? — He's from Russia.",
+              "russian": "Откуда Алекс? — Он из России."
+            }
+          ],
+          "exercises": [
+            {
+              "type": "fill_in_blank",
+              "prompt": "Уточните у собеседника «Ты из России?» ___ you from Russia?",
+              "correct_answer": "are",
+              "explanation": "В вопросе с you ставим are перед you.",
+              "tags": [
+                "be_question"
+              ]
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Лена представляется. Выберите полную фразу.",
+              "options": [
+                "I from Spain.",
+                "I is from Spain.",
+                "I am from Spain."
+              ],
+              "correct": "I am from Spain.",
+              "correct_index": 2,
+              "explanation": "После I нужна связка am. По-русски такая связка обычно опускается.",
+              "tags": [
+                "be_forms"
+              ]
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Leo and Mia ___ from Canada.",
+              "options": [
+                "are",
+                "is",
+                "am"
+              ],
+              "correct": "are",
+              "correct_index": 0,
+              "explanation": "Leo and Mia можно заменить на they. С they ставим are.",
+              "tags": [
+                "be_forms"
+              ]
+            },
+            {
+              "type": "fill_in_blank",
+              "prompt": "«Она не из Италии». Впишите подлежащее и отрицательную форму be. ___ from Italy.",
+              "correct_answer": "She is not",
+              "alternative_answers": [
+                "She's not",
+                "She’s not",
+                "She isn't",
+                "She isn’t"
+              ],
+              "explanation": "Подходят She is not, She's not и She isn't.",
+              "tags": [
+                "be_forms"
+              ]
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Выберите вопрос «Ты студент?»",
+              "options": [
+                "Do you are a student?",
+                "Are a student you?",
+                "Are you a student?"
+              ],
+              "correct": "Are you a student?",
+              "correct_index": 2,
+              "explanation": "Are ставим перед you. Вспомогательный глагол do здесь не нужен.",
+              "tags": [
+                "be_question"
+              ]
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Вы пришли на японский. Ответьте кратко на Are you here for Japanese?",
+              "options": [
+                "Yes, I’m.",
+                "Yes, I am.",
+                "Yes, you are."
+              ],
+              "correct": "Yes, I am.",
+              "correct_index": 1,
+              "explanation": "Вы отвечаете о себе, поэтому I. В коротком ответе после yes произносим am полностью.",
+              "tags": [
+                "be_forms"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "number": 4,
+        "order": 4,
+        "type": "sentence_completion",
+        "title": "Спросите о стране и дополните реплики",
+        "xp_reward": 12,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:sentence_completion",
+          "instruction": "Впишите слово или фрагмент, который помещается в пропуск. Если пропуск занимает всю реплику, напишите её целиком.",
+          "items": [
+            {
+              "prompt": "I'm",
+              "prompt_after": "Spain.",
+              "answer": "from",
+              "context": "На учебном бейдже флаг 🇪🇸. Впишите слово «из».",
+              "explanation": "В реплике о стране происхождения после I'm ставим from."
+            },
+            {
+              "prompt": "",
+              "prompt_after": "",
+              "answer": "Where are you from?",
+              "context": "Напишите целиком вопрос „Откуда ты?“, используя форму be и слово from",
+              "explanation": "В начале Where, после него are, затем you и from."
+            },
+            {
+              "prompt": "",
+              "prompt_after": "",
+              "answer": "I am from Russia.",
+              "acceptable_answers": [
+                "I'm from Russia.",
+                "I’m from Russia."
+              ],
+              "context": "Вы отвечаете за себя. На вашей карточке 🇷🇺. Напишите целиком «Я из России».",
+              "explanation": "С I ставим am. Можно написать I am или I'm."
+            },
+            {
+              "prompt": "My surname",
+              "prompt_after": "Ruiz.",
+              "answer": "is",
+              "context": "Лена сообщает фамилию. Впишите полную форму be без сокращения.",
+              "explanation": "Подлежащее my surname можно заменить на it. С it ставим is."
+            },
+            {
+              "prompt": "Lena and Alex",
+              "prompt_after": "new members.",
+              "answer": "are",
+              "context": "Оба недавно вступили в клуб.",
+              "explanation": "Lena and Alex — это they. С they ставим are."
+            },
+            {
+              "prompt": "",
+              "prompt_after": "a student.",
+              "answer": "I am not",
+              "acceptable_answers": [
+                "I'm not",
+                "I’m not"
+              ],
+              "context": "«Я не студент». Впишите подлежащее и отрицательную форму be.",
+              "explanation": "Подходят I am not и I'm not."
+            },
+            {
+              "prompt": "",
+              "prompt_after": "from Canada.",
+              "answer": "He is not",
+              "acceptable_answers": [
+                "He's not",
+                "He’s not",
+                "He isn't",
+                "He isn’t"
+              ],
+              "context": "«Он не из Канады». Впишите подлежащее и отрицательную форму be.",
+              "explanation": "Подходят He is not, He's not и He isn't."
+            },
+            {
+              "prompt": "Where",
+              "prompt_after": "Ella and Dan from?",
+              "answer": "are",
+              "context": "Спросите, откуда Элла и Дэн.",
+              "explanation": "Where открывает вопрос. Дальше идёт are, потому что речь о двух людях."
+            },
+            {
+              "prompt": "",
+              "prompt_after": "Mina a student?",
+              "answer": "Is",
+              "context": "Спросите, студентка ли Мина.",
+              "explanation": "Mina — это she. В вопросе ставим is перед именем."
+            },
+            {
+              "prompt": "Yes, we",
+              "prompt_after": ".",
+              "answer": "are",
+              "context": "Вы с другом из Испании. Вам задают вопрос Are you from Spain?",
+              "explanation": "На вопрос к вам обоим отвечаем Yes, we are."
+            },
+            {
+              "prompt": "",
+              "prompt_after": ":",
+              "answer": "Country",
+              "context": "Вы подписываете поле анкеты по-английски. Как подписать поле «Страна»?",
+              "explanation": "Поле со страной происхождения подписывают Country."
+            },
+            {
+              "prompt": "",
+              "prompt_after": ":",
+              "answer": "Language",
+              "context": "Подпишите поле «Язык» по-английски.",
+              "explanation": "Language — язык."
+            },
+            {
+              "prompt": "",
+              "prompt_after": ":",
+              "answer": "City",
+              "acceptable_answers": [
+                "Town"
+              ],
+              "context": "Подпишите по-английски поле «Город». Одно слово.",
+              "explanation": "City — город."
+            },
+            {
+              "prompt": "",
+              "prompt_after": ":",
+              "answer": "Surname",
+              "context": "Подпишите по-английски поле «Фамилия». Одно слово.",
+              "explanation": "Surname — фамилия."
+            },
+            {
+              "prompt": "I'm here for",
+              "prompt_after": ".",
+              "answer": "Japanese",
+              "context": "Вы пришли на занятие по японскому. Впишите название языка.",
+              "explanation": "Japanese — японский язык."
+            },
+            {
+              "prompt": "My first language is",
+              "prompt_after": ".",
+              "answer": "Russian",
+              "context": "Ваш родной язык — русский. Впишите название языка.",
+              "explanation": "Russian — русский язык."
+            },
+            {
+              "prompt": "I'm a new",
+              "prompt_after": ".",
+              "answer": "member",
+              "context": "Вы недавно вступили в клуб. Впишите английское слово «участник».",
+              "explanation": "Member — участник клуба."
+            },
+            {
+              "prompt": "",
+              "prompt_after": ": Luis in the club chat.",
+              "answer": "Contact",
+              "context": "Луис указывает, как с ним связаться. Подпишите поле «Контакт» одним словом из словаря урока.",
+              "explanation": "Contact — данные для связи. Здесь Луиса можно найти в чате клуба."
+            },
+            {
+              "prompt": "My home",
+              "prompt_after": "isn't on the form.",
+              "answer": "address",
+              "context": "Луис говорит, что его домашний адрес не указан в анкете. Впишите английское слово «адрес».",
+              "explanation": "Home address — домашний адрес."
+            }
+          ]
+        }
+      },
+      {
+        "id": 5,
+        "number": 5,
+        "order": 5,
+        "type": "reading",
+        "title": "Два сообщения и анкета",
+        "xp_reward": 15,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:reading",
+          "instruction": "Найдите страну Алекса, затем перенесите имя, фамилию и город в отдельные поля анкеты. После этого сверьте карточку Дениза.",
+          "vocabulary_highlight": [
+            "country",
+            "city",
+            "surname",
+            "language",
+            "member",
+            "contact",
+            "address",
+            "nationality",
+            "Turkey",
+            "form"
+          ],
+          "text": {
+            "title": "Club Chat and a New Member's Form",
+            "lines": [
+              {
+                "speaker": "Lena",
+                "text": "Hi! I'm Lena. I'm from Spain. I live in Madrid. Spanish is my first language. My surname is Ruiz. What's your name? And where are you from?",
+                "translation": "Привет! Я Лена. Я из Испании. Живу в Мадриде. Испанский — мой родной язык. Моя фамилия Руис. Как тебя зовут? А ты откуда?"
+              },
+              {
+                "speaker": "Alex",
+                "text": "Hi there, Lena! Nice to meet you. I'm Alex Orlov. I'm from Russia. I live in Perm. Russian is my first language. I'm here for Japanese. And you?",
+                "translation": "Привет, Лена! Приятно познакомиться. Я Алекс Орлов. Я из России, живу в Перми. Русский — мой родной язык. Я пришёл на японский. А ты?"
+              },
+              {
+                "speaker": "Deniz",
+                "text": "New member: Deniz Kaya. Country: Turkey. City: Izmir. Language: Turkish. Nationality: Turkish. Contact: Deniz Kaya in the club chat. Home address: not on this form. Hi, I'm Deniz. I'm here for Japanese. See you soon!",
+                "translation": "Новый участник — Дениз Кая. Страна — Турция. Город — Измир. Язык — турецкий. Гражданство — турецкое. Для связи — Дениз Кая в чате клуба. Домашний адрес в анкете не указан. Привет, я Дениз. Я пришёл на японский. До скорого!"
+              }
+            ]
+          },
+          "exercises": [
+            {
+              "type": "multiple_choice",
+              "question": "Из какой страны собеседник Лены?",
+              "options": [
+                "Spain",
+                "Russia"
+              ],
+              "correct": "Russia",
+              "correct_index": 1,
+              "explanation": "В ответе на вопрос Лены страна стоит после I'm from."
+            },
+            {
+              "type": "fill_in_blank",
+              "question": "Перенесите только имя второго собеседника в поле Name.",
+              "correct_answer": "Alex",
+              "explanation": "Проверьте: в поле Name нужно только имя. Найдите первое слово после I'm во втором сообщении и сверьте написание."
+            },
+            {
+              "type": "fill_in_blank",
+              "question": "Перенесите только фамилию второго собеседника в поле Surname.",
+              "correct_answer": "Orlov",
+              "explanation": "Проверьте: в поле Surname нужна только фамилия. Сверьте её написание со вторым словом после I'm."
+            },
+            {
+              "type": "fill_in_blank",
+              "question": "Перенесите только город второго собеседника в поле City.",
+              "correct_answer": "Perm",
+              "explanation": "Проверьте: в поле City нужен город проживания. Сверьте написание со словами после I live in."
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Какой язык Алекс называет родным?",
+              "options": [
+                "Spanish",
+                "Japanese",
+                "Russian"
+              ],
+              "correct": "Russian",
+              "correct_index": 2,
+              "explanation": "Алекс пишет Russian is my first language. На японский он пришёл в клуб."
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Что указано у Дениза в поле Country?",
+              "options": [
+                "Turkey",
+                "Spain",
+                "Russia"
+              ],
+              "correct": "Turkey",
+              "correct_index": 0,
+              "explanation": "Turkey — Турция. В соседнем поле Language указано Turkish — турецкий."
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Где можно связаться с Денизом?",
+              "options": [
+                "По домашнему адресу из анкеты",
+                "В чате клуба",
+                "По телефону из анкеты"
+              ],
+              "correct": "В чате клуба",
+              "correct_index": 1,
+              "explanation": "В поле Contact написано in the club chat. Домашнего адреса и номера телефона в карточке нет."
+            }
+          ]
+        }
+      },
+      {
+        "id": 6,
+        "number": 6,
+        "order": 6,
+        "type": "listening_immersion",
+        "title": "У стойки клуба и в голосовом сообщении",
+        "xp_reward": 15,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:listening_immersion",
+          "title": "At the Club Desk and a Voice Message",
+          "audio_url": null,
+          "duration_seconds": 55,
+          "recording_note": "Одна дорожка. 0:00–0:35 — Сэм и Рита у стойки. 0:35–0:55 — голосовое сообщение Ани. Произнесите только реплики. Отделите вторую часть короткой паузой. Имена дикторов и отметки времени не озвучивайте.",
+          "instruction": "Сначала послушайте сообщение Ани с отметки 0:35 и подтвердите город по записи. Послушайте и первую часть у стойки. Запишите две реплики о себе по учебному профилю. Текст записи откройте после проверки.",
+          "sentences": [
+            {
+              "start_time": 0,
+              "end_time": 35,
+              "text": "У стойки клуба"
+            },
+            {
+              "start_time": 35,
+              "end_time": 55,
+              "text": "Голосовое сообщение"
+            }
+          ],
+          "text": "Sam: Hi! I'm here for Japanese. Is this the right room?\nRita: Yes, it is. I'm Rita, a member of the club.\nSam: Nice to meet you. I'm Sam.\nRita: Where are you from, Sam?\nSam: I'm from Canada. I live in Toronto.\nRita: Is your first language English?\nSam: Yes, it is.\nRita: What's your surname?\nSam: Lee. Sam Lee.\nRita: Thanks. You're on the list.\n\nAnya: Hi, I'm Anya Petrova. My surname is Petrova. I'm from Russia, and I live in Kazan. Russian is my first language. I'm here for Spanish. You can contact me in the club chat.",
+          "translation": "Сэм: Привет! Я на японский. Это нужная комната?\nРита: Да. Я Рита, участница клуба.\nСэм: Приятно познакомиться. Я Сэм.\nРита: Откуда ты, Сэм?\nСэм: Я из Канады. Живу в Торонто.\nРита: Твой родной язык — английский?\nСэм: Да.\nРита: Какая у тебя фамилия?\nСэм: Ли. Сэм Ли.\nРита: Спасибо. Ты в списке.\n\nАня: Привет, я Аня Петрова. Моя фамилия Петрова. Я из России, живу в Казани. Русский — мой родной язык. Я пришла на испанский. Со мной можно связаться в чате клуба.",
+          "comprehension_questions": [
+            {
+              "type": "multiple_choice",
+              "question": "В профиле Ани нужно подтвердить город. Какой вариант совпадает с записью?",
+              "options": [
+                "Торонто",
+                "Мадрид",
+                "Казань"
+              ],
+              "correct": "Казань",
+              "correct_index": 2,
+              "explanation": "Аня говорит I live in Kazan."
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Какую фамилию Рита слышит у стойки?",
+              "options": [
+                "Petrova",
+                "Lee",
+                "Ruiz"
+              ],
+              "correct": "Lee",
+              "correct_index": 1,
+              "explanation": "Сэм называет фамилию отдельно, затем произносит Sam Lee."
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Из какой страны Сэм?",
+              "options": [
+                "Канада",
+                "Россия",
+                "Испания"
+              ],
+              "correct": "Канада",
+              "correct_index": 0,
+              "explanation": "Он отвечает I'm from Canada."
+            },
+            {
+              "type": "multiple_choice",
+              "question": "На какой язык Аня пришла в клуб?",
+              "options": [
+                "На русский",
+                "На испанский",
+                "На японский"
+              ],
+              "correct": "На испанский",
+              "correct_index": 1,
+              "explanation": "В конце представления Аня говорит I'm here for Spanish."
+            },
+            {
+              "type": "multiple_choice",
+              "question": "Где Аня предлагает с ней связаться?",
+              "options": [
+                "По телефону",
+                "По домашнему адресу",
+                "В чате клуба"
+              ],
+              "correct": "В чате клуба",
+              "correct_index": 2,
+              "explanation": "Аня говорит You can contact me in the club chat."
+            },
+            {
+              "type": "fill_in_blank",
+              "question": "Ваш учебный профиль: 🇪🇸, город — Москва. Напишите целую фразу «Я из Испании».",
+              "correct_answer": "I am from Spain.",
+              "alternative_answers": [
+                "I'm from Spain.",
+                "I’m from Spain."
+              ],
+              "explanation": "Подходят I am from Spain и I'm from Spain."
+            },
+            {
+              "type": "fill_in_blank",
+              "question": "Добавьте вторую строку по тому же профилю. Напишите целую фразу «Я живу в Москве».",
+              "correct_answer": "I live in Moscow.",
+              "explanation": "Для города, в котором вы живёте, используйте готовое выражение live in."
+            }
+          ]
+        }
+      },
+      {
+        "id": 7,
+        "number": 7,
+        "order": 7,
+        "type": "listening_quiz",
+        "title": "Три голосовых сообщения для анкеты",
+        "xp_reward": 12,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:listening_quiz",
+          "duration_seconds": 30,
+          "recording_note": "Три отдельные дорожки и три голоса. Лина: 9 с речи, 1 с паузы после имени. Марк: 9 с речи, 2 с пауз (после имени и перед последней фразой). Инес: 8 с речи, 1 с паузы перед последней фразой. Всего около 26 с речи и 4 с пауз. Привяжите каждую дорожку только к своему вопросу. Сверьте темп на живых записях.",
+          "exercises": [
+            {
+              "type": "listening_choice",
+              "question": "Как заполнить поля Name и Surname для Лины? Выберите запись в этом порядке.",
+              "options": [
+                "Lina · Vidal",
+                "Vidal · Lina",
+                "Lina · Mora"
+              ],
+              "correct": "Lina · Vidal",
+              "correct_index": 0,
+              "explanation": "Лина говорит I'm Lina Vidal. Первое слово — имя, второе — фамилия.",
+              "prompt_role": "question",
+              "audio_url": null,
+              "audio_text": "Hi, I'm Lina Vidal. My first language is Spanish. I'm here for Japanese.",
+              "audio_translation": "Привет, я Лина Видаль. Мой родной язык — испанский. Я пришла на японский."
+            },
+            {
+              "type": "listening_choice",
+              "question": "Как заполнить поля City и Country для Марка? Выберите запись в этом порядке.",
+              "options": [
+                "Париж · Франция",
+                "Лион · Франция",
+                "Лион · Испания"
+              ],
+              "correct": "Лион · Франция",
+              "correct_index": 1,
+              "explanation": "Марк говорит I'm from France и I live in Lyon. В City пишем город проживания, в Country — страну происхождения.",
+              "prompt_role": "question",
+              "audio_url": null,
+              "audio_text": "Hello, I'm Marc. I'm from France. I live in Lyon. Nice to meet you!",
+              "audio_translation": "Привет, я Марк. Я из Франции, живу в Лионе. Приятно познакомиться!"
+            },
+            {
+              "type": "listening_choice",
+              "question": "Какие данные Инес не указала в анкете?",
+              "options": [
+                "Страна",
+                "Город",
+                "Домашний адрес"
+              ],
+              "correct": "Домашний адрес",
+              "correct_index": 2,
+              "explanation": "Инес говорит My home address isn't on the form. Домашний адрес в анкете не указан.",
+              "prompt_role": "question",
+              "audio_url": null,
+              "audio_text": "Hi, I'm Ines. I'm from Spain. My home address isn't on the form.",
+              "audio_translation": "Привет, я Инес. Я из Испании. Домашний адрес в анкете не указан."
+            }
+          ]
+        }
+      },
+      {
+        "id": 8,
+        "number": 8,
+        "order": 8,
+        "type": "pronunciation",
+        "title": "Лёгкий выдох в hi и he",
+        "xp_reward": 25,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:pronunciation",
+          "instruction": "Послушайте каждый образец. Повторите вслух или про себя и сверьте себя с записью. В hi и he обратите внимание на лёгкий выдох в начале и различие гласных. Сравните ударение в Spain, Spanish и Japanese: один слог в Spain, первый ударный в Spanish, последний в Japanese. В конце повторите реплику Норы слово в слово вслух или про себя и сверьте порядок слов с записью.",
+          "items": [
+            {
+              "word": "hi",
+              "translation": "привет",
+              "pronunciation_hint": "haɪ",
+              "audio_url": "/static/audio/pronunciation_en_hi.mp3"
+            },
+            {
+              "word": "he",
+              "translation": "он",
+              "pronunciation_hint": "hiː",
+              "audio_url": "/static/audio/pronunciation_en_he.mp3"
+            },
+            {
+              "word": "Spain",
+              "translation": "Испания",
+              "pronunciation_hint": "speɪn",
+              "audio_url": null
+            },
+            {
+              "word": "Spanish",
+              "translation": "испанский",
+              "pronunciation_hint": "ˈspænɪʃ",
+              "audio_url": null
+            },
+            {
+              "word": "Japanese",
+              "translation": "японский",
+              "pronunciation_hint": "ˌdʒæpəˈniːz",
+              "audio_url": null
+            },
+            {
+              "word": "Hi, I'm Nora. I'm from Spain. I'm here for Japanese.",
+              "translation": "Привет, я Нора. Я из Испании. Я пришла на японский.",
+              "audio_url": null
+            }
+          ]
+        }
+      },
+      {
+        "id": 9,
+        "number": 9,
+        "order": 9,
+        "type": "collocation_matching",
+        "title": "Откуда вы и где вы живёте",
+        "xp_reward": 12,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:collocations",
+          "instruction": "Соедините реплики и подписи полей с переводами. Для Italy, Italian, Canada и Canadian найдите значение поля страны или гражданства.",
+          "pairs": [
+            {
+              "phrase": "I'm from Spain.",
+              "translation": "Я из Испании.",
+              "tags": [
+                "lex.collocation",
+                "lex.a1_01"
+              ]
+            },
+            {
+              "phrase": "I live in Madrid.",
+              "translation": "Я живу в Мадриде.",
+              "tags": [
+                "lex.collocation",
+                "lex.a1_01"
+              ]
+            },
+            {
+              "phrase": "Where are you from?",
+              "translation": "Откуда ты?",
+              "tags": [
+                "lex.collocation",
+                "lex.a1_01"
+              ]
+            },
+            {
+              "phrase": "First language",
+              "translation": "Родной язык",
+              "tags": [
+                "lex.collocation",
+                "lex.a1_01"
+              ]
+            },
+            {
+              "phrase": "Home address",
+              "translation": "Домашний адрес",
+              "tags": [
+                "lex.collocation",
+                "lex.a1_01"
+              ]
+            },
+            {
+              "phrase": "Italy",
+              "translation": "Страна · Италия",
+              "tags": [
+                "lex.word_formation"
+              ]
+            },
+            {
+              "phrase": "Italian",
+              "translation": "Гражданство · итальянское",
+              "tags": [
+                "lex.word_formation"
+              ]
+            },
+            {
+              "phrase": "Canada",
+              "translation": "Страна · Канада",
+              "tags": [
+                "lex.word_formation"
+              ]
+            },
+            {
+              "phrase": "Canadian",
+              "translation": "Гражданство · канадское",
+              "tags": [
+                "lex.word_formation"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": 10,
+        "number": 10,
+        "order": 10,
+        "type": "dialogue_completion_quiz",
+        "title": "Уточните данные в разговоре",
+        "xp_reward": 12,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:dialogue_completion",
+          "instructions": "Выберите реплику для паузы. После проверки прочитайте готовый диалог по ролям вслух или про себя.",
+          "recording_note": "Для каждой сцены подготовьте запись для попытки и полную запись для разбора. В записи для попытки замените только пропущенный фрагмент паузой в две секунды. В audio_url ставьте только запись с паузой. Знаки [пауза] и имена говорящих не произносите.",
+          "exercises": [
+            {
+              "type": "dialogue_completion",
+              "context": "Ада и Лев только вступили в клуб. Ведущий спрашивает о них обоих.",
+              "dialogue": [
+                {
+                  "speaker": "A",
+                  "text": "Ada and Lev are new members."
+                },
+                {
+                  "speaker": "B",
+                  "text": "___"
+                },
+                {
+                  "speaker": "A",
+                  "text": "They're from Russia."
+                }
+              ],
+              "options": [
+                "Where is they from?",
+                "Where they are from?",
+                "Where are they from?"
+              ],
+              "correct": "Where are they from?",
+              "correct_index": 2,
+              "explanation": "О двух людях спрашиваем с they. После Where ставим are.",
+              "audio_url": null,
+              "tags": [
+                "be_question"
+              ]
+            },
+            {
+              "type": "dialogue_completion",
+              "context": "Ниа отвечает за себя.",
+              "dialogue": [
+                {
+                  "speaker": "A",
+                  "text": "Are you from Spain, Nia?"
+                },
+                {
+                  "speaker": "B",
+                  "text": "___ I'm from Canada."
+                },
+                {
+                  "speaker": "A",
+                  "text": "Oh, I see. And your city?"
+                },
+                {
+                  "speaker": "B",
+                  "text": "Ottawa."
+                }
+              ],
+              "options": [
+                "No, I isn't.",
+                "No, I not.",
+                "No, I'm not."
+              ],
+              "correct": "No, I'm not.",
+              "correct_index": 2,
+              "explanation": "Ниа отвечает о себе. I am not сокращается до I'm not.",
+              "audio_url": null,
+              "tags": [
+                "be_forms"
+              ]
+            },
+            {
+              "type": "dialogue_completion",
+              "context": "Карточка Уго: Name — Hugo Vale, Student — ?. Уточните у ведущего, студент ли Уго.",
+              "dialogue": [
+                {
+                  "speaker": "A",
+                  "text": "This is Hugo. His surname is Vale."
+                },
+                {
+                  "speaker": "B",
+                  "text": "___"
+                },
+                {
+                  "speaker": "A",
+                  "text": "Yes, he is. He's here for Japanese. He's from a small town in Germany. His first language is German."
+                }
+              ],
+              "options": [
+                "Is he a student?",
+                "Are he a student?",
+                "Does he is a student?"
+              ],
+              "correct": "Is he a student?",
+              "correct_index": 0,
+              "explanation": "В вопросе с he ставим is перед подлежащим.",
+              "audio_url": null,
+              "tags": [
+                "be_question"
+              ]
+            },
+            {
+              "type": "dialogue_completion",
+              "context": "Собеседник отвечает за себя и Еву.",
+              "dialogue": [
+                {
+                  "speaker": "A",
+                  "text": "Are you and Eva from Italy?"
+                },
+                {
+                  "speaker": "B",
+                  "text": "___ We're from France."
+                },
+                {
+                  "speaker": "A",
+                  "text": "Thanks! Country: France."
+                }
+              ],
+              "options": [
+                "No, we isn't.",
+                "No, we aren't.",
+                "No, we am not."
+              ],
+              "correct": "No, we aren't.",
+              "correct_index": 1,
+              "explanation": "Ответ за двоих начинается с we. С we подходят are not и aren't.",
+              "audio_url": null,
+              "tags": [
+                "be_forms"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": 11,
+        "number": 11,
+        "order": 11,
+        "type": "writing_prompt",
+        "title": "Представьте Лию ведущему",
+        "xp_reward": 25,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:writing",
+          "mode": "guided",
+          "prompt": "1. Write to the host. Card: Lia · Spanish · Spain? Introduce Lia. Start with This is and her name. Say what her first language is. Ask if she is from the country on her card.\n\n2. Optional practice. New card: Mika · Россия · японский. Say hello and introduce yourself as Mika. Speak, type, or say it silently. Then check your name, country and first language. You can also give your city (Пермь), using the phrase from lesson 6.",
+          "prompt_ru": "1. Письмо ведущему. Карточка Лии: родной язык — испанский, страна — Испания? Представьте Лию по модели This is + имя. Назовите её родной язык и спросите, из Испании ли она.\n\n2. Проба по желанию. Новая карточка: Мика · Россия · японский. Поздоровайтесь и представьтесь от лица Мики. Можно сказать вслух, напечатать или произнести про себя. После попытки сверьте имя, страну и родной язык с карточкой. По желанию назовите и город (Пермь) по модели из урока 6.",
+          "min_sentences": 3,
+          "checklist": [
+            "Проверьте: имя участницы в первой реплике совпадает с карточкой.",
+            "Проверьте: в следующей реплике указан её родной язык из карточки.",
+            "Проверьте: в последней реплике вы уточняете у ведущего страну из карточки.",
+            "Проверьте: в утверждении форма be согласуется с подлежащим, а в вопросе стоит перед подлежащим."
+          ]
+        }
+      },
+      {
+        "id": 12,
+        "number": 12,
+        "order": 12,
+        "type": "final_test",
+        "title": "Итог: новые участники клуба",
+        "xp_reward": 12,
+        "content": {
+          "external_key": "curriculum:v2:A1:01:final_test",
+          "passing_score": 75,
+          "total_questions": 12,
+          "total_points": 100,
+          "time_limit": 12,
+          "recording_note": "Три отдельные записи Клео одним голосом. Первая: 7 с речи, 1 с паузы после имени. Вторая: 7 с речи, 1 с паузы между фразами. Третья: 4 с речи. Всего около 18 с речи и 2 с пауз. Привяжите каждую дорожку только к своему вопросу.",
+          "test_sections": [
+            {
+              "title": "Данные из новых сообщений",
+              "exercises": [
+                {
+                  "type": "reading_comprehension",
+                  "text": "Hi, I'm Niko Bell. I'm here for Italian. I live in Ottawa. English is my first language.",
+                  "question": "Какую карточку заполнить по сообщению? Порядок полей: Name · Surname · City · First language.",
+                  "options": [
+                    "Niko · Bell · Ottawa · Italian",
+                    "Niko · Bell · Ottawa · English",
+                    "Bell · Niko · Ottawa · English",
+                    "Niko · Bell · Toronto · English"
+                  ],
+                  "correct": "Niko · Bell · Ottawa · English",
+                  "correct_index": 1,
+                  "explanation": "Нико — Niko Bell. Он живёт в Оттаве, его родной язык — английский. На итальянский он пришёл в клуб.",
+                  "tags": [
+                    "read.profile",
+                    "lex.a1_01"
+                  ]
+                },
+                {
+                  "type": "reading_comprehension",
+                  "text": "I'm at the club desk until six. Please ask for Niko at the desk. My home address isn't on the form.",
+                  "question": "Как лучше связаться с Нико сегодня?",
+                  "options": [
+                    "Написать ему в общий чат",
+                    "Дождаться его у кабинета после шести",
+                    "Подойти к стойке до шести и спросить, где Нико"
+                  ],
+                  "correct": "Подойти к стойке до шести и спросить, где Нико",
+                  "correct_index": 2,
+                  "explanation": "Нико просит обратиться к сотруднику у стойки. Он будет там до шести.",
+                  "tags": [
+                    "read.profile",
+                    "lex.a1_01"
+                  ]
+                },
+                {
+                  "type": "reading_comprehension",
+                  "text": "Hi! I'm Canadian. I'm here for Italian.",
+                  "question": "Какую страну нужно вписать в поле Country по сообщению Нико?",
+                  "options": [
+                    "Italy",
+                    "Canada",
+                    "France"
+                  ],
+                  "correct": "Canada",
+                  "correct_index": 1,
+                  "explanation": "Canadian означает «канадец». Название страны — Canada. Italian здесь название языка занятия.",
+                  "tags": [
+                    "lex.word_formation",
+                    "lex.a1_01"
+                  ]
+                },
+                {
+                  "type": "reading_comprehension",
+                  "text": "Hi, I'm Eva. I'm from France. I live in Milan. I'm here for Japanese.",
+                  "question": "Что вписать в поля Country (откуда Ева) и City (где она живёт)?",
+                  "options": [
+                    "Италия · Милан",
+                    "Франция · Париж",
+                    "Франция · Милан"
+                  ],
+                  "correct": "Франция · Милан",
+                  "correct_index": 2,
+                  "explanation": "I'm from France сообщает страну происхождения. I live in Milan называет город проживания.",
+                  "tags": [
+                    "lex.collocation",
+                    "lex.a1_01"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Голосовое сообщение Клео",
+              "exercises": [
+                {
+                  "type": "listening_choice",
+                  "question": "Клео представилась. Как передать ведущему, откуда она?",
+                  "options": [
+                    "She is from Canada.",
+                    "She is from France.",
+                    "She are from France."
+                  ],
+                  "correct": "She is from France.",
+                  "correct_index": 1,
+                  "explanation": "Клео говорит I'm from France. Когда мы рассказываем о ней, с she нужна форма is.",
+                  "prompt_role": "question",
+                  "audio_url": null,
+                  "audio_text": "Hi, I'm Cleo Marin. I'm from France. Nice to meet you!",
+                  "tags": [
+                    "listen.profile",
+                    "be_forms"
+                  ]
+                },
+                {
+                  "type": "listening_choice",
+                  "question": "Какой язык Клео называет родным?",
+                  "options": [
+                    "Французский",
+                    "Японский",
+                    "Английский"
+                  ],
+                  "correct": "Французский",
+                  "correct_index": 0,
+                  "explanation": "French is my first language. На японский Клео пришла в клуб.",
+                  "prompt_role": "question",
+                  "audio_url": null,
+                  "audio_text": "I live in Lyon. French is my first language. I'm here for Japanese.",
+                  "tags": [
+                    "listen.profile",
+                    "lex.a1_01"
+                  ]
+                },
+                {
+                  "type": "listening_choice",
+                  "question": "Клео представилась. Как сообщить ведущему, что она сказала о своём статусе?",
+                  "options": [
+                    "She is a student.",
+                    "She are not a student.",
+                    "She isn't a student."
+                  ],
+                  "correct": "She isn't a student.",
+                  "correct_index": 2,
+                  "explanation": "Клео говорит I'm not a student. Когда мы рассказываем о ней, с she используем is not или isn't.",
+                  "prompt_role": "question",
+                  "audio_url": null,
+                  "audio_text": "I'm a new member. I'm not a student.",
+                  "tags": [
+                    "listen.profile",
+                    "be_forms"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Представьте участника и уточните страну",
+              "exercises": [
+                {
+                  "type": "multiple_choice",
+                  "question": "Представьте ведущему нового участника: имя Emil, родной язык — русский. Используйте готовое начало This is + имя.",
+                  "options": [
+                    "This is Emil. His first language are Russian.",
+                    "This is Emil. His first language is Spanish.",
+                    "This is Emil. His first language is Russian."
+                  ],
+                  "correct": "This is Emil. His first language is Russian.",
+                  "correct_index": 2,
+                  "explanation": "В карточке Эмиля указан русский язык. His first language — один язык, поэтому нужна форма is.",
+                  "tags": [
+                    "be_forms",
+                    "lex.a1_01"
+                  ]
+                },
+                {
+                  "type": "multiple_choice",
+                  "question": "Продолжите представление Эмиля. В его карточке страна пока указана со знаком вопроса: Russia? Уточните у ведущего, из России ли Эмиль.",
+                  "options": [
+                    "Is he from Russia?",
+                    "He is from Russia.",
+                    "Are he from Russia?"
+                  ],
+                  "correct": "Is he from Russia?",
+                  "correct_index": 0,
+                  "explanation": "В вопросе к ведущему об Эмиле ставим is перед he.",
+                  "tags": [
+                    "be_question"
+                  ]
+                },
+                {
+                  "type": "fill_in_blank",
+                  "question": "Вы с Тессой из Канады. Ответьте за двоих: «Мы не из Италии». Впишите we и отрицательную форму be: ___ from Italy.",
+                  "sentence": "___ from Italy.",
+                  "correct": "We are not",
+                  "correct_answer": "We are not",
+                  "alternative_answers": [
+                    "We're not",
+                    "We’re not",
+                    "We aren't",
+                    "We aren’t"
+                  ],
+                  "explanation": "С we ставим are. Подходят полная форма We are not и оба сокращения.",
+                  "tags": [
+                    "be_forms"
+                  ]
+                },
+                {
+                  "type": "multiple_choice",
+                  "question": "Уточните у нового участника «Ты из Германии?»",
+                  "options": [
+                    "Am you from Germany?",
+                    "Are you from Germany?",
+                    "Do you are from Germany?"
+                  ],
+                  "correct": "Are you from Germany?",
+                  "correct_index": 1,
+                  "explanation": "С you употребляем are и выносим его в начало вопроса.",
+                  "tags": [
+                    "be_question"
+                  ]
+                },
+                {
+                  "type": "multiple_choice",
+                  "question": "Мине и Лео вместе задают вопрос Are you from France? Они оба из Франции. Как они ответят за себя?",
+                  "options": [
+                    "Yes, we're.",
+                    "Yes, we is.",
+                    "Yes, we are."
+                  ],
+                  "correct": "Yes, we are.",
+                  "correct_index": 2,
+                  "explanation": "Они отвечают вдвоём, поэтому we. В утвердительном кратком ответе are произносится полностью.",
+                  "tags": [
+                    "be_forms"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -104,6 +104,8 @@ class _Target:
 
 def _module_target(name: str, data: dict) -> _Target:
     source = data['module'] if isinstance(data['module'], dict) else data
+    if data.get('curriculum_version', 1) != 1 or source.get('curriculum_version', 1) != 1:
+        raise ValueError('Для версии v2 используйте импорт черновиков v2 в админке.')
     lessons = _objects(source.get('lessons'), 'Уроки модуля')
     if not _string(source.get('level')) or source['level'] not in ALLOWED_CEFR_LEVELS:
         raise ValueError('Проверьте уровень CEFR модуля.')
@@ -144,9 +146,11 @@ def _module_target(name: str, data: dict) -> _Target:
 
 
 def _final_lesson(key: str, lock: bool = False) -> Lessons:
-    query = Lessons.query.filter(Lessons.content['external_key'].as_string() == key).populate_existing()
+    query = Lessons.query.join(Module).filter(
+        Module.curriculum_version == 1, Lessons.content['external_key'].as_string() == key,
+    ).populate_existing()
     if lock:
-        query = query.with_for_update()
+        query = query.with_for_update(of=Lessons)
     candidates = query.order_by(Lessons.id).limit(2).all()
     if len(candidates) != 1 or candidates[0].type != 'final_test':
         raise ValueError('Внешний ключ должен указывать ровно на один существующий итоговый тест.')
@@ -154,7 +158,7 @@ def _final_lesson(key: str, lock: bool = False) -> Lessons:
 
 
 def _check_final_key_owners(targets: list[_Target]) -> None:
-    """The standalone importer addresses final tests by key across the whole course."""
+    """The legacy standalone importer addresses v1 final tests by key."""
     scopes: dict[str, set[tuple[str, int]]] = {}
     final_keys = set()
     for target in targets:
@@ -169,7 +173,8 @@ def _check_final_key_owners(targets: list[_Target]) -> None:
     for keys in chunk_ids(list(scopes)):
         matches = (db.session.query(external_key, Lessons.type, CEFRLevel.code, Module.number)
                    .select_from(Lessons).join(Module, Module.id == Lessons.module_id)
-                   .join(CEFRLevel, CEFRLevel.id == Module.level_id).filter(external_key.in_(keys)))
+                   .join(CEFRLevel, CEFRLevel.id == Module.level_id)
+                   .filter(Module.curriculum_version == 1, external_key.in_(keys)))
         for key, kind, level, number in matches:
             if (kind == 'final_test' or key in final_keys) and scopes[key] != {(level, number)}:
                 raise ValueError('Внешний ключ итогового теста уже используется в другом модуле.')
@@ -211,7 +216,9 @@ def _lesson_state(lesson: Lessons) -> list:
 
 
 def _module_state(target: _Target, lock: bool) -> tuple[list | None, list[dict]]:
-    query = Module.query.join(CEFRLevel).filter(CEFRLevel.code == target.level, Module.number == target.number)
+    query = Module.query.join(CEFRLevel).filter(
+        CEFRLevel.code == target.level, Module.number == target.number, Module.curriculum_version == 1,
+    )
     module = (query.with_for_update(of=Module) if lock else query).populate_existing().one_or_none()
     if module is None:
         return None, []

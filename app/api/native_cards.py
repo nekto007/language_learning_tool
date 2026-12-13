@@ -195,7 +195,23 @@ def _response(run):
     )
     response["next_round_words"] = min(ROUND_WORD_LIMIT, response["remaining_lesson_words"])
     response.update(run.state.get("learning_guidance") or {})
+    if starter_audio := run.state.get("starter_audio"):
+        response["starter_audio"] = starter_audio
     return response
+
+
+def _starter_audio(lesson):
+    content = lesson.content
+    starter = content.get("starter") if lesson.type == "vocabulary" and isinstance(content, dict) else None
+    if not isinstance(starter, dict):
+        return []
+    grammar = starter.get("grammar")
+    examples = grammar.get("examples") if isinstance(grammar, dict) else None
+    return [
+        {"audio_url": source, "text": _plain(row.get("english") or row.get("sentence") or row.get("title"))}
+        for row in [starter, *(starter.get("lines") or []), *(examples or [])]
+        if isinstance(row, dict) and (source := media_url(row.get("audio_url") or row.get("audio")))
+    ]
 
 
 def _complete(lesson, progress, run, state):
@@ -342,6 +358,7 @@ def start_cards(lesson_id):
             "full_keys": {card["key"]: card["word_id"] for card in full_queue},
             "lesson_words": len({card["word_id"] for card in full_queue}),
             "learning_guidance": guidance,
+            "starter_audio": _starter_audio(lesson),
             "practice_round": bool(completed_practice),
             "step": 0,
             "reviewed": 0,

@@ -15,6 +15,13 @@
 {% endset %}
 {{ page_header('Modules', 'Manage curriculum modules', actions=actions) }}
 
+{% if publication_errors %}
+<div class="alert alert-danger" role="alert">
+    <p class="mb-1">Публикация не изменена.</p>
+    <ul class="mb-0">{% for error in publication_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
 <!-- Filter by level -->
 {% if levels %}
 <div class="card mb-4">
@@ -48,6 +55,23 @@
 </div>
 {% endif %}
 
+{% if selected_level and audio_reports %}
+<form class="card card-body mb-4" method="post" action="{{ url_for('admin_curriculum.publish_curriculum_v2', level_id=selected_level.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2 class="h5">Публикация уровня {{ selected_level.code }}</h2>
+    <div>
+        <button type="submit" class="btn btn-primary" name="operation" value="replace">
+            {{ 'Опубликовать уровень A0' if selected_level.code == 'A0' else 'Заменить уровень' }}
+        </button>
+        {% if has_published_v2 %}
+        <button type="submit" class="btn btn-outline-secondary" name="operation" value="restore">
+            {{ 'Снять A0 с публикации' if selected_level.code == 'A0' else 'Вернуть v1 уровня' }}
+        </button>
+        {% endif %}
+    </div>
+</form>
+{% endif %}
+
 <div class="card">
     <div class="card-body p-0">
         {% if modules %}
@@ -60,6 +84,8 @@
                         <th>Title</th>
                         <th>Description</th>
                         <th width="100" class="text-center">Lessons</th>
+                        <th>Версия и статус</th>
+                        <th>Готовность к публикации</th>
                         <th width="150" class="text-center">Actions</th>
                     </tr>
                 </thead>
@@ -89,6 +115,18 @@
                         <td class="text-center">
                             <span class="badge bg-success">{{ module.lesson_count }}</span>
                         </td>
+                        <td>v{{ module.curriculum_version }} · {{ 'опубликован' if module.is_published else 'черновик' }}</td>
+                        <td>
+                            {% if module.id in audio_reports %}
+                            {% set audio = audio_reports[module.id] %}
+                            <a href="{{ url_for('admin_curriculum.module_v2_audio', module_id=module.id) }}">
+                                {{ 'Готово' if not audio.blockers and not final_test_blockers[module.id] else 'Проверить' }} · {{ audio.assets|length }}/{{ audio.slots|length }}
+                            </a>
+                            {% if final_test_blockers[module.id] %}
+                            <div class="text-danger">{{ final_test_blockers[module.id] }}</div>
+                            {% endif %}
+                            {% endif %}
+                        </td>
                         <td class="text-center">
                             <div class="btn-group btn-group-sm">
                                 <a href="{{ url_for('admin.edit_module', module_id=module.id) }}"
@@ -99,6 +137,12 @@
                                    class="btn btn-outline-info" title="View Lessons">
                                     <i class="fas fa-graduation-cap"></i>
                                 </a>
+                                {% if module.curriculum_version == 2 and not module.is_published %}
+                                <form method="post" action="{{ url_for('admin_curriculum.publish_curriculum_v2', module_id=module.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Опубликовать</button>
+                                </form>
+                                {% endif %}
                                 <a href="{{ url_for('admin.create_lesson', module_id=module.id) }}"
                                    class="btn btn-outline-success" title="Add Lesson">
                                     <i class="fas fa-plus"></i>

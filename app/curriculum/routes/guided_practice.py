@@ -74,7 +74,8 @@ def render_practice(lesson: Lessons) -> Response:
         lesson_icons=sorted(set(LESSON_TYPE_ICONS.values())) if lesson.type == 'audio_fill_blank' else (),
         saved_sentence_score=saved_score, practice_retry_url=practice_retry_url,
         reading_passage=reading_passage(lesson),
-        grammar_explanation=guided_grammar_theory(lesson.content) if lesson.type == 'grammar' else None,
+        grammar_explanation=guided_grammar_theory(lesson.content, authored=lesson.module.curriculum_version == 2)
+        if lesson.type == 'grammar' else None,
         grammar_audio_url=grammar_audio_url,
     ))
     if saved_score is not None:

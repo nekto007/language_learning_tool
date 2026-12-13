@@ -87,7 +87,12 @@
       box.append(node('h2', row.title, 'h5'));
     }
     const body = node('p', row.body || '', 'mb-0'); body.style.whiteSpace = 'pre-wrap';
-    box.append(body); parent.append(box);
+    box.append(body);
+    if (row.audio_url) audio(row.audio_url, box);
+    for (const example of row.examples || []) {
+      if (example.audio_url) audio(example.audio_url, box);
+    }
+    parent.append(box);
   });
   const story = parent => {
     let section, heading;
@@ -99,6 +104,7 @@
         parent.append(section);
       }
       if (row.body) section.append(node('p', row.body));
+      if (row.audio_url) audio(row.audio_url, section);
       if (row.translation) {
         const translation = node('details', null, 'mb-2');
         translation.append(node('summary', 'Показать перевод'), node('p', row.translation));
@@ -912,6 +918,10 @@
       value.lang = lang;
       line.append(node('strong', label), value);
       parent.append(line);
+    }
+    if (feedback.review_audio_url) {
+      parent.append(node('p', 'Полный диалог'));
+      audio(feedback.review_audio_url, parent);
     }
   };
 
@@ -2014,6 +2024,7 @@
       screen.classList.remove('exam-question');
     }
     if (audioBlankLayout) screen.querySelector('.answer-review')?.stopAudio();
+    screen.querySelectorAll('audio').forEach(player => player.pause());
     screen.replaceChildren();
     if (showGrammarTheory && !finalLayout) return;
     if (dictationLayout && state.result && state.dictationReviewPending && lesson.questions.length) {
@@ -2164,7 +2175,7 @@
         }
         if (readingLayout || r.web_weighted) {
           appendReadingFeedback(review, lesson.questions?.find(q => q.id === f.id), f, {title: f.prompt || 'Ответ к заданию'});
-          if (quizFamily) quizContext(review.lastElementChild, f);
+          if (quizFamily || f.review_audio_url) quizContext(review.lastElementChild, f);
           return;
         }
         const card = node('article', null, 'card card-body my-3');
@@ -2327,7 +2338,7 @@
       if (orderPrompt) questionCard.append(node('p', orderPrompt, 'fs-4 fw-bold'));
     }
     if (q.context && !audioBlankLayout) questionCard.append(node('p', q.context));
-    const recording = q.audio_url || lesson.audio_url;
+    const recording = q.audio_url || (!readingPassage && lesson.audio_url);
     if (listeningLayout) mountQuizAudio(q, questionCard, feedback);
     else if (audioBlankLayout) {
       mountPracticeAudio(recording, questionCard, () => {
@@ -2464,7 +2475,7 @@
           if (grammarLayout && q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
         }
         if (!feedback.correct && !correcting && lesson.web_round) box.append(node('p', 'К этому заданию вернёмся после первого круга.'));
-        if (quizFamily) quizContext(box, feedback);
+        if (quizFamily || feedback.review_audio_url) quizContext(box, feedback);
         dispute(box, q, feedback);
         questionCard.append(box);
       } else if (compactLayout || completionLayout || audioBlankLayout || dictationLayout || orderingLayout || translationLayout) {

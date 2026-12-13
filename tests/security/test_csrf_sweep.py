@@ -231,7 +231,9 @@ def test_no_mutating_handler_runs_without_token(app, authenticated_client, csrf_
         methods = sorted(m for m in (rule.methods or ()) if m in MUTATING)
         if not methods or rule.rule.startswith('/static'):
             continue
-        path = re.sub(r'<(?:[^:>]+:)?[^>]+>', '1', rule.rule)
+        # A placeholder of "1" produces a router 404 for an any() converter.
+        path = re.sub(r'<any\(([^,)]+)[^)]*\):[^>]+>', r'\1', rule.rule)
+        path = re.sub(r'<(?:[^:>]+:)?[^>]+>', '1', path)
         for method in methods:
             checked += 1
             try:

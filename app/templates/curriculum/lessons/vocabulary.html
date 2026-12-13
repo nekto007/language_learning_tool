@@ -26,8 +26,16 @@
   <details class="vocab-starter">
     <summary>{{ starter.title }}</summary>
     <p>{{ starter.goal }}</p>
+    {% set source = (starter.audio_url or starter.audio)|course_audio_src %}
+    {% if source %}<audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать сцену') }}"></audio>{% endif %}
     {% for line in starter.lines %}
     <p class="vocab-starter-line"><strong lang="en">{{ line.english }}</strong><br>{{ line.russian }}</p>
+    {% set source = (line.audio_url or line.audio)|course_audio_src %}
+    {% if source %}<audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать реплику') }}"></audio>{% endif %}
+    {% endfor %}
+    {% for example in (starter.get('grammar') or {}).get('examples', []) if example.audio_url %}
+    <p class="vocab-starter-line"><strong lang="en">{{ example.english }}</strong><br>{{ example.russian }}</p>
+    <audio controls preload="none" src="{{ example.audio_url|course_audio_src }}" aria-label="{{ _('Прослушать пример') }}"></audio>
     {% endfor %}
     {% if starter.builder %}
     <form id="vocab-starter-form">
@@ -69,7 +77,7 @@
     {% set is_expression = (word.english or '').split()|length > 1 %}
     <div class="vocabulary-card" {% if not loop.first %}hidden{% endif %} data-term="{{ word.term_key }}" data-word-id="{{ word.id }}" data-index="{{ loop.index0 }}" data-viewed="false">
       {% if word.get('audio_url') %}
-      <button type="button" class="audio-btn-card" data-audio="{{ url_for('static', filename='audio/' + word.audio_url) }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
+      <button type="button" class="audio-btn-card" data-audio="{{ word.audio_url|course_audio_src }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
         <i class="fas fa-volume-up" aria-hidden="true"></i>
       </button>
       {% endif %}

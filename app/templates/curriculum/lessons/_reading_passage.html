@@ -11,6 +11,10 @@
     <a class="reading-passage__jump" href="#{{ passage_question }}" data-reading-jump>{{ passage_question_label|default(_('К текущему заданию')) }}</a>
     {% endif %}
   </div>
+  {% set source = reading_passage.audio_url|course_audio_src %}
+  {% if source %}
+    <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать текст') }}"></audio>
+  {% endif %}
   {% if passage_question and reading_passage.long %}
   <div class="reading-passage__sticky">
     <a class="reading-passage__jump" href="#{{ passage_question }}" data-reading-jump>{{ passage_question_label|default(_('К текущему заданию')) }}</a>
@@ -21,7 +25,10 @@
     <div class="reading-passage__line" tabindex="-1">
       {% if reading_passage.dialogue and line.speaker %}<p class="reading-passage__speaker" lang="en">{{ line.speaker }}</p>{% endif %}
       <p class="reading-passage__original reading-line-text" lang="en">{{ line.text }}</p>
-      {% if line.audio %}
+      {% set src = line.audio_url|course_audio_src %}
+      {% if src %}
+        <audio controls preload="none" src="{{ src }}" aria-label="{{ _('Прослушать отрывок') }}"></audio>
+      {% elif line.audio %}
         {% set audio_file = line.audio.replace('[sound:', '').replace(']', '') if '[sound:' in line.audio else line.audio %}
         <button type="button" class="reading-audio-btn" data-action="play-audio" data-audio-file="{{ audio_file }}"
                 aria-label="{{ _('Прослушать фрагмент') }}"><i class="fas fa-volume-up" aria-hidden="true"></i></button>

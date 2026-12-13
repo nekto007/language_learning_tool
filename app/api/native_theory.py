@@ -16,7 +16,7 @@ MAX_ROWS = 100
 MAX_COLUMNS = 24
 MAX_THEORY_CHARS = 200_000
 MAX_THEORY_BYTES = 450_000
-_MEDIA_KEYS = frozenset({"audio", "audio_url", "sound", "image", "image_url", "video", "video_url"})
+_MEDIA_KEYS = frozenset({"audio", "audio_url", "audio_text", "sound", "image", "image_url", "video", "video_url"})
 _NATIVE_COLUMNS_AFTER = {"pronoun": ("possessive",), "form": ("full", "short")}
 _LABELS = {
     "example": "Пример",
@@ -172,6 +172,7 @@ def project_theory(content, plain):
     if not isinstance(content, dict):
         return []
     from app.api.native_lessons import NativeLessonError
+    from app.api.native_content import media_url
 
     blocks = []
     total = 0
@@ -192,16 +193,21 @@ def project_theory(content, plain):
             return "\n".join(filter(None, (cell(v, depth + 1) for v in value)))
         return plain(value)
 
-    def add(title, body, kind="text", **structured):
+    def add(title, body, kind="text", *, recording=None, **structured):
         nonlocal total
         body = plain(body)
-        if not body:
+        if not body and not recording:
             return
         title = plain(title) or "Правило"
         total += len(title) + len(body)
         if len(blocks) >= MAX_BLOCKS or total > MAX_THEORY_CHARS:
             fail()
+        if recording:
+            structured["audio_url"] = recording
         blocks.append({"title": title, "body": body, "kind": kind, **structured})
+
+    def audio(item):
+        return media_url(item.get("audio_url"))
 
     def first(item, keys):
         return next((plain(item.get(key)) for key in keys if plain(item.get(key))), "")
@@ -223,13 +229,15 @@ def project_theory(content, plain):
             else:
                 english, translation, explanation = plain(item), "", ""
             if english or translation or explanation:
-                values.append(
-                    {"english": english, "translation": translation or None, "explanation": explanation or None}
-                )
+                value = {"english": english, "translation": translation or None, "explanation": explanation or None}
+                if isinstance(item, dict) and (source := audio(item)):
+                    value["audio_url"] = source
+                values.append(value)
         if values:
             add(
                 title,
-                "\n\n".join("\n".join(filter(None, value.values())) for value in values),
+                "\n\n".join("\n".join(filter(None, (value["english"], value["translation"], value["explanation"])))
+                              for value in values),
                 "examples",
                 examples=values,
             )
@@ -323,6 +331,7 @@ def project_theory(content, plain):
                             "usage",
                         ),
                     ),
+                    recording=audio(rule),
                 )
                 examples(rule.get("examples"))
                 table(rule.get("table"), title)
@@ -333,7 +342,7 @@ def project_theory(content, plain):
     wrapper = content.get("grammar_explanation")
     source = wrapper if isinstance(wrapper, dict) else content
     intro = first(source, ("introduction", "description", "content", "text"))
-    add(first(source, ("title",)) or "Перед практикой", intro)
+    add(first(source, ("title",)) or "Перед практикой", intro, recording=audio(content) or audio(source))
     rule = cell(source.get("rule"))
     if rule and rule != intro:
         add("Главное правило", rule)
@@ -356,6 +365,7 @@ def project_theory(content, plain):
             prose(
                 section, ("rule", "content", "body", "text", "description", "formula", "pattern", "structure", "usage")
             ),
+            recording=audio(section),
         )
         rules(section.get("rules"), title)
         table(section.get("table"), title)

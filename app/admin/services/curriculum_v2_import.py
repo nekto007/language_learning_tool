@@ -1,0 +1,182 @@
+"""Import authored v2 modules into the admin review workflow."""
+
+from copy import deepcopy
+
+from marshmallow import ValidationError
+
+from app.admin.services.curriculum_audio import course_audio_report
+from app.admin.services.curriculum_import_service import ALLOWED_CEFR_LEVELS, CurriculumImportService
+from app.curriculum.answer_disputes import preserve_approved_answers
+from app.curriculum.models import CEFRLevel, Lessons, Module
+from app.curriculum.prerequisites import normalize_prerequisites
+from app.curriculum.validators import LessonContentValidator
+from app.utils.db import db
+from app.words.models import Collection, CollectionWordLink
+
+
+def _number(data):
+    number = data.get('number', data.get('order', data.get('id')))
+    if type(number) is not int or not 1 <= number <= 2_147_483_647:
+        raise ValueError(f'Некорректный номер: {number!r}')
+    return number
+
+
+def draft_key(data):
+    """Validate the module envelope and return its authored position."""
+    module = data.get('module') if isinstance(data, dict) else None
+    if not isinstance(module, dict) or type(module.get('curriculum_version')) is not int or module['curriculum_version'] != 2:
+        raise ValueError('Ожидается module с curriculum_version: 2')
+    level = module.get('level')
+    if level not in ('A0', *ALLOWED_CEFR_LEVELS):
+        raise ValueError(f'Некорректный уровень CEFR: {level!r}')
+    return level, _number(module)
+
+
+def lock_curriculum_level(level_id):
+    """Serialize changes to a level, including insertion of new module positions."""
+    return CEFRLevel.query.filter_by(id=level_id).with_for_update().one()
+
+
+def _module_level(code):
+    level = CEFRLevel.query.filter_by(code=code).first()
+    if level:
+        return lock_curriculum_level(level.id)
+    level = CEFRLevel(
+        code=code,
+        name='Pre-A1' if code == 'A0' else CurriculumImportService.get_level_name(code),
+        order=-1 if code == 'A0' else CurriculumImportService.get_level_order(code),
+    )
+    db.session.add(level)
+    db.session.flush()
+    return level
+
+
+def _title(value, label):
+    if not isinstance(value, str) or not value.strip() or len(value) > 200:
+        raise ValueError(f'{label}: требуется название длиной до 200 символов')
+    return value
+
+
+def _authored_lessons(source):
+    lessons = source.get('lessons')
+    if not isinstance(lessons, list) or not lessons:
+        raise ValueError('Модуль должен содержать список уроков')
+    by_number = {}
+    for lesson in lessons:
+        if not isinstance(lesson, dict):
+            raise ValueError('Каждый урок должен быть объектом JSON')
+        number = _number(lesson)
+        if number in by_number:
+            raise ValueError(f'Повторяется номер урока {number}')
+        lesson_type = lesson.get('lesson_type', lesson.get('type'))
+        content = deepcopy(lesson.get('content'))
+        _title(lesson.get('title'), f'Урок №{number}')
+        if not isinstance(lesson_type, str) or not isinstance(content, dict):
+            raise ValueError(f'Урок №{number}: требуется тип урока и объект content')
+        if lesson.get('xp_reward') is not None:
+            content['xp_reward'] = lesson['xp_reward']
+        try:
+            LessonContentValidator.validate(lesson_type, content)
+        except ValidationError as err:
+            # Several existing renderers require an audio_url field, which is
+            # optional while preparing a draft. The publication gate checks it.
+            if set(err.messages) != {'audio_url'} or content.get('audio_url') is not None:
+                raise ValueError(f'Урок №{number} ({lesson_type}): {err.messages}') from err
+        except ValueError as err:
+            raise ValueError(f'Урок №{number}: неизвестный тип {lesson_type!r}') from err
+        by_number[number] = (lesson, lesson_type, content)
+    return by_number
+
+
+def _sync_vocabulary(lesson, level_code, admin_id):
+    if lesson.type != 'vocabulary':
+        return
+    collection = lesson.collection
+    if collection is None:
+        collection = Collection(
+            name=f'Course v2 · {level_code}.{lesson.module.number:02d} · lesson {lesson.number}',
+            created_by=admin_id,
+        )
+        db.session.add(collection)
+        db.session.flush()
+        lesson.collection = collection
+    else:
+        CollectionWordLink.query.filter_by(collection_id=collection.id).delete()
+    CurriculumImportService.process_vocabulary(
+        lesson.content.get('vocabulary', lesson.content.get('words', [])),
+        collection, level_code, update_existing=False,
+    )
+
+
+def import_v2_draft(data, *, admin_id):
+    """Stage an import. The caller commits the module and its audit together."""
+    level_code, number = draft_key(data)
+    source = data['module']
+    code = f'{level_code}.{number:02d}'
+    title = _title(source.get('title'), code)
+    authored = _authored_lessons(source)
+    slots = source.get('audio_todo', [])
+    if not isinstance(slots, list) or any(
+        not isinstance(slot, dict)
+        or not isinstance(slot.get('kind'), str)
+        or not isinstance(slot.get('text'), str)
+        for slot in slots
+    ):
+        raise ValueError(f'{code}: записи audio_todo должны содержать kind и text')
+
+    level = _module_level(level_code)
+    module = (
+        Module.query.filter_by(level_id=level.id, number=number, curriculum_version=2)
+        .populate_existing().with_for_update().one_or_none()
+    )
+    if module and module.is_published:
+        raise ValueError(f'{code} v2 уже опубликован. Импорт разрешён только в черновик.')
+    prerequisites = normalize_prerequisites(
+        source.get('prerequisites', []), level.id, curriculum_version=2,
+    )
+
+    created = module is None
+    if created:
+        module = Module(level=level, number=number, curriculum_version=2)
+        db.session.add(module)
+    module.publication_status = Module.PUBLICATION_STATUS_DRAFT
+    module.title = title
+    module.description = source.get('description', '')
+    module.input_mode = source.get('input_mode', 'selection_only')
+    module.raw_content = data
+    module.prerequisites = prerequisites
+    db.session.flush()
+
+    existing = {
+        lesson.number: lesson
+        for lesson in Lessons.query.filter_by(module_id=module.id).order_by(Lessons.id)
+        .populate_existing().with_for_update()
+    }
+    created_count = updated_count = 0
+    for lesson_number, (entry, lesson_type, content) in authored.items():
+        lesson = existing.pop(lesson_number, None)
+        reimport = lesson is not None
+        if reimport:
+            updated_count += 1
+        else:
+            lesson = Lessons(module=module, number=lesson_number)
+            db.session.add(lesson)
+            created_count += 1
+        lesson.title = entry['title']
+        lesson.type = lesson_type
+        lesson.description = entry.get('description') or entry.get('grammar_focus') or lesson.title
+        lesson.order = lesson_number
+        lesson.content = content
+        if reimport and lesson_type in ('quiz', 'grammar', 'translation_quiz'):
+            preserve_approved_answers(db.session, lesson)
+        _sync_vocabulary(lesson, level_code, admin_id)
+    db.session.flush()
+    return {
+        'module': module,
+        'code': code,
+        'created': created,
+        'lessons_created': created_count,
+        'lessons_updated': updated_count,
+        'warnings': [f'Урок №{number} отсутствует в файле и сохранён' for number in sorted(existing)],
+        'audio': course_audio_report(module, bind=True, include_choices=True),
+    }

@@ -143,6 +143,12 @@
                             {% else %}
                                 <span class="text-muted">—</span>
                             {% endif %}
+                            {% if entry.course_publication %}
+                                <div class="text-muted text-break">
+                                    Модули {{ entry.course_publication.published_before|join(', ') or '—' }}
+                                    → {{ entry.course_publication.published_after|join(', ') or '—' }}
+                                </div>
+                            {% endif %}
                             {% if filter_chapter_id %}
                             <div class="d-md-none mt-2 text-break">
                                 <code>{{ entry.action }}</code>

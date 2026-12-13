@@ -337,7 +337,7 @@ def _question(lesson, row, index, *, fallback_prompt=""):
             else None
         ),
         "audio_url": media_url(
-            row.get("audio_url") or row.get("audio_clip_url") or row.get("audio")
+            row.get("audio_clip_url") or row.get("audio_url") or row.get("audio")
         ),
         "image_url": media_url(row.get("image_url") or row.get("image"), "images"),
         "video_url": media_url(row.get("video_url") or row.get("video"), "video"),
@@ -479,6 +479,8 @@ def reading_text_blocks(lesson, text):
         if not body:
             continue
         block = {"title": title, "body": body}
+        if isinstance(line, dict) and (source := media_url(line.get("audio_url") or line.get("audio"))):
+            block["audio_url"] = source
         if mode != "off" and isinstance(line, dict) and (translation := _plain(line.get("translation"))):
             if mode == "inline":
                 block["body"] += "\n" + translation
@@ -585,6 +587,7 @@ def project(lesson):
                 "input": "speech",
                 "options": [],
                 "translation": None,
+                "audio_url": media_url(row.get("audio_url") or row.get("audio")),
             }
             for i, row in enumerate(c.get("items") or [])
         ]
@@ -609,9 +612,14 @@ def project(lesson):
         ]
     else:
         rows = rows_for(lesson, c)
+        if lesson.type == 'grammar' and not rows and theory_for(lesson):
+            return []
         if not isinstance(rows, list) or not rows:
             _error()
         questions = [_question(lesson, row, i) for i, row in enumerate(rows)]
+        if lesson.type == "listening_quiz" and (source := media_url(c.get("audio_url") or c.get("audio"))):
+            for question in questions:
+                question["audio_url"] = question.get("audio_url") or source
     if not questions or len(questions) > 500 or any(not q["prompt"] for q in questions):
         _error()
     return questions
@@ -631,12 +639,20 @@ def extras(lesson):
         )
     if lesson.type == "translation" and c.get("mode") in ("open", "rubric"):
         assessment = "self_review"
+    theory = theory_for(lesson)
+    if lesson.type == "pronunciation":
+        theory.extend(
+            {"title": "Послушайте запись", "body": _plain(row.get("question") or row.get("prompt")),
+             "audio_url": source}
+            for row in c.get("exercises") or [] if isinstance(row, dict)
+            and (source := media_url(row.get("audio_url") or row.get("audio")))
+        )
     return {
         **({'learning_goal': guidance['learning_goal']} if guidance.get('learning_goal') else {}),
         "assessment": assessment,
-        "audio_url": media_url(c.get("audio_url") or c.get("audio")),
+        "audio_url": media_url(c.get("audio_url") or c.get("audio")) if lesson.type != "grammar" else None,
         "video_url": media_url(c.get("video_url") or c.get("video"), "video"),
-        "theory": theory_for(lesson),
+        "theory": theory,
         "instruction": _plain(guidance.get('instruction') or c.get("instruction") or (
             c.get("description") if lesson.type != "final_test" else "")) or (
             "Сначала послушай запись. Затем повторяй текст вслух вместе с записью, "
@@ -790,6 +806,8 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
                 result['explanation'] = ''
         if lesson.type == 'ordering_quiz' and (translation := _plain(row.get('translation'))):
             result['answer_translation'] = translation
+        if row.get('type') == 'dialogue_completion' and (source := media_url(row.get('review_audio_url'))):
+            result['review_audio_url'] = source
         return result
     scored, feedback, _, _ = grade(lesson, [question], {question['id']: answer}, 50,
                                   selected_rows=[row], include_sentence_match=include_sentence_match)
@@ -867,15 +885,16 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
                     and int(str(expected)) < len(row["options"])
                 ):
                     expected = row["options"][int(str(expected))]
-            feedback.append(
-                _order_feedback(q, answers[q["id"]], {**fb(
+            verdict = _order_feedback(q, answers[q["id"]], {**fb(
                     q,
                     checked.get("status") == "correct" or checked.get("is_correct") is True,
                     given,
                     expected,
                     checked.get("explanation") or row.get("explanation"),
                 ), **graders.gap_feedback(checked)})
-            )
+            if row.get('type') == 'dialogue_completion' and (source := media_url(row.get('review_audio_url'))):
+                verdict['review_audio_url'] = source
+            feedback.append(verdict)
     elif t in (
         "dictation",
         "audio_fill_blank",

@@ -218,12 +218,16 @@ def plan_row_package(entries: list[dict], *, lock: bool = False) -> tuple[list[d
     for key, (level, number, kind, changes, name, guard) in sorted(
         targets.items(), key=lambda item: (*item[1][:2], item[0]),
     ):
-        modules = Module.query.join(CEFRLevel).filter(CEFRLevel.code == level, Module.number == number)
+        modules = Module.query.join(CEFRLevel).filter(
+            CEFRLevel.code == level, Module.number == number, Module.curriculum_version == 1,
+        )
         module = (modules.with_for_update(of=Module) if lock else modules).populate_existing().one_or_none()
         if module is None:
             raise ValueError(f'Модуль {level} №{number} не найден.')
-        query = Lessons.query.filter(Lessons.content['external_key'].as_string() == key).populate_existing()
-        lessons = (query.with_for_update() if lock else query).order_by(Lessons.id).limit(2).all()
+        query = Lessons.query.join(Module).filter(
+            Module.curriculum_version == 1, Lessons.content['external_key'].as_string() == key,
+        ).populate_existing()
+        lessons = (query.with_for_update(of=Lessons) if lock else query).order_by(Lessons.id).limit(2).all()
         if (len(lessons) != 1 or lessons[0].module_id != module.id or lessons[0].type != kind
                 or is_published_guided_lesson(lessons[0])):
             raise ValueError(f'Ключ «{key}» должен относиться к одному обычному уроку указанного модуля и типа.')
