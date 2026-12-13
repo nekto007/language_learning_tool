@@ -517,7 +517,11 @@ def create_app(config_class=Config):
 
             # Redirect to onboarding if not completed (e.g. remember-me cookie login)
             # Skip AJAX/API requests and public/auth endpoints
-            if not current_user.onboarding_completed and request.endpoint \
+            admin_lesson_preview = (
+                current_user.is_admin and request.endpoint == 'learn.lesson_by_id'
+                and request.method in ('GET', 'HEAD') and request.args.get('preview') == '1'
+            )
+            if not current_user.onboarding_completed and request.endpoint and not admin_lesson_preview \
                and not any(request.endpoint.startswith(p) for p in _ONBOARDING_SKIP_PREFIXES) \
                and request.headers.get('X-Requested-With') != 'XMLHttpRequest' \
                and 'application/json' not in request.headers.get('Accept', ''):

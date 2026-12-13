@@ -51,9 +51,15 @@ def recording_for(lesson: Lessons) -> Recording | None:
 
     content = lesson.content if isinstance(lesson.content, dict) else {}
     url = media_url(content.get('audio_url') or content.get('audio'))
-    if url not in _manifest():
-        return None
-    return verified_recording(url, *_manifest()[url])
+    return lesson_recording(lesson, url, _manifest())
+
+
+def lesson_recording(lesson: Lessons, url: str | None, manifest: dict) -> Recording | None:
+    if url in manifest:
+        return verified_recording(url, *manifest[url])
+    if url and getattr(getattr(lesson, 'module', None), 'curriculum_version', None) == 2:
+        return verified_recording(url)
+    return None
 
 
 def verified_recording(url: str | None, duration: int | None = None,

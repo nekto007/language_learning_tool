@@ -689,7 +689,7 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
     guided_post = (request.method == 'POST' and lesson.type == 'grammar'
                    and isinstance(lesson.content, dict)
                    and bool(lesson.content.get('guided_catalog_digest')))
-    if not guided_post:
+    if not guided_post and not (page_request and current_user.is_admin and not lesson.module.is_published):
         # Get or create user progress
         progress = LessonProgress.query.filter_by(
             user_id=current_user.id,

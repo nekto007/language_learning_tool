@@ -4,6 +4,7 @@ from copy import deepcopy
 
 from marshmallow import ValidationError
 
+from app.admin.services.curriculum_audio import course_audio_report
 from app.admin.services.curriculum_import_service import ALLOWED_CEFR_LEVELS, CurriculumImportService
 from app.curriculum.answer_disputes import preserve_approved_answers
 from app.curriculum.models import CEFRLevel, Lessons, Module
@@ -177,4 +178,5 @@ def import_v2_draft(data, *, admin_id):
         'lessons_created': created_count,
         'lessons_updated': updated_count,
         'warnings': [f'Урок №{number} отсутствует в файле и сохранён' for number in sorted(existing)],
+        'audio': course_audio_report(module, bind=True),
     }

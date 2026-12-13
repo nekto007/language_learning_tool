@@ -24,7 +24,10 @@
     {% if result.warnings %}
     <ul>{% for warning in result.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
     {% endif %}
+    {% set audio = result.audio %}
+    {% include 'admin/curriculum/_audio_v2_report.html' %}
     <a href="{{ url_for('admin_curriculum.lesson_list', module_id=result.module_id) }}">Уроки модуля</a>
+    <a href="{{ url_for('admin_curriculum.module_v2_audio', module_id=result.module_id) }}">Аудио модуля</a>
 </section>
 {% endfor %}
 {% endblock %}

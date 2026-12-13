@@ -118,6 +118,9 @@
                         </td>
                         <td class="text-center">
                             <div class="btn-group btn-group-sm">
+                                {% if not lesson.module.is_published %}
+                                <a href="{{ url_for('learn.lesson_by_id', lesson_id=lesson.id, preview=1) }}" class="btn btn-outline-secondary">Открыть урок</a>
+                                {% endif %}
                                 <a href="{{ url_for('curriculum_admin.view_lesson', lesson_id=lesson.id) }}"
                                    class="btn btn-outline-success" title="View Details">
                                     <i class="fas fa-eye"></i>

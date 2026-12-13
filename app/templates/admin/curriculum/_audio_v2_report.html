@@ -1,0 +1,42 @@
+<p>Сопоставлено слотов: {{ audio.matched|length }} из {{ audio.slots|length }}. Файлов на диске: {{ audio.assets|length }}.</p>
+{% if audio.slots %}
+<details class="mb-3" {% if show_slots %}open{% endif %}>
+    <summary>Слоты и источники</summary>
+    <ul class="mt-2">
+        {% for index, slot in audio.slots.items() %}
+        {% set asset = audio.assets.get(index) %}
+        <li class="mb-2">
+            <strong>{{ '%02d'|format(index) }}_{{ slot.kind }}.mp3</strong>
+            {% if slot.native_speaker %} · запись носителя{% endif %}
+            {% if asset %}
+                <a href="{{ asset.url }}">Прослушать</a> · {{ asset.source }} · {{ asset.license }}
+                {% if asset.source_url %} · <a href="{{ asset.source_url }}">Источник</a>{% endif %}
+            {% else %}
+                · требуется файл
+            {% endif %}
+            {% if index in audio.ambiguous %} · неоднозначный текст
+            {% elif index not in audio.matched %} · место в уроке не найдено
+            {% else %} · {% for place in audio.matched[index] %}{{ place.label }}{% if not loop.last %}; {% endif %}{% endfor %}
+            {% endif %}
+            <div class="text-muted">{{ slot.text|truncate(160) }}</div>
+        </li>
+        {% endfor %}
+    </ul>
+</details>
+{% endif %}
+{% if audio.broken_links %}
+<details class="text-danger mb-3" open>
+    <summary>Неработающие ссылки ({{ audio.broken_links|length }})</summary>
+    <ul class="mt-2">{% for problem in audio.broken_links %}<li>{{ problem }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% if audio.missing_places %}
+<details class="mb-3">
+    <summary>Места без записи ({{ audio.missing_places|length }})</summary>
+    <ul class="mt-2">
+        {% for place in audio.missing_places %}
+        <li>{{ place.label }}{% if place.text %} · {{ place.text|truncate(160) }}{% endif %}</li>
+        {% endfor %}
+    </ul>
+</details>
+{% endif %}

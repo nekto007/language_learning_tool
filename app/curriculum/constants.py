@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from typing import Any
 
+COURSE_AUDIO_PREFIX = '/static/audio/curriculum-v2/'
+
 PASSING_SCORE_DEFAULT = 70
 PASSING_SCORE_QUIZ = 50
 PASSING_SCORE_FINAL_TEST = 75

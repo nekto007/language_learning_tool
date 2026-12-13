@@ -6,7 +6,7 @@ import pytest
 
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_v2_import import import_v2_draft
-from app.curriculum.models import CEFRLevel, Lessons, Module
+from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.utils.db import db
 
 
@@ -89,4 +89,104 @@ def test_admin_batch_import_with_real_a1_and_a0_fixture(admin_client, admin_user
     vocabulary = Lessons.query.filter_by(module_id=a1.id, number=1).one()
     assert vocabulary.collection.words
     assert vocabulary.content['starter'] == real_module['module']['lessons'][0]['content']['starter']
+    from app.admin.services.curriculum_audio import course_audio_report
+    audio = course_audio_report(a1)
+    assert len(audio.slots) == 21 and len(audio.matched) == 16
+    assert sorted(audio.slots.keys() - audio.matched.keys()) == [6, 12, 14, 16, 18]
+    assert 'Сопоставлено слотов: 16 из 21' in response.text
     assert AdminAuditLog.query.filter_by(action='curriculum.v2.import', admin_id=admin_user.id).count() == 2
+
+
+def mp3_frames():
+    # MPEG-1 Layer III, 128 kbps, 44.1 kHz, with complete 417-byte frames.
+    return (b'\xff\xfb\x90\x00' + bytes(413)) * 4
+
+
+@pytest.fixture
+def course_media(app, monkeypatch, tmp_path):
+    static = tmp_path / 'static'
+    audio = static / 'audio'
+    audio.mkdir(parents=True)
+    monkeypatch.setattr(app, 'static_folder', str(static))
+    monkeypatch.setitem(app.config, 'AUDIO_UPLOAD_FOLDER', str(audio))
+    return audio
+
+
+def test_audio_upload_mp3_zip_provenance_preview_and_reimport(admin_client, admin_user, course_media):
+    from zipfile import ZipFile
+
+    from app.curriculum.listening_playback import recording_for
+    from app.curriculum.models import CourseAudioAsset
+
+    slot = {'kind': 'text', 'text': 'Mia: Nice to meet you.'}
+    payload = authored_module(audio_todo=[slot], lessons=[{
+        'number': 1, 'title': 'Listening', 'type': 'listening_immersion',
+        'content': {'text': 'Nice to meet you!', 'audio_url': None},
+    }])
+    module = import_v2_draft(payload, admin_id=admin_user.id)['module']
+    url = f'/admin/curriculum/modules/{module.id}/audio-v2'
+    fields = {
+        'source': 'ElevenLabs TTS', 'license': 'Starter, commercial',
+        'source_url': 'https://example.com/license',
+    }
+
+    rejected = admin_client.post(url, data={**fields, 'file': (BytesIO(b'MZ' + bytes(500)), '01_text.mp3')})
+    assert rejected.status_code == 400
+    assert CourseAudioAsset.query.count() == 0
+    assert not list(course_media.rglob('*.mp3'))
+
+    accepted = admin_client.post(url, data={**fields, 'file': (BytesIO(mp3_frames()), '01_text.mp3')})
+    assert accepted.status_code == 302
+    asset = CourseAudioAsset.query.one()
+    assert (asset.source, asset.license, asset.source_url) == tuple(fields.values())
+    assert asset.uploaded_by == admin_user.id and asset.uploaded_at
+    assert asset.size_bytes == len(mp3_frames()) and asset.duration_ms == 104
+    assert module.lessons[0].content['audio_url'] == asset.url
+    assert recording_for(module.lessons[0]).duration == asset.duration_ms
+    assert admin_client.get(asset.url).data == mp3_frames()
+    catalog = admin_client.get(f'/admin/curriculum/modules?level_id={module.level_id}')
+    assert 'v2 · черновик' in catalog.text and 'Готово · 1/1' in catalog.text
+    lesson_list = admin_client.get(f'/admin/curriculum/lessons?module_id={module.id}')
+    assert 'Открыть урок' in lesson_list.text
+    assert f'/learn/{module.lessons[0].id}/' in lesson_list.text
+    assert admin_client.get(f'/learn/{module.lessons[0].id}/?preview=1').status_code == 200
+    assert not LessonProgress.query.filter_by(user_id=admin_user.id, lesson_id=module.lessons[0].id).count()
+
+    old_url = asset.url
+    archive_bytes = BytesIO()
+    with ZipFile(archive_bytes, 'w') as archive:
+        archive.writestr('batch/01_text.mp3', mp3_frames() * 2)
+    archive_bytes.seek(0)
+    replaced = admin_client.post(url, data={**fields, 'file': (archive_bytes, 'batch.zip')})
+    assert replaced.status_code == 302 and CourseAudioAsset.query.count() == 1
+    assert asset.url != old_url and asset.size_bytes == len(mp3_frames()) * 2
+    assert admin_client.get(old_url).status_code == 404
+
+    updated = import_v2_draft(payload, admin_id=admin_user.id)
+    assert updated['module'].lessons[0].content['audio_url'] == asset.url
+    amended = authored_module(audio_todo=[{'kind': 'text', 'text': 'Same position, different recording.'}])
+    updated = import_v2_draft(amended, admin_id=admin_user.id)
+    assert updated['audio'].missing_slots == [1]
+    assert 'audio_url' not in updated['module'].lessons[0].content
+    assert AdminAuditLog.query.filter_by(action='curriculum.v2.upload_audio', target_id=module.id).count() == 2
+
+
+def test_audio_upload_rejects_bad_archive_and_word_slots(admin_client, admin_user, course_media):
+    from zipfile import ZipFile
+
+    from app.curriculum.models import CourseAudioAsset
+
+    module = import_v2_draft(authored_module(audio_todo=[
+        {'kind': 'text', 'text': 'Welcome.'}, {'kind': 'word', 'text': 'Welcome'},
+    ]), admin_id=admin_user.id)['module']
+    url = f'/admin/curriculum/modules/{module.id}/audio-v2'
+    fields = {'source': 'Recorded in studio', 'license': 'Owned'}
+    archive_bytes = BytesIO()
+    with ZipFile(archive_bytes, 'w') as archive:
+        archive.writestr('01_text.mp3', mp3_frames())
+        archive.writestr('../02_word.mp3', mp3_frames())
+    archive_bytes.seek(0)
+    for file in [(archive_bytes, 'batch.zip'), (BytesIO(mp3_frames()), '02_word.mp3')]:
+        assert admin_client.post(url, data={**fields, 'file': file}).status_code == 400
+    assert CourseAudioAsset.query.count() == 0
+    assert not list(course_media.rglob('*.mp3'))

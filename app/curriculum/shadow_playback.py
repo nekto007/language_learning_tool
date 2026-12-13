@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from app.curriculum.listening_playback import (
     MAX_RANGES, TAIL_MS, Recording, _complete, _covered, _locked_state, _now_ms,
-    merge_ranges, verified_recording,
+    lesson_recording, merge_ranges,
 )
 from app.curriculum.models import LessonProgress, Lessons, ListeningPlayback
 from app.utils.db import db
@@ -27,9 +27,7 @@ def recording_for(lesson: Lessons) -> Recording | None:
 
     content = lesson.content if isinstance(lesson.content, dict) else {}
     url = media_url(content.get('audio_url'))
-    if url not in _manifest():
-        return None
-    return verified_recording(url, *_manifest()[url])
+    return lesson_recording(lesson, url, _manifest())
 
 
 def _revision(lesson: Lessons, recording: Recording) -> str:
