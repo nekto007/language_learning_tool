@@ -186,16 +186,15 @@ def complete_lesson(user_id: int, lesson_id: int, score: float = 100.0) -> Optio
     Returns:
         LessonProgress: Объект прогресса урока или None при ошибке
     """
-    from app.curriculum.services.progress_service import _lock_progress_writer, _require_versioned_objective_write
+    from app.curriculum.services.progress_service import _lock_lesson_progress_writer, _require_versioned_objective_write
 
-    lesson = Lessons.query.get(lesson_id)
-    if lesson is None:
-        return None
     try:
-        _lock_progress_writer(user_id)
+        lesson = _lock_lesson_progress_writer(user_id, lesson_id)
     except SQLAlchemyError:
         db.session.rollback()
         logger.exception('Lesson completion account lock failed user=%s lesson=%s', user_id, lesson_id)
+        return None
+    if lesson is None:
         return None
     progress = LessonProgress.query.filter_by(
         user_id=user_id,

@@ -1370,6 +1370,7 @@ def get_level_eta(user_id: int) -> dict[str, Any]:
     import math
 
     from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+    from app.curriculum.progression import user_course_floor
     from app.daily_plan.level_utils import get_user_current_cefr_level
 
     current_code = get_user_current_cefr_level(user_id, db)
@@ -1390,9 +1391,11 @@ def get_level_eta(user_id: int) -> dict[str, Any]:
     )
     next_level_code = next_level_row.code if next_level_row else None
 
+    floor = user_course_floor(user_id, db)
     modules_at_level = (
         db.session.query(Module)
-        .filter(Module.level_id == current_level.id)
+        .join(CEFRLevel)
+        .filter(Module.level_id == current_level.id, Module.is_published, floor.includes())
         .all()
     )
 

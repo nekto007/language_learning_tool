@@ -20,8 +20,11 @@ from sqlalchemy import (
     UniqueConstraint,
     event,
     func,
+    inspect,
     tuple_,
 )
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import joinedload, relationship
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -476,6 +479,35 @@ def _initialize_lesson_progress_scores(mapper, connection, target):
         target.best_score = legacy_score
     if target.last_score is None and target.score is not None:
         target.last_score = target.score
+
+
+class CourseLessonCompletion(db.Model):
+    """First completion of a course lesson, independent of progress and retries."""
+
+    __tablename__ = 'course_lesson_completions'
+    __table_args__ = (Index('idx_course_lesson_completions_user_completed', 'user_id', 'completed_at'),)
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    lesson_id = Column(Integer, primary_key=True)  # Keep the history if the lesson is deleted.
+    completed_at = Column(DateTime)  # Historical progress can have no recorded completion time.
+
+
+@event.listens_for(LessonProgress, 'after_insert')
+@event.listens_for(LessonProgress, 'after_update')
+def _record_course_lesson_completion(_mapper, connection, progress):
+    state = inspect(progress)
+    if not (state.pending or state.attrs.status.history.has_changes()) or progress.status != 'completed':
+        return
+
+    completed_at = progress.completed_at or datetime.now(timezone.utc)
+    if completed_at.tzinfo is not None:
+        completed_at = completed_at.astimezone(timezone.utc).replace(tzinfo=None)
+    table = CourseLessonCompletion.__table__
+    insert = sqlite_insert if connection.dialect.name == 'sqlite' else pg_insert
+    connection.execute(
+        insert(table).values(user_id=progress.user_id, lesson_id=progress.lesson_id, completed_at=completed_at)
+        .on_conflict_do_nothing(index_elements=[table.c.user_id, table.c.lesson_id])
+    )
 
 
 class LessonAttempt(db.Model):

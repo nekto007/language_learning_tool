@@ -774,7 +774,7 @@ def complete_srs_session(lesson_id: int) -> tuple[Response, int] | Response:
     from app.achievements.models import UserStatistics
     from app.achievements.xp_service import get_level_info
     from app.curriculum.models import LessonAttempt
-    from app.curriculum.services.progress_service import _lock_progress_writer
+    from app.curriculum.services.progress_service import _lock_lesson_progress_writer
     from app.daily_plan.linear.lesson_context import build_lesson_context
     from app.daily_plan.linear.xp import maybe_award_curriculum_xp, maybe_award_linear_perfect_day
 
@@ -782,13 +782,12 @@ def complete_srs_session(lesson_id: int) -> tuple[Response, int] | Response:
     if not isinstance(data, dict):
         return jsonify(success=False, error='invalid_input'), 400
     user_id = current_user.id
-    _lock_progress_writer(user_id)
+    lesson = _lock_lesson_progress_writer(user_id, lesson_id)
     session = owned_round(user_id, data.get('session_id'), lock=True)
     if not session or session.session_type != COURSE_CARD_SESSION or session.course_lesson_id != lesson_id:
         return jsonify(success=False, error='card_round_required', message='Откройте актуальный проход карточек.'), 409
     if receipt := session.card_round.get('receipt'):
         return jsonify(receipt)
-    lesson = db.session.get(Lessons, lesson_id)
     if lesson.type not in ('card', 'flashcards'):
         return jsonify(success=False, error='lesson_changed'), 409
     stats = round_stats(session)

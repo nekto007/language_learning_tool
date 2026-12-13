@@ -4,11 +4,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from sqlalchemy import and_, case, func, tuple_
+from sqlalchemy import and_, case, func, or_, true, tuple_
 
 from app.auth.models import User
 from app.curriculum.constants import PASSING_SCORE_FINAL_TEST
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption
+from app.utils.request_cache import request_memoize
 
 
 def module_position(module: Module) -> tuple[int, int, int]:
@@ -23,23 +25,68 @@ def spine_position():
 class CourseFloor:
     level_order: int
     entry: tuple[int, int, int] | None = None
+    v2_level_order: int | None = None
+    v2_exempt_levels: frozenset[int] = frozenset()
 
-    def includes(self):
+    def includes(self, *, respect_onboarding=True):
+        order = func.coalesce(CEFRLevel.order, 0)
         if self.entry is not None:
-            return spine_position() >= self.entry
-        return CEFRLevel.order >= self.level_order
+            floor = spine_position() >= self.entry
+        else:
+            floor = order >= self.level_order if respect_onboarding else true()
+        if self.v2_level_order is not None:
+            floor &= or_(Module.curriculum_version == 1, order >= self.v2_level_order)
+        if self.v2_exempt_levels:
+            floor &= or_(Module.curriculum_version == 1, Module.level_id.notin_(self.v2_exempt_levels))
+        return floor
 
     def skips(self, module: Module) -> bool:
+        if module.curriculum_version == 2 and module.level_id in self.v2_exempt_levels:
+            return True
         if self.entry is not None:
             return module_position(module) < self.entry
-        return (module.level.order or 0) < self.level_order
+        order = module.level.order or 0
+        return order < self.level_order or (
+            self.v2_level_order is not None and module.curriculum_version == 2 and order < self.v2_level_order
+        )
 
 
 def published_course_entry(user: User | None, db: Any) -> Module | None:
-    if user is None or user.course_entry_module_id is None:
+    if user is None or user.course_entry_module_id is None or user.course_entry_is_pin:
         return None
     module = db.session.get(Module, user.course_entry_module_id)
     return module if module is not None and module.is_published else None
+
+
+def course_pin(user: User | None, db: Any) -> Module | None:
+    if user is not None and user.course_entry_is_pin and user.course_entry_module_id is not None:
+        # A pin keeps its level even after the referenced legacy module is archived.
+        return db.session.get(Module, user.course_entry_module_id)
+    return None
+
+
+def onboarding_course_level(user: User | None, db: Any) -> tuple[str, int | None]:
+    from app.daily_plan.level_utils import _cefr_code_to_order
+
+    code = (user.onboarding_level if user else None) or 'A0'
+    pin = course_pin(user, db)
+    order = _cefr_code_to_order(code, db)
+    if code == 'A0' and order is not None and pin is not None and order < (pin.level.order or 0):
+        order = None
+    return code, order
+
+
+@request_memoize(lambda user_id, db: user_id)
+def _exempt_levels(user_id: int, db: Any) -> frozenset[int]:
+    return frozenset(
+        level_id for (level_id,) in db.session.query(CourseTransferBatch.level_id)
+        .join(CourseTransferExemption, CourseTransferBatch.id == CourseTransferExemption.batch_id)
+        .filter(
+            CourseTransferExemption.user_id == user_id,
+            CourseTransferBatch.rolled_back_at.is_(None),
+            CourseTransferBatch.level_id.is_not(None),
+        )
+    )
 
 
 def user_course_floor(user_id: int, db: Any) -> CourseFloor:
@@ -48,14 +95,15 @@ def user_course_floor(user_id: int, db: Any) -> CourseFloor:
         from app.onboarding.placement_engine import activate_pending
         activate_pending(user)
 
+    exempt = _exempt_levels(user_id, db) if user is not None else frozenset()
     entry = published_course_entry(user, db)
     if entry is not None:
-        return CourseFloor(entry.level.order or 0, module_position(entry))
+        return CourseFloor(entry.level.order or 0, module_position(entry), v2_exempt_levels=exempt)
 
-    from app.daily_plan.level_utils import _cefr_code_to_order
-
-    code = (user.onboarding_level if user else None) or 'A0'
-    return CourseFloor(_cefr_code_to_order(code, db) or 0)
+    _, order = onboarding_course_level(user, db)
+    pin = course_pin(user, db)
+    return CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None,
+                       v2_exempt_levels=exempt)
 
 
 class CourseProgression:

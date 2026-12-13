@@ -69,10 +69,11 @@ def _unfinished_lessons() -> Query:
         LessonProgress.status == 'completed',
     ).exists()
     floor = user_course_floor(current_user.id, db)
-    lessons = Lessons.query.join(Module).join(CEFRLevel).filter(
+    # An onboarding level alone does not count earlier lessons as completed.
+    return Lessons.query.join(Module).join(CEFRLevel).filter(
         CEFRLevel.code.in_(PUBLIC_COURSE_CODES), Module.is_published, ~completed,
+        floor.includes(respect_onboarding=False),
     )
-    return lessons.filter(floor.includes()) if floor.entry is not None else lessons
 
 
 def _complete_catalog() -> bool:

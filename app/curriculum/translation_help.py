@@ -134,7 +134,7 @@ def legacy_help_context(lesson: Any, fresh: bool) -> str:
 
 def _legacy_round(lesson: Any, token: Any, *, create: bool) -> Any:
     from app.api.native_lessons import _content, _digest
-    from app.curriculum.services.progress_service import _lock_progress_writer
+    from app.curriculum.services.progress_service import _lock_lesson_progress_writer
     from app.curriculum.web_practice_round import WebPracticeRound
     from app.utils.db import db
 
@@ -144,10 +144,11 @@ def _legacy_round(lesson: Any, token: Any, *, create: bool) -> Any:
         identity = _legacy_signer().loads(token, max_age=21600)
     except BadData:
         return None
-    if (not isinstance(identity, dict) or identity.get('lesson') != lesson.id or identity.get('user') != current_user.id
-            or identity.get('revision') != _digest(_content(lesson))):
+    if not isinstance(identity, dict) or identity.get('lesson') != lesson.id or identity.get('user') != current_user.id:
         return None
-    _lock_progress_writer(current_user.id)
+    lesson = _lock_lesson_progress_writer(current_user.id, lesson.id)
+    if identity.get('revision') != _digest(_content(lesson)):
+        return None
     row = WebPracticeRound.query.filter_by(
         id=identity['id'], user_id=current_user.id, lesson_id=lesson.id, revision=identity['revision'],
     ).filter(WebPracticeRound.state['flow'].as_string() == LEGACY_FLOW).first()

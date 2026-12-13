@@ -616,6 +616,7 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
         render_quiz_lesson,
     )
     from app.curriculum.routes.lessons import (
+        READING_LESSON_TYPES,
         audio_fill_blank_lesson,
         collocation_matching_lesson,
         dictation_lesson,
@@ -692,7 +693,9 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
     guided_post = (request.method == 'POST' and lesson.type == 'grammar'
                    and isinstance(lesson.content, dict)
                    and bool(lesson.content.get('guided_catalog_digest')))
-    if not guided_post and not (page_request and current_user.is_admin and not lesson.module.is_published):
+    # Reading submissions also create progress under the access check and learner lock.
+    reading_post = request.method == 'POST' and lesson.type in READING_LESSON_TYPES
+    if not (guided_post or reading_post or (page_request and current_user.is_admin and not lesson.module.is_published)):
         # Get or create user progress
         progress = LessonProgress.query.filter_by(
             user_id=current_user.id,

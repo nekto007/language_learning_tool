@@ -21,6 +21,7 @@ from app.api.native_lessons import (
 )
 from app.api.native_content import media_url, _plain
 from app.api import native_srs as srs
+from app.curriculum.services.progress_service import _lock_progress_writer
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 
@@ -295,7 +296,7 @@ def start_cards(lesson_id):
         except NativeLessonError as error:
             guard_error = error
         day = srs._day()
-        srs._lock_user()
+        _lock_progress_writer(current_user.id)
         lesson, progress = _lesson(lesson_id)
         run = srs._run()
         version = _digest(lesson.content)
@@ -407,7 +408,7 @@ def grade_cards(lesson_id):
         except NativeLessonError as error:
             guard_error = error
         day = srs._day()
-        srs._lock_user()
+        _lock_progress_writer(current_user.id)
         lesson, progress = _lesson(lesson_id)
         run = srs._run()
         if (

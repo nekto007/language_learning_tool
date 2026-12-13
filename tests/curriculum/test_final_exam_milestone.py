@@ -1,10 +1,18 @@
-"""A final-exam celebration depends on recorded progress, independent of placement."""
+"""A final-exam celebration depends on recorded progress and the transferred route."""
+from datetime import UTC, datetime
+
 import pytest
 from flask_login import login_user
 
 from app.curriculum.final_exam import module_navigation
 from app.curriculum.final_exam_navigation import navigation
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.navigation import find_next_lesson
+from app.curriculum.progression import user_course_floor
+from app.curriculum.security import check_lesson_access
+from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption
+from app.utils.db import db
+from app.utils.request_cache import clear_request_cache
 
 
 @pytest.fixture
@@ -58,6 +66,61 @@ def test_course_requires_all_five_levels_and_links_to_progress(
         assert result['target']['label'] == 'Посмотреть результаты обучения'
 
 
+def test_course_completion_ignores_new_a0_for_a_pinned_learner(
+    app, db_session, test_user, programme,
+) -> None:
+    c1 = programme['C1']
+    test_user.onboarding_level = 'C1'
+    test_user.course_entry_module_id = c1.module_id
+    test_user.course_entry_is_pin = True
+    a0 = Module(level=CEFRLevel(code='A0', name='A0', order=0), number=1, title='A0', curriculum_version=2)
+    db_session.add(Lessons(module=a0, number=1, order=1, title='A0', type='grammar', content={}))
+    _complete(db_session, test_user, [exam for code, exam in programme.items() if code != 'A1'])
+
+    with app.test_request_context():
+        login_user(test_user)
+        assert navigation(c1, True, None)['kind'] == 'level'
+        _complete(db_session, test_user, [programme['A1']])
+        assert navigation(c1, True, None)['kind'] == 'course'
+
+
+def test_course_exemption_survives_anchor_deletion_and_ends_on_rollback(
+    app, db_session, test_user, programme,
+) -> None:
+    a2, c1 = programme['A2'], programme['C1']
+    a2.module.curriculum_version = 2
+    db_session.flush()
+    anchor = Module(level=a2.module.level, number=1, title='Old A2', publication_status='draft')
+    db_session.add(anchor)
+    db_session.flush()
+    test_user.course_entry_module_id = anchor.id
+    test_user.course_entry_is_pin = True
+    batch = CourseTransferBatch(
+        level_id=a2.module.level_id, level_code='A2', applied_at=datetime.now(UTC).replace(tzinfo=None),
+        exempt_learners=[CourseTransferExemption(user_id=test_user.id)],
+    )
+    db_session.add(batch)
+    _complete(db_session, test_user, [exam for code, exam in programme.items() if code != 'A2'])
+
+    with app.test_request_context():
+        login_user(test_user)
+        assert navigation(c1, True, None)['kind'] == 'course'
+        db_session.delete(anchor)
+        db_session.flush()
+        db_session.refresh(test_user)
+        clear_request_cache()
+        assert test_user.course_entry_module_id is None
+        assert user_course_floor(test_user.id, db).v2_exempt_levels == {a2.module.level_id}
+        assert find_next_lesson(test_user.id, db) is None
+        assert navigation(c1, True, None)['kind'] == 'course'
+
+        batch.rolled_back_at = batch.applied_at
+        db_session.flush()
+        clear_request_cache()
+        assert find_next_lesson(test_user.id, db) == a2
+        assert navigation(c1, True, None)['kind'] == 'level'
+
+
 def test_real_next_level_gate_and_remaining_lesson_link(
     app, db_session, test_user, programme,
 ) -> None:
@@ -85,6 +148,28 @@ def test_real_next_level_gate_and_remaining_lesson_link(
         assert level_result['target']['url'] == '/learn/b1/module-1/'
         assert 'continuation' not in level_result
         assert navigation(a2, False, following)['kind'] == 'module'
+
+
+def test_final_exam_continues_past_exempt_level_and_keeps_review_access(app, db_session, test_user, programme):
+    a1, a2, b1 = (programme[code] for code in ('A1', 'A2', 'B1'))
+    a2.module.curriculum_version = 2
+    test_user.course_entry_module_id = a1.module_id
+    _complete(db_session, test_user, [a1])
+
+    with app.test_request_context():
+        login_user(test_user)
+        assert module_navigation(a1)['id'] == a2.module_id
+        db_session.add(CourseTransferBatch(
+            level_id=a2.module.level_id, level_code='A2', applied_at=datetime.now(UTC).replace(tzinfo=None),
+            exempt_learners=[CourseTransferExemption(user_id=test_user.id)],
+        ))
+        db_session.flush()
+        clear_request_cache()
+
+        following = module_navigation(a1)
+        assert following['id'] == b1.module_id
+        assert navigation(a1, True, following)['target']['url'] == '/learn/b1/module-1/'
+        assert check_lesson_access(a2.id)
 
 
 def test_ordinary_passed_receipt_continues_to_the_current_lesson(

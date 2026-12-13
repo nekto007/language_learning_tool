@@ -64,6 +64,7 @@ class User(db.Model, UserMixin):
         Integer, ForeignKey('modules.id', name='fk_users_course_entry_module_id', ondelete='SET NULL'),
         nullable=True,
     )
+    course_entry_is_pin = Column(Boolean, nullable=False, default=False, server_default=false())
 
     # Referral system
     referral_code = Column(String(16), unique=True, nullable=True, default=_generate_referral_code)

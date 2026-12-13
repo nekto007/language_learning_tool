@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -23,6 +24,11 @@ SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
 PR2_REVISION = '20261213_published_route'
 PR3_REVISION = '20261213_course_audio_overrides'
+PR4_REVISION = '20261213_course_transfer_metrics'
+TRANSFER_TABLES = (
+    'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
+    'course_pin_checks', 'course_lesson_completions',
+)
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
 
@@ -194,14 +200,27 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                     conn.execute(sa.text("""INSERT INTO cefr_levels (code, name, "order") VALUES ('A1', 'A1', 0)"""))
                     conn.execute(sa.text('CREATE TABLE quiz_error_log (lesson_id INTEGER NOT NULL)'))
                     conn.execute(sa.text('CREATE TABLE admin_audit_log (id INTEGER PRIMARY KEY)'))
+                    conn.execute(sa.text("""
+                        CREATE TABLE lesson_progress (
+                            user_id INTEGER, lesson_id INTEGER, status TEXT, completed_at TIMESTAMP,
+                            PRIMARY KEY (user_id, lesson_id)
+                        )
+                    """))
+                    conn.execute(sa.text("""
+                        INSERT INTO lesson_progress VALUES
+                            (1, 1, 'completed', '2026-12-01 10:00'),
+                            (1, 2, 'in_progress', '2026-12-01 11:00'),
+                            (1, 3, 'completed', NULL)
+                    """))
 
                 config = Config()
                 config.set_main_option('script_location', MIGRATIONS)
-                assert ScriptDirectory.from_config(config).get_heads() == [PR3_REVISION]
+                assert ScriptDirectory.from_config(config).get_heads() == [PR4_REVISION]
 
                 for cycle in range(2):
                     upgrade(directory=MIGRATIONS, revision='head')
                     with engine.connect() as conn:
+                        assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR4_REVISION
                         assert conn.execute(sa.text("""
                             SELECT code, name, "order" FROM cefr_levels ORDER BY "order"
                         """)).all() == [('A0', 'Pre-A1', -1), ('A1', 'A1', 0)]
@@ -215,7 +234,33 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         assert {
                             column['name'] for column in inspector.get_columns('admin_course_publication_audit')
                         } == {'audit_id', 'published_before', 'published_after'}
+                        assert all(inspector.has_table(table) for table in TRANSFER_TABLES)
+                        assert inspector.get_pk_constraint('course_lesson_completions')['constrained_columns'] == [
+                            'user_id', 'lesson_id',
+                        ]
+                        assert conn.execute(sa.text("""
+                            SELECT user_id, lesson_id, completed_at FROM course_lesson_completions ORDER BY lesson_id
+                        """)).all() == [(1, 1, datetime(2026, 12, 1, 10)), (1, 3, None)]
+                        assert {'metrics_before', 'metrics_after'} <= {
+                            column['name'] for column in inspector.get_columns('course_transfer_learners')
+                        }
+                        assert conn.scalar(sa.text('SELECT course_entry_is_pin FROM users')) is False
                     if cycle == 0:
+                        with engine.begin() as conn:
+                            conn.execute(sa.text('UPDATE users SET course_entry_is_pin = true, course_entry_module_id = 1'))
+                            conn.execute(sa.text('INSERT INTO users (id, course_entry_module_id) VALUES (2, 1)'))
+                        downgrade(directory=MIGRATIONS, revision=PR3_REVISION)
+                        with engine.connect() as conn:
+                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR3_REVISION
+                            inspector = sa.inspect(conn)
+                            assert not any(inspector.has_table(table) for table in TRANSFER_TABLES)
+                            assert 'course_entry_is_pin' not in {col['name'] for col in inspector.get_columns('users')}
+                            assert conn.execute(sa.text(
+                                'SELECT course_entry_module_id FROM users ORDER BY id',
+                            )).all() == [(None,), (1,)]
+                        with engine.begin() as conn:
+                            conn.execute(sa.text('DELETE FROM users WHERE id = 2'))
+                        upgrade(directory=MIGRATIONS, revision='head')
                         downgrade(directory=MIGRATIONS, revision=PR2_REVISION)
                         with engine.connect() as conn:
                             assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR2_REVISION
@@ -225,7 +270,7 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             assert 'course_audio_overrides' not in {col['name'] for col in inspector.get_columns('modules')}
                         upgrade(directory=MIGRATIONS, revision='head')
                         with engine.connect() as conn:
-                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR3_REVISION
+                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR4_REVISION
                             assert sa.inspect(conn).has_table('course_audio_assets')
                             assert 'course_audio_overrides' in {
                                 col['name'] for col in sa.inspect(conn).get_columns('modules')

@@ -27,6 +27,13 @@ def _get_cache() -> Optional[dict]:
     return g._request_cache
 
 
+def clear_request_cache() -> None:
+    """Discard memoized reads after a write in the same request."""
+    cache = _get_cache()
+    if cache is not None:
+        cache.clear()
+
+
 _MISSING = object()
 
 
