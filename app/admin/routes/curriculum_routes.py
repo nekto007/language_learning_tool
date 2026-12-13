@@ -16,7 +16,9 @@ from sqlalchemy.orm import contains_eager, load_only, selectinload
 from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_audio import change_audio_binding, course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
-from app.admin.services.curriculum_pins import check_course_pins, pin_course_positions, preview_course_pins
+from app.admin.services.curriculum_pins import (
+    CourseTransferBusy, check_course_pins, pin_course_positions, preview_course_pins,
+)
 from app.admin.services.curriculum_publication import (
     PublicationError, final_test_publication_blocker, publish_v2_module,
 )
@@ -315,8 +317,12 @@ def transfer_pin_apply():
 
 
 def _render_transfer_preview(level, *, errors=(), overrides=None):
-    return render_template('admin/curriculum/transfer_preview.html', preview=preview_level_transfer(level),
+    return render_template('admin/curriculum/transfer_preview.html', level=level, preview=preview_level_transfer(level),
                            errors=errors, overrides=overrides or {})
+
+
+def _render_transfer_error(level, errors, status=409):
+    return render_template('admin/curriculum/transfer_preview.html', level=level, errors=errors), status
 
 
 @curriculum_bp.get('/curriculum/transfer/levels/<int:level_id>')
@@ -351,14 +357,16 @@ def transfer_apply(level_id):
     except PublicationError as error:
         db.session.rollback()
         clear_request_cache()
+        if isinstance(error, CourseTransferBusy):
+            return _render_transfer_error(level, error.problems)
         return _render_transfer_preview(level, errors=error.problems, overrides=overrides), 409
     except Exception as error:
         db.session.rollback()
         clear_request_cache()
         if _transfer_lock_busy(error):
-            return _render_transfer_preview(level, errors=[TRANSFER_BUSY], overrides=overrides), 409
+            return _render_transfer_error(level, [TRANSFER_BUSY])
         logger.exception('Could not transfer course level %s', level_id)
-        return _render_transfer_preview(level, errors=['Не удалось применить перенос.'], overrides=overrides), 500
+        return _render_transfer_error(level, ['Не удалось применить перенос.'], 500)
     CurriculumCacheService.invalidate_course_cache()
     return redirect(url_for('admin_curriculum.transfer_batch', batch_id=batch.id))
 

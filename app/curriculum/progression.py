@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from sqlalchemy import and_, case, func, or_, tuple_
+from sqlalchemy import and_, case, func, or_, true, tuple_
 
 from app.auth.models import User
 from app.curriculum.constants import PASSING_SCORE_FINAL_TEST
@@ -28,10 +28,14 @@ class CourseFloor:
     v2_level_order: int | None = None
     v2_exempt_levels: frozenset[int] = frozenset()
 
-    def includes(self):
-        floor = spine_position() >= self.entry if self.entry is not None else CEFRLevel.order >= self.level_order
+    def includes(self, *, respect_onboarding=True):
+        order = func.coalesce(CEFRLevel.order, 0)
+        if self.entry is not None:
+            floor = spine_position() >= self.entry
+        else:
+            floor = order >= self.level_order if respect_onboarding else true()
         if self.v2_level_order is not None:
-            floor &= or_(Module.curriculum_version == 1, CEFRLevel.order >= self.v2_level_order)
+            floor &= or_(Module.curriculum_version == 1, order >= self.v2_level_order)
         if self.v2_exempt_levels:
             floor &= or_(Module.curriculum_version == 1, Module.level_id.notin_(self.v2_exempt_levels))
         return floor
@@ -91,7 +95,7 @@ def user_course_floor(user_id: int, db: Any) -> CourseFloor:
         from app.onboarding.placement_engine import activate_pending
         activate_pending(user)
 
-    exempt = _exempt_levels(user_id, db) if user is not None and user.course_entry_module_id is not None else frozenset()
+    exempt = _exempt_levels(user_id, db) if user is not None else frozenset()
     entry = published_course_entry(user, db)
     if entry is not None:
         return CourseFloor(entry.level.order or 0, module_position(entry), v2_exempt_levels=exempt)

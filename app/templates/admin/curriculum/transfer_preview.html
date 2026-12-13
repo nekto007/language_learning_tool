@@ -1,11 +1,12 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/components.html' import page_header %}
-{% block title %}Предпросмотр переноса {{ preview.level.code }}{% endblock %}
+{% block title %}Предпросмотр переноса {{ level.code }}{% endblock %}
 {% block content %}
 <p><a href="{{ url_for('admin_curriculum.transfer_index') }}">← Перенос на v2</a></p>
-{{ page_header('Предпросмотр переноса ' ~ preview.level.code) }}
+{{ page_header('Предпросмотр переноса ' ~ level.code) }}
 
 {% for error in errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
+{% if preview is defined %}
 {% for problem in preview.problems %}<p class="alert alert-warning">{{ problem }}</p>{% endfor %}
 {% if preview.unpinned %}
 <p class="alert alert-warning">
@@ -65,4 +66,7 @@
     </button>
     {% endif %}
 </form>
+{% else %}
+<p><a href="{{ url_for('admin_curriculum.transfer_preview', level_id=level.id) }}">Открыть предпросмотр</a></p>
+{% endif %}
 {% endblock %}

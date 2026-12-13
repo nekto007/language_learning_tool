@@ -33,6 +33,10 @@ SIMULATION_FAILED = 'Не удалось проверить следующий �
 CHECK_CHANGED = 'Состояние изменилось. Перепроверьте позицию.'
 
 
+class CourseTransferBusy(PublicationError):
+    pass
+
+
 @dataclass(frozen=True)
 class PinPreview:
     user: User
@@ -63,7 +67,7 @@ def lock_course_progress():
 
 def _try_lock(name):
     if not db.session.execute(text('SELECT pg_try_advisory_xact_lock(hashtext(:name))'), {'name': name}).scalar():
-        raise PublicationError('Другая операция переноса уже выполняется. Повторите попытку.')
+        raise CourseTransferBusy('Другая операция переноса уже выполняется. Повторите попытку.')
 
 
 def learners_with_course_progress():

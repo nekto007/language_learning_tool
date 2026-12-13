@@ -58,6 +58,17 @@ def _level_modules(level_id):
     )
 
 
+def _lock_transfer_recipients(level_id):
+    # Lock the parent rows first: lesson creation locks its module before inserting.
+    module_ids = [
+        module_id for (module_id,) in Module.query.with_entities(Module.id)
+        .filter_by(level_id=level_id, curriculum_version=2).order_by(Module.id)
+        .with_for_update(nowait=True)
+    ]
+    (Lessons.query.with_entities(Lessons.id).filter(Lessons.module_id.in_(module_ids))
+     .order_by(Lessons.id).with_for_update(nowait=True).all())
+
+
 def _learner_position(user, legacy_modules, progress, v2_modules):
     completed = {row.lesson_id for row in progress if row.status == 'completed'}
     ordered = [sorted(module.lessons, key=lambda lesson: (lesson.number, lesson.id)) for module in legacy_modules]
@@ -126,10 +137,13 @@ def _preview_level_transfer(level, users):
         if entry is None:
             unpinned.append(user)
         progress = progress_by_user[user.id]
+        # Placement reanchors an existing learner at the chosen level. An
+        # onboarding level left behind by a higher pin still uses that pin.
+        placed_here = user.onboarding_level == level.code and entry is not None and entry.level_id == level.id
         above_level = (
             placement_orders.get(user.onboarding_level, target_order) > target_order
             or (entry is not None and (entry.level.order or 0) > target_order)
-            or any((order or 0) > target_order for _, _, order, _ in progress)
+            or (not placed_here and any((order or 0) > target_order for _, _, order, _ in progress))
         )
         if above_level:
             above.append(user.id)
@@ -183,6 +197,7 @@ def apply_level_transfer(level_id, admin_id, preview_token, overrides):
     users = learners_with_course_progress()
     if any(user.id not in learner_ids for user in users):
         raise PublicationError('Состав учеников изменился. Проверьте обновлённый предпросмотр.')
+    _lock_transfer_recipients(level_id)
     clear_request_cache()
     preview = _preview_level_transfer(level, users)
     if preview.problems:

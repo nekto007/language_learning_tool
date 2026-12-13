@@ -7,6 +7,7 @@ import pytest
 from bs4 import BeautifulSoup
 from flask import g
 from sqlalchemy import event, text
+from sqlalchemy.exc import OperationalError
 
 from app.achievements.models import StreakEvent, UserStatistics
 from app.admin.audit import AdminAuditLog
@@ -333,6 +334,36 @@ def test_transfer_classifies_after_activating_due_placement(admin_client, admin_
         assert old.is_published and not new.is_published
 
 
+@pytest.mark.parametrize('activate_before_preview', [False, True])
+def test_transfer_honors_a_new_starting_level_below_existing_progress(
+    db_session, admin_user, activate_before_preview,
+):
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    b1 = module(level('B1', 2), 1)
+    user = learner('choose-a2', 'B1')
+    complete(user, old.lessons[0], b1.lessons[0])
+    db.session.flush()
+    user.course_entry_module_id = b1.id
+    user.course_entry_is_pin = True
+    user.placement_pending_level = 'A2'
+    user.placement_pending_on = get_user_local_date(user.id, db)
+    if activate_before_preview:
+        activate_pending(user)
+
+    preview = preview_level_transfer(a2)
+    assert not preview.above
+    assert [row.user.id for row in preview.learners] == [user.id]
+    assert user.onboarding_level == ('A2' if activate_before_preview else 'B1')
+
+    batch = apply_level_transfer(a2.id, admin_user.id, preview.token, {})
+    assert not batch.exempt_learners
+    assert user.onboarding_level == 'A2' and user.placement_pending_level is None
+    assert user.course_entry_module_id == new.id and not user.course_entry_is_pin
+    assert find_next_lesson(user.id, db).id == new.lessons[0].id
+    assert LessonProgress.query.filter_by(user_id=user.id, status='completed').count() == 2
+
+
 @pytest.mark.parametrize('deferred', [False, True])
 def test_placement_reanchors_learner_at_a_transferred_level(db_session, admin_user, deferred):
     a1 = level('A1', 0)
@@ -402,6 +433,52 @@ def test_transfer_refuses_preview_after_reimport_and_lesson_edit(admin_client, a
     assert admin_client.post(url, data=form).status_code == 302
 
 
+def test_transfer_locks_recipients_before_preview_and_until_commit(app, monkeypatch):
+    from app.admin.services import curriculum_transfer
+
+    engine = db.engine
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires PostgreSQL row locks')
+    monkeypatch.setattr(CurriculumCacheService, 'stage_course_revision', lambda: None)
+    admin = learner('recipient-lock-admin')
+    admin.is_admin = True
+    target = level('A2', 1)
+    module(target, 1)
+    recipient = module(target, 1, version=2)
+    db.session.commit()
+    admin_id, level_id, module_id, lesson_id = admin.id, target.id, recipient.id, recipient.lessons[0].id
+    token = preview_level_transfer(target).token
+    preview = curriculum_transfer._preview_level_transfer
+
+    def assert_recipients_locked():
+        for row, row_id in ((Module, module_id), (Lessons, lesson_id)):
+            with engine.connect() as conn, pytest.raises(OperationalError) as error:
+                conn.execute(db.select(row.id).where(row.id == row_id).with_for_update(nowait=True)).all()
+            assert error.value.orig.pgcode == '55P03'
+
+    def check_locks_before_read(*args):
+        assert_recipients_locked()
+        return preview(*args)
+
+    monkeypatch.setattr(curriculum_transfer, '_preview_level_transfer', check_locks_before_read)
+    try:
+        apply_level_transfer(level_id, admin_id, token, {})
+        assert_recipients_locked()
+        db.session.commit()
+        with engine.connect() as conn:
+            assert conn.execute(db.select(Module.id).where(Module.id == module_id)
+                                .with_for_update(nowait=True)).scalar() == module_id
+    finally:
+        db.session.rollback()
+        CourseTransferBatch.query.filter_by(level_id=level_id).delete(synchronize_session=False)
+        AdminAuditLog.query.filter_by(admin_id=admin_id).delete(synchronize_session=False)
+        User.query.filter_by(id=admin_id).delete(synchronize_session=False)
+        CEFRLevel.query.filter_by(id=level_id).delete(synchronize_session=False)
+        db.session.commit()
+        db.session.remove()
+        g.pop('_request_cache', None)
+
+
 @pytest.mark.parametrize('operation', ['apply', 'rollback', 'pin'])
 def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, operation):
     engine = db.engine
@@ -430,7 +507,17 @@ def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, oper
 
     try:
         if operation == 'apply':
+            from app.admin.routes import curriculum_routes
+
             url, form = _level_form(client, target)
+            user.placement_pending_level = 'A2'
+            user.placement_pending_on = get_user_local_date(user_id, db)
+            db.session.commit()
+
+            def unexpected_preview(_level):
+                pytest.fail('A busy transfer must return without simulating pending placements')
+
+            monkeypatch.setattr(curriculum_routes, 'preview_level_transfer', unexpected_preview)
         elif operation == 'rollback':
             batch = apply_level_transfer(level_id, admin_id, preview_level_transfer(target).token, {})
             db.session.commit()
