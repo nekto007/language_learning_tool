@@ -3,7 +3,7 @@
 
 from collections import defaultdict
 
-from flask import Blueprint, abort, redirect, render_template, url_for
+from flask import Blueprint, redirect, render_template, url_for
 from sqlalchemy import func
 
 from app.curriculum.models import CEFRLevel, Lessons, Module
@@ -11,17 +11,20 @@ from app.utils.db import db
 
 courses_bp = Blueprint('courses', __name__)
 PUBLIC_CEFR_CODES = ('A1', 'A2', 'B1', 'B2', 'C1')
+PUBLIC_COURSE_CODES = ('A0', *PUBLIC_CEFR_CODES)
+
+
+def public_course_levels():
+    return CEFRLevel.query.filter(
+        CEFRLevel.code.in_(PUBLIC_COURSE_CODES),
+        CEFRLevel.modules.any(Module.is_published),
+    ).order_by(CEFRLevel.order)
 
 
 @courses_bp.route('/')
 def catalog():
     """Public course catalog showing CEFR levels with stats."""
-    levels = (
-        CEFRLevel.query
-        .filter(CEFRLevel.code.in_(PUBLIC_CEFR_CODES))
-        .order_by(CEFRLevel.order)
-        .all()
-    )
+    levels = public_course_levels().all()
 
     # Batch query: module count and lesson count per level
     stats_by_level = {}
@@ -32,6 +35,7 @@ def catalog():
             func.count(Lessons.id).label('lessons'),
         )
         .outerjoin(Lessons, Lessons.module_id == Module.id)
+        .filter(Module.is_published)
         .group_by(Module.level_id)
         .all()
     )
@@ -60,19 +64,14 @@ def catalog():
 def level_detail(level_code: str):
     """Public level detail page with module list and sample lesson titles."""
     normalized_code = level_code.upper()
-    if normalized_code not in PUBLIC_CEFR_CODES:
-        abort(404)
+    level = public_course_levels().filter_by(code=normalized_code).first_or_404()
     # Canonical course path uses the uppercase CEFR code — 301 other casings.
     if level_code != normalized_code:
         return redirect(url_for('courses.level_detail', level_code=normalized_code), code=301)
 
-    level = CEFRLevel.query.filter_by(code=normalized_code).first()
-    if not level:
-        abort(404)
-
     modules = (
         Module.query
-        .filter_by(level_id=level.id)
+        .filter(Module.level_id == level.id, Module.is_published)
         .order_by(Module.number)
         .all()
     )

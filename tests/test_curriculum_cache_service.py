@@ -22,6 +22,7 @@ def mock_module():
     module = Mock()
     module.id = 1
     module.number = 1
+    module.curriculum_version = 1
     module.lessons = []
     return module
 
@@ -39,10 +40,20 @@ def mock_lesson():
 class TestGetLevelsWithProgress:
     """Test get_levels_with_progress method"""
 
+    @pytest.fixture(autouse=True)
+    def mock_route(self):
+        with patch('app.curriculum.progression.CourseProgression') as route:
+            route.return_value.floor.skips.return_value = False
+            route.return_value.floor.entry = None
+            route.return_value.blockers.return_value = []
+            yield
+
     @patch('app.curriculum.services.curriculum_cache_service.db.session')
     def test_no_levels_returns_empty_list(self, mock_session):
         """Test with no levels in database"""
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.all.return_value = []
+        mock_session.get.return_value = None
+        query = mock_session.query.return_value.join.return_value.options.return_value
+        query.filter.return_value.filter.return_value.order_by.return_value.all.return_value = []
 
         result = CurriculumCacheService.get_levels_with_progress(1)
 
@@ -57,7 +68,11 @@ class TestGetLevelsWithProgress:
         mock_level.modules = [mock_module]
 
         # Mock query chain for levels
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.all.return_value = [mock_level]
+        mock_session.get.return_value = None
+        query = mock_session.query.return_value.join.return_value.options.return_value
+        query.filter.return_value.filter.return_value.order_by.return_value.all.return_value = [
+            (mock_level, module) for module in mock_level.modules
+        ]
 
         # Mock progress query - no progress
         mock_session.query.return_value.filter.return_value.all.return_value = []
@@ -79,7 +94,11 @@ class TestGetLevelsWithProgress:
         mock_level.modules = [mock_module]
 
         # Mock query chain
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.all.return_value = [mock_level]
+        mock_session.get.return_value = None
+        query = mock_session.query.return_value.join.return_value.options.return_value
+        query.filter.return_value.filter.return_value.order_by.return_value.all.return_value = [
+            (mock_level, module) for module in mock_level.modules
+        ]
 
         # Mock progress with completed status
         progress = Mock()
@@ -99,6 +118,7 @@ class TestGetLevelsWithProgress:
         mod1 = Mock()
         mod1.id = 1
         mod1.number = 1
+        mod1.curriculum_version = 1
         lesson1 = Mock(id=1, number=1)
         mod1.lessons = [lesson1]
 
@@ -110,7 +130,11 @@ class TestGetLevelsWithProgress:
 
         mock_level.modules = [mod1, mod2]
 
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.all.return_value = [mock_level]
+        mock_session.get.return_value = None
+        query = mock_session.query.return_value.join.return_value.options.return_value
+        query.filter.return_value.filter.return_value.order_by.return_value.all.return_value = [
+            (mock_level, module) for module in mock_level.modules
+        ]
 
         # First module completed 50% - should lock second module
         progress = Mock()
@@ -135,7 +159,11 @@ class TestGetLevelsWithProgress:
         mock_module.number = 1
         mock_level.modules = [mock_module]
 
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.all.return_value = [mock_level]
+        mock_session.get.return_value = None
+        query = mock_session.query.return_value.join.return_value.options.return_value
+        query.filter.return_value.filter.return_value.order_by.return_value.all.return_value = [
+            (mock_level, module) for module in mock_level.modules
+        ]
 
         # Lesson 1 completed, lesson 2 in progress, lesson 3 not started
         prog1 = Mock(lesson_id=1, status='completed')
@@ -159,7 +187,11 @@ class TestGetLevelsWithProgress:
         mock_module.number = 1
         mock_level.modules = [mock_module]
 
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.all.return_value = [mock_level]
+        mock_session.get.return_value = None
+        query = mock_session.query.return_value.join.return_value.options.return_value
+        query.filter.return_value.filter.return_value.order_by.return_value.all.return_value = [
+            (mock_level, module) for module in mock_level.modules
+        ]
         mock_session.query.return_value.filter.return_value.all.return_value = []
 
         result = CurriculumCacheService.get_levels_with_progress(1)
@@ -177,7 +209,11 @@ class TestGetLevelsWithProgress:
         mock_module.number = 1
         mock_level.modules = [mock_module]
 
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.all.return_value = [mock_level]
+        mock_session.get.return_value = None
+        query = mock_session.query.return_value.join.return_value.options.return_value
+        query.filter.return_value.filter.return_value.order_by.return_value.all.return_value = [
+            (mock_level, module) for module in mock_level.modules
+        ]
 
         # First two lessons completed
         prog1 = Mock(lesson_id=1, status='completed')
@@ -204,7 +240,7 @@ class TestGetRecentActivity:
     @patch('app.curriculum.services.curriculum_cache_service.db.session')
     def test_no_activity_returns_empty_list(self, mock_session):
         """Test with no recent activity"""
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = []
+        mock_session.query.return_value.join.return_value.join.return_value.options.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = []
 
         result = CurriculumCacheService.get_recent_activity(1, limit=5)
 
@@ -222,7 +258,7 @@ class TestGetRecentActivity:
         progress.score = 85.0
         progress.last_activity = datetime.now(UTC)
 
-        mock_session.query.return_value.options.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = [progress]
+        mock_session.query.return_value.join.return_value.join.return_value.options.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = [progress]
 
         result = CurriculumCacheService.get_recent_activity(1, limit=5)
 
@@ -236,12 +272,12 @@ class TestGetRecentActivity:
         """Test that limit parameter is used"""
         mock_query = MagicMock()
         mock_session.query.return_value = mock_query
-        mock_query.options.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = []
+        mock_query.join.return_value.join.return_value.options.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = []
 
         CurriculumCacheService.get_recent_activity(1, limit=3)
 
         # Verify limit was called with 3
-        mock_query.options.return_value.filter.return_value.order_by.return_value.limit.assert_called_with(3)
+        mock_query.join.return_value.join.return_value.options.return_value.filter.return_value.order_by.return_value.limit.assert_called_with(3)
 
 
 class TestGetGamificationStats:

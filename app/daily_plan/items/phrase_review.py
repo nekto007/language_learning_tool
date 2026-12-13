@@ -83,6 +83,7 @@ def _error_candidates(user_id: int, db: Any) -> list[dict[str, Any]]:
         .join(Lessons, Lessons.id == QuizErrorLog.lesson_id)
         .join(Module, Module.id == Lessons.module_id)
         .join(CEFRLevel, CEFRLevel.id == Module.level_id)
+        .filter(Module.is_published)
         .filter(
             QuizErrorLog.user_id == user_id,
             QuizErrorLog.resolved_at.is_(None),
@@ -122,6 +123,7 @@ def _recent_module_candidates(user_id: int, db: Any) -> list[dict[str, Any]]:
     completed_modules = (
         db.session.query(Module)
         .join(CEFRLevel, CEFRLevel.id == Module.level_id)
+        .filter(Module.is_published)
         .join(Lessons, Lessons.module_id == Module.id)
         .join(LessonProgress, LessonProgress.lesson_id == Lessons.id)
         .filter(

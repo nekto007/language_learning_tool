@@ -365,7 +365,25 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
     }
 
 
+def _check_error_review_publication(run):
+    if run.kind != 'error_review' or getattr(current_user, 'is_admin', False):
+        return
+    from app.curriculum.models import Lessons, Module
+    from app.daily_plan.linear.models import QuizErrorLog
+
+    hidden = (
+        db.session.query(QuizErrorLog.id).join(Lessons).join(Module)
+        .filter(
+            QuizErrorLog.id.in_(run.payload['source']['error_ids']),
+            QuizErrorLog.user_id == current_user.id, ~Module.is_published,
+        ).first()
+    )
+    if hidden is not None:
+        raise NativeLessonError('not_found', 404)
+
+
 def _document(run):
+    _check_error_review_publication(run)
     p = run.payload
     proxy = SimpleNamespace(
         id=run.session_id,
@@ -584,8 +602,10 @@ def _validate_error_revision(run, index):
     if error is None:
         raise NativeLessonError("lesson_changed", 409)
     if error.lesson_id is not None:
-        from app.curriculum.security import check_lesson_access
+        from app.curriculum.security import check_lesson_access, lesson_is_visible
 
+        if not lesson_is_visible(error.lesson, current_user):
+            raise NativeLessonError("not_found", 404)
         if not check_lesson_access(error.lesson_id):
             raise NativeLessonError("access_denied", 403)
     current = _content(error.lesson).get("guided_catalog_digest") if error.lesson and error.lesson.content else None
@@ -988,6 +1008,7 @@ def submit_activity_document(kind: str, body: Any) -> Any:
             .one()
         )
         if run.response is not None:
+            _check_error_review_publication(run)
             return jsonify(run.response)
         if sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
             raise NativeLessonError('lesson_changed', 409)

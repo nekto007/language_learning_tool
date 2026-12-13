@@ -102,7 +102,9 @@ def build_journey(user_id: int, db: Any, lesson: Any,
               and (x.get('data') or {}).get('lesson_id')]
     anchor = next((x for x in course if not x.get('completed')), course[-1] if course else None)
     if anchor:
-        lesson = db.session.get(Lessons, anchor['data']['lesson_id']) or lesson
+        anchored = db.session.get(Lessons, anchor['data']['lesson_id'])
+        if anchored is not None and anchored.module is not None and anchored.module.is_published:
+            lesson = anchored
     if not is_a1_lesson(lesson):
         return None
     module = lesson.module

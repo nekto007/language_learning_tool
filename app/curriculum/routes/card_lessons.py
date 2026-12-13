@@ -16,7 +16,7 @@ from app.curriculum.routes.lessons import (
     lessons_bp,
     retry_display_progress,
 )
-from app.curriculum.security import require_lesson_access
+from app.curriculum.security import check_lesson_access, lesson_is_visible, require_lesson_access
 from app.curriculum.service import (
     get_card_session_for_lesson,
     get_next_lesson,
@@ -427,7 +427,6 @@ def _resolve_lesson_deck(lesson) -> tuple[list, list[dict], dict]:
 
 
 def _card_next_lesson(lesson: Lessons) -> dict | None:
-    from app.curriculum.security import check_lesson_access
     next_lesson = get_next_lesson(lesson.id)
     if next_lesson is None or not check_lesson_access(next_lesson.id):
         return None
@@ -913,11 +912,13 @@ def rate_card_api():
             return jsonify({'success': False, 'error': 'Missing required fields'}), 400
 
         lesson = Lessons.query.get(lesson_id)
-        if not lesson:
+        if not lesson_is_visible(lesson, current_user):
             logger.error(f"Lesson {lesson_id} not found")
             return jsonify({'success': False, 'error': 'Lesson not found'}), 404
         if lesson.type in ('card', 'flashcards'):
             return jsonify(success=False, error='card_round_required'), 409
+        if not check_lesson_access(lesson_id):
+            return jsonify(success=False, error='lesson_locked'), 403
 
         result = process_card_review_for_lesson(
             lesson_id,

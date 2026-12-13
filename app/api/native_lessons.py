@@ -6,6 +6,7 @@ import re
 from datetime import datetime, UTC
 from html.parser import HTMLParser
 from uuid import uuid4
+from functools import wraps
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -156,11 +157,30 @@ def _theory(content):
     return project_theory(content, plain)
 
 
+def visible_native_lesson(lesson_id: int) -> 'Lessons':
+    from app.curriculum.models import Lessons
+    from app.curriculum.security import lesson_is_visible
+
+    lesson = Lessons.query.get(lesson_id)
+    if not lesson_is_visible(lesson, current_user):
+        raise NativeLessonError('not_found', 404)
+    return lesson
+
+
+def require_visible_native_lesson(view):
+    @wraps(view)
+    def wrapped(lesson_id, *args, **kwargs):
+        visible_native_lesson(lesson_id)
+        return view(lesson_id, *args, **kwargs)
+
+    return wrapped
+
+
 def _lesson_and_progress(lesson_id):
     from app.curriculum.models import Lessons, LessonProgress
-    from app.curriculum.security import check_lesson_access
+    from app.curriculum.security import check_lesson_access, lesson_is_visible
     lesson = Lessons.query.populate_existing().get(lesson_id)
-    if lesson is None:
+    if not lesson_is_visible(lesson, current_user):
         raise NativeLessonError('not_found', 404)
     if not check_lesson_access(lesson_id):
         raise NativeLessonError('lesson_locked', 403)
@@ -231,6 +251,7 @@ def get_native_lesson(lesson_id: int) -> Response:
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('90 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def check_native_quiz_round(lesson_id: int) -> Response:
     from app.curriculum.web_practice_round import check_round
 
@@ -241,6 +262,7 @@ def check_native_quiz_round(lesson_id: int) -> Response:
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('90 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def save_native_quiz_draft(lesson_id: int) -> Response:
     from app.curriculum.web_practice_round import save_quiz_draft
 
@@ -252,6 +274,7 @@ def save_native_quiz_draft(lesson_id: int) -> Response:
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('90 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def open_native_quiz_audio(lesson_id: int) -> Response:
     from app.curriculum.web_practice_round import open_quiz_audio
 
@@ -302,7 +325,8 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
         raise NativeLessonError('not_found', 404)
     if web_course and lesson.type != 'final_test' and not is_objective_practice(lesson):
         raise NativeLessonError('not_found', 404)
-    lesson._native_challenge = not web_course and _guard_plan(lesson_id) == "challenge"
+    admin_preview = getattr(current_user, 'is_admin', False) and not lesson.module.is_published
+    lesson._native_challenge = not (web_course or admin_preview) and _guard_plan(lesson_id) == "challenge"
     questions = project_questions(lesson)
     content = _content(lesson)
     web_sentence = deferred and lesson.type == 'sentence_completion'
@@ -362,6 +386,7 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('90 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def check_native_learning_answer(lesson_id: int) -> Response:
     from app.api.native_quiz_disputes import issue_quiz_dispute_receipt
 
@@ -379,6 +404,7 @@ def check_native_learning_answer(lesson_id: int) -> Response:
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('10 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def dispute_native_quiz_answer(lesson_id: int) -> Response:
     from app.api.native_quiz_disputes import register_quiz_dispute
 
@@ -481,6 +507,7 @@ def _award_theory_xp(lesson):
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('30 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def submit_native_lesson(lesson_id):
     return course_submission(lesson_id)
 
@@ -533,6 +560,7 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
     try:
         db.session.query(User.id).filter(User.id == current_user.id).with_for_update().one()
         if final_exam_v1:
+            visible_native_lesson(lesson_id)
             from app.curriculum.final_exam import replay
 
             if versioned_receipt := replay(lesson_id, sealed['nonce'], data['answers']):
@@ -669,6 +697,7 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('60 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def review_native_translation(lesson_id):
     data = request.get_json(silent=True)
     if not isinstance(data,dict) or not {'session_token','index','answer'} <= set(data) or set(data)-{'session_token','index','answer','review_token','confirm'}:
@@ -696,6 +725,7 @@ def native_final_exam(lesson_id: int) -> Response:
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('10 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def native_final_exam_edition(lesson_id: int, operation: str) -> Response | tuple[Response, int]:
     from app.curriculum.final_exam import edition_document
 
@@ -706,12 +736,14 @@ def native_final_exam_edition(lesson_id: int, operation: str) -> Response | tupl
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('30 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def native_final_exam_submit(lesson_id: int) -> Response | tuple[Response, int]:
     return course_submission(lesson_id, allow_web_course=True, require_final_exam_v1=True)
 
 
 @api_native_lessons.get('/lessons/<int:lesson_id>/final-exam/v1/attempts')
 @api_bearer_required
+@require_visible_native_lesson
 def native_final_exam_history(lesson_id: int) -> Response:
     from app.curriculum.final_exam import receipt_history
 
@@ -720,6 +752,7 @@ def native_final_exam_history(lesson_id: int) -> Response:
 
 @api_native_lessons.get('/lessons/<int:lesson_id>/final-exam/v1/attempts/<receipt_id>')
 @api_bearer_required
+@require_visible_native_lesson
 def native_final_exam_receipt(lesson_id: int, receipt_id: str) -> Response:
     from app.curriculum.final_exam import owned_receipt, receipt_payload
 
@@ -730,6 +763,7 @@ def native_final_exam_receipt(lesson_id: int, receipt_id: str) -> Response:
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('10 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def native_final_exam_dispute(lesson_id: int, receipt_id: str) -> Response:
     from app.curriculum.final_exam import report_variant
 
@@ -740,6 +774,7 @@ def native_final_exam_dispute(lesson_id: int, receipt_id: str) -> Response:
 @csrf.exempt
 @api_bearer_required
 @limiter.limit('20 per minute', key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def native_final_exam_feedback(lesson_id: int, receipt_id: str) -> Response:
     from app.curriculum.final_exam import rate_exam
 

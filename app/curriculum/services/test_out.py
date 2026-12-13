@@ -28,6 +28,7 @@ TEST_OUT_QUESTION_TARGET = 12
 TEST_OUT_MIN_QUESTIONS = 6
 TEST_OUT_MAX_ATTEMPTS_PER_DAY = 3
 SESSION_KEY_PREFIX = 'module_test_out_'
+TEST_OUT_V2_REASON = 'В этом модуле экстерн недоступен. Пройдите уроки и сдайте итоговый тест.'
 
 _QUESTION_LESSON_TYPES = ('quiz', 'final_test')
 
@@ -176,6 +177,9 @@ def test_out_attempts_block(user_id: int, module_id: int, db: Any = _db) -> bool
 
 def get_test_out_state(user_id: int, module: Module, db: Any = _db) -> dict:
     """Доступность экстерна: {'available': bool, 'reason': str|None, ...}."""
+    if module.curriculum_version == 2 or not module.is_published:
+        reason = 'test_out_unavailable_for_v2' if module.curriculum_version == 2 else 'module_unpublished'
+        return {'available': False, 'reason': reason, 'question_count': 0, 'completed_pct': 0}
     questions = collect_module_questions(module)
     state = {
         'available': False,
@@ -238,6 +242,8 @@ def apply_test_out_pass(user_id: int, module: Module, score: float, db: Any = _d
 
     Существующий completed-прогресс не трогаем (и его score не портим).
     """
+    if module.curriculum_version == 2 or not module.is_published:
+        raise ValueError("Test-out requires a published v1 module")
     now = datetime.now(timezone.utc)
     touched = 0
     for lesson in module.lessons:

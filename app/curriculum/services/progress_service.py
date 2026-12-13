@@ -567,8 +567,14 @@ class ProgressService:
         """
         try:
             current_module = Module.query.get(current_module_id)
-            if not current_module:
+            if current_module is None or not current_module.is_published:
                 return False
+            if current_module.curriculum_version == 2:
+                from app.curriculum.progression import CourseProgression, module_position
+
+                route = CourseProgression(user_id, db)
+                unfinished = route.first_unfinished_v2
+                return unfinished is None or module_position(unfinished) > module_position(current_module)
 
             # Get module progress
             progress = ProgressService.get_module_progress(user_id, current_module_id)
@@ -647,7 +653,12 @@ class ProgressService:
             if not current_lesson:
                 return None
 
+            from flask_login import current_user
+            from app.curriculum.security import lesson_is_visible, visible_modules
             from app.curriculum.service import get_next_lesson
+
+            if not lesson_is_visible(current_lesson, current_user):
+                return None
 
             next_lesson = get_next_lesson(current_lesson_id)
             if next_lesson:
@@ -657,7 +668,7 @@ class ProgressService:
             current_module = current_lesson.module
             next_module = None
             if current_module.number is not None:
-                next_module = Module.query.filter(
+                next_module = visible_modules(Module.query, current_user).filter(
                     Module.level_id == current_module.level_id,
                     Module.number > current_module.number
                 ).order_by(Module.number).first()
@@ -673,12 +684,13 @@ class ProgressService:
             next_level = None
             if current_level.order is not None:
                 next_level = CEFRLevel.query.filter(
-                    CEFRLevel.order > current_level.order
+                    CEFRLevel.order > current_level.order,
+                    CEFRLevel.modules.any(Module.is_published),
                 ).order_by(CEFRLevel.order).first()
 
             if next_level:
                 # Get first module of next level
-                first_module = Module.query.filter_by(
+                first_module = visible_modules(Module.query, current_user).filter_by(
                     level_id=next_level.id
                 ).order_by(Module.number).first()
 

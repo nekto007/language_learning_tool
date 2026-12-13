@@ -23,6 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import joinedload, relationship
+from sqlalchemy.ext.hybrid import hybrid_property
 
 from app.utils.db import db
 from config.settings import PASSING_SCORE_PERCENT
@@ -119,17 +120,25 @@ class Module(db.Model):
     level = relationship('CEFRLevel', back_populates='modules')
     lessons = relationship('Lessons', back_populates='module', cascade='all, delete-orphan')
 
+    @hybrid_property
+    def is_published(self):
+        return self.publication_status == self.PUBLICATION_STATUS_PUBLISHED
+
     __table_args__ = (
         CheckConstraint('curriculum_version IN (1, 2)', name='ck_modules_curriculum_version'),
         CheckConstraint("publication_status IN ('draft', 'published')", name='ck_modules_publication_status'),
-        Index('idx_modules_level_number', 'level_id', 'number', unique=True),
+        Index(
+            'idx_modules_published_level_number', 'level_id', 'number', unique=True,
+            postgresql_where=publication_status == PUBLICATION_STATUS_PUBLISHED,
+            sqlite_where=publication_status == PUBLICATION_STATUS_PUBLISHED,
+        ),
         Index('idx_modules_curriculum_version_level_number', 'curriculum_version', 'level_id', 'number', unique=True),
         Index('idx_modules_level_id', 'level_id'),
         Index('idx_modules_number', 'number'),
     )
 
     def check_prerequisites(
-        self, user_id: int, min_level_order: int | None = None,
+        self, user_id: int, min_level_order: int | None = None, *, course_floor=None,
     ) -> tuple[bool, list[str]]:
         """
         Check if user meets prerequisites for this module.
@@ -166,7 +175,7 @@ class Module(db.Model):
         prereq_modules = {
             m.id: m for m in (
                 Module.query
-                .filter(Module.id.in_(prereq_ids))
+                .filter(Module.id.in_(prereq_ids), Module.is_published)
                 .options(joinedload(Module.level))
                 .all()
             )
@@ -180,6 +189,8 @@ class Module(db.Model):
 
             # Placement-aware skip: a C1 student shouldn't be told to
             # finish a B1 prereq they were never expected to study.
+            if course_floor is not None and course_floor.skips(prereq_module):
+                continue
             if min_level_order is not None and prereq_module.level is not None:
                 if (prereq_module.level.order or 0) < min_level_order:
                     continue

@@ -84,13 +84,16 @@ def module_navigation(lesson: Lessons) -> dict | None:
     from flask import url_for
 
     from app.curriculum.models import CEFRLevel, Module
-    from app.curriculum.security import check_module_access
+    from app.curriculum.progression import module_position, spine_position
+    from app.curriculum.security import check_module_access, visible_modules
 
     module = lesson.module
     level = module.level
-    following = Module.query.join(CEFRLevel).filter(
-        db.or_(CEFRLevel.order > level.order, db.and_(Module.level_id == level.id, Module.number > module.number)),
-    ).order_by(CEFRLevel.order, Module.number, Module.id).first()
+    following = (
+        visible_modules(Module.query, current_user).join(CEFRLevel)
+        .filter(spine_position() > module_position(module))
+        .order_by(CEFRLevel.order, Module.number, Module.id).first()
+    )
     if following is None or not check_module_access(following.id):
         return None
     return {'id': following.id, 'title': following.title, 'number': following.number,

@@ -115,12 +115,21 @@ def get_today_challenge(user_id: int, db) -> dict:
         user_id=user_id,
     ).first()
 
+    lesson_id = challenge.lesson_id
+    if lesson_id is not None:
+        from app.curriculum.models import Lessons, Module
+
+        lesson_id = (
+            db.session.query(Lessons.id).join(Module)
+            .filter(Lessons.id == lesson_id, Module.is_published).scalar()
+        )
+
     streak = get_challenge_streak(user_id, db)
 
     return {
         'id': challenge.id,
         'challenge_date': challenge.challenge_date.isoformat(),
-        'lesson_id': challenge.lesson_id,
+        'lesson_id': lesson_id,
         'bonus_xp': challenge.bonus_xp,
         'category': challenge.category,
         'is_completed': completion is not None,

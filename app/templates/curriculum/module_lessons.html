@@ -22,7 +22,7 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b"><path d="M12 17a2 2 0 100-4 2 2 0 000 4zm6-9a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V10a2 2 0 012-2h1V6a5 5 0 1110 0v2h1zm-6-5a3 3 0 00-3 3v2h6V6a3 3 0 00-3-3z"/></svg>
     <div>
       <div class="ml-lock-notice__title">Модуль заблокирован</div>
-      <div class="ml-lock-notice__reason">Завершите модуль {{ module_lock_reason.prev_module_number }}: {{ module_lock_reason.prev_module_title }} ({{ module_lock_reason.current_pct }}% из {{ module_lock_reason.required_pct }}% нужных)</div>
+      <div class="ml-lock-notice__reason">{{ module_lock_reason }}</div>
     </div>
   </div>
   {% endif %}
@@ -133,8 +133,10 @@
 
           {# Урок доступен если: 1) админский предпросмотр, 2) это первый урок, 3) урок завершён, 4) предыдущий урок в списке завершён #}
           {% set is_available = false %}
-          {% if admin_preview|default(false) %}
+          {% if admin_preview|default(false) or placed_past_module|default(false) %}
             {% set is_available = true %}
+          {% elif module_lock_reason %}
+            {% set is_available = false %}
           {% elif loop.first %}
             {% set is_available = true %}
           {% elif is_completed %}
@@ -272,11 +274,11 @@
                   </svg>
                 </a>
               {% else %}
-                <span class="ml-lesson__locked-label" title="{% if module_lock_reason %}{{ _('Завершите модуль') }} {{ module_lock_reason.prev_module_number }}: {{ module_lock_reason.prev_module_title }} ({{ module_lock_reason.current_pct }}%/{{ module_lock_reason.required_pct }}%){% else %}{{ _('Сначала завершите урок') }} {{ lessons[loop.index0 - 1].number }}: {{ lessons[loop.index0 - 1].title }}{% endif %}">
+                <span class="ml-lesson__locked-label" title="{% if module_lock_reason %}{{ module_lock_reason }}{% else %}{{ _('Сначала завершите урок') }} {{ lessons[loop.index0 - 1].number }}: {{ lessons[loop.index0 - 1].title }}{% endif %}">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M12 17a2 2 0 100-4 2 2 0 000 4zm6-9a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V10a2 2 0 012-2h1V6a5 5 0 1110 0v2h1zm-6-5a3 3 0 00-3 3v2h6V6a3 3 0 00-3-3z"/>
                   </svg>
-                  <span class="ml-lesson__locked-reason">{% if module_lock_reason %}{{ _('Модуль') }} {{ module_lock_reason.prev_module_number }}: {{ module_lock_reason.prev_module_title }} ({{ module_lock_reason.current_pct }}%/{{ module_lock_reason.required_pct }}%){% else %}{{ _('Завершите урок') }} {{ lessons[loop.index0 - 1].number }}{% endif %}</span>
+                  <span class="ml-lesson__locked-reason">{% if module_lock_reason %}{{ module_lock_reason }}{% else %}{{ _('Завершите урок') }} {{ lessons[loop.index0 - 1].number }}{% endif %}</span>
                 </span>
               {% endif %}
             </div>

@@ -113,110 +113,73 @@ def _check_recovery(user_id: int, db) -> Optional[NextStep]:
 
 
 def _check_unfinished_lesson(user_id: int, db) -> Optional[NextStep]:
-    from app.curriculum.models import LessonProgress, Lessons, Module
+    from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+    from app.curriculum.progression import CourseProgression
+    from app.daily_plan.linear.progression import find_next_lesson_linear, get_spine_upcoming
 
-    in_progress = (
-        LessonProgress.query
-        .filter_by(user_id=user_id, status='in_progress')
+    route = CourseProgression(user_id, db)
+    active_progress = (
+        db.session.query(Lessons).join(LessonProgress).join(Module).join(CEFRLevel)
+        .filter(LessonProgress.user_id == user_id, Module.is_published, route.floor.includes())
+    )
+    drafts = (
+        active_progress.filter(LessonProgress.status == 'in_progress')
         .order_by(LessonProgress.started_at.desc())
-        .first()
     )
+    for lesson in drafts:
+        if route.allows(lesson.module):
+            return _lesson_step(lesson, f'You have an unfinished lesson: "{lesson.title}"', 'in_progress')
 
-    if in_progress:
-        lesson = Lessons.query.get(in_progress.lesson_id)
-        if lesson:
-            module = Module.query.get(lesson.module_id)
-            module_num = module.number if module else None
-            reason = f'You have an unfinished lesson: "{lesson.title}"'
-            return NextStep(
-                kind='lesson',
-                reason=reason,
-                data={
-                    'lesson_id': lesson.id,
-                    'lesson_title': lesson.title,
-                    'lesson_type': lesson.type,
-                    'module_number': module_num,
-                    'status': 'in_progress',
-                },
-                estimated_minutes=_lesson_minutes(lesson.type),
-            )
-
-    # No in_progress lesson — check for the next available lesson
     last_completed = (
-        LessonProgress.query
-        .filter_by(user_id=user_id, status='completed')
-        .order_by(LessonProgress.completed_at.desc())
-        .first()
+        active_progress.filter(LessonProgress.status == 'completed')
+        .order_by(LessonProgress.completed_at.desc().nullslast(), Lessons.number.desc(), Lessons.id.desc()).first()
     )
-    if not last_completed:
-        # Cold-start: suggest first lesson
-        first_module = Module.query.order_by(Module.number).first()
-        if first_module:
-            first_lesson = (
-                Lessons.query
-                .filter_by(module_id=first_module.id)
-                .order_by(Lessons.number)
-                .first()
-            )
-            if first_lesson:
-                reason = f'Start your first lesson: "{first_lesson.title}"'
-                return NextStep(
-                    kind='lesson',
-                    reason=reason,
-                    data={
-                        'lesson_id': first_lesson.id,
-                        'lesson_title': first_lesson.title,
-                        'lesson_type': first_lesson.type,
-                        'module_number': first_module.number,
-                        'status': 'not_started',
-                    },
-                    estimated_minutes=_lesson_minutes(first_lesson.type),
-                )
+    if last_completed is None:
+        lesson = find_next_lesson_linear(user_id, db)
+        return _lesson_step(lesson, f'Start your first lesson: "{lesson.title}"') if lesson else None
+
+    module = last_completed.module
+    if module.curriculum_version == 2:
+        upcoming = get_spine_upcoming(user_id, last_completed, db, limit=1, route=route)
+        lesson = upcoming[0] if upcoming else None
+        if lesson is not None and not route.blockers(lesson.module):
+            return _lesson_step(lesson, f'Continue with the next lesson: "{lesson.title}"')
         return None
 
-    lesson = Lessons.query.get(last_completed.lesson_id)
-    if not lesson:
-        return None
-
-    module = Module.query.get(lesson.module_id)
-    if not module:
-        return None
-
-    next_l = (
-        Lessons.query
-        .filter(Lessons.module_id == module.id, Lessons.number > lesson.number)
-        .order_by(Lessons.number)
-        .first()
+    lesson = (
+        db.session.query(Lessons)
+        .filter(Lessons.module_id == module.id, Lessons.follows(last_completed))
+        .order_by(Lessons.number, Lessons.id).first()
     )
-    if not next_l:
-        next_module = Module.query.filter(
-            Module.level_id == module.level_id,
-            Module.number > module.number,
-        ).order_by(Module.number).first()
-        if next_module:
-            next_l = (
-                Lessons.query
-                .filter_by(module_id=next_module.id)
-                .order_by(Lessons.number)
-                .first()
-            )
-
-    if next_l:
-        next_module = Module.query.get(next_l.module_id)
-        reason = f'Continue with the next lesson: "{next_l.title}"'
-        return NextStep(
-            kind='lesson',
-            reason=reason,
-            data={
-                'lesson_id': next_l.id,
-                'lesson_title': next_l.title,
-                'lesson_type': next_l.type,
-                'module_number': next_module.number if next_module else None,
-                'status': 'not_started',
-            },
-            estimated_minutes=_lesson_minutes(next_l.type),
+    if lesson is None:
+        following = (
+            db.session.query(Module)
+            .filter(Module.is_published, Module.level_id == module.level_id, Module.number > module.number)
+            .order_by(Module.number).first()
         )
+        if following is not None:
+            lesson = (
+                db.session.query(Lessons).filter_by(module_id=following.id)
+                .order_by(Lessons.number, Lessons.id).first()
+            )
+    if lesson is not None and not route.blockers(lesson.module):
+        return _lesson_step(lesson, f'Continue with the next lesson: "{lesson.title}"')
     return None
+
+
+def _lesson_step(lesson, reason, status='not_started'):
+    return NextStep(
+        kind='lesson',
+        reason=reason,
+        data={
+            'lesson_id': lesson.id,
+            'lesson_title': lesson.title,
+            'lesson_type': lesson.type,
+            'module_number': lesson.module.number,
+            'status': status,
+        },
+        estimated_minutes=_lesson_minutes(lesson.type),
+    )
 
 
 def _check_srs_due(user_id: int, db) -> Optional[NextStep]:
@@ -244,7 +207,7 @@ def _check_srs_due(user_id: int, db) -> Optional[NextStep]:
 
 def _check_writing_suggestion(user_id: int, db) -> Optional[NextStep]:
     """Suggest writing practice when the user hasn't written in over 2 days."""
-    from app.curriculum.models import LessonProgress, Lessons, UserWritingAttempt
+    from app.curriculum.models import LessonProgress, Lessons, Module, UserWritingAttempt
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     threshold = now - timedelta(days=_WRITING_SUGGEST_AFTER_DAYS)
@@ -271,7 +234,9 @@ def _check_writing_suggestion(user_id: int, db) -> Optional[NextStep]:
     # the find_next_lesson navigation machinery.
     writing_lesson = (
         db.session.query(Lessons)
+        .join(Module, Module.id == Lessons.module_id)
         .filter(
+            Module.is_published,
             Lessons.type.in_(list(_WRITING_LESSON_TYPES)),
             Lessons.id.notin_(db.session.query(completed_lesson_ids.c.lesson_id)),
         )

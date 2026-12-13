@@ -50,13 +50,6 @@ def _make_mock_lesson(lesson_id=1, title='Test Lesson', lesson_type='grammar', o
     return m
 
 
-def _make_mock_module(module_id=1, number=1):
-    m = MagicMock()
-    m.id = module_id
-    m.number = number
-    return m
-
-
 def _make_mock_db():
     db = MagicMock()
     scalar_mock = MagicMock()
@@ -68,136 +61,43 @@ def _make_mock_db():
 # ── Priority 1: unfinished lesson ────────────────────────────────────────────
 
 class TestCheckUnfinishedLesson:
-    def test_returns_lesson_when_in_progress(self, app):
-        """In-progress lesson is returned as highest priority."""
-        with app.app_context():
-            from app.daily_plan.next_step import _check_unfinished_lesson
+    @pytest.fixture
+    def lesson_pair(self, db_session, test_module):
+        from app.curriculum.models import Lessons
 
-            mock_progress = MagicMock()
-            mock_progress.lesson_id = 42
+        lessons = [
+            Lessons(module=test_module, number=number, type='grammar', title=title)
+            for number, title in enumerate(('Present Simple', 'Past Simple'), 1)
+        ]
+        db_session.add_all(lessons)
+        db_session.flush()
+        return lessons
 
-            mock_lesson = _make_mock_lesson(lesson_id=42, title='Present Simple')
-            mock_module = _make_mock_module(number=2)
+    @pytest.mark.parametrize(
+        ('statuses', 'number', 'status'),
+        [
+            (('in_progress',), 1, 'in_progress'),
+            (('completed',), 2, 'not_started'),
+            (('completed', 'completed'), None, None),
+            ((), 1, 'not_started'),
+        ],
+    )
+    def test_selects_current_lesson(self, db_session, test_user, lesson_pair, statuses, number, status):
+        from app.curriculum.models import LessonProgress
+        from app.daily_plan.next_step import _check_unfinished_lesson
+        from app.utils.db import db
 
-            db = _make_mock_db()
-
-            with patch('app.curriculum.models.LessonProgress') as MockLP, \
-                 patch('app.curriculum.models.Lessons') as MockL, \
-                 patch('app.curriculum.models.Module') as MockM:
-
-                MockLP.query.filter_by.return_value.order_by.return_value.first.return_value = mock_progress
-                MockL.query.get.return_value = mock_lesson
-                MockM.query.get.return_value = mock_module
-
-                step = _check_unfinished_lesson(1, db)
-
-            assert step is not None
-            assert step.kind == 'lesson'
-            assert step.data['lesson_id'] == 42
-            assert step.data['status'] == 'in_progress'
-            assert 'Present Simple' in step.reason
-
-    def test_returns_next_lesson_after_last_completed(self, app):
-        """When no in-progress lesson exists, returns the next available lesson."""
-        with app.app_context():
-            from app.daily_plan.next_step import _check_unfinished_lesson
-
-            mock_completed_progress = MagicMock()
-            mock_completed_progress.lesson_id = 10
-
-            current_lesson = _make_mock_lesson(lesson_id=10, order=1, module_id=1)
-            next_lesson = _make_mock_lesson(lesson_id=11, title='Past Simple', order=2, module_id=1)
-            mock_module = _make_mock_module(number=1)
-
-            db = _make_mock_db()
-
-            with patch('app.curriculum.models.LessonProgress') as MockLP, \
-                 patch('app.curriculum.models.Lessons') as MockL, \
-                 patch('app.curriculum.models.Module') as MockM:
-
-                # Use col mocks so SQLAlchemy-style comparisons (order > x) don't raise TypeError
-                MockL.order = _make_col_mock()
-                MockL.module_id = _make_col_mock()
-                MockL.number = _make_col_mock()
-
-                # First call: no in_progress, second call: last completed
-                MockLP.query.filter_by.return_value.order_by.return_value.first.side_effect = [
-                    None,
-                    mock_completed_progress,
-                ]
-                MockL.query.get.return_value = current_lesson
-                MockM.query.get.return_value = mock_module
-                MockL.query.filter.return_value.order_by.return_value.first.return_value = next_lesson
-
-                step = _check_unfinished_lesson(1, db)
-
-            assert step is not None
-            assert step.kind == 'lesson'
-            assert step.data['lesson_id'] == 11
-
-    def test_returns_none_when_all_lessons_done(self, app):
-        """Returns None when no next lesson exists in any module."""
-        with app.app_context():
-            from app.daily_plan.next_step import _check_unfinished_lesson
-
-            mock_progress = MagicMock()
-            mock_progress.lesson_id = 99
-
-            current_lesson = _make_mock_lesson(lesson_id=99, order=5, module_id=1)
-            mock_module = _make_mock_module(number=1)
-
-            db = _make_mock_db()
-
-            with patch('app.curriculum.models.LessonProgress') as MockLP, \
-                 patch('app.curriculum.models.Lessons') as MockL, \
-                 patch('app.curriculum.models.Module') as MockM:
-
-                MockL.order = _make_col_mock()
-                MockL.module_id = _make_col_mock()
-                MockL.number = _make_col_mock()
-                MockM.number = _make_col_mock()
-                MockM.level_id = _make_col_mock()
-
-                MockLP.query.filter_by.return_value.order_by.return_value.first.side_effect = [
-                    None,
-                    mock_progress,
-                ]
-                MockL.query.get.return_value = current_lesson
-                MockM.query.get.return_value = mock_module
-                # No next lesson in same module
-                MockL.query.filter.return_value.order_by.return_value.first.return_value = None
-                # No next module
-                MockM.query.filter.return_value.order_by.return_value.first.return_value = None
-
-                step = _check_unfinished_lesson(1, db)
-
-            assert step is None
-
-    def test_cold_start_suggests_first_lesson(self, app):
-        """Cold-start user (no lessons ever) sees the first lesson suggested."""
-        with app.app_context():
-            from app.daily_plan.next_step import _check_unfinished_lesson
-
-            first_module = _make_mock_module(number=1)
-            first_lesson = _make_mock_lesson(lesson_id=1, title='Введение', lesson_type='text', order=1)
-
-            db = _make_mock_db()
-
-            with patch('app.curriculum.models.LessonProgress') as MockLP, \
-                 patch('app.curriculum.models.Lessons') as MockL, \
-                 patch('app.curriculum.models.Module') as MockM:
-
-                # No in_progress, no completed
-                MockLP.query.filter_by.return_value.order_by.return_value.first.return_value = None
-                MockM.query.order_by.return_value.first.return_value = first_module
-                MockL.query.filter_by.return_value.order_by.return_value.first.return_value = first_lesson
-
-                step = _check_unfinished_lesson(1, db)
-
-            assert step is not None
-            assert step.kind == 'lesson'
-            assert step.data['status'] == 'not_started'
-            assert 'Введение' in step.reason
+        db_session.add_all([
+            LessonProgress(user_id=test_user.id, lesson_id=lesson.id, status=state)
+            for lesson, state in zip(lesson_pair, statuses)
+        ])
+        result = _check_unfinished_lesson(test_user.id, db)
+        if number is None:
+            assert result is None
+        else:
+            assert result.kind == 'lesson'
+            assert result.data['lesson_id'] == lesson_pair[number - 1].id
+            assert result.data['status'] == status
 
 
 # ── Priority 2: SRS due ───────────────────────────────────────────────────────
@@ -251,7 +151,7 @@ class TestCheckWritingSuggestion:
         q2 = MagicMock()  # LessonProgress subquery
 
         q3 = MagicMock()  # Lessons query
-        q3.filter.return_value.order_by.return_value.first.return_value = writing_lesson
+        q3.join.return_value.filter.return_value.order_by.return_value.first.return_value = writing_lesson
 
         q4 = MagicMock()  # inner notin_ subquery
 

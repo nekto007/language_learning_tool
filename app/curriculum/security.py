@@ -170,7 +170,7 @@ def check_lesson_access(lesson_id: int) -> bool:
 
     # Get the lesson
     lesson = Lessons.query.get(lesson_id)
-    if not lesson:
+    if not lesson_is_visible(lesson, current_user):
         return False
 
     # Module-level prerequisites must always be satisfied — even if the user
@@ -178,6 +178,14 @@ def check_lesson_access(lesson_id: int) -> bool:
     # otherwise bypass checkpoints via direct URL on lesson 2+).
     if not check_module_access(lesson.module_id):
         return False
+
+    from app.curriculum.progression import user_course_floor
+    from app.utils.db import db
+
+    if getattr(current_user, 'course_entry_module_id', None) is not None:
+        floor = user_course_floor(current_user.id, db)
+        if floor.entry is not None and floor.skips(lesson.module):
+            return True
 
     # Already completed lessons are always accessible (for review)
     own_progress = LessonProgress.query.filter_by(
@@ -190,7 +198,6 @@ def check_lesson_access(lesson_id: int) -> bool:
         return True
 
     from app.daily_plan.quiz_corrections import pending_correction_blocks_lesson
-    from app.utils.db import db
 
     if pending_correction_blocks_lesson(current_user.id, lesson, db):
         return False
@@ -241,88 +248,29 @@ def check_module_access(module_id: int) -> bool:
     if getattr(current_user, 'is_admin', False):
         return True
 
-    # Get the module
-    module = Module.query.get(module_id)
-    if not module:
-        return False
+    from app.curriculum.progression import CourseProgression
+    from app.utils.db import db
 
-    # Explicit prerequisites (declared in Module.prerequisites JSON) must always
-    # be satisfied — even if the user already touched a lesson in this module.
-    # This protects against bypass via direct lesson URL after a stray progress
-    # row was created.
-    #
-    # Pass the user's placement floor (onboarding_level order) so the gate
-    # matches the plan spine: find_next_lesson_linear surfaces lessons using
-    # check_prerequisites(min_level_order=...), so a placement-test C1 student
-    # is offered C1 lessons whose below-placement (e.g. B1) prereqs are skipped.
-    # Without the same floor here the gate would 403/redirect the very lesson
-    # the plan just offered.
-    if module.prerequisites:
-        from app.daily_plan.linear.progression import _user_min_level_order
-        from app.utils.db import db
+    return CourseProgression(current_user.id, db).allows(db.session.get(Module, module_id))
 
-        min_order = _user_min_level_order(current_user.id, db)
-        accessible, _reasons = module.check_prerequisites(
-            current_user.id, min_level_order=min_order,
-        )
-        if not accessible:
-            return False
 
-    # Check if user has started any lesson in this module
-    module_progress = LessonProgress.query.filter_by(
-        user_id=current_user.id
-    ).join(Lessons).filter(
-        Lessons.module_id == module_id
-    ).first()
+def module_is_visible(module, user):
+    return module is not None and (getattr(user, 'is_admin', False) or module.is_published)
 
-    # If user has progress in this module, they can access it
-    if module_progress:
-        return True
 
-    # Check if this is the first module in a level
-    first_module = Module.query.filter_by(
-        level_id=module.level_id
-    ).order_by(Module.number).first()
+def lesson_is_visible(lesson, user):
+    return lesson is not None and module_is_visible(lesson.module, user)
 
-    # Guard against an empty level (no modules) — first_module can be None
-    # (audit E-039).
-    #
-    # NB (audit E-038): the first module of ANY level is auto-accessible, which
-    # does NOT verify the previous CEFR level is complete. This is intentional
-    # for placement users (onboarding floor lets them start mid-spine without a
-    # 403 — see _user_min_level_order). The safeguard against a B1 user jumping
-    # to C2's first module is that higher-level ENTRY modules must carry
-    # Module.prerequisites; adding a hard previous-level check here would
-    # re-break placement access, so it is deliberately left to prereqs data.
-    if first_module is not None and module.id == first_module.id:
-        return True
 
-    # Check if user has completed the previous module (80% threshold). Find it
-    # by the greatest number < this one rather than strictly number-1, so a gap
-    # in module numbering (1,2,4) doesn't make module 4 unreachable (E-039).
-    if module.number and module.number > 1:
-        prev_module = Module.query.filter(
-            Module.level_id == module.level_id,
-            Module.number < module.number,
-        ).order_by(Module.number.desc()).first()
+def lesson_or_404(lesson_id):
+    lesson = Lessons.query.get(lesson_id)
+    if not lesson_is_visible(lesson, current_user):
+        abort(404)
+    return lesson
 
-        if prev_module:
-            # Check completion percentage of previous module
-            total_lessons = Lessons.query.filter_by(module_id=prev_module.id).count()
-            completed_count = LessonProgress.query.filter_by(
-                user_id=current_user.id,
-                status='completed'
-            ).join(Lessons).filter(
-                Lessons.module_id == prev_module.id
-            ).count()
 
-            completion_percentage = (completed_count / total_lessons * 100) if total_lessons > 0 else 0
-            
-            # Require 80% completion to unlock next module
-            if completion_percentage >= 80:
-                return True
-
-    return False
+def visible_modules(query, user):
+    return query if getattr(user, 'is_admin', False) else query.filter(Module.is_published)
 
 
 def _is_api_request() -> bool:
@@ -353,7 +301,7 @@ def require_lesson_access(f):
             abort(400, "Lesson ID is required")
 
         lesson = Lessons.query.get(lesson_id)
-        if not lesson:
+        if not lesson_is_visible(lesson, current_user):
             if _is_api_request():
                 return jsonify({'success': False, 'error': 'Lesson not found'}), 404
             abort(404)
@@ -417,6 +365,8 @@ def require_module_access(f):
         if not module_id:
             abort(400, "Module ID is required")
 
+        if not module_is_visible(Module.query.get(module_id), current_user):
+            abort(404)
         if not check_module_access(module_id):
             abort(403, "You don't have access to this module")
 

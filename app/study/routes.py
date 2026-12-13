@@ -295,7 +295,9 @@ def vocab_map():
     started_by_module = {row.module_id: row.started for row in started_rows}
 
     # 4. Assemble stats per module ordered by level then module number
-    modules = Module.query.join(CEFRLevel).order_by(CEFRLevel.order, Module.number).all()
+    from app.curriculum.security import visible_modules
+
+    modules = visible_modules(Module.query, current_user).join(CEFRLevel).order_by(CEFRLevel.order, Module.number).all()
 
     module_stats = []
     for module in modules:

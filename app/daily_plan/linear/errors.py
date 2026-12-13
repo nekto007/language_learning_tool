@@ -103,7 +103,7 @@ def current_error_revision_clause():
     A correlated scalar query avoids multiplying logs and keeps the callers'
     query/filter chains unchanged.
     """
-    from app.curriculum.models import Lessons
+    from app.curriculum.models import Lessons, Module
 
     revision = (
         select(Lessons.content['guided_catalog_digest'].as_string())
@@ -117,7 +117,16 @@ def current_error_revision_clause():
     not_superseded = func.coalesce(
         QuizErrorLog.question_payload['quiz_superseded'].as_boolean(), False,
     ).is_(False)
-    return (func.coalesce(revision, '') == func.coalesce(logged_revision, '')) & not_superseded
+    published = (
+        select(Lessons.id).join(Module)
+        .where(Lessons.id == QuizErrorLog.lesson_id, Module.is_published)
+        .correlate(QuizErrorLog).exists()
+    )
+    return (
+        (func.coalesce(revision, '') == func.coalesce(logged_revision, ''))
+        & not_superseded
+        & (QuizErrorLog.lesson_id.is_(None) | published)
+    )
 
 
 def _unresolved_question_indices(

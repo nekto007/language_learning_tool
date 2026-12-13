@@ -11,7 +11,7 @@ from sqlalchemy.orm import joinedload
 
 from app.curriculum.lesson_urls import canonical_plan_url
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-from app.curriculum.security import require_lesson_access
+from app.curriculum.security import lesson_or_404, require_lesson_access, visible_modules
 from app.utils.db import db
 
 logger = logging.getLogger(__name__)
@@ -44,10 +44,9 @@ def search():
     pattern = f'%{q}%'
 
     # Search lessons by title (joined with module and level for context)
+    lessons = Lessons.query.join(Module).join(CEFRLevel)
     lesson_results = (
-        Lessons.query
-        .join(Module, Lessons.module_id == Module.id)
-        .join(CEFRLevel, Module.level_id == CEFRLevel.id)
+        visible_modules(lessons, current_user)
         .filter(Lessons.title.ilike(pattern))
         .options(
             joinedload(Lessons.module).joinedload(Module.level)
@@ -341,21 +340,28 @@ def phrase_review_session():
     )
 
 
-@learn_bp.route('/<string:level_code>/')
+def _learn_slash_redirect():
+    parts = urlsplit(request.full_path)
+    canonical = parts._replace(path=request.script_root + parts.path + '/')
+    return redirect(canonical.geturl(), code=308)
+
+
+@learn_bp.route('/<string:level_code>/', strict_slashes=False)
 @login_required
 def learn_by_level(level_code):
     """Страница уровня: /learn/a1/, /learn/a2/ и т.д."""
-    from app.curriculum.routes.public import PUBLIC_CEFR_CODES
+    from app.curriculum.routes.public import PUBLIC_COURSE_CODES
     from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
 
     # Валидация и нормализация кода уровня
     level_code_upper = level_code.upper()
-    if level_code_upper not in PUBLIC_CEFR_CODES:
+    if level_code_upper not in PUBLIC_COURSE_CODES:
         flash('Уровень не найден', 'error')
         return redirect(url_for('learn.learn_index'))
-
-    # Получаем уровень из БД
-    level = CEFRLevel.query.filter_by(code=level_code_upper).first_or_404()
+    levels = visible_modules(CEFRLevel.query.join(Module), current_user)
+    level = levels.filter(CEFRLevel.code == level_code_upper).first_or_404()
+    if not request.path.endswith('/'):
+        return _learn_slash_redirect()
 
     try:
         # Получаем все данные через существующий сервис и фильтруем
@@ -409,20 +415,21 @@ def learn_by_level(level_code):
         return redirect(url_for('learn.learn_index'))
 
 
-@learn_bp.route('/<string:level_code>/module-<int:module_number>/')
+@learn_bp.route('/<string:level_code>/module-<int:module_number>/', strict_slashes=False)
 @login_required
 def learn_by_module(level_code, module_number):
     """Страница модуля: /learn/a1/module-1/ - показывает список уроков модуля"""
-    # Валидация уровня
     level_code_upper = level_code.upper()
-    if not CEFRLevel.query.filter_by(code=level_code_upper).first():
-        abort(404)
+    modules = visible_modules(Module.query, current_user)
+    module = (
+        modules.options(joinedload(Module.lessons)).join(CEFRLevel)
+        .filter(CEFRLevel.code == level_code_upper, Module.number == module_number)
+        .order_by(Module.is_published.desc(), Module.id)
+        .first_or_404()
+    )
 
-    # Находим модуль — eager-load lessons to avoid lazy N+1 on module.lessons
-    module = Module.query.options(joinedload(Module.lessons)).join(CEFRLevel).filter(
-        CEFRLevel.code == level_code_upper,
-        Module.number == module_number
-    ).first_or_404()
+    if not request.path.endswith('/'):
+        return _learn_slash_redirect()
 
     # Сортируем уроки по номеру
     sorted_lessons = sorted(module.lessons, key=lambda row: (row.number, row.id))
@@ -441,33 +448,34 @@ def learn_by_module(level_code, module_number):
     # Создаём словарь прогресса
     user_lesson_progress = {p.lesson_id: p for p in user_progress}
 
-    # Module-level access info (prerequisite module name + required score)
+    # Resolve module locks once for the page, including a final at a level boundary.
     module_lock_reason = None
-    if module.number > 1:
-        prev_module = Module.query.filter_by(
-            level_id=module.level_id, number=module.number - 1
-        ).first()
-        if prev_module:
-            from app.curriculum.security import check_module_access
-            if not check_module_access(module.id):
-                total = Lessons.query.filter_by(module_id=prev_module.id).count()
-                completed = LessonProgress.query.filter_by(
-                    user_id=current_user.id, status='completed'
-                ).join(Lessons).filter(Lessons.module_id == prev_module.id).count()
-                pct = round(completed / total * 100) if total > 0 else 0
-                module_lock_reason = {
-                    'prev_module_title': prev_module.title,
-                    'prev_module_number': prev_module.number,
-                    'required_pct': 80,
-                    'current_pct': pct,
-                }
+    placed_past_module = False
+    if not current_user.is_admin:
+        from app.curriculum.progression import CourseProgression
+
+        route = CourseProgression(current_user.id, db)
+        placed_past_module = route.floor.entry is not None and route.floor.skips(module)
+        reasons = route.blockers(module)
+        if reasons:
+            module_lock_reason = ' '.join(reasons)
+        elif module.number > 1 and not route.allows(module):
+            prev_module = Module.query.filter(
+                Module.is_published, Module.level_id == module.level_id, Module.number < module.number,
+            ).order_by(Module.number.desc()).first()
+            if prev_module is not None:
+                progress = prev_module._get_module_completion(current_user.id, prev_module.id)
+                module_lock_reason = (
+                    f'Завершите модуль {prev_module.number}: {prev_module.title} '
+                    f'({progress["progress_percent"]}% из 80% нужных)'
+                )
 
     # Экстерн доступен на открытом, не завершённом модуле с достаточным
     # пулом вопросов. Дешёвый путь: completion из уже загруженного
     # прогресса, вопросы из eager-loaded уроков, +1 query на попытки —
     # страница модуля держит бюджет запросов (test_n1_performance).
     test_out_available = False
-    if module_lock_reason is None:
+    if module_lock_reason is None and module.curriculum_version == 1:
         try:
             from app.curriculum.services.test_out import (
                 TEST_OUT_MIN_QUESTIONS,
@@ -503,6 +511,7 @@ def learn_by_module(level_code, module_number):
         lessons=sorted_lessons,
         user_lesson_progress=user_lesson_progress,
         module_lock_reason=module_lock_reason,
+        placed_past_module=placed_past_module,
         admin_preview=getattr(current_user, 'is_admin', False),
         test_out_available=test_out_available,
         rehearsal_available=rehearsal_available,
@@ -565,11 +574,17 @@ def _course_entry_redirect(lesson: Lessons) -> Response | None:
     return None
 
 
-@learn_bp.route('/<int:lesson_id>/', methods=['GET', 'POST'])
+@learn_bp.route('/<int:lesson_id>/', methods=['GET', 'POST'], strict_slashes=False)
 @login_required
 def lesson_by_id(lesson_id: int) -> Response | str:
+    if not request.path.endswith('/'):
+        lesson_or_404(lesson_id)
+        return _learn_slash_redirect()
+
     if request.method in ('GET', 'HEAD'):
-        lesson = Lessons.query.get_or_404(lesson_id)
+        lesson = lesson_or_404(lesson_id)
+        if current_user.is_admin and not lesson.module.is_published:
+            return _render_lesson_by_id(lesson_id=lesson_id)
         progress = LessonProgress.query.with_entities(LessonProgress.status).filter_by(
             user_id=current_user.id, lesson_id=lesson_id,
         ).first()

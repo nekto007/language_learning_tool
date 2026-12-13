@@ -191,7 +191,7 @@ def c(monkeypatch):
         type="sentence_completion",
         title="Native lesson",
         content={"items": [{"prompt": "I", "answer": "am here."}]},
-        module=SimpleNamespace(level=SimpleNamespace(code="A1")),
+        module=SimpleNamespace(level=SimpleNamespace(code="A1"), is_published=True),
         module_id=1,
         collection_id=None,
         number=1,
@@ -202,6 +202,7 @@ def c(monkeypatch):
         lesson,
         session.query(Progress).filter_by(user_id=7, lesson_id=42).first(),
     )
+    monkeypatch.setattr(lessons, "visible_native_lesson", lambda lid: lesson)
     monkeypatch.setattr(lessons, "_lesson_and_progress", lookup)
     monkeypatch.setattr(cards, "_lesson", lookup)
     monkeypatch.setattr(lessons, "_guard_plan", lambda *a: None)

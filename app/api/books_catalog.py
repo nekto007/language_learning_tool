@@ -53,7 +53,7 @@ def _plan_excerpt_book(book: Book) -> bool:
 def _level_window_codes(user_level_code: str) -> list[str]:
     """Return CEFR codes within ±1 of the user's level, ordered by ``order``."""
     user_order = _cefr_code_to_order(user_level_code, db)
-    if user_order < 0:
+    if user_order is None:
         # Unknown user level — fall back to all books.
         rows = db.session.query(CEFRLevel.code).order_by(CEFRLevel.order.asc()).all()
         return [row[0] for row in rows]

@@ -335,7 +335,7 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
     again at overlay time, because the snapshot froze the answer at 02:00:
 
     * ``reading`` — book access (DP-033),
-    * ``curriculum`` — the lesson row still exists (DP-005),
+    * ``curriculum`` — the lesson still exists in the published course (DP-005),
     * ``srs:deck_quiz`` — the decks still hold quizzable words (DP-044),
     * ``word_set_quiz`` — the set is still published (item 15 filler).
 
@@ -384,7 +384,7 @@ def _curriculum_lesson_unreachable(
     item: dict[str, Any],
     db: Any,
 ) -> bool:
-    """True when the frozen curriculum slot points at a lesson that is gone.
+    """True when the frozen curriculum slot points at a deleted or unpublished lesson.
 
     An admin deleting a lesson (or a module, cascading into its lessons) mid-day
     leaves the snapshot pointing at a deleted lesson → 404, while
@@ -412,7 +412,8 @@ def _curriculum_lesson_unreachable(
     try:
         from app.curriculum.models import Lessons
 
-        if db.session.get(Lessons, lesson_id_int) is not None:
+        lesson = db.session.get(Lessons, lesson_id_int)
+        if lesson is not None and lesson.module is not None and lesson.module.is_published:
             return False
     except Exception:
         logger.warning(
@@ -421,7 +422,7 @@ def _curriculum_lesson_unreachable(
         )
         return False
     logger.warning(
-        "snapshot curriculum slot dropped user=%s lesson=%s reason=lesson_deleted",
+        "snapshot curriculum slot dropped user=%s lesson=%s reason=lesson_unavailable",
         user_id, lesson_id_int,
     )
     return True

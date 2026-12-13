@@ -111,26 +111,23 @@ def init_template_utils(app):
         """Инжектирует данные о курсах в шаблоны"""
 
         def get_cefr_levels():
-            from app.curriculum.models import CEFRLevel
-            from app.curriculum.routes.public import PUBLIC_CEFR_CODES
-            return (
-                CEFRLevel.query
-                .filter(CEFRLevel.code.in_(PUBLIC_CEFR_CODES))
-                .order_by(CEFRLevel.order)
-                .all()
-            )
+            from app.curriculum.routes.public import public_course_levels
+
+            return public_course_levels().all()
 
         def get_user_lessons():
             from flask_login import current_user
 
-            from app.curriculum.models import LessonProgress, Lessons
+            from app.curriculum.models import LessonProgress, Lessons, Module
+            from app.curriculum.security import visible_modules
 
             if not current_user.is_authenticated:
                 return []
 
             # Получаем 5 последних активных уроков пользователя
-            lessons = Lessons.query.join(
-                LessonProgress, Lessons.id == LessonProgress.lesson_id
+            lessons = visible_modules(
+                Lessons.query.join(LessonProgress, Lessons.id == LessonProgress.lesson_id).join(Module),
+                current_user,
             ).filter(
                 LessonProgress.user_id == current_user.id,
                 LessonProgress.status == 'in_progress'
@@ -145,6 +142,7 @@ def init_template_utils(app):
             from flask_login import current_user
 
             from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+            from app.curriculum.security import visible_modules
 
             if not current_user.is_authenticated:
                 return []
@@ -155,7 +153,7 @@ def init_template_utils(app):
             result = []
             for level in levels:
                 # Получаем все уроки для этого уровня
-                level_modules = Module.query.filter_by(level_id=level.id).all()
+                level_modules = visible_modules(Module.query, current_user).filter_by(level_id=level.id).all()
                 module_ids = [m.id for m in level_modules]
 
                 if not module_ids:
@@ -249,10 +247,11 @@ def init_template_utils(app):
             if not current_user.is_authenticated:
                 return None
             try:
-                from app.curriculum.models import LessonProgress, Lessons
-                progress = LessonProgress.query.filter_by(
-                    user_id=current_user.id,
-                    status='in_progress'
+                from app.curriculum.models import LessonProgress, Lessons, Module
+                from app.curriculum.security import visible_modules
+
+                progress = visible_modules(LessonProgress.query.join(Lessons).join(Module), current_user).filter(
+                    LessonProgress.user_id == current_user.id, LessonProgress.status == 'in_progress',
                 ).order_by(LessonProgress.last_activity.desc()).first()
                 if progress:
                     lesson = Lessons.query.get(progress.lesson_id)

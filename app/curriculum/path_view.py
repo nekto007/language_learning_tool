@@ -438,11 +438,6 @@ def _build_challenge_segment(
 # ─── Preview segment ────────────────────────────────────────────────
 
 
-def _user_min_order(user_id: int, db: Any) -> int:
-    from app.daily_plan.linear.progression import _user_min_level_order
-    return _user_min_level_order(user_id, db)
-
-
 def get_curriculum_preview(
     user_id: int, db: Any, limit: int = PREVIEW_DEFAULT_LIMIT,
 ) -> list[Lessons]:
@@ -456,7 +451,10 @@ def get_curriculum_preview(
     has a sense of what's coming next. NEVER appends plan-context query
     params to URLs — preview opens in catalog flow.
     """
-    min_order = _user_min_order(user_id, db)
+    from app.curriculum.progression import CourseProgression, module_position, spine_position
+
+    route = CourseProgression(user_id, db)
+    blocker = route.first_unfinished_v2
     completed_subq = (
         db.session.query(LessonProgress.lesson_id)
         .filter(
@@ -470,7 +468,9 @@ def get_curriculum_preview(
         .join(Module, Module.id == Lessons.module_id)
         .join(CEFRLevel, CEFRLevel.id == Module.level_id)
         .filter(
-            CEFRLevel.order >= min_order,
+            Module.is_published,
+            route.floor.includes(),
+            *([spine_position() <= module_position(blocker)] if blocker else []),
             Lessons.id.notin_(db.session.query(completed_subq.c.lesson_id)),
         )
         .order_by(
@@ -495,10 +495,10 @@ def _get_recent_completed_lessons(
     """
     rows = (
         db.session.query(Lessons)
-        .join(LessonProgress, LessonProgress.lesson_id == Lessons.id)
+        .join(LessonProgress, LessonProgress.lesson_id == Lessons.id).join(Module)
         .filter(
             LessonProgress.user_id == user_id,
-            LessonProgress.status == 'completed',
+            LessonProgress.status == 'completed', Module.is_published,
         )
         .order_by(LessonProgress.completed_at.desc().nullslast())
         .limit(limit)
@@ -521,46 +521,22 @@ def _get_browseable_lessons(
     Final guarantee: if the curriculum has ANY lessons at all, the
     preview tail is populated. Only returns empty when the DB is bare.
     """
-    from app.daily_plan.linear.progression import _user_min_level_order
-    try:
-        min_order = _user_min_level_order(user_id, db)
-    except Exception:
-        min_order = 0
+    from app.curriculum.progression import user_course_floor
 
-    def _query(min_level: int):
-        try:
-            return (
-                db.session.query(Lessons)
-                .join(Module, Module.id == Lessons.module_id)
-                .join(CEFRLevel, CEFRLevel.id == Module.level_id)
-                .filter(CEFRLevel.order >= min_level)
-                .order_by(
-                    CEFRLevel.order.asc(),
-                    Module.number.asc(),
-                    Lessons.number.asc(),
-                    Lessons.id.asc(),
-                )
-                .limit(limit)
-                .all()
-            )
-        except Exception:
-            logger.warning('browseable_lessons: query failed (min=%s)', min_level, exc_info=True)
-            return []
-
-    # Pass 1: respect user's level (typical case).
-    results = _query(min_order)
-    if results:
-        return results
-
-    # Pass 2: drop the level filter. C1-user with no C1 content still
-    # gets to click something rather than stare at blank space.
-    if min_order > 0:
-        logger.info(
-            "browseable_lessons user=%s: nothing at level order>=%d, falling back to any level",
-            user_id, min_order,
+    def query(*filters):
+        return (
+            db.session.query(Lessons).join(Module).join(CEFRLevel)
+            .filter(Module.is_published, *filters)
+            .order_by(CEFRLevel.order, Module.number, Lessons.number, Lessons.id)
+            .limit(limit).all()
         )
-        results = _query(0)
-    return results
+
+    try:
+        floor = user_course_floor(user_id, db)
+        return query(floor.includes()) or query()
+    except Exception:
+        logger.warning('browseable_lessons: query failed', exc_info=True)
+        return []
 
 
 def _build_preview_segment(

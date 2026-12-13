@@ -67,9 +67,9 @@ def _find_next_listening_lesson(user_id: int, db: Any) -> Optional[Lessons]:
     curriculum lesson. Returns ``None`` when no eligible listening
     lesson remains.
     """
-    from app.daily_plan.linear.progression import _user_min_level_order
+    from app.curriculum.progression import CourseProgression
 
-    min_order = _user_min_level_order(user_id, db)
+    route = CourseProgression(user_id, db)
 
     completed_subq = (
         db.session.query(LessonProgress.lesson_id)
@@ -85,7 +85,7 @@ def _find_next_listening_lesson(user_id: int, db: Any) -> Optional[Lessons]:
         .join(Module, Module.id == Lessons.module_id)
         .join(CEFRLevel, CEFRLevel.id == Module.level_id)
         .filter(
-            CEFRLevel.order >= min_order,
+            Module.is_published, route.floor.includes(),
             Lessons.type.in_(list(_LISTENING_LESSON_TYPES)),
             Lessons.id.notin_(db.session.query(completed_subq.c.lesson_id)),
         )
@@ -103,8 +103,7 @@ def _find_next_listening_lesson(user_id: int, db: Any) -> Optional[Lessons]:
         module = lesson.module
         if module is None:
             continue
-        accessible, _ = module.check_prerequisites(user_id, min_level_order=min_order)
-        if accessible:
+        if not route.blockers(module):
             return lesson
     return None
 

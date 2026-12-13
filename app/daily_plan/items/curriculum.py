@@ -18,11 +18,10 @@ from typing import Any, Optional
 
 from sqlalchemy import func
 
-from app.curriculum.models import LessonProgress, Lessons
+from app.curriculum.models import LessonProgress, Lessons, Module
 from app.daily_plan.items import PlanItem
 from app.daily_plan.linear.context import LinearSlotKind, build_slot_url
 from app.daily_plan.linear.progression import (
-    _user_min_level_order,
     find_next_lesson_linear,
     get_spine_upcoming,
 )
@@ -265,7 +264,8 @@ def get_curriculum_lessons_completed_today(
 
     rows = (
         db.session.query(Lessons)
-        .filter(Lessons.id.in_(ordered_ids))
+        .join(Module)
+        .filter(Lessons.id.in_(ordered_ids), Module.is_published)
         .all()
     )
     by_id = {row.id: row for row in rows}
@@ -564,73 +564,6 @@ def build_curriculum_item(
     )
 
 
-def _module_accessible_for_user(
-    user_id: int, module: Any, db: Any, min_order: int,
-) -> bool:
-    """Queue-side replica of ``check_module_access`` (``app/curriculum/security.py``).
-
-    The route gate reads the request-scoped ``current_user`` and cannot be
-    called at plan-assembly time, so its full rule set is mirrored here for a
-    given ``user_id``. ``check_prerequisites`` alone (explicit
-    ``Module.prerequisites`` JSON) is **not** sufficient: most modules carry no
-    explicit prereqs and rely entirely on the implicit *previous module ≥80%*
-    rule. Gating on prereqs only would let the queue surface next-module
-    lessons that ``check_module_access`` then 403s on click (dead links).
-    Rules, in route order: explicit prereqs satisfied → has progress in module
-    → first module of its level → previous module ≥80% complete.
-    """
-    from app.curriculum.models import Module
-
-    if module is None:
-        return True
-
-    # 1. Explicit prerequisites (declared in Module.prerequisites JSON) — uses
-    #    the placement floor so a placement-test user isn't gated on below-floor
-    #    prereqs (matches the route and find_next_lesson_linear).
-    if getattr(module, 'prerequisites', None):
-        ok, _reasons = module.check_prerequisites(user_id, min_level_order=min_order)
-        if not ok:
-            return False
-
-    # 2. User already has progress in this module → accessible.
-    has_progress = db.session.query(LessonProgress.id).join(
-        Lessons, LessonProgress.lesson_id == Lessons.id,
-    ).filter(
-        LessonProgress.user_id == user_id,
-        Lessons.module_id == module.id,
-    ).first() is not None
-    if has_progress:
-        return True
-
-    # 3. First module in its level is auto-accessible (forward preview).
-    first_module = Module.query.filter_by(
-        level_id=module.level_id,
-    ).order_by(Module.number).first()
-    if first_module is not None and module.id == first_module.id:
-        return True
-
-    # 4. Previous module (greatest number < this one) must be ≥80% complete.
-    if module.number and module.number > 1:
-        prev_module = Module.query.filter(
-            Module.level_id == module.level_id,
-            Module.number < module.number,
-        ).order_by(Module.number.desc()).first()
-        if prev_module is not None:
-            total_lessons = Lessons.query.filter_by(
-                module_id=prev_module.id,
-            ).count()
-            if total_lessons > 0:
-                completed_count = LessonProgress.query.filter_by(
-                    user_id=user_id, status='completed',
-                ).join(Lessons).filter(
-                    Lessons.module_id == prev_module.id,
-                ).count()
-                if (completed_count / total_lessons * 100) >= 80:
-                    return True
-
-    return False
-
-
 def build_curriculum_queue(
     user_id: int,
     db: Any,
@@ -653,8 +586,9 @@ def build_curriculum_queue(
     lesson the user is about to start, not for every entry in a long list.
 
     ``get_spine_upcoming`` already excludes the anchor and completed lessons
-    but does **not** apply module prerequisite gating, so blocked modules are
-    filtered here (the route would 403/redirect them anyway, but they must not
+    and applies publication and the v2 final gate. Explicit prerequisites and
+    the v1 unlock threshold are checked here (the route would 403/redirect
+    blocked modules anyway, but they must not
     dangle in the list). The prerequisite decision is resolved once per
     ``module_id`` and cached.
 
@@ -674,7 +608,9 @@ def build_curriculum_queue(
         return []
 
     excluded: set[int] = set(exclude_lesson_ids or ())
-    min_order = _user_min_level_order(user_id, db)
+    from app.curriculum.progression import CourseProgression
+
+    route = CourseProgression(user_id, db)
     module_access: dict[int, bool] = {}
     # CEFR levels whose remaining modules are dropped after a hard block — see
     # docstring. A set rather than a single "current" id: CEFRLevel.order has no
@@ -698,7 +634,7 @@ def build_curriculum_queue(
     # batch (e.g. a duplicate-id data anomaly), never normal operation.
     max_batches = 50
     for _ in range(max_batches):
-        upcoming = get_spine_upcoming(user_id, cursor, db, limit=batch_size)
+        upcoming = get_spine_upcoming(user_id, cursor, db, limit=batch_size, route=route)
         if not upcoming:
             break
 
@@ -716,9 +652,7 @@ def build_curriculum_queue(
 
             accessible = module_access.get(module_id)
             if accessible is None:
-                accessible = _module_accessible_for_user(
-                    user_id, module, db, min_order,
-                )
+                accessible = route.allows(module)
                 module_access[module_id] = accessible
             if not accessible:
                 if level_id is not None:

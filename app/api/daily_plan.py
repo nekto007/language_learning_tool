@@ -1599,6 +1599,11 @@ def skip_lesson():
     if lesson is None:
         return api_error('invalid_lesson', 'Lesson not found', 400)
 
+    from app.curriculum.security import lesson_is_visible
+
+    if not lesson_is_visible(lesson, current_user):
+        return api_error('not_found', 'Lesson not found', 404)
+
     from app.curriculum.models import LessonProgress
     from app.daily_plan.quiz_corrections import is_pending_correction
 

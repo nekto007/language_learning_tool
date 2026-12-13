@@ -23,7 +23,7 @@ from app.curriculum.constants import (
 )
 from app.curriculum.lesson_urls import canonical_lesson_url
 from app.curriculum.models import LessonProgress, Lessons
-from app.curriculum.security import require_lesson_access
+from app.curriculum.security import lesson_or_404, require_lesson_access
 from app.curriculum.grading import check_final_test_attempts_exhausted
 from app.curriculum.service import (
     process_final_test_submission,
@@ -189,6 +189,9 @@ def redirect_old_lesson_page() -> Response | None:
         return None
     location = canonical_lesson_url(request.full_path)
     if location != request.full_path:
+        lesson_id = (request.view_args or {}).get('lesson_id')
+        if lesson_id is not None and current_user.is_authenticated:
+            lesson_or_404(lesson_id)
         return redirect(request.script_root + location)
     return None
 

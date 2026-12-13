@@ -5,7 +5,7 @@ from datetime import datetime
 
 from app.achievements.models import UserStatistics
 from app.auth.models import User
-from app.curriculum.models import LessonProgress, Lessons
+from app.curriculum.models import LessonProgress, Lessons, Module
 from app.utils.url_helpers import canonical_external_url, site_url_for, site_url_from_path
 
 VARIABLES = {'name', 'streak', 'next_lesson', 'plan_url'}
@@ -125,7 +125,9 @@ def validate_content(values: dict, channels: tuple[str, ...]) -> dict:
 
 def snapshot(user: User) -> dict:
     stats = UserStatistics.query.filter_by(user_id=user.id).first()
-    progress = (LessonProgress.query.filter_by(user_id=user.id, status='in_progress')
+    progress = (LessonProgress.query.join(Lessons).join(Module).filter(
+                    LessonProgress.user_id == user.id, LessonProgress.status == 'in_progress', Module.is_published,
+                )
                 .order_by(LessonProgress.last_activity.desc(), LessonProgress.lesson_id).first())
     lesson = Lessons.query.get(progress.lesson_id) if progress else None
     return {'name': user.username or 'ученик', 'streak': str(stats.current_streak_days or 0) if stats else '0',
