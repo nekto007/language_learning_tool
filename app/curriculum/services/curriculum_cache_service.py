@@ -362,12 +362,10 @@ class CurriculumCacheService:
         """Invalidate course keys in every worker when the caller commits."""
         from app.admin.site_settings import set_site_setting
         from app.curriculum.cache import COURSE_REVISION_KEY
-        from app.utils.request_cache import _get_cache
+        from app.utils.request_cache import clear_request_cache
 
         set_site_setting(COURSE_REVISION_KEY, uuid4().hex)
-        request_cache = _get_cache()
-        if request_cache is not None:
-            request_cache.clear()
+        clear_request_cache()
 
     @staticmethod
     def invalidate_course_cache():

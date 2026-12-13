@@ -1,16 +1,18 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone
+from threading import Event
 from unittest.mock import patch
 
 import pytest
 from bs4 import BeautifulSoup
 from flask import g
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from app.achievements.models import StreakEvent, UserStatistics
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_pins import check_course_pins, pin_course_positions, preview_course_pins
 from app.admin.services.curriculum_publication import change_level_publication
-from app.admin.services.curriculum_transfer import preview_level_transfer
+from app.admin.services.curriculum_transfer import apply_level_transfer, preview_level_transfer
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.auth.models import User
 from app.books.reading_session import UserReadingSession
@@ -20,7 +22,10 @@ from app.curriculum.models import CEFRLevel, CourseLessonCompletion, LessonAttem
 from app.curriculum.navigation import find_next_lesson
 from app.curriculum.progression import CourseProgression
 from app.curriculum.security import check_lesson_access
+from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
+from app.curriculum.services.progress_service import ProgressService, _lock_progress_writer
 from app.curriculum.transfer_models import CoursePinCheck, CourseTransferBatch, CourseTransferExemption, CourseTransferLearner
+from app.daily_plan.level_utils import get_user_current_cefr_level
 from app.daily_plan.models import DailyPlanLog
 from app.daily_plan.plan import get_daily_plan
 from app.daily_plan.service import compute_day_secured_from_activity, get_daily_plan_unified
@@ -28,6 +33,7 @@ from app.daily_plan.snapshot import SNAPSHOT_VERSION
 from app.feedback.models import Feedback
 from app.grammar_lab.models import GrammarAttempt, GrammarExercise, GrammarTopic, UserGrammarExercise
 from app.notifications.models import Notification
+from app.study.insights_service import get_level_eta
 from app.study.models import ReaderPhrase, UserCardDirection
 from app.utils.db import db
 from app.utils.time_utils import get_user_local_date, get_user_local_day_bounds
@@ -268,6 +274,132 @@ def _level_form(client, target):
     assert response.status_code == 200
     fields = BeautifulSoup(response.text, 'html.parser')
     return url, {'confirm': 'yes', 'preview_token': fields.select_one('input[name=preview_token]')['value']}
+
+
+@pytest.mark.parametrize('operation', ['apply', 'rollback', 'pin'])
+def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, operation):
+    engine = db.engine
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires PostgreSQL row and table locks')
+    monkeypatch.setattr(CurriculumCacheService, 'stage_course_revision', lambda: None)
+    target = level('A2', 1)
+    old, new = module(target, 1), module(target, 1, version=2)
+    admin, user = learner('lock-admin'), learner('lock-learner', 'A2')
+    admin.is_admin = True
+    complete(user, old.lessons[0])
+    db.session.flush()
+    if operation == 'pin':
+        check_course_pins(admin.id)
+    else:
+        user.course_entry_module_id = old.id
+        user.course_entry_is_pin = True
+    db.session.commit()
+    admin_id, user_id, level_id = admin.id, user.id, target.id
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['_user_id'] = admin.get_id()
+        session['_fresh'] = True
+
+    try:
+        if operation == 'apply':
+            url, form = _level_form(client, target)
+        elif operation == 'rollback':
+            batch = apply_level_transfer(level_id, admin_id, preview_level_transfer(target).token, {})
+            db.session.commit()
+            url, form = f'/admin/curriculum/transfer/batches/{batch.id}/rollback', {'confirm': 'yes'}
+        else:
+            url, form = '/admin/curriculum/transfer/pins', {'confirm': 'yes'}
+
+        lesson_id = (new if operation == 'rollback' else old).lessons[1].id
+        db.session.remove()
+        g.pop('_login_user', None)
+        user_locked, submit_progress = Event(), Event()
+        table_locked = Event()
+
+        def finish_lesson():
+            with app.app_context():
+                db.session.execute(text("SET LOCAL statement_timeout = '5s'"))
+                _lock_progress_writer(user_id)
+                user_locked.set()
+                assert submit_progress.wait(10)
+                ProgressService.create_or_update_progress(user_id, lesson_id, status='completed')
+
+        def on_progress_lock(conn, cursor, statement, parameters, context, executemany):
+            if statement.startswith('LOCK TABLE lesson_progress IN SHARE MODE'):
+                table_locked.set()
+                submit_progress.set()
+
+        event.listen(engine, 'after_cursor_execute', on_progress_lock)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                submission = pool.submit(finish_lesson)
+                try:
+                    assert user_locked.wait(10)
+                    db.session.execute(text("SET LOCAL statement_timeout = '5s'"))
+                    response = client.post(url, data=form)
+                finally:
+                    submit_progress.set()
+                submission.result(timeout=10)
+        finally:
+            event.remove(engine, 'after_cursor_execute', on_progress_lock)
+
+        assert response.status_code == 409 and 'Повторите попытку' in response.text
+        assert not table_locked.is_set()
+        assert LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson_id).one().status == 'completed'
+    finally:
+        db.session.rollback()
+        CourseTransferBatch.query.filter_by(level_id=level_id).delete(synchronize_session=False)
+        AdminAuditLog.query.filter_by(admin_id=admin_id).delete(synchronize_session=False)
+        User.query.filter(User.id.in_([admin_id, user_id])).delete(synchronize_session=False)
+        CEFRLevel.query.filter_by(id=level_id).delete(synchronize_session=False)
+        db.session.commit()
+        db.session.remove()
+        g.pop('_login_user', None)
+        g.pop('_request_cache', None)
+
+
+def test_transfer_notification_uses_the_new_route_in_the_preview_request(app, db_session, admin_user, monkeypatch):
+    # Notification navigation depends on staged data, independently of the course revision update.
+    monkeypatch.setattr(CurriculumCacheService, 'stage_course_revision', lambda: None)
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    user = learner('notice-route', 'A2')
+    db.session.flush()
+    user.course_entry_module_id = old.id
+    user.course_entry_is_pin = True
+    complete(user, old.lessons[0])
+    db.session.flush()
+
+    with app.test_request_context():
+        preview = preview_level_transfer(a2)
+        assert preview.learners[0].position['lesson_id'] == old.lessons[1].id
+        assert find_next_lesson(user.id, db).id == old.lessons[1].id
+        apply_level_transfer(a2.id, admin_user.id, preview.token, {})
+        assert Notification.query.filter_by(user_id=user.id, type='course_updated').one().link == (
+            f'/learn/{new.lessons[0].id}/'
+        )
+
+
+def test_completed_legacy_level_still_counts_after_transfer(db_session, admin_user):
+    a1 = module(level('A1', 0), 1, lesson_count=1)
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    module(level('B1', 2), 1)
+    user = learner('historical-cefr', 'A1')
+    complete(user, a1.lessons[0], *old.lessons)
+    db.session.flush()
+    user.course_entry_module_id = old.id
+    user.course_entry_is_pin = True
+
+    assert get_user_current_cefr_level(user.id, db) == 'A2'
+    preview = preview_level_transfer(a2)
+    apply_level_transfer(a2.id, admin_user.id, preview.token, {})
+
+    assert not old.is_published and new.is_published
+    assert CourseTransferExemption.query.filter_by(user_id=user.id).one()
+    assert get_user_current_cefr_level(user.id, db) == 'A2'
+    eta = get_level_eta(user.id)
+    assert (eta['current_level'], eta['next_level'], eta['weeks_estimate']) == ('A2', 'B1', 0)
 
 
 def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_client, admin_user):

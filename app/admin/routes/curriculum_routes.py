@@ -33,12 +33,19 @@ from app.curriculum.services.curriculum_cache_service import CurriculumCacheServ
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferLearner
 from app.utils.db import db
 from app.utils.file_security import validate_text_file_upload
+from app.utils.request_cache import clear_request_cache
 
 # Создаем blueprint для curriculum routes
 # Note: Using 'admin_curriculum' to avoid conflict with 'curriculum_admin' in app/curriculum
 curriculum_bp = Blueprint('admin_curriculum', __name__)
 
 logger = logging.getLogger(__name__)
+
+TRANSFER_BUSY = 'Ученик или курс обновляется. Повторите попытку.'
+
+
+def _transfer_lock_busy(error):
+    return isinstance(error, OperationalError) and getattr(error.orig, 'pgcode', None) == '55P03'
 
 
 @curriculum_bp.route('/curriculum')
@@ -293,8 +300,8 @@ def transfer_pin_apply():
         return _render_transfer_pins(errors=error.problems), 409
     except Exception as error:
         db.session.rollback()
-        if isinstance(error, OperationalError) and getattr(error.orig, 'pgcode', None) == '55P03':
-            return _render_transfer_pins(errors=['Ученик или курс обновляется. Повторите попытку.']), 409
+        if _transfer_lock_busy(error):
+            return _render_transfer_pins(errors=[TRANSFER_BUSY]), 409
         logger.exception('Could not pin course positions')
         return render_template('admin/curriculum/transfer_pins.html', rows=[],
                                errors=['Не удалось закрепить позиции.']), 500
@@ -341,9 +348,13 @@ def transfer_apply(level_id):
         db.session.commit()
     except PublicationError as error:
         db.session.rollback()
+        clear_request_cache()
         return _render_transfer_preview(level, errors=error.problems, overrides=overrides), 409
-    except Exception:
+    except Exception as error:
         db.session.rollback()
+        clear_request_cache()
+        if _transfer_lock_busy(error):
+            return _render_transfer_preview(level, errors=[TRANSFER_BUSY], overrides=overrides), 409
         logger.exception('Could not transfer course level %s', level_id)
         return _render_transfer_preview(level, errors=['Не удалось применить перенос.'], overrides=overrides), 500
     CurriculumCacheService.invalidate_course_cache()
@@ -384,8 +395,10 @@ def transfer_rollback(batch_id):
     except PublicationError as error:
         db.session.rollback()
         return _render_transfer_batch(batch_id, errors=error.problems), 409
-    except Exception:
+    except Exception as error:
         db.session.rollback()
+        if _transfer_lock_busy(error):
+            return _render_transfer_batch(batch_id, errors=[TRANSFER_BUSY]), 409
         logger.exception('Could not roll back course transfer %s', batch_id)
         return _render_transfer_batch(batch_id, errors=['Не удалось откатить партию.']), 500
     CurriculumCacheService.invalidate_course_cache()

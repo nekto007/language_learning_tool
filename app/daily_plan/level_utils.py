@@ -24,7 +24,7 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
     Derive the effective CEFR level for a user.
 
     Compares:
-    - Highest CEFRLevel reached via completed lesson progress
+    - Highest CEFRLevel reached via completed lessons, including archived modules
     - User.onboarding_level (set during onboarding survey)
 
     Returns the code of whichever level has the higher CEFRLevel.order.
@@ -44,7 +44,6 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
         .join(Lessons, Lessons.module_id == Module.id)
         .join(LessonProgress, LessonProgress.lesson_id == Lessons.id)
         .filter(
-            Module.is_published,
             LessonProgress.user_id == user_id,
             LessonProgress.status == "completed",
         )

@@ -10,7 +10,9 @@ from itertools import takewhile
 from sqlalchemy.orm import selectinload
 
 from app.admin.audit import CoursePublicationAudit, log_admin_action
-from app.admin.services.curriculum_pins import learners_with_course_progress, lock_course_transfer
+from app.admin.services.curriculum_pins import (
+    learners_with_course_progress, lock_course_progress, lock_course_transfer, lock_transfer_users,
+)
 from app.admin.services.curriculum_publication import PublicationError, change_level_publication
 from app.admin.services.curriculum_transfer_metrics import capture_transfer_baseline
 from app.admin.services.curriculum_v2_import import lock_curriculum_level
@@ -22,6 +24,7 @@ from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferEx
 from app.curriculum.url_helpers import get_beautiful_lesson_url
 from app.notifications.services import create_notification
 from app.utils.db import db
+from app.utils.request_cache import clear_request_cache
 
 
 @dataclass(frozen=True)
@@ -50,7 +53,7 @@ def active_transfer(level_id):
 def _level_modules(level_id):
     return (
         Module.query.filter_by(level_id=level_id).order_by(Module.number, Module.id)
-        .options(selectinload(Module.lessons)).all()
+        .options(selectinload(Module.lessons)).populate_existing().all()
     )
 
 
@@ -79,7 +82,7 @@ def _learner_position(user, legacy_modules, progress, v2_modules):
     })
 
 
-def preview_level_transfer(level):
+def preview_level_transfer(level, *, users=None):
     modules = _level_modules(level.id)
     legacy = [module for module in modules if module.curriculum_version == 1 and module.is_published]
     entries = [module for module in modules if module.curriculum_version == 2]
@@ -91,12 +94,13 @@ def preview_level_transfer(level):
     if level.code != 'A0' and not legacy:
         problems.append('На уровне нет опубликованных модулей v1 для замены.')
 
-    users = learners_with_course_progress()
+    if users is None:
+        users = learners_with_course_progress()
     progress_by_user = defaultdict(list)
     for progress, level_id, order, module_id in (
         db.session.query(LessonProgress, Module.level_id, CEFRLevel.order, Module.id)
         .select_from(LessonProgress).join(LessonProgress.lesson).join(Lessons.module).join(Module.level)
-        .filter(LessonProgress.user_id.in_([user.id for user in users]))
+        .filter(LessonProgress.user_id.in_([user.id for user in users])).populate_existing()
     ):
         progress_by_user[progress.user_id].append((progress, level_id, order, module_id))
 
@@ -156,7 +160,15 @@ def apply_level_transfer(level_id, admin_id, preview_token, overrides):
     level = lock_curriculum_level(level_id)
     if batch := active_transfer(level_id):
         return batch
-    preview = preview_level_transfer(level)
+    # The preview also classifies existing learners outside the moved cohort.
+    learner_ids = {user.id for user in learners_with_course_progress()}
+    lock_transfer_users(learner_ids | {admin_id})
+    lock_course_progress()
+    users = learners_with_course_progress()
+    if any(user.id not in learner_ids for user in users):
+        raise PublicationError('Состав учеников изменился. Проверьте обновлённый предпросмотр.')
+    clear_request_cache()
+    preview = preview_level_transfer(level, users=users)
     if preview.problems:
         raise PublicationError(*preview.problems)
     if preview.unpinned:
@@ -187,6 +199,8 @@ def apply_level_transfer(level_id, admin_id, preview_token, overrides):
     db.session.add(batch)
     db.session.flush()
     capture_transfer_baseline(batch)
+    # Read navigation against the new publication, entries and exemptions.
+    clear_request_cache()
     for row in batch.learners:
         module = entries[row.entry_after_id]
         next_lesson = find_next_lesson(row.user_id, db)
@@ -210,6 +224,8 @@ def rollback_level_transfer(batch_id, admin_id):
     if batch.level_id is None or batch.publication_audit is None:
         raise PublicationError('Уровень или запись о публикации больше недоступны.')
     lock_curriculum_level(batch.level_id)
+    lock_transfer_users({row.user_id for row in batch.learners} | {admin_id})
+    lock_course_progress()
     current_ids = {module.id for module in _level_modules(batch.level_id) if module.is_published}
     if current_ids != set(batch.publication_audit.published_after):
         raise PublicationError('После переноса публикация уровня изменилась. Сначала проверьте состав уровня.')
@@ -226,4 +242,5 @@ def rollback_level_transfer(batch_id, admin_id):
     batch.rolled_back_at = datetime.now(UTC).replace(tzinfo=None)
     batch.rolled_back_by_id = admin_id
     _stage_publication_audit(admin_id, 'curriculum.transfer.rollback', batch.level_id, publication)
+    clear_request_cache()
     return batch

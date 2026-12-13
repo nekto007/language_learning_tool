@@ -41,13 +41,23 @@ class PinPreview:
     needs_check: bool = False
 
 
-def lock_course_transfer(*, wait=True):
+def lock_course_transfer():
     # Transfers of different levels can still affect the same user's entry.
-    if wait:
-        db.session.execute(text("SELECT pg_advisory_xact_lock(hashtext('curriculum.course_transfer'))"))
-    else:
-        _try_lock('curriculum.course_transfer')
-    db.session.execute(text('LOCK TABLE lesson_progress IN SHARE MODE'))
+    _try_lock('curriculum.course_transfer')
+    db.session.execute(text("SET LOCAL lock_timeout = '1s'"))
+
+
+def lock_transfer_users(user_ids):
+    # Lesson submissions lock the learner before writing lesson_progress.
+    users = (User.query.filter(User.id.in_(user_ids)).order_by(User.id).populate_existing()
+             .with_for_update(nowait=True, key_share=True).all())
+    if len(users) != len(user_ids):
+        raise PublicationError('Состав учеников изменился. Повторите попытку.')
+
+
+def lock_course_progress():
+    # Call after locking users. A writer outside that set may already be active.
+    db.session.execute(text('LOCK TABLE lesson_progress IN SHARE MODE NOWAIT'))
 
 
 def _try_lock(name):
@@ -144,7 +154,7 @@ def _pin_candidates(user, modules, next_id):
     )
 
 
-def _pin_review(*, lock_users=False):
+def _pin_review():
     users = learners_with_course_progress()
     modules = {module.id: module for module in Module.query.populate_existing()}
     existing = {
@@ -157,10 +167,6 @@ def _pin_review(*, lock_users=False):
             CoursePinCheck.user_id.in_([user.id for user in unpinned]),
         )
     }
-    if lock_users and checks:
-        # Re-read checked users after locking to catch a concurrent placement/entry update.
-        (User.query.filter(User.id.in_(checks)).order_by(User.id).populate_existing()
-         .with_for_update(nowait=True, key_share=True).all())
     fingerprints = pin_fingerprints([user for user in unpinned if user.id in checks])
     rows = []
     for user in users:
@@ -249,8 +255,7 @@ def check_course_pins(admin_id, *, retry_after=None):
 def pin_course_positions(admin_id):
     """Stage verified pins and their audit in the caller's transaction."""
     _try_lock('curriculum.course_pin_checks')
-    db.session.execute(text("SET LOCAL lock_timeout = '1s'"))
-    lock_course_transfer(wait=False)
+    lock_course_transfer()
     # Publication locks its level before changing the catalog. Lock existing
     # published content against edits too, with row locks compatible with VACUUM.
     CEFRLevel.query.with_entities(CEFRLevel.id).order_by(CEFRLevel.id).with_for_update(read=True, nowait=True).all()
@@ -258,7 +263,10 @@ def pin_course_positions(admin_id):
     published.order_by(Module.id).with_for_update(read=True, nowait=True).all()
     (Lessons.query.with_entities(Lessons.id).filter(Lessons.module_id.in_(published.statement))
      .order_by(Lessons.id).with_for_update(read=True, nowait=True).all())
-    rows = _pin_review(lock_users=True)
+    check_ids = {user_id for (user_id,) in db.session.query(CoursePinCheck.user_id)}
+    lock_transfer_users(check_ids | {admin_id})
+    lock_course_progress()
+    rows = _pin_review()
     changed = False
     for row in rows:
         if row.module is not None and not row.existing:
