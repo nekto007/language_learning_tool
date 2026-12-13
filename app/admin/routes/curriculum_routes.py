@@ -29,7 +29,9 @@ from app.admin.services.curriculum_transfer import (
     active_transfer, apply_level_transfer, preview_level_transfer, rollback_level_transfer,
 )
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
-from app.admin.services.curriculum_v2_import import draft_key, import_v2_draft, lock_curriculum_level
+from app.admin.services.curriculum_v2_import import (
+    bind_published_v2_source, draft_key, import_v2_draft, lock_curriculum_level,
+)
 from app.admin.utils.decorators import admin_audit_required, admin_required
 from app.admin.utils.request_validators import escape_like
 from app.auth.models import User
@@ -157,10 +159,38 @@ def import_v2_modules():
 @curriculum_bp.get('/curriculum/v2/localizations')
 @admin_required
 def course_localizations():
+    return _render_course_localizations()
+
+
+def _render_course_localizations(*, source_errors=()):
     modules = (Module.query.filter_by(curriculum_version=2).join(CEFRLevel)
                .options(contains_eager(Module.level)).order_by(CEFRLevel.order, Module.number).all())
     locales = ExplanationLocale.query.filter(ExplanationLocale.code != BASE_LOCALE).order_by(ExplanationLocale.code).all()
-    return render_template('admin/curriculum/localizations.html', modules=modules, locales=locales)
+    return render_template('admin/curriculum/localizations.html', modules=modules, locales=locales,
+                           source_errors=source_errors)
+
+
+@curriculum_bp.post('/curriculum/v2/localizations/bind-source')
+@admin_required
+def bind_course_localization_source():
+    try:
+        file = request.files.get('file')
+        if file is None or not file.filename:
+            raise ValueError('Выберите JSON-файл опубликованного модуля.')
+        valid, error = validate_text_file_upload(file, allowed_extensions={'json'}, max_size_mb=10)
+        if not valid:
+            raise ValueError(error)
+        code, changed = bind_published_v2_source(json.load(file))
+        for lesson_id in changed:
+            log_admin_action(current_user.id, 'curriculum.localization.bind_source', 'lesson', lesson_id, required=True)
+        if changed:
+            CurriculumCacheService.stage_course_revision()
+        db.session.commit()
+    except ValueError as error:
+        db.session.rollback()
+        return _render_course_localizations(source_errors=str(error).splitlines()), 400
+    flash(f'{code} · Сохранены привязки для уроков: {len(changed)}.', 'success')
+    return redirect(url_for('admin_curriculum.course_localizations'))
 
 
 @curriculum_bp.post('/curriculum/v2/localizations/locales')

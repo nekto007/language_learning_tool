@@ -1,12 +1,14 @@
 """Import authored v2 modules into the admin review workflow."""
 
 from marshmallow import ValidationError
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.admin.services.curriculum_audio import course_audio_report
 from app.admin.services.curriculum_import_service import ALLOWED_CEFR_LEVELS, CurriculumImportService
 from app.curriculum.answer_disputes import preserve_approved_answers
+from app.curriculum.answer_keys import reconcile_choice_bindings
 from app.curriculum.content_fields import read_authored_lesson
-from app.curriculum.localizations import set_source_bindings
+from app.curriculum.localizations import lesson_document, set_source_bindings
 from app.curriculum.models import CEFRLevel, Lessons, Module
 from app.curriculum.prerequisites import normalize_prerequisites
 from app.curriculum.validators import LessonContentValidator
@@ -93,6 +95,76 @@ def _authored_lessons(source):
     return by_number
 
 
+def _lesson_description(entry):
+    return entry.get('description') or entry.get('grammar_focus') or entry['title']
+
+
+def _content_differences(authored, live, path):
+    if type(authored) is not type(live):
+        yield f'{path}: различается тип значения'
+    elif isinstance(authored, dict):
+        for key in sorted(authored.keys() | live.keys()):
+            child = f'{path}.{key}' if path else key
+            if key not in authored:
+                yield f'{child}: отсутствует в файле'
+            elif key not in live:
+                yield f'{child}: отсутствует в опубликованном уроке'
+            else:
+                yield from _content_differences(authored[key], live[key], child)
+    elif isinstance(authored, list):
+        if len(authored) != len(live):
+            yield f'{path}: количество элементов в файле {len(authored)}, в уроке {len(live)}'
+        for index, (left, right) in enumerate(zip(authored, live, strict=False)):
+            yield from _content_differences(left, right, f'{path}[{index}]')
+    elif authored != live:
+        yield f'{path}: различается значение'
+
+
+def bind_published_v2_source(data):
+    """Stage private metadata only after the whole keyed source matches live."""
+    level_code, number = draft_key(data)
+    authored = _authored_lessons(data['module'])
+    code = f'{level_code}.{number:02d}'
+    level = CEFRLevel.query.filter_by(code=level_code).one_or_none()
+    if level is None:
+        raise ValueError(f'{code}: опубликованный модуль v2 не найден.')
+    lock_curriculum_level(level.id)
+    module = (Module.query.filter_by(level_id=level.id, number=number, curriculum_version=2)
+              .populate_existing().with_for_update().one_or_none())
+    if module is None or not module.is_published:
+        raise ValueError(f'{code}: опубликованный модуль v2 не найден.')
+    lessons = (Lessons.query.filter_by(module_id=module.id).order_by(Lessons.id)
+               .populate_existing().with_for_update().all())
+    live = {}
+    differences = []
+    for lesson in lessons:
+        if lesson.number in live:
+            differences.append(f'Урок №{lesson.number}: номер повторяется в опубликованном модуле')
+        live[lesson.number] = lesson
+    for number in sorted(authored.keys() | live.keys()):
+        if number not in authored:
+            differences.append(f'Урок №{number}: отсутствует в файле')
+        elif number not in live:
+            differences.append(f'Урок №{number}: отсутствует в опубликованном модуле')
+        else:
+            entry, lesson_type, content, _ = authored[number]
+            expected = {'title': entry['title'], 'description': _lesson_description(entry),
+                        'type': lesson_type, 'content': content}
+            actual = {**lesson_document(live[number]), 'type': live[number].type}
+            differences.extend(f'Урок №{number}, {diff}' for diff in _content_differences(expected, actual, ''))
+    if differences:
+        raise ValueError('\n'.join([f'{code}: исходник отличается от опубликованного модуля.', *differences]))
+
+    changed = []
+    for number, lesson in live.items():
+        if lesson.content_keys is None:
+            set_source_bindings(lesson, authored[number][3])
+            # Keep the lesson's editorial timestamp during a metadata backfill.
+            flag_modified(lesson, 'updated_at')
+            changed.append(lesson.id)
+    return code, changed
+
+
 def _sync_vocabulary(lesson, level_code, admin_id):
     if lesson.type != 'vocabulary':
         return
@@ -169,11 +241,12 @@ def import_v2_draft(data, *, admin_id):
             created_count += 1
         lesson.title = entry['title']
         lesson.type = lesson_type
-        lesson.description = entry.get('description') or entry.get('grammar_focus') or lesson.title
+        lesson.description = _lesson_description(entry)
         lesson.order = lesson_number
         lesson.content = content
         if reimport and lesson_type in ('quiz', 'grammar', 'translation_quiz'):
             preserve_approved_answers(db.session, lesson)
+            reconcile_choice_bindings(keyed, lesson.content, grammar=lesson_type == 'grammar')
         set_source_bindings(lesson, keyed)
         _sync_vocabulary(lesson, level_code, admin_id)
     db.session.flush()

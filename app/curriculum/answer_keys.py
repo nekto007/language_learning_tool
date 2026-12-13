@@ -10,6 +10,23 @@ def _at(document, path):
     return document
 
 
+def reconcile_choice_bindings(authored, content, *, grammar):
+    """Keep authored option identities while adopting an approved answer edit."""
+    from app.curriculum.content_fields import ANSWER_MIRRORS, ROW_ANCHORS
+    from app.curriculum.grading import legacy_choice_index
+
+    for binding in authored.choices:
+        before = _at(authored.content, binding['path'])
+        after = _at(content, binding['path'])
+        if all(before.get(name) == after.get(name) for name in ANSWER_MIRRORS):
+            continue
+        index = legacy_choice_index(after, grammar=grammar)
+        if index < 0:
+            raise ValueError(f"Исправленный ответ не соответствует варианту {binding['key']}.")
+        binding['correct_key'] = binding['option_keys'][index]
+        binding['anchors'] = {name: after[name] for name in (*ROW_ANCHORS, *ANSWER_MIRRORS) if name in after}
+
+
 def keyed_content(lesson, content=None):
     """Overlay grading metadata on a private copy of the exact source rows."""
     if content is None:

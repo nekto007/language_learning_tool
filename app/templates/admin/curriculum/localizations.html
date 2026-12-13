@@ -8,7 +8,14 @@
   <h2>{{ module.level.code }}.{{ '%02d'|format(module.number) }} · {{ module.title }} · {{ language.name }}</h2>
   {% if not language.enabled %}<p>Язык выключен для учеников.</p>{% endif %}
   {% if document.unavailable_lessons %}
-    <p>Требуется импорт JSON со стабильными ключами для уроков {{ document.unavailable_lessons|join(', ') }}.</p>
+    <p>Выгрузка недоступна для уроков {{ document.unavailable_lessons|join(', ') }}.
+      {% if module.is_published %}
+        <a href="{{ url_for('admin_curriculum.course_localizations', _anchor='bind-source') }}">Добавить отсутствующие привязки</a>
+        из JSON, совпадающего с опубликованными уроками.
+      {% else %}
+        Импортируйте черновик из JSON со стабильными ключами.
+      {% endif %}
+    </p>
   {% endif %}
   {% if document.lessons %}
     <p><a class="btn btn-secondary" href="{{ url_for('admin_curriculum.edit_course_localization', module_id=module.id, locale=language.code, download=1) }}">Выгрузить JSON</a></p>
@@ -46,10 +53,21 @@
         {% endfor %}
       </tbody>
     </table>
-  {% else %}
-    <p>Импортируйте модуль из JSON со стабильными ключами, чтобы выгрузить строки.</p>
   {% endif %}
 {% else %}
+  <h2 id="bind-source">Привязки опубликованного модуля</h2>
+  <p>Загрузите JSON модуля со стабильными ключами. Уроки в файле должны совпадать с опубликованными, включая привязанные аудио и правки ответов.</p>
+  {% if source_errors %}
+    <ul class="alert alert-danger" role="alert">
+      {% for problem in source_errors %}<li>{{ problem }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('admin_curriculum.bind_course_localization_source') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="source-file">Исходник модуля</label>
+    <input id="source-file" type="file" name="file" accept=".json,application/json" required>
+    <button class="btn btn-primary" type="submit">Сохранить привязки</button>
+  </form>
   <h2>Языки объяснений</h2>
   <p>Русский · ru · базовый язык</p>
   {% for locale in locales %}

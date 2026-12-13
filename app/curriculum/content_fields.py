@@ -96,7 +96,7 @@ def classify_field(lesson_type, path, value, *, choice=False):
         return SHARED
     if lesson_type == 'grammar' and path in {'content.summary.table[].example', 'content.summary.Исполнитель'}:
         return SHARED
-    if lesson_type == 'grammar' and path in {'content.rules[].note', 'content.sections[].rules[].note'}:
+    if lesson_type == 'grammar' and path in {'content.content', 'content.rules[].note', 'content.sections[].rules[].note'}:
         return ADAPTATION if RUSSIAN_REFERENCE.search(value) else TRANSLATABLE
     if lesson_type == 'card' and path in {'content.cards[].front', 'content.cards[].back'}:
         return TRANSLATABLE if CYRILLIC.search(value) else SHARED

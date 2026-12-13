@@ -12,9 +12,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_v2_import import _authored_lessons, import_v2_draft
+from app.api.native_lessons import project_questions
+from app.curriculum.answer_disputes import AnswerDispute, _course_rejection
+from app.curriculum.answer_keys import keyed_content
+from app.curriculum.answer_review import proposed_edit
 from app.curriculum.content_fields import (
     CONTENT_KEY, CORRECT_OPTION_KEY, SHARED, TRANSLATABLE, V2_TYPES, classify_field, read_authored_lesson,
 )
@@ -215,6 +220,59 @@ def test_source_revision_tracks_shared_content_and_keyed_correct_answers(db_sess
     assert lesson.source_revision and lesson.source_revision != answer_revision
 
 
+@pytest.mark.parametrize(('lesson_type', 'field', 'grader'), [
+    ('quiz', 'questions', process_quiz_submission),
+    ('grammar', 'exercises', process_grammar_submission),
+])
+def test_reimport_keeps_the_approved_answer_key(db_session, admin_user, lesson_type, field, grader):
+    choice = _choice()
+    answer_field = 'correct' if lesson_type == 'grammar' else 'correct_index'
+    choice[answer_field] = choice.pop('correct_index')
+    source = _entry(lesson_type, {'title': 'Теория', field: [choice]})
+    add_keys(source)
+    document = _module(source)
+    lesson = import_v2_draft(document, admin_id=admin_user.id)['module'].lessons[0]
+    original_revision = lesson.source_revision
+    [question] = project_questions(lesson)
+    [row] = lesson.content[field]
+    patch = proposed_edit(lesson, row, question, '0', 'wrong_key')
+    assert patch == {answer_field: 0}
+    db_session.add(AnswerDispute(**_course_rejection(lesson, question, '0'), status='applied', review={
+        'label': 'wrong_key', 'decided_by_user_id': admin_user.id, 'editor_answer': '0',
+        'decided_at': datetime.now(UTC).isoformat(), 'patch': patch,
+    }))
+    db_session.flush()
+
+    original_choice = source['content'][field][0]
+    first, second = [option[CONTENT_KEY] for option in original_choice['options']]
+    for _ in range(2):
+        lesson = import_v2_draft(document, admin_id=admin_user.id)['module'].lessons[0]
+        [bound] = keyed_content(lesson)[field]
+        assert bound[answer_field] == 0
+        assert bound['_option_keys'] == [first, second]
+        assert bound['_correct_option_key'] == first
+        assert grader([bound], {'0': {'option_key': first}})['score'] == 100
+        assert grader([bound], {'0': {'option_key': second}})['score'] == 0
+        assert lesson.source_revision != original_revision
+    corrected_revision = lesson.source_revision
+    original_choice.update({answer_field: 0, CORRECT_OPTION_KEY: first})
+    lesson = import_v2_draft(document, admin_id=admin_user.id)['module'].lessons[0]
+    assert lesson.source_revision == corrected_revision
+
+
+@pytest.mark.parametrize(('theory', 'kind'), [
+    ('Местоимение I требует am.', TRANSLATABLE),
+    ('Русский порядок слов здесь отличается.', 'adaptation'),
+])
+def test_import_accepts_keyed_grammar_content_as_theory(db_session, admin_user, theory, kind):
+    source = _entry('grammar', {'content': theory})
+    add_keys(source)
+    lesson = import_v2_draft(_module(source), admin_id=admin_user.id)['module'].lessons[0]
+    assert lesson.content == {'content': theory}
+    [field] = [row for row in source_rows(lesson) if row['path'] == ['content', 'content']]
+    assert field['class'] == kind and field['source'] == theory
+
+
 def test_audio_gap_localizes_inline_instruction_and_preserves_stimulus(db_session, admin_user):
     stimulus = 'Phone number: 0647___5'
     instruction = 'Впишите цифру.'
@@ -324,6 +382,76 @@ def test_localization_requires_enabled_complete_current_published_translation(db
     assert localized_lesson_content(lesson, locale.code) is None
     db_session.flush()
     assert lesson.source_revision != row.source_revision
+
+
+def test_bind_published_source_is_atomic_and_preserves_live_lessons(admin_client, admin_user, db_session, monkeypatch):
+    quiz = _entry('quiz', {'questions': [_choice()]})
+    audio = _entry('audio_fill_blank', {'audio_url': 'live.mp3', 'items': [{
+        'text_with_gap': 'Please ___ here.', 'options': ['stay', 'wait'], 'answer': 'wait',
+    }]}, number=2)
+    raw_content = deepcopy(_module(quiz, audio))
+    for entry in (quiz, audio):
+        add_keys(entry)
+    document = _module(quiz, audio)
+    module = import_v2_draft(document, admin_id=admin_user.id)['module']
+    module.raw_content = raw_content
+    lessons = sorted(module.lessons, key=lambda row: row.number)
+    for lesson in lessons:
+        lesson.content_keys = lesson.source_revision = None
+    module.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français'))
+    db_session.commit()
+    for lesson in lessons:
+        db_session.refresh(lesson)
+    before = [{column.name: deepcopy(getattr(lesson, column.name)) for column in Lessons.__table__.columns
+               if column.name not in {'content_keys', 'source_revision'}} for lesson in lessons]
+    uri = '/admin/curriculum/v2/localizations'
+    export = f'{uri}/{module.id}/fr-FR?download=1'
+    assert len(admin_client.get(export).json['unavailable_lessons']) == 2
+    assert b'/bind-source' in admin_client.get(uri).data
+    assert admin_client.post('/admin/curriculum/v2/import', data={
+        'file': (BytesIO(json.dumps(document).encode()), 'source.json'),
+    }).status_code == 200
+    assert all(lesson.content_keys is None for lesson in lessons)
+
+    def upload(source, token=None):
+        fields = {'file': (BytesIO(json.dumps(source).encode()), 'source.json')}
+        if token is not None:
+            fields['csrf_token'] = token
+        return admin_client.post(uri + '/bind-source', data=fields, headers={'Accept': 'application/json'})
+
+    monkeypatch.setitem(admin_client.application.config, 'WTF_CSRF_ENABLED', True)
+    blocked = upload(document)
+    assert blocked.status_code == 400 and blocked.json['csrf_expired']
+    token = admin_client.get('/csrf-token').json['csrf_token']
+    mismatched = deepcopy(document)
+    wrong = mismatched['module']['lessons'][1]
+    wrong['title'] = 'Другое название'
+    wrong['content']['audio_url'] = 'other.mp3'
+    wrong['content']['items'][0]['text_with_gap'] = 'Please ___ there.'
+    item = wrong['content']['items'][0]
+    item[CORRECT_OPTION_KEY] = item['options'][0][CONTENT_KEY]
+    rejection = upload(mismatched, token)
+    assert rejection.status_code == 400
+    assert all(path in rejection.text for path in ('№2, title', 'content.audio_url',
+                                                    'content.items[0].text_with_gap', 'content.items[0].answer'))
+    missing = deepcopy(document)
+    missing['module']['lessons'].pop()
+    assert 'Урок №2: отсутствует в файле' in upload(missing, token).text
+    assert all(lesson.content_keys is None and lesson.source_revision is None for lesson in lessons)
+    audits = AdminAuditLog.query.filter_by(action='curriculum.localization.bind_source', target_type='lesson')
+    assert audits.count() == 0
+
+    assert upload(document, token).status_code == 302
+    assert upload(document, token).status_code == 302
+    assert module.is_published and module.raw_content == raw_content
+    for lesson, snapshot in zip(lessons, before, strict=True):
+        assert {field: getattr(lesson, field) for field in snapshot} == snapshot
+        assert lesson.content_keys and lesson.source_revision
+        assert audits.filter_by(target_id=lesson.id, admin_id=admin_user.id).count() == 1
+    exported = admin_client.get(export).json
+    assert {row['lesson_id'] for row in exported['lessons']} == {lesson.id for lesson in lessons}
+    assert exported['unavailable_lessons'] == []
 
 
 def test_admin_translation_roundtrip_validates_exact_addresses_audit_and_status(admin_client, admin_user, db_session):
@@ -470,6 +598,52 @@ def test_native_audio_gap_grades_and_saves_the_selected_identity(admin_client, a
         'selected': row['options'][0][CONTENT_KEY], 'correct': row[CORRECT_OPTION_KEY],
     }} if keyed else None
     assert attempt.answer_keys == expected
+
+
+@pytest.mark.parametrize('keyed', [False, True])
+def test_legacy_web_audio_gap_preserves_choice_through_shuffle_and_grading(admin_client, admin_user, db_session,
+                                                                        monkeypatch, keyed):
+    source = _entry('audio_fill_blank', {'audio_url': 'fixture.mp3', 'items': [{
+        'text_with_gap': 'Please ___ here.', 'options': ['wait!', 'wait'], 'answer': 'wait',
+    }]})
+    add_keys(source)
+    authored = source['content']['items'][0]
+    lesson = import_v2_draft(_module(source), admin_id=admin_user.id)['module'].lessons[0]
+    if not keyed:
+        lesson.content_keys = None
+    admin_user.onboarding_completed = True
+    db_session.commit()
+    monkeypatch.setattr('app.curriculum.routes.lessons.random.shuffle', list.reverse)
+
+    page = admin_client.get(f'/learn/{lesson.id}/?ui=legacy')
+    assert page.status_code == 200
+    soup = BeautifulSoup(page.data, 'html.parser')
+    buttons = soup.select('#afb-options-0 button')
+    assert [button.get_text(strip=True) for button in buttons] == ['wait', 'wait!']
+    values = [button['data-option'] for button in buttons]
+    if keyed:
+        assert values == [option[CONTENT_KEY] for option in reversed(authored['options'])]
+    else:
+        assert values == ['wait', 'wait!']
+    assert soup.select_one('#afb-answer-0').has_attr('data-keyed-choice') is keyed
+    right, wrong = [{'option_key': value} if keyed else value for value in values]
+    uri = f'/curriculum/api/lesson/{lesson.id}'
+    failed = admin_client.post(uri + '/check-item', json={'index': 0, 'answer': wrong})
+    assert failed.json['correct'] is (not keyed)
+    if keyed:
+        assert 'option_key' not in failed.json and 'answer' not in failed.json
+        revealed = admin_client.post(uri + '/check-item', json={'index': 0, 'answer': wrong, 'final': True})
+        assert revealed.json['option_key'] == right['option_key']
+    checked = admin_client.post(uri + '/check-item', json={'index': 0, 'answer': right})
+    assert checked.json['correct'] is True and checked.json['answer'] == 'wait'
+    submitted = admin_client.post(uri + '/submit', json={'lesson_type': 'audio_fill_blank', 'answers': [wrong]})
+    assert submitted.status_code == 200, submitted.json
+    assert submitted.json['score'] == (0 if keyed else 100)
+    assert submitted.json['item_results'][0]['user_answer'] == 'wait!'
+    attempt = LessonAttempt.query.filter_by(lesson_id=lesson.id).one()
+    assert attempt.answer_keys == ({authored[CONTENT_KEY]: {
+        'selected': wrong['option_key'], 'correct': right['option_key'],
+    }} if keyed else None)
 
 
 def test_course_cache_uses_locale_namespace(app, monkeypatch):
