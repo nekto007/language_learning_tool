@@ -384,6 +384,7 @@ async function checkInputAnswer(idx) {
   if (itemState[idx] !== 'pending') return;  // залочено параллельной проверкой
   if (res.correct) {
     _showCorrect(idx, res.answer || val);
+    window.AnswerDiff?.append(document.getElementById('afb-feedback-' + idx), res);
     return;
   }
   itemAttempts[idx] += 1;
@@ -399,6 +400,7 @@ async function checkInputAnswer(idx) {
     }
     _markTryAgain(idx, MAX_ATTEMPTS - itemAttempts[idx]);
   }
+  window.AnswerDiff?.append(document.getElementById('afb-feedback-' + idx), res);
 }
 
 function selectOption(itemIdx, option) {

@@ -17,6 +17,7 @@ from app.api.native_lessons import (
     NativeLessonError,
     native_error,
     private_response,
+    _content,
     _theory,
     _digest,
 )
@@ -50,7 +51,7 @@ def _day():
 
 
 def _guard(kind: str, item_id: str) -> dict[str, Any] | None:
-    if kind == "grammar_topic":
+    if kind == "grammar_topic" or (kind == "error_review" and item_id == "error_review:global"):
         return None
     from app.daily_plan.service import get_daily_plan_unified
     from app.achievements.streak_service import compute_plan_steps
@@ -198,48 +199,81 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
         title = "Повторение фраз"
     elif kind == "error_review":
         from app.daily_plan.linear.errors import get_review_pool
-        from app.api.native_content import rows_for
+        from app.api.native_content import media_url, rows_for
+        from app.daily_plan.review_replay import (
+            replay_mode, requires_review_passage, review_passage, snapshot_question,
+        )
         from app.curriculum.security import check_lesson_access
 
         errors = get_review_pool(current_user.id, db)
         ids = []
         sources = []
         revisions = []
+        review_questions = []
+        modes = []
+        passage_indices = {}
         for error in errors:
-            if not check_lesson_access(error.lesson_id):
-                raise NativeLessonError("access_denied", 403)
-            p = error.question_payload or {}
-            revision = (error.lesson.content or {}).get("guided_catalog_digest") if error.lesson else None
-            if (p.get("guided_revision") or None) != (revision or None):
-                raise NativeLessonError("lesson_changed", 409)
-            raw = None
+            if error.lesson_id is not None and not check_lesson_access(error.lesson_id):
+                continue
+            lesson = error.lesson
+            needs_passage = requires_review_passage(error)
+            if needs_passage and lesson is None:
+                continue
             try:
-                original = rows_for(error.lesson)
-                index = int(p.get("question_index", -1))
-                if 0 <= index < len(original):
-                    raw = deepcopy(original[index])
-                    if revision and raw.get("guided_key") != p.get("guided_key"):
-                        raise NativeLessonError("lesson_changed", 409)
-            except (ValueError, TypeError):
-                pass
-            if revision and raw is None:
-                raise NativeLessonError("lesson_changed", 409)
-            if raw is None:
-                raw = {
-                    "type": p.get("question_type") or "fill_in_blank",
-                    "question": p.get("question_text") or "Исправь ответ",
-                    "options": p.get("options") or [],
-                    "answer": p.get("correct_answer"),
-                }
+                content = _content(lesson) if lesson is not None and lesson.content else {}
+            except NativeLessonError:
+                continue
+            p = error.question_payload or {}
+            revision = content.get("guided_catalog_digest")
+            if (p.get("guided_revision") or None) != (revision or None):
+                continue
+            raw = p.get("review_row")
+            if not isinstance(raw, dict):
+                if lesson is None:
+                    continue
+                try:
+                    original = rows_for(lesson, content)
+                    index = int(p.get("question_index", -1))
+                    raw = deepcopy(original[index]) if 0 <= index < len(original) else None
+                except (ValueError, TypeError, NativeLessonError):
+                    raw = None
+                if revision and (raw is None or raw.get("guided_key") != p.get("guided_key")):
+                    continue
+                if raw is None:
+                    raw = {
+                        "type": p.get("question_type") or "fill_in_blank",
+                        "question": p.get("question_text") or "Исправь ответ",
+                        "options": p.get("options") or [],
+                        "answer": p.get("correct_answer"),
+                    }
+            try:
+                question = snapshot_question(error, raw, len(rows))
+            except NativeLessonError:
+                continue
+            if needs_passage:
+                if lesson.id not in passage_indices:
+                    try:
+                        passage = review_passage(lesson, content)
+                    except NativeLessonError:
+                        passage = None
+                    passage_indices[lesson.id] = len(theory) if passage else None
+                    if passage:
+                        theory.append(passage)
+                passage_index = passage_indices[lesson.id]
+                if passage_index is None:
+                    continue
+                question["passage_index"] = passage_index
+            modes.append(replay_mode(p))
+            if lesson is not None and not question.get("audio_url"):
+                question["audio_url"] = media_url(content.get("audio_url") or content.get("audio"))
             rows.append(raw)
+            review_questions.append(question)
             ids.append(error.id)
             sources.append("grammar" if p.get("source") == "grammar" else "quiz")
             revisions.append(revision)
-            topic = error.lesson.grammar_topic if error.lesson is not None else None
-            if topic and not theory:
-                theory = _theory(topic.content or {})
-        source = {"error_ids": ids, "sources": sources, "error_revisions": revisions}
-        title = "Разбор ошибок"
+        source = {"error_ids": ids, "sources": sources, "error_revisions": revisions,
+                  "review_questions": review_questions, "replay_modes": modes}
+        title = "Работа над ошибками"
     elif kind == "deck_quiz":
         from app.modules.service import ModuleService
         from app.study.models import QuizDeck, QuizDeckWord
@@ -339,7 +373,9 @@ def _document(run):
         module=SimpleNamespace(level=SimpleNamespace(code=p.get("level", "A1"))),
         content={"exercises": p["rows"], "learning_steps": p["source"].get("learning_steps")},
     )
-    questions = [_question(proxy, row, i) for i, row in enumerate(p["rows"])]
+    questions = p["source"].get("review_questions")
+    if questions is None:
+        questions = [_question(proxy, row, i) for i, row in enumerate(p["rows"])]
     token = _signer().dumps(
         {"user": current_user.id, "session": run.session_id, "kind": run.kind, "day": p["day"],
          "projection_version": NATIVE_PROJECTION_VERSION}
@@ -547,7 +583,12 @@ def _validate_error_revision(run, index):
     error = QuizErrorLog.query.filter_by(id=source["error_ids"][index], user_id=current_user.id).first()
     if error is None:
         raise NativeLessonError("lesson_changed", 409)
-    current = (error.lesson.content or {}).get("guided_catalog_digest") if error.lesson else None
+    if error.lesson_id is not None:
+        from app.curriculum.security import check_lesson_access
+
+        if not check_lesson_access(error.lesson_id):
+            raise NativeLessonError("access_denied", 403)
+    current = _content(error.lesson).get("guided_catalog_digest") if error.lesson and error.lesson.content else None
     revisions = source.get("error_revisions")
     expected = revisions[index] if isinstance(revisions, list) and index < len(revisions) else None
     logged = (error.question_payload or {}).get("guided_revision")
@@ -556,7 +597,7 @@ def _validate_error_revision(run, index):
 
 
 def _grade_activity(run, answers):
-    from app.curriculum.grading import process_quiz_submission, process_grammar_submission
+    from app.curriculum.grading import gap_feedback, process_quiz_submission, process_grammar_submission
     from app.study.models import StudySession
 
     p = run.payload
@@ -572,6 +613,22 @@ def _grade_activity(run, answers):
         value = answers[str(i)]
         if not isinstance(value, str) or not value.strip() or len(value) > 20000:
             raise NativeLessonError("invalid_input")
+        checked = {}
+        replay_modes = p["source"].get("replay_modes")
+        if kind == "error_review" and replay_modes is not None:
+            from app.daily_plan.review_replay import check_replay
+            from app.daily_plan.linear.errors import resolve_quiz_error
+            from app.utils.time_utils import get_user_local_day_bounds
+
+            result = check_replay(row, q, value, replay_modes[i])
+            feedback.append(result)
+            if result["correct"]:
+                correct += 1
+                error = resolve_quiz_error(p["source"]["error_ids"][i], current_user.id, db, commit=False)
+                if error is not None and error.resolved_at is not None:
+                    start, end = get_user_local_day_bounds(current_user.id, db)
+                    resolved_today += int(start <= error.resolved_at.replace(tzinfo=None) < end)
+            continue
         converted = _converted(
             row,
             q,
@@ -603,6 +660,7 @@ def _grade_activity(run, answers):
             grade = GrammarExerciseGrader().grade(exercise, converted)
             if grade.get("error"):
                 raise NativeLessonError("grading_failed", 500)
+            checked = grade
             ok = grade["is_correct"]
             expected = grade.get("correct_answer", "")
             explanation = grade.get("explanation", "")
@@ -611,6 +669,9 @@ def _grade_activity(run, answers):
             )
             if not update.get("success"):
                 raise NativeLessonError("grading_failed", 500)
+            from app.daily_plan.linear.errors import log_grammar_lab_error
+
+            log_grammar_lab_error(current_user.id, exercise, grade, db)
             db.session.add(
                 GrammarAttempt(
                     user_id=current_user.id,
@@ -708,6 +769,7 @@ def _grade_activity(run, answers):
                 "answer": str(given),
                 "expected": _plain(expected),
                 "explanation": _plain(explanation),
+                **gap_feedback(checked),
             }
         )
     if p['source'].get('placement_review_id'):
@@ -853,6 +915,12 @@ def check_activity_document(kind: str, body: Any) -> Any:
             raise NativeLessonError("lesson_changed", 409)
         if not _public_topic(exercise.topic):
             raise NativeLessonError("access_denied", 403)
+    if kind == "error_review" and (modes := run.payload["source"].get("replay_modes")) is not None:
+        from app.daily_plan.review_replay import check_replay
+
+        return jsonify(success=True, feedback=check_replay(
+            run.payload["rows"][index], questions[index], body["answer"], modes[index],
+        ))
     if kind == "phrase_review":
         from app.curriculum.grading import quiz_text_matches
         item = run.payload["source"]["items"][index]

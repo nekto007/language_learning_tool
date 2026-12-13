@@ -1173,7 +1173,18 @@ def complete_error_review():
             400,
         )
 
-    resolved = resolve_quiz_errors(error_ids, user_id, db, commit=False)
+    from app.daily_plan.linear.models import QuizErrorLog
+    from app.daily_plan.review_replay import requires_review_passage
+
+    # Snapshot and passage reviews are closed only by the server-side activity grader.
+    legacy_or_resolved_ids = [
+        row.id for row in QuizErrorLog.query.filter(
+            QuizErrorLog.id.in_(error_ids), QuizErrorLog.user_id == user_id,
+        ) if row.resolved_at is not None or (
+            not (row.question_payload or {}).get('review_row') and not requires_review_passage(row)
+        )
+    ]
+    resolved = resolve_quiz_errors(legacy_or_resolved_ids, user_id, db, commit=False)
     resolved_today = _count_resolved_today(resolved, user_id)
     logger.info(
         "error_review_complete user=%s resolved=%d (today=%d) of %d submitted",

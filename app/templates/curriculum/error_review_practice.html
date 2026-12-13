@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}{{ _('Работа над ошибками') }} · LLT English{% endblock %}
+{% block styles %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/lessons/guided-practice.css', v='20261209-brand-6') }}">
+{% endblock %}
+{% block content %}
+<main id="guided-practice" class="container py-4"
+      data-endpoint="{{ url_for('learn.error_review_session').rstrip('/') }}"
+      data-account="{{ current_user.id }}" data-lesson="error-review"
+      data-error-review="true" data-start-id="error_review:global" data-request-id="{{ request_id }}"
+      data-result-exit="{{ url_for('words.dashboard') }}">
+  <a href="{{ url_for('words.dashboard') }}" class="btn btn-outline-secondary mb-3">{{ _('К плану дня') }}</a>
+  <h1 class="h3">{{ _('Работа над ошибками') }}</h1>
+  <p id="practice-error" role="alert" class="text-danger" hidden></p>
+  <p id="practice-storage-warning" role="status" class="alert alert-warning" hidden></p>
+  <section id="practice-screen" aria-live="polite"><p>{{ _('Открываем тренировку…') }}</p></section>
+</main>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script src="{{ url_for('static', filename='js/practice-question-view.js', v='20261126-choice-preview') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261213-answer-diff-guard') }}" defer></script>
+{% endblock %}

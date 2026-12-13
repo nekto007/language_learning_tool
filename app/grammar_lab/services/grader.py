@@ -8,13 +8,11 @@ Grades different types of grammar exercises.
 import logging
 from typing import Any, Dict
 
-from app.curriculum.blank_answers import matches_completed_blank
 from app.curriculum.grading import (
-    _quiz_option_index, _quiz_text_candidates, grammar_exact_answer_matches, quiz_text_matches,
+    _quiz_option_index, _quiz_text_candidates, gap_feedback, grade_blank_row,
+    grammar_exact_answer_matches, quiz_text_matches,
 )
-from app.utils.normalization import (
-    EXPECTED_ZERO_ARTICLE_MARKERS, ZERO_ARTICLE_MARKERS, normalize_quiz_answer,
-)
+from app.utils.normalization import normalize_quiz_answer
 from app.grammar_lab.models import GrammarExercise
 
 logger = logging.getLogger(__name__)
@@ -43,7 +41,8 @@ class GrammarExerciseGrader:
                 content = {**content, 'explanation': ''}
             exercise = SimpleNamespace(id=exercise.id, exercise_type=exercise.exercise_type,
                                        content=content)
-        grader_method = getattr(self, f'_grade_{exercise.exercise_type}', None)
+        kind = exercise.exercise_type.replace('-', '_')
+        grader_method = getattr(self, f'_grade_{kind}', None)
         if not grader_method:
             logger.error(f"Unknown exercise type: {exercise.exercise_type}")
             return {
@@ -86,71 +85,27 @@ class GrammarExerciseGrader:
         """Use the same case/punctuation policy as native and course quizzes."""
         return normalize_quiz_answer(answer)
 
-    # «Нулевой артикль» in fill_blank items is authored as an em dash («—»),
-    # which no learner can type: accept the usual ways of saying «nothing
-    # goes here» when — and only when — the expected answer is such a marker
-    # (lesson audit item 25; 14 items in a2-13 / a2-14).
-    _ZERO_ARTICLE_MARKERS = ZERO_ARTICLE_MARKERS
-    # Expected answers must state an article placeholder explicitly. Ordinary
-    # lexical targets such as "nothing", "none" and "zero" are words to learn,
-    # not instructions to omit the blank. Keep permissive aliases on INPUT only.
-    _EXPECTED_ZERO_ARTICLE_MARKERS = EXPECTED_ZERO_ARTICLE_MARKERS
-
-    @classmethod
-    def _is_zero_marker(cls, text) -> bool:
-        return str(text or '').strip().lower() in cls._ZERO_ARTICLE_MARKERS
-
-    @classmethod
-    def _expects_zero_article(cls, text) -> bool:
-        return str(text or '').strip().lower() in cls._EXPECTED_ZERO_ARTICLE_MARKERS
-
-    @staticmethod
-    def _same_text(user: str, candidate: str) -> bool:
-        """Free-text equality that tolerates contractions (doesn't / does
-        not) and lexical variants (mum / mom / mother) on both sides —
-        shared with the course quiz grader (``quiz_text_matches``)
-        so the two zones accept the same answers. Empty strings never match."""
-        if not (user or '').strip() or not (candidate or '').strip():
-            return False
-        return quiz_text_matches(user, [candidate])
-
-    def _text_matches(self, user: str, candidates, *, exact: bool = False) -> bool:
-        """``user`` equals one of ``candidates`` after the lab normalisation
-        or after contraction/lexical folding."""
+    def _text_matches(self, user: str, candidates: list, *, exact: bool = False) -> bool:
+        """Share the course's text policy for translation and transformation."""
         if exact:
             return grammar_exact_answer_matches(user, candidates)
-        user_norm = self._normalize_answer(user)
-        for candidate in candidates:
-            if candidate is None or not str(candidate).strip():
-                continue
-            if self._expects_zero_article(candidate):
-                if self._is_zero_marker(user):
-                    return True
-                continue
-            if not user_norm:
-                continue
-            if user_norm == self._normalize_answer(candidate):
-                return True
-            if self._same_text(user, str(candidate)):
-                return True
-        return False
+        return quiz_text_matches(user, candidates)
 
     def _grade_fill_blank(self, exercise: GrammarExercise, answer: str) -> Dict:
-        """Grade fill-in-the-blank exercise"""
         content = exercise.content
-        candidates = _quiz_text_candidates(content, content.get('correct_answer', ''))
-
-        exact = content.get('exact_answer') is True
-        is_correct = self._text_matches(answer, candidates, exact=exact) or (not exact and matches_completed_blank(
-            answer, content, content.get('correct_answer'), kind=exercise.exercise_type, legacy_context=True,
-        ))
-
+        if content.get('options'):
+            return self._grade_multiple_choice(exercise, answer)
+        checked = grade_blank_row(answer, content, content.get('correct_answer', ''),
+                                  kind=exercise.exercise_type, legacy_context=True)
         return {
-            'is_correct': is_correct,
+            'is_correct': checked['correct'],
             'correct_answer': content.get('correct_answer', ''),
             'explanation': content.get('explanation', ''),
-            'user_answer': answer
+            'user_answer': answer,
+            **gap_feedback(checked),
         }
+
+    _grade_fill_in_blank = _grade_fill_blank
 
     def _grade_multiple_choice(self, exercise: GrammarExercise, answer: Any) -> Dict:
         """Resolve source option indexes and numeric labels before text folding."""

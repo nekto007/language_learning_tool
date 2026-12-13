@@ -444,7 +444,8 @@ def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> bo
 
 
 def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
-    from app.api.native_content import NATIVE_PROJECTION_VERSION, check_course_answer
+    from app.api.native_content import NATIVE_PROJECTION_VERSION, check_course_answer, rows_for
+    from app.daily_plan.linear.errors import log_course_review
 
     fields = {'session_token', 'step', 'question_id', 'answer'}
     if (not isinstance(body, dict) or not fields <= set(body) <= fields | {'playback'}
@@ -521,6 +522,9 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
         if qid not in state['first'] and (native or sealed.get('translation_help') is not True):
             state.pop('translation_hints', None)
         state.pop('draft_answer', None)
+        if qid not in state['first'] and not feedback['correct']:
+            log_course_review(lesson, current_user.id, rows_for(lesson), [feedback], db,
+                              questions=questions, first_index=int(qid))
         _record(state, by_id[qid], answer, feedback)
     if row is None:
         # Finishing also flushes the new row. Keep its JSON separate so the

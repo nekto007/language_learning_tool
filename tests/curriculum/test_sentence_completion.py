@@ -531,8 +531,9 @@ class TestSentenceCompletionCheckItem:
     def test_typo_tolerated(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session, items=self._items())
         _login(client, test_user)
-        r = client.post(self.URL.format(lesson.id), json={'index': 1, 'answer': 'watar'})
-        assert r.get_json()['correct'] is True  # Levenshtein <= 1
+        r = client.post(self.URL.format(lesson.id), json={'index': 1, 'answer': 'wter'})
+        assert r.get_json()['correct'] is True
+        assert r.get_json()['typo'] is True
 
     def test_index_out_of_range_400(self, app, db_session, test_user, client):
         lesson = _make_sentence_completion_lesson(db_session, items=self._items())

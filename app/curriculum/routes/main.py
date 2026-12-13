@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 from urllib.parse import urlencode, urlsplit
 
-from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, flash, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
@@ -165,6 +165,22 @@ def learn_index():
 
 
 
+@learn_bp.post('/error-review/<any(start,check,submit):action>')
+@login_required
+def error_review_action(action: str) -> Response:
+    from app.api.native_activities import (
+        check_activity_document, start_activity_document, submit_activity_document,
+    )
+    from app.api.native_lessons import NativeLessonError, native_error, private_response
+
+    handlers = {'start': start_activity_document, 'check': check_activity_document,
+                'submit': submit_activity_document}
+    try:
+        return private_response(handlers[action]('error_review', request.get_json(silent=True)))
+    except NativeLessonError as error:
+        return native_error(error)
+
+
 @learn_bp.route('/error-review/', methods=['GET'])
 @login_required
 def error_review_session():
@@ -193,6 +209,15 @@ def error_review_session():
     from app.curriculum.security import check_lesson_access
     from app.daily_plan.linear.errors import get_review_pool_grouped, get_unresolved_breakdown
     from app.grammar_lab.models import GrammarTopic
+
+    from uuid import uuid4
+    from app.api.native_lessons import private_response
+    from app.daily_plan.linear.errors import get_review_pool
+    from app.daily_plan.review_replay import requires_review_passage
+
+    if any((error.question_payload or {}).get('review_row') or requires_review_passage(error)
+           for error in get_review_pool(current_user.id, db)):
+        return private_response(make_response(render_template('curriculum/error_review_practice.html', request_id=str(uuid4()))))
 
     raw_groups = get_review_pool_grouped(current_user.id, db)
     breakdown = get_unresolved_breakdown(current_user.id, db)

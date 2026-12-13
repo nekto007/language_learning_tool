@@ -429,7 +429,8 @@ def store_submission(lesson: Lessons, progress: Any, sealed: dict, questions: li
     qualified = passed(sum(item['correct'] for item in feedback), len(feedback))
     grade = {**grade, 'passed': qualified}
     response = persist(lesson, progress, grade, feedback, assessment, qualified, sealed,
-                       PASSING_SCORE_FINAL_TEST, answers=answers, questions=questions, commit=False, include_xp=True)
+                       PASSING_SCORE_FINAL_TEST, answers=answers, questions=questions, commit=False, include_xp=True,
+                       review_rows=edition.snapshot['rows'] if edition is not None else None)
     attempt = LessonAttempt.query.filter_by(user_id=current_user.id, lesson_id=lesson.id,
                                             submission_nonce=sealed['nonce']).one()
     receipt = FinalExamReceipt(

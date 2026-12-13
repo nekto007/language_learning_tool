@@ -449,6 +449,10 @@ class GrammarLabService:
         if claimed_attempt is not None and not srs_result.get('success'):
             raise NativeLessonError('grading_failed', 503)
 
+        from app.daily_plan.linear.errors import log_grammar_lab_error
+
+        log_grammar_lab_error(user_id, exercise, result, db)
+
         # Award XP
         xp_earned = 0
         if result['is_correct']:

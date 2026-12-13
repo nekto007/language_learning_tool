@@ -120,11 +120,12 @@ class TestGradeAudioFillBlank:
         assert result['correct_items'] == 0
 
     def test_typo_tolerance_single_word(self):
-        # 'goas' vs 'goes': replace 'a' with 'e' = 1 edit, passes tolerance
-        items = [{'text_with_gap': 'She ___.', 'answer': 'goes'}]
-        result = grade_audio_fill_blank(['goas'], items)
+        items = [{'text_with_gap': 'She owns a ___.', 'answer': 'restaurant'}]
+        result = grade_audio_fill_blank(['restaurnt'], items)
         assert result['correct_items'] == 1
+        assert result['item_results'][0]['typo'] is True
         assert result['passed'] is True
+        assert grade_audio_fill_blank(['goas'], [{'answer': 'goes'}])['correct_items'] == 0
 
     def test_typo_not_tolerated_for_short_word(self):
         items = [{'text_with_gap': '___ up.', 'answer': 'get'}]

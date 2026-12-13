@@ -629,6 +629,8 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
             ProgressService.create_or_update_progress(current_user.id, lesson_id, status='completed', score=None, data=saved_data)
             _award_theory_xp(lesson)
         else:
+            from app.curriculum.grading import gap_feedback
+
             grader = process_grammar_submission if lesson.type == 'grammar' else process_quiz_submission
             grade = grader(rows, answers)
             if progress is None:
@@ -643,7 +645,8 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
                 feedback.append({'id': q['id'], 'prompt': q['prompt'], 'correct': checked['status'] == 'correct',
                                  'answer': _display_answer(q, answers[q['id']]),
                                  'expected': plain(checked.get('correct_answer', '')) if lesson.type=='quiz' and q['options'] and q['options'][0]['value'] not in ('true','false') else _display_answer(q, checked.get('correct_answer', '')),
-                                 'explanation': plain(checked.get('explanation') or row.get('explanation'))})
+                                 'explanation': plain(checked.get('explanation') or row.get('explanation')),
+                                 **gap_feedback(checked)})
             response = {'success': True, 'lesson_id': lesson_id, 'score': grade['score'],
                         'passed': grade['score'] >= passing, 'correct_count': grade['correct_answers'],
                         'total_count': grade['total_questions'], 'feedback': feedback}

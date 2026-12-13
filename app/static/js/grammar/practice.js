@@ -472,7 +472,8 @@ function checkedExercise(exercise, data, submitted) {
   return {
     exerciseId: exercise.id, correct: data.is_correct, xp,
     given: answerText(exercise, given, {preferLiteral: !hasChoiceIndex && data.user_answer != null}),
-    expected: answerText(exercise, data.correct_answer, {preferLiteral: true}),
+    expected: data.expected ?? answerText(exercise, data.correct_answer, {preferLiteral: true}),
+    typo: data.typo, diff: data.diff,
     explanation: typeof data.explanation === 'string' ? data.explanation.trim() : '',
     token: typeof data.dispute_token === 'string' ? data.dispute_token.trim() : '',
     submitted, reported: false
@@ -537,7 +538,8 @@ function showCheckedExercise(exercise, result) {
   heading.className = 'practice-exercise__feedback-header';
   heading.textContent = result.correct ? (result.xp ? `Правильно! +${result.xp} XP` : 'Правильно!') : 'Неверно';
   feedback.append(heading);
-  if (!result.correct && result.expected) {
+  const hasDiff = Boolean(window.AnswerDiff?.append(feedback, result));
+  if (!hasDiff && !result.correct && result.expected) {
     const key = document.createElement('span');
     key.className = 'practice-exercise__feedback-answer';
     key.textContent = result.expected;

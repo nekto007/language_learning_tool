@@ -22,7 +22,7 @@
     <!-- Font Awesome (local) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fontawesome.min.css') }}">
     <!-- Design System (unified CSS) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261211-tomorrow') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css', v='20261212-answer-diff') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {% if current_user.is_authenticated %}
     <meta name="llt-account-id" content="{{ current_user.id }}">
@@ -419,6 +419,7 @@
        hard-coded Russian. Object.assign-based, so lesson_base_template.html
        re-including it merges rather than clobbers. #}
     {% include 'components/_lesson_i18n.html' %}
+    <script src="{{ url_for('static', filename='js/answer-diff.js', v='20261213-answer-diff') }}"></script>
     {% block scripts %}{% endblock %}
     {% block extra_js %}{% endblock %}
 

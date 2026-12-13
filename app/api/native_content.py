@@ -22,7 +22,8 @@ QUIZZES = {
     "dialogue_completion_quiz",
     "final_test",
 }
-READINGS = {"reading", "text", "listening_immersion_quiz", "listening_immersion"}
+PASSAGE_READINGS = {"reading", "text", "listening_immersion_quiz"}
+READINGS = PASSAGE_READINGS | {"listening_immersion"}
 INPUTS = {
     "dictation",
     "audio_fill_blank",
@@ -271,11 +272,13 @@ def _listening_spoken_prompt(row: dict, prompt: str) -> bool:
                 and re.search(r'[a-z]', prompt, re.I) and not re.search(r'[а-яё]', prompt, re.I))
 
 
-def _sentence_prompt(row):
+def _sentence_prompt(row, fallback_prompt=""):
     prefix = _prompt(row) or _plain(row.get("text_with_gap"))
     suffix = _plain(row.get("prompt_after"))
     if not prefix and not suffix and not _visible_context(row):
-        _error()
+        if not fallback_prompt:
+            _error()
+        prefix = fallback_prompt
     if not re.search(r"_{2,}", prefix):
         prefix = (prefix + " ___").strip()
     sentence = " ".join(filter(None, (prefix, suffix)))
@@ -309,15 +312,21 @@ def _question_hints(lesson, row, index, instruction):
     return _plain("\n".join(filter(None, values)))
 
 
-def _question(lesson, row, index):
+def _question(lesson, row, index, *, fallback_prompt=""):
     from app.curriculum.language_support import language_support_mode, question_translation
 
     if not isinstance(row, dict):
         _error()
     kind = row.get("type", "multiple_choice" if lesson.type in QUIZZES else "")
+    if lesson.type == "sentence_completion":
+        prompt = _sentence_prompt(row, fallback_prompt)
+    else:
+        prompt = _prompt(row)
+        if lesson.type in ("translation", "sentence_correction", "audio_fill_blank"):
+            prompt = prompt or _plain(row.get("text_with_gap"))
     question = {
         "id": str(index),
-        "prompt": _sentence_prompt(row) if lesson.type == "sentence_completion" else _prompt(row),
+        "prompt": prompt or fallback_prompt,
         "instruction": _plain(blank_instruction(row) if lesson.type in QUIZZES | READINGS | {"grammar"}
                               else row.get("instruction")),
         "options": [],
@@ -396,23 +405,13 @@ def _question(lesson, row, index):
             question["input"] = "long_text"
     else:
         _error()
-    if lesson.type in (
-        "translation",
-        "sentence_correction",
-        "sentence_completion",
-        "audio_fill_blank",
-    ):
-        question["prompt"] = (
-            _sentence_prompt(row) if lesson.type == "sentence_completion"
-            else _prompt(row) or _plain(row.get("text_with_gap"))
-        )
-        if lesson.type == "translation" and content_for(lesson).get("mode") in ("open", "rubric"):
-            question["input"] = "translation_review"
-        if lesson.type == "audio_fill_blank" and row.get("options"):
-            question["input"] = "choice"
-            question["options"] = [
-                {"value": str(i), "label": _plain(v)} for i, v in enumerate(row["options"])
-            ]
+    if lesson.type == "translation" and content_for(lesson).get("mode") in ("open", "rubric"):
+        question["input"] = "translation_review"
+    if lesson.type == "audio_fill_blank" and row.get("options"):
+        question["input"] = "choice"
+        question["options"] = [
+            {"value": str(i), "label": _plain(v)} for i, v in enumerate(row["options"])
+        ]
     if lesson.type == "dictation" and content_for(lesson).get("gap_text"):
         question["context"] = re.sub(
             r"\{(\d+)\}", lambda m: f" [{int(m.group(1))+1}] ____ ", content_for(lesson)["gap_text"]
@@ -461,6 +460,34 @@ def _question(lesson, row, index):
     return question
 
 
+def reading_text_blocks(lesson, text):
+    from app.curriculum.language_support import language_support_mode
+
+    if isinstance(text, str):
+        body = _plain(text)
+        return [{"title": "Чтение", "body": body}] if body else []
+    if not isinstance(text, dict):
+        return []
+    lines = text.get("lines") or text.get("paragraphs")
+    if not isinstance(lines, list):
+        return []
+    title = _plain(text.get("title")) or "Чтение"
+    mode = language_support_mode(lesson)
+    blocks = []
+    for line in lines:
+        body = _plain(line.get("text") if isinstance(line, dict) else line)
+        if not body:
+            continue
+        block = {"title": title, "body": body}
+        if mode != "off" and isinstance(line, dict) and (translation := _plain(line.get("translation"))):
+            if mode == "inline":
+                block["body"] += "\n" + translation
+            else:
+                block["translation"] = translation
+        blocks.append(block)
+    return blocks
+
+
 def theory_for(lesson):
     from app.api.native_lessons import _theory
 
@@ -474,23 +501,10 @@ def theory_for(lesson):
     blocks = _theory(c)
     text = c.get("text") or c.get("content")
     if isinstance(text, dict):
-        lines = text.get("lines") or text.get("paragraphs") or []
-        for line in lines:
-            body = _plain(line.get("text")) if isinstance(line, dict) else _plain(line)
-            if isinstance(line, dict):
-                from app.curriculum.language_support import language_support_mode
-
-                if language_support_mode(lesson) == "inline" and line.get("translation"):
-                    body += "\n" + _plain(line["translation"])
-            if body:
-                block = {"title": _plain(text.get("title")) or "Чтение", "body": body}
-                if (
-                    isinstance(line, dict)
-                    and language_support_mode(lesson) == "toggle"
-                    and line.get("translation")
-                ):
-                    block["translation"] = _plain(line["translation"])
-                blocks.append(block)
+        blocks.extend(reading_text_blocks(lesson, text))
+    elif lesson.type in PASSAGE_READINGS:
+        blocks.extend(block for block in reading_text_blocks(lesson, text)
+                      if all(other["body"] != block["body"] for other in blocks))
     if lesson.type == "listening_immersion" and not rows_for(lesson, c) and isinstance(text, str):
         reference = _plain(text)
         if reference:
@@ -854,13 +868,13 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
                 ):
                     expected = row["options"][int(str(expected))]
             feedback.append(
-                _order_feedback(q, answers[q["id"]], fb(
+                _order_feedback(q, answers[q["id"]], {**fb(
                     q,
                     checked.get("status") == "correct" or checked.get("is_correct") is True,
                     given,
                     expected,
                     checked.get("explanation") or row.get("explanation"),
-                ))
+                ), **graders.gap_feedback(checked)})
             )
     elif t in (
         "dictation",
@@ -940,6 +954,7 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
                 checked.get("answer") or checked.get("reference_answer") or "",
                 rows[index].get("explanation", ""),
             )
+            verdict.update(graders.gap_feedback(checked))
             if "accepted_form" in checked:
                 verdict.update(accepted_form=_plain(checked["accepted_form"]), accepted_typo=checked["accepted_typo"])
             feedback.append(verdict)
@@ -1092,7 +1107,7 @@ def _user_id():
 
 def persist(lesson, progress, grade, feedback, assessment, completed, sealed, passing,
             answers=None, questions=None, *, xp_score: float | None = None, commit: bool = True,
-            include_xp: bool = False):
+            include_xp: bool = False, review_rows=None):
     """Commit progress, attempt, diagnostics and repeat receipt atomically."""
     from datetime import datetime, UTC
     from flask_login import current_user
@@ -1250,16 +1265,12 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         log_pronunciation_attempt(
             current_user.id, attempt["word"], attempt["recognized"], attempt["matched"], db
         )
-    if lesson.type in QUIZZES | {"grammar"} and not weighted:
-        from app.daily_plan.linear.errors import log_quiz_errors_from_result
+    if score is not None and lesson.type in QUIZZES | READINGS | INPUTS | {"grammar", "matching", "collocation_matching"}:
+        from app.daily_plan.linear.errors import log_course_review
 
-        log_quiz_errors_from_result(
-            current_user.id,
-            lesson.id,
-            rows_for(lesson),
-            grade,
-            db,
-            source="grammar" if lesson.type == "grammar" else "quiz",
+        log_course_review(
+            lesson, current_user.id, rows_for(lesson) if review_rows is None else review_rows,
+            feedback, db, questions=questions, correction=grade.get("quiz_correction"),
         )
     award = listening_award = None
     if completed:

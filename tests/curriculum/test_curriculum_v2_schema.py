@@ -16,6 +16,7 @@ VERSION_INDEX = 'idx_modules_curriculum_version_level_number'
 VERSION_COLUMNS = ['curriculum_version', 'level_id', 'number']
 LEGACY_INDEX = 'idx_modules_level_number'
 PREVIOUS_REVISION = '20261213_sent_text_log'
+SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
@@ -150,11 +151,11 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                 # Alembic's CLI logging config would disable application loggers for later tests.
                 patch.setattr('logging.config.fileConfig', lambda *args, **kwargs: None)
                 stamp(directory=MIGRATIONS, revision=PREVIOUS_REVISION)
-                upgrade(directory=MIGRATIONS, revision='head')
+                upgrade(directory=MIGRATIONS, revision=SCHEMA_REVISION)
                 with engine.connect() as conn:
                     _assert_upgraded_schema(conn)
 
-                downgrade(directory=MIGRATIONS, revision='-1')
+                downgrade(directory=MIGRATIONS, revision=PREVIOUS_REVISION)
                 with engine.connect() as conn:
                     assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PREVIOUS_REVISION
                     assert conn.scalar(sa.text('SELECT count(*) FROM site_settings')) == 0
@@ -165,7 +166,7 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                     assert inspector.get_check_constraints('users') == []
                     assert inspector.get_check_constraints('modules') == []
 
-                upgrade(directory=MIGRATIONS, revision='head')
+                upgrade(directory=MIGRATIONS, revision=SCHEMA_REVISION)
                 with engine.connect() as conn:
                     _assert_upgraded_schema(conn)
         finally:

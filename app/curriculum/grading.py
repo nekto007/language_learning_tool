@@ -4,10 +4,12 @@
 import json
 import logging
 import re
+import unicodedata
+from difflib import SequenceMatcher
 from datetime import UTC, datetime, timedelta
 from typing import Optional
 
-from app.curriculum.blank_answers import matches_completed_blank
+from app.curriculum.blank_answers import BLANK_TYPES, completed_blank_answers
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, PASSING_SCORE_DICTATION, PASSING_SCORE_FINAL_TEST
 from app.utils.normalization import (
     EXPECTED_ZERO_ARTICLE_MARKERS, ZERO_ARTICLE_MARKERS, normalize_text, normalize_quiz_answer,
@@ -291,7 +293,7 @@ def _normalize_keep_apostrophes(text) -> str:
     return re.sub(r'\s+', ' ', low).strip()
 
 
-def text_answer_variants(text) -> set[str]:
+def text_answer_variants(text, *, gap: bool = False) -> set[str]:
     """Normalised readings of a free-text answer: contractions expanded
     (each ambiguous one branching), lexical variants folded, punctuation
     dropped except apostrophes.
@@ -300,10 +302,15 @@ def text_answer_variants(text) -> set[str]:
     Shared by the course translation grader and the grammar-lab grader so
     both accept «my mom's a doctor» for «My mum is a doctor.» without the
     author listing every register × contraction combination."""
-    return {
-        _normalize_keep_apostrophes(fold_lexical_variants(v))
-        for v in _contraction_variants(text)
-    }
+    normalize = _normalize_gap if gap else _normalize_keep_apostrophes
+    forms = (text,)
+    if gap:
+        text = _normalize_gap(text)
+        # A self-introduction can contract "my name is". Keep the general
+        # rule that a noun followed by 's may be possessive.
+        forms = {text, re.sub(r"\bmy name's(?= \w)", 'my name is', text)}
+    return {normalize(fold_lexical_variants(value))
+            for form in forms for value in _contraction_variants(form)}
 
 
 def _strict_text_match(user_answer, candidates):
@@ -331,6 +338,148 @@ def _strict_text_match_result(user_answer: str, candidates: list) -> tuple[str, 
                 return str(candidate), True
     return None
 
+
+
+# Short keys are disproportionately function words. Even above the minimum,
+# these spellings and grammatical contrasts require an exact written form.
+_TYPO_MIN_LENGTH = 5
+_TYPO_MAX_LENGTH = 64
+_FUNCTION_WORDS = frozenset("""
+    a an the i me my mine myself you your yours yourself yourselves he him his
+    himself she her hers herself it its itself we us our ours ourselves they
+    them their theirs themselves this that these those which who whom whose
+    what whatever whoever whomever whichever where wherever when whenever
+    why how however here there then than whether either neither both each
+    every everyone everybody everything any anyone anybody anything some
+    someone somebody something no none nobody nothing one ones another other
+    others such same all many much more most few fewer least less several
+    enough little only just rather very quite so too also even still yet
+    already always never ever once twice again almost not nor and or but
+    because although though while whereas unless until since if as of in on
+    at to from by for with without within into onto out off over under above
+    below beneath beside besides between among around about across against
+    along before after behind beyond through throughout toward towards upon
+    down up near opposite during despite except concerning regarding
+    underneath alongside outside inside together apart instead otherwise
+    therefore thus hence yes being been am is are was were be do does did
+    doing done have has had having can could shall should will would may
+    might must ought need dare cannot goes went gone going go were where
+""".split())
+_INFLECTIONS = ('s', 'es', 'ed', 'ing', 'er', 'est')
+_GAP_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "′": "'"})
+
+
+def _gap_text(value: object) -> str:
+    text = unicodedata.normalize('NFKC', str(value or '')).translate(_GAP_APOSTROPHES)
+    words = ''.join(' ' if char != "'" and unicodedata.category(char).startswith('P') else char
+                    for char in text)
+    return ' '.join(words.split())
+
+
+def _normalize_gap(value: object) -> str:
+    return _gap_text(value).lower()
+
+
+def _known_spelling(word: str) -> bool:
+    from flask import has_app_context
+
+    if not has_app_context():
+        return False
+    from app.utils.db import db
+    from app.words.models import CollectionWords
+
+    return db.session.query(CollectionWords.id).filter(
+        CollectionWords.english_word.in_({word, word.capitalize(), word.upper()}),
+    ).first() is not None
+
+
+def _allows_gap_typo(given: str, expected: str) -> bool:
+    if (not _TYPO_MIN_LENGTH <= len(expected) <= _TYPO_MAX_LENGTH
+            or abs(len(given) - len(expected)) > 1
+            or not (given.isascii() and given.isalpha() and expected.isascii() and expected.isalpha())
+            or given in _FUNCTION_WORDS or expected in _FUNCTION_WORDS
+            or _levenshtein(given, expected) != 1):
+        return False
+    # A changed suffix is grammatical evidence. Also reject an edit within
+    # a shared suffix, rather than assuming matching final letters are enough.
+    endings = {ending for ending in _INFLECTIONS if expected.endswith(ending)}
+    if endings != {ending for ending in _INFLECTIONS if given.endswith(ending)}:
+        return False
+    if endings:
+        suffix_length = max(map(len, endings))
+        if _levenshtein(given[:-suffix_length], expected[:-suffix_length]) != 1:
+            return False
+    return not _known_spelling(given)
+
+
+def _gap_diff(answer: str, target: str) -> tuple[float, list[dict[str, str]]]:
+    display = _gap_text(answer)
+    normalized = display.lower()
+    # Python lowercases a few Unicode characters to multiple codepoints.
+    # Preserve the original characters whenever the offsets still agree.
+    if len(normalized) != len(display):
+        display = normalized
+    target = _normalize_gap(target)
+    matcher = SequenceMatcher(None, normalized, target)
+    segments = []
+    kinds = {'equal': 'equal', 'insert': 'missing', 'delete': 'extra', 'replace': 'wrong'}
+    for opcode, start, end, left, right in matcher.get_opcodes():
+        part = target[left:right] if opcode == 'insert' else display[start:end]
+        segments.append({'text': part, 'kind': kinds[opcode]})
+    return matcher.ratio(), segments
+
+
+
+def answer_diff(answer: str, expected: str) -> list[dict[str, str]]:
+    """Highlight a written mismatch when the activity uses its own score."""
+    return _gap_diff(answer, expected)[1]
+
+def grade_gap_answer(
+    answer: object, candidates: list, *,
+    exact: bool = False, completed: tuple[str, ...] = (),
+) -> dict:
+    """Grade a written gap and return the canonical key and closest-form diff."""
+    user = answer if isinstance(answer, str) else ''
+    keys = [str(candidate) for candidate in candidates if candidate is not None and str(candidate).strip()]
+    canonical = keys[0] if keys else ''
+    expected = _normalize_gap(user)
+    user_variants = text_answer_variants(user, gap=True) - {''} if not exact else set()
+    for key in keys:
+        marker = key.strip().casefold() in EXPECTED_ZERO_ARTICLE_MARKERS
+        if exact:
+            matches = grammar_exact_answer_matches(user, [key])
+        elif marker:
+            matches = user.strip().casefold() in ZERO_ARTICLE_MARKERS
+        else:
+            matches = bool(expected) and (expected == _normalize_gap(key) or bool(
+                user_variants & text_answer_variants(key, gap=True)))
+        if matches:
+            return {'correct': True, 'typo': False, 'expected': canonical, 'diff': [], 'accepted_form': key}
+    if not exact and completed:
+        from app.curriculum.blank_answers import normalize_completed_blank
+        if normalize_completed_blank(user) in completed:
+            return {'correct': True, 'typo': False, 'expected': canonical, 'diff': [], 'accepted_form': canonical}
+    if not exact:
+        for key in keys:
+            if _allows_gap_typo(expected, _normalize_gap(key)):
+                return {'correct': True, 'typo': True, 'expected': canonical,
+                        'diff': _gap_diff(user, key)[1], 'accepted_form': key}
+    # Keep authored candidate order as the tie-break (canonical first).
+    diff = max((_gap_diff(user, key) for key in keys or ['']), key=lambda pair: pair[0])[1]
+    return {'correct': False, 'typo': False, 'expected': canonical, 'diff': diff}
+
+
+def gap_feedback(checked: dict) -> dict:
+    """Copy additive feedback into course and native result envelopes."""
+    return {key: checked[key] for key in ('typo', 'expected', 'diff') if key in checked}
+
+
+def grade_blank_row(
+    answer: object, row: dict, canonical: object, *, kind: str | None = None, legacy_context: bool = False,
+) -> dict:
+    exact = row.get('exact_answer') is True
+    completed = () if exact else completed_blank_answers(row, canonical, kind=kind, legacy_context=legacy_context)
+    return grade_gap_answer(answer, _quiz_text_candidates(row, canonical), exact=exact, completed=completed)
 
 def quiz_text_matches(user_answer, candidates):
     """Exact words after the quiz case/punctuation policy, plus authored aliases.
@@ -576,7 +725,7 @@ def grade_audio_fill_blank(
 
     Mixed item format is intentional (audit E-101): an item WITH ``options`` is
     multiple-choice (exact normalized match); an item WITHOUT ``options`` is
-    free-text (single-word Levenshtein tolerance). The template branches on
+    free-text (strict written-gap policy). The template branches on
     ``data-mode`` accordingly — do not assume every item has ``options``.
 
     The literal string ``"null"`` is valid option content (e.g. the legal term
@@ -608,12 +757,14 @@ def grade_audio_fill_blank(
         correct_answer = item.get('answer', '')
         options = item.get('options')
 
+        checked = {}
         if options:
             # Multiple-choice mode: exact match after normalization
             is_correct = _normalize_answer(user_answer) == _normalize_answer(correct_answer)
         else:
-            # Free-text mode: Levenshtein ≤1 for single-word, exact for multi-word
-            is_correct = _strict_text_match(user_answer, [correct_answer])
+            checked = grade_gap_answer(user_answer, _quiz_text_candidates(item, correct_answer),
+                                       exact=item.get('exact_answer') is True)
+            is_correct = checked['correct']
 
         if is_correct:
             correct += 1
@@ -621,6 +772,7 @@ def grade_audio_fill_blank(
             'answer': correct_answer,
             'user_answer': user_answer,
             'correct': is_correct,
+            **gap_feedback(checked),
         })
 
     score = round(correct / total * 100)
@@ -801,8 +953,7 @@ def grade_sentence_completion(
     """Grade a sentence completion exercise.
 
     Each item has a ``prompt`` (sentence start) and an ``answer`` (expected
-    completion). Grading uses exact match after normalization with Levenshtein
-    ≤1 tolerance for single-word answers (same rule as fill_blank).
+    completion). The written-gap grader handles answer variants and spelling feedback.
 
     Args:
         user_answers: List of strings, one per item (same order as items).
@@ -828,14 +979,9 @@ def grade_sentence_completion(
     for i, item in enumerate(items):
         user_answer = user_answers[i] if i < len(user_answers) else ''
         correct_answer = item.get('answer', '')
-        # collocation / transformation modes carry several valid surface forms
-        # (e.g. "may have missed" / "might have missed", "reached"/"struck") in
-        # acceptable_answers; gap-fill items just have the single canonical answer.
-        candidates = [correct_answer] + [
-            a for a in (item.get('acceptable_answers') or []) if str(a).strip()
-        ]
-        match = _strict_text_match_result(user_answer, candidates)
-        is_correct = match is not None
+        checked = grade_gap_answer(user_answer, _quiz_text_candidates(item, correct_answer),
+                                   exact=item.get('exact_answer') is True)
+        is_correct = checked['correct']
         if is_correct:
             correct += 1
         item_results.append({
@@ -843,7 +989,9 @@ def grade_sentence_completion(
             'answer': correct_answer,
             'user_answer': user_answer,
             'correct': is_correct,
-            **({'accepted_form': match[0], 'accepted_typo': match[1]} if match and include_match else {}),
+            **gap_feedback(checked),
+            **({'accepted_form': checked['accepted_form'], 'accepted_typo': checked['typo']}
+               if is_correct and include_match else {}),
         })
 
     score = round(correct / total * 100)
@@ -984,6 +1132,7 @@ def process_grammar_submission(exercises: list, answers: dict) -> dict:
         correct = next((exercise[field] for field in
                         ('answer', 'correct_answer', 'correct', 'answers', 'correct_index') if field in exercise), None)
         matches = None
+        checked = {}
         if kind == 'sentence_builder':
             correct = exercise.get('correct_order', [])
             if isinstance(given, list) and isinstance(correct, list) and correct:
@@ -1042,20 +1191,24 @@ def process_grammar_submission(exercises: list, answers: dict) -> dict:
             candidates = _quiz_text_candidates(exercise, correct)
             if kind == 'error_correction' and exercise.get('full_correct'):
                 candidates.append(exercise['full_correct'])
-            if exercise.get('exact_answer') is True:
+            if kind in BLANK_TYPES:
+                checked = grade_blank_row(given, exercise, correct)
+                ok = checked['correct']
+            elif exercise.get('exact_answer') is True:
                 ok = grammar_exact_answer_matches(given, candidates)
             elif kind in ('reorder', 'ordering'):
                 actual = normalize_quiz_answer(given)
                 ok = bool(actual) and any(actual == normalize_quiz_answer(value)
                                           for value in candidates if value is not None)
             else:
-                ok = quiz_text_matches(given, candidates) or matches_completed_blank(given, exercise, correct)
+                ok = quiz_text_matches(given, candidates)
         correct_count += int(bool(ok))
         entry = {
             'status': 'correct' if ok else 'incorrect',
             'message': 'Правильно!' if ok else f'Неправильно. Правильный ответ: {correct}',
             'user_answer': given,
             'correct_answer': correct,
+            **gap_feedback(checked),
         }
         if matches is not None:
             entry.update(user_matches=matches, correct_matches=correct)
@@ -1136,6 +1289,7 @@ def process_quiz_submission(questions: list, answers: dict) -> dict:
         elif 'correct_sentence' in question:
             correct_answer = question['correct_sentence']
         is_correct = False
+        checked = {}
 
         # Special handling: fill_blank with options should be treated as multiple_choice
         if question_type in ('fill_blank', 'fill-blank', 'fill_in_blank', 'fill-in-blank') and question.get('options'):
@@ -1161,7 +1315,11 @@ def process_quiz_submission(questions: list, answers: dict) -> dict:
             is_correct = (user_bool is not None and correct_bool is not None
                           and user_bool == correct_bool)
 
-        elif question_type in ['fill_in_blank', 'fill-in-blank', 'fill_blank', 'fill-blank', 'translation', 'transformation', 'error_correction']:
+        elif question_type in BLANK_TYPES:
+            checked = grade_blank_row(user_answer, question, correct_answer)
+            is_correct = checked['correct']
+
+        elif question_type in ('translation', 'transformation', 'error_correction'):
             # Quiz text uses exact words after case/punctuation normalization.
             # Authored aliases and contractions are additional accepted forms.
 
@@ -1171,9 +1329,7 @@ def process_quiz_submission(questions: list, answers: dict) -> dict:
                 candidates = _quiz_text_candidates(question, correct_answer)
                 if question_type == 'error_correction' and question.get('full_correct'):
                     candidates.append(question['full_correct'])
-                is_correct = quiz_text_matches(user_answer, candidates) or matches_completed_blank(
-                    user_answer, question, correct_answer,
-                )
+                is_correct = quiz_text_matches(user_answer, candidates)
 
 
         elif question_type in ['reorder', 'ordering']:
@@ -1248,7 +1404,8 @@ def process_quiz_submission(questions: list, answers: dict) -> dict:
                 'status': 'correct',
                 'message': 'Правильно!',
                 'user_answer': display_user,
-                'correct_answer': display_correct
+                'correct_answer': display_correct,
+                **gap_feedback(checked),
             }
         else:
             # Определяем текст правильного ответа для отображения
@@ -1318,7 +1475,8 @@ def process_quiz_submission(questions: list, answers: dict) -> dict:
                 'status': 'incorrect',
                 'message': f'Неправильно. Правильный ответ: {correct_text}',
                 'user_answer': user_text,
-                'correct_answer': correct_text
+                'correct_answer': correct_text,
+                **gap_feedback(checked),
             }
 
     score = round((correct_count / total_count) * 100, 2) if total_count > 0 else 0
@@ -1416,6 +1574,7 @@ def process_final_test_submission(
                 'is_correct': checked['status'] == 'correct',
                 'user_answer': checked['user_answer'],
                 'correct_answer': checked['correct_answer'],
+                **gap_feedback(checked),
             }
             for key, checked in result['feedback'].items()
         },

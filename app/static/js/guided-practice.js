@@ -9,7 +9,9 @@
   const errorBox = root.querySelector('#practice-error');
   const storageWarning = root.querySelector('#practice-storage-warning');
   const endpoint = root.dataset.endpoint;
+  let requestId = root.dataset.requestId;
   const readingPreview = root.dataset.readingPreview === 'true';
+  const errorReview = root.dataset.errorReview === 'true';
   const coursePractice = root.dataset.coursePractice === 'true';
   const readingLayout = root.dataset.readingLayout === 'true';
   const readingPassage = readingLayout ? root.querySelector('.reading-passage') : null;
@@ -263,6 +265,15 @@
     return value;
   };
   const request = (suffix = '', body, signal) => fetchJson(endpoint + suffix, body, signal);
+  const newRequestId = () => {
+    const crypto = window.crypto;
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  };
   const isCorrection = () => lesson.quiz_phase === 'correction';
   const isFinal = () => lesson.type === 'final_test';
   const completedResult = result => result?.completed === true
@@ -435,7 +446,7 @@
     renderResultActions();
   };
   const dispute = (parent, q, feedback) => {
-    if (feedback.correct || feedback.translation_needs_english || root.dataset.reviewOnly === 'true'
+    if (feedback.correct || feedback.translation_needs_english || (root.dataset.reviewOnly === 'true' || errorReview)
         || (!q.web_translation_dispute && !['quiz', 'grammar', 'translation_quiz'].includes(lesson.type))) return;
     const answer = state.answers[q.id];
     if (typeof answer !== 'string' || !answer.trim()) return;
@@ -2188,7 +2199,7 @@
         : `Для зачёта — ${lesson.passing_score}%. Ответь на все вопросы. После проверки каждого ответа можно идти дальше. Результат — по первым ответам.`));
       if (lesson.instruction) screen.append(node('p', lesson.instruction)); audio(lesson.audio_url);
       if (readingLayout) story(screen);
-      else if (!isFinal()) blocks(screen, lesson.theory);
+      else if (!isFinal() && !errorReview) blocks(screen, lesson.theory);
       screen.append(button(isFinal() ? 'Начать тест' : 'К заданиям', () => { state.intro = false; save(); draw(); }, true)); return;
     }
     if (state.roundPhase === 'ready') {
@@ -2346,7 +2357,12 @@
       else blocks(reference, lesson.theory);
       screen.append(reference);
     }
-    const helpBlocks = quizFamily || completionLayout || discretePractice || q.theory_help?.length ? q.theory_help : (grammarLayout && step?.theory) || lesson.theory;
+    if (errorReview && Number.isInteger(q.passage_index)) {
+      const passage = lesson.theory?.[q.passage_index];
+      if (passage) blocks(questionCard, [passage]);
+    }
+    const helpBlocks = quizFamily || completionLayout || discretePractice || errorReview || q.theory_help?.length
+      ? q.theory_help : (grammarLayout && step?.theory) || lesson.theory;
     if (!isFinal() && (!readingLayout || q.theory_help?.length)
         && (quizFamily || grammarLayout || completionLayout || ['inline', 'toggle'].includes(lesson.support_mode)) && (beNegation || helpBlocks?.length)) {
       const details = node('details', null, lessonCardLayout ? 'grammar-question-help' : 'my-3');
@@ -2401,12 +2417,13 @@
       return;
     }
     if (feedback) {
+      if (!lessonCardLayout && !translationPractice) window.AnswerDiff?.append(questionCard, feedback);
       if (translationPractice) {
         const detail = feedback.web_translation_feedback || {};
         const issue = detail.issue || (feedback.translation_needs_english ? 'english_required'
           : !feedback.correct && isChoiceQuestion(q) ? 'choice' : null);
-        const supportedReport = translationQuizLayout || (q.web_translation_dispute && lesson.web_round
-          && (feedback.answer || '').length <= 500 && !/[<>\x00-\x1f]/.test(feedback.answer || ''));
+        const supportedReport = !errorReview && (translationQuizLayout || (q.web_translation_dispute && lesson.web_round
+          && (feedback.answer || '').length <= 500 && !/[<>\x00-\x1f]/.test(feedback.answer || '')));
         const canReport = supportedReport && !feedback.correct && !issue
           && /[a-z]/i.test(feedback.answer || '') && root.dataset.reviewOnly !== 'true';
         const box = window.TranslationFeedback.render(node('div'), {
@@ -2421,11 +2438,12 @@
         questionCard.append(box);
       } else if (lessonCardLayout) {
         const correcting = state.roundPhase === 'correction' || isCorrection();
-        const acceptedTypo = completionLayout && feedback.correct && feedback.accepted_typo;
+        const acceptedTypo = feedback.correct && feedback.typo;
         const box = answerVerdict(feedback.correct,
           feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!')
             : 'Пока неверно');
-        if (!feedback.correct && feedback.expected && !dialogueLayout && !listeningLayout && !audioBlankLayout) {
+        const hasDiff = window.AnswerDiff?.append(box, feedback);
+        if (!hasDiff && !feedback.correct && feedback.expected && !dialogueLayout && !listeningLayout && !audioBlankLayout) {
           if (orderingLayout) {
             box.append(node('p', 'Правильный порядок', 'grammar-verdict__label'),
               node('p', feedback.expected));
@@ -2449,19 +2467,16 @@
         if (quizFamily) quizContext(box, feedback);
         dispute(box, q, feedback);
         questionCard.append(box);
-        if (acceptedTypo) {
-          const spelling = node('aside', null, 'sentence-practice-spelling');
-          spelling.append(node('strong', 'Обратите внимание на написание'),
-            node('p', `${feedback.answer} → ${feedback.accepted_form}`));
-          questionCard.append(spelling);
-        }
       } else if (compactLayout || completionLayout || audioBlankLayout || dictationLayout || orderingLayout || translationLayout) {
         appendReadingFeedback(questionCard, q, feedback, {reference});
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');
         box.setAttribute('role', 'status');
         box.append(node('h3', feedback.correct ? 'Верно' : 'Разберём ответ', 'h5'));
-        if (!feedback.correct) { if (!isCorrection()) box.append(node('p', 'Образец: ' + feedback.expected)); box.append(node('p', feedback.explanation)); }
+        if (!feedback.correct) {
+          if (!isCorrection() && !Array.isArray(feedback.diff)) box.append(node('p', 'Образец: ' + feedback.expected));
+          if (feedback.explanation) box.append(node('p', feedback.explanation));
+        }
         dispute(box, q, feedback);
         screen.append(box);
       }
@@ -2633,8 +2648,10 @@
         }
       }
     }
+    // A retry after a failed /start must keep the ID of the attempt it was opening.
+    if (fresh && requestId) requestId = newRequestId();
     document ||= root.dataset.startId
-      ? await request('/start', {item_id: root.dataset.startId, request_id: root.dataset.requestId})
+      ? await request('/start', {item_id: root.dataset.startId, request_id: requestId})
       : await request(params.length ? '?' + params.join('&') : '');
     examDocumentOwner(document);
     lesson = document.lesson;
