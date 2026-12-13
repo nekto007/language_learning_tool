@@ -143,6 +143,11 @@
                             {% else %}
                                 <span class="text-muted">—</span>
                             {% endif %}
+                            {% if entry.details and 'before' in entry.details and 'after' in entry.details %}
+                                <div class="text-muted text-break">
+                                    Модули {{ entry.details.before|join(', ') or '—' }} → {{ entry.details.after|join(', ') or '—' }}
+                                </div>
+                            {% endif %}
                             {% if filter_chapter_id %}
                             <div class="d-md-none mt-2 text-break">
                                 <code>{{ entry.action }}</code>

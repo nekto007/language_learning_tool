@@ -21,6 +21,7 @@ class AdminAuditLog(db.Model):
     action = db.Column(db.String(128), nullable=False)
     target_type = db.Column(db.String(64), nullable=True)
     target_id = db.Column(db.Integer, nullable=True)
+    details = db.Column(db.JSON, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None))
 
     def __repr__(self) -> str:
@@ -48,7 +49,7 @@ def log_admin_action(
     action: str,
     target_type: Optional[str] = None,
     target_id: Optional[int] = None,
-    *, required: bool = False,
+    *, required: bool = False, details: dict | None = None,
 ) -> int | None:
     """Stage an audit log entry and return its ID if staged successfully.
 
@@ -67,6 +68,7 @@ def log_admin_action(
             action=action,
             target_type=target_type,
             target_id=target_id,
+            details=details,
         )
         db.session.add(entry)
         db.session.flush()

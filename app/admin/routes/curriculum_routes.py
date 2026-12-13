@@ -15,11 +15,13 @@ from sqlalchemy.orm import contains_eager, load_only, selectinload
 from app.admin.audit import log_admin_action
 from app.admin.services.curriculum_audio import course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
+from app.admin.services.curriculum_publication import PublicationError, change_level_publication, publish_v2_module
 from app.admin.services.curriculum_v2_import import draft_key, import_v2_draft, lock_curriculum_level
 from app.admin.utils.decorators import admin_required
 from app.admin.utils.request_validators import escape_like
 from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
 from app.utils.db import db
 from app.utils.file_security import validate_text_file_upload
 
@@ -160,8 +162,49 @@ def module_v2_audio(module_id):
     ), 400 if errors else 200
 
 
-def render_module_list() -> str:
-    level_id = request.args.get('level_id', type=int)
+@curriculum_bp.post('/curriculum/levels/<int:level_id>/publication-v2')
+@curriculum_bp.post('/curriculum/modules/<int:module_id>/publish-v2')
+@admin_required
+def publish_curriculum_v2(level_id=None, module_id=None):
+    restore = False
+    if module_id is None:
+        CEFRLevel.query.get_or_404(level_id)
+        operation = request.form.get('operation')
+        if operation not in ('replace', 'restore'):
+            return render_module_list(level_id, errors=['Выберите действие для уровня.']), 400
+        restore = operation == 'restore'
+        action = 'curriculum.v2.restore_level' if restore else 'curriculum.v2.replace_level'
+        target_type, target_id = 'level', level_id
+    else:
+        module = Module.query.filter_by(id=module_id, curriculum_version=2).first_or_404()
+        level_id = module.level_id
+        action = 'curriculum.v2.publish_module'
+        target_type, target_id = 'module', module_id
+
+    try:
+        if module_id is None:
+            details = change_level_publication(level_id, restore_v1=restore)
+        else:
+            level_id, details = publish_v2_module(module_id)
+        if details['before'] != details['after']:
+            log_admin_action(
+                current_user.id, action, target_type, target_id, required=True, details=details,
+            )
+        db.session.commit()
+    except PublicationError as error:
+        db.session.rollback()
+        return render_module_list(level_id, errors=error.problems), 409
+    except Exception:
+        db.session.rollback()
+        logger.exception('Could not change course publication for %s %s', target_type, target_id)
+        return render_module_list(level_id, errors=['Не удалось изменить публикацию.']), 500
+    CurriculumCacheService.invalidate_course_cache()
+    flash('Публикация курса обновлена.', 'success')
+    return redirect(url_for('admin_curriculum.module_list', level_id=level_id))
+
+
+def render_module_list(level_id=None, *, errors=()) -> str:
+    level_id = level_id if level_id is not None else request.args.get('level_id', type=int)
     counts = (db.session.query(Lessons.module_id, func.count(Lessons.id).label('total'))
               .group_by(Lessons.module_id).subquery())
     query = (db.session.query(Module, func.coalesce(counts.c.total, 0))
@@ -181,9 +224,11 @@ def render_module_list() -> str:
         )
     } if v2_ids else {}
     levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
+    selected_level = next((level for level in levels if level.id == level_id), None)
     return render_template(
         'admin/curriculum/module_list.html', modules=modules, levels=levels, level_id=level_id,
-        audio_reports=audio_reports,
+        audio_reports=audio_reports, selected_level=selected_level, publication_errors=errors,
+        has_published_v2=any(module.curriculum_version == 2 and module.is_published for module in modules),
     )
 
 

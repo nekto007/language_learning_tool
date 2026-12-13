@@ -3,6 +3,8 @@ from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from flask_migrate import downgrade, stamp, upgrade
 from sqlalchemy.exc import IntegrityError
 
@@ -19,6 +21,8 @@ PUBLISHED_INDEX = 'idx_modules_published_level_number'
 PREVIOUS_REVISION = '20261213_sent_text_log'
 SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
+PR2_REVISION = '20261213_published_route'
+PR3_REVISION = '20261213_course_publication'
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
 
@@ -189,6 +193,11 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                     """))
                     conn.execute(sa.text("""INSERT INTO cefr_levels (code, name, "order") VALUES ('A1', 'A1', 0)"""))
                     conn.execute(sa.text('CREATE TABLE quiz_error_log (lesson_id INTEGER NOT NULL)'))
+                    conn.execute(sa.text('CREATE TABLE admin_audit_log (id INTEGER PRIMARY KEY)'))
+
+                config = Config()
+                config.set_main_option('script_location', MIGRATIONS)
+                assert ScriptDirectory.from_config(config).get_heads() == [PR3_REVISION]
 
                 for cycle in range(2):
                     upgrade(directory=MIGRATIONS, revision='head')
@@ -202,7 +211,19 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         (entry_fk,) = inspector.get_foreign_keys('users')
                         assert entry_fk['constrained_columns'] == ['course_entry_module_id']
                         assert entry_fk['options'] == {'ondelete': 'SET NULL'}
+                        assert inspector.has_table('course_audio_assets')
+                        assert 'details' in {column['name'] for column in inspector.get_columns('admin_audit_log')}
                     if cycle == 0:
+                        downgrade(directory=MIGRATIONS, revision=PR2_REVISION)
+                        with engine.connect() as conn:
+                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR2_REVISION
+                            inspector = sa.inspect(conn)
+                            assert not inspector.has_table('course_audio_assets')
+                            assert [column['name'] for column in inspector.get_columns('admin_audit_log')] == ['id']
+                        upgrade(directory=MIGRATIONS, revision='head')
+                        with engine.connect() as conn:
+                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR3_REVISION
+                            assert sa.inspect(conn).has_table('course_audio_assets')
                         with engine.begin() as conn:
                             conn.execute(sa.text("""
                                 INSERT INTO modules (id, level_id, number, curriculum_version, publication_status)

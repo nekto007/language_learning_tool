@@ -1,0 +1,114 @@
+"""Transactional publication and rollback of curriculum modules."""
+
+from collections import Counter
+from datetime import datetime, timezone
+
+from sqlalchemy import text
+from werkzeug.exceptions import NotFound
+
+from app.admin.services.curriculum_audio import course_audio_report
+from app.admin.services.curriculum_v2_import import lock_curriculum_level
+from app.auth.models import User
+from app.curriculum.models import LessonProgress, Module
+from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
+from app.utils.db import db
+
+
+class PublicationError(ValueError):
+    def __init__(self, *problems):
+        self.problems = problems
+        super().__init__(' '.join(problems))
+
+
+def _locked_modules(level_id):
+    return (
+        Module.query.filter_by(level_id=level_id).order_by(Module.number, Module.id)
+        .populate_existing().with_for_update().all()
+    )
+
+
+def _require_audio(level, modules):
+    errors = [
+        f'{level.code}.{module.number:02d}: {problem}'
+        for module in modules for problem in course_audio_report(module).blockers
+    ]
+    if errors:
+        raise PublicationError(*errors)
+
+
+def _require_course_entries():
+    # Keep the set of progress rows stable until the outer transaction commits.
+    db.session.execute(text('LOCK TABLE lesson_progress IN SHARE MODE'))
+    has_progress = LessonProgress.query.filter(LessonProgress.user_id == User.id).exists()
+    if User.query.filter(
+        User.is_admin.is_not(True), User.course_entry_module_id.is_(None), has_progress,
+    ).first():
+        raise PublicationError('Сначала перенос учеников: есть ученик с курсовым прогрессом без точки входа.')
+
+
+def _apply_publication(level, modules, publish):
+    duplicates = sorted(number for number, count in Counter(m.number for m in publish).items() if count > 1)
+    if duplicates:
+        positions = ', '.join(f'{number:02d}' for number in duplicates)
+        raise PublicationError(f'На позициях {positions} уже есть опубликованный модуль. Используйте замену уровня.')
+
+    before = [module.id for module in modules if module.is_published]
+    after = [module.id for module in publish]
+    if set(before) != set(after):
+        public_ids = set(after)
+        for module in modules:
+            if module.is_published and module.id not in public_ids:
+                module.publication_status = Module.PUBLICATION_STATUS_DRAFT
+        db.session.flush()  # Free the positions in the partial unique index before publishing.
+        for module in publish:
+            if not module.is_published:
+                module.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+        level.updated_at = datetime.now(timezone.utc)
+        db.session.flush()
+        CurriculumCacheService.stage_course_revision()
+    return {'before': before, 'after': after}
+
+
+def change_level_publication(level_id, *, restore_v1=False):
+    """Stage an entire level switch in the caller's transaction.
+
+    PR4 can set course entry points in this same transaction before calling
+    this function. The caller stages its audit and commits or rolls back.
+    """
+    level = lock_curriculum_level(level_id)
+    modules = _locked_modules(level_id)
+    v2 = [module for module in modules if module.curriculum_version == 2]
+    if not v2:
+        raise PublicationError('На уровне нет модулей v2.')
+    if restore_v1:
+        v1 = [module for module in modules if module.curriculum_version == 1]
+        return _apply_publication(level, modules, v1)
+
+    gaps = []
+    previous = 0
+    for module in v2:
+        if module.number != previous + 1:
+            first, last = previous + 1, module.number - 1
+            gaps.append(f'{first:02d}' if first == last else f'{first:02d}–{last:02d}')
+        previous = module.number
+    if gaps:
+        raise PublicationError(f'{level.code}: пропущены номера модулей v2 ({", ".join(gaps)}).')
+    _require_audio(level, v2)
+    _require_course_entries()
+    return _apply_publication(level, modules, v2)
+
+
+def publish_v2_module(module_id):
+    """Stage a single module publication at an available position."""
+    level_id = db.session.query(Module.level_id).filter_by(id=module_id, curriculum_version=2).scalar()
+    if level_id is None:
+        raise NotFound()
+    level = lock_curriculum_level(level_id)
+    modules = _locked_modules(level_id)
+    module = next((candidate for candidate in modules if candidate.id == module_id), None)
+    if module is None:
+        raise NotFound()
+    _require_audio(level, [module])
+    _require_course_entries()
+    publish = [candidate for candidate in modules if candidate.is_published or candidate.id == module_id]
+    return level_id, _apply_publication(level, modules, publish)

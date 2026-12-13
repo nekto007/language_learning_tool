@@ -15,6 +15,13 @@
 {% endset %}
 {{ page_header('Modules', 'Manage curriculum modules', actions=actions) }}
 
+{% if publication_errors %}
+<div class="alert alert-danger" role="alert">
+    <p class="mb-1">Публикация не изменена.</p>
+    <ul class="mb-0">{% for error in publication_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
 <!-- Filter by level -->
 {% if levels %}
 <div class="card mb-4">
@@ -46,6 +53,23 @@
         </form>
     </div>
 </div>
+{% endif %}
+
+{% if selected_level and audio_reports %}
+<form class="card card-body mb-4" method="post" action="{{ url_for('admin_curriculum.publish_curriculum_v2', level_id=selected_level.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2 class="h5">Публикация уровня {{ selected_level.code }}</h2>
+    <div>
+        <button type="submit" class="btn btn-primary" name="operation" value="replace">
+            {{ 'Опубликовать уровень A0' if selected_level.code == 'A0' else 'Заменить уровень' }}
+        </button>
+        {% if has_published_v2 %}
+        <button type="submit" class="btn btn-outline-secondary" name="operation" value="restore">
+            {{ 'Снять A0 с публикации' if selected_level.code == 'A0' else 'Вернуть v1 уровня' }}
+        </button>
+        {% endif %}
+    </div>
+</form>
 {% endif %}
 
 <div class="card">
@@ -110,6 +134,12 @@
                                    class="btn btn-outline-info" title="View Lessons">
                                     <i class="fas fa-graduation-cap"></i>
                                 </a>
+                                {% if module.curriculum_version == 2 and not module.is_published %}
+                                <form method="post" action="{{ url_for('admin_curriculum.publish_curriculum_v2', module_id=module.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Опубликовать</button>
+                                </form>
+                                {% endif %}
                                 <a href="{{ url_for('admin.create_lesson', module_id=module.id) }}"
                                    class="btn btn-outline-success" title="Add Lesson">
                                     <i class="fas fa-plus"></i>

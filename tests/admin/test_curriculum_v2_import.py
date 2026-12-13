@@ -190,3 +190,155 @@ def test_audio_upload_rejects_bad_archive_and_word_slots(admin_client, admin_use
         assert admin_client.post(url, data={**fields, 'file': file}).status_code == 400
     assert CourseAudioAsset.query.count() == 0
     assert not list(course_media.rglob('*.mp3'))
+
+
+def _module_in(level, number, *, version=1, title=None):
+    module = Module(
+        level=level, number=number, title=title or f'Version {version}, module {number}',
+        curriculum_version=version, publication_status='published' if version == 1 else 'draft',
+        lessons=[Lessons(number=1, order=1, title='Lesson', type='text', content={'text': 'Welcome.'})],
+    )
+    db.session.add(module)
+    db.session.flush()
+    return module
+
+
+def test_single_publication_reports_missing_recordings_and_links(admin_client, admin_user, course_media):
+    data = authored_module(audio_todo=[
+        {'kind': 'word', 'text': 'Hello'},
+        {'kind': 'text', 'text': 'Welcome.', 'native_speaker': True},
+    ], lessons=[
+        {'number': 1, 'title': 'First', 'type': 'text',
+         'content': {'text': 'Welcome.', 'audio_text': 'Welcome.'}},
+        {'number': 2, 'title': 'Second', 'type': 'text',
+         'content': {'text': 'Old recording', 'audio_url': '/static/audio/existing.mp3'}},
+    ])
+    module = import_v2_draft(data, admin_id=admin_user.id)['module']
+    db.session.commit()
+    url = f'/admin/curriculum/modules/{module.id}/publish-v2'
+    response = admin_client.post(url)
+    assert response.status_code == 409
+    assert 'Слот №02' in response.text and 'Слот №01' not in response.text
+    assert '/static/audio/existing.mp3' in response.text
+    assert not module.is_published
+
+    upload = admin_client.post(f'/admin/curriculum/modules/{module.id}/audio-v2', data={
+        'source': 'Studio recording', 'license': 'Owned',
+        'file': (BytesIO(mp3_frames()), '02_text.mp3'),
+    })
+    assert upload.status_code == 302
+    response = admin_client.post(url)
+    assert response.status_code == 409
+    assert 'Слот №02' not in response.text
+    (course_media / 'existing.mp3').write_bytes(mp3_frames())
+    assert admin_client.post(url).status_code == 302
+    assert module.is_published
+    audit = AdminAuditLog.query.filter_by(action='curriculum.v2.publish_module').one()
+    assert audit.details == {'before': [], 'after': [module.id]}
+
+
+def test_level_switch_requires_entries_coursewide_and_rolls_back_without_progress_loss(
+    admin_client, admin_user, test_user,
+):
+    from app.daily_plan.linear.progression import find_next_lesson_state
+
+    admin_user.onboarding_completed = True
+    level = CEFRLevel(code='A1', name='Beginner', order=0)
+    old = _module_in(level, 1, title='Legacy A1')
+    old.lessons.append(Lessons(number=2, order=2, title='Next lesson', type='text', content={'text': 'V1'}))
+    new = _module_in(level, 1, version=2, title='Replacement A1')
+    upper = _module_in(CEFRLevel(code='B2', name='Upper Intermediate', order=3), 1)
+    progress = LessonProgress(user_id=test_user.id, lesson=upper.lessons[0], status='completed', score=88)
+    lower_progress = LessonProgress(user_id=test_user.id, lesson=old.lessons[0], status='completed', score=90)
+    db.session.add_all([progress, lower_progress])
+    db.session.commit()
+    progress_before = [(x.id, x.lesson_id, x.score, x.status) for x in (progress, lower_progress)]
+
+    url = f'/admin/curriculum/levels/{level.id}/publication-v2'
+    assert find_next_lesson_state(test_user.id, db)[0].id == old.lessons[1].id
+    for target, data in [
+        (url, {'operation': 'replace'}),
+        (f'/admin/curriculum/modules/{new.id}/publish-v2', {}),
+    ]:
+        response = admin_client.post(target, data=data)
+        assert response.status_code == 409
+        assert 'Сначала перенос учеников' in response.text
+        assert old.is_published and not new.is_published
+    assert AdminAuditLog.query.filter_by(action='curriculum.v2.replace_level').count() == 0
+
+    test_user.course_entry_module_id = new.id
+    db.session.commit()
+    assert admin_client.post(url, data={'operation': 'replace'}).status_code == 302
+    assert new.is_published and not old.is_published
+    assert find_next_lesson_state(test_user.id, db)[0].id == new.lessons[0].id
+    assert 'Replacement A1' in admin_client.get('/courses/A1').text
+    assert AdminAuditLog.query.filter_by(action='curriculum.v2.replace_level').one().details == {
+        'before': [old.id], 'after': [new.id],
+    }
+
+    assert admin_client.post(url, data={'operation': 'restore'}).status_code == 302
+    assert old.is_published and not new.is_published
+    assert find_next_lesson_state(test_user.id, db)[0].id == old.lessons[1].id
+    assert 'Legacy A1' in admin_client.get('/courses/A1').text
+    assert AdminAuditLog.query.filter_by(action='curriculum.v2.restore_level').one().details == {
+        'before': [new.id], 'after': [old.id],
+    }
+    assert [(x.id, x.lesson_id, x.score, x.status) for x in (progress, lower_progress)] == progress_before
+    assert test_user.course_entry_module_id == new.id
+
+
+def test_level_switch_is_atomic_on_gap_and_failure_after_flush(admin_client, monkeypatch):
+    from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
+
+    level = CEFRLevel(code='A1', name='Beginner', order=0)
+    old = _module_in(level, 1)
+    first = _module_in(level, 1, version=2)
+    third = _module_in(level, 3, version=2)
+    db.session.commit()
+    url = f'/admin/curriculum/levels/{level.id}/publication-v2'
+    response = admin_client.post(url, data={'operation': 'replace'})
+    assert response.status_code == 409
+    assert 'пропущены номера модулей v2 (02)' in response.text
+    assert old.is_published and not first.is_published and not third.is_published
+
+    third.number = 2
+    db.session.commit()
+
+    def fail_after_status_updates():
+        assert not old.is_published and first.is_published and third.is_published
+        raise RuntimeError('injected failure after the status writes')
+
+    monkeypatch.setattr(CurriculumCacheService, 'stage_course_revision', fail_after_status_updates)
+    assert admin_client.post(url, data={'operation': 'replace'}).status_code == 500
+    assert old.is_published and not first.is_published and not third.is_published
+    assert AdminAuditLog.query.filter_by(action='curriculum.v2.replace_level').count() == 0
+
+
+def test_first_a0_publication_and_cache_revision(admin_client, admin_user, monkeypatch):
+    from app.admin.site_settings import get_site_setting
+    from app.curriculum.cache import COURSE_REVISION_KEY, cached
+    from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
+
+    admin_user.onboarding_completed = True
+    level = CEFRLevel(code='A0', name='Pre-A1', order=-1)
+    module = _module_in(level, 1, version=2)
+    db.session.commit()
+    assert 'Опубликовать уровень A0' in admin_client.get(f'/admin/curriculum/modules?level_id={level.id}').text
+
+    @cached(key_prefix='test-public-course', course_revisioned=True)
+    def published():
+        return [row.id for row in Module.query.filter(Module.is_published).all()]
+
+    assert published() == []
+    # Simulate another worker that still has the previous local cache entries.
+    monkeypatch.setattr(CurriculumCacheService, 'invalidate_course_cache', lambda: None)
+    url = f'/admin/curriculum/levels/{level.id}/publication-v2'
+    assert admin_client.post(url, data={'operation': 'replace'}).status_code == 302
+    assert published() == [module.id]
+    first_revision = get_site_setting(COURSE_REVISION_KEY)
+    assert first_revision
+    assert admin_client.get('/courses/A0').status_code == 200
+    assert admin_client.post(url, data={'operation': 'restore'}).status_code == 302
+    assert published() == [] and get_site_setting(COURSE_REVISION_KEY) != first_revision
+    assert admin_client.get('/courses/A0').status_code == 404
+    published.cache_clear()

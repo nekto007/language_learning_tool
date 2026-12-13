@@ -145,6 +145,7 @@ def _get_audit_entries(
             'action': log.action,
             'target_type': log.target_type,
             'target_id': log.target_id,
+            'details': log.details,
             'chapter_entry': log.id in chapter_targets,
             'chapter': chapter,
             'chapter_details': chapter_details,

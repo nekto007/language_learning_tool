@@ -3,6 +3,7 @@
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any, Dict, List, Optional
+from uuid import uuid4
 
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
@@ -355,6 +356,24 @@ class CurriculumCacheService:
         except Exception as e:
             logger.error(f"Error getting level with modules: {str(e)}")
             return None
+
+    @staticmethod
+    def stage_course_revision():
+        """Invalidate course keys in every worker when the caller commits."""
+        from app.admin.site_settings import set_site_setting
+        from app.curriculum.cache import COURSE_REVISION_KEY
+        from app.utils.request_cache import _get_cache
+
+        set_site_setting(COURSE_REVISION_KEY, uuid4().hex)
+        request_cache = _get_cache()
+        if request_cache is not None:
+            request_cache.clear()
+
+    @staticmethod
+    def invalidate_course_cache():
+        from app.curriculum.cache import cache
+
+        cache.clear()
 
     @staticmethod
     def invalidate_user_cache(user_id: int) -> None:

@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 _CACHE_MAX_SIZE = 2000  # hard upper bound to prevent unbounded growth
+COURSE_REVISION_KEY = 'curriculum_catalog_revision'
 
 
 class SimpleCache:
@@ -87,7 +88,7 @@ def cache_key(*args, **kwargs) -> str:
     return hashlib.md5(key_string.encode()).hexdigest()
 
 
-def cached(timeout: int = 300, key_prefix: str = '', user_specific: bool = False):
+def cached(timeout: int = 300, key_prefix: str = '', user_specific: bool = False, *, course_revisioned=False):
     """
     Decorator to cache function results
     
@@ -102,6 +103,10 @@ def cached(timeout: int = 300, key_prefix: str = '', user_specific: bool = False
         def decorated_function(*args, **kwargs):
             # Build cache key
             cache_key_parts = [key_prefix, f.__name__]
+            if course_revisioned:
+                from app.admin.site_settings import get_site_setting
+
+                cache_key_parts.append(get_site_setting(COURSE_REVISION_KEY, '0'))
 
             # Add user ID if user-specific caching
             if user_specific and current_user.is_authenticated:
@@ -138,7 +143,7 @@ class CurriculumCache:
     """Specialized cache for curriculum data"""
 
     @staticmethod
-    @cached(timeout=600, key_prefix='curriculum', user_specific=False)
+    @cached(timeout=600, key_prefix='curriculum', course_revisioned=True)
     def get_all_levels() -> List[Dict]:
         """Cache all CEFR levels"""
         from app.curriculum.models import CEFRLevel
@@ -153,7 +158,7 @@ class CurriculumCache:
         } for level in levels]
 
     @staticmethod
-    @cached(timeout=300, key_prefix='curriculum', user_specific=False)
+    @cached(timeout=300, key_prefix='curriculum', course_revisioned=True)
     def get_level_modules(level_id: int) -> List[Dict]:
         """Cache modules for a level"""
         from app.curriculum.models import Module
@@ -171,7 +176,7 @@ class CurriculumCache:
         } for module in modules]
 
     @staticmethod
-    @cached(timeout=180, key_prefix='curriculum', user_specific=False)
+    @cached(timeout=180, key_prefix='curriculum', course_revisioned=True)
     def get_module_lessons(module_id: int) -> List[Dict]:
         """Cache lessons for a module"""
         from app.curriculum.models import Lessons
@@ -191,14 +196,14 @@ class CurriculumCache:
         } for lesson in lessons]
 
     @staticmethod
-    @cached(timeout=60, key_prefix='curriculum', user_specific=True)
+    @cached(timeout=60, key_prefix='curriculum', user_specific=True, course_revisioned=True)
     def get_user_progress(user_id: int) -> Dict:
         """Cache user progress data"""
         from app.curriculum.services.progress_service import ProgressService
         return ProgressService.get_user_level_progress(user_id)
 
     @staticmethod
-    @cached(timeout=120, key_prefix='curriculum', user_specific=True)
+    @cached(timeout=120, key_prefix='curriculum', user_specific=True, course_revisioned=True)
     def get_user_active_lessons(user_id: int, limit: int = 5) -> List[Dict]:
         """Cache user active lessons"""
         from app.curriculum.services.progress_service import ProgressService
