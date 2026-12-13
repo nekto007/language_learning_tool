@@ -1,17 +1,30 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
+from bs4 import BeautifulSoup
 from flask import g
 
+from app.achievements.models import UserStatistics
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_pins import pin_course_positions, preview_course_pins
 from app.admin.services.curriculum_publication import change_level_publication
+from app.admin.services.curriculum_transfer import preview_level_transfer
+from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.navigation import find_next_lesson
 from app.curriculum.progression import CourseProgression
+from app.curriculum.security import check_lesson_access
+from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption, CourseTransferLearner
 from app.daily_plan.models import DailyPlanLog
 from app.daily_plan.plan import get_daily_plan
+from app.daily_plan.service import compute_day_secured_from_activity, get_daily_plan_unified
+from app.daily_plan.snapshot import SNAPSHOT_VERSION
+from app.feedback.models import Feedback
+from app.notifications.models import Notification
+from app.study.models import ReaderPhrase, UserCardDirection
 from app.utils.db import db
+from app.utils.time_utils import get_user_local_date, get_user_local_day_bounds
 
 
 def level(code, order):
@@ -28,8 +41,8 @@ def module(level, number, *, version=1, lesson_count=3):
     if version == 2:
         lessons.append(Lessons(
             number=lesson_count + 1, order=lesson_count + 1, title='Final', type='final_test',
-            content={'test_sections': [{'type': 'multiple_choice', 'exercises': [
-                {'question': 'Choose A', 'options': ['A', 'B'], 'correct_answer': 'A'},
+            content={'test_sections': [{'title': 'Vocabulary', 'exercises': [
+                {'type': 'multiple_choice', 'question': 'Choose A', 'options': ['A', 'B'], 'correct': 'A'},
             ]}]},
         ))
     row = Module(level=level, number=number, title=f'{level.code}.{number} v{version}',
@@ -79,9 +92,12 @@ def test_pins_preserve_live_route_and_plan_before_publishing_a0(db_session, admi
         g._request_cache = {}
         route = CourseProgression(user.id, db)
         next_lesson = find_next_lesson(user.id, db)
+        with patch('app.curriculum.security.current_user', user):
+            lessons = [lesson.id for mod in legacy for lesson in mod.lessons if check_lesson_access(lesson.id)]
         return (
             next_lesson.id if next_lesson else None,
             [mod.id for mod in legacy if route.allows(mod)],
+            lessons,
             get_daily_plan(user.id, db),
         )
 
@@ -120,6 +136,232 @@ def test_pin_preview_refuses_a_change_and_keeps_database_untouched(db_session, a
 
     rows = pin_course_positions(admin_user.id)
 
-    assert len(rows) == 1 and 'Меняется следующий урок' in rows[0].problem
+    assert len(rows) == 1 and rows[0].problem == 'Изменения после закрепления: план дня.'
     assert user.course_entry_module_id is None and not user.course_entry_is_pin
-    assert AdminAuditLog.query.count() == 0
+    assert AdminAuditLog.query.filter_by(action='curriculum.transfer.pin', target_id=user.id).count() == 0
+
+
+def _level_form(client, target):
+    url = f'/admin/curriculum/transfer/levels/{target.id}'
+    response = client.get(url)
+    assert response.status_code == 200
+    fields = BeautifulSoup(response.text, 'html.parser')
+    return url, {'confirm': 'yes', 'preview_token': fields.select_one('input[name=preview_token]')['value']}
+
+
+def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_client, admin_user):
+    a1 = module(level('A1', 0), 1, lesson_count=2)
+    a2 = level('A2', 1)
+    old = [module(a2, i, lesson_count=count) for i, count in enumerate([1, 1, 3, 3], 1)]
+    new = [module(a2, i, version=2, lesson_count=4) for i in range(1, 4)]
+    b1 = module(level('B1', 2), 1)
+    lower, early, mid, custom, upper, finished = (
+        learner(name, 'B1' if name == 'upper' else None)
+        for name in ('lower', 'early', 'mid', 'custom', 'upper', 'finished')
+    )
+    mid.notify_in_app_achievements = False
+    complete(lower, a1.lessons[0])
+    complete(early, old[0].lessons[0], old[1].lessons[0])
+    for user in (mid, custom):
+        complete(user, old[0].lessons[0], old[1].lessons[0], old[2].lessons[0])
+    complete(upper, b1.lessons[0])
+    complete(finished, *[lesson for mod in old for lesson in mod.lessons])
+    db.session.flush()
+    stats = UserStatistics(user_id=custom.id, total_xp=300, current_streak_days=8)
+    phrase = ReaderPhrase(identity='custom-phrase', english_word='Hello', russian_word='Привет', user_id=custom.id)
+    card = UserCardDirection(None, 'eng-rus', reader_phrase=phrase, state='review', lapses=2)
+    db.session.add_all([stats, phrase, card])
+    pin_course_positions(admin_user.id)
+    db.session.commit()
+    old_entries = {user.id: user.course_entry_module_id for user in (lower, early, mid, custom, upper, finished)}
+
+    preview = preview_level_transfer(a2)
+    assert preview.below == 1 and set(preview.above) == {upper.id, finished.id}
+    assert {row.user.id: row.entry.id for row in preview.learners} == {
+        early.id: new[0].id, mid.id: new[1].id, custom.id: new[1].id,
+    }
+
+    url, form = _level_form(admin_client, a2)
+    assert admin_client.post(url, data={**form, f'entry_{lower.id}': new[1].id}).status_code == 409
+    assert admin_client.post(url, data={**form, f'entry_{custom.id}': b1.id}).status_code == 409
+    form[f'entry_{custom.id}'] = new[2].id
+    result = admin_client.post(url, data=form)
+    assert result.status_code == 302, result.text
+    detail = admin_client.get(result.location)
+    assert detail.status_code == 200 and 'Всего по партии' in detail.text
+    assert custom.username in detail.text and custom.email not in detail.text
+    assert early.course_entry_module_id == new[0].id
+    assert mid.course_entry_module_id == new[1].id
+    assert custom.course_entry_module_id == new[2].id and not custom.course_entry_is_pin
+    assert [lower.course_entry_module_id, upper.course_entry_module_id, finished.course_entry_module_id] == [
+        old_entries[lower.id], old_entries[upper.id], old_entries[finished.id],
+    ]
+    assert a1.is_published and b1.is_published
+    assert not any(mod.is_published for mod in old) and all(mod.is_published for mod in new)
+    assert find_next_lesson(lower.id, db).id == a1.lessons[1].id
+    complete(lower, a1.lessons[1])
+    db.session.flush()
+    g._request_cache = {}
+    assert find_next_lesson(lower.id, db).id == new[0].lessons[0].id
+
+    complete(lower, *new[0].lessons[:4])
+    complete(lower, new[0].lessons[-1], score=70)
+    db.session.flush()
+    assert not CourseProgression(lower.id, db).allows(new[1])
+    LessonProgress.query.filter_by(user_id=lower.id, lesson_id=new[0].lessons[-1].id).one().set_score(90)
+    db.session.flush()
+    assert CourseProgression(lower.id, db).allows(new[1])
+    g._request_cache = {}
+    assert find_next_lesson(lower.id, db).id == new[1].lessons[0].id
+    db.session.commit()
+
+    progress_before = [(row.id, row.status, row.score) for row in LessonProgress.query.order_by(LessonProgress.id)]
+    notices = Notification.query.filter_by(type='course_updated').order_by(Notification.user_id).all()
+    assert [row.user_id for row in notices] == [early.id, custom.id]
+    assert notices[1].link == f'/learn/{new[2].lessons[0].id}/'
+    assert notices[1].title == 'Курс обновился.'
+    assert f'Вы продолжаете с модуля «{new[2].title}».' in notices[1].message
+    batch = CourseTransferBatch.query.one()
+    assert {row.user_id: row.notification_sent for row in batch.learners} == {
+        early.id: True, mid.id: False, custom.id: True,
+    }
+    assert admin_client.post(url, data=form).location == result.location
+    assert CourseTransferBatch.query.count() == 1
+    assert Notification.query.filter_by(type='course_updated').count() == 2
+    assert AdminAuditLog.query.filter_by(action='curriculum.transfer.apply').count() == 1
+
+    rollback = result.location + '/rollback'
+    assert admin_client.post(rollback, data={'confirm': 'yes'}).status_code == 302
+    assert all(mod.is_published for mod in old) and not any(mod.is_published for mod in new)
+    assert {user.id: user.course_entry_module_id for user in (lower, early, mid, custom, upper, finished)} == old_entries
+    assert early.course_entry_is_pin and custom.course_entry_is_pin
+    assert batch.status == 'rolled_back' and batch.rolled_back_by_id == admin_user.id
+    assert Notification.query.filter_by(type='course_updated').count() == 2
+    assert [(row.id, row.status, row.score) for row in LessonProgress.query.order_by(LessonProgress.id)] == progress_before
+    assert (stats.total_xp, stats.current_streak_days, card.state, card.lapses) == (300, 8, 'review', 2)
+    assert admin_client.post(rollback, data={'confirm': 'yes'}).status_code == 302
+    assert AdminAuditLog.query.filter_by(action='curriculum.transfer.rollback').count() == 1
+    assert admin_client.post(url, data=form).status_code == 409
+    assert CourseTransferBatch.query.count() == 1
+
+
+def test_transfer_rolls_back_after_one_notification_has_been_staged(admin_client, admin_user, monkeypatch):
+    from app.admin.services import curriculum_transfer
+    from app.admin.site_settings import get_site_setting
+    from app.curriculum.cache import COURSE_REVISION_KEY
+
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    users = [learner('first'), learner('second')]
+    for user in users:
+        complete(user, old.lessons[0])
+    pin_course_positions(admin_user.id)
+    db.session.commit()
+    revision = get_site_setting(COURSE_REVISION_KEY)
+    create = curriculum_transfer.create_notification
+
+    def fail_on_second(user_id, *args, **kwargs):
+        if user_id == users[-1].id:
+            assert old.is_published is False and new.is_published is True
+            assert Notification.query.filter_by(type='course_updated').count() == 1
+            raise RuntimeError('notification failure')
+        return create(user_id, *args, **kwargs)
+
+    monkeypatch.setattr(curriculum_transfer, 'create_notification', fail_on_second)
+    url, form = _level_form(admin_client, a2)
+    assert admin_client.post(url, data=form).status_code == 500
+    assert old.is_published and not new.is_published
+    assert all(user.course_entry_module_id == old.id and user.course_entry_is_pin for user in users)
+    assert get_site_setting(COURSE_REVISION_KEY) == revision
+    assert CourseTransferBatch.query.count() == CourseTransferLearner.query.count() == Notification.query.count() == 0
+    assert AdminAuditLog.query.filter_by(action='curriculum.transfer.apply').count() == 0
+    assert CourseTransferExemption.query.count() == 0
+
+
+def test_learner_who_passes_the_level_after_pinning_is_not_sent_back(admin_client, admin_user):
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    b1 = module(level('B1', 2), 1)
+    finished = learner('finished_after_pin')
+    complete(finished, old.lessons[0])
+    pin_course_positions(admin_user.id)
+    assert finished.course_entry_module_id == old.id
+    complete(finished, *old.lessons[1:])
+    db.session.commit()
+    g._request_cache = {}
+    assert find_next_lesson(finished.id, db).id == b1.lessons[0].id
+
+    url, form = _level_form(admin_client, a2)
+    result = admin_client.post(url, data=form)
+    assert result.status_code == 302 and new.is_published
+    assert finished.course_entry_module_id == old.id and finished.course_entry_is_pin
+    assert not CourseTransferBatch.query.one().learners
+    assert CourseTransferExemption.query.one().user_id == finished.id
+    assert find_next_lesson(finished.id, db).id == b1.lessons[0].id
+    assert CourseProgression(finished.id, db).allows(b1)
+    assert Notification.query.count() == 0
+
+
+def test_transfer_drops_unreachable_snapshot_items_preserving_credit(admin_client, admin_user):
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    user = learner('frozen')
+    db.session.flush()
+    start, _ = get_user_local_day_bounds(user.id, db)
+    complete(user, old.lessons[0], at=start)
+    today = get_user_local_date(user.id, db)
+    items = [{
+        'id': f'curriculum:lesson:{lesson.id}', 'kind': 'curriculum', 'title': lesson.title,
+        'eta_minutes': 5, 'completion_signal': 'lesson_completed',
+        'url': f'/learn/{lesson.id}/', 'data': {'lesson_id': lesson.id},
+    } for lesson in old.lessons[:2]]
+    items.append({
+        'id': 'grammar_review:pre_ft', 'title': 'Prep', 'kind': 'grammar_review', 'eta_minutes': 3,
+        'completion_signal': 'grammar_exercises',
+        'url': f'/grammar-lab/topic/example?return_url=/learn/{old.lessons[-1].id}/',
+        'data': {'pre_final_test': True, 'final_test_lesson_id': old.lessons[-1].id},
+    })
+    frozen = {'version': SNAPSHOT_VERSION, 'date': today.isoformat(), 'items': items}
+    log = DailyPlanLog(user_id=user.id, plan_date=today, plan_json=frozen)
+    db.session.add(log)
+    pin_course_positions(admin_user.id)
+    db.session.commit()
+
+    url, fields = _level_form(admin_client, a2)
+    assert admin_client.post(url, data=fields).status_code == 302
+    plan = get_daily_plan_unified(user.id)
+    assert log.plan_json == frozen
+    assert [(x['id'], x['completed'], x['url']) for x in plan['required']] == [(items[0]['id'], True, None)]
+    assert compute_day_secured_from_activity(plan, {})
+    assert find_next_lesson(user.id, db).id == new.lessons[0].id
+
+
+def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_session, admin_user):
+    applied_at = datetime(2026, 1, 15, 12)
+    a2 = level('A2', 1)
+    old, new = module(a2, 1, lesson_count=5), module(a2, 1, version=2)
+    user, second = learner('measured'), learner('second')
+    db.session.flush()
+    batch = CourseTransferBatch(level_id=a2.id, level_code='A2', applied_at=applied_at, applied_by_id=admin_user.id)
+    batch.learners = [
+        CourseTransferLearner(user=member, entry_after_id=new.id, entry_before_is_pin=True, position_v1={})
+        for member in (user, second)
+    ]
+    db.session.add(batch)
+    complete(user, old.lessons[0], at=applied_at - timedelta(days=7))
+    complete(user, old.lessons[1], at=applied_at - timedelta(hours=1))
+    complete(user, old.lessons[2], old.lessons[3], at=applied_at)
+    complete(user, old.lessons[4], at=applied_at + timedelta(days=7))
+    complete(second, old.lessons[0], at=applied_at + timedelta(days=2))
+    for when in (applied_at - timedelta(days=1), applied_at):
+        db.session.add(DailyPlanLog(user_id=user.id, plan_date=when.date(), secured_at=when))
+    for when in (applied_at - timedelta(seconds=1), applied_at, applied_at + timedelta(days=7)):
+        db.session.add(Feedback(user_id=user.id, category='other', message='feedback', created_at=when))
+    db.session.flush()
+
+    full = transfer_metrics(batch, now=applied_at + timedelta(days=8))
+    assert full['learners'][user.id] == (2, 2, 1, 1, 2, 1, 1)
+    assert full['learners'][second.id] == (0, 0, 0, 1, 1, 0, 0)
+    assert full['totals'] == (2, 2, 1, 2, 3, 1, 1) and full['after_complete']
+    partial = transfer_metrics(batch, now=applied_at + timedelta(days=1))
+    assert partial['totals'] == (2, 2, 1, 1, 2, 1, 1) and not partial['after_complete']

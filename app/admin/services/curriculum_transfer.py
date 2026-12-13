@@ -1,0 +1,227 @@
+"""Level-by-level transfer of learners and publication in one transaction."""
+
+import hashlib
+import json
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from itertools import takewhile
+
+from sqlalchemy.orm import selectinload
+
+from app.admin.audit import CoursePublicationAudit, log_admin_action
+from app.admin.services.curriculum_pins import learners_with_course_progress, lock_course_transfer
+from app.admin.services.curriculum_publication import PublicationError, change_level_publication
+from app.admin.services.curriculum_v2_import import lock_curriculum_level
+from app.auth.models import User
+from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.navigation import find_next_lesson
+from app.curriculum.progression import course_pin, published_course_entry
+from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption, CourseTransferLearner
+from app.curriculum.url_helpers import get_beautiful_lesson_url
+from app.notifications.services import create_notification
+from app.utils.db import db
+
+
+@dataclass(frozen=True)
+class LearnerTransfer:
+    user: User
+    entry: Module
+    position: dict
+
+
+@dataclass(frozen=True)
+class TransferPreview:
+    level: CEFRLevel
+    entries: list[Module]
+    learners: list[LearnerTransfer]
+    below: int
+    above: list[int]
+    unpinned: list[User]
+    problems: list[str]
+    token: str
+
+
+def active_transfer(level_id):
+    return CourseTransferBatch.query.filter_by(level_id=level_id, rolled_back_at=None).one_or_none()
+
+
+def _level_modules(level_id):
+    return (
+        Module.query.filter_by(level_id=level_id).order_by(Module.number, Module.id)
+        .options(selectinload(Module.lessons)).all()
+    )
+
+
+def _learner_position(user, legacy_modules, progress, v2_modules):
+    completed = {row.lesson_id for row in progress if row.status == 'completed'}
+    ordered = [sorted(module.lessons, key=lambda lesson: (lesson.number, lesson.id)) for module in legacy_modules]
+    unfinished = [lesson for lessons in ordered for lesson in lessons if lesson.id not in completed]
+    if not unfinished:
+        return None
+
+    next_lesson = find_next_lesson(user.id, db)
+    if next_lesson is None or next_lesson.id not in {lesson.id for lesson in unfinished}:
+        next_lesson = unfinished[0]
+    completed_modules = sum(1 for _ in takewhile(
+        lambda lessons: all(lesson.id in completed for lesson in lessons), ordered,
+    ))
+    total_lessons = sum(map(len, ordered))
+    index = 0 if len(completed) <= 2 else completed_modules * len(v2_modules) // len(legacy_modules)
+    last_activity = max((row.last_activity for row in progress if row.last_activity is not None), default=None)
+    return LearnerTransfer(user, v2_modules[index], {
+        'module_id': next_lesson.module_id, 'module_title': next_lesson.module.title,
+        'lesson_id': next_lesson.id, 'lesson_title': next_lesson.title,
+        'lessons_completed': len(completed), 'lessons_total': total_lessons,
+        'completed_modules': completed_modules, 'modules_total': len(legacy_modules),
+        'last_activity': last_activity.isoformat() if last_activity else None,
+    })
+
+
+def preview_level_transfer(level):
+    modules = _level_modules(level.id)
+    legacy = [module for module in modules if module.curriculum_version == 1 and module.is_published]
+    entries = [module for module in modules if module.curriculum_version == 2]
+    problems = []
+    if not entries:
+        problems.append('На уровне нет модулей v2.')
+    if any(module.is_published for module in entries):
+        problems.append('Уровень уже опубликован в v2. Проверьте историю партий.')
+    if level.code != 'A0' and not legacy:
+        problems.append('На уровне нет опубликованных модулей v1 для замены.')
+
+    users = learners_with_course_progress()
+    progress_by_user = defaultdict(list)
+    for progress, level_id, order, module_id in (
+        db.session.query(LessonProgress, Module.level_id, CEFRLevel.order, Module.id)
+        .select_from(LessonProgress).join(LessonProgress.lesson).join(Lessons.module).join(Module.level)
+        .filter(LessonProgress.user_id.in_([user.id for user in users]))
+    ):
+        progress_by_user[progress.user_id].append((progress, level_id, order, module_id))
+
+    rows, unpinned, above = [], [], []
+    below = 0
+    legacy_ids = {module.id for module in legacy}
+    placement_orders = {code: order or 0 for code, order in db.session.query(CEFRLevel.code, CEFRLevel.order)}
+    target_order = level.order or 0
+    for user in users:
+        entry = course_pin(user, db) or published_course_entry(user, db)
+        if entry is None:
+            unpinned.append(user)
+        progress = progress_by_user[user.id]
+        above_level = (
+            placement_orders.get(user.onboarding_level, target_order) > target_order
+            or (entry is not None and (entry.level.order or 0) > target_order)
+            or any((order or 0) > target_order for _, _, order, _ in progress)
+        )
+        if above_level:
+            above.append(user.id)
+            continue
+        on_level = [row for row, level_id, _, module_id in progress if level_id == level.id and module_id in legacy_ids]
+        if level.code == 'A0' or not on_level:
+            below += 1
+            continue
+        if user.placement_pending_level and user.placement_pending_on:
+            problems.append(f'У ученика {user.username} ожидается смена уровня по результатам проверки.')
+            continue
+        if entries:
+            row = _learner_position(user, legacy, on_level, entries)
+            if row is None:
+                above.append(user.id)
+            else:
+                rows.append(row)
+
+    latest = db.session.query(db.func.max(CourseTransferBatch.id)).filter_by(level_id=level.id).scalar()
+    payload = [
+        level.id, latest, [module.id for module in legacy], [module.id for module in entries], below, above,
+        [(row.user.id, row.user.course_entry_module_id, row.user.course_entry_is_pin, row.entry.id, row.position)
+         for row in rows],
+    ]
+    token = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    return TransferPreview(level, entries, rows, below, above, unpinned, problems, token)
+
+
+def _stage_publication_audit(admin_id, action, level_id, publication):
+    audit_id = log_admin_action(admin_id, action, 'level', level_id, required=True)
+    db.session.add(CoursePublicationAudit(
+        audit_id=audit_id, published_before=publication['before'], published_after=publication['after'],
+    ))
+    return audit_id
+
+
+def apply_level_transfer(level_id, admin_id, preview_token, overrides):
+    """Stage the switch. The caller commits and invalidates the process cache."""
+    lock_course_transfer()
+    level = lock_curriculum_level(level_id)
+    if batch := active_transfer(level_id):
+        return batch
+    preview = preview_level_transfer(level)
+    if preview.problems:
+        raise PublicationError(*preview.problems)
+    if preview.unpinned:
+        raise PublicationError('Сначала закрепите позиции учеников с курсовым прогрессом.')
+    if preview.token != preview_token:
+        raise PublicationError('Позиции или состав курса изменились. Проверьте обновлённый предпросмотр.')
+    entries = {module.id: module for module in preview.entries}
+    cohort = {row.user.id for row in preview.learners}
+    if overrides.keys() - cohort or set(overrides.values()) - entries.keys():
+        raise PublicationError('Ручную точку входа можно выбрать только для ученика этой партии и модуля этого уровня.')
+
+    batch = CourseTransferBatch(level_id=level_id, level_code=level.code, applied_by_id=admin_id)
+    if level.code != 'A0':
+        batch.exempt_learners = [CourseTransferExemption(user_id=user_id) for user_id in preview.above]
+    for row in preview.learners:
+        user = row.user
+        destination = entries[overrides.get(user.id, row.entry.id)]
+        batch.learners.append(CourseTransferLearner(
+            user=user, entry_before_id=user.course_entry_module_id, entry_before_is_pin=user.course_entry_is_pin,
+            entry_after_id=destination.id, position_v1=row.position,
+        ))
+        user.course_entry_module_id = destination.id
+        user.course_entry_is_pin = False
+
+    publication = change_level_publication(level_id)
+    batch.applied_at = datetime.now(UTC).replace(tzinfo=None)
+    batch.publication_audit_id = _stage_publication_audit(admin_id, 'curriculum.transfer.apply', level_id, publication)
+    db.session.add(batch)
+    db.session.flush()
+    for row in batch.learners:
+        module = entries[row.entry_after_id]
+        next_lesson = find_next_lesson(row.user_id, db)
+        notice = create_notification(
+            row.user_id, 'course_updated', title='Курс обновился.', icon='📚',
+            message=f'Мы обновили уроки уровня {level.code}: новые диалоги и аудио. '
+                    'Ваш прогресс, XP и серия дней сохранены. '
+                    f'Вы продолжаете с модуля «{module.title}».',
+            link=get_beautiful_lesson_url(next_lesson) if next_lesson else '',
+        )
+        row.notification_sent = notice is not None
+    return batch
+
+
+def rollback_level_transfer(batch_id, admin_id):
+    """Restore the pre-switch catalogue and entries in the caller's transaction."""
+    lock_course_transfer()
+    batch = CourseTransferBatch.query.get_or_404(batch_id)
+    if batch.rolled_back_at is not None:
+        return batch
+    if batch.level_id is None or batch.publication_audit is None:
+        raise PublicationError('Уровень или запись о публикации больше недоступны.')
+    lock_curriculum_level(batch.level_id)
+    current_ids = {module.id for module in _level_modules(batch.level_id) if module.is_published}
+    if current_ids != set(batch.publication_audit.published_after):
+        raise PublicationError('После переноса публикация уровня изменилась. Сначала проверьте состав уровня.')
+    for row in batch.learners:
+        if row.user.course_entry_module_id != row.entry_after_id or row.user.course_entry_is_pin:
+            raise PublicationError(f'Точка входа ученика {row.user.username} изменилась после переноса.')
+        if row.entry_before_id is not None and db.session.get(Module, row.entry_before_id) is None:
+            raise PublicationError(f'Предыдущая точка входа ученика {row.user.username} удалена.')
+        row.user.course_entry_module_id = row.entry_before_id
+        row.user.course_entry_is_pin = row.entry_before_is_pin
+    publication = change_level_publication(
+        batch.level_id, restore_v1=True, restore_module_ids=batch.publication_audit.published_before,
+    )
+    batch.rolled_back_at = datetime.now(UTC).replace(tzinfo=None)
+    batch.rolled_back_by_id = admin_id
+    _stage_publication_audit(admin_id, 'curriculum.transfer.rollback', batch.level_id, publication)
+    return batch

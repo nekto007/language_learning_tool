@@ -1,0 +1,61 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header %}
+{% block title %}Перенос на v2{% endblock %}
+{% block content %}
+{{ page_header('Перенос на v2') }}
+
+<section class="card card-body mb-4">
+    <h2 class="h5">Закрепить позиции</h2>
+    <p>Проверьте позиции учеников с курсовым прогрессом до публикации первого уровня v2.</p>
+    <div><a class="btn btn-primary" href="{{ url_for('admin_curriculum.transfer_pins') }}">Предпросмотр закрепления</a></div>
+</section>
+
+<h2 class="h5">Уровни</h2>
+<p>Порядок выкладки — A0, затем A2 и B1 отдельными партиями. Изучите результаты этих партий перед публикацией A1.</p>
+<div class="table-responsive mb-4">
+    <table class="table table-hover align-middle">
+        <thead><tr><th scope="col">Уровень</th><th scope="col">Статус</th><th scope="col">Действие</th></tr></thead>
+        <tbody>
+        {% for level in levels %}
+            <tr>
+                <th scope="row">{{ level.code }}</th>
+                <td>
+                {% if level.id in active %}Перенос применён · v2
+                {% elif level.id in versions %}v{{ versions[level.id] }}
+                {% else %}Черновик{% endif %}
+                </td>
+                <td>
+                {% if level.id in active %}
+                    <a href="{{ url_for('admin_curriculum.transfer_batch', batch_id=active[level.id].id) }}">Открыть партию</a>
+                {% elif level.id in has_drafts and versions.get(level.id) != 2 %}
+                    <a href="{{ url_for('admin_curriculum.transfer_preview', level_id=level.id) }}">Предпросмотр</a>
+                {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<h2 class="h5">Партии</h2>
+{% if batches %}
+<div class="table-responsive">
+    <table class="table table-hover">
+        <thead><tr><th scope="col">Уровень</th><th scope="col">Применено, UTC</th><th scope="col">Статус</th></tr></thead>
+        <tbody>
+        {% for batch in batches %}
+            <tr>
+                <th scope="row"><a href="{{ url_for('admin_curriculum.transfer_batch', batch_id=batch.id) }}">
+                    {{ batch.level_code }} · партия {{ batch.id }}
+                </a></th>
+                <td>{{ batch.applied_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                <td>{{ 'Откачена' if batch.rolled_back_at else 'Применена' }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p>Пока нет партий.</p>
+{% endif %}
+{% endblock %}

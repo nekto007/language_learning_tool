@@ -1,0 +1,68 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header %}
+{% block title %}Предпросмотр переноса {{ preview.level.code }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin_curriculum.transfer_index') }}">← Перенос на v2</a></p>
+{{ page_header('Предпросмотр переноса ' ~ preview.level.code) }}
+
+{% for error in errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
+{% for problem in preview.problems %}<p class="alert alert-warning">{{ problem }}</p>{% endfor %}
+{% if preview.unpinned %}
+<p class="alert alert-warning">
+    Сначала <a href="{{ url_for('admin_curriculum.transfer_pins') }}">закрепите позиции</a>.
+    Учеников без точки входа — {{ preview.unpinned|length }}.
+</p>
+{% endif %}
+{% if preview.level.code == 'A0' %}
+<p>Будут опубликованы модули A0. Перенос учеников и рассылка не требуются.</p>
+{% endif %}
+<p>К переносу — {{ preview.learners|length }}. Ниже уровня или ещё не начали его — {{ preview.below }}.
+   Выше уровня или уже завершили его — {{ preview.above|length }}.</p>
+
+<form method="post" action="{{ url_for('admin_curriculum.transfer_apply', level_id=preview.level.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="preview_token" value="{{ preview.token }}">
+    {% if preview.learners %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr><th scope="col">Логин</th><th scope="col">Позиция v1</th><th scope="col">Уроки v1</th>
+                <th scope="col">Активность на уровне, UTC</th><th scope="col">Точка входа v2</th></tr>
+            </thead>
+            <tbody>
+            {% for row in preview.learners %}
+                {% set position = row.position %}
+                <tr>
+                    <th scope="row">{{ row.user.username }}</th>
+                    <td>{{ position.module_title }}<br><span class="text-muted">{{ position.lesson_title }}</span></td>
+                    <td>{{ position.lessons_completed }}/{{ position.lessons_total }}
+                        ({{ (100 * position.lessons_completed / position.lessons_total)|round|int }}%)</td>
+                    <td>{{ position.last_activity[:16]|replace('T', ' ') if position.last_activity else '—' }}</td>
+                    <td>
+                        <select class="form-select" name="entry_{{ row.user.id }}"
+                                aria-label="Точка входа v2 для {{ row.user.username }}">
+                            <option value="">По правилу · {{ row.entry.number }}. {{ row.entry.title }}</option>
+                            {% for module in preview.entries %}
+                            <option value="{{ module.id }}"{% if overrides.get(row.user.id) == module.id %} selected{% endif %}>
+                                {{ module.number }}. {{ module.title }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    {% if not preview.problems and not preview.unpinned %}
+    <div class="form-check mb-3">
+        <input class="form-check-input" id="confirm" type="checkbox" name="confirm" value="yes" required>
+        <label class="form-check-label" for="confirm">Подтверждаю публикацию {{ preview.level.code }} и выбранные точки входа</label>
+    </div>
+    <button class="btn btn-primary" type="submit">
+        {{ 'Опубликовать A0' if preview.level.code == 'A0' else 'Применить перенос' }}
+    </button>
+    {% endif %}
+</form>
+{% endblock %}

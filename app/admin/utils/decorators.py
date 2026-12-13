@@ -83,6 +83,8 @@ def admin_audit_required(
     action: str,
     target_type: Optional[str] = None,
     target_id_arg: Optional[str] = None,
+    *,
+    audit_in_view: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Combine :func:`admin_required` with an :class:`AdminAuditLog` write.
 
@@ -93,6 +95,8 @@ def admin_audit_required(
         target_id_arg: Optional name of the view-function keyword argument
             (typically a path parameter such as ``user_id``) whose value should
             be persisted as ``admin_audit_log.target_id``.
+        audit_in_view: The view stages its required audit in the mutation's
+            transaction, with any linked records or per-subject entries.
 
     The audit row is staged only when the wrapped view returns a successful
     response (2xx / 3xx). Errors and 4xx responses are not audited because they
@@ -108,6 +112,9 @@ def admin_audit_required(
     """
 
     def decorator(view_func: Callable[..., Any]) -> Callable[..., Any]:
+        if audit_in_view:
+            return admin_required(view_func)
+
         @wraps(view_func)
         def wrapped_view(*args, **kwargs):
             response = view_func(*args, **kwargs)

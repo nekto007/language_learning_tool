@@ -82,7 +82,7 @@ def _apply_publication(level, modules, publish):
     return {'before': before, 'after': after}
 
 
-def change_level_publication(level_id, *, restore_v1=False):
+def change_level_publication(level_id, *, restore_v1=False, restore_module_ids=None):
     """Stage an entire level switch in the caller's transaction.
 
     PR4 can set course entry points in this same transaction before calling
@@ -95,6 +95,11 @@ def change_level_publication(level_id, *, restore_v1=False):
         raise PublicationError('На уровне нет модулей v2.')
     if restore_v1:
         v1 = [module for module in modules if module.curriculum_version == 1]
+        if restore_module_ids is not None:
+            ids = set(restore_module_ids)
+            v1 = [module for module in v1 if module.id in ids]
+            if {module.id for module in v1} != ids:
+                raise PublicationError('Модули v1 из записи публикации больше недоступны.')
         return _apply_publication(level, modules, v1)
 
     gaps = []
@@ -121,8 +126,8 @@ def publish_v2_module(module_id):
     module = next((candidate for candidate in modules if candidate.id == module_id), None)
     if module is None:
         raise NotFound()
-    if any(candidate.is_published and candidate.curriculum_version == 1 for candidate in modules):
-        raise PublicationError('На уровне есть опубликованные модули v1. Используйте замену уровня.')
+    if level.code == 'A0' or any(candidate.curriculum_version == 1 for candidate in modules):
+        raise PublicationError('Используйте замену уровня в разделе «Перенос на v2».')
     _require_publication_content(level, [module])
     _require_course_entries()
     publish = [candidate for candidate in modules if candidate.is_published or candidate.id == module_id]

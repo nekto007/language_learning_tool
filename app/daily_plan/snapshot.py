@@ -335,7 +335,7 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
     again at overlay time, because the snapshot froze the answer at 02:00:
 
     * ``reading`` — book access (DP-033),
-    * ``curriculum`` — the lesson still exists in the published course (DP-005),
+    * ``curriculum`` and pre-final review — the linked lesson is still published,
     * ``srs:deck_quiz`` — the decks still hold quizzable words (DP-044),
     * ``word_set_quiz`` — the set is still published (item 15 filler).
 
@@ -351,6 +351,8 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
         return _reading_book_unreachable(user_id, item, db)
     if kind == 'curriculum':
         return _curriculum_lesson_unreachable(user_id, item, db)
+    if kind == 'grammar_review' and (item.get('data') or {}).get('pre_final_test'):
+        return _curriculum_lesson_unreachable(user_id, item, db, lesson_key='final_test_lesson_id')
     if (item.get('id') or '') == 'srs:deck_quiz':
         return _deck_quiz_unreachable(user_id, db)
     if kind == 'word_set_quiz':
@@ -383,6 +385,8 @@ def _curriculum_lesson_unreachable(
     user_id: int,
     item: dict[str, Any],
     db: Any,
+    *,
+    lesson_key: str = 'lesson_id',
 ) -> bool:
     """True when the frozen curriculum slot points at a deleted or unpublished lesson.
 
@@ -398,7 +402,7 @@ def _curriculum_lesson_unreachable(
     hiccup.
     """
     data = item.get('data') or {}
-    lesson_id = data.get('lesson_id')
+    lesson_id = data.get(lesson_key)
     try:
         lesson_id_int = int(lesson_id) if lesson_id is not None else None
     except (TypeError, ValueError):

@@ -15,15 +15,21 @@ from sqlalchemy.orm import contains_eager, load_only, selectinload
 from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_audio import change_audio_binding, course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
+from app.admin.services.curriculum_pins import pin_course_positions, preview_course_pins
 from app.admin.services.curriculum_publication import (
-    PublicationError, change_level_publication, final_test_publication_blocker, publish_v2_module,
+    PublicationError, final_test_publication_blocker, publish_v2_module,
 )
+from app.admin.services.curriculum_transfer import (
+    active_transfer, apply_level_transfer, preview_level_transfer, rollback_level_transfer,
+)
+from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.admin.services.curriculum_v2_import import draft_key, import_v2_draft, lock_curriculum_level
-from app.admin.utils.decorators import admin_required
+from app.admin.utils.decorators import admin_audit_required, admin_required
 from app.admin.utils.request_validators import escape_like
 from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
+from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferLearner
 from app.utils.db import db
 from app.utils.file_security import validate_text_file_upload
 
@@ -200,32 +206,16 @@ def _check_published_audio_change(module, previous_blockers):
             raise ValueError('Изменение нарушит воспроизведение опубликованного урока. ' + ' '.join(new_blockers))
 
 
-@curriculum_bp.post('/curriculum/levels/<int:level_id>/publication-v2')
 @curriculum_bp.post('/curriculum/modules/<int:module_id>/publish-v2')
-@admin_required
-def publish_curriculum_v2(level_id=None, module_id=None):
-    restore = False
-    if module_id is None:
-        CEFRLevel.query.get_or_404(level_id)
-        operation = request.form.get('operation')
-        if operation not in ('replace', 'restore'):
-            return render_module_list(level_id, errors=['Выберите действие для уровня.']), 400
-        restore = operation == 'restore'
-        action = 'curriculum.v2.restore_level' if restore else 'curriculum.v2.replace_level'
-        target_type, target_id = 'level', level_id
-    else:
-        module = Module.query.filter_by(id=module_id, curriculum_version=2).first_or_404()
-        level_id = module.level_id
-        action = 'curriculum.v2.publish_module'
-        target_type, target_id = 'module', module_id
-
+@admin_audit_required('curriculum.v2.publish_module', 'module', 'module_id', audit_in_view=True)
+def publish_curriculum_v2(module_id):
+    module = Module.query.filter_by(id=module_id, curriculum_version=2).first_or_404()
+    level_id = module.level_id
     try:
-        if module_id is None:
-            details = change_level_publication(level_id, restore_v1=restore)
-        else:
-            level_id, details = publish_v2_module(module_id)
+        level_id, details = publish_v2_module(module_id)
         if details['before'] != details['after']:
-            audit_id = log_admin_action(current_user.id, action, target_type, target_id, required=True)
+            audit_id = log_admin_action(current_user.id, 'curriculum.v2.publish_module', 'module', module_id,
+                                        required=True)
             db.session.add(
                 CoursePublicationAudit(
                     audit_id=audit_id, published_before=details['before'], published_after=details['after'],
@@ -237,11 +227,134 @@ def publish_curriculum_v2(level_id=None, module_id=None):
         return render_module_list(level_id, errors=error.problems), 409
     except Exception:
         db.session.rollback()
-        logger.exception('Could not change course publication for %s %s', target_type, target_id)
+        logger.exception('Could not publish course module %s', module_id)
         return render_module_list(level_id, errors=['Не удалось изменить публикацию.']), 500
     CurriculumCacheService.invalidate_course_cache()
     flash('Публикация курса обновлена.', 'success')
     return redirect(url_for('admin_curriculum.module_list', level_id=level_id))
+
+
+@curriculum_bp.get('/curriculum/transfer')
+@admin_required
+def transfer_index():
+    levels = CEFRLevel.query.order_by(CEFRLevel.order, CEFRLevel.id).all()
+    versions = {
+        level_id: version for level_id, version in db.session.query(Module.level_id, Module.curriculum_version)
+        .filter(Module.is_published).distinct()
+    }
+    has_drafts = {row[0] for row in db.session.query(Module.level_id).filter(Module.curriculum_version == 2).distinct()}
+    batches = CourseTransferBatch.query.order_by(CourseTransferBatch.id.desc()).all()
+    active = {batch.level_id: batch for batch in batches if batch.rolled_back_at is None}
+    return render_template('admin/curriculum/transfer_index.html', levels=levels, versions=versions,
+                           has_drafts=has_drafts, batches=batches, active=active)
+
+
+@curriculum_bp.get('/curriculum/transfer/pins')
+@admin_required
+def transfer_pins():
+    return render_template('admin/curriculum/transfer_pins.html', rows=preview_course_pins())
+
+
+@curriculum_bp.post('/curriculum/transfer/pins')
+@admin_audit_required('curriculum.transfer.pin', 'user', audit_in_view=True)
+def transfer_pin_apply():
+    if request.form.get('confirm') != 'yes':
+        return render_template('admin/curriculum/transfer_pins.html', rows=preview_course_pins(),
+                               errors=['Подтвердите закрепление позиций.']), 400
+    try:
+        rows = pin_course_positions(current_user.id)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception('Could not pin course positions')
+        return render_template('admin/curriculum/transfer_pins.html', rows=[],
+                               errors=['Не удалось закрепить позиции.']), 500
+    CurriculumCacheService.invalidate_course_cache()
+    return render_template('admin/curriculum/transfer_pins.html', rows=rows, applied=True)
+
+
+def _render_transfer_preview(level, *, errors=(), overrides=None):
+    return render_template('admin/curriculum/transfer_preview.html', preview=preview_level_transfer(level),
+                           errors=errors, overrides=overrides or {})
+
+
+@curriculum_bp.get('/curriculum/transfer/levels/<int:level_id>')
+@admin_required
+def transfer_preview(level_id):
+    if batch := active_transfer(level_id):
+        return redirect(url_for('admin_curriculum.transfer_batch', batch_id=batch.id))
+    return _render_transfer_preview(CEFRLevel.query.get_or_404(level_id))
+
+
+@curriculum_bp.post('/curriculum/transfer/levels/<int:level_id>')
+@admin_audit_required('curriculum.transfer.apply', 'level', 'level_id', audit_in_view=True)
+def transfer_apply(level_id):
+    level = CEFRLevel.query.get_or_404(level_id)
+    if request.form.get('confirm') != 'yes':
+        return _render_transfer_preview(level, errors=['Подтвердите публикацию уровня.']), 400
+    overrides = {}
+    try:
+        for field in request.form:
+            if field.startswith('entry_'):
+                values = request.form.getlist(field)
+                if len(values) != 1:
+                    raise ValueError()
+                if values[0]:
+                    overrides[int(field.removeprefix('entry_'))] = int(values[0])
+    except ValueError:
+        return _render_transfer_preview(level, errors=['Некорректная ручная точка входа.']), 400
+
+    try:
+        batch = apply_level_transfer(level_id, current_user.id, request.form.get('preview_token'), overrides)
+        db.session.commit()
+    except PublicationError as error:
+        db.session.rollback()
+        return _render_transfer_preview(level, errors=error.problems, overrides=overrides), 409
+    except Exception:
+        db.session.rollback()
+        logger.exception('Could not transfer course level %s', level_id)
+        return _render_transfer_preview(level, errors=['Не удалось применить перенос.'], overrides=overrides), 500
+    CurriculumCacheService.invalidate_course_cache()
+    return redirect(url_for('admin_curriculum.transfer_batch', batch_id=batch.id))
+
+
+def _render_transfer_batch(batch_id, *, errors=()):
+    batch = CourseTransferBatch.query.options(
+        selectinload(CourseTransferBatch.learners).selectinload(CourseTransferLearner.user),
+    ).get_or_404(batch_id)
+    modules = {
+        module.id: module for module in Module.query.filter(
+            Module.id.in_([row.entry_after_id for row in batch.learners]),
+        )
+    }
+    return render_template('admin/curriculum/transfer_batch.html', batch=batch, metrics=transfer_metrics(batch),
+                           modules=modules, errors=errors)
+
+
+@curriculum_bp.get('/curriculum/transfer/batches/<int:batch_id>')
+@admin_required
+def transfer_batch(batch_id):
+    return _render_transfer_batch(batch_id)
+
+
+@curriculum_bp.post('/curriculum/transfer/batches/<int:batch_id>/rollback')
+@admin_audit_required('curriculum.transfer.rollback', 'level', audit_in_view=True)
+def transfer_rollback(batch_id):
+    CourseTransferBatch.query.get_or_404(batch_id)
+    if request.form.get('confirm') != 'yes':
+        return _render_transfer_batch(batch_id, errors=['Подтвердите откат партии.']), 400
+    try:
+        rollback_level_transfer(batch_id, current_user.id)
+        db.session.commit()
+    except PublicationError as error:
+        db.session.rollback()
+        return _render_transfer_batch(batch_id, errors=error.problems), 409
+    except Exception:
+        db.session.rollback()
+        logger.exception('Could not roll back course transfer %s', batch_id)
+        return _render_transfer_batch(batch_id, errors=['Не удалось откатить партию.']), 500
+    CurriculumCacheService.invalidate_course_cache()
+    return redirect(url_for('admin_curriculum.transfer_batch', batch_id=batch_id))
 
 
 def render_module_list(level_id=None, *, errors=()) -> str:
@@ -271,7 +384,7 @@ def render_module_list(level_id=None, *, errors=()) -> str:
         'admin/curriculum/module_list.html', modules=modules, levels=levels, level_id=level_id,
         audio_reports=audio_reports, final_test_blockers=final_test_blockers,
         selected_level=selected_level, publication_errors=errors,
-        has_published_v2=any(module.curriculum_version == 2 and module.is_published for module in modules),
+        legacy_levels={module.level_id for module in modules if module.curriculum_version == 1},
     )
 
 

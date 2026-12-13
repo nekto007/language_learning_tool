@@ -1,0 +1,62 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header %}
+{% block title %}Партия {{ batch.level_code }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin_curriculum.transfer_index') }}">← Перенос на v2</a></p>
+{{ page_header('Партия ' ~ batch.level_code ~ ' №' ~ batch.id) }}
+
+{% for error in errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
+<p>Применил {{ batch.applied_by.username if batch.applied_by else 'удалённый аккаунт' }}
+    {{ batch.applied_at.strftime('%d.%m.%Y %H:%M') }} UTC. Перенесено учеников — {{ batch.learners|length }}.</p>
+{% if batch.rolled_back_at %}
+<p>Откатил {{ batch.rolled_back_by.username if batch.rolled_back_by else 'удалённый аккаунт' }}
+    {{ batch.rolled_back_at.strftime('%d.%m.%Y %H:%M') }} UTC.</p>
+{% endif %}
+
+<h2 class="h5">Активность партии</h2>
+<p>До переноса с {{ metrics.before_start.strftime('%d.%m.%Y %H:%M') }} UTC.
+    После переноса до {{ metrics.after_end.strftime('%d.%m.%Y %H:%M') }} UTC.
+    {% if not metrics.after_complete %}После переноса ещё не прошло семь суток.{% endif %}</p>
+<div class="table-responsive mb-4">
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr><th rowspan="2" scope="col">Логин</th><th rowspan="2" scope="col">Позиция v1 → точка входа v2</th>
+            <th rowspan="2" scope="col">Уведомление</th>
+            <th colspan="3" scope="colgroup">За 7 суток до</th><th colspan="4" scope="colgroup">За 7 суток после</th></tr>
+        <tr>
+            {% for label in ('Активные дни', 'Уроки', 'Закрытые дни', 'Активные дни', 'Уроки', 'Закрытые дни', 'Обращения') %}
+                <th scope="col">{{ label }}</th>
+            {% endfor %}
+        </tr>
+        </thead>
+        <tbody>
+        {% for row in batch.learners|sort(attribute='user.username') %}
+            <tr>
+                <th scope="row">{{ row.user.username }}</th>
+                <td>{{ row.position_v1.module_title }} · {{ row.position_v1.lesson_title }} →
+                    {{ modules[row.entry_after_id].title if row.entry_after_id in modules else 'Модуль удалён' }}</td>
+                <td>{{ 'Отправлено' if row.notification_sent else 'Пропущено' }}</td>
+                {% for value in metrics.learners[row.user_id] %}<td>{{ value }}</td>{% endfor %}
+            </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr><th scope="row" colspan="3">Всего по партии</th>
+                {% for value in metrics.totals %}<td>{{ value }}</td>{% endfor %}</tr>
+        </tfoot>
+    </table>
+</div>
+
+{% if not batch.rolled_back_at and batch.level_id %}
+<form method="post" action="{{ url_for('admin_curriculum.transfer_rollback', batch_id=batch.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-check mb-3">
+        <input class="form-check-input" id="confirm" type="checkbox" name="confirm" value="yes" required>
+        <label class="form-check-label" for="confirm">Подтверждаю откат партии {{ batch.level_code }}</label>
+    </div>
+    <button class="btn btn-outline-danger" type="submit">
+        {{ 'Снять A0 с публикации' if batch.level_code == 'A0' else 'Вернуть v1 уровня' }}
+    </button>
+</form>
+{% endif %}
+{% endblock %}

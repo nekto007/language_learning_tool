@@ -150,6 +150,7 @@ def create_app(config_class=Config):
     from app.curriculum import book_courses as book_courses_models  # noqa: F401
     from app.curriculum import daily_lessons as daily_lessons_models  # noqa: F401
     from app.curriculum import models as curriculum_models  # noqa: F401
+    from app.curriculum import transfer_models as curriculum_transfer_models  # noqa: F401
     from app.curriculum import answer_disputes as curriculum_answer_disputes  # noqa: F401
     from app.curriculum import writing_review_models  # noqa: F401
     from app.daily_plan import models as daily_plan_models  # noqa: F401

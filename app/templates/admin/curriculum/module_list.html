@@ -56,20 +56,11 @@
 {% endif %}
 
 {% if selected_level and audio_reports %}
-<form class="card card-body mb-4" method="post" action="{{ url_for('admin_curriculum.publish_curriculum_v2', level_id=selected_level.id) }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <h2 class="h5">Публикация уровня {{ selected_level.code }}</h2>
-    <div>
-        <button type="submit" class="btn btn-primary" name="operation" value="replace">
-            {{ 'Опубликовать уровень A0' if selected_level.code == 'A0' else 'Заменить уровень' }}
-        </button>
-        {% if has_published_v2 %}
-        <button type="submit" class="btn btn-outline-secondary" name="operation" value="restore">
-            {{ 'Снять A0 с публикации' if selected_level.code == 'A0' else 'Вернуть v1 уровня' }}
-        </button>
-        {% endif %}
-    </div>
-</form>
+<p>
+    <a class="btn btn-outline-primary" href="{{ url_for('admin_curriculum.transfer_preview', level_id=selected_level.id) }}">
+        {{ 'Опубликовать уровень A0' if selected_level.code == 'A0' else 'Перенос уровня на v2' }}
+    </a>
+</p>
 {% endif %}
 
 <div class="card">
@@ -137,7 +128,8 @@
                                    class="btn btn-outline-info" title="View Lessons">
                                     <i class="fas fa-graduation-cap"></i>
                                 </a>
-                                {% if module.curriculum_version == 2 and not module.is_published %}
+                                {% if module.curriculum_version == 2 and not module.is_published
+                                    and module.level.code != 'A0' and module.level_id not in legacy_levels %}
                                 <form method="post" action="{{ url_for('admin_curriculum.publish_curriculum_v2', module_id=module.id) }}">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-sm btn-outline-primary">Опубликовать</button>

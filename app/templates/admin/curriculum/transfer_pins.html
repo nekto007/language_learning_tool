@@ -1,0 +1,39 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header %}
+{% block title %}Закрепить позиции{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin_curriculum.transfer_index') }}">← Перенос на v2</a></p>
+{{ page_header('Закрепить позиции') }}
+
+{% for error in errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
+{% set ready = rows|rejectattr('existing')|selectattr('module')|list %}
+{% set blocked = rows|selectattr('problem')|list %}
+<p>Учеников с курсовым прогрессом — {{ rows|length }}.
+    {% if applied %}Закреплено сейчас{% else %}Готовы к закреплению{% endif %} — {{ ready|length }}.
+    Уже имеют точку входа — {{ rows|selectattr('existing')|list|length }}.
+    Требуют проверки — {{ blocked|length }}.</p>
+
+{% if blocked %}
+<div class="table-responsive">
+    <table class="table">
+        <thead><tr><th scope="col">Логин</th><th scope="col">Причина</th></tr></thead>
+        <tbody>
+        {% for row in blocked %}
+            <tr><th scope="row">{{ row.user.username }}</th><td>{{ row.problem }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+{% if ready and not applied %}
+<form method="post" action="{{ url_for('admin_curriculum.transfer_pin_apply') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-check mb-3">
+        <input class="form-check-input" id="confirm" type="checkbox" name="confirm" value="yes" required>
+        <label class="form-check-label" for="confirm">Подтверждаю закрепление проверенных позиций</label>
+    </div>
+    <button class="btn btn-primary" type="submit">Закрепить позиции</button>
+</form>
+{% endif %}
+{% endblock %}

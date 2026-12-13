@@ -9,6 +9,8 @@ from sqlalchemy import and_, case, func, or_, tuple_
 from app.auth.models import User
 from app.curriculum.constants import PASSING_SCORE_FINAL_TEST
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption
+from app.utils.request_cache import request_memoize
 
 
 def module_position(module: Module) -> tuple[int, int, int]:
@@ -24,16 +26,19 @@ class CourseFloor:
     level_order: int
     entry: tuple[int, int, int] | None = None
     v2_level_order: int | None = None
+    v2_exempt_levels: frozenset[int] = frozenset()
 
     def includes(self):
-        if self.entry is not None:
-            return spine_position() >= self.entry
-        placement = CEFRLevel.order >= self.level_order
-        if self.v2_level_order is None:
-            return placement
-        return placement & or_(Module.curriculum_version == 1, CEFRLevel.order >= self.v2_level_order)
+        floor = spine_position() >= self.entry if self.entry is not None else CEFRLevel.order >= self.level_order
+        if self.v2_level_order is not None:
+            floor &= or_(Module.curriculum_version == 1, CEFRLevel.order >= self.v2_level_order)
+        if self.v2_exempt_levels:
+            floor &= or_(Module.curriculum_version == 1, Module.level_id.notin_(self.v2_exempt_levels))
+        return floor
 
     def skips(self, module: Module) -> bool:
+        if module.curriculum_version == 2 and module.level_id in self.v2_exempt_levels:
+            return True
         if self.entry is not None:
             return module_position(module) < self.entry
         order = module.level.order or 0
@@ -67,19 +72,30 @@ def onboarding_course_level(user: User | None, db: Any) -> tuple[str, int | None
     return code, order
 
 
+@request_memoize(lambda user_id, db: user_id)
+def _exempt_levels(user_id: int, db: Any) -> frozenset[int]:
+    return frozenset(
+        level_id for (level_id,) in db.session.query(CourseTransferBatch.level_id)
+        .join(CourseTransferExemption, CourseTransferBatch.id == CourseTransferExemption.batch_id)
+        .filter(CourseTransferExemption.user_id == user_id, CourseTransferBatch.rolled_back_at.is_(None))
+    )
+
+
 def user_course_floor(user_id: int, db: Any) -> CourseFloor:
     user = db.session.get(User, user_id)
     if isinstance(user, User) and user.placement_pending_level and user.placement_pending_on:
         from app.onboarding.placement_engine import activate_pending
         activate_pending(user)
 
+    exempt = _exempt_levels(user_id, db) if user is not None and user.course_entry_module_id is not None else frozenset()
     entry = published_course_entry(user, db)
     if entry is not None:
-        return CourseFloor(entry.level.order or 0, module_position(entry))
+        return CourseFloor(entry.level.order or 0, module_position(entry), v2_exempt_levels=exempt)
 
     _, order = onboarding_course_level(user, db)
     pin = course_pin(user, db)
-    return CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None)
+    return CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None,
+                       v2_exempt_levels=exempt)
 
 
 class CourseProgression:
