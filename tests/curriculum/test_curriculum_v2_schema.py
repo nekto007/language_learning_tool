@@ -15,6 +15,7 @@ ENROLLMENT_FLAG = 'curriculum_v2_enrollment_enabled'
 VERSION_INDEX = 'idx_modules_curriculum_version_level_number'
 VERSION_COLUMNS = ['curriculum_version', 'level_id', 'number']
 LEGACY_INDEX = 'idx_modules_level_number'
+PUBLISHED_INDEX = 'idx_modules_published_level_number'
 PREVIOUS_REVISION = '20261213_sent_text_log'
 SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
@@ -90,8 +91,9 @@ def test_create_all_has_unique_module_version_index(db_session) -> None:
     indexes = {index['name']: index for index in sa.inspect(db_session.connection()).get_indexes('modules')}
     assert indexes[VERSION_INDEX]['unique']
     assert indexes[VERSION_INDEX]['column_names'] == VERSION_COLUMNS
-    assert indexes[LEGACY_INDEX]['unique']
-    assert indexes[LEGACY_INDEX]['column_names'] == ['level_id', 'number']
+    assert LEGACY_INDEX not in indexes
+    assert indexes[PUBLISHED_INDEX]['unique']
+    assert indexes[PUBLISHED_INDEX]['column_names'] == ['level_id', 'number']
 
     level_id = db_session.scalar(sa.text("INSERT INTO cefr_levels (code, name) VALUES ('A1', 'A1') RETURNING id"))
     insert_module = sa.text("""
@@ -102,6 +104,10 @@ def test_create_all_has_unique_module_version_index(db_session) -> None:
     for version in (1, 2):
         with pytest.raises(IntegrityError), db_session.begin_nested():
             db_session.execute(insert_module, {'version': version, 'level_id': level_id})
+    db_session.execute(sa.text("""
+        INSERT INTO modules (curriculum_version, level_id, number, title, publication_status)
+        VALUES (2, :level_id, 1, 'Draft A1.01', 'draft')
+    """), {'level_id': level_id})
 
 
 def test_v2_enrollment_flag_defaults_to_false_and_validates_as_boolean() -> None:
@@ -123,7 +129,11 @@ def _assert_upgraded_schema(conn: sa.engine.Connection) -> None:
     assert indexes[VERSION_INDEX]['unique']
     assert indexes[VERSION_INDEX]['column_names'] == VERSION_COLUMNS
     assert indexes[LEGACY_INDEX]['unique']
-    _assert_curriculum_checks(conn)
+    transaction = conn.begin()
+    try:
+        _assert_curriculum_checks(conn)
+    finally:
+        transaction.rollback()
 
 
 def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
@@ -169,6 +179,43 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                 upgrade(directory=MIGRATIONS, revision=SCHEMA_REVISION)
                 with engine.connect() as conn:
                     _assert_upgraded_schema(conn)
+
+                with engine.begin() as conn:
+                    conn.execute(sa.text("""
+                        CREATE TABLE cefr_levels (
+                            id SERIAL PRIMARY KEY, code VARCHAR(2) UNIQUE, name TEXT,
+                            "order" INTEGER, created_at TIMESTAMP, updated_at TIMESTAMP
+                        )
+                    """))
+                    conn.execute(sa.text("""INSERT INTO cefr_levels (code, name, "order") VALUES ('A1', 'A1', 0)"""))
+                    conn.execute(sa.text('CREATE TABLE quiz_error_log (lesson_id INTEGER NOT NULL)'))
+
+                for cycle in range(2):
+                    upgrade(directory=MIGRATIONS, revision='head')
+                    with engine.connect() as conn:
+                        assert conn.execute(sa.text("""
+                            SELECT code, name, "order" FROM cefr_levels ORDER BY "order"
+                        """)).all() == [('A0', 'Pre-A1', -1), ('A1', 'A1', 0)]
+                        inspector = sa.inspect(conn)
+                        indexes = {index['name'] for index in inspector.get_indexes('modules')}
+                        assert indexes == {PUBLISHED_INDEX, VERSION_INDEX}
+                        (entry_fk,) = inspector.get_foreign_keys('users')
+                        assert entry_fk['constrained_columns'] == ['course_entry_module_id']
+                        assert entry_fk['options'] == {'ondelete': 'SET NULL'}
+                    if cycle == 0:
+                        with engine.begin() as conn:
+                            conn.execute(sa.text("""
+                                INSERT INTO modules (id, level_id, number, curriculum_version, publication_status)
+                                VALUES (2, 1, 1, 2, 'draft')
+                            """))
+                        with pytest.raises(sa.exc.DBAPIError, match='duplicate module positions'):
+                            downgrade(directory=MIGRATIONS, revision=SCHEMA_REVISION)
+                        with engine.begin() as conn:
+                            conn.execute(sa.text('DELETE FROM modules WHERE id = 2'))
+                        downgrade(directory=MIGRATIONS, revision=SCHEMA_REVISION)
+                        with engine.connect() as conn:
+                            _assert_upgraded_schema(conn)
+                            assert conn.scalar(sa.text('SELECT COUNT(*) FROM cefr_levels')) == 1
         finally:
             engine.dispose()
             with original_engine.begin() as conn:

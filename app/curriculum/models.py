@@ -23,6 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import joinedload, relationship
+from sqlalchemy.ext.hybrid import hybrid_property
 
 from app.utils.db import db
 from config.settings import PASSING_SCORE_PERCENT
@@ -119,10 +120,18 @@ class Module(db.Model):
     level = relationship('CEFRLevel', back_populates='modules')
     lessons = relationship('Lessons', back_populates='module', cascade='all, delete-orphan')
 
+    @hybrid_property
+    def is_published(self):
+        return self.publication_status == self.PUBLICATION_STATUS_PUBLISHED
+
     __table_args__ = (
         CheckConstraint('curriculum_version IN (1, 2)', name='ck_modules_curriculum_version'),
         CheckConstraint("publication_status IN ('draft', 'published')", name='ck_modules_publication_status'),
-        Index('idx_modules_level_number', 'level_id', 'number', unique=True),
+        Index(
+            'idx_modules_published_level_number', 'level_id', 'number', unique=True,
+            postgresql_where=publication_status == PUBLICATION_STATUS_PUBLISHED,
+            sqlite_where=publication_status == PUBLICATION_STATUS_PUBLISHED,
+        ),
         Index('idx_modules_curriculum_version_level_number', 'curriculum_version', 'level_id', 'number', unique=True),
         Index('idx_modules_level_id', 'level_id'),
         Index('idx_modules_number', 'number'),
