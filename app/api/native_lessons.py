@@ -646,7 +646,9 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
                                           transport_answers=transport_answers, edition=edition)
                 return jsonify(result), 200 if result['success'] else 429
             return jsonify(persist_extended(lesson, progress, grade, feedback, assessment, completed, sealed, passing, answers=answers, questions=questions))
-        content = _content(lesson)
+        from app.curriculum.answer_keys import keyed_content
+
+        content = keyed_content(lesson, _content(lesson))
         rows = content.get('exercises' if lesson.type == 'grammar' else 'questions', [])
         if not questions:
             response = {'success': True, 'lesson_id': lesson_id, 'score': None, 'passed': True,

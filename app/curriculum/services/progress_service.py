@@ -463,6 +463,7 @@ class ProgressService:
                     lesson_id=lesson.id,
                     lesson_progress_id=progress.id,
                 )
+                attempt.answer_keys = getattr(result, "answer_keys", None) or None
                 attempt.started_at = progress.started_at or now
                 attempt.completed_at = now
                 attempt.score = score

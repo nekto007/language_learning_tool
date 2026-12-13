@@ -7,15 +7,18 @@ Curriculum Management Routes для административной панел�
 import json
 import logging
 
-from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import distinct, func, or_
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import contains_eager, load_only, selectinload
 
 from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_audio import change_audio_binding, course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
+from app.admin.services.curriculum_localizations import (
+    module_translation, prepare_translation_upload, save_translation_drafts, set_translation_status,
+)
 from app.admin.services.curriculum_pins import (
     CourseTransferBusy, check_course_pins, pin_course_positions, preview_course_pins,
 )
@@ -30,7 +33,8 @@ from app.admin.services.curriculum_v2_import import draft_key, import_v2_draft, 
 from app.admin.utils.decorators import admin_audit_required, admin_required
 from app.admin.utils.request_validators import escape_like
 from app.auth.models import User
-from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.localizations import BASE_LOCALE, LOCALE_PATTERN
+from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonProgress, Lessons, Module
 from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferLearner
 from app.utils.db import db
@@ -148,6 +152,109 @@ def import_v2_modules():
                 })
 
     return render_template('admin/curriculum/import_v2.html', results=results, errors=errors)
+
+
+@curriculum_bp.get('/curriculum/v2/localizations')
+@admin_required
+def course_localizations():
+    modules = (Module.query.filter_by(curriculum_version=2).join(CEFRLevel)
+               .options(contains_eager(Module.level)).order_by(CEFRLevel.order, Module.number).all())
+    locales = ExplanationLocale.query.filter(ExplanationLocale.code != BASE_LOCALE).order_by(ExplanationLocale.code).all()
+    return render_template('admin/curriculum/localizations.html', modules=modules, locales=locales)
+
+
+@curriculum_bp.post('/curriculum/v2/localizations/locales')
+@admin_required
+def edit_explanation_locale():
+    code = request.form.get('code', '')
+    name = request.form.get('name', '').strip()
+    if not LOCALE_PATTERN.fullmatch(code) or code == BASE_LOCALE or len(name) > 100:
+        abort(400, 'Укажите код языка в формате BCP 47 и название до 100 символов.')
+    locale = ExplanationLocale.query.filter_by(code=code).with_for_update().one_or_none()
+    if locale is None:
+        if not name or request.form.get('action') != 'create':
+            abort(400, 'Укажите название нового языка.')
+        db.session.add(ExplanationLocale(code=code, name=name, enabled=False))
+        action = 'create'
+    else:
+        action = request.form.get('action')
+        if action not in {'enable', 'disable'}:
+            abort(400, 'Язык уже существует.')
+        enabled = action == 'enable'
+        if not enabled and User.query.filter_by(explanation_locale=code).first() is not None:
+            abort(409, 'Язык выбран учениками. Сначала измените их настройку.')
+        if locale.enabled == enabled:
+            return redirect(url_for('admin_curriculum.course_localizations'))
+        locale.enabled = enabled
+    try:
+        log_admin_action(current_user.id, f'curriculum.explanation_locale.{action}', f'explanation_locale.{code}',
+                         required=True)
+        CurriculumCacheService.stage_course_revision()
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        abort(409, 'Настройка языка изменилась. Обновите страницу.')
+    return redirect(url_for('admin_curriculum.course_localizations'))
+
+
+@curriculum_bp.route('/curriculum/v2/localizations/<int:module_id>/<locale>', methods=['GET', 'POST'])
+@admin_required
+def edit_course_localization(module_id, locale):
+    language = db.session.get(ExplanationLocale, locale)
+    if language is None or locale == BASE_LOCALE:
+        abort(404)
+    module_query = Module.query.filter_by(id=module_id, curriculum_version=2)
+    if request.method == 'POST':
+        module_query = module_query.populate_existing().with_for_update()
+    module = module_query.first_or_404()
+    lessons_query = Lessons.query.filter_by(module_id=module.id).order_by(Lessons.id)
+    if request.method == 'POST':
+        lessons_query = lessons_query.populate_existing().with_for_update()
+    lessons = lessons_query.all()
+    document = module_translation(module, lessons, locale)
+    if request.method == 'POST':
+        try:
+            action = request.form.get('action')
+            if action == 'upload':
+                file = request.files.get('file')
+                if file is None:
+                    raise ValueError('Выберите JSON-файл перевода.')
+                valid, error = validate_text_file_upload(file, allowed_extensions={'json'}, max_size_mb=10)
+                if not valid:
+                    raise ValueError(error)
+                prepared = prepare_translation_upload(json.load(file), document)
+                changed = save_translation_drafts(locale, prepared, current_user.id)
+                audit_action = 'draft'
+            elif action in {'reviewed', 'published'}:
+                lesson_id = request.form.get('lesson_id', type=int)
+                lesson = next((item for item in lessons if item.id == lesson_id), None)
+                if lesson is None:
+                    abort(404)
+                updated = set_translation_status(
+                    lesson, locale, request.form.get('source_revision'), action, current_user.id,
+                )
+                changed = [lesson.id] if updated else []
+                audit_action = action
+            else:
+                abort(400)
+            for lesson_id in changed:
+                log_admin_action(current_user.id, f'curriculum.localization.{audit_action}',
+                                 f'lesson_localization.{locale}', lesson_id, required=True)
+            if changed:
+                CurriculumCacheService.stage_course_revision()
+            db.session.commit()
+        except ValueError as error:
+            db.session.rollback()
+            return render_template('admin/curriculum/localizations.html', module=module, language=language,
+                                   document=document, error=str(error)), 400
+        return redirect(url_for('admin_curriculum.edit_course_localization', module_id=module_id, locale=locale))
+    if request.args.get('download') == '1':
+        return Response(json.dumps(document, ensure_ascii=False, indent=2) + '\n',
+                        mimetype='application/json', headers={
+                            'Content-Disposition': f'attachment; filename="module-{module_id}-{locale}.json"',
+                            'Cache-Control': 'private, no-store',
+                        })
+    return render_template('admin/curriculum/localizations.html', module=module, language=language, document=document)
 
 
 @curriculum_bp.route('/curriculum/modules/<int:module_id>/audio-v2', methods=['GET', 'POST'])

@@ -11,6 +11,7 @@ from flask import Response, abort, flash, jsonify, redirect, render_template, re
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
 
+from app.curriculum.answer_keys import keyed_rows
 from app.curriculum.blank_answers import BLANK_TYPES, legacy_blank_row
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, get_lesson_passing_score
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
@@ -467,7 +468,7 @@ def render_grammar_lesson(lesson):
                     return jsonify({'success': False, 'error': 'invalid_answers'}), 400
             else:
                 from app.curriculum.service import process_grammar_submission as service_process_grammar
-                result = service_process_grammar(exercises, answers)
+                result = service_process_grammar(keyed_rows(lesson, exercises), answers)
 
         except Exception as e:
             logger.error(f"Error processing grammar submission: {str(e)}")
@@ -794,7 +795,7 @@ def render_quiz_lesson(lesson):
         if blocked is not None:
             return blocked
         answers = _collect_quiz_form_answers(cleaned_content['questions'])
-        result = process_quiz_submission(cleaned_content['questions'], answers)
+        result = process_quiz_submission(keyed_rows(lesson, cleaned_content['questions']), answers)
 
         try:
             log_quiz_errors_from_result(
@@ -967,7 +968,7 @@ def render_final_test_lesson(lesson):
             if row.get('type') in BLANK_TYPES and row.get('options') and f'option_text_{idx}' in request.form:
                 answers[idx] = _quiz_option_index(row['options'], request.form[f'option_text_{idx}'], prefer_literal=True)
 
-        result = process_quiz_submission(all_questions, answers)
+        result = process_quiz_submission(keyed_rows(lesson, all_questions), answers)
 
         # Persist user-assembled matching pairs into feedback so the results
         # page can render «Friend → Друг» instead of "completed".
@@ -1167,7 +1168,7 @@ def grammar_lesson(lesson_id):
                     return jsonify({'success': False, 'error': 'invalid_answers'}), 400
             else:
                 from app.curriculum.service import process_grammar_submission as service_process_grammar
-                result = service_process_grammar(exercises, answers)
+                result = service_process_grammar(keyed_rows(lesson, exercises), answers)
 
         except Exception as e:
             logger.error(f"Error processing grammar submission: {str(e)}")
@@ -1323,7 +1324,7 @@ def quiz_lesson(lesson_id):
         if blocked is not None:
             return blocked
         answers = _collect_quiz_form_answers(cleaned_content['questions'])
-        result = process_quiz_submission(cleaned_content['questions'], answers)
+        result = process_quiz_submission(keyed_rows(lesson, cleaned_content['questions']), answers)
 
         try:
             log_quiz_errors_from_result(

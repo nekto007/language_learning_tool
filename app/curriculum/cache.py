@@ -96,6 +96,8 @@ def cached(timeout: int = 300, key_prefix: str = '', user_specific: bool = False
         timeout: Cache timeout in seconds
         key_prefix: Prefix for cache key
         user_specific: Whether to include user ID in cache key
+        course_revisioned: Key by catalogue revision and the optional explanation_locale
+            cache argument. The current course routes use the default Russian namespace.
     """
 
     def decorator(f):
@@ -106,7 +108,10 @@ def cached(timeout: int = 300, key_prefix: str = '', user_specific: bool = False
             if course_revisioned:
                 from app.admin.site_settings import get_site_setting
 
-                cache_key_parts.append(get_site_setting(COURSE_REVISION_KEY, '0'))
+                cache_key_parts.extend((
+                    get_site_setting(COURSE_REVISION_KEY, '0'),
+                    kwargs.pop('explanation_locale', None) or 'ru',
+                ))
 
             # Add user ID if user-specific caching
             if user_specific and current_user.is_authenticated:

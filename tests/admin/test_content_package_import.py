@@ -68,10 +68,12 @@ def test_standalone_keeps_content_and_progress(db_session, stored: Lessons, test
 
 def test_module_package_and_v2_import_only_update_their_version(db_session, stored: Lessons, admin_user) -> None:
     from app.admin.services.curriculum_v2_import import import_v2_draft
+    from scripts.add_curriculum_v2_keys import add_keys
 
     module = stored.module
     v2_doc = _module(module.number, 'v2:final')
     v2_doc['module'].update(title='V2 draft', curriculum_version=2)
+    add_keys(v2_doc['module']['lessons'][0])
     draft = import_v2_draft(v2_doc, admin_id=admin_user.id)['module']
     v1_doc = _module(module.number, stored.content['external_key'])
     v1_doc['module']['title'] = 'V1 updated'

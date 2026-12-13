@@ -46,6 +46,7 @@ class FinalExamSession(db.Model):
     course = Column(Boolean, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     snapshot = Column(JSON, nullable=False)
+    explanation_locale = Column(String(24), nullable=False, default='ru', server_default='ru')
 
     __table_args__ = (Index('ix_final_exam_sessions_user_expiry', 'user_id', 'expires_at'),)
 
@@ -308,6 +309,8 @@ class Lessons(db.Model):
     description = Column(Text)
     order = Column(Integer, default=0)  # Order within the lesson
     content = Column(JSON)  # Flexible JSON content based on component type
+    content_keys = Column(JSON)  # v2 private source bindings, never part of rendered content
+    source_revision = Column(String(64))
     content_version = Column(Integer, default=1, nullable=False)  # Content schema version
     collection_id = Column(Integer, ForeignKey('collections.id', ondelete='SET NULL'))  # For vocabulary components
     book_id = Column(Integer, ForeignKey('book.id', ondelete='SET NULL'))  # For text components
@@ -404,6 +407,47 @@ class Lessons(db.Model):
 
     def __repr__(self):
         return f"<Lesson {self.number}: {self.title}>"
+
+
+class ExplanationLocale(db.Model):
+    __tablename__ = 'explanation_locales'
+
+    code = Column(String(24), primary_key=True)
+    name = Column(String(100), nullable=False)
+    enabled = Column(Boolean, nullable=False, default=False, server_default='false')
+
+    __table_args__ = (CheckConstraint("code <> 'ru' OR enabled", name='ck_explanation_base_enabled'),)
+
+
+class LessonLocalization(db.Model):
+    __tablename__ = 'lesson_localizations'
+
+    lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), primary_key=True)
+    locale = Column(String(24), ForeignKey('explanation_locales.code'), primary_key=True)
+    source_revision = Column(String(64), nullable=False)
+    status = Column(String(12), nullable=False, default='draft', server_default='draft')
+    translations = Column(JSON, nullable=False)
+    created_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
+    updated_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    reviewed_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
+    reviewed_at = Column(DateTime(timezone=True))
+    published_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
+    published_at = Column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'reviewed', 'published')", name='ck_lesson_localization_status'),
+        CheckConstraint("locale <> 'ru'", name='ck_lesson_localization_nonbase'),
+    )
+
+
+@event.listens_for(Lessons, 'before_insert')
+@event.listens_for(Lessons, 'before_update')
+def _update_lesson_source_revision(_mapper, _connection, lesson):
+    from app.curriculum.localizations import source_revision
+
+    lesson.source_revision = source_revision(lesson)
 
 
 class LessonProgress(db.Model):
@@ -519,6 +563,8 @@ class LessonAttempt(db.Model):
     lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), nullable=False)
     lesson_progress_id = Column(Integer, ForeignKey('lesson_progress.id', ondelete='CASCADE'))
 
+    explanation_locale = Column(String(24), nullable=False, default='ru', server_default='ru')
+    answer_keys = Column(JSON)  # Durable selected and expected option keys at submission time
     submission_nonce = Column(String(32))  # Server-issued independent course session.
     attempt_number = Column(Integer, nullable=False)  # 1, 2, 3, etc.
     started_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

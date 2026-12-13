@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
 
@@ -9,10 +10,11 @@ from app.admin.audit import AdminAuditLog, CoursePublicationAudit
 from app.admin.services.curriculum_v2_import import import_v2_draft
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.utils.db import db
+from scripts.add_curriculum_v2_keys import add_keys
 
 
 def authored_module(level='A1', number=1, **overrides):
-    return {'module': {
+    data = {'module': {
         'level': level,
         'number': number,
         'curriculum_version': 2,
@@ -23,6 +25,9 @@ def authored_module(level='A1', number=1, **overrides):
         }],
         **overrides,
     }}
+    for lesson in data['module']['lessons']:
+        add_keys(lesson)
+    return data
 
 
 def upload_json(data, filename):
@@ -85,6 +90,9 @@ def test_v2_prerequisites_resolve_only_inside_level_and_version(db_session, admi
 
 def test_admin_batch_import_with_real_a1_and_a0_fixture(admin_client, admin_user):
     real_module = json.loads((Path(__file__).parent / 'fixtures/curriculum_v2/A1.01.json').read_text())
+    starter = deepcopy(real_module['module']['lessons'][0]['content']['starter'])
+    for lesson in real_module['module']['lessons']:
+        add_keys(lesson)
     response = admin_client.post('/admin/curriculum/v2/import', data={'file': [
         upload_json(real_module, 'A1.01.json'),
         upload_json(authored_module(level='A0'), 'A0.01.json'),
@@ -97,7 +105,7 @@ def test_admin_batch_import_with_real_a1_and_a0_fixture(admin_client, admin_user
     assert a1.curriculum_version == 2 and not a1.is_published and len(a1.lessons) == 12
     vocabulary = Lessons.query.filter_by(module_id=a1.id, number=1).one()
     assert vocabulary.collection.words
-    assert vocabulary.content['starter'] == real_module['module']['lessons'][0]['content']['starter']
+    assert vocabulary.content['starter'] == starter
     from app.admin.services.curriculum_audio import course_audio_report
     audio = course_audio_report(a1)
     assert len(audio.slots) == 21 and len(audio.matched) == 20

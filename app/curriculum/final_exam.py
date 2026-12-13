@@ -251,14 +251,16 @@ def _grading_examples(row: dict, question: dict) -> list:
 
 def has_passing_answers(lesson: Lessons) -> bool:
     """Check that the student exam projects and can reach the passing score."""
-    from app.api.native_content import project, rows_for
+    from app.api.native_content import content_for, project, rows_for
+    from app.curriculum.answer_keys import keyed_content
 
     try:
         questions = project(lesson)
+        rows = rows_for(lesson, keyed_content(lesson, content_for(lesson)))
         correct = sum(
             any(process_quiz_submission([row], {'0': answer})['correct_answers']
                 for answer in _grading_examples(row, question))
-            for row, question in zip(rows_for(lesson), questions, strict=True)
+            for row, question in zip(rows, questions, strict=True)
         )
         return passed(correct, len(questions))
     except (NativeLessonError, AttributeError, IndexError, KeyError, TypeError, ValueError):
@@ -292,12 +294,13 @@ def _pin_edition(lesson: Lessons, sealed: dict) -> dict:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
     from app.api.native_lessons import _content, project_course_document, project_questions
     from app.curriculum.answer_disputes import _question_evidence, _question_revision
+    from app.curriculum.answer_keys import keyed_content
 
     content = _content(lesson)
     if sealed.get('revision') != _digest(content) or sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
         raise NativeLessonError('edition_unavailable', 409)
     questions = project_questions(lesson)
-    rows = authored_rows(lesson, content)
+    rows = authored_rows(lesson, keyed_content(lesson, content))
     payload = project_course_document(lesson, questions, content)
     add_exam_document(lesson, payload, questions)
     if sealed.get('draft_revision', payload['exam']['draft_revision']) != payload['exam']['draft_revision']:
@@ -316,6 +319,7 @@ def _pin_edition(lesson: Lessons, sealed: dict) -> dict:
 def _get_edition(lesson_id: int, sealed: dict) -> FinalExamSession | None:
     return FinalExamSession.query.filter_by(
         id=sealed['nonce'], user_id=current_user.id, lesson_id=lesson_id, course=sealed.get('web_course') is True,
+        explanation_locale=sealed.get('explanation_locale', 'ru'),
     ).one_or_none()
 
 
@@ -393,7 +397,8 @@ def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) ->
             FinalExamSession.user_id == current_user.id, FinalExamSession.expires_at <= now,
         ).delete(synchronize_session=False)
         edition = FinalExamSession(id=sealed['nonce'], user_id=current_user.id, lesson_id=lesson_id, course=course,
-                                   expires_at=now + _EDITION_TTL, snapshot=_pin_edition(lesson, sealed))
+                                   expires_at=now + _EDITION_TTL, snapshot=_pin_edition(lesson, sealed),
+                                   explanation_locale=sealed.get('explanation_locale', 'ru'))
         db.session.add(edition)
         db.session.commit()
     edition = _validate_edition(edition)
@@ -505,7 +510,7 @@ def store_submission(lesson: Lessons, progress: Any, sealed: dict, questions: li
     stats = UserStatistics.query.filter_by(user_id=current_user.id).first()
     multiplier = get_streak_multiplier(int(getattr(stats, 'current_streak_days', 0) or 0))
     qualified = passed(sum(item['correct'] for item in feedback), len(feedback))
-    grade = {**grade, 'passed': qualified}
+    grade['passed'] = qualified
     response = persist(lesson, progress, grade, feedback, assessment, qualified, sealed,
                        PASSING_SCORE_FINAL_TEST, answers=answers, questions=questions, commit=False, include_xp=True,
                        review_rows=edition.snapshot['rows'] if edition is not None else None)

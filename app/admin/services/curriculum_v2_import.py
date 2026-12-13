@@ -1,12 +1,12 @@
 """Import authored v2 modules into the admin review workflow."""
 
-from copy import deepcopy
-
 from marshmallow import ValidationError
 
 from app.admin.services.curriculum_audio import course_audio_report
 from app.admin.services.curriculum_import_service import ALLOWED_CEFR_LEVELS, CurriculumImportService
 from app.curriculum.answer_disputes import preserve_approved_answers
+from app.curriculum.content_fields import read_authored_lesson
+from app.curriculum.localizations import set_source_bindings
 from app.curriculum.models import CEFRLevel, Lessons, Module
 from app.curriculum.prerequisites import normalize_prerequisites
 from app.curriculum.validators import LessonContentValidator
@@ -69,10 +69,15 @@ def _authored_lessons(source):
         if number in by_number:
             raise ValueError(f'Повторяется номер урока {number}')
         lesson_type = lesson.get('lesson_type', lesson.get('type'))
-        content = deepcopy(lesson.get('content'))
+        content = lesson.get('content')
         _title(lesson.get('title'), f'Урок №{number}')
         if not isinstance(lesson_type, str) or not isinstance(content, dict):
             raise ValueError(f'Урок №{number}: требуется тип урока и объект content')
+        try:
+            keyed = read_authored_lesson(lesson)
+        except ValueError as err:
+            raise ValueError(f'Урок №{number} ({lesson_type}): {err}') from err
+        content = keyed.content
         if lesson.get('xp_reward') is not None:
             content['xp_reward'] = lesson['xp_reward']
         try:
@@ -84,7 +89,7 @@ def _authored_lessons(source):
                 raise ValueError(f'Урок №{number} ({lesson_type}): {err.messages}') from err
         except ValueError as err:
             raise ValueError(f'Урок №{number}: неизвестный тип {lesson_type!r}') from err
-        by_number[number] = (lesson, lesson_type, content)
+        by_number[number] = (lesson, lesson_type, content, keyed)
     return by_number
 
 
@@ -153,7 +158,7 @@ def import_v2_draft(data, *, admin_id):
         .populate_existing().with_for_update()
     }
     created_count = updated_count = 0
-    for lesson_number, (entry, lesson_type, content) in authored.items():
+    for lesson_number, (entry, lesson_type, content, keyed) in authored.items():
         lesson = existing.pop(lesson_number, None)
         reimport = lesson is not None
         if reimport:
@@ -169,6 +174,7 @@ def import_v2_draft(data, *, admin_id):
         lesson.content = content
         if reimport and lesson_type in ('quiz', 'grammar', 'translation_quiz'):
             preserve_approved_answers(db.session, lesson)
+        set_source_bindings(lesson, keyed)
         _sync_vocabulary(lesson, level_code, admin_id)
     db.session.flush()
     return {

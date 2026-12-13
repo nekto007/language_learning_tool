@@ -17,6 +17,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from werkzeug.exceptions import HTTPException
 
 from app import limiter
+from app.curriculum.answer_keys import keyed_content
 from app.curriculum.constants import (
     PASSING_SCORE_DEFAULT,
     PASSING_SCORE_DICTATION,
@@ -832,10 +833,10 @@ def submit_lesson(lesson_id):
                 return _api_error('rate_limit_exceeded', 'Daily writing attempt limit reached.', 429)
 
         if lesson.type == 'quiz':
-            _content = lesson.content if isinstance(lesson.content, dict) else {}
+            _content = keyed_content(lesson)
             result = process_quiz_submission(_content.get('questions', []), data.get('answers', {}))
         elif lesson.type == 'grammar':
-            _content = lesson.content if isinstance(lesson.content, dict) else {}
+            _content = keyed_content(lesson)
             if _content.get('guided_catalog_digest'):
                 try:
                     result = _grade_web_guided_grammar(_content.get('exercises', []), data.get('answers', {}))
@@ -859,7 +860,7 @@ def submit_lesson(lesson_id):
             rate_limit = check_final_test_attempts_exhausted(current_user.id, lesson.id, db_session=db)
             if rate_limit is not None:
                 return jsonify({'success': False, **rate_limit}), 429
-            _content = lesson.content if isinstance(lesson.content, dict) else {}
+            _content = keyed_content(lesson)
             _ft_passing = get_lesson_passing_score(lesson)
             result = process_final_test_submission(
                 _content.get('questions', []),
@@ -1358,7 +1359,7 @@ def _check_reading_item(lesson: 'Lessons', data: dict):
     """
     from app.curriculum.grading import process_quiz_submission
 
-    questions = _reading_questions(lesson.content if isinstance(lesson.content, dict) else {})
+    questions = _reading_questions(keyed_content(lesson))
     try:
         idx = int(data.get('index'))
     except (TypeError, ValueError):
@@ -1393,8 +1394,7 @@ def _process_reading_submission(lesson: 'Lessons', user_id: int, data: dict) -> 
     from app.curriculum.grading import process_quiz_submission
     from app.curriculum.services.progress_service import ProgressService
 
-    content = lesson.content if isinstance(lesson.content, dict) else {}
-    questions = _reading_questions(content)
+    questions = _reading_questions(keyed_content(lesson))
     raw_answers = data.get('answers') if isinstance(data, dict) else None
     if not isinstance(raw_answers, dict):
         raw_answers = {}

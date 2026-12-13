@@ -208,7 +208,10 @@ def rows_for(lesson, content=None):
     if lesson.type == "sentence_correction":
         return c.get("items") or [c]
     if lesson.type in ("collocation_matching", "matching"):
-        return [{"type": "matching", "pairs": c.get("pairs") or []}]
+        row = {"type": "matching", "pairs": c.get("pairs") or []}
+        if c.get('_selection_keys'):
+            row.update(_content_key=c['_content_key'], _selection_keys=c['_selection_keys'])
+        return [row]
     return c.get("items") or []
 
 
@@ -781,7 +784,9 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
             or (question.get("input") == "choice"
                 and answer not in {o['value'] for o in question.get('options', [])})):
         raise NativeLessonError("invalid_input")
-    rows = rows_for(lesson)
+    from app.curriculum.answer_keys import keyed_content
+
+    rows = rows_for(lesson, keyed_content(lesson, content_for(lesson)))
     try:
         row = rows[int(question['id'])]
     except (ValueError, IndexError, KeyError):
@@ -824,11 +829,12 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
 def grade(lesson, questions, answers, passing, *, selected_rows=None, include_sentence_match: bool = False):
     """Return (grade fields, per-question feedback, assessment, completion)."""
     from app.curriculum import grading as graders
+    from app.curriculum.answer_keys import keyed_content, structured_answer_keys
 
     c = content_for(lesson)
     t = lesson.type
     assessment = extras(lesson)["assessment"]
-    rows = rows_for(lesson, c) if selected_rows is None else selected_rows
+    rows = rows_for(lesson, keyed_content(lesson, c)) if selected_rows is None else selected_rows
     feedback = []
     telemetry = {}
 
@@ -1115,6 +1121,9 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
     result["passed"] = result.get("passed", (result.get("score") or 0) >= passing)
     completed = True if assessment == "practice" else result["passed"]
     result["_telemetry"] = telemetry
+    selection_keys = structured_answer_keys(rows, questions, answers) if rows else {}
+    if selection_keys:
+        result = graders.GradingResult(result, {**getattr(result, 'answer_keys', {}), **selection_keys})
     return result, feedback, assessment, completed
 
 
@@ -1244,6 +1253,8 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
     db.session.flush()
     if score is not None:
         attempt = LessonAttempt.create_attempt(current_user.id, lesson.id, progress.id)
+        attempt.explanation_locale = sealed.get("explanation_locale", "ru")
+        attempt.answer_keys = getattr(grade, "answer_keys", None) or None
         attempt.started_at = datetime.fromisoformat(sealed["started_at"])
         attempt.completed_at = now
         attempt.score = score
