@@ -10,11 +10,14 @@ import click
 from flask import current_app
 
 from app.curriculum.models import CEFRLevel, Lessons, Module
+from app.curriculum.localizations import lesson_locale
 from app.utils.db import db
 
 
 def lesson_guidance(lesson: Lessons) -> dict[str, str]:
     """Reviewed presentation overrides never change exercise revisions/answers."""
+    if lesson_locale(lesson) != 'ru':
+        return {}
     content = getattr(lesson, 'content', None)
     if isinstance(content, str):
         try:

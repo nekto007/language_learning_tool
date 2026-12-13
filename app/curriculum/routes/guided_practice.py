@@ -7,7 +7,7 @@ from flask import Response, jsonify, make_response, render_template, request, ur
 from flask_login import current_user, login_required
 
 from app import limiter
-from app.curriculum.localizations import learner_lesson
+from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.models import Lessons, LessonProgress
 from app.curriculum.reading_passage import reading_feedback, reading_passage
@@ -189,42 +189,50 @@ def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
         if (row.get('type') == 'transformation' and row.get('guided_rule_id') == 'negative'
                 and question['prompt'] == 'He is tired.'
                 and (examples := _grammar_be_negation_examples(be_sections, row)) is not None):
-            question.update(web_instruction='Преобразуйте предложение в отрицательное.',
+            question.update(web_instruction=lesson_text(
+                                lesson, 'Преобразуйте предложение в отрицательное.', 'Make the sentence negative.',
+                            ),
                             web_answer_size='phrase', web_be_negation=examples)
             continue
         authored = plain(row.get('instruction'))
         instruction = authored.casefold()
         one_gap = row.get('type') in BLANK_TYPES and len(re.findall(r'_{2,}', question['prompt'])) == 1
-        if one_gap and re.search(r'одно слово|одним словом|только форму', instruction):
+        english = lesson_locale(lesson) == 'en'
+        if one_gap and re.search(r'one word|only the form' if english else r'одно слово|одним словом|только форму', instruction):
             question['web_answer_size'] = 'word'
         elif re.search(r'(?:кратк\w+|коротк\w+)\s+(?:фраз\w+|ответ\w+)', instruction) or (
             one_gap and re.search(r'кратк\w+|коротк\w+|фраз\w+', instruction)
         ):
             question['web_answer_size'] = 'phrase'
-        elif one_gap and not re.search(r'предложени\w+|целиком', instruction):
+        elif one_gap and not re.search(r'full sentence|whole sentence' if english else r'предложени\w+|целиком', instruction):
             question['web_answer_size'] = 'word'
         if row.get('type') not in BLANK_TYPES:
             continue
         key = row.get('correct_answer') if row.get('guided_key') else canonical_blank_key(row)
-        projected = plain(blank_instruction(row))
+        projected = plain(blank_instruction(row, locale=lesson_locale(lesson)))
         remainder = ''
         if projected != authored and question['instruction'].startswith(projected):
             remainder = question['instruction'][len(projected):]
-            question['web_instruction'] = (authored or 'Заполните пропуск.') + remainder
+            question['web_instruction'] = (authored or lesson_text(lesson, 'Заполните пропуск.', 'Fill in the blank.')) + remainder
         if row.get('exact_answer') is True or not completed_blank_answers(row, key):
             continue
         if question.get('web_grammar_forms') and question['prompt'] == 'I ___ a student.':
-            question['web_instruction'] = 'Заполните пропуск правильной формой be.' + remainder
+            question['web_instruction'] = lesson_text(lesson, 'Заполните пропуск правильной формой be.',
+                                                      'Fill in the blank with the correct form of be.') + remainder
         elif has_blank_format_conflict(row):
             short_instruction = question.get('web_instruction', question['instruction'])
-            if not short_instruction.casefold().startswith('для краткого ответа:'):
-                question['web_instruction'] = 'Для краткого ответа: ' + short_instruction
+            prefix = lesson_text(lesson, 'Для краткого ответа:', 'For a short answer:')
+            if not short_instruction.casefold().startswith(prefix.casefold()):
+                question['web_instruction'] = prefix + ' ' + short_instruction
         word = question.get('web_answer_size') == 'word' and isinstance(key, str) and (
             len(normalize_completed_blank(key).split()) == 1
         )
-        question['web_answer_format'] = ('Введите одно слово или предложение целиком.'
-                                         if word
-                                         else 'Можно ввести пропущенную часть или предложение целиком.')
+        question['web_answer_format'] = (
+            lesson_text(lesson, 'Введите одно слово или предложение целиком.', 'Enter one word or the full sentence.')
+            if word else
+            lesson_text(lesson, 'Можно ввести пропущенную часть или предложение целиком.',
+                        'Enter the missing part or the full sentence.')
+        )
 
 
 _SENTENCE_MASK = re.compile(r"[A-Za-z0-9]•*(?:['’ʼ-][A-Za-z0-9•]+)*(?: +[A-Za-z0-9]•*(?:['’ʼ-][A-Za-z0-9•]+)*)*")
@@ -338,11 +346,15 @@ def practice_document(lesson_id):
 
         lesson = learner_lesson(Lessons.query.get(lesson_id))
         rows = help_rows(lesson)
+        help_prefixes = (
+            lesson_text(lesson, 'Слова для перевода: ', 'Word bank: '),
+            lesson_text(lesson, 'Подсказка: ', 'Hint: '),
+        )
         for question in value["lesson"]["questions"]:
             row = rows[int(question["id"])]
             question['instruction'] = '\n'.join(
                 line for line in question['instruction'].splitlines()
-                if not line.startswith(('Слова для перевода: ', 'Подсказка: '))
+                if not line.startswith(help_prefixes)
             )
             hint = translation_help(lesson, row, int(question['id']))
             if hint:

@@ -1,6 +1,6 @@
 {% extends "lesson_base_template.html" %}
 
-{% set instruction_text = _('Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё раз. Перевод откройте, только если что-то осталось непонятным.') %}
+{% set instruction_text = lesson_text(lesson, _('Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё раз. Перевод откройте, только если что-то осталось непонятным.'), 'Listen to the dialogue first. Then open the transcript and listen again. Open the meaning guide if you need it.') %}
 {% set block_description = _('Развитие навыков восприятия речи на слух') %}
 
 {% set level_code = lesson.module.level.code if lesson.module and lesson.module.level else 'A1' %}
@@ -32,7 +32,7 @@
       <article class="lesson-shell__card li-audio-card listening-audio-player-card">
         <h3>
           <i class="fas fa-headphones"></i>
-          {{ text_content.title or _('Прослушайте диалог') }}
+          {{ text_content.title or lesson_text(lesson, _('Прослушайте диалог'), 'Listen to the dialogue') }}
         </h3>
         <audio id="listening-audio" controls aria-label="{{ _('Аудиозапись урока') }}">
           <source src="{{ audio_url }}" type="audio/mpeg">
@@ -86,7 +86,7 @@
         <h3><i class="fas fa-align-left"></i> {{ _('Текст') }}</h3>
         <p class="li-transcript-followup">
           <i class="fas fa-lightbulb"></i>
-          {{ _('Теперь послушайте ещё раз и следите по тексту.') }}
+          {{ lesson_text(lesson, _('Теперь послушайте ещё раз и следите по тексту.'), 'Listen again and follow the transcript.') }}
         </p>
         <div class="li-transcript-body">{{ text_content.text }}</div>
       </article>
@@ -122,7 +122,7 @@
     {% if listening_questions %}
     <article class="lesson-shell__card li-comprehension" aria-labelledby="li-comprehension-title">
       <h3 id="li-comprehension-title">{{ _('Проверьте понимание диалога') }}</h3>
-      <p>{{ _('Ответьте на каждый вопрос. После проверки вы увидите результат и пояснения.') }}</p>
+      <p>{{ lesson_text(lesson, _('Ответьте на каждый вопрос. После проверки вы увидите результат и пояснения.'), 'Answer each question. You will see your results and explanations after checking.') }}</p>
       {% set saved_answers = progress.data.get('reading_answers', {}) if progress and progress.data else {} %}
       {% for question in listening_questions %}
         {% set question_index = loop.index0 %}
@@ -174,7 +174,7 @@
         <input type="checkbox" id="li-self-cb"
                {% if is_completed %}checked{% else %}disabled{% endif %}
                onchange="onSelfAssessChange()">
-        <span>{{ _('Я внимательно прослушал(а) диалог') }}</span>
+        <span>{{ lesson_text(lesson, _('Я внимательно прослушал(а) диалог'), 'I listened carefully to the dialogue') }}</span>
       </label>
       <p class="listening-gate-hint{% if is_completed %} listening-gate-hint--ready{% endif %}" id="listening-gate-hint" role="status" aria-live="polite" aria-atomic="true">
         {% if is_completed %}
@@ -182,7 +182,7 @@
           {{ _('Урок выполнен ранее. Можно прослушать ещё раз или сразу завершить.') }}
         {% else %}
           <i class="fas fa-lock"></i>
-          {{ _('Прослушайте хотя бы половину диалога — после этого можно будет завершить урок.') }}
+          {{ lesson_text(lesson, _('Прослушайте хотя бы половину диалога — после этого можно будет завершить урок.'), 'Listen to at least half the dialogue to complete the lesson.') }}
         {% endif %}
       </p>
     </div>

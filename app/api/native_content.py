@@ -5,6 +5,7 @@ pure graders; completed/practice/self-review remain separate from accuracy.
 """
 
 from copy import deepcopy
+from functools import partial
 import json
 import random
 import re
@@ -12,6 +13,7 @@ import unicodedata
 from urllib.parse import urlsplit
 
 from app.curriculum.blank_answers import BLANK_TYPES as FILL_BLANKS, blank_instruction
+from app.curriculum.localizations import canonical_lesson, lesson_locale, lesson_text
 from app.curriculum.order_punctuation import automatic_order_terminal
 
 QUIZZES = {
@@ -189,7 +191,7 @@ def rows_for(lesson, content=None):
             return [
                 {
                     "type": "dictation_gap",
-                    "prompt": _plain(g.get("hint")) or "Пропущенное слово",
+                    "prompt": _plain(g.get("hint")) or lesson_text(lesson, "Пропущенное слово", "Missing word"),
                     "answer": g["display"],
                 }
                 for g in _dictation_items_from_content(c, 0)
@@ -197,7 +199,7 @@ def rows_for(lesson, content=None):
         return [
             {
                 "type": "dictation_full",
-                "prompt": "Запиши услышанный текст",
+                "prompt": lesson_text(lesson, "Запиши услышанный текст", "Write what you hear"),
                 "answer": c.get("transcript", ""),
             }
         ]
@@ -241,13 +243,13 @@ def _dialogue_text(value):
     return _plain("\n".join(lines))
 
 
-def _prompt(row):
+def _prompt(row, lesson=None):
     # In listening_choice, text/sentence/dialogue are listening material. The
     # authored question remains visible; transcripts/audio_text never become a
     # fallback question simply because another display field is empty. Reading
     # questions retain their explicitly authored text.
     if row.get("type") == "listening_choice" and row.get("prompt_role") == "audio":
-        return _plain(row.get("question_ru")) or "Что вы услышали?"
+        return _plain(row.get("question_ru")) or lesson_text(lesson, "Что вы услышали?", "What did you hear?")
     keys = ("question", "prompt") if row.get("type") == "listening_choice" else (
         "question", "prompt", "text", "sentence", "incorrect_sentence",
         "dialogue", "russian", "statement",
@@ -275,6 +277,14 @@ def _listening_spoken_prompt(row: dict, prompt: str) -> bool:
                 and re.search(r'[a-z]', prompt, re.I) and not re.search(r'[а-яё]', prompt, re.I))
 
 
+def _safe_listening_prompt(lesson, row, source_row):
+    if 'перевод' in _plain(source_row.get('instruction')).casefold():
+        return lesson_text(lesson, 'Прослушайте и выберите перевод.', 'Listen and choose the meaning.')
+    if source_row.get('prompt_role') == 'audio':
+        return _prompt(row, lesson)
+    return lesson_text(lesson, 'Прослушайте и выберите правильный вариант.', 'Listen and choose the correct option.')
+
+
 def _sentence_prompt(row, fallback_prompt=""):
     prefix = _prompt(row) or _plain(row.get("text_with_gap"))
     suffix = _plain(row.get("prompt_after"))
@@ -299,7 +309,7 @@ def _question_hints(lesson, row, index, instruction):
     values = [instruction]
     hint = _plain(row.get("hint"))
     if hint:
-        values.append("Подсказка: " + hint)
+        values.append(lesson_text(lesson, "Подсказка: ", "Hint: ") + hint)
     if lesson.type == "translation" and content_for(lesson).get("mode") not in ("open", "rubric"):
         bank = row.get("hint_words") or []
         if not isinstance(bank, list) or len(bank) > 100 or any(not isinstance(word, str) for word in bank):
@@ -311,26 +321,28 @@ def _question_hints(lesson, row, index, instruction):
             # Keep multiword chunks and duplicate tokens intact. Do not derive
             # a bank from the private English reference or accepted answers.
             random.Random(f"native:hints:{lesson.id}:{index}").shuffle(words)
-            values.append("Слова для перевода: " + " · ".join(words))
+            values.append(lesson_text(lesson, "Слова для перевода: ", "Word bank: ") + " · ".join(words))
     return _plain("\n".join(filter(None, values)))
 
 
-def _question(lesson, row, index, *, fallback_prompt=""):
+def _question(lesson, row, index, *, fallback_prompt="", source_row=None):
     from app.curriculum.language_support import language_support_mode, question_translation
 
     if not isinstance(row, dict):
         _error()
+    text = partial(lesson_text, lesson)
     kind = row.get("type", "multiple_choice" if lesson.type in QUIZZES else "")
     if lesson.type == "sentence_completion":
         prompt = _sentence_prompt(row, fallback_prompt)
     else:
-        prompt = _prompt(row)
+        prompt = _prompt(row, lesson)
         if lesson.type in ("translation", "sentence_correction", "audio_fill_blank"):
             prompt = prompt or _plain(row.get("text_with_gap"))
     question = {
         "id": str(index),
         "prompt": prompt or fallback_prompt,
-        "instruction": _plain(blank_instruction(row) if lesson.type in QUIZZES | READINGS | {"grammar"}
+        "instruction": _plain(blank_instruction(row, locale=lesson_locale(lesson))
+                              if lesson.type in QUIZZES | READINGS | {"grammar"}
                               else row.get("instruction")),
         "options": [],
         "input": "text",
@@ -347,13 +359,10 @@ def _question(lesson, row, index, *, fallback_prompt=""):
         "section": row.get("_section_label"),
     }
     if lesson.type == 'listening_quiz' and kind == 'listening_choice':
-        spoken = _listening_spoken_prompt(row, question['prompt'])
+        source_row = row if source_row is None else source_row
+        spoken = _listening_spoken_prompt(source_row, _prompt(source_row))
         if spoken:
-            question['prompt'] = ('Прослушайте и выберите перевод.'
-                                  if 'перевод' in question['instruction'].casefold()
-                                  else _plain(row.get('question_ru')) if row.get('prompt_role') == 'audio'
-                                  else 'Прослушайте и выберите правильный вариант.')
-            question['prompt'] = question['prompt'] or 'Что вы услышали?'
+            question['prompt'] = _safe_listening_prompt(lesson, row, source_row)
         if spoken or question['translation'] == question['prompt']:
             question['translation'] = None
     if kind in CHOICE or (kind in FILL_BLANKS and row.get("options")):
@@ -369,8 +378,8 @@ def _question(lesson, row, index, *, fallback_prompt=""):
     elif kind in ("true_false", "tf"):
         question["input"] = "choice"
         question["options"] = [
-            {"value": "true", "label": "Верно / True"},
-            {"value": "false", "label": "Неверно / False"},
+            {"value": "true", "label": text("Верно / True", "True")},
+            {"value": "false", "label": text("Неверно / False", "False")},
         ]
     elif kind in ("matching", "match"):
         pairs = row.get("pairs") or []
@@ -386,7 +395,7 @@ def _question(lesson, row, index, *, fallback_prompt=""):
         question["options"] = [
             {"value": str(i), "label": _plain(b)} for i, (_, b) in enumerate(values)
         ]
-        question["prompt"] = question["prompt"] or "Подбери соответствия"
+        question["prompt"] = question["prompt"] or text("Подбери соответствия", "Match the pairs")
     elif kind in ("ordering", "reorder", "sentence_builder"):
         words = row.get("words") or row.get("tokens")
         if (
@@ -402,7 +411,7 @@ def _question(lesson, row, index, *, fallback_prompt=""):
             position, mark = terminal
             question["order_terminal"] = {"value": str(position), "label": mark}
             question["options"].pop(position)
-        question["prompt"] = question["prompt"] or "Собери предложение"
+        question["prompt"] = question["prompt"] or text("Собери предложение", "Put the sentence together")
     elif kind in TEXT or kind in ("dictation_gap", "dictation_full"):
         if kind == "dictation_full":
             question["input"] = "long_text"
@@ -419,8 +428,8 @@ def _question(lesson, row, index, *, fallback_prompt=""):
         question["context"] = re.sub(
             r"\{(\d+)\}", lambda m: f" [{int(m.group(1))+1}] ____ ", content_for(lesson)["gap_text"]
         )
-        question["prompt"] = f"Пропуск {index+1}" + (
-            f' · подсказка: {question["prompt"]}' if question["prompt"] else ""
+        question["prompt"] = text("Пропуск", "Blank") + f" {index + 1}" + (
+            text(" · подсказка: ", " · hint: ") + question["prompt"] if question["prompt"] else ""
         )
     if lesson.type == 'translation_quiz':
         target = _plain(row.get('target_construction'))
@@ -434,22 +443,28 @@ def _question(lesson, row, index, *, fallback_prompt=""):
         _error()
     if not question["instruction"]:
         question["instruction"] = {
-            'dialogue_completion_quiz': 'Дополните диалог подходящей репликой.',
-            'ordering_quiz': 'Расположите слова в правильном порядке.',
-            'translation_quiz': 'Переведите на английский.',
-            'audio_fill_blank': ('Прослушай фразу и выбери слово для пропуска.' if question['input']=='choice'
-                                 else 'Прослушай фразу и впиши пропущенное слово.'),
-            'dictation': ('Прослушай запись и запиши весь текст.' if question['input']=='long_text'
-                          else 'Прослушай запись и заполни этот пропуск.'),
-            'sentence_completion': 'Дополни фразу: впиши пропущенное слово или часть предложения.',
-            'sentence_correction': 'Найди ошибку и перепиши предложение правильно.',
-            'translation': 'Переведи фразу на английский язык.',
-            'collocation_matching': 'Подбери перевод к каждой фразе. Каждый вариант используй один раз.',
+            'dialogue_completion_quiz': ('Дополните диалог подходящей репликой.', 'Choose a reply to complete the dialogue.'),
+            'ordering_quiz': ('Расположите слова в правильном порядке.', 'Put the words in the correct order.'),
+            'translation_quiz': ('Переведите на английский.', 'Translate into English.'),
+            'audio_fill_blank': (('Прослушай фразу и выбери слово для пропуска.', 'Listen and choose the missing word.')
+                                 if question['input'] == 'choice' else
+                                 ('Прослушай фразу и впиши пропущенное слово.', 'Listen and enter the missing word.')),
+            'dictation': (('Прослушай запись и запиши весь текст.', 'Listen and write everything you hear.')
+                          if question['input'] == 'long_text' else
+                          ('Прослушай запись и заполни этот пропуск.', 'Listen and fill in this blank.')),
+            'sentence_completion': ('Дополни фразу: впиши пропущенное слово или часть предложения.',
+                                    'Complete the sentence with the missing word or phrase.'),
+            'sentence_correction': ('Найди ошибку и перепиши предложение правильно.',
+                                    'Find the mistake and rewrite the sentence.'),
+            'translation': ('Переведи фразу на английский язык.', 'Translate the phrase into English.'),
+            'collocation_matching': ('Подбери перевод к каждой фразе. Каждый вариант используй один раз.',
+                                     'Match each phrase with its meaning. Use each option once.'),
         }.get(lesson.type) or {
-            "match": "Подбери пары",
-            "order": "Расположи слова по порядку",
-            "choice": "Выбери ответ",
-        }.get(question["input"], "Введи ответ")
+            "match": ("Подбери пары", "Match the pairs"),
+            "order": ("Расположи слова по порядку", "Put the words in order"),
+            "choice": ("Выбери ответ", "Choose an answer"),
+        }.get(question["input"], ("Введи ответ", "Enter your answer"))
+        question["instruction"] = text(*question["instruction"])
     if lesson.type != "final_test":
         question["instruction"] = _question_hints(lesson, row, index, question["instruction"])
     # Final module tests deliberately offer no theory during the attempt.
@@ -466,15 +481,16 @@ def _question(lesson, row, index, *, fallback_prompt=""):
 def reading_text_blocks(lesson, text):
     from app.curriculum.language_support import language_support_mode
 
+    default_title = lesson_text(lesson, "Чтение", "Reading")
     if isinstance(text, str):
         body = _plain(text)
-        return [{"title": "Чтение", "body": body}] if body else []
+        return [{"title": default_title, "body": body}] if body else []
     if not isinstance(text, dict):
         return []
     lines = text.get("lines") or text.get("paragraphs")
     if not isinstance(lines, list):
         return []
-    title = _plain(text.get("title")) or "Чтение"
+    title = _plain(text.get("title")) or default_title
     mode = language_support_mode(lesson)
     blocks = []
     for line in lines:
@@ -497,6 +513,7 @@ def theory_for(lesson):
     from app.api.native_lessons import _theory
 
     c = content_for(lesson)
+    text_label = partial(lesson_text, lesson)
     if lesson.type in ("final_test", "audio_fill_blank", "listening_quiz"):
         return []
     if lesson.type == "dictation" and not c.get("gap_text"):
@@ -513,24 +530,26 @@ def theory_for(lesson):
     if lesson.type == "listening_immersion" and not rows_for(lesson, c) and isinstance(text, str):
         reference = _plain(text)
         if reference:
+            title = text_label("Текст записи", "Transcript")
             if any(block.get("body") == reference for block in blocks):
-                blocks = [{**block, "title": "Текст записи"} if block.get("body") == reference else block
+                blocks = [{**block, "title": title} if block.get("body") == reference else block
                           for block in blocks]
             else:
-                blocks.append({"title": "Текст записи", "body": reference})
+                blocks.append({"title": title, "body": reference})
     if lesson.type == "writing_prompt":
-        for key, title in [
-            ("template", "Шаблон"),
-            ("hint_words", "Полезные слова"),
-            ("target_phrases", "Полезные конструкции"),
+        for key, russian, english in [
+            ("template", "Шаблон", "Template"),
+            ("hint_words", "Полезные слова", "Useful words"),
+            ("target_phrases", "Полезные конструкции", "Useful phrases"),
         ]:
             value = c.get(key)
             if isinstance(value, list):
                 value = " · ".join(map(_plain, value))
             if _plain(value):
-                blocks.append({"title": title, "body": _plain(value)})
+                blocks.append({"title": text_label(russian, english), "body": _plain(value)})
     if lesson.type == "shadow_reading" and _plain(c.get("transcript")):
-        blocks.append({"title": "Повторяй за записью", "body": _plain(c["transcript"])})
+        blocks.append({"title": text_label("Повторяй за записью", "Speak along with the recording"),
+                       "body": _plain(c["transcript"])})
     if lesson.type == "idiom":
         blocks += [
             {
@@ -544,7 +563,7 @@ def theory_for(lesson):
     if lesson.type == "dictation" and c.get("gap_text"):
         blocks = [
             {
-                "title": "Текст с пропусками",
+                "title": text_label("Текст с пропусками", "Text with blanks"),
                 "body": re.sub(
                     r"\{(\d+)\}", lambda m: f" [{int(m.group(1))+1}] ____ ", c["gap_text"]
                 ),
@@ -557,17 +576,20 @@ def project(lesson):
     if lesson.type not in EXTENDED:
         _error()
     c = content_for(lesson)
+    text = partial(lesson_text, lesson)
     if lesson.type == "writing_prompt":
         from app.curriculum.language_support import language_support_mode, question_translation
         from app.curriculum.routes.lessons import _writing_words_required
         from app.curriculum.writing_policy import WritingPolicy
 
-        policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson))
+        policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson), locale=lesson_locale(lesson))
         requirement = "; ".join(" / ".join(group["variants"]) for group in policy.constructions)
         q = {
             "id": "0",
             "prompt": _plain(c.get("prompt")) or lesson.title,
-            "instruction": "Напиши свой текст" + (f". Используй: {requirement}." if requirement else ""),
+            "instruction": text("Напиши свой текст", "Write your own text") + (
+                text(". Используй: ", ". Use: ") + requirement + "." if requirement else ""
+            ),
             "input": "essay",
             "options": [],
             "checklist": list(map(_plain, policy.checklist)),
@@ -586,7 +608,7 @@ def project(lesson):
             {
                 "id": str(i),
                 "prompt": _plain(row.get("word")),
-                "instruction": _plain(row.get("pronunciation_hint")) or "Произнеси слово вслух",
+                "instruction": _plain(row.get("pronunciation_hint")) or text("Произнеси слово вслух", "Say the word aloud"),
                 "input": "speech",
                 "options": [],
                 "translation": None,
@@ -601,13 +623,14 @@ def project(lesson):
             {
                 "id": "0",
                 "prompt": (
-                    "Я прослушал запись и повторил вслух"
+                    text("Я прослушал запись и повторил вслух", "I listened to the recording and repeated it aloud")
                     if lesson.type == "shadow_reading"
                     else (
-                        "Я изучил все выражения" if lesson.type == "idiom" else "Я закончил занятие"
+                        text("Я изучил все выражения", "I studied all the expressions") if lesson.type == "idiom"
+                        else text("Я закончил занятие", "I finished the activity")
                     )
                 ),
-                "instruction": "Подтверди выполненную практику",
+                "instruction": text("Подтверди выполненную практику", "Confirm that you completed the practice"),
                 "input": "confirm",
                 "options": [],
                 "translation": None,
@@ -619,7 +642,10 @@ def project(lesson):
             return []
         if not isinstance(rows, list) or not rows:
             _error()
-        questions = [_question(lesson, row, i) for i, row in enumerate(rows)]
+        source = canonical_lesson(lesson)
+        source_rows = rows_for(source) if lesson.type == "listening_quiz" and source is not lesson else rows
+        questions = [_question(lesson, row, i, source_row=source_row)
+                     for i, (row, source_row) in enumerate(zip(rows, source_rows, strict=True))]
         if lesson.type == "listening_quiz" and (source := media_url(c.get("audio_url") or c.get("audio"))):
             for question in questions:
                 question["audio_url"] = question.get("audio_url") or source
@@ -632,6 +658,7 @@ def extras(lesson):
     from app.curriculum.journey_pack import lesson_guidance as presentation_guidance
 
     c = content_for(lesson)
+    text = partial(lesson_text, lesson)
     guidance = presentation_guidance(lesson)
     assessment = "graded"
     if lesson.type in READINGS:
@@ -645,7 +672,7 @@ def extras(lesson):
     theory = theory_for(lesson)
     if lesson.type == "pronunciation":
         theory.extend(
-            {"title": "Послушайте запись", "body": _plain(row.get("question") or row.get("prompt")),
+            {"title": text("Послушайте запись", "Listen to the recording"), "body": _plain(row.get("question") or row.get("prompt")),
              "audio_url": source}
             for row in c.get("exercises") or [] if isinstance(row, dict)
             and (source := media_url(row.get("audio_url") or row.get("audio")))
@@ -658,9 +685,11 @@ def extras(lesson):
         "theory": theory,
         "instruction": _plain(guidance.get('instruction') or c.get("instruction") or (
             c.get("description") if lesson.type != "final_test" else "")) or (
-            "Сначала послушай запись. Затем повторяй текст вслух вместе с записью, "
-            "при необходимости на скорости 0,75×. После этого прочитай текст самостоятельно "
-            "и подтверди выполненную практику. Это самостоятельная тренировка без автоматической оценки речи."
+            text("Сначала послушай запись. Затем повторяй текст вслух вместе с записью, "
+                 "при необходимости на скорости 0,75×. После этого прочитай текст самостоятельно "
+                 "и подтверди выполненную практику. Это самостоятельная тренировка без автоматической оценки речи.",
+                 "Listen first. Then read aloud with the recording, using 0.75× speed if needed. "
+                 "Finally, read the text on your own and confirm you finished. This practice has no automatic speech assessment.")
             if lesson.type == "shadow_reading" else ""
         ),
     }
@@ -796,13 +825,17 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
         raise NativeLessonError("invalid_input") from None
     if lesson.type == 'grammar' or lesson.type in QUIZZES:
         from app.grammar_lab.guided_learning import check_answer
-        result = _order_feedback(question, answer, check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
+        result = _order_feedback(question, answer, check_answer(
+            row, question, answer, grammar=lesson.type == 'grammar', locale=lesson_locale(lesson),
+        ))
         if lesson.type == 'translation_quiz' and not result['correct'] and is_cyrillic_only_answer(answer):
             result['translation_needs_english'] = True
         if lesson.type == 'listening_quiz':
             transcript = _plain(row.get('transcript') or row.get('audio_text'))
             authored_prompt = _plain(row.get('question') or row.get('prompt'))
-            if _listening_spoken_prompt(row, authored_prompt):
+            source = canonical_lesson(lesson)
+            source_row = rows_for(source)[int(question['id'])] if source is not lesson else row
+            if _listening_spoken_prompt(source_row, _plain(source_row.get('question') or source_row.get('prompt'))):
                 transcript = authored_prompt or transcript
             if transcript.rstrip('.').casefold() not in {'', 'true', 'false'}:
                 result['transcript'] = transcript
@@ -810,7 +843,8 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
             if translation:
                 result['transcript_translation'] = translation
         if lesson.type in {'listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'translation_quiz'}:
-            if result['explanation'] == 'Сравни свой ответ с правильным вариантом: ' + result['expected']:
+            prefix = lesson_text(lesson, 'Сравни свой ответ с правильным вариантом: ', 'Compare your answer with the correct one: ')
+            if result['explanation'] == prefix + result['expected']:
                 result['explanation'] = ''
         if lesson.type == 'ordering_quiz' and (translation := _plain(row.get('translation'))):
             result['answer_translation'] = translation
@@ -825,7 +859,7 @@ def check_course_answer(lesson, question, answer, *, include_pair_results: bool 
     if not result['correct'] and not result.get('explanation'):
         result['explanation'] = "\n".join(b['body'] for b in question.get('theory_help', []))
         if not result['explanation']:
-            result['explanation'] = 'Сравни свой ответ с образцом: ' + result.get('expected', '')
+            result['explanation'] = lesson_text(lesson, 'Сравни свой ответ с образцом: ', 'Compare your answer with the example: ') + result.get('expected', '')
     return result
 
 
@@ -835,6 +869,7 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
     from app.curriculum.answer_keys import keyed_content, structured_answer_keys
 
     c = content_for(lesson)
+    text_label = partial(lesson_text, lesson)
     t = lesson.type
     assessment = extras(lesson)["assessment"]
     rows = rows_for(lesson, keyed_content(lesson, c)) if selected_rows is None else selected_rows
@@ -1009,7 +1044,7 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
                 total > 0 and correct == total,
                 display_answer(q, answers[q['id']]),
                 matching_answer(row),
-                "Подбор пар проверен сервером.",
+                text_label("Подбор пар проверен сервером.", "Your matches were checked."),
             )
         ]
         result["correct_items"] = correct
@@ -1025,17 +1060,18 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
         from app.curriculum.routes.lessons import _writing_words_required
         from app.curriculum.writing_policy import WritingPolicy
 
-        policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson))
+        policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson), locale=lesson_locale(lesson))
         writing = policy.evaluate(value["text"], value["checked"])
         completed = writing["completed"]
         text = writing["response_text"]
         telemetry["writing_text"] = text
         telemetry["writing_checklist"] = writing
-        explanation = f"Слов: {writing['word_count']}. Предложений: {writing['sentence_count']}."
+        explanation = text_label(f"Слов: {writing['word_count']}. Предложений: {writing['sentence_count']}.",
+                                 f"Words: {writing['word_count']}. Sentences: {writing['sentence_count']}.")
         if writing["template_unfinished"]:
-            explanation += " Заполните все поля шаблона."
+            explanation += text_label(" Заполните все поля шаблона.", " Fill in every blank in the template.")
         if writing["missing_constructions"]:
-            explanation += " Добавьте конструкции: " + ", ".join(writing["missing_constructions"]) + "."
+            explanation += text_label(" Добавьте конструкции: ", " Add these phrases: ") + ", ".join(writing["missing_constructions"]) + "."
         result = {
             "score": None,
             "passed": completed,
@@ -1082,12 +1118,13 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
                 fb(
                     q,
                     checked["matched"],
-                    recognized or "Самопроверка",
+                    recognized or text_label("Самопроверка", "Self-check"),
                     q["prompt"],
                     (
-                        "Сравнивается распознанный текст, а не качество акцента."
+                        text_label("Сравнивается распознанный текст, а не качество акцента.",
+                                   "The check compares recognized words with the prompt.")
                         if not self_assessed
-                        else "Ты выполнил практику с самостоятельной проверкой."
+                        else text_label("Ты выполнил практику с самостоятельной проверкой.", "You completed the self-check.")
                     ),
                 )
             )
@@ -1111,9 +1148,10 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
             fb(
                 q,
                 True,
-                "Практика выполнена",
+                text_label("Практика выполнена", "Practice completed"),
                 "",
-                "Завершение подтверждено тобой; это не экзаменационная оценка.",
+                text_label("Завершение подтверждено тобой; это не экзаменационная оценка.",
+                           "You confirmed completion of this ungraded practice."),
             )
             for q in questions
         ]
@@ -1240,7 +1278,8 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         response.update(
             units_correct=grade.get("correct_items", 0),
             units_total=grade["total_items"],
-            unit_label="Слов" if lesson.type == "dictation" else "Пар",
+            unit_label=(lesson_text(lesson, "Слов", "Words") if lesson.type == "dictation"
+                        else lesson_text(lesson, "Пар", "Pairs")),
         )
     legacy_archive = legacy_final_input_archive(progress) if lesson.type == 'final_test' else None
     weighted_translation_dispute = bool(weighted and lesson.type == 'translation'

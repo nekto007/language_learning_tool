@@ -11,6 +11,12 @@ DEFAULT_CHECKLIST = (
     'Нет пропущенных артиклей',
     'Нет ошибок во временах',
 )
+_ENGLISH_CHECKLIST = (
+    'I used new words',
+    'I checked the sentence structure',
+    'I checked for missing articles',
+    'I checked the verb tenses',
+)
 MAX_WRITING_LENGTH = 20_000
 _MODE = 'constructions'
 _BLANK = re.compile(r'_{3,}|\[[^\[\]\n]+\]|\.{3}|…')
@@ -115,7 +121,7 @@ class WritingPolicy:
     targets: tuple[str, ...]
 
     @classmethod
-    def from_content(cls, content: dict[str, Any], *, words_required: bool) -> WritingPolicy:
+    def from_content(cls, content: dict[str, Any], *, words_required: bool, locale: str = 'ru') -> WritingPolicy:
         words = content.get('min_words')
         sentences = _nonnegative(content.get('min_sentences'))
         # A word-only task retains its authored minimum at every level.
@@ -125,7 +131,7 @@ class WritingPolicy:
         return cls(
             min_words=word_floor,
             min_sentences=sentences,
-            checklist=_strings(content.get('checklist')) or DEFAULT_CHECKLIST,
+            checklist=_strings(content.get('checklist')) or (_ENGLISH_CHECKLIST if locale == 'en' else DEFAULT_CHECKLIST),
             template_patterns=_template_patterns(content.get('template')),
             constructions=_construction_groups(content),
             targets=_strings(content.get('target_phrases')),

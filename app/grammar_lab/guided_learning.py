@@ -107,7 +107,7 @@ def lesson_reference(lesson):
     return _theory(presentation.content or {}) if presentation else []
 
 
-def check_answer(row, question, answer, *, grammar=True, exercise=None):
+def check_answer(row, question, answer, *, grammar=True, exercise=None, locale='ru'):
     """Feedback only: no attempts, XP, mastery, or SRS writes."""
     from app.api.native_content import _converted, display_answer, matching_answer
     from app.api.native_lessons import NativeLessonError, plain
@@ -163,7 +163,9 @@ def check_answer(row, question, answer, *, grammar=True, exercise=None):
     if not correct and not explanation:
         explanation = "\n".join(b["body"] for b in question.get("theory_help", [])
                                 if isinstance(b, dict) and isinstance(b.get("body"), str))
-        explanation = explanation or "Сравни свой ответ с правильным вариантом: " + plain(expected)  # noqa: RUF001
+        prefix = ("Compare your answer with the correct one: " if locale == 'en'
+                  else "Сравни свой ответ с правильным вариантом: ")
+        explanation = explanation or prefix + plain(expected)
     return {"id": question["id"], "prompt": question["prompt"], "correct": bool(correct),
             "answer": display_answer(question, answer), "expected": plain(expected),
             "explanation": explanation, **gap_feedback(checked)}

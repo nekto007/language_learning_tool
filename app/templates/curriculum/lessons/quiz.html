@@ -3,7 +3,7 @@
 {% from "components/_lesson_result_shell.html" import score_ring with context %}
 {% from "components/_lesson_next.html" import next_card %}
 
-{% set instruction_text = lesson_instruction or _('Отвечайте на вопросы по одному. После каждого ответа вы увидите результат.') %}
+{% set instruction_text = lesson_instruction or lesson_text(lesson, _('Отвечайте на вопросы по одному. После каждого ответа вы увидите результат.'), 'Answer one question at a time. You will see the result after each answer.') %}
 {% set block_description = _('Проверьте свои знания с помощью интерактивной викторины') %}
 {% set show_score = true %}
 {% set question_support_mode = question_support_mode|default('off') %}
@@ -335,7 +335,7 @@
                   {% if question.get('instruction') %}
                     {{ question.get('instruction') }}
                   {% else %}
-                    {{ _('Переведите на английский:') }}
+                    {{ lesson_text(lesson, _('Переведите на английский:'), 'Translate into English:') }}
                   {% endif %}
                 </h3>
               {% elif question.get('instruction') %}
@@ -377,7 +377,7 @@
                   <input type="text"
                          class="form-control"
                          id="text-answer-{{ question_index }}"
-                         placeholder="{{ _('Введите ваш ответ...') }}">
+                         placeholder="{{ lesson_text(lesson, _('Введите ваш ответ...'), 'Enter your answer...') }}">
                   <button type="button"
                           class="btn btn-primary mt-3 text-submit-btn{% if plain_quiz %} grammar-lesson-card__action{% endif %}"
                           data-question="{{ question_index }}">
@@ -395,7 +395,7 @@
             {% elif question.type in ['reorder', 'ordering'] %}
               <div class="reorder-answer">
                 {% set main_text = question.get('text') or question.get('question') or question.get('prompt') or '' %}
-                {% set instruction_text = question.get('instruction') or 'Составьте правильное предложение из слов' %}
+                {% set instruction_text = question.get('instruction') or lesson_text(lesson, 'Составьте правильное предложение из слов', 'Put the words in order to make a sentence') %}
                 {% if main_text and main_text != instruction_text %}
                   {# Show main question text if it's different from instruction #}
                   <p class="quiz-question-text-lg">
@@ -439,7 +439,7 @@
                       <div class="matching-item left">{{ pair.left }}</div>
                       <div class="match-connector"></div>
                       <div class="matching-item right empty" data-slot="{{ loop.index0 }}">
-                        <span class="quiz-matching-placeholder">{{ _('Выберите →') }}</span>
+                        <span class="quiz-matching-placeholder">{{ lesson_text(lesson, _('Выберите →'), 'Choose →') }}</span>
                       </div>
                     </div>
                   {% endfor %}
@@ -476,7 +476,7 @@
                 <input type="text"
                        class="form-control"
                        id="transformation-answer-{{ question_index }}"
-                       placeholder="{{ _('Введите преобразованное предложение...') }}">
+                       placeholder="{{ lesson_text(lesson, _('Введите преобразованное предложение...'), 'Enter the transformed sentence...') }}">
                 <button type="button"
                         class="btn btn-primary mt-3 transformation-submit-btn{% if plain_quiz %} grammar-lesson-card__action{% endif %}"
                         data-question="{{ question_index }}"
@@ -1470,7 +1470,7 @@ window.QuizApp = {
               if (rightSlot) {
                 rightSlot.classList.remove('matched', 'correct', 'incorrect');
                 rightSlot.classList.add('empty');
-                rightSlot.innerHTML = '<span class="quiz-matching-placeholder">{{ _("Выберите →") }}</span>';
+                rightSlot.innerHTML = '<span class="quiz-matching-placeholder">{{ lesson_text(lesson, _("Выберите →"), 'Choose →') }}</span>';
                 delete rightSlot.dataset.value;
               }
               row.classList.remove('matched');

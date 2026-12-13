@@ -2,12 +2,12 @@
 {% if lesson is defined and lesson %}
   {% set _gd = grammar_digest_for(lesson) %}
   {% if _gd %}
-  <section class="lsn-grammar-digest{% if _gd.weak %} lsn-grammar-digest--weak{% endif %}" aria-label="{{ _('Грамматика модуля') }}">
+  <section class="lsn-grammar-digest{% if _gd.weak %} lsn-grammar-digest--weak{% endif %}" aria-label="{{ lesson_text(lesson, _('Грамматика модуля'), 'Module grammar') }}">
     <div class="lsn-grammar-digest__head">
-      <span class="lsn-grammar-digest__label">{{ _('Грамматика модуля') }}</span>
+      <span class="lsn-grammar-digest__label">{{ lesson_text(lesson, _('Грамматика модуля'), 'Module grammar') }}</span>
       <span class="lsn-grammar-digest__title">{{ _gd.title }}</span>
       {% if _gd.weak %}
-        <span class="lsn-grammar-digest__badge">{{ _('по этой теме были ошибки — освежите правило') }}</span>
+        <span class="lsn-grammar-digest__badge">{{ lesson_text(lesson, _('по этой теме были ошибки — освежите правило'), 'Review this rule to practise an area you found difficult') }}</span>
       {% endif %}
     </div>
     {% if _gd.rule %}<p class="lsn-grammar-digest__rule">{{ _gd.rule }}</p>{% endif %}
@@ -18,7 +18,7 @@
     {% endif %}
     {% if _gd.examples %}
       <details class="lsn-grammar-digest__more"{% if _gd.weak %} open{% endif %}>
-        <summary>{{ _('Примеры') }}</summary>
+        <summary>{{ lesson_text(lesson, _('Примеры'), 'Examples') }}</summary>
         <ul class="lsn-grammar-digest__examples">
           {% for ex in _gd.examples %}
             <li><span lang="en">{{ ex.en }}</span>{% if ex.ru %} <span class="lsn-grammar-digest__ru">— {{ ex.ru }}</span>{% endif %}</li>
@@ -27,8 +27,8 @@
       </details>
     {% endif %}
     <div class="lsn-grammar-digest__links">
-      <a href="{{ _gd.theory_url }}">{{ _('Полная теория') }} ({{ _('урок') }} {{ _gd.lesson_number }})</a>
-      {% if _gd.practice_url %} · <a href="{{ _gd.practice_url }}">{{ _('Тренажёр темы') }}</a>{% endif %}
+      <a href="{{ _gd.theory_url }}">{{ lesson_text(lesson, _('Полная теория'), 'Full explanation') }} ({{ lesson_text(lesson, _('урок'), 'lesson') }} {{ _gd.lesson_number }})</a>
+      {% if _gd.practice_url %} · <a href="{{ _gd.practice_url }}">{{ lesson_text(lesson, _('Тренажёр темы'), 'Practise this topic') }}</a>{% endif %}
     </div>
   </section>
   {% endif %}

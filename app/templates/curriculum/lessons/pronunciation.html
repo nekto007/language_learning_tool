@@ -1,6 +1,6 @@
 {% extends "lesson_base_template.html" %}
 
-{% set instruction_text = _('Произнесите каждое слово вслух.') %}
+{% set instruction_text = lesson_text(lesson, _('Произнесите каждое слово вслух.'), 'Say each word aloud.') %}
 {% set block_description = _('Тренировка произношения') %}
 
 {% block lesson_content %}

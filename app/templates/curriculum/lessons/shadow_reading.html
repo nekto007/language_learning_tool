@@ -1,6 +1,6 @@
 {% extends "lesson_base_template.html" %}
 
-{% set instruction_text = _('Сначала послушайте запись. Затем прочитайте текст вслух вместе с ней — старайтесь попадать в ритм и интонацию.') %}
+{% set instruction_text = lesson_text(lesson, _('Сначала послушайте запись. Затем прочитайте текст вслух вместе с ней — старайтесь попадать в ритм и интонацию.'), 'Listen first. Then read aloud with the recording and try to follow its rhythm and intonation.') %}
 {% set block_description = _('Тренировка ритма, интонации и связной речи') %}
 
 {% block extra_css %}
@@ -11,7 +11,7 @@
 {% block lesson_content %}
 <section class="lesson-shell shadow-reading-lesson" aria-labelledby="shadow-reading-title">
   <header class="lesson-shell__header">
-    <h2 class="lesson-shell__title" id="shadow-reading-title">{{ _('Слушай и повторяй') }}</h2>
+    <h2 class="lesson-shell__title" id="shadow-reading-title">{{ lesson_text(lesson, _('Слушай и повторяй'), 'Listen and repeat') }}</h2>
     <div class="lesson-shell__meta">
       <span class="lesson-shell__type-icon" aria-hidden="true"><i class="fas fa-headphones"></i></span>
       <span class="lesson-shell__progress" aria-live="polite">
@@ -62,7 +62,7 @@
       </div>
       <p class="shadow-phase__gate-hint" id="phase-1-gate">
         <i class="fas fa-lock"></i>
-        {{ _('Прослушайте хотя бы половину записи — после этого станет доступен шаг 2.') }}
+        {{ lesson_text(lesson, _('Прослушайте хотя бы половину записи — после этого станет доступен шаг 2.'), 'Listen to at least half the recording to unlock step 2.') }}
       </p>
       <div class="shadow-phase__inline-actions">
         <button class="btn btn-primary btn-sm" id="btn-skip-phase1" type="button"
@@ -80,7 +80,7 @@
         <span class="shadow-phase__num" id="phase-2-num">2</span>
         <span class="shadow-phase__label">
           <i class="fas fa-book-open"></i>
-          {{ _('Шаг 2 — Читайте вслух вместе с записью') }}
+          {{ lesson_text(lesson, _('Шаг 2 — Читайте вслух вместе с записью'), 'Step 2. Read aloud with the recording') }}
         </span>
       </header>
       <div class="shadow-phase__text" id="shadow-text">
@@ -114,7 +114,7 @@
       </div>
       <p class="shadow-phase__gate-hint" id="phase-2-gate">
         <i class="fas fa-lock"></i>
-        {{ _('Прочитайте вслух вместе с записью — кнопка самооценки откроется после половины аудио.') }}
+        {{ lesson_text(lesson, _('Прочитайте вслух вместе с записью — кнопка самооценки откроется после половины аудио.'), 'Read aloud with the recording. You can assess your practice once you reach the halfway point.') }}
       </p>
       <div class="shadow-phase__inline-actions">
         <button class="btn btn-primary btn-sm" id="btn-skip-phase2" type="button"

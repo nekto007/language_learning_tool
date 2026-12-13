@@ -819,6 +819,7 @@ def listening_immersion_lesson(lesson_id):
         .filter(Lessons.id == lesson_id)
         .first_or_404()
     )
+    lesson = learner_lesson(lesson)
 
     if lesson.type != 'listening_immersion':
         abort(400, "This is not a listening immersion lesson")
@@ -953,6 +954,7 @@ def text_lesson(lesson_id):
         .filter(Lessons.id == lesson_id)
         .first_or_404()
     )
+    lesson = learner_lesson(lesson)
 
     if lesson.type not in ['text', 'reading', 'listening_immersion_quiz']:
         abort(400, "This is not a text lesson")

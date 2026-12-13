@@ -47,6 +47,7 @@
   const activeKey = draftPrefix + 'active';
   const examDraftArchiveKey = draftPrefix + 'final-archives';
   let lesson, state, busy = false, accountInvalid = false, storageKey, refreshButton, focusAfterDraw = false;
+  const lessonText = (russian, english) => lesson?.explanation_locale === 'en' ? english : russian;
   let browserDraftAvailable = true, storageReadable = true, unloadGuarded = false;
   let resultPlan, resultActions, quizPlayer;
   let quizSpeed = 100, quizDraftTimer;
@@ -545,7 +546,7 @@
       }
     }
     if (explanation && explanation !== expected && explanation !== answer
-        && explanation !== 'Сравни свой ответ с образцом: ' + expected) {
+        && explanation !== lessonText('Сравни свой ответ с образцом: ', 'Compare your answer with the example: ') + expected) {
       box.append(node('p', 'Пояснение: ' + explanation));
     }
     if (!feedback.correct && reference) {
@@ -790,7 +791,8 @@
       rateMenu.open = false;
       rateMenu.querySelector('summary').focus();
     });
-    const instruction = node('p', 'Прослушайте запись полностью, чтобы отправить ответ.', 'quiz-family__audio-instruction');
+    const instruction = node('p', lessonText('Прослушайте запись полностью, чтобы отправить ответ.',
+      'Listen to the entire recording before submitting your answer.'), 'quiz-family__audio-instruction');
     if (!feedback && !state.roundPending) instruction.setAttribute('role', 'status');
     const access = node('div', null, 'quiz-family__audio-failure');
     const report = button('Сообщить о проблеме', () => document.getElementById('feedback-popup-new')?.click());
@@ -1125,7 +1127,7 @@
       } else field.setAttribute('aria-label', finalLayout ? 'Ваш ответ' : 'Твой ответ');
       field.autocomplete = 'off'; field.spellcheck = false;
       if (translationPractice) {
-        field.placeholder = 'Напишите на английском…';
+        field.placeholder = lessonText('Напишите на английском…', 'Write in English…');
         field.lang = 'en';
       }
       if (completionLayout || translationPractice) {
@@ -1189,7 +1191,7 @@
     const label = node('span', null, 'grammar-question-help__label');
     const icon = root.querySelector('[data-sentence-hint-icon]');
     if (icon) label.append(icon.content.cloneNode(true));
-    label.append(node('span', 'Подсказка'));
+    label.append(node('span', lessonText('Подсказка', 'Hint')));
     summary.append(label);
     const status = node('p', null, 'grammar-question-help__body');
     status.setAttribute('role', 'status');
@@ -1199,7 +1201,7 @@
     details.addEventListener('toggle', async () => {
       if (!details.open || loaded || loading) return;
       loading = true;
-      status.textContent = 'Загружаем подсказку…';
+      status.textContent = lessonText('Загружаем подсказку…', 'Loading the hint…');
       const params = new URLSearchParams({hint: q.id, revision: lesson.content_revision});
       if (coursePractice) params.set('mode', 'course');
       try {
@@ -1209,7 +1211,8 @@
         status.lang = 'en';
         loaded = true;
       } catch (_) {
-        status.textContent = 'Не удалось открыть подсказку. Закройте и откройте её ещё раз.';
+        status.textContent = lessonText('Не удалось открыть подсказку. Закройте и откройте её ещё раз.',
+          'The hint could not be opened. Close it and try again.');
       } finally {
         loading = false;
       }
@@ -1660,8 +1663,8 @@
       field.setAttribute('aria-label', full ? 'Ваш диктант' : 'Пропуск ' + (index + 1));
       if (!full) {
         field.placeholder = '…';
-        const hint = / · подсказка: (.+)$/.exec(q.prompt)?.[1];
-        if (allowHints && hint && hint !== 'Пропущенное слово') hints.set(field, hint);
+        const hint = / · (?:подсказка|hint): (.+)$/.exec(q.prompt)?.[1];
+        if (allowHints && hint && !['Пропущенное слово', 'Missing word'].includes(hint)) hints.set(field, hint);
       }
       field.value = readOnly ? (answer?.answer ?? state.answers[q.id] ?? '') : (state.answers[q.id] ?? answer?.answer ?? '');
       field.readOnly = readOnly;
@@ -1726,7 +1729,8 @@
       toggle.setAttribute('aria-controls', passage.id);
       function refreshHints() {
         toggle.replaceChildren(grammarIcon('lightbulb'),
-          document.createTextNode(state.dictationHintsVisible ? 'Скрыть подсказки' : 'Показать подсказки'));
+          document.createTextNode(state.dictationHintsVisible
+            ? lessonText('Скрыть подсказки', 'Hide hints') : lessonText('Показать подсказки', 'Show hints')));
         toggle.setAttribute('aria-expanded', String(Boolean(state.dictationHintsVisible)));
       }
       refreshHints();
@@ -2278,7 +2282,8 @@
       : finalLayout && exam ? node('section', null, 'exam-card')
       : lessonCardLayout ? node('section', null, 'grammar-lesson-card') : screen;
     if (completionLayout && (state.roundPhase === 'correction' || isCorrection())) {
-      questionCard.append(node('p', 'Исправьте задания, в которых были ошибки.', 'sentence-practice-correction'));
+      questionCard.append(node('p', lessonText('Исправьте задания, в которых были ошибки.',
+        'Correct the answers you got wrong.'), 'sentence-practice-correction'));
     }
     if (lessonCardLayout) screen.append(questionCard);
     const questionAction = (label, action, next = false) => {
@@ -2316,13 +2321,15 @@
       screen.append(progress, questionCard);
     } else if (!lessonCardLayout && !exam) screen.append(position);
     const feedback = state.checks[q.id];
-    const orderPrompt = q.input === 'order' && (q.prompt === q.instruction || q.prompt === 'Собери предложение')
+    const orderPrompt = q.input === 'order' && (q.prompt === q.instruction ||
+      q.prompt === lessonText('Собери предложение', 'Put the sentence together'))
       ? '' : q.prompt;
     if (finalLayout) {
       if (q.input === 'match') {
         questionCard.append(node('h2', examInstruction(q.instruction || orderPrompt), 'exam-match-instruction'));
       } else {
-        if (q.instruction && q.instruction !== orderPrompt && !(orderPrompt && q.instruction === 'Выбери ответ')) {
+        if (q.instruction && q.instruction !== orderPrompt &&
+          !(orderPrompt && q.instruction === lessonText('Выбери ответ', 'Choose an answer'))) {
           questionCard.append(node('p', examInstruction(q.instruction), 'text-secondary mb-1'));
         }
         if (orderPrompt) questionCard.append(node('h2', examInstruction(orderPrompt), 'h4 mb-3'));
@@ -2334,18 +2341,20 @@
       if (dialogueLayout) questionCard.append(quizDialogue(q, feedback));
       if (translationQuizLayout) {
         const source = node('div', null, 'quiz-family__source');
-        source.append(node('span', 'Русский'), node('p', orderPrompt));
+        source.append(node('span', lessonText('Русский', 'Prompt')), node('p', orderPrompt));
         questionCard.append(source);
-        if (q.target_construction) questionCard.append(node('p', 'Используйте конструкцию: ' + q.target_construction, 'quiz-family__target'));
+        if (q.target_construction) questionCard.append(node('p',
+          lessonText('Используйте конструкцию: ', 'Use this construction: ') + q.target_construction, 'quiz-family__target'));
         if (!feedback) translationSupport(q, questionCard);
       }
     } else if (audioBlankLayout) {
-      questionCard.append(node('h2', q.input === 'choice' ? 'Прослушайте фразу и выберите пропущенное слово.'
-        : 'Прослушайте фразу и напишите пропущенное слово.', 'grammar-instruction'));
+      const instruction = q.input === 'choice' ? 'Прослушайте фразу и выберите пропущенное слово.'
+        : 'Прослушайте фразу и напишите пропущенное слово.';
+      questionCard.append(node('h2', lessonText(instruction, q.instruction), 'grammar-instruction'));
     } else if (translationLayout) {
-      questionCard.append(node('h2', 'Переведите на английский.', 'grammar-instruction'));
+      questionCard.append(node('h2', lessonText('Переведите на английский.', q.instruction), 'grammar-instruction'));
       const source = node('div', null, 'practice-translation-source');
-      source.append(node('span', 'Русский'), node('p', orderPrompt));
+      source.append(node('span', lessonText('Русский', 'Prompt')), node('p', orderPrompt));
       questionCard.append(source);
       if (!feedback) translationSupport(q, questionCard);
     } else if (lessonCardLayout) {
@@ -2356,7 +2365,8 @@
         ? completionPrompt(q, state.checks[q.id]) : grammarPrompt(q, state.checks[q.id]));
       questionCard.append(prompt);
     } else {
-      questionCard.append(node('h2', readingPassage && readingBoolean(q) ? 'Верно или неверно?' : q.instruction, 'h5'));
+      questionCard.append(node('h2', readingPassage && readingBoolean(q)
+        ? lessonText('Верно или неверно?', 'True or false?') : q.instruction, 'h5'));
       if (orderPrompt) questionCard.append(node('p', orderPrompt, 'fs-4 fw-bold'));
     }
     if (q.context && !audioBlankLayout) questionCard.append(node('p', q.context));
@@ -2492,7 +2502,8 @@
         } else {
           if (feedback.explanation && feedback.explanation !== feedback.expected
               && (!(quizFamily || completionLayout)
-                || !['Сравни свой ответ с образцом: ', 'Сравни свой ответ с правильным вариантом: ']
+                || ![lessonText('Сравни свой ответ с образцом: ', 'Compare your answer with the example: '),
+                  lessonText('Сравни свой ответ с правильным вариантом: ', 'Compare your answer with the correct one: ')]
                   .some(prefix => feedback.explanation === prefix + feedback.expected))) box.append(node('p', feedback.explanation));
           if (grammarLayout && q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
         }
@@ -2528,8 +2539,9 @@
       action.scrollIntoView(clearFeedbackOnMobile ? {block: 'end', behavior: 'instant'} : {block: 'nearest'});
     } else {
       if (audioBlankLayout && !listenedRecordings.has(recording)) {
-        const note = node('p', recording ? 'Прослушайте запись полностью, чтобы проверить ответ.'
-          : 'Запись временно недоступна.', 'practice-audio__instruction');
+        const note = node('p', recording
+          ? lessonText('Прослушайте запись полностью, чтобы проверить ответ.', 'Listen to the entire recording before checking your answer.')
+          : lessonText('Запись временно недоступна.', 'The recording is temporarily unavailable.'), 'practice-audio__instruction');
         note.dataset.audioBlankNote = '';
         questionCard.append(note);
       }

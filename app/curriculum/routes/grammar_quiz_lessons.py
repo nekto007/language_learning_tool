@@ -11,7 +11,7 @@ from flask import Response, abort, flash, jsonify, redirect, render_template, re
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
 
-from app.curriculum.localizations import learner_lesson
+from app.curriculum.localizations import canonical_lesson, learner_lesson, lesson_locale, lesson_text
 from app.curriculum.answer_keys import keyed_rows
 from app.curriculum.blank_answers import BLANK_TYPES, legacy_blank_row
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, get_lesson_passing_score
@@ -256,6 +256,7 @@ def _final_test_display_questions(
     cleaned_content: dict,
     *,
     lesson_id: int,
+    locale: str = 'ru',
 ) -> tuple[list[dict], list[dict]]:
     """Flatten ``test_sections`` into render copies and return (questions, sections).
 
@@ -329,7 +330,7 @@ def _final_test_display_questions(
             )
             question['section_start'] = s_idx not in seen
             seen.add(s_idx)
-    return [legacy_blank_row(question, feedback=True) for question in questions], sections_meta
+    return [legacy_blank_row(question, feedback=True, locale=locale) for question in questions], sections_meta
 
 
 def _submission_passed(
@@ -559,7 +560,7 @@ def render_grammar_lesson(lesson):
         grammar_rule=grammar_rule,
         grammar_description=grammar_description,
         examples=examples,
-        exercises=[legacy_order_display(legacy_blank_row(row)) for row in exercises],
+        exercises=[legacy_order_display(legacy_blank_row(row, locale=lesson_locale(lesson))) for row in exercises],
         grammar_explanation=authored_theory or grammar_explanation,
         grammar_audio_url=grammar_audio_url if authored_theory else None,
         theory_topic=theory_topic,
@@ -608,7 +609,7 @@ def _ordering_translation_mode(lesson) -> str:
     return 'reveal'
 
 
-def _dialogue_lesson_instruction(questions: list[dict]) -> tuple[str, list[str]]:
+def _dialogue_lesson_instruction(questions: list[dict], lesson=None) -> tuple[str, list[str]]:
     """One instruction for the whole dialogue lesson plus per-item leftovers.
 
     The most frequent non-empty per-item instruction becomes the lesson-level
@@ -623,7 +624,8 @@ def _dialogue_lesson_instruction(questions: list[dict]) -> tuple[str, list[str]]
         stripped.append(text)
         if text:
             counts[text] = counts.get(text, 0) + 1
-    lesson_instruction = max(counts, key=counts.__getitem__) if counts else DIALOGUE_DEFAULT_INSTRUCTION
+    lesson_instruction = (max(counts, key=counts.__getitem__) if counts else
+                          lesson_text(lesson, DIALOGUE_DEFAULT_INSTRUCTION, 'Choose a reply to complete the dialogue'))
     item_instructions = [text if text and text != lesson_instruction else '' for text in stripped]
     return lesson_instruction, item_instructions
 
@@ -645,7 +647,7 @@ def _quiz_display_context(lesson, questions: list[dict]) -> dict:
     if any(row.get('type') in BLANK_TYPES and not row.get('options') for row in questions):
         context['legacy_gap_token'] = legacy_gap_check_token(lesson)
     if lesson.type == 'dialogue_completion_quiz':
-        lesson_instruction, item_instructions = _dialogue_lesson_instruction(questions)
+        lesson_instruction, item_instructions = _dialogue_lesson_instruction(questions, lesson)
         context['lesson_instruction'] = lesson_instruction
         context['item_instructions'] = item_instructions
     return context
@@ -653,9 +655,17 @@ def _quiz_display_context(lesson, questions: list[dict]) -> dict:
 
 def _sanitize_quiz_questions(cleaned_content: dict, lesson=None, *, shuffle_blanks: bool = True) -> None:
     """Sanitize and normalize quiz question content in-place."""
-    from app.api.native_content import media_url
+    from app.api.native_content import _listening_spoken_prompt, _prompt, _safe_listening_prompt, media_url
 
-    for question in cleaned_content['questions']:
+    source_rows = []
+    if lesson_locale(lesson) == 'en' and lesson.type == 'listening_quiz' and shuffle_blanks:
+        content = canonical_lesson(lesson).content
+        source_rows = content.get('questions') or content.get('exercises') or []
+    for index, question in enumerate(cleaned_content['questions']):
+        if source_rows and question.get('type') == 'listening_choice':
+            source_row = source_rows[index]
+            if _listening_spoken_prompt(source_row, _prompt(source_row)):
+                question['question'] = _safe_listening_prompt(lesson, question, source_row)
         if 'review_audio_url' in question:
             question['review_audio_url'] = media_url(question['review_audio_url'])
         if lesson is not None:
@@ -877,7 +887,7 @@ def render_quiz_lesson(lesson):
         'curriculum/lessons/quiz.html',
         lesson=lesson,
         **_quiz_display_context(lesson, cleaned_content['questions']),
-        questions=[legacy_blank_row(row, feedback=True) for row in cleaned_content['questions']],
+        questions=[legacy_blank_row(row, feedback=True, locale=lesson_locale(lesson)) for row in cleaned_content['questions']],
         settings=cleaned_content,
         passing_score=get_lesson_passing_score(lesson),
         progress=retry_display_progress(progress, force=reset_progress),
@@ -1062,7 +1072,7 @@ def render_final_test_lesson(lesson):
     next_lesson = get_next_lesson(lesson.id)
 
     questions, sections_meta = _final_test_display_questions(
-        cleaned_content, lesson_id=lesson.id,
+        cleaned_content, lesson_id=lesson.id, locale=lesson_locale(lesson),
     )
 
     return render_template(
@@ -1268,7 +1278,7 @@ def grammar_lesson(lesson_id):
         grammar_rule=grammar_rule,
         grammar_description=grammar_description,
         examples=examples,
-        exercises=[legacy_order_display(legacy_blank_row(row)) for row in exercises],
+        exercises=[legacy_order_display(legacy_blank_row(row, locale=lesson_locale(lesson))) for row in exercises],
         grammar_explanation=authored_theory or grammar_explanation,
         grammar_audio_url=grammar_audio_url if authored_theory else None,
         theory_topic=theory_topic,
@@ -1407,7 +1417,7 @@ def quiz_lesson(lesson_id):
         'curriculum/lessons/quiz.html',
         lesson=lesson,
         **_quiz_display_context(lesson, cleaned_content['questions']),
-        questions=[legacy_blank_row(row, feedback=True) for row in cleaned_content['questions']],
+        questions=[legacy_blank_row(row, feedback=True, locale=lesson_locale(lesson)) for row in cleaned_content['questions']],
         settings=cleaned_content,
         passing_score=get_lesson_passing_score(lesson),
         progress=retry_display_progress(progress, force=reset_progress),

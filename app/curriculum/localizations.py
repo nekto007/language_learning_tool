@@ -6,7 +6,8 @@ import re
 from copy import deepcopy
 from dataclasses import dataclass
 
-from app.curriculum.content_fields import ANSWER_MIRRORS, INTERNAL, LOCALIZABLE
+from app.curriculum.answer_keys import binding_matches
+from app.curriculum.content_fields import ANSWER_MIRRORS, INTERNAL, LOCALIZABLE, ROW_ANCHORS
 
 BASE_LOCALE = 'ru'
 LOCALE_PATTERN = re.compile(r'[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?\Z')
@@ -31,14 +32,13 @@ class LearnerLesson:
         self.explanation_fallback = fallback
         self.content_keys = lesson.content_keys
         if locale != BASE_LOCALE:
-            from app.curriculum.content_fields import ROW_ANCHORS
-
             self.content_keys = deepcopy(self.content_keys)
             for binding in self.content_keys['choices'] + self.content_keys['selections']:
                 row = _at(self.content, binding['path'])
                 binding['source'] = row[binding.get('field', 'options')]
+                anchors = (*ROW_ANCHORS, *ANSWER_MIRRORS) if 'option_keys' in binding else ROW_ANCHORS
                 binding['anchors'] = {
-                    name: row[name] for name in (*ROW_ANCHORS, *ANSWER_MIRRORS) if name in row
+                    name: row[name] for name in anchors if name in row
                 }
 
     def __getattr__(self, name):
@@ -129,7 +129,7 @@ def source_rows(lesson):
         return None
     document = lesson_document(lesson)
     fields = lesson.content_keys['fields']
-    if _source_shape(document, fields) != lesson.content_keys['shape']:
+    if _source_shape(document, fields) != lesson.content_keys['shape'] or not _source_bindings_match(lesson):
         return None
     try:
         rows = [{**row, 'source': _at(document, row['path'])} for row in fields]
@@ -140,6 +140,32 @@ def source_rows(lesson):
     for row in rows:
         row['source'] = row['source'].removeprefix(row.get('prefix', ''))
     return rows
+
+
+def _source_bindings_match(lesson):
+    bindings = lesson.content_keys
+    try:
+        return all(binding_matches(_at(lesson.content, binding['path']), binding)
+                   for binding in bindings['choices'] + bindings['selections'])
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
+def refresh_shared_answer_bindings(lesson, edited_row):
+    """Keep authored identities after a verified shared answer edit."""
+    from app.curriculum.grading import legacy_choice_index
+
+    bindings = deepcopy(lesson.content_keys)
+    for binding in bindings['choices']:
+        if _at(lesson.content, binding['path']) is edited_row:
+            index = legacy_choice_index(edited_row, grammar=lesson.type == 'grammar')
+            binding['correct_key'] = binding['option_keys'][index]
+            binding['anchors'] = {
+                name: edited_row[name] for name in (*ROW_ANCHORS, *ANSWER_MIRRORS) if name in edited_row
+            }
+    bindings['shape'] = _source_shape(lesson_document(lesson), bindings['fields'])
+    lesson.content_keys = bindings
+    lesson.source_revision = source_revision(lesson)
 
 
 def source_revision(lesson, *, rows=None):
@@ -267,6 +293,14 @@ def learner_lesson(lesson, locale=None, *, pinned=False, fallback=False):
 
 def lesson_locale(lesson):
     return getattr(lesson, 'explanation_locale', BASE_LOCALE)
+
+
+def canonical_lesson(lesson):
+    return lesson._lesson if isinstance(lesson, LearnerLesson) else lesson
+
+
+def lesson_text(lesson, russian, english):
+    return english if lesson_locale(lesson) == 'en' else russian
 
 
 def presentation_claims(lesson):

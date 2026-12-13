@@ -129,6 +129,7 @@ def project_questions(lesson):
         raise NativeLessonError('unsupported_lesson', 422)
     supported = ({'', 'multiple_choice', 'true_false', 'fill_blank', 'fill-blank', 'fill_in_blank', 'fill-in-blank', 'error_correction', 'reorder', 'translation', 'transformation'} if lesson.type == 'grammar' else {'multiple_choice', 'true_false', 'fill_blank', 'fill_in_blank', 'fill-in-blank', 'translation', 'transformation', 'reorder', 'ordering'})
     from app.curriculum.language_support import language_support_mode, question_translation
+    from app.curriculum.localizations import lesson_text
     support = language_support_mode(lesson)
     result = []
     for index, item in enumerate(raw):
@@ -148,13 +149,17 @@ def project_questions(lesson):
             raise NativeLessonError('unsupported_lesson', 422)
         options = []
         if kind == 'true_false':
-            options = [{'value': 'true', 'label': 'Верно / True'}, {'value': 'false', 'label': 'Неверно / False'}]
+            options = [{'value': 'true', 'label': lesson_text(lesson, 'Верно / True', 'True')},
+                       {'value': 'false', 'label': lesson_text(lesson, 'Неверно / False', 'False')}]
         elif kind == 'multiple_choice' or (lesson.type == 'quiz' and kind == 'fill_blank' and item.get('options')):
             choices = item.get('options')
             if not isinstance(choices, list) or not 2 <= len(choices) <= 12 or not all(isinstance(o, str) and plain(o) for o in choices):
                 raise NativeLessonError('unsupported_lesson', 422)
             options = [{'value': str(i), 'label': plain(o)} for i, o in enumerate(choices)]
-        instruction = plain(item.get('instruction')) or ('Выбери ответ' if options else 'Введи ответ')
+        instruction = plain(item.get('instruction')) or (
+            lesson_text(lesson, 'Выбери ответ', 'Choose an answer') if options
+            else lesson_text(lesson, 'Введи ответ', 'Enter your answer')
+        )
         result.append({'id': str(index), 'prompt': prompt, 'instruction': instruction, 'options': options,
                        'input': 'choice' if options else 'text',
                        'translation': plain(question_translation(item)) if support in ('inline', 'toggle') else None})
@@ -342,7 +347,7 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
     from app.curriculum.constants import QUIZ_FAMILY, is_objective_practice
     from app.grammar_lab.guided_learning import lesson_reference
     from app.curriculum.explanation_settings import english_offer
-    from app.curriculum.localizations import learner_lesson, lesson_locale, pinned_lesson, presentation_claims
+    from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text, pinned_lesson, presentation_claims
     from app.api.quiz_corrections import FLOW, eligible, pending_state, project_correction
 
     lesson, progress = _lesson_and_progress(lesson_id)
@@ -390,7 +395,8 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
                     # instead of presenting an empty mandatory theory page.
                     blocks = [b for q in correction['questions'] for b in q.get('theory_help', [])]
                     if not blocks:
-                        blocks = [{'title': 'Разбор задания', 'body': q['correction_help']['hint'], 'kind': 'text'}
+                        blocks = [{'title': lesson_text(lesson, 'Разбор задания', 'Review the exercise'),
+                                   'body': q['correction_help']['hint'], 'kind': 'text'}
                                   for q in correction['questions'] if q.get('correction_help', {}).get('hint')]
                     payload['theory'] = list({b['body']: b for b in blocks}.values())
             sealed['quiz_phase'] = 'correction'
@@ -517,7 +523,11 @@ def checked_course_answer(
                                    include_sentence_match=allow_web_course)
     if correction:
         from app.api.quiz_corrections import correction_help
-        feedback['correction_help'] = correction_help(row, question, body['answer'], feedback, level)
+        from app.curriculum.localizations import lesson_locale
+
+        feedback['correction_help'] = correction_help(
+            row, question, body['answer'], feedback, level, locale=lesson_locale(lesson),
+        )
     return lesson, question, body['answer'], feedback, sealed
 
 

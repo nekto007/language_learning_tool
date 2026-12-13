@@ -1271,3 +1271,205 @@ def test_answer_review_uses_the_english_presentation_saved_in_evidence(admin_use
     monkeypatch.setattr(answer_review.ai, 'classify', classify)
     answer_review.review_case(case, key='synthetic-key', model='mock-only')
     assert case.review['reason'] == 'Choose the second badge.'
+
+
+def test_stale_choice_binding_falls_back_to_the_current_russian_grade(admin_user, db_session):
+    from app.api.native_content import check_course_answer
+    from app.curriculum.localizations import _source_shape, learner_lesson, lesson_document
+
+    lesson = _language_module(admin_user, _entry('quiz', {'questions': [_choice()]})).lessons[0]
+    _enable_english(db_session)
+    db_session.add(_complete_translation(lesson, 'en', {'Первый': 'First', 'Второй': 'Second'}))
+    db_session.flush()
+    assert learner_lesson(lesson, 'en').explanation_locale == 'en'
+
+    content = deepcopy(lesson.content)
+    content['questions'][0]['correct_index'] = 0
+    lesson.content = content
+    # A refreshed shape alone does not prove that the private correct key
+    # was rebuilt from the edited canonical row.
+    bindings = deepcopy(lesson.content_keys)
+    bindings['shape'] = _source_shape(lesson_document(lesson), bindings['fields'])
+    lesson.content_keys = bindings
+    db_session.flush()
+    english_preference = learner_lesson(lesson, 'en')
+    assert english_preference.explanation_fallback
+    for presentation in (learner_lesson(lesson, 'ru'), english_preference):
+        question = project_questions(presentation)[0]
+        assert check_course_answer(presentation, question, '0')['correct']
+        assert not check_course_answer(presentation, question, '1')['correct']
+
+
+@pytest.mark.parametrize(('kind', 'content', 'field'), [
+    ('collocation_matching', {'pairs': [{'phrase': 'Good morning', 'translation': 'Доброе утро'},
+                                       {'phrase': 'Good night', 'translation': 'Спокойной ночи'}]}, 'pairs'),
+    ('ordering_quiz', {'questions': [{'type': 'ordering', 'words': ['I', 'am', 'Mia'],
+                                     'answer': 'I am Mia'}]}, 'words'),
+    ('ordering_quiz', {'questions': [{'type': 'sentence_builder', 'tokens': ['I', 'am', 'Mia'],
+                                     'question': 'Соберите фразу.', 'answer': 'I am Mia'}]}, 'tokens'),
+])
+def test_localization_never_reanchors_stale_structured_selection(admin_user, db_session, kind, content, field):
+    from app.curriculum.localizations import learner_lesson
+
+    lesson = _language_module(admin_user, _entry(kind, content)).lessons[0]
+    _enable_english(db_session)
+    db_session.add(_complete_translation(lesson, 'en', {
+        'Доброе утро': 'Morning greeting', 'Спокойной ночи': 'Nighttime farewell',
+    }))
+    db_session.flush()
+    assert learner_lesson(lesson, 'en').explanation_locale == 'en'
+
+    changed = deepcopy(lesson.content)
+    row = changed if field == 'pairs' else changed['questions'][0]
+    if field == 'pairs':
+        row[field][0]['translation'] = 'Утреннее приветствие'
+    else:
+        row[field].reverse()
+    lesson.content = changed
+    db_session.flush()
+    assert learner_lesson(lesson, 'en').explanation_fallback
+
+
+def test_listening_prompt_is_hidden_using_the_source_instruction(admin_user, db_session):
+    from app.api.native_content import check_course_answer
+    from app.curriculum.localizations import learner_lesson
+
+    spoken = 'Meet me by the old bridge.'
+    lesson = _language_module(admin_user, _entry('listening_quiz', {'questions': [{
+        **_choice('listening_choice'), 'question': spoken, 'instruction': 'Выберите перевод.',
+        'audio_url': 'bridge.mp3',
+    }]})).lessons[0]
+    _enable_english(db_session)
+    db_session.add(_complete_translation(lesson, 'en', {
+        'Выберите перевод.': 'Listen and choose the meaning.', 'Первый': 'First', 'Второй': 'Second',
+    }))
+    db_session.flush()
+    english = learner_lesson(lesson, 'en')
+    question = project_questions(english)[0]
+    assert question['prompt'] == 'Listen and choose the meaning.'
+    assert question['audio_url'].endswith('/bridge.mp3')
+    assert spoken not in json.dumps(question)
+    assert check_course_answer(english, question, '0')['transcript'] == spoken
+
+
+@pytest.mark.parametrize('action', ['add', 'replace'])
+def test_editor_can_apply_a_shared_answer_from_an_english_dispute(admin_user, db_session, action):
+    from app.api.native_content import check_course_answer
+    from app.curriculum.answer_disputes import preserve_approved_answers
+    from app.curriculum.answer_review_editor import editor_decide, editor_preview, editor_version
+    from app.curriculum.localizations import learner_lesson
+
+    item = ({'type': 'translation', 'question': 'Я готов.', 'correct_answer': 'I am ready.'}
+            if action == 'add' else {**_choice(), 'correct': 'Второй'})
+    if action == 'replace':
+        del item['correct_index']
+    kind = 'translation_quiz' if action == 'add' else 'quiz'
+    lesson = _language_module(admin_user, _entry(kind, {'questions': [item]})).lessons[0]
+    _enable_english(db_session)
+    translation = _complete_translation(lesson, 'en', {
+        'Я готов.': 'Say that you are prepared.', 'Выберите бейдж.': 'Choose the badge.',
+        'Первый': 'First', 'Второй': 'Second',
+    })
+    db_session.add(translation)
+    db_session.flush()
+    english = learner_lesson(lesson, 'en')
+    submitted = "I'm prepared." if action == 'add' else '0'
+    approved = submitted if action == 'add' else 'First'
+    case = AnswerDispute(**_course_rejection(english, project_questions(english)[0], submitted))
+    db_session.add(case)
+    db_session.commit()
+    original_revision = lesson.source_revision
+    reimported = SimpleNamespace(id=lesson.id, type=lesson.type, title=lesson.title, content=deepcopy(lesson.content))
+
+    preview = editor_preview(case, action, approved)
+    assert preview['accepts_report']
+    assert preview['before'] == ('I am ready.' if action == 'add' else 'Second')
+    editor_decide(case.id, admin_user.id, editor_version(case), action, approved, expected_preview=preview)
+    assert case.status == 'applied'
+    updated = lesson.content['questions'][0]
+    if action == 'add':
+        assert updated['alternative_answers'] == [submitted]
+    else:
+        assert updated['correct'] == 'Первый'
+    assert updated['question'] == item['question']
+    assert original_revision != lesson.source_revision == translation.source_revision
+    preserve_approved_answers(db_session, reimported)
+    assert reimported.content['questions'][0] == updated
+    for locale in ('ru', 'en'):
+        presentation = learner_lesson(lesson, locale)
+        assert getattr(presentation, 'explanation_locale', 'ru') == locale
+        assert check_course_answer(presentation, project_questions(presentation)[0], submitted)['correct']
+
+
+@pytest.mark.parametrize('has_questions', [False, True])
+def test_listening_web_delegation_keeps_presentation_and_fallback(admin_client, admin_user, db_session, has_questions):
+    content = {'text': 'I am Mia.', 'translation': 'Я Миа.', 'audio_url': 'mia.mp3'}
+    if has_questions:
+        content['comprehension_questions'] = [_choice()]
+    lesson = _language_module(admin_user, _entry('listening_immersion', content)).lessons[0]
+    _enable_english(db_session)
+    admin_user.explanation_locale = 'en'
+    db_session.flush()
+    endpoints = (f'/learn/{lesson.id}/?ui=legacy', f'/curriculum/lesson/{lesson.id}/listening-immersion?ui=legacy')
+    for endpoint in endpoints:
+        response = admin_client.get(endpoint, follow_redirects=True)
+        assert response.status_code == 200, endpoint
+        assert 'Этот урок пока на русском.' in response.get_data(as_text=True)
+    db_session.add(_complete_translation(lesson, 'en', {'Приветствие': 'Meet Mia', 'Я Миа.': 'Mia introduces herself.'}))
+    db_session.flush()
+    for endpoint in endpoints:
+        response = admin_client.get(endpoint, follow_redirects=True)
+        assert response.status_code == 200, endpoint
+        page = response.get_data(as_text=True)
+        assert 'Meet Mia' in page
+        assert 'Этот урок пока на русском.' not in page
+        assert ('Listen to the dialogue first' if has_questions else 'Listen without the transcript first') in page, endpoint
+
+
+def test_native_writing_uses_generated_copy_from_the_presentation_locale(admin_client, admin_user, db_session):
+    from app.api.native_content import extras, grade
+    from app.curriculum.localizations import learner_lesson
+
+    lesson = _language_module(admin_user, _entry('writing_prompt', {
+        'prompt': 'Представьтесь.', 'template': 'I am ___.', 'hint_words': ['hello'], 'min_words': 3,
+    })).lessons[0]
+    _enable_english(db_session)
+    db_session.add(_complete_translation(lesson, 'en', {'Представьтесь.': 'Introduce yourself.'}))
+    db_session.flush()
+    russian, english = learner_lesson(lesson, 'ru'), learner_lesson(lesson, 'en')
+    assert project_questions(russian)[0]['instruction'] == 'Напиши свой текст'
+    questions = project_questions(english)
+    assert questions[0]['instruction'] == 'Write your own text'
+    assert questions[0]['checklist'][0] == 'I used new words'
+    assert {block['title'] for block in extras(english)['theory']} == {'Template', 'Useful words'}
+    result, *_ = grade(english, questions, {'0': json.dumps({
+        'text': 'I am Mia.', 'checked': questions[0]['checklist'],
+    })}, 70)
+    assert result['checklist_completed']
+    admin_user.explanation_locale = 'en'
+    db_session.flush()
+    page = admin_client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
+    assert 'I used new words' in page
+    assert 'Слов минимум' not in page
+
+
+def test_related_grammar_digest_uses_the_open_lesson_locale(app, admin_user, db_session):
+    from app.curriculum.grammar_digest import build_grammar_digest
+    from app.curriculum.localizations import learner_lesson
+
+    module = _language_module(admin_user,
+                              _entry('grammar', {'rule': 'С глаголом be используйте am после I.'}),
+                              _entry('quiz', {'questions': [_choice()]}, number=6))
+    grammar, quiz = sorted(module.lessons, key=lambda lesson: lesson.number)
+    _enable_english(db_session)
+    db_session.add(_complete_translation(quiz, 'en', {}))
+    db_session.flush()
+    with app.test_request_context():
+        assert build_grammar_digest(quiz)['rule'] == 'С глаголом be используйте am после I.'
+        english = learner_lesson(quiz, 'en')
+        assert build_grammar_digest(english) is None
+        db_session.add(_complete_translation(grammar, 'en', {
+            'С глаголом be используйте am после I.': 'Use am after I.',
+        }))
+        db_session.flush()
+        assert build_grammar_digest(english)['rule'] == 'Use am after I.'

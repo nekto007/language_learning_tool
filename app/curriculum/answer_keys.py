@@ -27,6 +27,18 @@ def reconcile_choice_bindings(authored, content, *, grammar):
         binding['anchors'] = {name: after[name] for name in (*ROW_ANCHORS, *ANSWER_MIRRORS) if name in after}
 
 
+def binding_matches(row, binding):
+    if not isinstance(row, dict) or row.get(binding.get('field', 'options')) != binding['source']:
+        return False
+    if 'option_keys' in binding:
+        from app.curriculum.content_fields import ANSWER_MIRRORS, ROW_ANCHORS
+
+        return binding['anchors'] == {
+            name: row[name] for name in (*ROW_ANCHORS, *ANSWER_MIRRORS) if name in row
+        }
+    return all(name in row and row[name] == value for name, value in binding['anchors'].items())
+
+
 def keyed_content(lesson, content=None):
     """Overlay grading metadata on a private copy of the exact source rows."""
     if content is None:
@@ -40,9 +52,7 @@ def keyed_content(lesson, content=None):
             row = _at(result, binding['path'])
         except (KeyError, IndexError, TypeError):
             continue
-        if not isinstance(row, dict) or row.get('options') != binding['source']:
-            continue
-        if any(row.get(name) != value for name, value in binding['anchors'].items()):
+        if not binding_matches(row, binding):
             continue
         row.update(_content_key=binding['key'], _option_keys=binding['option_keys'],
                    _correct_option_key=binding['correct_key'])
@@ -51,8 +61,7 @@ def keyed_content(lesson, content=None):
             row = _at(result, binding['path'])
         except (KeyError, IndexError, TypeError):
             continue
-        if (isinstance(row, dict) and row.get(binding['field']) == binding['source']
-                and all(row.get(name) == value for name, value in binding['anchors'].items())):
+        if binding_matches(row, binding):
             row.update(_content_key=binding['key'], _selection_keys=binding['items'])
     return result
 

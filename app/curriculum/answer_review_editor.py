@@ -15,7 +15,8 @@ from app.curriculum.answer_disputes import (
 from app.curriculum.answer_review_edits import answer_aliases
 from app.curriculum.dispute_credit import notify_rejected_reports
 from app.curriculum.grading import _quiz_option_index
-from app.curriculum.models import Lessons
+from app.curriculum.localizations import lesson_locale, pinned_lesson
+from app.curriculum.models import LessonLocalization, Lessons
 from app.grammar_lab import answer_review as lab
 from app.grammar_lab.guided_learning import check_answer
 from app.grammar_lab.models import GrammarExercise
@@ -54,8 +55,9 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
     answer = answer.strip()
     label = _CONTENT_ACTIONS[action]
     submitted = case.evidence['answer']
-    revisions: dict[str, str] = {}
+    revisions: dict[str, str | dict] = {}
     source_revision = case.question_revision
+    presentation = None
     if case.grammar_exercise_id is not None:
         source = worker._current_lab_exercise(case, lock=lock)
         row = lab.effective_content(source) if source else None
@@ -64,9 +66,13 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
         if lock:
             query = query.populate_existing().with_for_update(key_share=True)
         source = query.one_or_none()
-        row = current_dispute_row(case, source) if source else None
-        if row is None and source is not None and action == 'add' and answer == submitted.strip():
-            compatible = translation_quiz_additive_edit(case, source)
+        locale = case.evidence.get('explanation_locale', 'ru')
+        if lock and source is not None and locale != 'ru':
+            db.session.get(LessonLocalization, (source.id, locale), populate_existing=True)
+        presentation = pinned_lesson(source, case.evidence)
+        row = current_dispute_row(case, presentation) if presentation is not None else None
+        if row is None and presentation is not None and action == 'add' and answer == submitted.strip():
+            compatible = translation_quiz_additive_edit(case, presentation)
             if compatible is not None:
                 row, base_revision, source_revision = compatible
                 revisions['translation_quiz_additive_base_revision'] = base_revision
@@ -75,7 +81,7 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
 
     candidate = answer
     is_lab = isinstance(source, GrammarExercise)
-    question = None if is_lab else worker._question(source, case)
+    question = None if is_lab else worker._question(presentation, case)
     is_choice = source.exercise_type == 'multiple_choice' if is_lab else question.get('input') == 'choice'
     options = row.get('options') or []
     if is_choice:
@@ -91,7 +97,7 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
     else:
         if source.type in {'translation', 'final_test'} and (action != 'add' or candidate != submitted.strip()):
             raise ValueError('Для этого перевода можно добавить только отправленный учеником вариант.')
-        patch = worker.proposed_edit(source, row, question, candidate, label)
+        patch = worker.proposed_edit(presentation, row, question, candidate, label)
         if source.type == 'final_test':
             from app.curriculum.final_exam import grade_variant
 
@@ -139,7 +145,11 @@ def _content_edit(case: AnswerDispute, action: str, answer: str, *, lock: bool) 
         preview['source_revision'] = source_revision
         if candidate == submitted.strip():
             revisions['translation_quiz_source_revision'] = source_revision
-    return source, patch, candidate, shown, revisions, preview
+    if presentation is not None and lesson_locale(presentation) != 'ru':
+        patch, canonical = worker.shared_course_edit(case, source, presentation, row, patch, candidate, label)
+        revisions['canonical_source'] = canonical
+        preview['canonical_revision'] = canonical['revision']
+    return source, presentation, patch, candidate, shown, revisions, preview
 
 
 def _rejection_explanation(case: AnswerDispute, value: str) -> str:
@@ -174,8 +184,9 @@ def editor_decide(case_id: int, user_id: int, version: str, action: str, answer:
     _check_action(case, action)
     review = dict(case.review or {})
     if action in _CONTENT_ACTIONS:
-        source, patch, candidate, shown, revisions, preview = _content_edit(case, action, answer, lock=True)
-        if expected_preview is not None and 'source_revision' in preview and expected_preview != preview:
+        source, presentation, patch, candidate, shown, revisions, preview = _content_edit(case, action, answer, lock=True)
+        if (expected_preview is not None and {'source_revision', 'canonical_revision'} & preview.keys()
+                and expected_preview != preview):
             raise ValueError('Содержимое задания изменилось. Откройте новый предпросмотр.')
         if review.get('model') and 'model_label' not in review:
             review['model_label'] = review.get('label')
@@ -183,7 +194,7 @@ def editor_decide(case_id: int, user_id: int, version: str, action: str, answer:
                       shown_key=preview['before'], resulting_key=preview['after'], accepts_report=preview['accepts_report'])
         review.update(revisions)
         case.review = review
-        worker.apply_review_patch(case, source, patch)
+        worker.apply_review_patch(case, source, patch, presentation=presentation)
         message = 'Правка сохранена.'
     elif action == 'reject':
         explanation = _rejection_explanation(case, rejection_explanation)

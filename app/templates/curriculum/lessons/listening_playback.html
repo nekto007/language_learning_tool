@@ -18,8 +18,8 @@
 
 {% block lesson_content %}
 <section class="li-playback" data-listening-playback data-replay-label="{{ _('Послушать ещё раз') }}">
-  {% set audio_title = content.title or _('Запись урока') %}
-  <p class="li-playback__intro">{{ _('Сначала послушайте без текста. Затем при необходимости откройте английский текст и перевод.') }}</p>
+  {% set audio_title = content.title or lesson_text(lesson, _('Запись урока'), 'Lesson recording') %}
+  <p class="li-playback__intro">{{ lesson_text(lesson, _('Сначала послушайте без текста. Затем при необходимости откройте английский текст и перевод.'), 'Listen without the transcript first. Then open the English transcript and its meaning guide if you need them.') }}</p>
   {% call audio_player(recording, audio_title) %}
     <div class="li-playback__coverage">
       <div class="li-playback__coverage-label"><label for="li-playback-covered">{{ _('Прослушано') }}</label>
@@ -29,8 +29,8 @@
       <div class="li-playback__time-marks" data-li-time-marks aria-hidden="true" hidden>
         <span>0:00</span><span></span><span></span><span></span><span></span>
       </div>
-      <p data-li-hint data-ready="{{ _('Первое прослушивание завершено.') }}">
-        {{ _('Для завершения урока прослушайте оставшиеся фрагменты записи.') }}
+      <p data-li-hint data-ready="{{ lesson_text(lesson, _('Первое прослушивание завершено.'), 'You finished listening to the recording.') }}">
+        {{ lesson_text(lesson, _('Для завершения урока прослушайте оставшиеся фрагменты записи.'), 'Listen to the remaining parts of the recording to complete the lesson.') }}
       </p>
       <div class="li-playback__gaps" data-li-gaps hidden>
         <div class="li-playback__legend">
@@ -49,14 +49,14 @@
   {% if transcript or content.text is string %}
   <fieldset class="llt-audio-modes">
     <legend class="visually-hidden">{{ _('Режим прослушивания') }}</legend>
-    <label><input type="radio" name="listening-mode" value="audio" checked><span>{{ _('Только звук') }}</span></label>
-    <label><input type="radio" name="listening-mode" value="text"><span>{{ _('С текстом') }}</span></label>
+    <label><input type="radio" name="listening-mode" value="audio" checked><span>{{ lesson_text(lesson, _('Только звук'), 'Audio only') }}</span></label>
+    <label><input type="radio" name="listening-mode" value="text"><span>{{ lesson_text(lesson, _('С текстом'), 'With transcript') }}</span></label>
     {% if content.translation or transcript %}
-    <label><input type="radio" name="listening-mode" value="translation"><span>{{ _('С переводом') }}</span></label>
+    <label><input type="radio" name="listening-mode" value="translation"><span>{{ lesson_text(lesson, _('С переводом'), 'With meaning guide') }}</span></label>
     {% endif %}
   </fieldset>
   <div data-li-reader-stage hidden>
-  <section class="reading-passage li-playback__reader" data-li-text aria-label="{{ _('Текст записи') }}">
+  <section class="reading-passage li-playback__reader" data-li-text aria-label="{{ lesson_text(lesson, _('Текст записи'), 'Transcript') }}">
     {% if transcript %}
     <div class="reading-passage__lines">
       {% for line in transcript %}

@@ -444,12 +444,14 @@ def web_translation_instructions(lesson: Lessons, questions: list[dict], *, rows
     """Adjust the web display after the canonical document has been signed."""
     from app.api.native_lessons import _content
     from app.curriculum.grading import _quiz_text_candidates
+    from app.curriculum.localizations import lesson_text
 
     if rows is None:
         rows = authored_rows(lesson, _content(lesson))
     for row, question in zip(rows, questions, strict=True):
         if (row.get('type') != 'translation' or question['input'] != 'text'
-                or question['instruction'] != 'Введи ответ' or plain(row.get('instruction'))):
+                or question['instruction'] != lesson_text(lesson, 'Введи ответ', 'Enter your answer')
+                or plain(row.get('instruction'))):
             continue
         prompt = question['prompt']
         prefix = _TRANSLATION_PREFIX.match(prompt)
@@ -465,9 +467,9 @@ def web_translation_instructions(lesson: Lessons, questions: list[dict], *, rows
         targets = {_translation_language(plain(candidate)) for candidate in _quiz_text_candidates(row, correct)
                    if isinstance(candidate, str) and candidate.strip()}
         if source == 'ru' and targets == {'en'}:
-            question['instruction'] = 'Переведите на английский'
+            question['instruction'] = lesson_text(lesson, 'Переведите на английский', 'Translate into English')
         elif source == 'en' and targets == {'ru'}:
-            question['instruction'] = 'Переведите на русский'
+            question['instruction'] = lesson_text(lesson, 'Переведите на русский', 'Translate into Russian')
 
 
 def eligible_row(row: dict) -> bool:

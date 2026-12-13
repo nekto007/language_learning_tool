@@ -19,6 +19,7 @@ from typing import Any
 
 from flask import url_for
 
+from app.curriculum.localizations import lesson_locale, pinned_lesson
 from app.curriculum.models import Lessons
 from app.utils.db import db as _db
 
@@ -99,6 +100,7 @@ def build_grammar_digest(lesson: Any, user_id: int | None = None, db: Any = None
     if module_id is None:
         return None
     grammar = _module_grammar_lesson(module_id, before_number=int(getattr(lesson, 'number', 0) or 0))
+    grammar = pinned_lesson(grammar, {'explanation_locale': lesson_locale(lesson)})
     if grammar is None:
         return None
     content = grammar.content if isinstance(grammar.content, dict) else {}

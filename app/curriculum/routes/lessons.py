@@ -2276,7 +2276,7 @@ def writing_prompt_lesson(lesson_id: int):
     prompt = content.get('prompt', '')
     prompt_ru = content.get('prompt_ru') or None
     words_required = _writing_words_required(lesson)
-    policy = WritingPolicy.from_content(content, words_required=words_required)
+    policy = WritingPolicy.from_content(content, words_required=words_required, locale=lesson_locale(lesson))
     from app.curriculum.writing_reviews import enabled as writing_reviews_enabled
 
     display_progress = retry_display_progress(progress)
@@ -2340,7 +2340,7 @@ def _process_writing_prompt_submission(
     from app.curriculum.models import save_writing_attempt
 
     content = lesson.content or {}
-    policy = WritingPolicy.from_content(content, words_required=_writing_words_required(lesson))
+    policy = WritingPolicy.from_content(content, words_required=_writing_words_required(lesson), locale=lesson_locale(lesson))
     result = policy.evaluate(data.get('response_text'), data.get('checked_items'))
     result['success'] = True
     if not result['completed']:
@@ -2460,7 +2460,7 @@ def _sentence_completion_display_items(items: list) -> list[dict]:
     return display
 
 
-def _sentence_completion_instruction(items: list, authored: object) -> str:
+def _sentence_completion_instruction(items: list, authored: object, *, locale: str = 'ru') -> str:
     """Lesson-level instruction: the authored one, else derived from the
     dominant item ``mode`` (lesson audit 2026-09-05, A6-4: 72 of 86 lessons
     ship no instruction and the generic «Заполните пропуск» does not say
@@ -2476,11 +2476,19 @@ def _sentence_completion_instruction(items: list, authored: object) -> str:
         total += 1
         mode = str(item.get('mode') or '').strip().lower()
         counts['vocab' if mode not in ('collocation', 'transformation') else mode] += 1
+    mode = 'mixed'
     if total:
         dominant, dominant_count = max(counts.items(), key=lambda kv: kv[1])
         if dominant_count * 2 > total:
-            return _SENTENCE_COMPLETION_INSTRUCTIONS[dominant]
-    return _SENTENCE_COMPLETION_INSTRUCTIONS['mixed']
+            mode = dominant
+    if locale == 'en':
+        return {
+            'vocab': 'Complete the sentence with the missing word or phrase.',
+            'collocation': 'Choose the word that goes with the highlighted word.',
+            'transformation': 'Change the form of the word to complete the sentence.',
+            'mixed': 'Fill in the blank in each sentence.',
+        }[mode]
+    return _SENTENCE_COMPLETION_INSTRUCTIONS[mode]
 
 
 @lessons_bp.route('/lesson/<int:lesson_id>/sentence-completion')
@@ -2562,7 +2570,9 @@ def sentence_completion_lesson(lesson_id: int):
         page_size=SENTENCE_COMPLETION_PAGE_SIZE,
         hint_revision=lesson_revision(lesson, content),
         hint_course=request.args.get('from') != 'linear_plan',
-        default_instruction=_sentence_completion_instruction(content.get('items', []), content.get('instruction')),
+        default_instruction=_sentence_completion_instruction(
+            content.get('items', []), content.get('instruction'), locale=lesson_locale(lesson),
+        ),
         module_url=module_url,
         is_completed=is_completed,
         next_lesson_url=next_lesson_url,

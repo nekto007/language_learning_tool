@@ -56,12 +56,12 @@
              data-index="{{ item_idx }}"
              data-mode="{{ 'options' if item.options else 'input' }}">
       <header class="afb-item__header">
-        <p>{{ _('Прослушайте фразу и выберите пропущенное слово.') if item.options else _('Прослушайте фразу и напишите пропущенное слово.') }}</p>
+        <p>{{ lesson_text(lesson, _('Прослушайте фразу и выберите пропущенное слово.'), 'Listen to the phrase and choose the missing word.') if item.options else lesson_text(lesson, _('Прослушайте фразу и напишите пропущенное слово.'), 'Listen to the phrase and write the missing word.') }}</p>
       </header>
       {% if item.audio_clip_url %}
         {% call audio_player(none, _('Прослушать запись'), compact=true, source=item.audio_clip_url, player_id='clip-audio-' ~ item_idx) %}{% endcall %}
       {% endif %}
-      <p class="afb-item__gap-text" lang="en">{% if '___' in (item.text_with_gap or '') %}{% set parts = item.text_with_gap.split('___', 1) %}{{ parts[0] }}<span class="afb-gap" data-afb-gap aria-label="{{ _('Пропуск') }}"></span>{{ parts[1] }}{% else %}{{ item.text_with_gap }}{% endif %}</p>
+      <p class="afb-item__gap-text" lang="en">{% if '___' in (item.text_with_gap or '') %}{% set parts = item.text_with_gap.split('___', 1) %}{{ parts[0] }}<span class="afb-gap" data-afb-gap aria-label="{{ lesson_text(lesson, _('Пропуск'), 'Blank') }}"></span>{{ parts[1] }}{% else %}{{ item.text_with_gap }}{% endif %}</p>
 
       {% if item.options %}
       <div class="afb-item__options" id="afb-options-{{ item_idx }}" role="group"
@@ -88,7 +88,7 @@
         enterkeyhint="done"
         id="afb-answer-{{ item_idx }}"
         type="text"
-        placeholder="{{ _('Введите ответ...') }}"
+        placeholder="{{ lesson_text(lesson, _('Введите ответ...'), 'Enter your answer...') }}"
         autocomplete="off"
         data-index="{{ item_idx }}"
       >
@@ -96,7 +96,7 @@
 
       <div class="afb-item__feedback" id="afb-feedback-{{ item_idx }}" role="status"></div>
       <div class="afb-item__reveal" id="afb-reveal-{{ item_idx }}" role="note"></div>
-      <p class="practice-audio__instruction" data-afb-listen-note>{{ _('Прослушайте запись полностью, чтобы проверить ответ.') if item.audio_clip_url or audio_url else _('Запись временно недоступна.') }}</p>
+      <p class="practice-audio__instruction" data-afb-listen-note>{{ lesson_text(lesson, _('Прослушайте запись полностью, чтобы проверить ответ.'), 'Listen to the entire recording before checking your answer.') if item.audio_clip_url or audio_url else _('Запись временно недоступна.') }}</p>
       <button class="lsn-btn lsn-btn--primary afb-item__check" type="button" disabled
               data-afb-check="{{ item_idx }}">{{ _('Проверить ответ') }}</button>
     </article>
