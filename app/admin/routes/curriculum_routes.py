@@ -12,7 +12,7 @@ from flask_login import current_user
 from sqlalchemy import distinct, func, or_
 from sqlalchemy.orm import contains_eager, load_only, selectinload
 
-from app.admin.audit import log_admin_action
+from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_audio import course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
 from app.admin.services.curriculum_publication import PublicationError, change_level_publication, publish_v2_module
@@ -196,8 +196,11 @@ def publish_curriculum_v2(level_id=None, module_id=None):
         else:
             level_id, details = publish_v2_module(module_id)
         if details['before'] != details['after']:
-            log_admin_action(
-                current_user.id, action, target_type, target_id, required=True, details=details,
+            audit_id = log_admin_action(current_user.id, action, target_type, target_id, required=True)
+            db.session.add(
+                CoursePublicationAudit(
+                    audit_id=audit_id, published_before=details['before'], published_after=details['after'],
+                )
             )
         db.session.commit()
     except PublicationError as error:

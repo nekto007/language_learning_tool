@@ -10,8 +10,13 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column('admin_audit_log', sa.Column('details', sa.JSON(), nullable=True))
+    op.create_table(
+        'admin_course_publication_audit',
+        sa.Column('audit_id', sa.Integer(), sa.ForeignKey('admin_audit_log.id', ondelete='CASCADE'), primary_key=True),
+        sa.Column('published_before', sa.ARRAY(sa.Integer()), nullable=False),
+        sa.Column('published_after', sa.ARRAY(sa.Integer()), nullable=False),
+    )
 
 
 def downgrade() -> None:
-    op.drop_column('admin_audit_log', 'details')
+    op.drop_table('admin_course_publication_audit')

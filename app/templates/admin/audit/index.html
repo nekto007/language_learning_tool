@@ -143,9 +143,10 @@
                             {% else %}
                                 <span class="text-muted">—</span>
                             {% endif %}
-                            {% if entry.details and 'before' in entry.details and 'after' in entry.details %}
+                            {% if entry.course_publication %}
                                 <div class="text-muted text-break">
-                                    Модули {{ entry.details.before|join(', ') or '—' }} → {{ entry.details.after|join(', ') or '—' }}
+                                    Модули {{ entry.course_publication.published_before|join(', ') or '—' }}
+                                    → {{ entry.course_publication.published_after|join(', ') or '—' }}
                                 </div>
                             {% endif %}
                             {% if filter_chapter_id %}

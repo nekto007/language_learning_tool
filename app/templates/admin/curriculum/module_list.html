@@ -82,10 +82,10 @@
                         <th width="100">Level</th>
                         <th width="100">Module #</th>
                         <th>Title</th>
-                        <th>Версия и статус</th>
-                        <th>Аудио</th>
                         <th>Description</th>
                         <th width="100" class="text-center">Lessons</th>
+                        <th>Версия и статус</th>
+                        <th>Аудио</th>
                         <th width="150" class="text-center">Actions</th>
                     </tr>
                 </thead>
@@ -106,15 +106,6 @@
                             </span>
                             {% endif %}
                         </td>
-                        <td>v{{ module.curriculum_version }} · {{ 'опубликован' if module.is_published else 'черновик' }}</td>
-                        <td>
-                            {% if module.id in audio_reports %}
-                            {% set audio = audio_reports[module.id] %}
-                            <a href="{{ url_for('admin_curriculum.module_v2_audio', module_id=module.id) }}">
-                                {{ 'Готово' if not audio.blockers else 'Проверить' }} · {{ audio.assets|length }}/{{ audio.slots|length }}
-                            </a>
-                            {% endif %}
-                        </td>
                         <td>
                             <small class="text-muted">
                                 {{ module.description[:100] if module.description else 'No description' }}
@@ -123,6 +114,15 @@
                         </td>
                         <td class="text-center">
                             <span class="badge bg-success">{{ module.lesson_count }}</span>
+                        </td>
+                        <td>v{{ module.curriculum_version }} · {{ 'опубликован' if module.is_published else 'черновик' }}</td>
+                        <td>
+                            {% if module.id in audio_reports %}
+                            {% set audio = audio_reports[module.id] %}
+                            <a href="{{ url_for('admin_curriculum.module_v2_audio', module_id=module.id) }}">
+                                {{ 'Готово' if not audio.blockers else 'Проверить' }} · {{ audio.assets|length }}/{{ audio.slots|length }}
+                            </a>
+                            {% endif %}
                         </td>
                         <td class="text-center">
                             <div class="btn-group btn-group-sm">

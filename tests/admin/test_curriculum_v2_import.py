@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.admin.audit import AdminAuditLog
+from app.admin.audit import AdminAuditLog, CoursePublicationAudit
 from app.admin.services.curriculum_v2_import import import_v2_draft
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.utils.db import db
@@ -233,8 +233,13 @@ def test_single_publication_reports_missing_recordings_and_links(admin_client, a
     (course_media / 'existing.mp3').write_bytes(mp3_frames())
     assert admin_client.post(url).status_code == 302
     assert module.is_published
-    audit = AdminAuditLog.query.filter_by(action='curriculum.v2.publish_module').one()
-    assert audit.details == {'before': [], 'after': [module.id]}
+    audit = _publication_audit('curriculum.v2.publish_module')
+    assert (audit.published_before, audit.published_after) == ([], [module.id])
+
+
+def _publication_audit(action):
+    log = AdminAuditLog.query.filter_by(action=action).one()
+    return db.session.get(CoursePublicationAudit, log.id)
 
 
 def test_level_switch_requires_entries_coursewide_and_rolls_back_without_progress_loss(
@@ -272,17 +277,15 @@ def test_level_switch_requires_entries_coursewide_and_rolls_back_without_progres
     assert new.is_published and not old.is_published
     assert find_next_lesson_state(test_user.id, db)[0].id == new.lessons[0].id
     assert 'Replacement A1' in admin_client.get('/courses/A1').text
-    assert AdminAuditLog.query.filter_by(action='curriculum.v2.replace_level').one().details == {
-        'before': [old.id], 'after': [new.id],
-    }
+    audit = _publication_audit('curriculum.v2.replace_level')
+    assert (audit.published_before, audit.published_after) == ([old.id], [new.id])
 
     assert admin_client.post(url, data={'operation': 'restore'}).status_code == 302
     assert old.is_published and not new.is_published
     assert find_next_lesson_state(test_user.id, db)[0].id == old.lessons[1].id
     assert 'Legacy A1' in admin_client.get('/courses/A1').text
-    assert AdminAuditLog.query.filter_by(action='curriculum.v2.restore_level').one().details == {
-        'before': [new.id], 'after': [old.id],
-    }
+    audit = _publication_audit('curriculum.v2.restore_level')
+    assert (audit.published_before, audit.published_after) == ([new.id], [old.id])
     assert [(x.id, x.lesson_id, x.score, x.status) for x in (progress, lower_progress)] == progress_before
     assert test_user.course_entry_module_id == new.id
 

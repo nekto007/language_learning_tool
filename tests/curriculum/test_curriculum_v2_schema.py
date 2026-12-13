@@ -212,14 +212,16 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         assert entry_fk['constrained_columns'] == ['course_entry_module_id']
                         assert entry_fk['options'] == {'ondelete': 'SET NULL'}
                         assert 'spoken_text' in {column['name'] for column in inspector.get_columns('course_audio_assets')}
-                        assert 'details' in {column['name'] for column in inspector.get_columns('admin_audit_log')}
+                        assert {
+                            column['name'] for column in inspector.get_columns('admin_course_publication_audit')
+                        } == {'audit_id', 'published_before', 'published_after'}
                     if cycle == 0:
                         downgrade(directory=MIGRATIONS, revision=PR2_REVISION)
                         with engine.connect() as conn:
                             assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR2_REVISION
                             inspector = sa.inspect(conn)
                             assert not inspector.has_table('course_audio_assets')
-                            assert [column['name'] for column in inspector.get_columns('admin_audit_log')] == ['id']
+                            assert not inspector.has_table('admin_course_publication_audit')
                         upgrade(directory=MIGRATIONS, revision='head')
                         with engine.connect() as conn:
                             assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR3_REVISION

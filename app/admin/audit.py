@@ -21,7 +21,6 @@ class AdminAuditLog(db.Model):
     action = db.Column(db.String(128), nullable=False)
     target_type = db.Column(db.String(64), nullable=True)
     target_id = db.Column(db.Integer, nullable=True)
-    details = db.Column(db.JSON, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None))
 
     def __repr__(self) -> str:
@@ -44,12 +43,22 @@ class ChapterEditAudit(db.Model):
     paragraph = db.Column(db.Integer, nullable=True)
 
 
+class CoursePublicationAudit(db.Model):
+    """Published module IDs for a course switch, linked to its audit entry."""
+
+    __tablename__ = 'admin_course_publication_audit'
+
+    audit_id = db.Column(db.Integer, db.ForeignKey('admin_audit_log.id', ondelete='CASCADE'), primary_key=True)
+    published_before = db.Column(db.ARRAY(db.Integer).with_variant(db.JSON(), 'sqlite'), nullable=False)
+    published_after = db.Column(db.ARRAY(db.Integer).with_variant(db.JSON(), 'sqlite'), nullable=False)
+
+
 def log_admin_action(
     admin_id: int,
     action: str,
     target_type: Optional[str] = None,
     target_id: Optional[int] = None,
-    *, required: bool = False, details: dict | None = None,
+    *, required: bool = False,
 ) -> int | None:
     """Stage an audit log entry and return its ID if staged successfully.
 
@@ -68,7 +77,6 @@ def log_admin_action(
             action=action,
             target_type=target_type,
             target_id=target_id,
-            details=details,
         )
         db.session.add(entry)
         db.session.flush()
