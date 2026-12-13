@@ -27,11 +27,24 @@ def _locked_modules(level_id):
     )
 
 
-def _require_audio(level, modules):
-    errors = [
-        f'{level.code}.{module.number:02d}: {problem}'
-        for module in modules for problem in course_audio_report(module, bind=True).blockers
-    ]
+def final_test_publication_blocker(module):
+    from app.curriculum.final_exam import has_passing_answers
+
+    tests = [lesson for lesson in module.lessons if lesson.type == 'final_test']
+    if len(tests) != 1:
+        return f'Нужен ровно один итоговый тест (final_test). Найдено: {len(tests)}.'
+    if not has_passing_answers(tests[0]):
+        return 'В итоговом тесте недостаточно вопросов, по которым можно набрать проходной балл.'
+    return None
+
+
+def _require_publication_content(level, modules):
+    errors = []
+    for module in modules:
+        problems = list(course_audio_report(module, bind=True).blockers)
+        if blocker := final_test_publication_blocker(module):
+            problems.append(blocker)
+        errors.extend(f'{level.code}.{module.number:02d}: {problem}' for problem in problems)
     if errors:
         raise PublicationError(*errors)
 
@@ -93,7 +106,7 @@ def change_level_publication(level_id, *, restore_v1=False):
         previous = module.number
     if gaps:
         raise PublicationError(f'{level.code}: пропущены номера модулей v2 ({", ".join(gaps)}).')
-    _require_audio(level, v2)
+    _require_publication_content(level, v2)
     _require_course_entries()
     return _apply_publication(level, modules, v2)
 
@@ -110,7 +123,7 @@ def publish_v2_module(module_id):
         raise NotFound()
     if any(candidate.is_published and candidate.curriculum_version == 1 for candidate in modules):
         raise PublicationError('На уровне есть опубликованные модули v1. Используйте замену уровня.')
-    _require_audio(level, [module])
+    _require_publication_content(level, [module])
     _require_course_entries()
     publish = [candidate for candidate in modules if candidate.is_published or candidate.id == module_id]
     return level_id, _apply_publication(level, modules, publish)

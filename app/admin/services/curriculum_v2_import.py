@@ -178,5 +178,5 @@ def import_v2_draft(data, *, admin_id):
         'lessons_created': created_count,
         'lessons_updated': updated_count,
         'warnings': [f'Урок №{number} отсутствует в файле и сохранён' for number in sorted(existing)],
-        'audio': course_audio_report(module, bind=True),
+        'audio': course_audio_report(module, bind=True, include_choices=True),
     }

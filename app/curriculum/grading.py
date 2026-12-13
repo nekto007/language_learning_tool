@@ -1267,6 +1267,11 @@ def _quiz_option_index(options, answer, *, prefer_literal=False):
     return literal_index()
 
 
+def quiz_answer_key(question: dict):
+    fields = ('answer', 'correct_answer', 'correct', 'correct_index', 'correct_sentence')
+    return next((question[field] for field in fields if field in question), None)
+
+
 def process_quiz_submission(questions: list, answers: dict) -> dict:
     correct_count = 0
     total_count = len(questions)
@@ -1277,17 +1282,7 @@ def process_quiz_submission(questions: list, answers: dict) -> dict:
         user_answer = answers.get(str(i), answers.get(i, ''))
         question_type = question.get('type', 'multiple_choice')
 
-        correct_answer = None
-        if 'answer' in question:
-            correct_answer = question['answer']
-        elif 'correct_answer' in question:
-            correct_answer = question['correct_answer']
-        elif 'correct' in question:
-            correct_answer = question['correct']
-        elif 'correct_index' in question:
-            correct_answer = question['correct_index']
-        elif 'correct_sentence' in question:
-            correct_answer = question['correct_sentence']
+        correct_answer = quiz_answer_key(question)
         is_correct = False
         checked = {}
 

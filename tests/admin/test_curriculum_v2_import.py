@@ -3,6 +3,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.admin.audit import AdminAuditLog, CoursePublicationAudit
 from app.admin.services.curriculum_v2_import import import_v2_draft
@@ -26,6 +27,14 @@ def authored_module(level='A1', number=1, **overrides):
 
 def upload_json(data, filename):
     return BytesIO(json.dumps(data).encode()), filename
+
+
+def final_lesson(number=2):
+    return {'number': number, 'title': 'Final test', 'type': 'final_test', 'content': {'test_sections': [{
+        'title': 'Vocabulary', 'exercises': [
+            {'type': 'multiple_choice', 'question': 'Choose a greeting.', 'options': ['Hi', 'Bye'], 'correct': 'Hi'},
+        ],
+    }]}}
 
 
 def test_import_updates_draft_by_position_and_leaves_v1_untouched(db_session, admin_user):
@@ -122,7 +131,7 @@ def test_audio_upload_mp3_zip_provenance_preview_and_reimport(admin_client, admi
     payload = authored_module(audio_todo=[slot], lessons=[{
         'number': 1, 'title': 'Listening', 'type': 'listening_immersion',
         'content': {'text': 'Nice to meet you!', 'audio_url': None},
-    }])
+    }, final_lesson()])
     module = import_v2_draft(payload, admin_id=admin_user.id)['module']
     url = f'/admin/curriculum/modules/{module.id}/audio-v2'
     fields = {
@@ -198,6 +207,8 @@ def _module_in(level, number, *, version=1, title=None):
         curriculum_version=version, publication_status='published' if version == 1 else 'draft',
         lessons=[Lessons(number=1, order=1, title='Lesson', type='text', content={'text': 'Welcome.'})],
     )
+    if version == 2:
+        module.lessons.append(Lessons(order=2, **final_lesson()))
     db.session.add(module)
     db.session.flush()
     return module
@@ -212,6 +223,7 @@ def test_single_publication_reports_missing_recordings_and_links(admin_client, a
          'content': {'text': 'Welcome.', 'audio_text': 'Welcome.'}},
         {'number': 2, 'title': 'Second', 'type': 'text',
          'content': {'text': 'Old recording', 'audio_url': '/static/audio/existing.mp3'}},
+        final_lesson(3),
     ])
     module = import_v2_draft(data, admin_id=admin_user.id)['module']
     db.session.commit()
@@ -253,6 +265,69 @@ def test_single_publication_refuses_a_free_position_on_a_v1_level(admin_client, 
     assert response.status_code == 409
     assert 'Используйте замену уровня' in response.text
     assert old.is_published and not draft.is_published
+
+
+def test_level_publication_lists_all_invalid_final_tests_without_switching(admin_client):
+    level = CEFRLevel(code='A1', name='Beginner', order=0)
+    old = _module_in(level, 1)
+    ready = _module_in(level, 1, version=2)
+    missing = _module_in(level, 2, version=2)
+    missing.lessons.pop()
+    empty = _module_in(level, 3, version=2)
+    empty.lessons[-1].content = {'test_sections': [{'exercises': []}]}
+    db.session.commit()
+    updated_at = level.updated_at
+
+    response = admin_client.post(f'/admin/curriculum/levels/{level.id}/publication-v2',
+                                 data={'operation': 'replace'})
+    assert response.status_code == 409
+    assert 'A1.02: Нужен ровно один итоговый тест' in response.text
+    assert 'A1.03: В итоговом тесте недостаточно вопросов' in response.text
+    assert old.is_published and not any(module.is_published for module in (ready, missing, empty))
+    assert level.updated_at == updated_at
+    assert CoursePublicationAudit.query.count() == 0
+
+
+@pytest.mark.parametrize(('problem', 'message'), [
+    ('missing', 'Нужен ровно один итоговый тест (final_test). Найдено: 0.'),
+    ('duplicate', 'Нужен ровно один итоговый тест (final_test). Найдено: 2.'),
+    ('empty', 'В итоговом тесте недостаточно вопросов'),
+    ('ungradeable', 'В итоговом тесте недостаточно вопросов'),
+    ('filtered', 'В итоговом тесте недостаточно вопросов'),
+    ('impossible_order', 'В итоговом тесте недостаточно вопросов'),
+])
+def test_single_publication_requires_a_passable_final_test(admin_client, problem, message):
+    module = _module_in(CEFRLevel(code='A0', name='Pre-A1'), 1, version=2)
+    final = module.lessons[-1]
+    if problem == 'missing':
+        module.lessons.pop()
+    elif problem == 'duplicate':
+        module.lessons.append(Lessons(order=3, **final_lesson(3)))
+    elif problem == 'empty':
+        final.content = {'sections': [{'questions': []}]}
+    elif problem == 'ungradeable':
+        final.content = {'questions': [*final.content['test_sections'][0]['exercises'], {
+            'type': 'multiple_choice', 'question': 'Choose a greeting.',
+            'options': ['Hi', 'Hello'], 'correct': 'Goodbye',
+        }]}
+    elif problem == 'filtered':
+        final.content = {'exercises': [{
+            'type': 'fill_in_blank', 'question': 'Fill in the blank.', 'correct': 'Hello',
+        }]}
+    else:
+        final.content = {'questions': [{
+            'type': 'ordering', 'question': 'Put the words in order.',
+            'words': ['like tea', 'I really'], 'correct': 'I like tea really.',
+        }]}
+    db.session.commit()
+
+    catalog = admin_client.get(f'/admin/curriculum/modules?level_id={module.level_id}')
+    assert message in catalog.text and 'Проверить · 0/0' in catalog.text
+    audio = admin_client.get(f'/admin/curriculum/modules/{module.id}/audio-v2')
+    assert 'Блокеры публикации' in audio.text and message in audio.text
+    response = admin_client.post(f'/admin/curriculum/modules/{module.id}/publish-v2')
+    assert response.status_code == 409 and f'A0.01: {message}' in response.text
+    assert not module.is_published and CoursePublicationAudit.query.count() == 0
 
 
 def test_level_switch_requires_entries_coursewide_and_rolls_back_without_progress_loss(
@@ -402,7 +477,7 @@ def test_unbound_audio_requires_a_choice_and_manual_binding_survives_reimport_an
     data = authored_module(audio_todo=[{'kind': 'text', 'text': 'Different recording text.'}], lessons=[{
         'number': 1, 'title': 'Optional recording', 'type': 'text',
         'content': {'text': 'A place for the recording.', 'audio_url': None},
-    }])
+    }, final_lesson()])
     module = import_v2_draft(data, admin_id=admin_user.id)['module']
     url = f'/admin/curriculum/modules/{module.id}/audio-v2'
     publish = f'/admin/curriculum/modules/{module.id}/publish-v2'
@@ -420,9 +495,14 @@ def test_unbound_audio_requires_a_choice_and_manual_binding_survives_reimport_an
     response = admin_client.post(publish)
     assert response.status_code == 409 and 'файл есть, но не привязан' in response.text
     assert choose('unused').status_code == 400
-    token = next(iter(course_audio_report(module, include_choices=True).choices[1]))
-    assert token in admin_client.get(url).text
-    assert choose(token).status_code == 302
+    imported = admin_client.post('/admin/curriculum/v2/import', data={'file': upload_json(data, 'A1.01.json')})
+    assert imported.status_code == 200 and 'Обновлён черновик' in imported.text
+    form = BeautifulSoup(imported.data, 'html.parser').select_one('form:has([name=operation][value=binding])')
+    assert form['method'] == 'post' and form['action'] == url
+    token = form.select_one('select[name=place] option:not([value=""]):not([value=unused])')['value']
+    fields = {field['name']: field.get('value', '') for field in form.select('input[name]')}
+    saved = admin_client.post(form['action'], data={**fields, 'place': token})
+    assert saved.status_code == 302 and saved.location == url
     first_url = module.lessons[0].content['audio_url']
     assert module.course_audio_overrides['1']['place'] == token
 

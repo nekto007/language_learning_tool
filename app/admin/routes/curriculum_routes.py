@@ -15,7 +15,9 @@ from sqlalchemy.orm import contains_eager, load_only, selectinload
 from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_audio import change_audio_binding, course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
-from app.admin.services.curriculum_publication import PublicationError, change_level_publication, publish_v2_module
+from app.admin.services.curriculum_publication import (
+    PublicationError, change_level_publication, final_test_publication_blocker, publish_v2_module,
+)
 from app.admin.services.curriculum_v2_import import draft_key, import_v2_draft, lock_curriculum_level
 from app.admin.utils.decorators import admin_required
 from app.admin.utils.request_validators import escape_like
@@ -111,6 +113,7 @@ def import_v2_modules():
             try:
                 result = import_v2_draft(data, admin_id=current_user.id)
                 module_id = result['module'].id
+                final_test_blocker = final_test_publication_blocker(result['module'])
                 log_admin_action(
                     current_user.id, 'curriculum.v2.import', 'module', module_id, required=True,
                 )
@@ -123,7 +126,10 @@ def import_v2_modules():
                 logger.exception('Could not import curriculum draft %s', key)
                 errors.append(f'{filename}: не удалось сохранить черновик.')
             else:
-                results.append({**result, 'module_id': module_id, 'filename': filename})
+                results.append({
+                    **result, 'module_id': module_id, 'filename': filename,
+                    'final_test_blocker': final_test_blocker,
+                })
 
     return render_template('admin/curriculum/import_v2.html', results=results, errors=errors)
 
@@ -181,8 +187,9 @@ def module_v2_audio(module_id):
             flash(f'Загружены слоты {", ".join(f"{slot:02d}" for slot in slots)}.', 'success')
             return redirect(url_for('admin_curriculum.module_v2_audio', module_id=module_id))
     return render_template(
-        'admin/curriculum/audio_v2.html', module=module,
+        'admin/curriculum/audio_v2.html', module=module, module_id=module_id,
         audio=course_audio_report(module, include_choices=True), errors=errors,
+        final_test_blocker=final_test_publication_blocker(module),
     ), 400 if errors else 200
 
 
@@ -251,17 +258,19 @@ def render_module_list(level_id=None, *, errors=()) -> str:
         module.lesson_count = lesson_count
         modules.append(module)
     v2_ids = [module.id for module in modules if module.curriculum_version == 2]
-    audio_reports = {
-        module.id: course_audio_report(module)
-        for module in Module.query.filter(Module.id.in_(v2_ids)).options(
+    v2_modules = (
+        Module.query.filter(Module.id.in_(v2_ids)).options(
             selectinload(Module.lessons), selectinload(Module.audio_assets),
-        )
-    } if v2_ids else {}
+        ).all() if v2_ids else []
+    )
+    audio_reports = {module.id: course_audio_report(module) for module in v2_modules}
+    final_test_blockers = {module.id: final_test_publication_blocker(module) for module in v2_modules}
     levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
     selected_level = next((level for level in levels if level.id == level_id), None)
     return render_template(
         'admin/curriculum/module_list.html', modules=modules, levels=levels, level_id=level_id,
-        audio_reports=audio_reports, selected_level=selected_level, publication_errors=errors,
+        audio_reports=audio_reports, final_test_blockers=final_test_blockers,
+        selected_level=selected_level, publication_errors=errors,
         has_published_v2=any(module.curriculum_version == 2 and module.is_published for module in modules),
     )
 

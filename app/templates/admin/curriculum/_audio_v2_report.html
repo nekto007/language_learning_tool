@@ -1,4 +1,13 @@
 <p>Сопоставлено слотов: {{ audio.matched|length }} из {{ audio.slots|length }}. Файлов на диске: {{ audio.assets|length }}.</p>
+{% if audio.blockers or final_test_blocker %}
+<div class="alert alert-warning">
+    <p class="mb-1">Блокеры публикации</p>
+    <ul class="mb-0">
+        {% for problem in audio.blockers %}<li>{{ problem }}</li>{% endfor %}
+        {% if final_test_blocker %}<li>{{ final_test_blocker }}</li>{% endif %}
+    </ul>
+</div>
+{% endif %}
 {% if audio.slots %}
 <details class="mb-3" {% if show_slots %}open{% endif %}>
     <summary>Слоты и источники</summary>
@@ -25,12 +34,12 @@
             {% if index in audio.unbound_slots %}<span class="text-danger"> · файл не привязан</span>{% endif %}
             <div class="text-muted">{{ slot.text|truncate(160) }}</div>
             {% if index in audio.choices %}
-            <form method="post" class="my-2">
+            <form method="post" action="{{ url_for('admin_curriculum.module_v2_audio', module_id=module_id) }}" class="my-2">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="operation" value="binding">
                 <input type="hidden" name="slot" value="{{ index }}">
-                <label class="form-label" for="v2-place-{{ index }}">Место для слота №{{ '%02d'|format(index) }}</label>
-                <select class="form-select mb-2" id="v2-place-{{ index }}" name="place" required>
+                <label class="form-label" for="v2-place-{{ module_id }}-{{ index }}">Место для слота №{{ '%02d'|format(index) }}</label>
+                <select class="form-select mb-2" id="v2-place-{{ module_id }}-{{ index }}" name="place" required>
                     <option value="">Выберите действие</option>
                     {% for token, place in audio.choices[index].items() %}
                     <option value="{{ token }}"{% if index in audio.manual and place.key == audio.matched[index][0].key %} selected{% endif %}>
@@ -42,8 +51,8 @@
                     <option value="auto">Вернуть автоматическое сопоставление</option>
                     {% endif %}
                 </select>
-                <label class="form-label" for="v2-reason-{{ index }}">Причина, если запись не используется</label>
-                <input class="form-control mb-2" id="v2-reason-{{ index }}" name="reason" maxlength="500" value="{{ audio.unused.get(index, '') }}">
+                <label class="form-label" for="v2-reason-{{ module_id }}-{{ index }}">Причина, если запись не используется</label>
+                <input class="form-control mb-2" id="v2-reason-{{ module_id }}-{{ index }}" name="reason" maxlength="500" value="{{ audio.unused.get(index, '') }}">
                 <button class="btn btn-outline-primary btn-sm" type="submit">Сохранить</button>
             </form>
             {% endif %}

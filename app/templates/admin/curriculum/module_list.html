@@ -85,7 +85,7 @@
                         <th>Description</th>
                         <th width="100" class="text-center">Lessons</th>
                         <th>Версия и статус</th>
-                        <th>Аудио</th>
+                        <th>Готовность к публикации</th>
                         <th width="150" class="text-center">Actions</th>
                     </tr>
                 </thead>
@@ -120,8 +120,11 @@
                             {% if module.id in audio_reports %}
                             {% set audio = audio_reports[module.id] %}
                             <a href="{{ url_for('admin_curriculum.module_v2_audio', module_id=module.id) }}">
-                                {{ 'Готово' if not audio.blockers else 'Проверить' }} · {{ audio.assets|length }}/{{ audio.slots|length }}
+                                {{ 'Готово' if not audio.blockers and not final_test_blockers[module.id] else 'Проверить' }} · {{ audio.assets|length }}/{{ audio.slots|length }}
                             </a>
+                            {% if final_test_blockers[module.id] %}
+                            <div class="text-danger">{{ final_test_blockers[module.id] }}</div>
+                            {% endif %}
                             {% endif %}
                         </td>
                         <td class="text-center">
