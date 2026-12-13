@@ -151,6 +151,18 @@ def test_unpublished_snapshot_lesson_only_retains_completed_credit(published_rou
     assert result[0]['completed'] is True
 
 
+def test_learner_can_open_the_selected_lesson_before_course_entry(authenticated_client, published_route, test_user):
+    (first, second, _), _, _, _ = published_route
+    test_user.course_entry_module_id = second.id
+    fifth = first.lessons[4]
+    fifth.type = 'text'
+    db.session.flush()
+
+    response = authenticated_client.get(f'/learn/{fifth.id}/')
+    assert response.status_code == 200
+    assert fifth.title in response.text
+
+
 def bearer(user):
     from flask_jwt_extended import create_access_token
 

@@ -30,7 +30,7 @@ def _locked_modules(level_id):
 def _require_audio(level, modules):
     errors = [
         f'{level.code}.{module.number:02d}: {problem}'
-        for module in modules for problem in course_audio_report(module).blockers
+        for module in modules for problem in course_audio_report(module, bind=True).blockers
     ]
     if errors:
         raise PublicationError(*errors)
@@ -99,7 +99,7 @@ def change_level_publication(level_id, *, restore_v1=False):
 
 
 def publish_v2_module(module_id):
-    """Stage a single module publication at an available position."""
+    """Stage a single module publication on a level without published v1."""
     level_id = db.session.query(Module.level_id).filter_by(id=module_id, curriculum_version=2).scalar()
     if level_id is None:
         raise NotFound()
@@ -108,6 +108,8 @@ def publish_v2_module(module_id):
     module = next((candidate for candidate in modules if candidate.id == module_id), None)
     if module is None:
         raise NotFound()
+    if any(candidate.is_published and candidate.curriculum_version == 1 for candidate in modules):
+        raise PublicationError('На уровне есть опубликованные модули v1. Используйте замену уровня.')
     _require_audio(level, [module])
     _require_course_entries()
     publish = [candidate for candidate in modules if candidate.is_published or candidate.id == module_id]

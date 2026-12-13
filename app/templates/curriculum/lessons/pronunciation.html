@@ -35,7 +35,8 @@
       {% endif %}
 
       <div class="pronunciation-item__actions">
-        {% if item.get('audio_url') %}
+        {% set source = (item.audio_url or item.audio)|course_audio_src %}
+        {% if source %}
         <button
           class="btn btn-sm btn-outline"
           type="button"
@@ -45,8 +46,7 @@
           <i class="fas fa-volume-up"></i> {{ _('Послушать') }}
         </button>
         <audio id="audio-{{ loop.index0 }}" preload="none">
-          <source src="{{ item.audio_url }}" type="audio/mpeg">
-          <source src="{{ item.audio_url }}" type="audio/ogg">
+          <source src="{{ source }}">
         </audio>
         {% endif %}
 
@@ -88,6 +88,16 @@
     {% endfor %}
 
   </div>
+
+  {% for exercise in lesson.content.get('exercises', []) %}
+    {% set source = (exercise.audio_url or exercise.audio)|course_audio_src %}
+    {% if source %}
+    <article class="lesson-shell__card">
+      <p>{{ exercise.question or exercise.prompt }}</p>
+      <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать запись') }}"></audio>
+    </article>
+    {% endif %}
+  {% endfor %}
 
   <div class="lesson-shell__actions pronunciation-actions">
     <button

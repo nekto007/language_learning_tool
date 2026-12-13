@@ -91,9 +91,9 @@ def test_admin_batch_import_with_real_a1_and_a0_fixture(admin_client, admin_user
     assert vocabulary.content['starter'] == real_module['module']['lessons'][0]['content']['starter']
     from app.admin.services.curriculum_audio import course_audio_report
     audio = course_audio_report(a1)
-    assert len(audio.slots) == 21 and len(audio.matched) == 16
-    assert sorted(audio.slots.keys() - audio.matched.keys()) == [6, 12, 14, 16, 18]
-    assert 'Сопоставлено слотов: 16 из 21' in response.text
+    assert len(audio.slots) == 21 and len(audio.matched) == 20
+    assert sorted(audio.slots.keys() - audio.matched.keys()) == [6]
+    assert 'Сопоставлено слотов: 20 из 21' in response.text
     assert AdminAuditLog.query.filter_by(action='curriculum.v2.import', admin_id=admin_user.id).count() == 2
 
 
@@ -242,6 +242,19 @@ def _publication_audit(action):
     return db.session.get(CoursePublicationAudit, log.id)
 
 
+def test_single_publication_refuses_a_free_position_on_a_v1_level(admin_client, admin_user):
+    level = CEFRLevel(code='A1', name='Beginner', order=1)
+    old = _module_in(level, 1)
+    db.session.add(old)
+    db.session.flush()
+    draft = import_v2_draft(authored_module(number=22), admin_id=admin_user.id)['module']
+
+    response = admin_client.post(f'/admin/curriculum/modules/{draft.id}/publish-v2')
+    assert response.status_code == 409
+    assert 'Используйте замену уровня' in response.text
+    assert old.is_published and not draft.is_published
+
+
 def test_level_switch_requires_entries_coursewide_and_rolls_back_without_progress_loss(
     admin_client, admin_user, test_user,
 ):
@@ -261,13 +274,13 @@ def test_level_switch_requires_entries_coursewide_and_rolls_back_without_progres
 
     url = f'/admin/curriculum/levels/{level.id}/publication-v2'
     assert find_next_lesson_state(test_user.id, db)[0].id == old.lessons[1].id
-    for target, data in [
-        (url, {'operation': 'replace'}),
-        (f'/admin/curriculum/modules/{new.id}/publish-v2', {}),
+    for target, data, message in [
+        (url, {'operation': 'replace'}, 'Сначала перенос учеников'),
+        (f'/admin/curriculum/modules/{new.id}/publish-v2', {}, 'Используйте замену уровня'),
     ]:
         response = admin_client.post(target, data=data)
         assert response.status_code == 409
-        assert 'Сначала перенос учеников' in response.text
+        assert message in response.text
         assert old.is_published and not new.is_published
     assert AdminAuditLog.query.filter_by(action='curriculum.v2.replace_level').count() == 0
 
@@ -379,3 +392,179 @@ def test_tts_script_binds_labeled_slot_using_spoken_text(admin_client, admin_use
     updated = import_v2_draft(data, admin_id=admin_user.id)
     assert sorted(updated['audio'].matched) == [1]
     assert updated['module'].lessons[0].content['audio_url'] == asset.url
+
+
+def test_unbound_audio_requires_a_choice_and_manual_binding_survives_reimport_and_upload(
+    admin_client, admin_user, course_media,
+):
+    from app.admin.services.curriculum_audio import course_audio_report
+
+    data = authored_module(audio_todo=[{'kind': 'text', 'text': 'Different recording text.'}], lessons=[{
+        'number': 1, 'title': 'Optional recording', 'type': 'text',
+        'content': {'text': 'A place for the recording.', 'audio_url': None},
+    }])
+    module = import_v2_draft(data, admin_id=admin_user.id)['module']
+    url = f'/admin/curriculum/modules/{module.id}/audio-v2'
+    publish = f'/admin/curriculum/modules/{module.id}/publish-v2'
+
+    def upload():
+        return admin_client.post(url, data={
+            'source': 'Studio recording', 'license': 'Owned',
+            'file': (BytesIO(mp3_frames()), '01_text.mp3'),
+        })
+
+    def choose(place, reason=''):
+        return admin_client.post(url, data={'operation': 'binding', 'slot': 1, 'place': place, 'reason': reason})
+
+    assert upload().status_code == 302
+    response = admin_client.post(publish)
+    assert response.status_code == 409 and 'файл есть, но не привязан' in response.text
+    assert choose('unused').status_code == 400
+    token = next(iter(course_audio_report(module, include_choices=True).choices[1]))
+    assert token in admin_client.get(url).text
+    assert choose(token).status_code == 302
+    first_url = module.lessons[0].content['audio_url']
+    assert module.course_audio_overrides['1']['place'] == token
+
+    assert upload().status_code == 302
+    new_url = module.lessons[0].content['audio_url']
+    assert first_url != new_url and admin_client.get(new_url).data == mp3_frames()
+    import_v2_draft(data, admin_id=admin_user.id)
+    assert module.lessons[0].content['audio_url'] == new_url
+
+    data['module']['lessons'][0]['content']['text'] = 'The content has changed.'
+    report = import_v2_draft(data, admin_id=admin_user.id)['audio']
+    assert report.unbound_slots == [1] and not report.manual
+    assert choose(token).status_code == 400
+    assert choose('unused', 'Автор заменил этот пример.').status_code == 302
+    assert course_audio_report(module).unused == {1: 'Автор заменил этот пример.'}
+    assert admin_client.post(publish).status_code == 302
+    assert AdminAuditLog.query.filter_by(action='curriculum.v2.bind_audio').count() == 2
+
+
+def test_required_root_and_listening_questions_block_publication_even_without_slots(admin_client, admin_user):
+    data = authored_module(lessons=[
+        {'number': 1, 'title': 'Listen', 'type': 'listening_immersion', 'content': {'text': 'Good evening.'}},
+        {'number': 2, 'title': 'Final', 'type': 'final_test', 'content': {'test_sections': [{
+            'title': 'Listening', 'exercises': [{'type': 'listening_choice', 'question': 'What did you hear?',
+                                               'options': ['Hi', 'Bye'], 'correct': 'Hi', 'audio_text': 'Hi'}],
+        }]}},
+    ])
+    module = import_v2_draft(data, admin_id=admin_user.id)['module']
+    response = admin_client.post(f'/admin/curriculum/modules/{module.id}/publish-v2')
+    assert response.status_code == 409
+    assert 'Урок №1, content.audio_url: обязательная запись отсутствует' in response.text
+    assert 'Урок №2, content.test_sections[1].exercises[1].audio_url: обязательная запись отсутствует' in response.text
+
+
+def test_dialogue_review_audio_appears_only_in_checked_web_and_native_feedback(
+    admin_client, admin_user, course_media, monkeypatch,
+):
+    from flask_jwt_extended import create_access_token
+    from app.api import native_lessons
+
+    dialogue = 'A: What time is it?\nB: ___\nA: Thank you.'
+    data = authored_module(audio_todo=[
+        {'kind': 'dialogue', 'text': dialogue},
+        {'kind': 'dialogue', 'text': dialogue.replace('___', 'It is one.')},
+    ], lessons=[{
+        'number': 1, 'title': 'Dialogue', 'type': 'dialogue_completion_quiz',
+        'content': {'exercises': [{'type': 'dialogue_completion', 'dialogue': dialogue,
+                                  'options': ['It is one.', 'I am well.'], 'correct': 'It is one.'}]},
+    }])
+    module = import_v2_draft(data, admin_id=admin_user.id)['module']
+    response = admin_client.post(f'/admin/curriculum/modules/{module.id}/audio-v2', data={
+        'source': 'Studio recording', 'license': 'Owned',
+        'file': [(BytesIO(mp3_frames()), f'{index:02d}_dialogue.mp3') for index in (1, 2)],
+    })
+    assert response.status_code == 302
+    lesson = module.lessons[0]
+    row = lesson.content['exercises'][0]
+    prompt_url, review_url = row['audio_url'], row['review_audio_url']
+    assert prompt_url != review_url
+    for source in (prompt_url, review_url):
+        assert admin_client.get(source).data == mp3_frames()
+
+    monkeypatch.setattr(native_lessons, '_guard_plan', lambda _: 'curriculum')
+    admin_user.onboarding_completed = True
+    db.session.flush()
+    token = create_access_token(identity=str(admin_user.id), additional_claims={'auth_version': admin_user.auth_version()})
+    headers = {'Authorization': f'Bearer {token}'}
+    native_url = f'/api/native/lessons/{lesson.id}'
+    web_url = f'/curriculum/api/lesson/{lesson.id}/practice'
+    for url, query, method, request_headers in (
+        (native_url, '', '/check', headers),
+        (web_url, '?mode=course', '/round-check', {}),
+    ):
+        response = admin_client.get(url + query, headers=request_headers)
+        assert response.status_code == 200, (url, response.location, response.json)
+        assert review_url not in response.text
+        document = response.json['lesson']
+        question = document['questions'][0]
+        assert question['audio_url'] == prompt_url
+        body = {'session_token': document['session_token'], 'question_id': question['id'],
+                'answer': question['options'][0]['value']}
+        if method == '/round-check':
+            body['step'] = document['web_round']['step']
+        checked = admin_client.post(url + method + query, json=body, headers=request_headers)
+        assert checked.status_code == 200, checked.json
+        assert checked.json['feedback']['review_audio_url'] == review_url
+
+
+def test_bound_media_reaches_web_players_and_native_documents(admin_client, admin_user, course_media, monkeypatch):
+    from uuid import uuid4
+
+    from flask_jwt_extended import create_access_token
+
+    from app.api import native_cards, native_lessons
+
+    authored = [
+        ('grammar', {'title': 'Grammar reference', 'examples': [
+            {'english': 'He has a book.'}, {'english': 'She has a bag.'},
+        ]}, 'He has a book. She has a bag.', 'text'),
+        ('reading', {'text': {'lines': [{'text': 'They walked all the way home.'}]}},
+         'They walked all the way home.', 'text'),
+        ('pronunciation', {'items': [{'word': 'Can you hear me now?'}]}, 'Can you hear me now?', 'phrase'),
+        ('vocabulary', {'vocabulary': [{'english': 'a glass of milk', 'russian': 'стакан молока'}]},
+         'a glass of milk', 'phrase'),
+        ('card', {'cards': [{'front': 'a cup of tea', 'back': 'чашка чая'}]}, 'a cup of tea', 'phrase'),
+        ('final_test', {'test_sections': [{'title': 'Listening', 'exercises': [
+            {'type': 'listening_choice', 'question': 'When does she arrive?', 'options': ['Now', 'At six'],
+             'audio_text': 'I will see you at six.', 'correct': 'At six'},
+        ]}]}, 'I will see you at six.', 'text'),
+    ]
+    module = import_v2_draft(authored_module(
+        audio_todo=[{'kind': kind, 'text': text} for _, _, text, kind in authored],
+        lessons=[{'number': i, 'title': lesson_type, 'type': lesson_type, 'content': content}
+                 for i, (lesson_type, content, _, _) in enumerate(authored, 1)],
+    ), admin_id=admin_user.id)['module']
+    upload = admin_client.post(f'/admin/curriculum/modules/{module.id}/audio-v2', data={
+        'source': 'Studio recording', 'license': 'Owned',
+        'file': [(BytesIO(mp3_frames()), f'{i:02d}_{kind}.mp3')
+                 for i, (_, _, _, kind) in enumerate(authored, 1)],
+    })
+    assert upload.status_code == 302, upload.text
+    admin_user.onboarding_completed = True
+    db.session.flush()
+    monkeypatch.setattr(native_cards, '_guard_plan', lambda _: 'curriculum')
+    monkeypatch.setattr(native_lessons, '_guard_plan', lambda _: 'curriculum')
+    token = create_access_token(identity=str(admin_user.id), additional_claims={'auth_version': admin_user.auth_version()})
+    headers = {'Authorization': f'Bearer {token}'}
+
+    for lesson, asset in zip(sorted(module.lessons, key=lambda x: x.number),
+                             sorted(module.audio_assets, key=lambda x: x.slot), strict=True):
+        page = admin_client.get(f'/learn/{lesson.id}/')
+        assert page.status_code == 200 and admin_client.get(asset.url).data == mp3_frames(), lesson.type
+        native_path = f'/api/native/lessons/{lesson.id}'
+        if lesson.type in ('card', 'vocabulary'):
+            response = admin_client.post(native_path + '/cards/session', headers=headers,
+                                         json={'request_id': str(uuid4())})
+        else:
+            response = admin_client.get(native_path + ('/final-exam/v1' if lesson.type == 'final_test' else ''),
+                                        headers=headers)
+        assert response.status_code == 200 and asset.url in response.text, (lesson.type, response.json)
+        if lesson.type != 'final_test':
+            assert asset.url in page.text, lesson.type
+        else:
+            document = admin_client.get(f'/curriculum/api/lesson/{lesson.id}/practice/final-exam/v1?mode=course')
+            assert document.status_code == 200 and asset.url in document.text

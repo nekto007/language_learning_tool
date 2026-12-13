@@ -282,6 +282,14 @@
         {% for question in questions %}
           {% set question_index = loop.index0 %}
           <div class="question-card{% if plain_quiz %} grammar-lesson-card{% endif %}" id="question-{{ question_index }}" style="display: none;" data-index="{{ question_index }}">
+            {% set question_audio = question.get('audio_url') or question.get('audio') or (lesson.content.get('audio_url') if lesson.content is mapping else none) %}
+            {% if question_audio|course_audio_src %}
+              <div class="quiz-audio-player">
+                <button type="button" class="quiz-audio-btn" data-action="play-question-audio" data-audio-src="{{ question_audio|course_audio_src }}">
+                  <i class="fas fa-play"></i> {{ _('Прослушать') }}
+                </button>
+              </div>
+            {% endif %}
             {% if question.type in ['ordering', 'matching'] %}
               <h3 class="question-text">{{ question.get('instruction') }}</h3>
             {% endif %}
@@ -491,13 +499,7 @@
                 <h3 class="question-text">{{ listening_prompt }}</h3>
                 {{ question_support(question) }}
               {% endif %}
-              {% if question.get('audio') %}
-                <div class="quiz-audio-player">
-                  <button class="quiz-audio-btn" data-action="play-question-audio" data-audio-src="{{ question.get('audio') }}">
-                    <i class="fas fa-play"></i> {{ _('Прослушать') }}
-                  </button>
-                </div>
-              {% elif lesson.type == 'listening_quiz' %}
+              {% if not question_audio and lesson.type == 'listening_quiz' %}
                 <p class="text-secondary">{{ _('К этому вопросу нет аудиозаписи.') }}</p>
               {% endif %}
               <div class="answer-options">
@@ -1018,7 +1020,10 @@ window.QuizApp = {
   },
 
   showQuestion(index) {
-    document.querySelectorAll('.question-card').forEach(card => card.style.display = 'none');
+    document.querySelectorAll('.question-card').forEach(card => {
+      card.querySelectorAll('audio').forEach(player => player.pause());
+      card.style.display = 'none';
+    });
     const currentCard = document.getElementById(`question-${index}`);
     if (currentCard) {
       currentCard.style.display = 'block';
@@ -1315,6 +1320,14 @@ window.QuizApp = {
     }
 
     if (userAnswer?.writtenFeedback) window.AnswerDiff.append(textEl, userAnswer.writtenFeedback);
+    if (question.type === 'dialogue_completion' && question.review_audio_url) {
+      const review = document.createElement('audio');
+      review.controls = true;
+      review.preload = 'none';
+      review.src = question.review_audio_url;
+      review.setAttribute('aria-label', '{{ _("Прослушать полный диалог") }}');
+      textEl.appendChild(review);
+    }
 
     // The spoken sentence is answer feedback, separate from the displayed
     // question/statement. Its meaning must not become a pre-answer hint.
@@ -1689,14 +1702,8 @@ function playQuestionAudio(audioFile, button) {
   button.disabled = true;
 
   // Extract filename from [sound:...] format if needed
-  let audioPath = audioFile;
-  const soundMatch = audioFile.match(/\[sound:([^\]]+)\]/);
-  if (soundMatch) {
-    audioPath = soundMatch[1];
-  }
-
   // Play audio
-  const audio = new Audio(`/static/audio/${audioPath}`);
+  const audio = new Audio(audioFile);
 
   audio.onended = () => {
     button.innerHTML = '<i class="fas fa-redo"></i> Прослушать еще раз';
@@ -1704,7 +1711,7 @@ function playQuestionAudio(audioFile, button) {
   };
 
   audio.onerror = () => {
-    console.error('Error playing audio:', audioPath);
+    console.error('Error playing audio:', audioFile);
     button.innerHTML = '<i class="fas fa-redo"></i> Прослушать еще раз';
     button.disabled = false;
     // Fallback to simulation if audio file not found

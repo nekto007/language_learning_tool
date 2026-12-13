@@ -14,11 +14,39 @@
             {% else %}
                 · требуется файл
             {% endif %}
-            {% if index in audio.ambiguous %} · неоднозначный текст
+            {% if index in audio.unused %} · запись не используется · {{ audio.unused[index] }}
+            {% elif index in audio.ambiguous %} · неоднозначное сопоставление
             {% elif index not in audio.matched %} · место в уроке не найдено
-            {% else %} · {% for place in audio.matched[index] %}{{ place.label }}{% if not loop.last %}; {% endif %}{% endfor %}
+            {% else %}
+                {% if index in audio.fuzzy %} · автоматически, проверьте{% endif %}
+                {% if index in audio.manual %} · вручную{% endif %}
+                · {% for place in audio.matched[index] %}{{ place.label }}{% if not loop.last %}, {% endif %}{% endfor %}
             {% endif %}
+            {% if index in audio.unbound_slots %}<span class="text-danger"> · файл не привязан</span>{% endif %}
             <div class="text-muted">{{ slot.text|truncate(160) }}</div>
+            {% if index in audio.choices %}
+            <form method="post" class="my-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="operation" value="binding">
+                <input type="hidden" name="slot" value="{{ index }}">
+                <label class="form-label" for="v2-place-{{ index }}">Место для слота №{{ '%02d'|format(index) }}</label>
+                <select class="form-select mb-2" id="v2-place-{{ index }}" name="place" required>
+                    <option value="">Выберите действие</option>
+                    {% for token, place in audio.choices[index].items() %}
+                    <option value="{{ token }}"{% if index in audio.manual and place.key == audio.matched[index][0].key %} selected{% endif %}>
+                        {{ place.label }}{% if place.preview %} · {{ place.preview|truncate(120) }}{% endif %}
+                    </option>
+                    {% endfor %}
+                    <option value="unused"{% if index in audio.unused %} selected{% endif %}>Запись не используется</option>
+                    {% if index in audio.manual or index in audio.unused %}
+                    <option value="auto">Вернуть автоматическое сопоставление</option>
+                    {% endif %}
+                </select>
+                <label class="form-label" for="v2-reason-{{ index }}">Причина, если запись не используется</label>
+                <input class="form-control mb-2" id="v2-reason-{{ index }}" name="reason" maxlength="500" value="{{ audio.unused.get(index, '') }}">
+                <button class="btn btn-outline-primary btn-sm" type="submit">Сохранить</button>
+            </form>
+            {% endif %}
         </li>
         {% endfor %}
     </ul>
@@ -35,7 +63,7 @@
     <summary>Места без записи ({{ audio.missing_places|length }})</summary>
     <ul class="mt-2">
         {% for place in audio.missing_places %}
-        <li>{{ place.label }}{% if place.text %} · {{ place.text|truncate(160) }}{% endif %}</li>
+        <li>{{ place.label }}{% if place in audio.required_places %} · обязательная запись{% endif %}{% if place.text %} · {{ place.text|truncate(160) }}{% endif %}</li>
         {% endfor %}
     </ul>
 </details>

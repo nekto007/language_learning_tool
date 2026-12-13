@@ -566,8 +566,11 @@ def _plan_entry_redirect(lesson: Lessons, *, completed: bool) -> Response | None
 
 def _course_entry_redirect(lesson: Lessons) -> Response | None:
     """Find the module's first unfinished lesson with ordinary course access."""
+    from app.curriculum.progression import user_course_floor
     from app.curriculum.service import current_course_lesson
 
+    if user_course_floor(current_user.id, db).skips(lesson.module):
+        return None
     current = current_course_lesson(lesson.module_id, current_user.id)
     if current is not None and current.id != lesson.id:
         return redirect(url_for('learn.lesson_by_id', lesson_id=current.id))

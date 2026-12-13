@@ -108,6 +108,7 @@ class Module(db.Model):
     title = Column(String(200), nullable=False)
     description = Column(Text)
     raw_content = Column(JSON)
+    course_audio_overrides = Column(JSON)
     prerequisites = Column(JSON)  # JSON array of prerequisite module IDs or conditions
     min_score_required = Column(Integer, default=PASSING_SCORE_PERCENT)  # Minimum score to unlock next module
     allow_skip_test = Column(Boolean, default=False)  # Allow skip test for this module

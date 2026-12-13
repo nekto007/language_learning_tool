@@ -13,7 +13,7 @@ from sqlalchemy import distinct, func, or_
 from sqlalchemy.orm import contains_eager, load_only, selectinload
 
 from app.admin.audit import CoursePublicationAudit, log_admin_action
-from app.admin.services.curriculum_audio import course_audio_report, stage_audio_batch
+from app.admin.services.curriculum_audio import change_audio_binding, course_audio_report, stage_audio_batch
 from app.admin.services.curriculum_import_service import CurriculumImportService
 from app.admin.services.curriculum_publication import PublicationError, change_level_publication, publish_v2_module
 from app.admin.services.curriculum_v2_import import draft_key, import_v2_draft, lock_curriculum_level
@@ -135,6 +135,22 @@ def module_v2_audio(module_id):
     errors = []
     if request.method == 'POST':
         try:
+            lock_curriculum_level(module.level_id)
+            module = (Module.query.filter_by(id=module_id, curriculum_version=2)
+                      .populate_existing().with_for_update().one())
+            previous_blockers = set(course_audio_report(module).blockers) if module.is_published else set()
+            if request.form.get('operation') == 'binding':
+                change_audio_binding(
+                    module, request.form.get('slot', type=int), request.form.get('place', ''),
+                    request.form.get('reason', ''),
+                )
+                _check_published_audio_change(module, previous_blockers)
+                log_admin_action(
+                    current_user.id, 'curriculum.v2.bind_audio', 'module', module_id, required=True,
+                )
+                db.session.commit()
+                flash('Привязка аудио сохранена.', 'success')
+                return redirect(url_for('admin_curriculum.module_v2_audio', module_id=module_id))
             script = None
             script_file = request.files.get('tts_script')
             if script_file and script_file.filename:
@@ -144,14 +160,12 @@ def module_v2_audio(module_id):
                 script = json.load(script_file)
                 if not isinstance(script, dict):
                     raise ValueError('TTS-сценарий должен быть объектом JSON.')
-            lock_curriculum_level(module.level_id)
-            module = (Module.query.filter_by(id=module_id, curriculum_version=2)
-                      .populate_existing().with_for_update().one())
             with stage_audio_batch(
                 module, request.files.getlist('file'),
                 source=request.form.get('source', ''), license_name=request.form.get('license', ''),
                 source_url=request.form.get('source_url', ''), admin_id=current_user.id, script=script,
             ) as slots:
+                _check_published_audio_change(module, previous_blockers)
                 log_admin_action(
                     current_user.id, 'curriculum.v2.upload_audio', 'module', module_id, required=True,
                 )
@@ -167,8 +181,16 @@ def module_v2_audio(module_id):
             flash(f'Загружены слоты {", ".join(f"{slot:02d}" for slot in slots)}.', 'success')
             return redirect(url_for('admin_curriculum.module_v2_audio', module_id=module_id))
     return render_template(
-        'admin/curriculum/audio_v2.html', module=module, audio=course_audio_report(module), errors=errors,
+        'admin/curriculum/audio_v2.html', module=module,
+        audio=course_audio_report(module, include_choices=True), errors=errors,
     ), 400 if errors else 200
+
+
+def _check_published_audio_change(module, previous_blockers):
+    if module.is_published:
+        new_blockers = [problem for problem in course_audio_report(module).blockers if problem not in previous_blockers]
+        if new_blockers:
+            raise ValueError('Изменение нарушит воспроизведение опубликованного урока. ' + ' '.join(new_blockers))
 
 
 @curriculum_bp.post('/curriculum/levels/<int:level_id>/publication-v2')

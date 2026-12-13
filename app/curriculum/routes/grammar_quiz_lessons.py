@@ -534,7 +534,7 @@ def render_grammar_lesson(lesson):
             return jsonify(response_data)
 
     theory_topic = _resolve_grammar_theory(current_user.id, lesson)
-    authored_theory = guided_grammar_theory(lesson.content)
+    authored_theory = guided_grammar_theory(lesson.content, authored=lesson.module.curriculum_version == 2)
 
     return render_template(
         'curriculum/lessons/grammar.html',
@@ -638,7 +638,11 @@ def _quiz_display_context(lesson, questions: list[dict]) -> dict:
 
 def _sanitize_quiz_questions(cleaned_content: dict, lesson=None, *, shuffle_blanks: bool = True) -> None:
     """Sanitize and normalize quiz question content in-place."""
+    from app.api.native_content import media_url
+
     for question in cleaned_content['questions']:
+        if 'review_audio_url' in question:
+            question['review_audio_url'] = media_url(question['review_audio_url'])
         if lesson is not None:
             translated = question_translation(question)
             for field in ('question_ru', 'statement_ru', 'prompt_ru'):
@@ -1227,7 +1231,7 @@ def grammar_lesson(lesson_id):
             return jsonify(response_data)
 
     theory_topic = _resolve_grammar_theory(current_user.id, lesson)
-    authored_theory = guided_grammar_theory(lesson.content)
+    authored_theory = guided_grammar_theory(lesson.content, authored=lesson.module.curriculum_version == 2)
 
     return render_template(
         'curriculum/lessons/grammar.html',

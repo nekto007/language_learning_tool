@@ -22,7 +22,7 @@ PREVIOUS_REVISION = '20261213_sent_text_log'
 SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
 PR2_REVISION = '20261213_published_route'
-PR3_REVISION = '20261213_course_audio_script'
+PR3_REVISION = '20261213_course_audio_overrides'
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
 
@@ -222,10 +222,14 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             inspector = sa.inspect(conn)
                             assert not inspector.has_table('course_audio_assets')
                             assert not inspector.has_table('admin_course_publication_audit')
+                            assert 'course_audio_overrides' not in {col['name'] for col in inspector.get_columns('modules')}
                         upgrade(directory=MIGRATIONS, revision='head')
                         with engine.connect() as conn:
                             assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR3_REVISION
                             assert sa.inspect(conn).has_table('course_audio_assets')
+                            assert 'course_audio_overrides' in {
+                                col['name'] for col in sa.inspect(conn).get_columns('modules')
+                            }
                         with engine.begin() as conn:
                             conn.execute(sa.text("""
                                 INSERT INTO modules (id, level_id, number, curriculum_version, publication_status)

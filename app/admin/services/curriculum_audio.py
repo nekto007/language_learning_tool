@@ -4,6 +4,7 @@ from contextlib import contextmanager, ExitStack
 from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
+import json
 import logging
 from pathlib import Path, PurePosixPath
 import re
@@ -17,11 +18,13 @@ from flask import current_app
 from werkzeug.datastructures import FileStorage
 
 from app.admin.services.curriculum_audio_matching import (
-    URL_FIELDS, audio_places, audio_slots, content_nodes, match_audio_places, normalize_transcript, tts_transcripts,
+    URL_FIELDS, allows_manual_binding, audio_places, audio_slots, content_nodes, match_audio_places,
+    normalize_transcript, tts_transcripts,
 )
 from app.curriculum.constants import COURSE_AUDIO_PREFIX
 from app.curriculum.models import CourseAudioAsset
 from app.curriculum.mp3_duration import mp3_duration_ms
+from app.utils.audio import parse_audio_filename
 from app.utils.db import db
 from app.utils.file_security import check_audio_mime_type, validate_audio_file_upload
 
@@ -34,7 +37,10 @@ _SLOT_FILENAME = re.compile(r'(\d{2,})_([a-z]+)\.mp3', re.IGNORECASE)
 
 
 def _signature(slot):
-    fields = (slot.get('kind', ''), normalize_transcript(slot.get('text')), str(bool(slot.get('native_speaker'))))
+    fields = (
+        slot.get('kind', ''), normalize_transcript(slot.get('text'), strip_labels=False),
+        str(bool(slot.get('native_speaker'))),
+    )
     return sha256('\n'.join(fields).encode()).hexdigest()
 
 
@@ -50,7 +56,7 @@ def _audio_path(url):
     if not isinstance(url, str):
         return None
     try:
-        parts = urlsplit(url)
+        parts = urlsplit(parse_audio_filename(url))
         path = unquote(parts.path)
     except ValueError:
         return None
@@ -76,34 +82,86 @@ def _file_exists(url, *, size=None):
         return False
 
 
+def _place_id(place):
+    text = place.texts or tuple(
+        place.node.get(key) for key in ('question', 'prompt', 'context', 'instruction', 'title')
+    )
+    return sha256(json.dumps((place.key, text), ensure_ascii=False).encode()).hexdigest()
+
+
 @dataclass
 class AudioReport:
     slots: dict
     assets: dict
     matched: dict
+    fuzzy: set
     ambiguous: set
+    manual: set
+    unused: dict
     missing_slots: list
+    unbound_slots: list
     missing_places: list
+    required_places: list
     broken_links: list
+    choices: dict
 
     @property
     def blockers(self):
         return [
             *(f'Слот №{index:02d} ({self.slots[index]["kind"]}) без актуального файла'
               for index in self.missing_slots),
+            *(f'Слот №{index:02d} ({self.slots[index]["kind"]}): файл есть, но не привязан к уроку'
+              for index in self.unbound_slots),
+            *(f'{place.label}: обязательная запись отсутствует' for place in self.required_places),
             *self.broken_links,
         ]
 
 
-def course_audio_report(module, *, bind=False):
+def _manual_decisions(module, slots, places, transcripts):
+    available = {_place_id(place): place for place in places}
+    reviews = {place.key[:2]: place for place in places if place.field == 'review_audio_url'}
+    manual, unused, occupied = {}, {}, set()
+    for i, slot in slots.items():
+        override = (module.course_audio_overrides or {}).get(str(i), {})
+        if override.get('signature') != _signature(slot) or override.get('text') != slot.get('text'):
+            continue
+        if reason := override.get('reason'):
+            unused[i] = reason
+        elif (place := available.get(override.get('place'))) is not None and place.key not in occupied:
+            if allows_manual_binding(slot, transcripts.get(i), place, reviews.get(place.key[:2])):
+                manual[i] = [place]
+                occupied.add(place.key)
+    return manual, unused, occupied
+
+
+def _required_without_audio(missing, places, lesson_types):
+    by_lesson = {}
+    for place in places:
+        if place.required:
+            by_lesson.setdefault(place.lesson_number, []).append(place)
+    missing_keys = {place.key for place in missing}
+    required = []
+    for lesson_number, positions in by_lesson.items():
+        unfilled = [place for place in positions if place.key in missing_keys]
+        if lesson_types[lesson_number] in {'listening_quiz', 'audio_fill_blank'}:
+            # A shared recording or a complete set of item clips covers the lesson.
+            root = next(place for place in positions if place.path == 'content')
+            others = [place for place in positions if place is not root]
+            if root not in unfilled or others and len(unfilled) == 1:
+                continue
+        required.extend(unfilled)
+    return required
+
+
+def course_audio_report(module, *, bind=False, include_choices=False):
     """Report readiness and optionally bind current files to authored positions."""
     slots = audio_slots(module.raw_content)
-    current_assets = {
+    matching_assets = {
         asset.slot: asset for asset in module.audio_assets
         if asset.slot in slots and asset.slot_signature == _signature(slots[asset.slot])
     }
     assets = {
-        index: asset for index, asset in current_assets.items()
+        index: asset for index, asset in matching_assets.items()
         if _file_exists(asset.url, size=asset.size_bytes)
     }
     prefix = _module_prefix(module.id)
@@ -114,8 +172,14 @@ def course_audio_report(module, *, bind=False):
     places = [
         place for lesson in lessons for place in audio_places(lesson.number, lesson.type, contents[lesson.number])
     ]
-    transcripts = {index: asset.spoken_text for index, asset in current_assets.items() if asset.spoken_text}
-    matched, ambiguous = match_audio_places(slots, places, transcripts)
+    transcripts = {index: asset.spoken_text for index, asset in matching_assets.items() if asset.spoken_text}
+    manual, unused, occupied = _manual_decisions(module, slots, places, transcripts)
+    auto = match_audio_places(
+        {i: slot for i, slot in slots.items() if i not in manual and i not in unused},
+        [place for place in places if place.key not in occupied],
+        transcripts,
+    )
+    matched = {**auto.matched, **manual}
 
     if bind:
         for content in contents.values():
@@ -124,8 +188,7 @@ def course_audio_report(module, *, bind=False):
                     if isinstance(node.get(field), str) and node[field].startswith(prefix):
                         node[field] = None
         for index, positions in matched.items():
-            asset = assets.get(index)
-            if asset:
+            if asset := assets.get(index):
                 for place in positions:
                     place.node[place.field] = asset.url
         for lesson in lessons:
@@ -133,22 +196,69 @@ def course_audio_report(module, *, bind=False):
             if content != lesson.content:
                 lesson.content = content
 
-    missing_places = [place for place in places if not (place.node.get(place.field) or place.node.get('audio'))]
     loaded_urls = {asset.url for asset in assets.values()}
+
+    def playable(url):
+        return url in loaded_urls if isinstance(url, str) and url.startswith(prefix) else _file_exists(url)
+
+    missing = [place for place in places if not playable(place.url)]
+    unbound = sorted(
+        index for index, asset in assets.items() if index not in unused
+        and not any(place.url == asset.url for place in matched.get(index, ()))
+    )
     broken_links = []
     for lesson_number, content in contents.items():
         for path, node in content_nodes(content):
             for field in URL_FIELDS:
                 url = node.get(field)
-                if url and not (
-                    url in loaded_urls if isinstance(url, str) and url.startswith(prefix) else _file_exists(url)
-                ):
+                if url and not playable(url):
                     broken_links.append(f'Урок №{lesson_number}, {path}.{field}: файл не найден ({url})')
+    broken_links.extend(f'{place.label}: файл не найден ({place.url})'
+                        for place in missing if place.url and not place.node.get(place.field))
+
+    choices = {}
+    if include_choices:
+        available = {_place_id(place): place for place in missing
+                     if place.key not in occupied}
+        reviews = {place.key[:2]: place for place in places if place.field == 'review_audio_url'}
+        for i in slots:
+            if i in manual or i in unused or i in unbound or i in auto.fuzzy or i not in matched:
+                choices[i] = {
+                    token: place for token, place in available.items()
+                    if allows_manual_binding(slots[i], transcripts.get(i), place, reviews.get(place.key[:2]))
+                }
+                if i in manual or i in auto.fuzzy:
+                    choices[i].update((_place_id(place), place) for place in matched[i])
 
     return AudioReport(
-        slots, assets, dict(matched), ambiguous, sorted(slots.keys() - assets.keys()),
-        missing_places, broken_links,
+        slots, assets, matched, auto.fuzzy, auto.ambiguous, set(manual), unused,
+        sorted(slots.keys() - assets.keys()), unbound, missing,
+        _required_without_audio(missing, places, {lesson.number: lesson.type for lesson in lessons}),
+        broken_links, choices,
     )
+
+
+def change_audio_binding(module, index, choice, reason):
+    report = course_audio_report(module, include_choices=True)
+    if index not in report.choices:
+        raise ValueError('Этот слот недоступен для ручной привязки.')
+    overrides = dict(module.course_audio_overrides or {})
+    key = str(index)
+    slot = report.slots[index]
+    identity = {'signature': _signature(slot), 'text': slot['text']}
+    if choice == 'auto':
+        overrides.pop(key, None)
+    elif choice == 'unused':
+        reason = reason.strip()
+        if not 0 < len(reason) <= 500:
+            raise ValueError('Укажите причину, почему запись не используется (до 500 символов).')
+        overrides[key] = {**identity, 'reason': reason}
+    elif choice in report.choices[index]:
+        overrides[key] = {**identity, 'place': choice}
+    else:
+        raise ValueError('Место уже занято или изменилось. Обновите список.')
+    module.course_audio_overrides = overrides
+    course_audio_report(module, bind=True)
 
 
 def _sources(source, license_name, source_url):

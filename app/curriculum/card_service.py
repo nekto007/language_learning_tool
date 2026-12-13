@@ -62,6 +62,11 @@ def apply_lesson_card_context(cards, content):
             display.update(example=example_en, example_en=example_en, example_ru=example_ru,
                            examples=f'{example_en}|{example_ru}' if example_ru else example_en,
                            sentences=f'{example_en}<br>{example_ru}' if example_ru else example_en)
+        if len(english.split()) >= 2 and source.get('audio_url'):
+            from app.api.native_content import media_url
+
+            if audio := media_url(source['audio_url']):
+                display['audio_url'] = audio
         result.append(display)
     return result
 

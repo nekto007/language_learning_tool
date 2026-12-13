@@ -385,6 +385,7 @@ def grade_variant(row: dict, answer: str) -> dict:
 
 def _review(lesson: Lessons, questions: list[dict], answers: dict, feedback: list[dict],
             edition: FinalExamSession | None = None) -> list[dict]:
+    from app.api.native_content import media_url
     from app.api.native_lessons import _content
     from app.curriculum.answer_disputes import _question_evidence, _question_revision
 
@@ -402,6 +403,8 @@ def _review(lesson: Lessons, questions: list[dict], answers: dict, feedback: lis
         if source := question.get('audio_url'):
             item.update(audio_url=source, transcript=plain(row.get('transcript') or row.get('audio_text')),
                         translation=plain(row.get('translation')))
+        if row.get('type') == 'dialogue_completion' and (source := media_url(row.get('review_audio_url'))):
+            item['review_audio_url'] = source
         if question['input'] == 'match':
             from app.api.native_content import _pair
 

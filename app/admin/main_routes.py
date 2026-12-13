@@ -210,6 +210,8 @@ def import_curriculum():
 # Вспомогательные функции
 def import_curriculum_data(data) -> dict:
     logger.info("Начинаем импорт данных курса из JSON")
+    if data.get('curriculum_version', 1) != 1:
+        raise ValueError('Для версии v2 используйте импорт черновиков v2 в админке.')
 
     # Нормализация формата JSON (поддержка двух форматов)
     # Формат 1 (старый): {"level": "A1", "module": 6, "lessons": [...]}
@@ -217,6 +219,8 @@ def import_curriculum_data(data) -> dict:
     if 'module' in data and isinstance(data['module'], dict):
         # Новый формат - извлекаем данные из вложенного объекта
         module_data = data['module']
+        if module_data.get('curriculum_version', 1) != 1:
+            raise ValueError('Для версии v2 используйте импорт черновиков v2 в админке.')
         data = {
             'level': module_data.get('level'),
             'module': module_data.get('order') or module_data.get('number') or module_data.get('id'),
@@ -256,7 +260,7 @@ def import_curriculum_data(data) -> dict:
     # 2. Создаем или находим модуль
     module_number = data['module']
     module_description = data.get('description', '')
-    module = (Module.query.filter_by(level_id=level.id, number=module_number)
+    module = (Module.query.filter_by(level_id=level.id, number=module_number, curriculum_version=1)
               .populate_existing().with_for_update().first())
 
     if not module:

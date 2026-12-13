@@ -46,6 +46,8 @@
          {% if loop.index0 > 0 %}hidden{% endif %}>
     {% endif %}
     <div class="lesson-shell__card sentence-completion-item" id="item-{{ loop.index0 }}" data-index="{{ loop.index0 }}">
+      {% set source = (item.audio_url or item.audio)|course_audio_src %}
+      {% if source %}<audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать образец') }}"></audio>{% endif %}
       {% if item.context %}
       <div class="sentence-completion-context">
         <i class="fas fa-book-open"></i>

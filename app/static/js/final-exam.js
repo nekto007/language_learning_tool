@@ -396,7 +396,7 @@
           const card = node('article', null, 'exam-review-question');
           card.append(node('h3', `Задание ${Number(row.id) + 1}${row.section ? ' · ' + row.section : ''}`),
             node('p', row.prompt, 'exam-preserve'));
-          if (row.audio_url) audio(row.audio_url, card);
+          if (row.review_audio_url || row.audio_url) audio(row.review_audio_url || row.audio_url, card);
           const context = row.passage && !row.prompt.includes(row.passage) ? row.passage : null;
           for (const value of [context, row.transcript, row.translation]) {
             if (value) card.append(node('p', value, 'exam-preserve'));

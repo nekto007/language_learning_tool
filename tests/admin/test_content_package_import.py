@@ -66,6 +66,28 @@ def test_standalone_keeps_content_and_progress(db_session, stored: Lessons, test
     assert (progress.lesson_id, progress.score, progress.status) == (original_id, 88, 'completed')
 
 
+def test_module_package_and_v2_import_only_update_their_version(db_session, stored: Lessons, admin_user) -> None:
+    from app.admin.services.curriculum_v2_import import import_v2_draft
+
+    module = stored.module
+    v2_doc = _module(module.number, 'v2:final')
+    v2_doc['module'].update(title='V2 draft', curriculum_version=2)
+    draft = import_v2_draft(v2_doc, admin_id=admin_user.id)['module']
+    v1_doc = _module(module.number, stored.content['external_key'])
+    v1_doc['module']['title'] = 'V1 updated'
+    v1_doc['module']['lessons'][0]['order'] = stored.number
+    entries = [_entry('module', v1_doc)]
+    preview = preview_package(entries)
+    assert preview[0]['operation'] == 'update'
+    apply_package(entries, preview)
+    assert module.title == 'V1 updated' and module.is_published
+    assert draft.title == 'V2 draft' and not draft.is_published
+
+    v2_doc['module']['title'] = 'V2 updated'
+    assert import_v2_draft(v2_doc, admin_id=admin_user.id)['module'].id == draft.id
+    assert draft.title == 'V2 updated' and module.title == 'V1 updated'
+
+
 @pytest.mark.parametrize('change', ['answer', 'content', 'metadata'])
 def test_preview_rejects_changed_source_or_target(db_session, stored: Lessons, change: str) -> None:
     entries = [_entry('final', _final(stored.content['external_key']))]

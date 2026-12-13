@@ -61,7 +61,7 @@ def _build_display_cards_from_content(content: dict) -> list[dict]:
         if not front or not back:
             continue
 
-        audio = card.get('audio') or card.get('audio_url')
+        audio = card.get('audio_url') or card.get('audio')
         if card.get('get_download', True) in (False, None):
             audio = None
         audio_url = None
