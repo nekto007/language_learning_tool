@@ -737,6 +737,11 @@ def test_completed_legacy_level_still_counts_after_transfer(db_session, admin_us
     assert (eta['current_level'], eta['next_level'], eta['weeks_estimate']) == ('A2', 'B1', 0)
 
 
+def ordered(row):
+    # The relationship has no order_by; a reload may return lessons in any order.
+    return sorted(row.lessons, key=lambda lesson: lesson.number)
+
+
 def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_client, admin_user):
     a1 = module(level('A1', 0), 1, lesson_count=2)
     a2 = level('A2', 1)
@@ -748,11 +753,11 @@ def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_cl
         for name in ('lower', 'early', 'mid', 'custom', 'upper', 'finished')
     )
     mid.notify_in_app_achievements = False
-    complete(lower, a1.lessons[0])
-    complete(early, old[0].lessons[0], old[1].lessons[0])
+    complete(lower, ordered(a1)[0])
+    complete(early, ordered(old[0])[0], ordered(old[1])[0])
     for user in (mid, custom):
-        complete(user, old[0].lessons[0], old[1].lessons[0], old[2].lessons[0])
-    complete(upper, b1.lessons[0])
+        complete(user, ordered(old[0])[0], ordered(old[1])[0], ordered(old[2])[0])
+    complete(upper, ordered(b1)[0])
     complete(finished, *[lesson for mod in old for lesson in mod.lessons])
     db.session.flush()
     stats = UserStatistics(user_id=custom.id, total_xp=300, current_streak_days=8)
@@ -787,27 +792,27 @@ def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_cl
     ]
     assert a1.is_published and b1.is_published
     assert not any(mod.is_published for mod in old) and all(mod.is_published for mod in new)
-    assert find_next_lesson(lower.id, db).id == a1.lessons[1].id
-    complete(lower, a1.lessons[1])
+    assert find_next_lesson(lower.id, db).id == ordered(a1)[1].id
+    complete(lower, ordered(a1)[1])
     db.session.flush()
     g._request_cache = {}
-    assert find_next_lesson(lower.id, db).id == new[0].lessons[0].id
+    assert find_next_lesson(lower.id, db).id == ordered(new[0])[0].id
 
-    complete(lower, *new[0].lessons[:4])
-    complete(lower, new[0].lessons[-1], score=70)
+    complete(lower, *ordered(new[0])[:4])
+    complete(lower, ordered(new[0])[-1], score=70)
     db.session.flush()
     assert not CourseProgression(lower.id, db).allows(new[1])
-    LessonProgress.query.filter_by(user_id=lower.id, lesson_id=new[0].lessons[-1].id).one().set_score(90)
+    LessonProgress.query.filter_by(user_id=lower.id, lesson_id=ordered(new[0])[-1].id).one().set_score(90)
     db.session.flush()
     assert CourseProgression(lower.id, db).allows(new[1])
     g._request_cache = {}
-    assert find_next_lesson(lower.id, db).id == new[1].lessons[0].id
+    assert find_next_lesson(lower.id, db).id == ordered(new[1])[0].id
     db.session.commit()
 
     progress_before = [(row.id, row.status, row.score) for row in LessonProgress.query.order_by(LessonProgress.id)]
     notices = Notification.query.filter_by(type='course_updated').order_by(Notification.user_id).all()
     assert [row.user_id for row in notices] == [early.id, mid.id, custom.id]
-    assert notices[2].link == f'/learn/{new[2].lessons[0].id}/'
+    assert notices[2].link == f'/learn/{ordered(new[2])[0].id}/'
     assert notices[2].title == 'Курс обновился.'
     assert f'Вы продолжаете с модуля «{new[2].title}».' in notices[2].message
     batch = CourseTransferBatch.query.one()
