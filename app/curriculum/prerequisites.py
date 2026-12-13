@@ -53,9 +53,7 @@ def normalize_prerequisites(
             rewritten.append(entry)
             continue
 
-        targets = Module.query.filter_by(level_id=level_id)
-        if curriculum_version is not None:
-            targets = targets.filter_by(curriculum_version=curriculum_version)
+        targets = Module.query.filter_by(level_id=level_id, curriculum_version=curriculum_version or 1)
         if match:
             target = targets.filter_by(number=int(match.group(1))).first()
         elif isinstance(entry, dict) and entry.get('type') == 'module' and type(entry.get('id')) is int:

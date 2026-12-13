@@ -9,7 +9,10 @@ import unicodedata
 URL_FIELDS = ('audio_url', 'audio_clip_url')
 _ROOT_RECORDINGS = {'listening_immersion', 'dictation', 'shadow_reading', 'audio_fill_blank'}
 _SPEAKER = re.compile(r'(?m)^\s*[A-ZА-ЯЁ][\w-]*(?: [A-ZА-ЯЁ][\w-]*){0,2}:\s*')
-_PAUSE = re.compile(r'\[(?:пауза|pause)[^\]]*\]|_{2,}', re.IGNORECASE)
+_PAUSE = re.compile(
+    r'\[\s*(?:(?:пауза|pause)\b[^\]]*|\d+(?:[.,]\d+)?\s+секунд[^\]]*тишины)\]|_{2,}',
+    re.IGNORECASE,
+)
 _APOSTROPHES = str.maketrans('', '', "'’‘ʼ")
 _WORDS = re.compile(r'[^\W_]+', re.UNICODE)
 
@@ -19,7 +22,7 @@ def normalize_transcript(value):
         return ''
     text = unicodedata.normalize('NFKC', value)
     text = _SPEAKER.sub('', text)
-    text = _PAUSE.sub(' audio_pause ', text)
+    text = _PAUSE.sub(' audiopausemarker ', text)
     return ' '.join(_WORDS.findall(text.translate(_APOSTROPHES).casefold()))
 
 
@@ -85,13 +88,21 @@ def audio_places(lesson_number, lesson_type, content):
             or (lesson_type == 'dialogue_completion_quiz' and isinstance(node.get('dialogue'), list))
         )
         if expected:
-            yield AudioPlace(lesson_number, path, node, field, _transcript(node))
+            transcript = _transcript(node)
+            if not transcript and lesson_type == 'audio_fill_blank' and path == 'content':
+                items = node.get('items')
+                if isinstance(items, list) and all(isinstance(item, dict) for item in items):
+                    clips = [_transcript(item) for item in items]
+                    if all(clips):
+                        transcript = '\n'.join(clips)
+            yield AudioPlace(lesson_number, path, node, field, transcript)
 
 
-def match_audio_places(slots, places):
+def match_audio_places(slots, places, transcripts=None):
+    transcripts = transcripts or {}
     by_text = defaultdict(list)
     for index, slot in slots.items():
-        text = normalize_transcript(slot.get('text'))
+        text = normalize_transcript(transcripts.get(index, slot.get('text')))
         if text:
             by_text[text].append(index)
 
@@ -109,3 +120,39 @@ def match_audio_places(slots, places):
         elif indexes:
             ambiguous.update(indexes)
     return matches, ambiguous
+
+
+def tts_transcripts(script, module_code, slots):
+    """Read the speech and internal answer pauses from the TTS export."""
+    if not isinstance(script, dict) or script.get('module') != module_code or not isinstance(script.get('files'), list):
+        raise ValueError(f'Ожидается TTS-сценарий модуля {module_code} с массивом files.')
+    transcripts = {}
+    for entry in script['files']:
+        if not isinstance(entry, dict) or type(entry.get('index')) is not int:
+            raise ValueError('В каждой записи сценария требуется числовой index.')
+        index = entry['index']
+        slot = slots.get(index)
+        name = f'{index:02d}_{slot.get("kind")}.mp3' if slot else None
+        parts = entry.get('parts')
+        if not slot or entry.get('file') != name or index in transcripts or not isinstance(parts, list):
+            raise ValueError(f'Сценарий не соответствует слоту №{index:02d} модуля {module_code}.')
+
+        spoken = []
+        for part in parts:
+            if not isinstance(part, dict):
+                raise ValueError(f'{name}: элемент parts должен быть объектом JSON.')
+            if isinstance(part.get('text'), str) and part['text'].strip():
+                spoken.append(part['text'].strip())
+            elif type(part.get('pause_ms')) is int and part['pause_ms'] >= 0:
+                # The pilot uses 260/700 ms transitions and 1000 ms clip
+                # tails. Only a longer internal pause is an answer window.
+                if spoken and part['pause_ms'] >= 1500:
+                    spoken.append('[pause]')
+            else:
+                raise ValueError(f'{name}: для parts требуется text или pause_ms.')
+        while spoken and spoken[-1] == '[pause]':
+            spoken.pop()
+        if not spoken:
+            raise ValueError(f'{name}: сценарий не содержит текста записи.')
+        transcripts[index] = '\n'.join(spoken)
+    return transcripts

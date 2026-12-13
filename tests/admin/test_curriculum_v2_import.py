@@ -342,3 +342,37 @@ def test_first_a0_publication_and_cache_revision(admin_client, admin_user, monke
     assert published() == [] and get_site_setting(COURSE_REVISION_KEY) != first_revision
     assert admin_client.get('/courses/A0').status_code == 404
     published.cache_clear()
+
+
+def test_tts_script_binds_labeled_slot_using_spoken_text(admin_client, admin_user, course_media):
+    from app.curriculum.models import CourseAudioAsset
+
+    data = authored_module(level='A2', audio_todo=[
+        {'kind': 'dialogue', 'text': 'Lesson 1: the conversation with an answer gap'},
+    ], lessons=[{
+        'number': 1, 'title': 'Dialogue', 'type': 'text',
+        'content': {'text': 'A: What time?\nB: ___\nA: Thank you.', 'audio_url': None},
+    }])
+    module = import_v2_draft(data, admin_id=admin_user.id)['module']
+    url = f'/admin/curriculum/modules/{module.id}/audio-v2'
+    script = {'module': 'A2.01', 'files': [{
+        'index': 1,
+        'file': '01_dialogue.mp3',
+        'parts': [
+            {'speaker': 'A', 'text': 'What time?'}, {'pause_ms': 260},
+            {'pause_ms': 2000}, {'speaker': 'A', 'text': 'Thank you.'}, {'pause_ms': 1000},
+        ],
+    }]}
+    response = admin_client.post(url, data={
+        'source': 'ElevenLabs TTS', 'license': 'Starter, commercial',
+        'file': (BytesIO(mp3_frames()), '01_dialogue.mp3'),
+        'tts_script': upload_json(script, 'A2.01.json'),
+    })
+    assert response.status_code == 302
+    asset = CourseAudioAsset.query.one()
+    assert asset.spoken_text == 'What time?\n[pause]\nThank you.'
+    assert module.lessons[0].content['audio_url'] == asset.url
+
+    updated = import_v2_draft(data, admin_id=admin_user.id)
+    assert sorted(updated['audio'].matched) == [1]
+    assert updated['module'].lessons[0].content['audio_url'] == asset.url

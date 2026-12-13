@@ -135,13 +135,22 @@ def module_v2_audio(module_id):
     errors = []
     if request.method == 'POST':
         try:
+            script = None
+            script_file = request.files.get('tts_script')
+            if script_file and script_file.filename:
+                valid, error = validate_text_file_upload(script_file, allowed_extensions={'json'}, max_size_mb=1)
+                if not valid:
+                    raise ValueError(f'TTS-сценарий: {error}')
+                script = json.load(script_file)
+                if not isinstance(script, dict):
+                    raise ValueError('TTS-сценарий должен быть объектом JSON.')
             lock_curriculum_level(module.level_id)
             module = (Module.query.filter_by(id=module_id, curriculum_version=2)
                       .populate_existing().with_for_update().one())
             with stage_audio_batch(
                 module, request.files.getlist('file'),
                 source=request.form.get('source', ''), license_name=request.form.get('license', ''),
-                source_url=request.form.get('source_url', ''), admin_id=current_user.id,
+                source_url=request.form.get('source_url', ''), admin_id=current_user.id, script=script,
             ) as slots:
                 log_admin_action(
                     current_user.id, 'curriculum.v2.upload_audio', 'module', module_id, required=True,

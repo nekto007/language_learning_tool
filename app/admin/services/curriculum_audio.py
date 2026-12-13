@@ -17,7 +17,7 @@ from flask import current_app
 from werkzeug.datastructures import FileStorage
 
 from app.admin.services.curriculum_audio_matching import (
-    URL_FIELDS, audio_places, audio_slots, content_nodes, match_audio_places, normalize_transcript,
+    URL_FIELDS, audio_places, audio_slots, content_nodes, match_audio_places, normalize_transcript, tts_transcripts,
 )
 from app.curriculum.constants import COURSE_AUDIO_PREFIX
 from app.curriculum.models import CourseAudioAsset
@@ -98,10 +98,13 @@ class AudioReport:
 def course_audio_report(module, *, bind=False):
     """Report readiness and optionally bind current files to authored positions."""
     slots = audio_slots(module.raw_content)
-    assets = {
+    current_assets = {
         asset.slot: asset for asset in module.audio_assets
         if asset.slot in slots and asset.slot_signature == _signature(slots[asset.slot])
-        and _file_exists(asset.url, size=asset.size_bytes)
+    }
+    assets = {
+        index: asset for index, asset in current_assets.items()
+        if _file_exists(asset.url, size=asset.size_bytes)
     }
     prefix = _module_prefix(module.id)
     lessons = sorted(module.lessons, key=lambda lesson: (lesson.number, lesson.id))
@@ -111,7 +114,8 @@ def course_audio_report(module, *, bind=False):
     places = [
         place for lesson in lessons for place in audio_places(lesson.number, lesson.type, contents[lesson.number])
     ]
-    matched, ambiguous = match_audio_places(slots, places)
+    transcripts = {index: asset.spoken_text for index, asset in current_assets.items() if asset.spoken_text}
+    matched, ambiguous = match_audio_places(slots, places, transcripts)
 
     if bind:
         for content in contents.values():
@@ -216,12 +220,14 @@ def _remove_files(paths):
 
 
 @contextmanager
-def stage_audio_batch(module, files, *, source, license_name, source_url, admin_id):
+def stage_audio_batch(module, files, *, source, license_name, source_url, admin_id, script=None):
     """Stage a batch and keep new files only if the caller commits successfully."""
     files = [file for file in files if file.filename]
     if not files:
         raise ValueError('Выберите MP3-файлы или один ZIP-архив.')
     source, license_name, source_url = _sources(source, license_name, source_url)
+    slots = audio_slots(module.raw_content)
+    transcripts = tts_transcripts(script, f'{module.level.code}.{module.number:02d}', slots) if script is not None else {}
     root = _media_root() / 'curriculum-v2' / str(module.id)
     root.mkdir(parents=True, exist_ok=True)
     created = []
@@ -229,8 +235,10 @@ def stage_audio_batch(module, files, *, source, license_name, source_url, admin_
     try:
         with TemporaryDirectory(dir=root) as directory, ExitStack() as stack:
             staging = Path(directory)
-            uploads = _unpack(files, stack, staging)
-            slots = audio_slots(module.raw_content)
+            try:
+                uploads = _unpack(files, stack, staging)
+            except (BadZipFile, NotImplementedError, RuntimeError) as error:
+                raise ValueError('Не удалось прочитать ZIP-архив.') from error
             staged = list(_stage_files(uploads, staging, slots))
             if not staged:
                 raise ValueError('Пачка не содержит MP3-файлов.')
@@ -250,6 +258,7 @@ def stage_audio_batch(module, files, *, source, license_name, source_url, admin_
                         replaced.append(old_path)
                     asset.uploaded_at = db.func.now()
                 asset.slot_signature = _signature(slot)
+                asset.spoken_text = transcripts.get(index)
                 asset.url = _module_prefix(module.id) + name
                 asset.source = source
                 asset.license = license_name
@@ -260,9 +269,6 @@ def stage_audio_batch(module, files, *, source, license_name, source_url, admin_
             db.session.flush()
             course_audio_report(module, bind=True)
         yield sorted(index for index, _, _, _ in staged)
-    except (BadZipFile, NotImplementedError, RuntimeError) as error:
-        _remove_files(created)
-        raise ValueError('Не удалось прочитать ZIP-архив.') from error
     except Exception:
         _remove_files(created)
         raise

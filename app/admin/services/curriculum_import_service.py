@@ -330,6 +330,8 @@ class CurriculumImportService:
 
         # Сохраняем оригинальный JSON до нормализации (для raw_content)
         original_data = data
+        if data.get('curriculum_version', 1) != 1:
+            raise ValueError('Для версии v2 используйте импорт черновиков v2 в админке')
 
         # Нормализация формата JSON (поддержка двух форматов)
         # Формат 1 (старый): {"level": "A1", "module": 6, "lessons": [...]}

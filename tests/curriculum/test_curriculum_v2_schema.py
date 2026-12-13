@@ -22,7 +22,7 @@ PREVIOUS_REVISION = '20261213_sent_text_log'
 SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
 PR2_REVISION = '20261213_published_route'
-PR3_REVISION = '20261213_course_publication'
+PR3_REVISION = '20261213_course_audio_script'
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
 
@@ -211,7 +211,7 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         (entry_fk,) = inspector.get_foreign_keys('users')
                         assert entry_fk['constrained_columns'] == ['course_entry_module_id']
                         assert entry_fk['options'] == {'ondelete': 'SET NULL'}
-                        assert inspector.has_table('course_audio_assets')
+                        assert 'spoken_text' in {column['name'] for column in inspector.get_columns('course_audio_assets')}
                         assert 'details' in {column['name'] for column in inspector.get_columns('admin_audit_log')}
                     if cycle == 0:
                         downgrade(directory=MIGRATIONS, revision=PR2_REVISION)

@@ -19,6 +19,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label class="form-label" for="v2-audio-files">MP3-файлы NN_kind.mp3 или один ZIP с такими файлами</label>
     <input class="form-control mb-3" id="v2-audio-files" name="file" type="file" multiple required accept=".mp3,.zip">
+    <label class="form-label" for="v2-audio-script">TTS-сценарий модуля в JSON (если есть)</label>
+    <input class="form-control mb-3" id="v2-audio-script" name="tts_script" type="file" accept=".json">
     <label class="form-label" for="v2-audio-source">Источник всей пачки</label>
     <input class="form-control mb-3" id="v2-audio-source" name="source" required maxlength="200" value="{{ request.form.get('source', '') }}">
     <label class="form-label" for="v2-audio-license">Лицензия</label>

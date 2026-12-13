@@ -276,6 +276,7 @@ class CourseAudioAsset(db.Model):
     module_id = Column(Integer, ForeignKey('modules.id', ondelete='CASCADE'), nullable=False)
     slot = Column(Integer, nullable=False)
     slot_signature = Column(String(64), nullable=False)
+    spoken_text = Column(Text)
     url = Column(String(255), nullable=False, unique=True)
     source = Column(String(200), nullable=False)
     license = Column(String(200), nullable=False)
