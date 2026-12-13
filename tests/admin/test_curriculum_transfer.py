@@ -16,7 +16,7 @@ from app.auth.models import User
 from app.books.reading_session import UserReadingSession
 from app.curriculum.book_courses import BookCourse, BookCourseModule
 from app.curriculum.daily_lessons import DailyLesson, LessonCompletionEvent
-from app.curriculum.models import CEFRLevel, LessonAttempt, LessonProgress, Lessons, Module
+from app.curriculum.models import CEFRLevel, CourseLessonCompletion, LessonAttempt, LessonProgress, Lessons, Module
 from app.curriculum.navigation import find_next_lesson
 from app.curriculum.progression import CourseProgression
 from app.curriculum.security import check_lesson_access
@@ -486,13 +486,21 @@ def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_se
         for member in (user, second)
     ]
     db.session.add(batch)
+    complete(user, old.lessons[0], at=applied_at - timedelta(days=7))
+    complete(user, old.lessons[1], at=applied_at - timedelta(hours=1))
+    complete(user, *old.lessons[2:4], at=applied_at)
+    complete(user, old.lessons[4], at=applied_at + timedelta(days=7))
     lesson_attempt(user, old.lessons[0], applied_at - timedelta(days=7))
     lesson_attempt(user, old.lessons[1], applied_at - timedelta(hours=1))
     lesson_attempt(user, old.lessons[2], applied_at)
     lesson_attempt(user, old.lessons[3], applied_at)
     lesson_attempt(user, old.lessons[4], applied_at + timedelta(days=7))
+    lesson_attempt(user, old.lessons[1], applied_at, number=2)  # First completion was in the baseline window.
+    # A recorded pass without completed progress is activity only.
     lesson_attempt(second, old.lessons[0], applied_at + timedelta(days=2))
-    complete(second, old.lessons[1], at=applied_at + timedelta(days=6))
+    for lesson, lesson_type in zip(old.lessons[1:3], ('vocabulary', 'writing_prompt')):
+        lesson.type = lesson_type
+        complete(second, lesson, at=applied_at + timedelta(days=6))
     book_course = BookCourse(book_id=test_chapter.book_id, title='Reading course', level='A2')
     book_module = BookCourseModule(course=book_course, module_number=1, title='Reading module')
     book_lesson = DailyLesson(module=book_module, chapter=test_chapter, day_number=1, slice_number=1,
@@ -518,8 +526,8 @@ def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_se
 
     full = transfer_metrics(batch, now=applied_at + timedelta(days=7))
     assert full['learners'][user.id] == (2, 2, 1, 1, 2, 1, 1)
-    assert full['learners'][second.id] == (0, 0, 0, 4, 1, 0, 0)
-    assert full['totals'] == (2, 2, 1, 5, 3, 1, 1) and full['after_complete']
+    assert full['learners'][second.id] == (0, 0, 0, 4, 2, 0, 0)
+    assert full['totals'] == (2, 2, 1, 5, 4, 1, 1) and full['after_complete']
 
 
 def test_transfer_snapshots_survive_retries_and_late_events(admin_client, admin_user, monkeypatch):
@@ -544,6 +552,7 @@ def test_transfer_snapshots_survive_retries_and_late_events(admin_client, admin_
     user_id = user.id
 
     # Late data in the baseline window must not change the stored baseline.
+    complete(user, old.lessons[1], at=earlier - timedelta(days=1))
     lesson_attempt(user, old.lessons[1], earlier - timedelta(days=1))
     first = start + timedelta(hours=1)
     complete(user, new.lessons[0], at=first)
@@ -580,6 +589,7 @@ def test_transfer_snapshots_survive_retries_and_late_events(admin_client, admin_
     assert CourseTransferLearner.query.one().metrics_after == list(expected[3:])
 
     late = start + timedelta(days=4)
+    complete(user, new.lessons[1], at=late)
     lesson_attempt(user, new.lessons[1], late)
     db.session.add(Feedback(user_id=user_id, category='other', message='late', created_at=late))
     db.session.commit()
@@ -588,20 +598,30 @@ def test_transfer_snapshots_survive_retries_and_late_events(admin_client, admin_
     assert not frozen['snapshots_changed']
 
 
-def test_attempt_first_pass_is_kept_when_the_result_changes(db_session):
+def test_first_course_completion_is_transactional_and_survives_recompletion(db_session):
     old = module(level('A2', 1), 1)
-    user = learner('appeal')
-    submitted = datetime(2026, 1, 15, 12)
-    first = lesson_attempt(user, old.lessons[0], submitted)
-    appealed = lesson_attempt(user, old.lessons[1], submitted, passed=False)
+    user = learner('completion')
+    progress = LessonProgress(user=user, lesson=old.lessons[0], status='in_progress')
+    db.session.add(progress)
     db.session.flush()
-    assert first.first_passed_at == submitted and appealed.first_passed_at is None
 
-    appealed.passed = True
+    with db.session.begin_nested() as savepoint:
+        progress.status = 'completed'
+        db.session.flush()
+        assert CourseLessonCompletion.query.count() == 1
+        savepoint.rollback()
+    assert progress.status == 'in_progress'
+    assert CourseLessonCompletion.query.count() == 0
+
+    first = datetime(2026, 1, 15, 12)
+    progress.status = 'completed'
+    progress.completed_at = first
     db.session.flush()
-    credited = appealed.first_passed_at
-    assert credited > submitted
-    appealed.score = 100
-    first.score = 100
+    assert CourseLessonCompletion.query.one().completed_at == first
+
+    progress.status = 'in_progress'
     db.session.flush()
-    assert first.first_passed_at == submitted and appealed.first_passed_at == credited
+    progress.status = 'completed'
+    progress.completed_at = first + timedelta(days=1)
+    db.session.flush()
+    assert CourseLessonCompletion.query.one().completed_at == first

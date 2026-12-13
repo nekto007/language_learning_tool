@@ -23,6 +23,8 @@ from sqlalchemy import (
     inspect,
     tuple_,
 )
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import joinedload, relationship
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -479,6 +481,35 @@ def _initialize_lesson_progress_scores(mapper, connection, target):
         target.last_score = target.score
 
 
+class CourseLessonCompletion(db.Model):
+    """First completion of a course lesson, independent of progress and retries."""
+
+    __tablename__ = 'course_lesson_completions'
+    __table_args__ = (Index('idx_course_lesson_completions_user_completed', 'user_id', 'completed_at'),)
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    lesson_id = Column(Integer, primary_key=True)  # Keep the history if the lesson is deleted.
+    completed_at = Column(DateTime)  # Historical progress can have no recorded completion time.
+
+
+@event.listens_for(LessonProgress, 'after_insert')
+@event.listens_for(LessonProgress, 'after_update')
+def _record_course_lesson_completion(_mapper, connection, progress):
+    state = inspect(progress)
+    if not (state.pending or state.attrs.status.history.has_changes()) or progress.status != 'completed':
+        return
+
+    completed_at = progress.completed_at or datetime.now(timezone.utc)
+    if completed_at.tzinfo is not None:
+        completed_at = completed_at.astimezone(timezone.utc).replace(tzinfo=None)
+    table = CourseLessonCompletion.__table__
+    insert = sqlite_insert if connection.dialect.name == 'sqlite' else pg_insert
+    connection.execute(
+        insert(table).values(user_id=progress.user_id, lesson_id=progress.lesson_id, completed_at=completed_at)
+        .on_conflict_do_nothing(index_elements=[table.c.user_id, table.c.lesson_id])
+    )
+
+
 class LessonAttempt(db.Model):
     """Model tracking individual attempts at lessons for analytics"""
     __tablename__ = 'lesson_attempts'
@@ -496,7 +527,6 @@ class LessonAttempt(db.Model):
 
     score = Column(Float)  # Score achieved (0-100)
     passed = Column(Boolean)  # Whether passed (score >= passing_score)
-    first_passed_at = Column(DateTime)  # Write-once, including passes earned on appeal.
 
     # Detailed analytics
     mistakes = Column(JSON)  # Array of mistakes with question IDs and answers
@@ -564,16 +594,6 @@ class LessonAttempt(db.Model):
 
             delta = completed - started
             self.time_spent_seconds = int(delta.total_seconds())
-
-
-@event.listens_for(LessonAttempt, 'before_insert')
-@event.listens_for(LessonAttempt, 'before_update')
-def _record_first_attempt_pass(_mapper, _connection, attempt):
-    if attempt.first_passed_at is None and attempt.passed and attempt.completed_at is not None:
-        # A pass added by an answer dispute belongs to the day of the decision.
-        attempt.first_passed_at = (
-            attempt.completed_at if inspect(attempt).pending else datetime.now(timezone.utc).replace(tzinfo=None)
-        )
 
 
 class ListeningAttempt(db.Model):

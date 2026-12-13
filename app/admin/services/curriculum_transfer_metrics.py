@@ -8,7 +8,9 @@ from sqlalchemy.orm import selectinload
 from app.achievements.models import StreakEvent
 from app.books.reading_session import UserReadingSession
 from app.curriculum.daily_lessons import LessonCompletionEvent
-from app.curriculum.models import LessonAttempt, ListeningAttempt, PronunciationAttempt, UserWritingAttempt
+from app.curriculum.models import (
+    CourseLessonCompletion, LessonAttempt, ListeningAttempt, PronunciationAttempt, UserWritingAttempt,
+)
 from app.curriculum.transfer_models import CourseTransferBatch
 from app.daily_plan.models import DailyPlanLog
 from app.feedback.models import Feedback
@@ -43,10 +45,9 @@ def _bounds(user_column, timestamp_column, users, start, end):
     return user_column.in_(users), timestamp_column >= start, timestamp_column < end
 
 
-def _counts(user_column, timestamp_column, users, start, end, *, distinct=None):
-    count = func.count() if distinct is None else func.count(distinct.distinct())
+def _counts(user_column, timestamp_column, users, start, end):
     return dict(
-        db.session.query(user_column, count)
+        db.session.query(user_column, func.count())
         .filter(*_bounds(user_column, timestamp_column, users, start, end))
         .group_by(user_column).all()
     )
@@ -64,9 +65,8 @@ def _window(users, start, end):
                 timestamp = timestamp.astimezone(UTC).replace(tzinfo=None)
             days[user_id].add((timestamp - start).days)
 
-    # Each lesson counts once per learner in a window, regardless of passing retries.
     completions = _counts(
-        LessonAttempt.user_id, LessonAttempt.first_passed_at, users, start, end, distinct=LessonAttempt.lesson_id,
+        CourseLessonCompletion.user_id, CourseLessonCompletion.completed_at, users, start, end,
     )
     closed = _counts(DailyPlanLog.user_id, DailyPlanLog.secured_at, users, start, end)
     return {

@@ -360,6 +360,8 @@ class TestWritingPromptSubmitRoute:
         assert resp.status_code == 200
 
     def test_checklist_completion_marks_lesson_done(self, app, db_session, test_user, client):
+        from app.curriculum.models import CourseLessonCompletion
+
         lesson = _make_writing_lesson(db_session, min_words=5)
         _login(client, test_user)
         client.get(f"/learn/{lesson.id}/")
@@ -370,6 +372,8 @@ class TestWritingPromptSubmitRoute:
         ).first()
         assert progress is not None
         assert progress.status == "completed"
+        completion = CourseLessonCompletion.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+        assert completion.completed_at == progress.completed_at.replace(tzinfo=None)
 
     def test_not_enough_words_does_not_complete(self, app, db_session, test_user, client):
         lesson = _make_writing_lesson(db_session, min_words=50, level_code="B1")

@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -24,7 +25,10 @@ REVISION = '20261213_curriculum_v2_schema'
 PR2_REVISION = '20261213_published_route'
 PR3_REVISION = '20261213_course_audio_overrides'
 PR4_REVISION = '20261213_course_transfer_metrics'
-TRANSFER_TABLES = ('course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions', 'course_pin_checks')
+TRANSFER_TABLES = (
+    'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
+    'course_pin_checks', 'course_lesson_completions',
+)
 MIGRATIONS = str(Path(__file__).resolve().parents[2] / 'migrations')
 
 
@@ -196,12 +200,18 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                     conn.execute(sa.text("""INSERT INTO cefr_levels (code, name, "order") VALUES ('A1', 'A1', 0)"""))
                     conn.execute(sa.text('CREATE TABLE quiz_error_log (lesson_id INTEGER NOT NULL)'))
                     conn.execute(sa.text('CREATE TABLE admin_audit_log (id INTEGER PRIMARY KEY)'))
-                    conn.execute(sa.text(
-                        'CREATE TABLE lesson_attempts (id INTEGER PRIMARY KEY, passed BOOLEAN, completed_at TIMESTAMP)'
-                    ))
-                    conn.execute(sa.text(
-                        "INSERT INTO lesson_attempts VALUES (1, true, '2026-12-01 10:00'), (2, false, '2026-12-01 11:00')"
-                    ))
+                    conn.execute(sa.text("""
+                        CREATE TABLE lesson_progress (
+                            user_id INTEGER, lesson_id INTEGER, status TEXT, completed_at TIMESTAMP,
+                            PRIMARY KEY (user_id, lesson_id)
+                        )
+                    """))
+                    conn.execute(sa.text("""
+                        INSERT INTO lesson_progress VALUES
+                            (1, 1, 'completed', '2026-12-01 10:00'),
+                            (1, 2, 'in_progress', '2026-12-01 11:00'),
+                            (1, 3, 'completed', NULL)
+                    """))
 
                 config = Config()
                 config.set_main_option('script_location', MIGRATIONS)
@@ -225,10 +235,12 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             column['name'] for column in inspector.get_columns('admin_course_publication_audit')
                         } == {'audit_id', 'published_before', 'published_after'}
                         assert all(inspector.has_table(table) for table in TRANSFER_TABLES)
-                        assert 'first_passed_at' in {column['name'] for column in inspector.get_columns('lesson_attempts')}
-                        assert conn.execute(sa.text(
-                            'SELECT id, first_passed_at IS NOT NULL FROM lesson_attempts ORDER BY id',
-                        )).all() == [(1, True), (2, False)]
+                        assert inspector.get_pk_constraint('course_lesson_completions')['constrained_columns'] == [
+                            'user_id', 'lesson_id',
+                        ]
+                        assert conn.execute(sa.text("""
+                            SELECT user_id, lesson_id, completed_at FROM course_lesson_completions ORDER BY lesson_id
+                        """)).all() == [(1, 1, datetime(2026, 12, 1, 10)), (1, 3, None)]
                         assert {'metrics_before', 'metrics_after'} <= {
                             column['name'] for column in inspector.get_columns('course_transfer_learners')
                         }
@@ -243,7 +255,6 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             inspector = sa.inspect(conn)
                             assert not any(inspector.has_table(table) for table in TRANSFER_TABLES)
                             assert 'course_entry_is_pin' not in {col['name'] for col in inspector.get_columns('users')}
-                            assert 'first_passed_at' not in {col['name'] for col in inspector.get_columns('lesson_attempts')}
                             assert conn.execute(sa.text(
                                 'SELECT course_entry_module_id FROM users ORDER BY id',
                             )).all() == [(None,), (1,)]

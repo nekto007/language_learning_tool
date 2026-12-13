@@ -405,7 +405,7 @@ def test_vocabulary_only_offers_existing_recordings(app, db_session, test_user, 
 
 def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, client) -> None:
     from app.achievements.models import StreakEvent, UserStatistics
-    from app.curriculum.models import LessonGrade
+    from app.curriculum.models import CourseLessonCompletion, LessonAttempt, LessonGrade
     from app.study.models import UserCardDirection, UserWord
 
     known, fresh, old = [_unique(name) for name in ('known', 'fresh', 'old')]
@@ -437,6 +437,10 @@ def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, c
     assert result['next_lesson_title'] is None
     assert result['next_lesson_number'] is None
     progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+    completion = CourseLessonCompletion.query.filter_by(user_id=test_user.id, lesson_id=lesson.id)
+    first_completed_at = completion.one().completed_at
+    assert first_completed_at == progress.completed_at.replace(tzinfo=None)
+    assert not LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).count()
     assert progress.data['flipped_count'] == 1 and progress.data['cards_viewed'] == 3
     assert progress.data['_vocabulary_completion']['word_groups'] == {
         'familiar': sorted([known, old]), 'new': [fresh],
@@ -471,6 +475,7 @@ def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, c
     assert not BeautifulSoup(_get(app, client, lesson), 'html.parser').select_one('.vocabulary-card')
     assert client.get(url).get_json()['result'] == result
     db_session.expire_all()
+    assert completion.one().completed_at == first_completed_at
     assert UserStatistics.query.filter_by(user_id=test_user.id).one().total_xp == xp
     assert LessonGrade.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one().attempts_count == 1
     assert direction.repetitions == 3 and direction.next_review == due
