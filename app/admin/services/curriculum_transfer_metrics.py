@@ -24,6 +24,7 @@ _WINDOW = 7 * _DAY
 
 # Use the timestamp of each submission or session start, independent of later progress updates.
 _ACTIVITY_EVENTS = (
+    (CourseLessonCompletion.user_id, CourseLessonCompletion.completed_at),
     (LessonAttempt.user_id, LessonAttempt.completed_at),
     (LessonCompletionEvent.user_id, LessonCompletionEvent.created_at),
     (CardGradeEvent.user_id, CardGradeEvent.graded_at),

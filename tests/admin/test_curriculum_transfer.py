@@ -13,7 +13,7 @@ from app.achievements.models import StreakEvent, UserStatistics
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_pins import check_course_pins, pin_course_positions, preview_course_pins
 from app.admin.services.curriculum_publication import change_level_publication
-from app.admin.services.curriculum_transfer import apply_level_transfer, preview_level_transfer
+from app.admin.services.curriculum_transfer import apply_level_transfer, preview_level_transfer, rollback_level_transfer
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.admin.services.curriculum_v2_import import import_v2_draft
 from app.auth.models import User
@@ -146,6 +146,41 @@ def test_pins_preserve_live_route_and_plan_before_publishing_a0(db_session, admi
         following = find_next_lesson(user.id, db)
         assert (following.id if following else None) == before[user.id][0]
     assert find_next_lesson(fresh.id, db).id == a0.lessons[0].id
+
+
+@pytest.mark.parametrize('pinned_during_rollback', [False, True])
+def test_a0_republication_resumes_started_lessons(db_session, admin_user, pinned_during_rollback):
+    a0 = module(level('A0', -1), 1, version=2)
+    a1 = module(level('A1', 0), 1)
+    beginner = learner('returning-a0', 'A0')
+    existing = learner('existing-a1', 'A1')
+    complete(existing, a1.lessons[0])
+    db.session.flush()
+    existing.course_entry_module_id = a1.id
+    existing.course_entry_is_pin = True
+    first, following = sorted(a0.lessons, key=lambda lesson: lesson.number)[:2]
+
+    batch = apply_level_transfer(a0.level_id, admin_user.id, preview_level_transfer(a0.level).token, {})
+    assert find_next_lesson(beginner.id, db).id == first.id
+    complete(beginner, first)
+    g.pop('_request_cache', None)
+    assert find_next_lesson(beginner.id, db).id == following.id
+
+    rollback_level_transfer(batch.id, admin_user.id)
+    assert not a0.is_published
+    assert beginner.course_entry_module_id is None
+    assert find_next_lesson(beginner.id, db).module_id == a1.id
+    if pinned_during_rollback:
+        beginner.course_entry_module_id = a1.id
+        beginner.course_entry_is_pin = True
+
+    preview = preview_level_transfer(a0.level)
+    assert not preview.unpinned
+    assert [user.id for user in preview.resuming_a0] == [beginner.id]
+    new_batch = apply_level_transfer(a0.level_id, admin_user.id, preview.token, {})
+    assert not new_batch.learners
+    assert find_next_lesson(beginner.id, db).id == following.id
+    assert find_next_lesson(existing.id, db).module_id == a1.id
 
 
 def test_pin_preview_refuses_a_change_and_keeps_database_untouched(db_session, admin_user, monkeypatch):
@@ -342,20 +377,26 @@ def test_transfer_honors_a_new_starting_level_below_existing_progress(
     old, new = module(a2, 1), module(a2, 1, version=2)
     b1 = module(level('B1', 2), 1)
     user = learner('choose-a2', 'B1')
-    complete(user, old.lessons[0], b1.lessons[0])
+    complete(user, old.lessons[0])
     db.session.flush()
     user.course_entry_module_id = b1.id
     user.course_entry_is_pin = True
     user.placement_pending_level = 'A2'
     user.placement_pending_on = get_user_local_date(user.id, db)
+    start, _ = get_user_local_day_bounds(user.id, db)
+    evening_activity = start - timedelta(hours=2)
+    complete(user, b1.lessons[0], at=evening_activity)
     bank = PlacementBank(id='choose-a2', label='Placement', content={})
     db.session.add(bank)
     db.session.flush()
-    db.session.add(PlacementAttempt(
+    # A previous rollover can postpone activation beyond the originally scheduled day.
+    postponed = timedelta(days=1 if activate_before_preview else 0)
+    attempt = PlacementAttempt(
         user_id=user.id, bank_id=bank.id, mode='quick', status='completed',
-        result={'recommended_level': 'A2', 'effective_on': user.placement_pending_on.isoformat()},
-        applied_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1),
-    ))
+        result={'recommended_level': 'A2', 'effective_on': (user.placement_pending_on - postponed).isoformat()},
+        applied_at=evening_activity - postponed - timedelta(hours=1),
+    )
+    db.session.add(attempt)
     if activate_before_preview:
         activate_pending(user)
 
@@ -367,6 +408,7 @@ def test_transfer_honors_a_new_starting_level_below_existing_progress(
     batch = apply_level_transfer(a2.id, admin_user.id, preview.token, {})
     assert not batch.exempt_learners
     assert user.onboarding_level == 'A2' and user.placement_pending_level is None
+    assert datetime.fromisoformat(attempt.state['activated_at']) >= start
     assert user.course_entry_module_id == new.id and not user.course_entry_is_pin
     assert find_next_lesson(user.id, db).id == new.lessons[0].id
     assert LessonProgress.query.filter_by(user_id=user.id, status='completed').count() == 2
@@ -619,7 +661,7 @@ def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, oper
         g.pop('_request_cache', None)
 
 
-@pytest.mark.parametrize('operation', ['progress', 'submit'])
+@pytest.mark.parametrize('operation', ['progress', 'submit', 'read'])
 def test_submission_waiting_for_transfer_rejects_the_archived_lesson(app, monkeypatch, operation):
     engine = db.engine
     if engine.dialect.name != 'postgresql':
@@ -635,7 +677,8 @@ def test_submission_waiting_for_transfer_rejects_the_archived_lesson(app, monkey
     user.course_entry_module_id = old.id
     user.course_entry_is_pin = True
     legacy_lesson = old.lessons[1]
-    legacy_lesson.type = 'final_test'
+    if operation != 'read':
+        legacy_lesson.type = 'final_test'
     db.session.commit()
     admin_id, user_id, level_id = admin.id, user.id, target.id
     old_lesson_id = legacy_lesson.id
@@ -646,6 +689,8 @@ def test_submission_waiting_for_transfer_rejects_the_archived_lesson(app, monkey
         session['_fresh'] = True
 
     def submit(lesson_id):
+        if operation == 'read':
+            return client.post(f'/learn/{lesson_id}/', json={})
         body = {'status': 'in_progress'} if operation == 'progress' else {'answers': {}}
         return client.post(f'/curriculum/api/lesson/{lesson_id}/{operation}', json=body)
 
@@ -679,7 +724,7 @@ def test_submission_waiting_for_transfer_rejects_the_archived_lesson(app, monkey
         assert LessonAttempt.query.filter_by(user_id=user_id, lesson_id=old_lesson_id).count() == 0
         g.pop('_login_user', None)
         g.pop('_request_cache', None)
-        if operation == 'progress':
+        if operation != 'submit':
             assert submit(new_lesson_id).status_code == 200
     finally:
         db.session.rollback()
@@ -981,7 +1026,7 @@ def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_se
                                          created_at=applied_at + timedelta(days=3)))
     reading = (applied_at + timedelta(days=4)).replace(tzinfo=UTC).astimezone(timezone(timedelta(hours=3)))
     db.session.add(UserReadingSession(user_id=second.id, chapter_id=test_chapter.id, started_at=reading))
-    for offset, event_type in ((5, 'xp_linear'), (6, 'xp_referral'), (6, 'repaired')):
+    for offset, event_type in ((5, 'xp_linear'), (1, 'xp_referral'), (1, 'repaired')):
         when = applied_at + timedelta(days=offset)
         db.session.add(StreakEvent(user_id=second.id, event_type=event_type, event_date=when.date(),
                                    created_at=when, details={'source': 'exercise', 'xp': 5}))
@@ -998,8 +1043,8 @@ def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_se
 
     full = transfer_metrics(batch, now=applied_at + timedelta(days=7))
     assert full['learners'][user.id] == (2, 2, 1, 1, 2, 1, 1)
-    assert full['learners'][second.id] == (0, 0, 0, 4, 2, 0, 0)
-    assert full['totals'] == (2, 2, 1, 5, 4, 1, 1) and full['after_complete']
+    assert full['learners'][second.id] == (0, 0, 0, 5, 2, 0, 0)
+    assert full['totals'] == (2, 2, 1, 6, 4, 1, 1) and full['after_complete']
 
 
 def test_transfer_snapshots_survive_retries_and_late_events(admin_client, admin_user, monkeypatch):

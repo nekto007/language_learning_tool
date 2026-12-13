@@ -6,7 +6,7 @@ from typing import Dict, List, Optional
 
 from flask import has_request_context
 from flask_login import current_user
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, inspect
 from werkzeug.exceptions import HTTPException
 
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, QUIZ_LESSON_TYPES, get_lesson_passing_score
@@ -53,17 +53,34 @@ def _lock_progress_writer(user_id: int) -> None:
     """Keep retained writers behind the native independent-round transaction."""
     from app.auth.models import User
 
+    session = db.session()
+    transaction = session.get_nested_transaction() or session.get_transaction()
+    locked_transaction, locked_users = session.info.get('curriculum_progress_locks', (None, set()))
+    if transaction is not None and transaction is locked_transaction and user_id in locked_users:
+        return
+
     with db.session.no_autoflush:
         db.session.query(User.id).filter(User.id == user_id).with_for_update().one()
         if has_request_context() and current_user.is_authenticated and current_user.id == user_id:
             from app.utils.request_cache import clear_request_cache
 
-            user = db.session.get(User, user_id)
-            db.session.refresh(user, [
-                'course_entry_module_id', 'course_entry_is_pin', 'onboarding_level',
-                'placement_pending_level', 'placement_pending_on',
-            ])
+            columns = inspect(User).column_attrs
+            fields = [
+                name for name in (
+                    'course_entry_module_id', 'course_entry_is_pin', 'onboarding_level',
+                    'placement_pending_level', 'placement_pending_on',
+                ) if name in columns
+            ]
+            if fields:
+                db.session.refresh(db.session.get(User, user_id), fields)
             clear_request_cache()
+
+    # A commit or a rollback (including to a savepoint) can release these locks.
+    transaction = session.get_nested_transaction() or session.get_transaction()
+    if transaction is not locked_transaction:
+        locked_users = set()
+    locked_users.add(user_id)
+    session.info['curriculum_progress_locks'] = (transaction, locked_users)
 
 
 def _lock_lesson_progress_writer(user_id: int, lesson_id: int) -> Lessons:
@@ -339,10 +356,9 @@ class ProgressService:
         from sqlalchemy.orm.attributes import flag_modified
 
         from app.curriculum.constants import is_objective_practice
+        lesson = _lock_lesson_progress_writer(user_id, lesson.id)
         atomic_final = getattr(lesson, 'type', '') == 'final_test'
-        objective = is_objective_practice(lesson)
-        if objective or atomic_final:
-            lesson = _lock_lesson_progress_writer(user_id, lesson.id)
+        if is_objective_practice(lesson) or atomic_final:
             passing_score = get_lesson_passing_score(lesson)
         score = result.get('score', 0)
         score = round(score, 2)
@@ -353,11 +369,10 @@ class ProgressService:
         xp_score_value = score if xp_score is _XP_SCORE_FROM_RESULT else xp_score
 
         # Find existing progress
-        progress_query = LessonProgress.query.filter_by(
+        progress = LessonProgress.query.filter_by(
             user_id=user_id,
             lesson_id=lesson.id
-        )
-        progress = (progress_query.populate_existing() if atomic_final or objective else progress_query).first()
+        ).populate_existing().first()
 
         from app.daily_plan.quiz_corrections import is_pending_correction
         if getattr(lesson, 'type', None) != 'final_test' and is_pending_correction(progress):

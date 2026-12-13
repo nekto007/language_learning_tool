@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 import random
 from typing import Any
 from uuid import uuid4
@@ -362,6 +362,20 @@ def adopt_level(user_id: int, attempt_id: str) -> dict:
             'effective_on': row.result.get('effective_on')}
 
 
+def placement_activation_time(attempt: PlacementAttempt, user: User) -> datetime:
+    """Return activation time, or the earliest possible time for old deferred choices."""
+    activated_at = attempt.state.get('activated_at')
+    if activated_at:
+        return datetime.fromisoformat(activated_at)
+    if effective_on := (attempt.result or {}).get('effective_on'):
+        from app.utils.time_utils import get_user_timezone_name, study_day_start_utc
+
+        return study_day_start_utc(get_user_timezone_name(user.id, db), date.fromisoformat(effective_on)).replace(
+            tzinfo=None,
+        )
+    return attempt.applied_at
+
+
 def activate_pending(user: User, *, nowait: bool = False) -> None:
     """Stage a due placement choice in the caller's transaction."""
     if not user.placement_pending_level or not user.placement_pending_on:
@@ -381,5 +395,15 @@ def activate_pending(user: User, *, nowait: bool = False) -> None:
             return
         # An explicit new starting level supersedes yesterday's rollover,
         # but only before any activity in this study day.
-        _apply_course_level(locked, locked.placement_pending_level)
+        level = locked.placement_pending_level
+        attempt = (
+            _query(locked.id).filter(PlacementAttempt.applied_at.isnot(None))
+            .order_by(PlacementAttempt.applied_at.desc(), PlacementAttempt.created_at.desc(), PlacementAttempt.id)
+            .first()
+        )
+        _apply_course_level(locked, level)
+        selected = attempt.result if attempt is not None else None
+        if selected and selected.get('recommended_level') == level and selected.get('effective_on'):
+            if not attempt.state.get('activated_at'):
+                attempt.state = {**attempt.state, 'activated_at': utcnow().isoformat()}
         db.session.flush()

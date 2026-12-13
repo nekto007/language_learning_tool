@@ -56,6 +56,9 @@ def native_context(monkeypatch):
     monkeypatch.setattr(models, 'LessonProgress', Mock(side_effect=lambda **values: SimpleNamespace(**values)))
     session = Mock()
     session.no_autoflush = nullcontext()
+    session.return_value.info = {}
+    session.return_value.get_transaction.return_value = None
+    session.return_value.get_nested_transaction.return_value = None
     session.query.return_value.join.return_value.filter.return_value.first.return_value = None
     monkeypatch.setattr(db, 'session', session)
     writes = []

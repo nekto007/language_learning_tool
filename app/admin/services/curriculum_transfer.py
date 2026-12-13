@@ -23,7 +23,7 @@ from app.curriculum.progression import course_pin, published_course_entry
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption, CourseTransferLearner
 from app.curriculum.url_helpers import get_beautiful_lesson_url
 from app.notifications.services import create_notification
-from app.onboarding.placement_engine import activate_pending
+from app.onboarding.placement_engine import activate_pending, placement_activation_time
 from app.onboarding.placement_models import PlacementAttempt
 from app.utils.db import db
 from app.utils.request_cache import clear_request_cache
@@ -41,6 +41,7 @@ class TransferPreview:
     level: CEFRLevel
     entries: list[Module]
     learners: list[LearnerTransfer]
+    resuming_a0: list[User]
     below: int
     above: list[int]
     unpinned: list[User]
@@ -153,7 +154,17 @@ def _preview_level_transfer(level, users):
     ):
         progress_by_user[progress.user_id].append(progress)
 
-    rows, unpinned, above = [], [], []
+    started_a0 = set()
+    if level.code == 'A0' and CourseTransferBatch.query.filter(
+        CourseTransferBatch.level_id == level.id, CourseTransferBatch.rolled_back_at.isnot(None),
+    ).first():
+        started_a0 = {
+            user_id for (user_id,) in db.session.query(LessonProgress.user_id).join(LessonProgress.lesson)
+            .filter(LessonProgress.user_id.in_(user_ids), Lessons.module_id.in_([module.id for module in entries]))
+            .distinct()
+        }
+
+    rows, resuming_a0, unpinned, above = [], [], [], []
     below = 0
     placement_orders = {code: order or 0 for code, order in db.session.query(CEFRLevel.code, CEFRLevel.order)}
     target_order = level.order or 0
@@ -166,8 +177,6 @@ def _preview_level_transfer(level, users):
     }
     for user in users:
         entry = course_pin(user, db) or published_course_entry(user, db)
-        if entry is None:
-            unpinned.append(user)
         # A pin can stay at the original placement level after the learner moves on.
         activity_at = higher_activity.get(user.id)
         placement = placements.get(user.id)
@@ -175,14 +184,20 @@ def _preview_level_transfer(level, users):
             user.onboarding_level == level.code and entry is not None and entry.level_id == level.id
             and not user.placement_pending_on and placement is not None
             and (placement.result or {}).get('recommended_level') == level.code
-            and activity_at is not None and placement.applied_at > activity_at
+            and activity_at is not None and placement_activation_time(placement, user) > activity_at
         )
-        above_level = (
-            placement_orders.get(user.onboarding_level, target_order) > target_order
-            or (entry is not None and (entry.level.order or 0) > target_order)
-            or (user.id in higher_activity and not placed_here)
-        )
-        if above_level:
+        placed_above = placement_orders.get(user.onboarding_level, target_order) > target_order
+        studied_above = user.id in higher_activity and not placed_here
+        entry_above = entry is not None and (entry.level.order or 0) > target_order
+        # A pin made while A0 was unpublished can point to A1 even for an A0 starter.
+        if (user.id in started_a0 and not (placed_above or studied_above)
+                and (entry is None or (entry_above and user.course_entry_is_pin))):
+            resuming_a0.append(user)
+            below += 1
+            continue
+        if entry is None:
+            unpinned.append(user)
+        if placed_above or entry_above or studied_above:
             above.append(user.id)
             continue
         on_level = progress_by_user[user.id]
@@ -206,11 +221,12 @@ def _preview_level_transfer(level, users):
     ]
     payload = [
         level.id, latest, [module.id for module in legacy], revisions, below, above,
+        [user.id for user in resuming_a0],
         [(row.user.id, row.user.course_entry_module_id, row.user.course_entry_is_pin, row.entry.id, row.position)
          for row in rows],
     ]
     token = hashlib.sha256(json.dumps(payload, sort_keys=True, default=datetime.isoformat).encode()).hexdigest()
-    return TransferPreview(level, entries, rows, below, above, unpinned, problems, token)
+    return TransferPreview(level, entries, rows, resuming_a0, below, above, unpinned, problems, token)
 
 
 def _stage_publication_audit(admin_id, action, level_id, publication):
@@ -260,6 +276,12 @@ def apply_level_transfer(level_id, admin_id, preview_token, overrides):
         ))
         user.course_entry_module_id = destination.id
         user.course_entry_is_pin = False
+
+    # A0 has no v1 cohort to move. Keep returning learners anchored at A0
+    # using the progress they made before the rollback.
+    for user in preview.resuming_a0:
+        user.course_entry_module_id = preview.entries[0].id
+        user.course_entry_is_pin = True
 
     publication = change_level_publication(level_id)
     batch.applied_at = datetime.now(UTC).replace(tzinfo=None)
