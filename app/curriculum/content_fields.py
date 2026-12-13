@@ -37,9 +37,9 @@ _TRANSLATABLE = frozenset("""
     annotation audio_translation button_label checklist criteria cue description dialogue_translation
     dialogue_translation_after_answer example_response_translation example_translation explanation
     feedback goal helper_reply_translation important_notes instruction instructions label learning_goal
-    model_translation possible_response_translation placement prompt_ru question_translations
+    model_translation possible_response_translation placement prompt_ru question_ru question_translations
     recording_translation result_title review_day_1 review_day_7 rule russian sample_translation
-    stimulus subtitle text_with_gap title topic translation translation_after_answer
+    statement_ru stimulus subtitle title topic translation translation_after_answer
     translation_after_attempt usage witness_response_translation
 """.split())
 _INTERNAL = frozenset("""
@@ -56,13 +56,27 @@ _INTERNAL = frozenset("""
 _BILINGUAL = frozenset("""
     alternative_answers answer audio_text back context cues evidence example_response examples
     dialogue form front grammar_focus hint key operation options phrase prompt pronoun pronunciation_hint
-    question right section self_check source speaker subject template text tldr
+    question right section self_check source speaker statement subject template text text_with_gap tldr
 """.split())
 _AUTHOR_MAPS = (
     'content.encounter_map.', 'content.receptive_returns.', 'content.retrieval_plan.',
     'content.retrieval_schedule.', 'content.review_plan.', 'settings.',
 )
 _KEYED_CUE = re.compile(r'content\.starter\.delayed_recall\.day_[17]\.[RT][0-9]{2}\Z')
+_AUDIO_GAP_PATH = 'content.items[].text_with_gap'
+_AUDIO_GAP_SEPARATOR = ' · '
+_PRONUNCIATION_HINT_PATH = 'content.items[].pronunciation_hint'
+_LISTENING_EVIDENCE_PATH = 'content.comprehension_questions[].evidence'
+_PASSAGE_TITLES = frozenset({
+    ('listening_immersion', 'content.title'),
+    ('listening_quiz', 'content.supplementary_reading[].title'),
+    ('reading', 'content.companion_reading.sources[].title'),
+    ('reading', 'content.companion_reading.title'),
+    ('reading', 'content.supplementary_reading[].title'),
+    ('reading', 'content.text.lines[].title'),
+    ('reading', 'content.text.title'),
+    ('shadow_reading', 'content.title'),
+})
 
 
 def classify_field(lesson_type, path, value, *, choice=False):
@@ -76,6 +90,20 @@ def classify_field(lesson_type, path, value, *, choice=False):
         return SHARED
     if path.startswith(_AUTHOR_MAPS):
         return INTERNAL
+    if lesson_type == 'audio_fill_blank' and path == _AUDIO_GAP_PATH:
+        return SHARED
+    if (lesson_type, path) in _PASSAGE_TITLES and not CYRILLIC.search(value):
+        return SHARED
+    if lesson_type == 'grammar' and path in {'content.summary.table[].example', 'content.summary.Исполнитель'}:
+        return SHARED
+    if lesson_type == 'grammar' and path in {'content.rules[].note', 'content.sections[].rules[].note'}:
+        return ADAPTATION if RUSSIAN_REFERENCE.search(value) else TRANSLATABLE
+    if lesson_type == 'card' and path in {'content.cards[].front', 'content.cards[].back'}:
+        return TRANSLATABLE if CYRILLIC.search(value) else SHARED
+    if lesson_type == 'pronunciation' and path == _PRONUNCIATION_HINT_PATH:
+        if RUSSIAN_REFERENCE.search(value):
+            return ADAPTATION
+        return TRANSLATABLE if CYRILLIC.search(value) else SHARED
     if path == 'content.summary' or path.startswith('content.summary.'):
         return ADAPTATION if path.endswith(('.Перевод', '.Поручение', '.Что сравниваем')) else TRANSLATABLE
     if _KEYED_CUE.fullmatch(path):
@@ -115,6 +143,7 @@ class Field:
     kind: str
     path: tuple
     value: str
+    prefix: str = ''
 
 
 @dataclass
@@ -134,6 +163,22 @@ def _claim(key, path, keys):
     keys.add(key)
 
 
+def _localizable_suffix(lesson_type, schema, value):
+    """Split display strings that append directions or a translation to shared material."""
+    if (lesson_type, schema) == ('listening_immersion', _LISTENING_EVIDENCE_PATH):
+        prefix, separator, suffix = value.partition('\n\nПеревод:\n')
+        if separator and prefix.strip() and not CYRILLIC.search(prefix):
+            return 'translation', prefix + '\n\n', 'Перевод:\n' + suffix
+    elif (lesson_type, schema) in {
+        ('audio_fill_blank', _AUDIO_GAP_PATH), ('pronunciation', _PRONUNCIATION_HINT_PATH),
+    }:
+        prefix, separator, suffix = value.partition(_AUDIO_GAP_SEPARATOR)
+        if (separator and prefix.strip() and not CYRILLIC.search(prefix)
+                and CYRILLIC.match(suffix.lstrip())):
+            return 'instruction', prefix + separator, suffix
+    return None
+
+
 def read_authored_lesson(entry: dict) -> AuthoredLesson:
     """Validate identities and project the keyed source onto the legacy shape."""
     from app.curriculum.grading import legacy_choice_index
@@ -147,8 +192,17 @@ def read_authored_lesson(entry: dict) -> AuthoredLesson:
     def record(key, name, path, schema, value, choice=False):
         if isinstance(value, str):
             kind = classify_field(lesson_type, schema, value, choice=choice)
-            if kind == SHARED and CYRILLIC.search(value):
-                raise ValueError(f'{schema}: кириллица в общем поле ({key})')
+            if CYRILLIC.search(value):
+                if fragment := _localizable_suffix(lesson_type, schema, value):
+                    fragment_name, prefix, suffix = fragment
+                    shared_text = prefix.removesuffix(_AUDIO_GAP_SEPARATOR).removesuffix('\n\n')
+                    fields.append(Field(key, name, SHARED, path, shared_text))
+                    fields.append(Field(key, f'{name}.{fragment_name}',
+                                        classify_field(lesson_type, fragment_name, suffix),
+                                        path, suffix, prefix=prefix))
+                    return value
+                if kind == SHARED:
+                    raise ValueError(f'{schema}: кириллица в общем поле ({key})')
             fields.append(Field(key, name, kind, path, value))
         return value
 

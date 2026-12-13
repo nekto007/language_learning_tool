@@ -674,15 +674,18 @@ def _json_answer(value):
 
 
 def _converted(row, q, value, grammar=False):
+    from app.curriculum.grading import choice_keys
+
     form = q.get("input")
     if form == "choice":
         if value not in {o["value"] for o in q["options"]}:
             _error("invalid_input", 400)
         if row.get("type") in ("true_false", "tf"):
             return value
+        if keys := choice_keys(row):
+            return {"option_key": keys[int(value)]}
         if row.get("type") in FILL_BLANKS and grammar:
             return row["options"][int(value)]
-        # Existing quiz graders accept source option indexes; audio-fill uses text.
         return value
     if form == "order":
         indexes = _json_answer(value)
@@ -910,10 +913,10 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
     ):
         values = [answers[q["id"]] for q in questions]
         if t == "audio_fill_blank":
-            values = [
-                row["options"][int(v)] if q.get("input") == "choice" else v
-                for row, q, v in zip(rows, questions, values, strict=True)
-            ]
+            for index, (row, q, value) in enumerate(zip(rows, questions, values, strict=True)):
+                if q.get("input") == "choice":
+                    selected = _converted(row, q, value)
+                    values[index] = row["options"][int(selected)] if isinstance(selected, str) else selected
             result = graders.grade_audio_fill_blank(values, rows, passing_score=passing)
         elif t == "translation":
             tokens = []

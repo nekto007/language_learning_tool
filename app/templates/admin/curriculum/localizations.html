@@ -33,6 +33,7 @@
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <input type="hidden" name="lesson_id" value="{{ lesson.lesson_id }}">
                   <input type="hidden" name="source_revision" value="{{ lesson.source_revision }}">
+                  <input type="hidden" name="translation_version" value="{{ lesson.translation_version }}">
                   {% if lesson.status == 'draft' %}
                     <button class="btn btn-secondary" type="submit" name="action" value="reviewed">Отметить проверенным</button>
                   {% else %}

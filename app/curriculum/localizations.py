@@ -6,7 +6,7 @@ import re
 from copy import deepcopy
 from dataclasses import dataclass
 
-from app.curriculum.content_fields import LOCALIZABLE
+from app.curriculum.content_fields import ANSWER_MIRRORS, INTERNAL, LOCALIZABLE
 
 BASE_LOCALE = 'ru'
 LOCALE_PATTERN = re.compile(r'[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?\Z')
@@ -38,6 +38,7 @@ def set_source_bindings(lesson, authored):
     """Store private identities without changing player-facing content."""
     fields = [{
         'key': field.key, 'field': field.name, 'class': field.kind, 'path': list(field.path),
+        **({'prefix': field.prefix} if field.prefix else {}),
     } for field in authored.fields if field.kind in LOCALIZABLE
         and (field.path[0] == 'content' or field.path[0] in {'title', 'description'})]
     if not any(row['path'] == ['description'] for row in fields) and lesson.description:
@@ -45,24 +46,53 @@ def set_source_bindings(lesson, authored):
                        'field': 'lesson.description', 'class': 'translatable', 'path': ['description']})
     lesson.content_keys = {
         'fields': fields, 'choices': authored.choices, 'selections': authored.selections,
+        'internal_paths': [list(field.path) for field in authored.fields
+                           if field.kind == INTERNAL and field.path[0] == 'content'],
         'shape': _source_shape(lesson_document(lesson), fields),
     }
     lesson.source_revision = source_revision(lesson)
 
 
-def _source_shape(document, fields):
-    """Detect unmapped changes, allowing managed audio binding and source copy edits."""
-    translated_paths = {tuple(row['path']) for row in fields}
+def _source_shape(document, fields, *, revision_bindings=None):
+    """Mask localizable text, optionally canonicalizing choices for the source revision."""
+    translated_paths = {tuple(row['path']): row.get('prefix', '') for row in fields}
+    choices = {}
+    internal_paths = set()
+    if revision_bindings is not None:
+        choices = {('content', *binding['path']): binding for binding in revision_bindings['choices']}
+        internal_paths = {tuple(path) for path in revision_bindings.get('internal_paths', [])}
 
     def shape(value, path):
         if path in translated_paths:
+            if prefix := translated_paths[path]:
+                return prefix if isinstance(value, str) and value.startswith(prefix) else False
             return isinstance(value, str)
         if isinstance(value, dict):
-            return {key: shape(child, (*path, key)) for key, child in value.items()
-                    if not (key == 'audio' or key.endswith(('_audio_url', '_audio_id', '_audio_ref'))
-                            or key in {'audio_url', 'audio_clip_url', 'audio_id', 'audio_ref'})}
+            choice = choices.get(path)
+            result = {}
+            for key, child in value.items():
+                child_path = (*path, key)
+                if child_path in internal_paths or (choice and key in ANSWER_MIRRORS):
+                    continue
+                if revision_bindings is None and (
+                    key == 'audio' or key.endswith(('_audio_url', '_audio_id', '_audio_ref'))
+                    or key in {'audio_url', 'audio_clip_url', 'audio_id', 'audio_ref'}
+                ):
+                    # The binding guard permits managed audio updates.
+                    continue
+                if choice and key == 'options':
+                    result[key] = {option_key: shape(option, (*child_path, index))
+                                   for index, (option_key, option) in enumerate(
+                                       zip(choice['option_keys'], child, strict=True))}
+                else:
+                    result[key] = shape(child, child_path)
+            if choice:
+                result['correct_option_key'] = choice['correct_key']
+                result['content_key'] = choice['key']
+            return result
         if isinstance(value, list):
-            return [shape(child, (*path, index)) for index, child in enumerate(value)]
+            return [shape(child, (*path, index)) for index, child in enumerate(value)
+                    if (*path, index) not in internal_paths]
         return value
 
     return _digest(shape(document, ()))
@@ -81,14 +111,23 @@ def source_rows(lesson):
         return None
     if not all(isinstance(row['source'], str) for row in rows):
         return None
+    for row in rows:
+        row['source'] = row['source'].removeprefix(row.get('prefix', ''))
     return rows
 
 
-def source_revision(lesson):
-    rows = source_rows(lesson)
+def source_revision(lesson, *, rows=None):
+    if rows is None:
+        rows = source_rows(lesson)
     if rows is None:
         return None
-    return _digest(sorted((row['key'], row['field'], row['class'], row['source']) for row in rows))
+    bindings = lesson.content_keys
+    return _digest({
+        'type': lesson.type,
+        'translations': sorted((row['key'], row['field'], row['class'], row['source']) for row in rows),
+        'content': _source_shape(lesson_document(lesson), rows, revision_bindings=bindings),
+        'selections': sorted((binding['key'], binding['items']) for binding in bindings['selections']),
+    })
 
 
 def translations_match(rows, translations, *, complete):
@@ -121,16 +160,17 @@ def localized_lesson_content(lesson, locale):
         return None
     localization = db.session.get(LessonLocalization, (lesson.id, locale))
     if (localization is None or localization.status != 'published' or not lesson.source_revision
-            or localization.source_revision != lesson.source_revision
-            or localization.source_revision != source_revision(lesson)):
+            or localization.source_revision != lesson.source_revision):
         return None
     rows = source_rows(lesson)
-    if not translations_match(rows, localization.translations, complete=True):
+    if (rows is None or localization.source_revision != source_revision(lesson, rows=rows)
+            or not translations_match(rows, localization.translations, complete=True)):
         return None
     document = deepcopy(lesson_document(lesson))
     for row in rows:
         path = row['path']
-        _at(document, path[:-1])[path[-1]] = localization.translations[row['key']][row['field']]
+        translation = localization.translations[row['key']][row['field']]
+        _at(document, path[:-1])[path[-1]] = row.get('prefix', '') + translation
 
     # Rebuild legacy mirrors of a selected option from the same durable key.
     # The translated label is presentation data. The correct key stays private.

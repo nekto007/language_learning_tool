@@ -109,20 +109,27 @@ class GrammarExerciseGrader:
 
     def _grade_multiple_choice(self, exercise: GrammarExercise, answer: Any) -> Dict:
         """Resolve source option indexes and numeric labels before text folding."""
+        from app.curriculum.grading import _check_choice, _grading_result, choice_keys
+
         content = exercise.content
         options = content.get('options', [])
         explicit_index = 'correct_index' in content and 'correct_answer' not in content
         correct = content.get('correct_answer', content.get('correct_index'))
-        expected_index = _quiz_option_index(options, correct, prefer_literal=not explicit_index)
-        user_index = _quiz_option_index(options, answer)
+        answer_keys = {}
+        if choice_keys(content):
+            user_index, expected_index, is_correct = _check_choice(content, answer, answer_keys, grammar=True)
+        else:
+            expected_index = _quiz_option_index(options, correct, prefer_literal=not explicit_index)
+            user_index = _quiz_option_index(options, answer)
+            is_correct = expected_index >= 0 and user_index >= 0 and user_index == expected_index
         expected = options[expected_index] if expected_index >= 0 else correct
         given = options[user_index] if user_index >= 0 else answer
-        return {
-            'is_correct': expected_index >= 0 and user_index >= 0 and user_index == expected_index,
+        return _grading_result({
+            'is_correct': is_correct,
             'correct_answer': expected if expected is not None else '',
             'explanation': content.get('explanation', ''),
             'user_answer': given,
-        }
+        }, answer_keys)
 
     def _grade_reorder(self, exercise: GrammarExercise, answer: Any) -> Dict:
         """Grade word reordering exercise"""

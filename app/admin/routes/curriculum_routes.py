@@ -205,6 +205,7 @@ def edit_course_localization(module_id, locale):
         abort(404)
     module_query = Module.query.filter_by(id=module_id, curriculum_version=2)
     if request.method == 'POST':
+        # Serialize translation version checks and writes, including the first upload.
         module_query = module_query.populate_existing().with_for_update()
     module = module_query.first_or_404()
     lessons_query = Lessons.query.filter_by(module_id=module.id).order_by(Lessons.id)
@@ -231,7 +232,8 @@ def edit_course_localization(module_id, locale):
                 if lesson is None:
                     abort(404)
                 updated = set_translation_status(
-                    lesson, locale, request.form.get('source_revision'), action, current_user.id,
+                    lesson, locale, request.form.get('source_revision'),
+                    request.form.get('translation_version', type=int), action, current_user.id,
                 )
                 changed = [lesson.id] if updated else []
                 audit_action = action

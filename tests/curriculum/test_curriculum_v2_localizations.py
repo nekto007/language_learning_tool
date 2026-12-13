@@ -15,14 +15,16 @@ import pytest
 
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_v2_import import _authored_lessons, import_v2_draft
-from app.curriculum.content_fields import CONTENT_KEY, CORRECT_OPTION_KEY, V2_TYPES, read_authored_lesson
+from app.curriculum.content_fields import (
+    CONTENT_KEY, CORRECT_OPTION_KEY, SHARED, TRANSLATABLE, V2_TYPES, classify_field, read_authored_lesson,
+)
 from app.curriculum.grading import process_final_test_submission, process_grammar_submission, process_quiz_submission
-from app.curriculum.localizations import localized_lesson_content
+from app.curriculum.localizations import localized_lesson_content, source_rows
 from app.curriculum.models import (
     CEFRLevel, ExplanationLocale, FinalExamSession, LessonAttempt, LessonLocalization, Lessons, Module,
 )
 from app.utils.jwt_auth import create_tokens_for_user
-from scripts.add_curriculum_v2_keys import add_keys
+from scripts.add_curriculum_v2_keys import add_keys, main as add_keys_cli
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -74,7 +76,7 @@ def test_all_authored_modules_have_unique_keys_and_total_field_coverage():
             assert add_keys(copy) == 0, path
             assert copy == lesson
             keyed = read_authored_lesson(lesson)
-            assert len(keyed.fields) == _string_count(lesson), (path, lesson['number'])
+            assert len({field.path for field in keyed.fields}) == _string_count(lesson), (path, lesson['number'])
             assert len({(field.key, field.name) for field in keyed.fields}) == len(keyed.fields)
             classes.update(field.kind for field in keyed.fields)
     assert set(types) == V2_TYPES
@@ -86,7 +88,7 @@ def test_key_insertion_preserves_existing_ids_and_original_projection():
     original = _entry('quiz', {'questions': [{'id': '6.1', **_choice()},
                                               {'id': '6.1', **_choice()}]})
     keyed = deepcopy(original)
-    assert add_keys(keyed) == 7
+    assert add_keys(keyed) == 9
     rows = keyed['content']['questions']
     assert [row['id'] for row in rows] == ['6.1', '6.1']
     assert rows[0][CONTENT_KEY] != rows[1][CONTENT_KEY]
@@ -98,6 +100,50 @@ def test_key_insertion_preserves_existing_ids_and_original_projection():
     rows[0]['sentence'] = 'Кириллица в английском стимуле.'
     with pytest.raises(ValueError, match='кириллица в общем поле'):
         read_authored_lesson(keyed)
+
+
+def test_key_script_writes_a_file_missing_only_the_correct_option_key(tmp_path, monkeypatch, capsys):
+    source = _entry('quiz', {'questions': [_choice()]})
+    add_keys(source)
+    row = source['content']['questions'][0]
+    original_key = row.pop(CORRECT_OPTION_KEY)
+    path = tmp_path / 'module.json'
+    path.write_text(json.dumps(_module(source)))
+    monkeypatch.setattr('sys.argv', ['add_curriculum_v2_keys', str(path)])
+    add_keys_cli()
+    assert '1 changed, 1 keys added' in capsys.readouterr().out
+    row[CORRECT_OPTION_KEY] = original_key
+    assert json.loads(path.read_text()) == _module(source)
+    monkeypatch.setattr('sys.argv', ['add_curriculum_v2_keys', str(path), '--check'])
+    add_keys_cli()
+    assert '0 changed, 0 keys added' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('name', ['question_ru', 'statement_ru'])
+def test_explicit_native_language_question_fields_are_translatable(name):
+    assert classify_field('final_test', f'content.test_sections[].exercises[].{name}', 'Что вы услышали?') == TRANSLATABLE
+
+
+def test_english_passage_titles_and_grammar_examples_are_shared():
+    assert classify_field('reading', 'content.text.title', 'The return shelf') == SHARED
+    assert classify_field('reading', 'content.text.title', 'Полка возврата') == TRANSLATABLE
+    assert classify_field('grammar', 'content.summary.table[].example', 'I’ll take the longer one.') == SHARED
+    assert classify_field('grammar', 'content.sections[].rules[].note', 'Сверьте порядок по ключу.') == TRANSLATABLE
+    assert classify_field('card', 'content.cards[].back', 'русский язык') == TRANSLATABLE
+
+
+@pytest.mark.parametrize(('kind', 'content', 'parts'), [
+    ('pronunciation', {'items': [{'pronunciation_hint': 'bʊk · Повторите слово.'}]},
+     {'pronunciation_hint': (SHARED, 'bʊk'), 'pronunciation_hint.instruction': (TRANSLATABLE, 'Повторите слово.')}),
+    ('listening_immersion', {'comprehension_questions': [{'evidence': 'Use the side gate.\n\nПеревод:\nВойдите сбоку.'}]},
+     {'evidence': (SHARED, 'Use the side gate.'), 'evidence.translation': (TRANSLATABLE, 'Перевод:\nВойдите сбоку.')}),
+])
+def test_bilingual_display_text_protects_the_shared_prefix(kind, content, parts):
+    source = _entry(kind, deepcopy(content))
+    add_keys(source)
+    authored = read_authored_lesson(source)
+    assert {field.name: (field.kind, field.value) for field in authored.fields if field.name in parts} == parts
+    assert authored.content == content
 
 
 def test_import_rejects_missing_and_duplicate_keys_and_preserves_a_reimport(db_session, admin_user):
@@ -129,6 +175,77 @@ def test_import_rejects_missing_and_duplicate_keys_and_preserves_a_reimport(db_s
     assert stored.content['questions'][0]['correct_index'] == 0
 
 
+def test_source_revision_tracks_shared_content_and_keyed_correct_answers(db_session, admin_user):
+    source = _entry('quiz', {'questions': [{
+        'type': 'multiple_choice', 'question': 'Выберите пример.', 'example': 'This is Mia.',
+        'options': ['One', 'Two'], 'correct_index': 1,
+    }]})
+    add_keys(source)
+    data = _module(source)
+    lesson = import_v2_draft(data, admin_id=admin_user.id)['module'].lessons[0]
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    values = {}
+    for row in source_rows(lesson):
+        values.setdefault(row['key'], {})[row['field']] = 'Exemple'
+    original = lesson.source_revision
+    db_session.add(LessonLocalization(lesson_id=lesson.id, locale='fr-FR', status='published',
+                                     source_revision=original, translations=values))
+    db_session.flush()
+    assert localized_lesson_content(lesson, 'fr-FR') is not None
+    choice = source['content']['questions'][0]
+    choice['options'].reverse()
+    import_v2_draft(data, admin_id=admin_user.id)
+    assert lesson.source_revision == original
+    assert localized_lesson_content(lesson, 'fr-FR') is not None
+    choice['example'] = 'This is Ben.'
+    import_v2_draft(data, admin_id=admin_user.id)
+    example_revision = lesson.source_revision
+    assert example_revision and example_revision != original
+    assert localized_lesson_content(lesson, 'fr-FR') is None
+    choice['options'][0]['value'] = 'Three'
+    import_v2_draft(data, admin_id=admin_user.id)
+    option_revision = lesson.source_revision
+    assert option_revision and option_revision != example_revision
+    choice[CORRECT_OPTION_KEY] = choice['options'][1][CONTENT_KEY]
+    import_v2_draft(data, admin_id=admin_user.id)
+    answer_revision = lesson.source_revision
+    assert answer_revision and answer_revision != option_revision
+    lesson.content = {**lesson.content, 'audio_url': 'updated.mp3'}
+    db_session.flush()
+    assert lesson.source_revision and lesson.source_revision != answer_revision
+
+
+def test_audio_gap_localizes_inline_instruction_and_preserves_stimulus(db_session, admin_user):
+    stimulus = 'Phone number: 0647___5'
+    instruction = 'Впишите цифру.'
+    original = stimulus + ' · ' + instruction
+    entry = _entry('audio_fill_blank', {'audio_url': 'fixture.mp3', 'instruction': 'Слушайте.',
+                                      'items': [{'text_with_gap': original, 'answer': '2'}]})
+    add_keys(entry)
+    authored = read_authored_lesson(entry)
+    assert {(f.name, f.kind, f.value) for f in authored.fields if f.name.startswith('text_with_gap')} == {
+        ('text_with_gap', SHARED, stimulus), ('text_with_gap.instruction', TRANSLATABLE, instruction),
+    }
+    bad = deepcopy(entry)
+    bad['content']['items'][0]['text_with_gap'] = 'Русское предложение.'
+    with pytest.raises(ValueError, match='кириллица в общем поле'):
+        read_authored_lesson(bad)
+    lesson = import_v2_draft(_module(entry), admin_id=admin_user.id)['module'].lessons[0]
+    assert localized_lesson_content(lesson, 'ru').content['items'][0]['text_with_gap'] == original
+    translations = {}
+    for row in source_rows(lesson):
+        translations.setdefault(row['key'], {})[row['field']] = 'Écoutez.'
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    db_session.add(LessonLocalization(lesson_id=lesson.id, locale='fr-FR', status='published',
+                                     source_revision=lesson.source_revision, translations=translations))
+    db_session.flush()
+    content = localized_lesson_content(lesson, 'fr-FR').content
+    assert content['items'][0]['text_with_gap'] == stimulus + ' · Écoutez.'
+    assert content['instruction'] == 'Écoutez.'
+    assert content['audio_url'] == 'fixture.mp3'
+
+
 @pytest.mark.parametrize('grader', [process_quiz_submission, process_final_test_submission, process_grammar_submission])
 def test_same_grade_by_legacy_label_index_and_durable_key(grader):
     raw = _choice()
@@ -147,6 +264,23 @@ def test_same_grade_by_legacy_label_index_and_durable_key(grader):
             'selected': source[CORRECT_OPTION_KEY], 'correct': source[CORRECT_OPTION_KEY],
         }
     assert grader([checked], {'0': {'option_key': 'foreign-option'}})['score'] == 0
+
+
+def test_native_guided_grammar_keeps_the_selected_key_for_choice_and_fill_blank():
+    from app.api.native_content import _converted
+    from app.grammar_lab.guided_learning import check_answer, grade_guided_answers
+
+    question = {'id': '0', 'input': 'choice', 'prompt': 'Select an answer',
+                'options': [{'value': '0', 'label': 'one'}, {'value': '1', 'label': 'one!'}]}
+    for kind in ('multiple_choice', 'fill_blank'):
+        row = {'type': kind, 'options': ['one', 'one!'], 'correct_answer': 'one!', 'guided_key': 'step-1',
+               '_content_key': 'exercise-1', '_option_keys': ['one', 'two'], '_correct_option_key': 'two'}
+        for value, key in [('0', 'one'), ('1', 'two')]:
+            expected = key == 'two'
+            assert check_answer(row, question, value)['correct'] is expected
+            result = grade_guided_answers([row], {'0': _converted(row, question, value, grammar=True)})
+            assert result['score'] == (100 if expected else 0)
+            assert result.answer_keys == {'exercise-1': {'selected': key, 'correct': 'two'}}
 
 
 def test_localization_requires_enabled_complete_current_published_translation(db_session, admin_user, test_user):
@@ -223,11 +357,15 @@ def test_admin_translation_roundtrip_validates_exact_addresses_audit_and_status(
     assert upload(document).status_code == 302
     stored = db_session.get(LessonLocalization, (lesson_id, 'fr-FR'))
     original_time = stored.updated_at
+    original_version = stored.translation_version
     assert upload(admin_client.get(uri + '?download=1').json).status_code == 302
     assert stored.updated_at == original_time
-    fields = {'lesson_id': lesson_id, 'source_revision': stored.source_revision}
+    assert stored.translation_version == original_version
+    fields = {'lesson_id': lesson_id, 'source_revision': stored.source_revision,
+              'translation_version': stored.translation_version}
     assert admin_client.post(uri, data={**fields, 'action': 'published'}).status_code == 400
     for status in ('reviewed', 'published'):
+        fields['translation_version'] = stored.translation_version
         assert admin_client.post(uri, data={**fields, 'action': status}).status_code == 302
     assert upload(admin_client.get(uri + '?download=1').json).status_code == 302
     assert stored.status == 'published'
@@ -237,6 +375,101 @@ def test_admin_translation_roundtrip_validates_exact_addresses_audit_and_status(
     assert {row.action for row in AdminAuditLog.query.filter_by(
         target_type='lesson_localization.fr-FR', target_id=lesson_id,
     )} == {'curriculum.localization.draft', 'curriculum.localization.reviewed', 'curriculum.localization.published'}
+
+
+def test_stale_translation_upload_lists_conflicts_and_never_partially_saves(admin_client, admin_user, db_session):
+    sources = [_entry('quiz', {'questions': [_choice()]}, number=n) for n in range(1, 4)]
+    for source in sources:
+        add_keys(source)
+    module = import_v2_draft(_module(*sources), admin_id=admin_user.id)['module']
+    first, second, third = sorted(lesson.id for lesson in module.lessons)
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français'))
+    db_session.flush()
+    uri = f'/admin/curriculum/v2/localizations/{module.id}/fr-FR'
+
+    def download():
+        return admin_client.get(uri + '?download=1').json
+
+    def upload(document):
+        return admin_client.post(uri, data={'action': 'upload',
+            'file': (BytesIO(json.dumps(document).encode()), 'lesson.json')})
+
+    def form(lesson_id):
+        document = download()
+        return next({k: lesson[k] for k in ('lesson_id', 'source_revision', 'translation_version')}
+                    for lesson in document['lessons'] if lesson['lesson_id'] == lesson_id)
+
+    stale = download()
+    assert {lesson['translation_version'] for lesson in stale['lessons']} == {0}
+    editor = deepcopy(stale)
+    for lesson in editor['lessons'][:2]:
+        for field in lesson['fields']:
+            field['translation'] = 'Premier texte'
+    assert upload(editor).status_code == 302
+    for status in ('reviewed', 'published'):
+        assert admin_client.post(uri, data={**form(second), 'action': status}).status_code == 302
+
+    # The second editor cleared both changed lessons and translated a third one.
+    for field in stale['lessons'][2]['fields']:
+        field['translation'] = 'Autre texte'
+    reference = download()
+    response = upload(stale)
+    assert response.status_code == 400
+    assert f'№{first} «' in response.text and f'№{second} «' in response.text
+    assert f'№{third} «' not in response.text
+    assert download() == reference
+    assert db_session.get(LessonLocalization, (third, 'fr-FR')) is None
+    assert db_session.get(LessonLocalization, (second, 'fr-FR')).status == 'published'
+    assert AdminAuditLog.query.filter_by(action='curriculum.localization.draft').count() == 2
+
+    old_review = form(first)
+    assert admin_client.post(uri, data={**old_review, 'action': 'reviewed'}).status_code == 302
+    old_publish = form(first)
+    editor = download()
+    editor['lessons'][0]['fields'][0]['translation'] = 'Nouveau texte'
+    assert upload(editor).status_code == 302
+    assert admin_client.post(uri, data={**old_review, 'action': 'reviewed'}).status_code == 400
+    assert admin_client.post(uri, data={**form(first), 'action': 'reviewed'}).status_code == 302
+    assert admin_client.post(uri, data={**old_publish, 'action': 'published'}).status_code == 400
+    assert admin_client.post(uri, data={**form(first), 'action': 'published'}).status_code == 302
+
+
+@pytest.mark.parametrize('keyed', [False, True])
+def test_native_audio_gap_grades_and_saves_the_selected_identity(admin_client, admin_user, db_session, monkeypatch, keyed):
+    source = _entry('audio_fill_blank', {'audio_url': 'fixture.mp3', 'items': [{
+        'text_with_gap': 'Please ___ here.', 'options': ['wait!', 'wait'], 'answer': 'wait',
+    }]})
+    add_keys(source)
+    row = source['content']['items'][0]
+    lesson = import_v2_draft(_module(source), admin_id=admin_user.id)['module'].lessons[0]
+    if not keyed:
+        lesson.content_keys = None
+    admin_user.onboarding_completed = True
+    db_session.flush()
+    monkeypatch.setattr('app.api.native_lessons._guard_plan', lambda _: 'curriculum')
+    headers = {'Authorization': 'Bearer ' + create_tokens_for_user(admin_user)['access_token']}
+    uri = f'/api/native/lessons/{lesson.id}'
+    opened = admin_client.get(uri, headers=headers).json['lesson']
+    [question] = opened['questions']
+    assert {option['value']: option['label'] for option in question['options']} == {'0': 'wait!', '1': 'wait'}
+    token = opened['session_token']
+    for selected in ('0', '1'):
+        checked = admin_client.post(uri + '/check', headers=headers, json={
+            'session_token': token, 'question_id': question['id'], 'answer': selected,
+        })
+        assert checked.status_code == 200, checked.json
+        assert checked.json['feedback']['correct'] == (not keyed or selected == '1')
+    submitted = admin_client.post(uri + '/submit', headers=headers, json={
+        'session_token': token, 'answers': {'0': '0'},
+    })
+    assert submitted.status_code == 200, submitted.json
+    assert submitted.json['score'] == (0 if keyed else 100)
+    assert submitted.json['feedback'][0]['answer'] == 'wait!'
+    attempt = LessonAttempt.query.filter_by(lesson_id=lesson.id).one()
+    expected = {row[CONTENT_KEY]: {
+        'selected': row['options'][0][CONTENT_KEY], 'correct': row[CORRECT_OPTION_KEY],
+    }} if keyed else None
+    assert attempt.answer_keys == expected
 
 
 def test_course_cache_uses_locale_namespace(app, monkeypatch):

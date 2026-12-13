@@ -28,6 +28,7 @@ def upgrade():
         sa.Column('lesson_id', sa.Integer(), sa.ForeignKey('lessons.id', ondelete='CASCADE'), primary_key=True),
         sa.Column('locale', sa.String(24), sa.ForeignKey('explanation_locales.code'), primary_key=True),
         sa.Column('source_revision', sa.String(64), nullable=False),
+        sa.Column('translation_version', sa.Integer(), nullable=False, server_default='1'),
         sa.Column('status', sa.String(12), nullable=False, server_default='draft'),
         sa.Column('translations', sa.JSON(), nullable=False),
         sa.Column('created_by', sa.Integer(), sa.ForeignKey('users.id', ondelete='SET NULL')),

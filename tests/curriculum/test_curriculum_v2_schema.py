@@ -253,6 +253,9 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             'SELECT code, enabled FROM explanation_locales',
                         )).all() == [('ru', True)]
                         assert inspector.has_table('lesson_localizations')
+                        version_column = next(column for column in inspector.get_columns('lesson_localizations')
+                                              if column['name'] == 'translation_version')
+                        assert version_column['nullable'] is False
                         assert {'content_keys', 'source_revision'} <= {
                             column['name'] for column in inspector.get_columns('lessons')
                         }

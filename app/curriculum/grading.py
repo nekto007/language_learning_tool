@@ -732,7 +732,7 @@ def grade_audio_fill_blank(
     in C1:04 — audit E-102); never treat option strings as JSON-null / falsy.
 
     Args:
-        user_answers: List of strings, one per item (same order as items).
+        user_answers: List of text or keyed choices, one per item.
         items: List of item dicts with 'answer' (and optional 'options') fields.
 
     Returns:
@@ -752,6 +752,7 @@ def grade_audio_fill_blank(
 
     correct = 0
     item_results = []
+    answer_keys = {}
     for i, item in enumerate(items):
         user_answer = user_answers[i] if i < len(user_answers) else ''
         correct_answer = item.get('answer', '')
@@ -759,8 +760,13 @@ def grade_audio_fill_blank(
 
         checked = {}
         if options:
-            # Multiple-choice mode: exact match after normalization
-            is_correct = _normalize_answer(user_answer) == _normalize_answer(correct_answer)
+            if isinstance(user_answer, dict) and choice_keys(item):
+                selected, expected, is_correct = _check_choice(item, user_answer, answer_keys)
+                user_answer = options[selected] if selected >= 0 else ''
+                correct_answer = options[expected]
+            else:
+                # Legacy multiple-choice clients submit the label.
+                is_correct = _normalize_answer(user_answer) == _normalize_answer(correct_answer)
         else:
             checked = grade_gap_answer(user_answer, _quiz_text_candidates(item, correct_answer),
                                        exact=item.get('exact_answer') is True)
@@ -778,13 +784,13 @@ def grade_audio_fill_blank(
     score = round(correct / total * 100)
     passed = score >= passing_score
 
-    return {
+    return _grading_result({
         'score': score,
         'passed': passed,
         'correct_items': correct,
         'total_items': total,
         'item_results': item_results,
-    }
+    }, answer_keys)
 
 
 def grade_translation(user_answer: str, correct_answer: str) -> dict:
@@ -1292,11 +1298,19 @@ def legacy_choice_index(row, *, grammar=False):
     ))
 
 
-def _check_choice(row, given, answer_keys, *, grammar=False):
+def choice_keys(row):
     options = row.get('options')
     keys = row.get('_option_keys')
-    correct_key = row.get('_correct_option_key')
-    if isinstance(options, list) and isinstance(keys, list) and len(keys) == len(options) and correct_key in keys:
+    if (isinstance(options, list) and isinstance(keys, list) and len(keys) == len(options)
+            and row.get('_correct_option_key') in keys):
+        return keys
+    return None
+
+
+def _check_choice(row, given, answer_keys, *, grammar=False):
+    options = row.get('options')
+    if keys := choice_keys(row):
+        correct_key = row['_correct_option_key']
         # The explicit keyed representation cannot collide with an option label.
         given_key = given.get('option_key') if isinstance(given, dict) else None
         if isinstance(given, dict):

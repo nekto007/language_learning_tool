@@ -425,6 +425,7 @@ class LessonLocalization(db.Model):
     lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), primary_key=True)
     locale = Column(String(24), ForeignKey('explanation_locales.code'), primary_key=True)
     source_revision = Column(String(64), nullable=False)
+    translation_version = Column(Integer, nullable=False, server_default='1')
     status = Column(String(12), nullable=False, default='draft', server_default='draft')
     translations = Column(JSON, nullable=False)
     created_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
@@ -435,6 +436,8 @@ class LessonLocalization(db.Model):
     reviewed_at = Column(DateTime(timezone=True))
     published_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
     published_at = Column(DateTime(timezone=True))
+
+    __mapper_args__ = {'version_id_col': translation_version}
 
     __table_args__ = (
         CheckConstraint("status IN ('draft', 'reviewed', 'published')", name='ck_lesson_localization_status'),

@@ -63,6 +63,7 @@ def add_keys(lesson):
                 return candidate
 
     def walk(value, field, *, array_item=False):
+        nonlocal count
         if isinstance(value, list):
             return [walk(item, field, array_item=True) for item in value]
         if isinstance(value, dict):
@@ -81,6 +82,7 @@ def add_keys(lesson):
                 )
                 if index >= 0:
                     value[CORRECT_OPTION_KEY] = options[index][CONTENT_KEY]
+                    count += 1
             return value
         if array_item and value is not None:
             return {CONTENT_KEY: allocate(field), 'value': value}
