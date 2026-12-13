@@ -341,7 +341,6 @@ def stage_audio_batch(module, files, *, source, license_name, source_url, admin_
     root = _media_root() / 'curriculum-v2' / str(module.id)
     root.mkdir(parents=True, exist_ok=True)
     created = []
-    replaced = []
     try:
         with TemporaryDirectory(dir=root) as directory, ExitStack() as stack:
             staging = Path(directory)
@@ -354,6 +353,7 @@ def stage_audio_batch(module, files, *, source, license_name, source_url, admin_
                 raise ValueError('Пачка не содержит MP3-файлов.')
             by_slot = {asset.slot: asset for asset in module.audio_assets}
             for index, slot, temporary, duration in staged:
+                # Saved exam editions and attempt reviews can still reference earlier files.
                 name = f'{index:02d}_{slot["kind"]}_{uuid4().hex}.mp3'
                 path = root / name
                 temporary.replace(path)
@@ -363,9 +363,6 @@ def stage_audio_batch(module, files, *, source, license_name, source_url, admin_
                     asset = CourseAudioAsset(slot=index)
                     module.audio_assets.append(asset)
                 else:
-                    old_path = _audio_path(asset.url)
-                    if old_path and old_path.is_relative_to(root):
-                        replaced.append(old_path)
                     asset.uploaded_at = db.func.now()
                 asset.slot_signature = _signature(slot)
                 asset.spoken_text = transcripts.get(index)
@@ -382,5 +379,3 @@ def stage_audio_batch(module, files, *, source, license_name, source_url, admin_
     except Exception:
         _remove_files(created)
         raise
-    else:
-        _remove_files(replaced)

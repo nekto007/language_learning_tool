@@ -133,6 +133,7 @@ def test_audio_upload_mp3_zip_provenance_preview_and_reimport(admin_client, admi
         'content': {'text': 'Nice to meet you!', 'audio_url': None},
     }, final_lesson()])
     module = import_v2_draft(payload, admin_id=admin_user.id)['module']
+    lesson = Lessons.query.filter_by(module_id=module.id, number=1).one()
     url = f'/admin/curriculum/modules/{module.id}/audio-v2'
     fields = {
         'source': 'ElevenLabs TTS', 'license': 'Starter, commercial',
@@ -150,16 +151,16 @@ def test_audio_upload_mp3_zip_provenance_preview_and_reimport(admin_client, admi
     assert (asset.source, asset.license, asset.source_url) == tuple(fields.values())
     assert asset.uploaded_by == admin_user.id and asset.uploaded_at
     assert asset.size_bytes == len(mp3_frames()) and asset.duration_ms == 104
-    assert module.lessons[0].content['audio_url'] == asset.url
-    assert recording_for(module.lessons[0]).duration == asset.duration_ms
+    assert lesson.content['audio_url'] == asset.url
+    assert recording_for(lesson).duration == asset.duration_ms
     assert admin_client.get(asset.url).data == mp3_frames()
     catalog = admin_client.get(f'/admin/curriculum/modules?level_id={module.level_id}')
     assert 'v2 · черновик' in catalog.text and 'Готово · 1/1' in catalog.text
     lesson_list = admin_client.get(f'/admin/curriculum/lessons?module_id={module.id}')
     assert 'Открыть урок' in lesson_list.text
-    assert f'/learn/{module.lessons[0].id}/' in lesson_list.text
-    assert admin_client.get(f'/learn/{module.lessons[0].id}/?preview=1').status_code == 200
-    assert not LessonProgress.query.filter_by(user_id=admin_user.id, lesson_id=module.lessons[0].id).count()
+    assert f'/learn/{lesson.id}/' in lesson_list.text
+    assert admin_client.get(f'/learn/{lesson.id}/?preview=1').status_code == 200
+    assert not LessonProgress.query.filter_by(user_id=admin_user.id, lesson_id=lesson.id).count()
 
     old_url = asset.url
     archive_bytes = BytesIO()
@@ -169,15 +170,59 @@ def test_audio_upload_mp3_zip_provenance_preview_and_reimport(admin_client, admi
     replaced = admin_client.post(url, data={**fields, 'file': (archive_bytes, 'batch.zip')})
     assert replaced.status_code == 302 and CourseAudioAsset.query.count() == 1
     assert asset.url != old_url and asset.size_bytes == len(mp3_frames()) * 2
-    assert admin_client.get(old_url).status_code == 404
+    assert lesson.content['audio_url'] == asset.url
+    new_audio = admin_client.get(asset.url)
+    assert new_audio.status_code == 200 and new_audio.data == mp3_frames() * 2
 
-    updated = import_v2_draft(payload, admin_id=admin_user.id)
-    assert updated['module'].lessons[0].content['audio_url'] == asset.url
+    old_path = course_media / old_url.removeprefix('/static/audio/')
+    assert old_path.read_bytes() == mp3_frames()
+    old_audio = admin_client.get(old_url)
+    assert old_audio.status_code == 200 and old_audio.data == mp3_frames()
+
+    import_v2_draft(payload, admin_id=admin_user.id)
+    assert lesson.content['audio_url'] == asset.url
     amended = authored_module(audio_todo=[{'kind': 'text', 'text': 'Same position, different recording.'}])
     updated = import_v2_draft(amended, admin_id=admin_user.id)
     assert updated['audio'].missing_slots == [1]
-    assert 'audio_url' not in updated['module'].lessons[0].content
+    assert 'audio_url' not in lesson.content
+    assert old_path.is_file()
+    assert admin_client.get(asset.url).status_code == 200
     assert AdminAuditLog.query.filter_by(action='curriculum.v2.upload_audio', target_id=module.id).count() == 2
+
+
+def test_audio_upload_failure_removes_staged_replacement(admin_client, admin_user, course_media, monkeypatch):
+    from app.admin.routes import curriculum_routes
+
+    payload = authored_module(audio_todo=[{'kind': 'text', 'text': 'Welcome.'}], lessons=[{
+        'number': 1, 'title': 'Listening', 'type': 'listening_immersion',
+        'content': {'text': 'Welcome.', 'audio_url': None},
+    }, final_lesson()])
+    module = import_v2_draft(payload, admin_id=admin_user.id)['module']
+    lesson = Lessons.query.filter_by(module_id=module.id, number=1).one()
+    url = f'/admin/curriculum/modules/{module.id}/audio-v2'
+    fields = {'source': 'Recorded in studio', 'license': 'Owned'}
+    assert admin_client.post(url, data={
+        **fields, 'file': (BytesIO(mp3_frames()), '01_text.mp3'),
+    }).status_code == 302
+    old_url = lesson.content['audio_url']
+    old_path = course_media / old_url.removeprefix('/static/audio/')
+    staged_paths = set()
+
+    def fail_before_commit(*args, **kwargs):
+        staged_paths.update(course_media.rglob('*.mp3'))
+        raise RuntimeError('injected audit failure after staging audio')
+
+    monkeypatch.setattr(curriculum_routes, 'log_admin_action', fail_before_commit)
+    response = admin_client.post(url, data={
+        **fields, 'file': (BytesIO(mp3_frames() * 2), '01_text.mp3'),
+    })
+
+    assert response.status_code == 400
+    assert len(staged_paths) == 2 and old_path in staged_paths
+    assert set(course_media.rglob('*.mp3')) == {old_path}
+    assert module.audio_assets[0].url == lesson.content['audio_url'] == old_url
+    old_audio = admin_client.get(old_url)
+    assert old_audio.status_code == 200 and old_audio.data == mp3_frames()
 
 
 def test_audio_upload_rejects_bad_archive_and_word_slots(admin_client, admin_user, course_media):
@@ -479,6 +524,7 @@ def test_unbound_audio_requires_a_choice_and_manual_binding_survives_reimport_an
         'content': {'text': 'A place for the recording.', 'audio_url': None},
     }, final_lesson()])
     module = import_v2_draft(data, admin_id=admin_user.id)['module']
+    lesson = Lessons.query.filter_by(module_id=module.id, number=1).one()
     url = f'/admin/curriculum/modules/{module.id}/audio-v2'
     publish = f'/admin/curriculum/modules/{module.id}/publish-v2'
 
@@ -503,14 +549,14 @@ def test_unbound_audio_requires_a_choice_and_manual_binding_survives_reimport_an
     fields = {field['name']: field.get('value', '') for field in form.select('input[name]')}
     saved = admin_client.post(form['action'], data={**fields, 'place': token})
     assert saved.status_code == 302 and saved.location == url
-    first_url = module.lessons[0].content['audio_url']
+    first_url = lesson.content['audio_url']
     assert module.course_audio_overrides['1']['place'] == token
 
     assert upload().status_code == 302
-    new_url = module.lessons[0].content['audio_url']
+    new_url = lesson.content['audio_url']
     assert first_url != new_url and admin_client.get(new_url).data == mp3_frames()
     import_v2_draft(data, admin_id=admin_user.id)
-    assert module.lessons[0].content['audio_url'] == new_url
+    assert lesson.content['audio_url'] == new_url
 
     data['module']['lessons'][0]['content']['text'] = 'The content has changed.'
     report = import_v2_draft(data, admin_id=admin_user.id)['audio']
