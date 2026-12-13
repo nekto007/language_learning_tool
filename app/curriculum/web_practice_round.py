@@ -11,7 +11,8 @@ from flask_login import current_user
 from itsdangerous import BadData, SignatureExpired
 
 from app.api.native_lessons import (
-    NativeLessonError, _content, _digest, _guard_plan, _lesson_and_progress, _signer, _version, project_questions,
+    NativeLessonError, _content, _guard_plan, _lesson_and_progress, _signer, _version,
+    lesson_revision, project_questions, session_lesson,
 )
 from app.curriculum.constants import get_lesson_passing_score, is_objective_practice
 from app.curriculum.models import LessonAttempt, LessonProgress, Lessons
@@ -328,6 +329,7 @@ def _open_quiz_cursor(
         raise NativeLessonError('invalid_input')
     sealed, expired = read_token(body['session_token'], lesson_id)
     lesson, progress = _lesson_and_progress(lesson_id)
+    lesson = session_lesson(lesson, sealed)
     if native and sealed.get('web_course'):
         raise NativeLessonError('access_denied', 403)
     allowed = TRANSLATION_TYPES if translation else QUIZ_FAMILY
@@ -335,7 +337,7 @@ def _open_quiz_cursor(
         raise NativeLessonError('not_found', 404)
     if translation and sealed.get('translation_help') is not True:
         raise NativeLessonError('lesson_changed', 409)
-    if (sealed['revision'] != _digest(_content(lesson))
+    if (sealed['revision'] != lesson_revision(lesson)
             or sealed['projection_version'] != NATIVE_PROJECTION_VERSION):
         raise NativeLessonError('lesson_changed', 409)
     row = _find_round(sealed['nonce'], lesson_id)
@@ -372,7 +374,8 @@ def open_translation_help(lesson_id: int, body: object) -> dict:
     Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).first()
     _lock_progress_writer(current_user.id)
     sealed, question, row, state = _open_quiz_cursor(lesson_id, body, translation=True)
-    lesson = Lessons.query.get(lesson_id)
+    lesson, _ = _lesson_and_progress(lesson_id)
+    lesson = session_lesson(lesson, sealed)
     qid = question['id']
     index = int(qid)
     hint = translation_help(lesson, help_rows(lesson)[index], index)
@@ -445,6 +448,7 @@ def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> bo
 
 def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
     from app.api.native_content import NATIVE_PROJECTION_VERSION, check_course_answer, rows_for
+    from app.curriculum.localizations import pinned_lesson
     from app.daily_plan.linear.errors import log_course_review
 
     fields = {'session_token', 'step', 'question_id', 'answer'}
@@ -475,18 +479,20 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
         if (qid, answer) != (event['question_id'], event['answer']):
             raise NativeLessonError('round_step_changed', 409)
         feedback = event['feedback']
-        if lesson.type == 'reading' and row.revision == _digest(_content(lesson)):
-            feedback = reading_feedback(lesson, qid, feedback)
-        if not native and lesson.type in TRANSLATION_TYPES and row.revision == _digest(_content(lesson)):
-            feedback = project_translation_feedback(lesson, qid, feedback)
+        if lesson.type == 'reading' or (not native and lesson.type in TRANSLATION_TYPES):
+            projected = pinned_lesson(lesson, sealed)
+            if projected is not None and row.revision == lesson_revision(projected):
+                feedback = (reading_feedback(projected, qid, feedback) if lesson.type == 'reading'
+                            else project_translation_feedback(projected, qid, feedback))
         return {'success': True, 'feedback': feedback, 'round': _saved_round_view(row, progress, **view_options)}
 
     if row and row.completed and step == len(row.state['events']) and not qid and not answer and row.state.get('explicit_finish'):
         return {'success': True, 'feedback': None, 'round': _view(row.state, row.id, **view_options)}
 
+    lesson = session_lesson(lesson, sealed)
     if (expired or sealed['lesson_type'] != lesson.type or not is_objective_practice(lesson)
             or sealed['projection_version'] != NATIVE_PROJECTION_VERSION
-            or (row.revision if row else sealed['revision']) != _digest(_content(lesson))
+            or (row.revision if row else sealed['revision']) != lesson_revision(lesson)
             or sealed['version'] != _version(progress)):
         raise NativeLessonError('lesson_changed', 409)
     if not sealed.get('web_course') and _guard_plan(lesson_id) == 'challenge':
@@ -556,6 +562,7 @@ def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, st
 
     sealed, expired = read_token(body.get('session_token'), lesson_id)
     lesson, _ = _lesson_and_progress(lesson_id)
+    lesson = session_lesson(lesson, sealed)
     if not sealed.get('web_course'):
         _guard_plan(lesson_id)
     guided_translation = lesson.type == 'translation' and sealed.get('translation_dispute') is True
@@ -563,7 +570,7 @@ def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, st
         raise NativeLessonError('not_found', 404)
     row = _find_round(sealed['nonce'], lesson_id)
     qid, answer = body.get('question_id'), body.get('answer')
-    revision = _digest(_content(lesson))
+    revision = lesson_revision(lesson)
     if (not isinstance(qid, str) or not isinstance(answer, str) or not row or row.revision != revision
             or (guided_translation and sealed.get('revision') != revision)):
         raise NativeLessonError('lesson_changed', 409)

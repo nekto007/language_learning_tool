@@ -13,8 +13,9 @@ from itsdangerous import BadData, URLSafeSerializer
 from app.curriculum.models import Lessons
 
 
-def writing_snapshot(title: str, prompt: str, translation: str | None) -> dict[str, str | None]:
-    return {'title': title, 'prompt': prompt, 'translation': translation or None}
+def writing_snapshot(title: str, prompt: str, translation: str | None, *, locale='ru') -> dict[str, str | None]:
+    return {'title': title, 'prompt': prompt, 'translation': translation or None,
+            **({'explanation_locale': locale} if locale != 'ru' else {})}
 
 
 def _signer() -> URLSafeSerializer:
@@ -29,12 +30,15 @@ def _revision(lesson: Lessons, *, words_required: bool) -> str:
 def issue_web_context(
     lesson: Lessons, user_id: int, *, words_required: bool, snapshot: dict[str, str | None],
 ) -> str:
+    from app.curriculum.localizations import presentation_claims
+
     return _signer().dumps({
         'user': user_id,
         'lesson': lesson.id,
         'opening': uuid4().hex,
         'revision': _revision(lesson, words_required=words_required),
         'snapshot': snapshot,
+        **presentation_claims(lesson),
     })
 
 

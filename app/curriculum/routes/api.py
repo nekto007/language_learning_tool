@@ -145,6 +145,8 @@ def api_get_module_lessons(module_id):
         if not check_module_access(module_id):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
+        from app.curriculum.explanation_settings import english_offer
+
         lessons = Lessons.query.filter_by(
             module_id=module_id
         ).order_by(Lessons.number, Lessons.id).all()
@@ -199,7 +201,7 @@ def api_get_module_lessons(module_id):
                 'level_code': module.level.code
             },
             'lessons': result
-        })
+        } | english_offer(current_user, module))
 
     except Exception as e:
         logger.error(f"Error getting lessons: {str(e)}")

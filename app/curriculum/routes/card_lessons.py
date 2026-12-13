@@ -9,6 +9,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import tuple_
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.curriculum.localizations import learner_lesson
 from app.curriculum.card_service import get_audio_filename
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.routes.lessons import (
@@ -615,7 +616,7 @@ def render_card_lesson(lesson):
 @require_lesson_access
 def card_lesson(lesson_id):
     """Display SRS card lesson"""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
 
     if lesson.type not in ['card', 'flashcards']:
         from flask import abort
@@ -910,7 +911,7 @@ def rate_card_api():
             logger.error("Missing required fields in rate card request")
             return jsonify({'success': False, 'error': 'Missing required fields'}), 400
 
-        lesson = Lessons.query.get(lesson_id)
+        lesson = learner_lesson(Lessons.query.get(lesson_id))
         if not lesson_is_visible(lesson, current_user):
             logger.error(f"Lesson {lesson_id} not found")
             return jsonify({'success': False, 'error': 'Lesson not found'}), 404

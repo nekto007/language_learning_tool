@@ -7,6 +7,7 @@ from flask import Response, jsonify, make_response, render_template, request, ur
 from flask_login import current_user, login_required
 
 from app import limiter
+from app.curriculum.localizations import learner_lesson
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.models import Lessons, LessonProgress
 from app.curriculum.reading_passage import reading_feedback, reading_passage
@@ -282,20 +283,22 @@ def _project_web_sentence(lesson: Lessons, payload: dict) -> None:
     modes = {row['mode'] if row.get('mode') in ('collocation', 'transformation') else 'vocab' for row in rows}
     instruction = ('Дополните предложение подходящим словом или выражением.'
                    if len(modes) > 1 else 'Дополните предложение.')
-    for question in payload['questions']:
-        question['instruction'] = instruction
+    if payload.get('explanation_locale') != 'en':
+        for question in payload['questions']:
+            question['instruction'] = instruction
 
 
 def _practice_sentence_hint(lesson_id: int, question_id: str) -> Response:
     from app.api.native_content import rows_for
-    from app.api.native_lessons import NativeLessonError, _content, _digest, _guard_plan, _lesson_and_progress
+    from app.api.native_lessons import NativeLessonError, _guard_plan, _lesson_and_progress, lesson_revision
 
     lesson, _ = _lesson_and_progress(lesson_id)
+    lesson = learner_lesson(lesson)
     if lesson.type != 'sentence_completion':
         raise NativeLessonError('not_found', 404)
     if request.args.get('mode') != 'course':
         _guard_plan(lesson_id)
-    if request.args.get('revision') != _digest(_content(lesson)):
+    if request.args.get('revision') != lesson_revision(lesson):
         raise NativeLessonError('lesson_changed', 409)
     if not re.fullmatch(r'0|[1-9][0-9]{0,3}', question_id):
         raise NativeLessonError('invalid_input')
@@ -327,13 +330,13 @@ def practice_document(lesson_id):
     value["lesson"]["study_day"] = get_user_local_date(current_user.id).isoformat()
     translation_hints = {}
     if value["lesson"]["type"] == "grammar" and value["lesson"]["questions"]:
-        _project_web_grammar(Lessons.query.get(lesson_id), value["lesson"]["questions"])
+        _project_web_grammar(learner_lesson(Lessons.query.get(lesson_id)), value["lesson"]["questions"])
     if value["lesson"]["type"] == "sentence_completion":
-        _project_web_sentence(Lessons.query.get(lesson_id), value["lesson"])
+        _project_web_sentence(learner_lesson(Lessons.query.get(lesson_id)), value["lesson"])
     if value["lesson"]["type"] in TRANSLATION_TYPES:
         from app.curriculum.translation_help import help_rows, translation_help
 
-        lesson = Lessons.query.get(lesson_id)
+        lesson = learner_lesson(Lessons.query.get(lesson_id))
         rows = help_rows(lesson)
         for question in value["lesson"]["questions"]:
             row = rows[int(question["id"])]
@@ -366,10 +369,11 @@ def practice_document(lesson_id):
 
 def _practice_result_identity(lesson_id: int) -> Any:
     """Revalidate a read-only browser result even when the plan is paused."""
-    from app.api.native_lessons import _content, _digest, _lesson_and_progress
+    from app.api.native_lessons import _lesson_and_progress, lesson_revision
 
     lesson, progress = _lesson_and_progress(lesson_id)
-    identity = {"id": lesson.id, "type": lesson.type, "content_revision": _digest(_content(lesson))}
+    lesson = learner_lesson(lesson)
+    identity = {"id": lesson.id, "type": lesson.type, "content_revision": lesson_revision(lesson)}
     if lesson.type == 'grammar':
         identity["completed"] = getattr(progress, 'status', None) == 'completed'
     return jsonify(
@@ -382,7 +386,7 @@ def _attach_legacy_exam_answers(value: dict, lesson_id: int) -> None:
     from app.curriculum.final_exam import encode_saved_answers
 
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
-    lesson = Lessons.query.get(lesson_id)
+    lesson = learner_lesson(Lessons.query.get(lesson_id))
     questions = project_questions(lesson)
     answers = _legacy_final_answers(questions, progress, lesson=lesson)
     if answers:
@@ -550,6 +554,7 @@ def practice_translation_help(lesson_id: int) -> Response:
     body = request.get_json(silent=True)
     if isinstance(body, dict) and set(body) == {'legacy_token', 'index'}:
         lesson, _ = _lesson_and_progress(lesson_id)
+        lesson = learner_lesson(lesson)
         if lesson.type == 'translation':
             return jsonify(success=True, hint=open_legacy_help(lesson, body['index'], body['legacy_token']))
     return jsonify(success=True, hint=web_practice_round.open_translation_help(lesson_id, body))
@@ -652,7 +657,7 @@ def web_final_exam(lesson_id: int) -> Response:
 
     # Keep the canonical lesson in the identity map across document projection
     # and display enrichment, including when another session edits the lesson.
-    lesson = Lessons.query.get(lesson_id)
+    lesson = learner_lesson(Lessons.query.get(lesson_id))
     value = course_document(lesson_id, web_course=request.args.get('mode') == 'course', final_exam_v1=True).get_json()
     web_translation_instructions(lesson, value['lesson']['questions'])
     value['account_id'] = str(current_user.id)

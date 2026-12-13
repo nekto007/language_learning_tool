@@ -141,7 +141,10 @@ def _finish_without_verdict(case: AnswerDispute, status: str, reason: str) -> No
 
 
 def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
+    from app.curriculum.localizations import pinned_lesson
+
     answer = case.evidence['answer']
+    english = case.evidence.get('explanation_locale') == 'en'
     exercise = None
     if case.grammar_exercise_id is not None:
         exercise = _current_lab_exercise(case)
@@ -158,10 +161,11 @@ def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
         model_row = {k: v for k, v in row.items() if k in LAB_ROW_FIELDS}
         model_row['type'] = exercise.exercise_type
     else:
-        lesson = db.session.get(Lessons, case.lesson_id)
+        lesson = pinned_lesson(db.session.get(Lessons, case.lesson_id), case.evidence)
         row = current_dispute_row(case, lesson) if lesson else None
         if row is None:
-            _finish_without_verdict(case, 'stale', 'Версия задания изменилась после отправки.')
+            _finish_without_verdict(case, 'stale', 'The exercise has changed since your submission.'
+                                    if english else 'Версия задания изменилась после отправки.')
             return
         question = _question(lesson, case)
         if lesson.type == 'final_test':
@@ -176,20 +180,22 @@ def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
         if lesson.type == 'translation':
             model_row.update(type='translation', question=row['russian'], correct_answer=row['english'])
     if correct:
-        _finish_without_verdict(case, 'stale', 'Актуальная проверка уже принимает этот ответ.')
+        _finish_without_verdict(case, 'stale', 'The current version already accepts this answer.'
+                                if english else 'Актуальная проверка уже принимает этот ответ.')
         return
     evidence = {'row': model_row,
                 'question': case.evidence['question'], 'expected': expected, 'submitted_answer': shown}
     encoded = json.dumps(evidence, ensure_ascii=False)
     if len(encoded) > 10000 or len(str(shown)) > 500 or ai.CONTACT.search(encoded):
-        _finish_without_verdict(case, 'manual', 'Требуется локальный разбор содержимого.')
+        _finish_without_verdict(case, 'manual', 'This answer needs manual review.'
+                                if english else 'Требуется локальный разбор содержимого.')
         return
-    review = ai.classify(evidence, key=key, model=model)
+    review = ai.classify(evidence, key=key, model=model, **({'locale': 'en'} if english else {}))
     if exercise is not None:
         review['topic_id'] = exercise.topic_id
         review['patch'] = lab.proposed_lab_edit(exercise, row, answer, review['label'])
     else:
-        review['patch'] = proposed_edit(lesson, row, question, answer, review['label'])
+        review['patch'] = None if english else proposed_edit(lesson, row, question, answer, review['label'])
     review['shown_answer'] = shown
     review['shown_key'] = expected
     case.review = review
@@ -357,6 +363,8 @@ def process_one() -> bool:
     except ai.ReviewServiceError as exc:
         log.warning('Answer review %s deferred: %s', case.id, exc)
         case.next_attempt_at = now + timedelta(hours=1)
+        if case.evidence.get('explanation_locale') == 'en':
+            case.review = {'label': 'pending', 'reason': 'Feedback is temporarily unavailable.'}
     except NativeLessonError:
         _finish_without_verdict(case, 'manual', 'Требуется разбор формата задания.')
     db.session.commit()

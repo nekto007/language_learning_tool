@@ -83,6 +83,7 @@ class User(db.Model, UserMixin):
     # Profile settings
     timezone = Column(String(50), nullable=True, default='Europe/Moscow')
     explanation_locale = Column(String(24), nullable=False, default='ru', server_default='ru')
+    english_explanations_accepted = Column(Boolean, nullable=True)
 
     @validates('explanation_locale')
     def _validate_explanation_locale(self, _key, value):

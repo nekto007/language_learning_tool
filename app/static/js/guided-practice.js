@@ -1924,6 +1924,28 @@
       return group;
     },
     presentActions: (actions, receipt) => {
+      if (receipt.english_explanation_offer_url) {
+        const form = node('form', null, 'alert alert-info');
+        form.method = 'post';
+        form.action = receipt.english_explanation_offer_url;
+        form.append(
+          node('h3', 'Хотите учиться на английском?', 'h5'),
+          node('p', 'Объяснения и подсказки будут на английском. Вернуть русский можно в настройках.'),
+        );
+        const csrf = node('input');
+        csrf.type = 'hidden';
+        csrf.name = 'csrf_token';
+        csrf.value = document.querySelector('meta[name="csrf-token"]').content;
+        form.append(csrf);
+        for (const [value, label, style] of [['yes', 'Да', 'primary'], ['no', 'Нет', 'secondary']]) {
+          const choice = node('button', label, 'btn btn-' + style);
+          choice.type = 'submit';
+          choice.name = 'accepted';
+          choice.value = value;
+          form.append(choice);
+        }
+        actions.before(form);
+      }
       if (!coursePractice) {
         resultActions = actions;
         renderResultActions();

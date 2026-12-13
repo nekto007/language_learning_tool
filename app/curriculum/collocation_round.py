@@ -1,4 +1,5 @@
 """Versioned, server-owned groups for the browser collocation lesson."""
+import json
 from collections import Counter
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -12,10 +13,11 @@ from flask_login import current_user
 from sqlalchemy import func
 from sqlalchemy.orm import Query
 
-from app.api.native_lessons import NativeLessonError, _content, _digest, _guard_plan, _lesson_and_progress, _version
+from app.api.native_lessons import NativeLessonError, _content, _guard_plan, _lesson_and_progress, _version, lesson_revision
 from app.curriculum.card_service import get_audio_filename
 from app.curriculum.constants import get_lesson_passing_score
 from app.curriculum.grading import _normalize_answer
+from app.curriculum.localizations import learner_lesson, pinned_lesson, presentation_claims
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.services.progress_service import _invalidate_user_progress_cache, _lock_progress_writer
 from app.curriculum.web_practice_round import WebPracticeRound
@@ -67,7 +69,7 @@ def supports_grouped_page(lesson: Lessons, web_course: bool) -> bool:
         return False
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson.id).first()
     query = _rounds(lesson.id, web_course).filter_by(
-        revision=_digest(_content(lesson)), progress_version=_version(progress), completed=False,
+        revision=lesson_revision(lesson), progress_version=_version(progress), completed=False,
     )
     if query.filter(WebPracticeRound.state['flow'].as_string().is_(None)).first():
         return False
@@ -186,7 +188,8 @@ def open_round(lesson_id: int, payload: object, web_course: bool) -> dict:
     if not isinstance(payload, dict) or set(payload) - {'restart_from'}:
         raise NativeLessonError('invalid_input')
     lesson, progress = _with_lock(lesson_id)
-    revision = _digest(_content(lesson))
+    lesson = learner_lesson(lesson)
+    revision = lesson_revision(lesson)
     version = _version(progress)
     pairs = _pairs(lesson)
     if not pairs:
@@ -219,7 +222,7 @@ def open_round(lesson_id: int, payload: object, web_course: bool) -> dict:
         raise NativeLessonError('lesson_changed', 409)
     row = WebPracticeRound(id=uuid4().hex, user_id=current_user.id, lesson_id=lesson_id,
                            revision=revision, progress_version=version, web_course=web_course,
-                           completed=False, state=_init(pairs))
+                           completed=False, state={**_init(pairs), **presentation_claims(lesson)})
     db.session.add(row)
     db.session.commit()
     return _view(row, pairs)
@@ -234,6 +237,8 @@ def _score(solved: dict) -> tuple[float, int, list[int]]:
 
 def _finish(lesson: Lessons, progress: LessonProgress | None, row: WebPracticeRound, state: dict) -> dict:
     from app.api.native_content import persist
+    from app.curriculum.answer_keys import keyed_content, structured_answer_keys
+    from app.curriculum.grading import GradingResult
 
     score, first, distribution = _score(state['solved'])
     total = len(state['solved'])
@@ -245,9 +250,18 @@ def _finish(lesson: Lessons, progress: LessonProgress | None, row: WebPracticeRo
             'first_correct_count': first, 'flow': FLOW,
         },
     }
+    matches = {
+        left: state['groups'][event['group']]['right'][verdict['right']]
+        for event in state['events'] for left, verdict in event['verdicts'].items() if verdict['correct']
+    }
+    keys = structured_answer_keys(
+        [keyed_content(lesson)], [{'id': '0', 'input': 'match'}], {'0': json.dumps(matches)},
+    )
+    if keys:
+        grade = GradingResult(grade, keys)
     receipt = persist(
         lesson, progress, grade, [], None, True,
-        {'nonce': row.id, 'started_at': state['started_at'], 'web_course': row.web_course},
+        {'nonce': row.id, 'started_at': state['started_at'], 'web_course': row.web_course, **presentation_claims(lesson)},
         get_lesson_passing_score(lesson), xp_score=first_score, commit=False, include_xp=True,
     )
     return {'score': score, 'total': total, 'first_correct': first, 'attempts': distribution,
@@ -267,16 +281,20 @@ def check_round(lesson_id: int, payload: object, web_course: bool) -> dict:
         raise NativeLessonError('not_found', 404)
     state = deepcopy(row.state)
     events, step, matches = state['events'], payload['step'], payload['matches']
+    replay = step < len(events) and events[step]['matches'] == matches
+    if replay and row.completed:
+        return {'id': row.id, 'result': _result(lesson, state['result'], web_course),
+                'restart_from': _version(progress)}
+    lesson = pinned_lesson(lesson, state)
+    if lesson is None:
+        raise NativeLessonError('lesson_changed', 409)
     pairs = _pairs(lesson)
-    if step < len(events) and events[step]['matches'] == matches:
-        if row.completed:
-            return {'id': row.id, 'result': _result(lesson, state['result'], web_course),
-                    'restart_from': _version(progress)}
-        if row.revision == _digest(_content(lesson)) and row.progress_version == _version(progress):
+    if replay:
+        if row.revision == lesson_revision(lesson) and row.progress_version == _version(progress):
             return _view(row, pairs)
     if row.completed or step != len(events):
         raise NativeLessonError('round_step_changed', 409)
-    if row.revision != _digest(_content(lesson)) or row.progress_version != _version(progress):
+    if row.revision != lesson_revision(lesson) or row.progress_version != _version(progress):
         raise NativeLessonError('lesson_changed', 409)
     _plan_guard(lesson_id, web_course)
     group = state['groups'][state['index']]

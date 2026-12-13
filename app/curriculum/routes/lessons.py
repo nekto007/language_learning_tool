@@ -17,6 +17,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from werkzeug.exceptions import HTTPException
 
 from app import limiter
+from app.curriculum.localizations import learner_lesson, lesson_locale, pinned_lesson
 from app.curriculum.answer_keys import keyed_content
 from app.curriculum.constants import (
     PASSING_SCORE_DEFAULT,
@@ -133,6 +134,7 @@ def _record_self_assessed_attempt(lesson: 'Lessons', user_id: int, result: dict,
             lesson_id=lesson.id,
             lesson_progress_id=progress.id,
         )
+        attempt.explanation_locale = lesson_locale(lesson)
         attempt.started_at = progress.started_at or datetime.now(UTC)
         attempt.completed_at = datetime.now(UTC)
         attempt.score = result.get('score')
@@ -474,11 +476,12 @@ def update_lesson_progress(lesson_id):
 
 def legacy_gap_check_token(lesson: 'Lessons') -> str:
     """Bind the written-answer preview to a legacy page already opened by the learner."""
-    from app.api.native_lessons import _digest, _signer
+    from app.api.native_lessons import _signer, lesson_revision
     from app.api.native_content import content_for
+    from app.curriculum.localizations import presentation_claims
 
     return _signer().dumps({'legacy_gap': lesson.id, 'user': current_user.id,
-                            'revision': _digest(content_for(lesson))})
+                            'revision': lesson_revision(lesson, content_for(lesson)), **presentation_claims(lesson)})
 
 
 @lessons_bp.post('/api/lesson/<int:lesson_id>/legacy-gap')
@@ -488,11 +491,10 @@ def legacy_gap_check_token(lesson: 'Lessons') -> str:
 def check_legacy_gap(lesson_id: int) -> Response | tuple[Response, int]:
     from itsdangerous import BadSignature
     from app.api.native_content import content_for, rows_for
-    from app.api.native_lessons import _digest, _signer
+    from app.api.native_lessons import _signer, lesson_revision
     from app.curriculum.blank_answers import BLANK_TYPES, canonical_blank_key
     from app.curriculum.grading import gap_feedback, grade_blank_row
 
-    lesson = Lessons.query.get_or_404(lesson_id)
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return jsonify(success=False), 400
@@ -504,9 +506,12 @@ def check_legacy_gap(lesson_id: int) -> Response | tuple[Response, int]:
         scope = _signer().loads(token, max_age=21600)
     except BadSignature:
         return jsonify(success=False), 409
-    content = content_for(lesson)
-    if scope != {'legacy_gap': lesson.id, 'user': current_user.id, 'revision': _digest(content)}:
+    if not isinstance(scope, dict) or scope.get('legacy_gap') != lesson_id or scope.get('user') != current_user.id:
         return jsonify(success=False), 409
+    lesson = pinned_lesson(Lessons.query.get_or_404(lesson_id), scope)
+    if lesson is None or scope.get('revision') != lesson_revision(lesson, content_for(lesson)):
+        return jsonify(success=False), 409
+    content = content_for(lesson)
     rows = rows_for(lesson, content)
     if index >= len(rows) or rows[index].get('type') not in BLANK_TYPES or rows[index].get('options'):
         return jsonify(success=False), 400
@@ -529,7 +534,7 @@ def check_sentence_completion_item(lesson_id):
     ``answer`` field still follows the solved or give-up contract.
     Rate-limited to blunt brute-force extraction via crafted requests.
     """
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type in READING_LESSON_TYPES:
         return _check_reading_item(lesson, request.get_json(silent=True) or {})
     if lesson.type not in ('sentence_completion', 'audio_fill_blank',
@@ -657,8 +662,8 @@ def _locked_grammar_submission_lesson(lesson):
 
     # Consistent User -> Lesson lock order also matches native course writes.
     _lock_lesson_progress_writer(current_user.id, lesson.id)
-    return (Lessons.query.filter_by(id=lesson.id, type='grammar')
-            .with_for_update().populate_existing().first_or_404())
+    return learner_lesson(Lessons.query.filter_by(id=lesson.id, type='grammar')
+                          .with_for_update().populate_existing().first_or_404())
 
 
 def _lock_final_test_submission(lesson_id: int) -> Lessons:
@@ -669,7 +674,7 @@ def _lock_final_test_submission(lesson_id: int) -> Lessons:
     """
     from app.curriculum.services.progress_service import _lock_lesson_progress_writer
 
-    return _lock_lesson_progress_writer(current_user.id, lesson_id)
+    return learner_lesson(_lock_lesson_progress_writer(current_user.id, lesson_id))
 
 
 def _guided_grammar_revision_error(lesson, payload):
@@ -759,6 +764,9 @@ def _submit_identified_writing(lesson_id: int, user_id: int, data: dict) -> Resp
         clear_lesson_retry(lesson_id)
         return jsonify(receipt['result'])
 
+    lesson = pinned_lesson(lesson, context)
+    if lesson is None:
+        return jsonify(success=False, error='lesson_changed'), 409
     snapshot = current_web_snapshot(context, lesson, words_required=_writing_words_required(lesson))
     if snapshot is None:
         return jsonify(success=False, error='lesson_changed'), 409
@@ -798,15 +806,22 @@ def submit_lesson(lesson_id):
             return jsonify(success=False, error='invalid_input'), 400
         if 'writing_submission_id' in data:
             return _submit_identified_writing(lesson_id, current_user.id, data)
-        lesson = _lock_lesson_progress_writer(current_user.id, lesson_id)
+        lesson = learner_lesson(_lock_lesson_progress_writer(current_user.id, lesson_id))
         prompt_snapshot = None
         if 'writing_context' in data:
             from app.curriculum.writing_context import resolve_web_context
 
-            lesson = Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).populate_existing().first_or_404()
-            prompt_snapshot, error = resolve_web_context(
-                data['writing_context'], lesson, current_user.id, words_required=_writing_words_required(lesson),
-            )
+            from app.curriculum.writing_context import verify_web_context
+
+            source = Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).populate_existing().first_or_404()
+            context, error = verify_web_context(data['writing_context'], lesson_id, current_user.id)
+            if context is not None:
+                lesson = pinned_lesson(source, context)
+                if lesson is None:
+                    return jsonify(success=False, error='lesson_changed'), 409
+                prompt_snapshot, error = resolve_web_context(
+                    data['writing_context'], lesson, current_user.id, words_required=_writing_words_required(lesson),
+                )
             if error:
                 return jsonify(success=False, error=error), {
                     'invalid_writing_context': 400, 'access_denied': 403, 'lesson_changed': 409,
@@ -1131,7 +1146,7 @@ def _build_hint_text(transcript: str, hint_chars: int) -> str:
 @require_lesson_access
 def check_dictation_word(lesson_id: int):
     """Check one dictation gap without exposing the transcript before attempts are exhausted."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'dictation':
         return jsonify({'success': False, 'error': 'Invalid lesson type'}), 400
 
@@ -1205,7 +1220,7 @@ def check_dictation_word(lesson_id: int):
 @require_lesson_access
 def dictation_lesson(lesson_id: int):
     """Display a dictation lesson."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'dictation':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -1665,7 +1680,7 @@ def _afb_display_items(items: list) -> list[dict]:
 @require_lesson_access
 def audio_fill_blank_lesson(lesson_id: int):
     """Display an audio fill-in-blank lesson."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'audio_fill_blank':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -1891,7 +1906,7 @@ def _translation_mode(content: dict, items: list) -> str:
 @require_lesson_access
 def translation_lesson(lesson_id: int):
     """Display a standalone translation lesson."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'translation':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -2061,7 +2076,7 @@ def _process_translation_submission(lesson: 'Lessons', user_id: int, data: dict)
 @require_lesson_access
 def sentence_correction_lesson(lesson_id: int):
     """Display a sentence correction lesson."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'sentence_correction':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -2224,7 +2239,7 @@ def _process_sentence_correction_submission(lesson: 'Lessons', user_id: int, dat
 @require_lesson_access
 def writing_prompt_lesson(lesson_id: int):
     """Display a writing prompt lesson."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'writing_prompt':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -2272,7 +2287,7 @@ def writing_prompt_lesson(lesson_id: int):
 
     writing_context = issue_web_context(
         lesson, current_user.id, words_required=words_required,
-        snapshot=writing_snapshot(issued_title, prompt, prompt_ru),
+        snapshot=writing_snapshot(issued_title, prompt, prompt_ru, locale=lesson_locale(lesson)),
     )
 
     return render_template(
@@ -2473,13 +2488,13 @@ def _sentence_completion_instruction(items: list, authored: object) -> str:
 @require_lesson_access
 def sentence_completion_lesson(lesson_id: int):
     """Display a sentence completion lesson."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'sentence_completion':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
-    from app.api.native_lessons import _digest
+    from app.api.native_lessons import lesson_revision
     from app.curriculum.routes.guided_practice import _sentence_hint
 
     items = _sentence_completion_display_items(content.get('items', []))
@@ -2545,7 +2560,7 @@ def sentence_completion_lesson(lesson_id: int):
         progress=display_progress,
         items=items,
         page_size=SENTENCE_COMPLETION_PAGE_SIZE,
-        hint_revision=_digest(content),
+        hint_revision=lesson_revision(lesson, content),
         hint_course=request.args.get('from') != 'linear_plan',
         default_instruction=_sentence_completion_instruction(content.get('items', []), content.get('instruction')),
         module_url=module_url,
@@ -2610,7 +2625,7 @@ def _process_sentence_completion_submission(lesson: 'Lessons', user_id: int, dat
 @require_lesson_access
 def collocation_matching_lesson(lesson_id: int):
     """Display a collocation matching lesson."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'collocation_matching':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -2939,7 +2954,7 @@ def _process_matching_game_submission(lesson: 'Lessons', user_id: int, data: dic
 @require_lesson_access
 def shadow_reading_lesson(lesson_id: int):
     """Display a shadow reading lesson — listen then read aloud (honor system)."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'shadow_reading':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -3007,7 +3022,8 @@ def shadow_reading_lesson(lesson_id: int):
 def shadow_playback(lesson_id: int) -> Response | tuple[Response, int]:
     from app.curriculum.shadow_playback import handle
 
-    lesson = Lessons.query.filter_by(id=lesson_id).populate_existing().with_for_update(read=True).first_or_404()
+    lesson = learner_lesson(Lessons.query.filter_by(id=lesson_id).populate_existing()
+                            .with_for_update(read=True).first_or_404())
     if lesson.type != 'shadow_reading':
         return jsonify(error='not_found'), 404
     body = request.get_json(silent=True)
@@ -3191,7 +3207,7 @@ def _process_listening_immersion_submission(lesson: 'Lessons', user_id: int, dat
 @require_lesson_access
 def pronunciation_lesson(lesson_id: int):
     """Display a pronunciation practice lesson."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'pronunciation':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -3382,7 +3398,7 @@ def _process_pronunciation_submission(lesson: 'Lessons', user_id: int, data: dic
 @require_lesson_access
 def idiom_lesson(lesson_id: int):
     """Display an idiom lesson — present phrase, animated meaning reveal, self-assess."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'idiom':
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
@@ -3481,7 +3497,7 @@ def lesson_feedback(lesson_id):
     from app.api.errors import api_error
     from app.curriculum.models import save_lesson_feedback
 
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     data = request.get_json(silent=True) or {}
 
     rating = data.get('rating')

@@ -56,6 +56,22 @@
 </section>
 {% endif %}
 
+<section class="acct-card" aria-labelledby="account-explanation-language">
+    <h2 id="account-explanation-language">Язык объяснений</h2>
+    <form class="acct-form" method="post" action="{{ url_for('study.settings') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="acct-field">
+            <label for="explanation_locale">Язык уроков</label>
+            <select class="acct-select" name="explanation_locale" id="explanation_locale">
+                {% for code, name in explanation_locales %}
+                <option value="{{ code }}"{% if current_user.explanation_locale == code %} selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button class="acct-button acct-button--primary" type="submit">{{ _('Сохранить') }}</button>
+    </form>
+</section>
+
 <section class="acct-card" aria-labelledby="account-notifications">
     <h2 id="account-notifications">{{ _('Уведомления') }}</h2>
     <form class="acct-form" method="post" action="{{ url_for('auth.profile_update') }}">

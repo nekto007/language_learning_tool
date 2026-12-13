@@ -11,11 +11,12 @@ from flask import Response, abort, flash, jsonify, redirect, render_template, re
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
 
+from app.curriculum.localizations import learner_lesson
 from app.curriculum.answer_keys import keyed_rows
 from app.curriculum.blank_answers import BLANK_TYPES, legacy_blank_row
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, get_lesson_passing_score
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
-from app.curriculum.grading import _quiz_option_index, check_final_test_attempts_exhausted
+from app.curriculum.grading import _quiz_option_index, check_final_test_attempts_exhausted, choice_keys
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.order_punctuation import legacy_order_display
 from app.curriculum.language_support import language_support_mode, localized_option, question_translation
@@ -142,12 +143,23 @@ def _collect_quiz_form_answers(questions: list[dict]) -> dict:
         if selected_text is None or not _uses_option_answer_text(questions[idx]):
             continue
         row = questions[idx]
-        if row.get('type') in BLANK_TYPES:
+        if keys := choice_keys(row):
+            selected = _quiz_option_index(row['options'], str(selected_text), prefer_literal=True)
+            answers[idx] = {'option_key': keys[selected] if selected >= 0 else None}
+        elif row.get('type') in BLANK_TYPES:
             answers[idx] = _quiz_option_index(row['options'], str(selected_text), prefer_literal=True)
         else:
             answers[idx] = str(selected_text)
 
     return answers
+
+
+def _grade_legacy_quiz(questions):
+    result = process_quiz_submission(questions, _collect_quiz_form_answers(questions))
+    for row in questions:
+        for field in ('_content_key', '_option_keys', '_correct_option_key'):
+            row.pop(field, None)
+    return result
 
 
 _BLANK_MARKERS = ('___', '____', '[blank]', '(blank)', '{blank}', '...')
@@ -213,6 +225,8 @@ def _shuffle_question_options(question: dict) -> None:
         return
     perm = list(range(len(options)))
     random.shuffle(perm)
+    if option_keys := question.get('_option_keys'):
+        question['_option_keys'] = [option_keys[i] for i in perm]
     if question.get('type') in BLANK_TYPES:
         fields = ('answer', 'correct_answer', 'correct', 'correct_index')
         key = next((field for field in fields if field in question), None)
@@ -662,10 +676,18 @@ def _sanitize_quiz_questions(cleaned_content: dict, lesson=None, *, shuffle_blan
             sanitized_options = [html.unescape(sanitize_html(opt)) for opt in question['options']]
             seen = set()
             unique_options = []
-            for opt in sanitized_options:
+            kept = []
+            for index, opt in enumerate(sanitized_options):
                 if opt not in seen:
                     seen.add(opt)
                     unique_options.append(opt)
+                    kept.append(index)
+            if option_keys := question.get('_option_keys'):
+                if len(kept) == len(option_keys):
+                    question['_option_keys'] = [option_keys[index] for index in kept]
+                else:
+                    for attr in ('_content_key', '_option_keys', '_correct_option_key'):
+                        question.pop(attr, None)
             question['options'] = unique_options
 
         if 'explanation' in question:
@@ -720,8 +742,11 @@ def _sanitize_quiz_questions(cleaned_content: dict, lesson=None, *, shuffle_blan
             elif isinstance(correct_answer, int):
                 original_correct_index = correct_answer
 
-            shuffled_options = question['options'][:]
-            random.shuffle(shuffled_options)
+            permutation = list(range(len(question['options'])))
+            random.shuffle(permutation)
+            shuffled_options = [question['options'][index] for index in permutation]
+            if option_keys := question.get('_option_keys'):
+                question['_option_keys'] = [option_keys[index] for index in permutation]
 
             if original_correct_index is not None and original_correct_index < len(question['options']):
                 original_correct_text = question['options'][original_correct_index]
@@ -754,6 +779,8 @@ def render_quiz_lesson(lesson):
         flash('Ошибка в содержимом урока', 'error')
         return redirect('/learn/')
 
+    if request.method == 'POST':
+        cleaned_content['questions'] = keyed_rows(lesson, cleaned_content['questions'])
     _sanitize_quiz_questions(cleaned_content, lesson, shuffle_blanks=request.method != 'POST')
 
     reset_progress = is_lesson_retry_requested()
@@ -794,8 +821,7 @@ def render_quiz_lesson(lesson):
         blocked = _pending_correction_response(lesson, progress)
         if blocked is not None:
             return blocked
-        answers = _collect_quiz_form_answers(cleaned_content['questions'])
-        result = process_quiz_submission(keyed_rows(lesson, cleaned_content['questions']), answers)
+        result = _grade_legacy_quiz(cleaned_content['questions'])
 
         try:
             log_quiz_errors_from_result(
@@ -1059,7 +1085,7 @@ def render_final_test_lesson(lesson):
 @require_lesson_access
 def grammar_lesson(lesson_id):
     """Display grammar lesson with sanitized content"""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
 
     if lesson.type != 'grammar':
         abort(400, "This is not a grammar lesson")
@@ -1256,7 +1282,7 @@ def grammar_lesson(lesson_id):
 @require_lesson_access
 def listening_quiz_alias(lesson_id: int) -> Response:
     """Keep old bookmarks for listening quizzes usable."""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'listening_quiz':
         abort(404)
     target = url_for('learn.lesson_by_id', lesson_id=lesson_id)
@@ -1270,7 +1296,7 @@ def listening_quiz_alias(lesson_id: int) -> Response:
 @require_lesson_access
 def quiz_lesson(lesson_id):
     """Display quiz lesson with sanitized questions"""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     from app.curriculum.constants import QUIZ_FAMILY
 
     if lesson.type in QUIZ_FAMILY:
@@ -1299,6 +1325,8 @@ def quiz_lesson(lesson_id):
         flash('Ошибка в содержимом урока', 'error')
         return redirect('/learn/')
 
+    if request.method == 'POST':
+        cleaned_content['questions'] = keyed_rows(lesson, cleaned_content['questions'])
     _sanitize_quiz_questions(cleaned_content, lesson, shuffle_blanks=request.method != 'POST')
 
     reset_progress = is_lesson_retry_requested()
@@ -1323,8 +1351,7 @@ def quiz_lesson(lesson_id):
         blocked = _pending_correction_response(lesson, progress)
         if blocked is not None:
             return blocked
-        answers = _collect_quiz_form_answers(cleaned_content['questions'])
-        result = process_quiz_submission(keyed_rows(lesson, cleaned_content['questions']), answers)
+        result = _grade_legacy_quiz(cleaned_content['questions'])
 
         try:
             log_quiz_errors_from_result(
@@ -1399,7 +1426,7 @@ def final_test_lesson(lesson_id):
     the ``pairs_<i>`` sidecar, while every first-attempt entry point routed
     through the other. One handler, one behaviour.
     """
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if request.method == 'GET':
         return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id, slot=request.args.get('slot'),
                                 **{'from': request.args.get('from')}))

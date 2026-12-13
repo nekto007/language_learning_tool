@@ -54,7 +54,7 @@ _INTERNAL = frozenset("""
 _BILINGUAL = frozenset("""
     alternative_answers answer audio_text back context cues evidence example_response examples
     dialogue form front grammar_focus hint key operation options phrase prompt pronoun pronunciation_hint
-    pronunciation question right section self_check source speaker statement subject template text text_with_gap tldr
+    pronunciation question right section self_check source speaker statement subject target_construction template text text_with_gap tldr
 """.split())
 _AUTHOR_MAPS = (
     'content.encounter_map.', 'content.receptive_returns.', 'content.retrieval_plan.',
@@ -121,7 +121,7 @@ def classify_field(lesson_type, path, value, *, choice=False):
     if field in {'correct', 'correct_answer', 'answer'} and choice:
         # Legacy mirror of the correct option. The durable answer is its key.
         return INTERNAL
-    if field in {'correct', 'correct_answer'}:
+    if field in {'correct', 'correct_answer', 'full_correct'}:
         return ADAPTATION if CYRILLIC.search(value) else SHARED
     if field in _INTERNAL or (field in {'day_1', 'day_7', 'listening', 'reading', 'items'}
                               and '.encounters.' in path):
@@ -225,6 +225,9 @@ def read_authored_lesson(entry: dict) -> AuthoredLesson:
             if isinstance(value['value'], (dict, list)):
                 raise ValueError(f'{schema} {path}: значение элемента должно быть скаляром')
             return record(key, 'value', path, schema, value['value'])
+        kind = value.get('type')
+        if 'type' in value and not isinstance(kind, str):
+            raise ValueError(f'{schema} {path}: type должен быть строкой')
         options = value.get('options')
         if not isinstance(options, list):
             options = []
@@ -255,7 +258,6 @@ def read_authored_lesson(entry: dict) -> AuthoredLesson:
             })
         elif CORRECT_OPTION_KEY in value:
             raise ValueError(f'{schema} {path}: {CORRECT_OPTION_KEY} без вариантов')
-        kind = value.get('type')
         if kind in {'matching', 'match'} or (path == ('content',) and lesson_type in {'collocation_matching', 'matching'}):
             field = 'pairs'
         elif kind in {'ordering', 'reorder', 'sentence_builder'}:

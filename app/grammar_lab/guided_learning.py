@@ -89,6 +89,7 @@ def question_help(content, row, index, count):
 def lesson_reference(lesson):
     """Fallback reference for a module quiz, clearly labelled as full material."""
     from app.api.native_lessons import _theory
+    from app.curriculum.localizations import lesson_locale, localized_lesson_content
 
     module_id = getattr(lesson, "module_id", None)
     if not isinstance(module_id, int):
@@ -97,11 +98,13 @@ def lesson_reference(lesson):
 
     # Prefer an explicit topic link, then the nearest preceding grammar lesson.
     topic = getattr(lesson, "grammar_topic", None)
-    if topic is not None:
+    locale = lesson_locale(lesson)
+    if topic is not None and locale == 'ru':
         return _theory(topic.content or {})
     grammar = (Lessons.query.filter_by(module_id=module_id, type="grammar")
                .filter(Lessons.order <= lesson.order).order_by(Lessons.order.desc()).first())
-    return _theory(grammar.content or {}) if grammar else []
+    presentation = localized_lesson_content(grammar, locale) if grammar is not None else None
+    return _theory(presentation.content or {}) if presentation else []
 
 
 def check_answer(row, question, answer, *, grammar=True, exercise=None):

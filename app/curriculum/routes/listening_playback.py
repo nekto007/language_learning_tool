@@ -6,6 +6,7 @@ from flask import Response, jsonify, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import limiter
+from app.curriculum.localizations import learner_lesson
 from app.curriculum.listening_playback import (
     EDGE_MS, RATES, TAIL_MS, current_record, open_playback, projection, recording_for, save_playback,
 )
@@ -78,7 +79,7 @@ def render_listening_playback(lesson: Lessons, next_lesson: Lessons | None,
 @limiter.limit('45 per minute', key_func=get_authenticated_user_key)
 @require_lesson_access
 def listening_playback(lesson_id: int) -> Response | tuple[Response, int]:
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     body = request.get_json(silent=True)
     content = lesson.content if isinstance(lesson.content, dict) else {}
     if lesson.type != 'listening_immersion' or content.get('comprehension_questions'):

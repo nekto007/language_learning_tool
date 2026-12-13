@@ -10,6 +10,7 @@ from flask_login import current_user, login_required
 from marshmallow import ValidationError
 from sqlalchemy.orm import joinedload
 
+from app.curriculum.localizations import learner_lesson
 from app.curriculum.models import (
     LessonProgress,
     Lessons,
@@ -365,7 +366,7 @@ def render_vocabulary_lesson(lesson):
 def vocabulary_result(lesson_id: int) -> Response | tuple[Response, int]:
     from app.curriculum.services.vocabulary_completion import completion_result, finish_vocabulary
 
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type not in ('vocabulary', 'flashcards'):
         abort(404)
     if request.method != 'POST':
@@ -590,7 +591,7 @@ def render_text_lesson(lesson):
 @require_lesson_access
 def vocabulary_lesson(lesson_id):
     """Display vocabulary lesson with sanitized content"""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
 
     if lesson.type not in ['vocabulary', 'flashcards']:
         abort(400, "This is not a vocabulary lesson")
@@ -763,7 +764,7 @@ def vocabulary_lesson(lesson_id):
 @require_lesson_access
 def matching_lesson(lesson_id):
     """Display matching lesson with sanitized pairs"""
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
 
     if lesson.type != 'matching':
         abort(400, "This is not a matching lesson")

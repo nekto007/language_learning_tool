@@ -8,7 +8,7 @@ from itsdangerous import BadData, SignatureExpired, URLSafeTimedSerializer
 
 from app.api import native_lessons
 from app.api.native_lessons import (
-    COURSE_SESSION_SECONDS, NativeLessonError, _content, _digest, _version, checked_course_answer,
+    COURSE_SESSION_SECONDS, NativeLessonError, _version, checked_course_answer, lesson_revision,
 )
 from app.api.quiz_corrections import FLOW
 from app.auth.models import User
@@ -44,7 +44,7 @@ def issue_quiz_dispute_receipt(
 ) -> str | None:
     input_kind = question.get('input')
     if (lesson.type != 'quiz' or not _first_quiz(sealed) or input_kind not in _INPUTS
-            or len(answer) > 2000 or '\x00' in answer or sealed['revision'] != _digest(_content(lesson))):
+            or len(answer) > 2000 or '\x00' in answer or sealed['revision'] != lesson_revision(lesson)):
         return None
     try:
         answer.encode('utf-8')
@@ -124,7 +124,10 @@ def register_quiz_dispute(lesson_id: int, user_id: int, data: object) -> int:
             return accepted
         lesson = (Lessons.query.filter_by(id=lesson_id).populate_existing()
                   .with_for_update(read=True).one())
-        if lesson.type != 'quiz' or sealed['revision'] != _digest(_content(lesson)):
+        from app.curriculum.localizations import pinned_lesson
+
+        lesson = pinned_lesson(lesson, sealed)
+        if lesson is None or lesson.type != 'quiz' or sealed['revision'] != lesson_revision(lesson):
             raise NativeLessonError('lesson_changed', 409)
         db.session.query(User.id).filter_by(id=user_id).with_for_update().one()
         progress = LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson_id).populate_existing().one_or_none()

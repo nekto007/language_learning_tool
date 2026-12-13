@@ -36,6 +36,8 @@ def first_round_state(lesson, progress, grade, feedback, answers, sealed):
     wrong = [f["id"] for f in feedback if not f["correct"]]
     if not wrong:
         return None
+    from app.curriculum.localizations import presentation_claims
+
     return {
         "version": 1, "attempt_id": uuid4().hex,
         "revision": sealed["revision"], "status": "pending",
@@ -49,6 +51,7 @@ def first_round_state(lesson, progress, grade, feedback, answers, sealed):
            and grade.get('total_items') is not None else {}),
         "first_answers": deepcopy(answers), "feedback": deepcopy(feedback),
         "created_at": datetime.now(UTC).isoformat(),
+        **presentation_claims(lesson),
     }
 
 
@@ -151,12 +154,12 @@ def correction_help(row, question, answer, feedback, level=0):
 
 def project_correction(lesson, progress, questions, content):
     from app.api.native_content import rows_for
-    from app.api.native_lessons import _digest, NativeLessonError
+    from app.api.native_lessons import NativeLessonError, lesson_revision
     from app.grammar_lab.guided_learning import question_help
     from app.api.native_content import check_course_answer
 
     state = pending_state(progress)
-    if not state or state["revision"] != _digest(content):
+    if not state or state["revision"] != lesson_revision(lesson, content):
         return None
     selected = [q for q in questions if q["id"] in state["pending_ids"]]
     if len(selected) != len(state["pending_ids"]):

@@ -217,13 +217,16 @@ def _question_evidence(lesson: "Lessons", question: dict) -> tuple[dict, dict]:
 
 def _question_revision(lesson: "Lessons", row: dict, context: dict) -> str:
     from app.api.native_lessons import _content
+    from app.curriculum.localizations import lesson_locale
 
     content = _content(lesson)
+    locale = lesson_locale(lesson)
     inherited_audio = None
     if not any(row.get(field) for field in ("audio", "audio_url", "audio_clip_url")):
         inherited_audio = content.get("audio_url") or content.get("audio")
     return _hash({
         "lesson_type": lesson.type, "row": row, "context": context, "inherited_audio": inherited_audio,
+        **({"explanation_locale": locale} if locale != 'ru' else {}),
     })
 
 
@@ -322,14 +325,18 @@ def record_rejected_answer(
 
 
 def _course_rejection(lesson: "Lessons", question: dict, answer: str) -> dict:
+    from app.curriculum.localizations import lesson_locale
+
     row, context = _question_evidence(lesson, question)
+    locale = lesson_locale(lesson)
     return {
         "lesson_id": lesson.id,
         "question_id": question["id"],
         "question_revision": _question_revision(lesson, row, context),
         "grader_version": GRADER_VERSION,
         "normalized_answer_hash": course_answer_hash(question, answer),
-        "evidence": {"row": row, "answer": answer, "question": context},
+        "evidence": {"row": row, "answer": answer, "question": context,
+                     **({"explanation_locale": locale} if locale != 'ru' else {})},
     }
 
 

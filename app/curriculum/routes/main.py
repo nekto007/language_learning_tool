@@ -9,6 +9,7 @@ from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
+from app.curriculum.localizations import learner_lesson
 from app.curriculum.lesson_urls import canonical_plan_url
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.security import lesson_or_404, require_lesson_access, visible_modules
@@ -505,6 +506,8 @@ def learn_by_module(level_code, module_number):
             db.session.rollback()
             logger.warning('Cannot load the clothing rehearsal on the module page')
 
+    from app.curriculum.explanation_settings import english_offer
+
     return render_template(
         'curriculum/module_lessons.html',
         module=module,
@@ -515,7 +518,29 @@ def learn_by_module(level_code, module_number):
         admin_preview=getattr(current_user, 'is_admin', False),
         test_out_available=test_out_available,
         rehearsal_available=rehearsal_available,
+        **(english_offer(current_user, module) if module_lock_reason is None or current_user.is_admin else {}),
     )
+
+
+@learn_bp.post('/module/<int:module_id>/english-offer')
+@login_required
+def respond_to_english_offer(module_id):
+    from app.curriculum.explanation_settings import answer_offer
+
+    answer = request.form.get('accepted')
+    if answer not in {'yes', 'no'}:
+        abort(400, 'Укажите ответ на предложение.')
+    try:
+        answer_offer(current_user.id, module_id, answer == 'yes')
+        db.session.commit()
+    except ValueError as error:
+        db.session.rollback()
+        abort(400, str(error))
+    module = db.session.get(Module, module_id)
+    if module is None:
+        return redirect(url_for('learn.learn_index'), code=303)
+    return redirect(url_for('learn.learn_by_module', level_code=module.level.code.lower(),
+                            module_number=module.number), code=303)
 
 
 _PLAN_LESSON_SOURCES = frozenset({'linear_plan', 'linear_plan_card'})
@@ -635,7 +660,7 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
         render_vocabulary_lesson,
     )
 
-    lesson = Lessons.query.get_or_404(lesson_id)
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     page_request = request.method in ('GET', 'HEAD')
     if page_request and not lesson.content:
         from app.curriculum.constants import is_objective_practice

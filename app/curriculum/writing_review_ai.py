@@ -61,9 +61,15 @@ def _token_count(value: object) -> int | None:
     return value if type(value) is int and 0 <= value < 2**31 else None
 
 
-def draft_review(prompt: str, answer: str, *, key: str, model: str) -> tuple[dict[str, Any], int | None, int | None]:
+def draft_review(prompt: str, answer: str, *, key: str, model: str, locale: str = 'ru') -> tuple[dict[str, Any], int | None, int | None]:
+    instructions = INSTRUCTIONS
+    if locale == 'en':
+        instructions = INSTRUCTIONS.replace('по-русски', 'на простом английском') + (
+            '\nWrite all feedback in simple English, including fields ending in _ru. '
+            'Keep the original quote verbatim and the replacement in English.'
+        )
     payload = {
-        'model': model, 'store': False, 'instructions': INSTRUCTIONS,
+        'model': model, 'store': False, 'instructions': instructions,
         'input': json.dumps({'prompt': prompt, 'answer': answer}, ensure_ascii=False), 'max_output_tokens': 800,
         'text': {'format': {'type': 'json_schema', 'name': 'writing_review', 'strict': True, 'schema': SCHEMA}},
     }
