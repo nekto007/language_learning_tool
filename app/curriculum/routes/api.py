@@ -20,14 +20,12 @@ api_bp = Blueprint('curriculum_api', __name__)
 
 @api_bp.route('/api/levels')
 @login_required
-def api_get_levels(*, course_codes=None):
+def api_get_levels():
     """Get all CEFR levels with user progress"""
     try:
         levels = CEFRLevel.query
         if not current_user.is_admin:
             levels = levels.filter(CEFRLevel.modules.any(Module.is_published))
-        if course_codes is not None:
-            levels = levels.filter(CEFRLevel.code.in_(course_codes))
         levels = levels.order_by(CEFRLevel.order).all()
 
         # Batch: total lessons per level (2 queries instead of 2*N)

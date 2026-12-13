@@ -350,7 +350,8 @@ def learn_by_level(level_code):
     # Валидация и нормализация кода уровня
     level_code_upper = level_code.upper()
     if level_code_upper not in PUBLIC_COURSE_CODES:
-        abort(404)
+        flash('Уровень не найден', 'error')
+        return redirect(url_for('learn.learn_index'))
     levels = visible_modules(CEFRLevel.query.join(Module), current_user)
     level = levels.filter(CEFRLevel.code == level_code_upper).first_or_404()
 

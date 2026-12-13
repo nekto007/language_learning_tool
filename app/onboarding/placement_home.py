@@ -42,7 +42,7 @@ def _completed_levels(user_id: int) -> list[tuple[str, datetime]]:
         .join(Module)
         .join(Lessons)
         .outerjoin(LessonProgress, (LessonProgress.lesson_id == Lessons.id) & (LessonProgress.user_id == user_id))
-        .filter(CEFRLevel.code.in_(LEVELS))
+        .filter(CEFRLevel.code.in_(LEVELS), Module.is_published)
         .group_by(CEFRLevel.id)
         .order_by(CEFRLevel.order.desc())
         .all()

@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 from sqlalchemy import func
 
-from app.curriculum.models import LessonProgress, Lessons
+from app.curriculum.models import LessonProgress, Lessons, Module
 from app.daily_plan.items import PlanItem
 from app.daily_plan.linear.context import LinearSlotKind, build_slot_url
 from app.daily_plan.linear.progression import (
@@ -264,7 +264,8 @@ def get_curriculum_lessons_completed_today(
 
     rows = (
         db.session.query(Lessons)
-        .filter(Lessons.id.in_(ordered_ids))
+        .join(Module)
+        .filter(Lessons.id.in_(ordered_ids), Module.is_published)
         .all()
     )
     by_id = {row.id: row for row in rows}
@@ -585,8 +586,9 @@ def build_curriculum_queue(
     lesson the user is about to start, not for every entry in a long list.
 
     ``get_spine_upcoming`` already excludes the anchor and completed lessons
-    but does **not** apply module prerequisite gating, so blocked modules are
-    filtered here (the route would 403/redirect them anyway, but they must not
+    and applies publication and the v2 final gate. Explicit prerequisites and
+    the v1 unlock threshold are checked here (the route would 403/redirect
+    blocked modules anyway, but they must not
     dangle in the list). The prerequisite decision is resolved once per
     ``module_id`` and cached.
 
@@ -632,7 +634,7 @@ def build_curriculum_queue(
     # batch (e.g. a duplicate-id data anomaly), never normal operation.
     max_batches = 50
     for _ in range(max_batches):
-        upcoming = get_spine_upcoming(user_id, cursor, db, limit=batch_size)
+        upcoming = get_spine_upcoming(user_id, cursor, db, limit=batch_size, route=route)
         if not upcoming:
             break
 

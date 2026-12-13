@@ -10,6 +10,8 @@ from app.books.models import Book, UserChapterProgress
 from app.curriculum.book_courses import BookCourse, BookCourseEnrollment, BookCourseModule
 from app.curriculum.daily_lessons import DailyLesson, UserLessonProgress
 from app.curriculum.models import LessonProgress, Lessons, Module
+from app.curriculum.progression import CourseProgression
+from app.daily_plan.linear.progression import find_next_lesson_linear, get_spine_upcoming
 from app.grammar_lab.models import GrammarTopic, UserGrammarExercise, UserGrammarTopicStatus
 from app.srs.counting import count_due_cards, count_pending_new
 from app.srs.visibility import personal_card_scope, srs_servable_filter
@@ -111,60 +113,7 @@ def get_daily_plan(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     book_visibility = visible_books_filter(db.session.get(User, user_id))
 
-    # Next unfinished lesson
-    next_lesson = None
-    # Find last completed lesson, get the next one
-    last_completed = LessonProgress.query.filter(
-        LessonProgress.user_id == user_id,
-        LessonProgress.status == 'completed',
-    ).order_by(LessonProgress.completed_at.desc()).first()
-
-    if last_completed:
-        lesson = Lessons.query.get(last_completed.lesson_id)
-        if lesson:
-            module = Module.query.get(lesson.module_id)
-            if module:
-                # Find next lesson in same module or next module
-                next_l = Lessons.query.filter(
-                    Lessons.module_id == module.id,
-                    Lessons.order > lesson.order,
-                ).order_by(Lessons.number).first()
-
-                if not next_l:
-                    # Try next module
-                    next_module = Module.query.filter(
-                        Module.number == module.number + 1,
-                    ).first()
-                    if next_module:
-                        next_l = Lessons.query.filter(
-                            Lessons.module_id == next_module.id,
-                        ).order_by(Lessons.number).first()
-
-                if next_l:
-                    next_module = Module.query.get(next_l.module_id)
-                    level_code = None
-                    if next_module and next_module.level:
-                        level_code = next_module.level.code
-                    # Module progress
-                    module_total = Lessons.query.filter_by(module_id=next_l.module_id).count() if next_l.module_id else 0
-                    module_completed = LessonProgress.query.filter(
-                        LessonProgress.user_id == user_id,
-                        LessonProgress.status == 'completed',
-                        LessonProgress.lesson_id.in_(
-                            db.session.query(Lessons.id).filter_by(module_id=next_l.module_id)
-                        )
-                    ).count() if next_l.module_id else 0
-
-                    next_lesson = {
-                        'title': next_l.title,
-                        'module_number': next_module.number if next_module else None,
-                        'lesson_order': next_l.order,
-                        'lesson_type': next_l.type,
-                        'lesson_id': next_l.id,
-                        'level_code': level_code,
-                        'module_lessons_total': module_total,
-                        'module_lessons_completed': module_completed,
-                    }
+    next_lesson = _course_lesson_preview(_next_launched_course_lesson(user_id), user_id)
 
     # Grammar topic to practice — prefer topic from current module
     grammar_topic = None
@@ -328,31 +277,10 @@ def get_daily_plan(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
     if not has_any_lessons and not has_any_books and not has_any_words:
         onboarding = {}
 
-        # Suggest first lesson if user hasn't started the course
         if not has_any_lessons and not next_lesson:
-            first_module = Module.query.order_by(Module.number).first()
-            if first_module:
-                first_lesson = Lessons.query.filter_by(
-                    module_id=first_module.id,
-                ).order_by(Lessons.number).first()
-                if first_lesson:
-                    level = first_module.level
-                    # Find first grammar lesson title in the module
-                    grammar_lesson = Lessons.query.filter_by(
-                        module_id=first_module.id,
-                        type='grammar',
-                    ).order_by(Lessons.number).first()
-                    grammar_topic_title = grammar_lesson.title if grammar_lesson else None
-                    grammar_minutes = LESSON_TIME.get('grammar', 12)
-                    onboarding['first_lesson'] = {
-                        'title': first_lesson.title,
-                        'module_title': first_module.title,
-                        'level_name': level.name if level else None,
-                        'level_code': level.code if level else None,
-                        'module_number': first_module.number,
-                        'grammar_topic_title': grammar_topic_title,
-                        'estimated_minutes': grammar_minutes,
-                    }
+            start = _course_start_preview(user_id)
+            if start is not None:
+                onboarding['first_lesson'] = start
 
         # Suggest books if user hasn't started any (max 5)
         if not has_any_books:
@@ -435,31 +363,9 @@ def get_daily_plan(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
     ).count()
     # Only show bonus if user hasn't already done 2+ lessons today (main + bonus)
     if lessons_completed_today < 2 and next_lesson and next_lesson.get('lesson_id'):
-        planned = Lessons.query.get(next_lesson['lesson_id'])
-        if planned:
-            extra = Lessons.query.filter(
-                Lessons.module_id == planned.module_id,
-                Lessons.number > planned.number,
-            ).order_by(Lessons.number).first()
-            if not extra:
-                planned_module = Module.query.get(planned.module_id)
-                if planned_module:
-                    next_mod = Module.query.filter(
-                        Module.level_id == planned_module.level_id,
-                        Module.number == planned_module.number + 1,
-                    ).first()
-                    if next_mod:
-                        extra = Lessons.query.filter(
-                            Lessons.module_id == next_mod.id,
-                        ).order_by(Lessons.number).first()
-            if extra:
-                extra_module = Module.query.get(extra.module_id)
-                bonus['extra_lesson'] = {
-                    'title': extra.title,
-                    'lesson_id': extra.id,
-                    'module_number': extra_module.number if extra_module else None,
-                    'lesson_type': extra.type,
-                }
+        extra = _course_bonus_preview(user_id, next_lesson['lesson_id'])
+        if extra is not None:
+            bonus['extra_lesson'] = extra
     bonus['extra_reading'] = book_to_read is not None or bool(started_book_ids)
 
     return {
@@ -519,55 +425,8 @@ def get_daily_plan_v2(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
     # ──────────────────────────────────────────────
     # STEP 1: LESSON
     # ──────────────────────────────────────────────
-    next_lesson = None
+    next_lesson = _course_lesson_preview(_next_launched_course_lesson(user_id), user_id)
     lesson_step: dict[str, Any] | None = None
-
-    last_completed = LessonProgress.query.filter(
-        LessonProgress.user_id == user_id,
-        LessonProgress.status == 'completed',
-    ).order_by(LessonProgress.completed_at.desc()).first()
-
-    if last_completed:
-        lesson = Lessons.query.get(last_completed.lesson_id)
-        if lesson:
-            module = Module.query.get(lesson.module_id)
-            if module:
-                next_l = Lessons.query.filter(
-                    Lessons.module_id == module.id,
-                    Lessons.order > lesson.order,
-                ).order_by(Lessons.number).first()
-
-                if not next_l:
-                    next_module = Module.query.filter(
-                        Module.number == module.number + 1,
-                    ).first()
-                    if next_module:
-                        next_l = Lessons.query.filter(
-                            Lessons.module_id == next_module.id,
-                        ).order_by(Lessons.number).first()
-
-                if next_l:
-                    nl_module = Module.query.get(next_l.module_id)
-                    level_code = nl_module.level.code if nl_module and nl_module.level else None
-                    module_total = Lessons.query.filter_by(module_id=next_l.module_id).count()
-                    module_completed = LessonProgress.query.filter(
-                        LessonProgress.user_id == user_id,
-                        LessonProgress.status == 'completed',
-                        LessonProgress.lesson_id.in_(
-                            db.session.query(Lessons.id).filter_by(module_id=next_l.module_id)
-                        )
-                    ).count()
-
-                    next_lesson = {
-                        'title': next_l.title,
-                        'module_number': nl_module.number if nl_module else None,
-                        'lesson_order': next_l.order,
-                        'lesson_type': next_l.type,
-                        'lesson_id': next_l.id,
-                        'level_code': level_code,
-                        'module_lessons_total': module_total,
-                        'module_lessons_completed': module_completed,
-                    }
 
     # Determine lesson step state
     has_any_lessons = LessonProgress.query.filter(
@@ -597,24 +456,14 @@ def get_daily_plan_v2(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
         # All curriculum lessons completed
         lesson_step = {'state': 'all_done'}
     else:
-        # No progress at all — suggest first lesson
-        first_module = Module.query.order_by(Module.number).first()
-        if first_module:
-            first_lesson = Lessons.query.filter_by(
-                module_id=first_module.id,
-            ).order_by(Lessons.number).first()
-            if first_lesson:
-                level = first_module.level
-                lesson_step = {
-                    'state': 'suggest_start',
-                    'title': first_lesson.title,
-                    'lesson_id': first_lesson.id,
-                    'module_number': first_module.number,
-                    'lesson_type': first_lesson.type,
-                    'level_code': level.code if level else None,
-                    'first_module_title': first_module.title,
-                    'estimated_minutes': _lesson_minutes_est(first_lesson.type),
-                }
+        first_lesson = find_next_lesson_linear(user_id, db)
+        if first_lesson is not None:
+            lesson_step = {
+                'state': 'suggest_start',
+                **_course_lesson_preview(first_lesson, user_id),
+                'first_module_title': first_lesson.module.title,
+                'estimated_minutes': _lesson_minutes_est(first_lesson.type),
+            }
 
     # ──────────────────────────────────────────────
     # STEP 2: GRAMMAR
@@ -977,31 +826,9 @@ def get_daily_plan_v2(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
         LessonProgress.completed_at < today_end,
     ).count()
     if lessons_completed_today < 2 and next_lesson and next_lesson.get('lesson_id'):
-        planned = Lessons.query.get(next_lesson['lesson_id'])
-        if planned:
-            extra = Lessons.query.filter(
-                Lessons.module_id == planned.module_id,
-                Lessons.number > planned.number,
-            ).order_by(Lessons.number).first()
-            if not extra:
-                planned_module = Module.query.get(planned.module_id)
-                if planned_module:
-                    next_mod = Module.query.filter(
-                        Module.level_id == planned_module.level_id,
-                        Module.number == planned_module.number + 1,
-                    ).first()
-                    if next_mod:
-                        extra = Lessons.query.filter(
-                            Lessons.module_id == next_mod.id,
-                        ).order_by(Lessons.number).first()
-            if extra:
-                extra_module = Module.query.get(extra.module_id)
-                bonus['extra_lesson'] = {
-                    'title': extra.title,
-                    'lesson_id': extra.id,
-                    'module_number': extra_module.number if extra_module else None,
-                    'lesson_type': extra.type,
-                }
+        extra = _course_bonus_preview(user_id, next_lesson['lesson_id'])
+        if extra is not None:
+            bonus['extra_lesson'] = extra
     bonus['extra_reading'] = book_to_read is not None or bool(started_book_ids)
 
     # ──────────────────────────────────────────────
@@ -1027,25 +854,9 @@ def get_daily_plan_v2(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
     if not has_any_lessons and not has_any_books and not has_any_words:
         onboarding = {}
         if lesson_step and lesson_step.get('state') == 'suggest_start':
-            first_module = Module.query.order_by(Module.number).first()
-            if first_module:
-                first_lesson_obj = Lessons.query.filter_by(
-                    module_id=first_module.id,
-                ).order_by(Lessons.number).first()
-                if first_lesson_obj:
-                    level = first_module.level
-                    grammar_lesson = Lessons.query.filter_by(
-                        module_id=first_module.id, type='grammar',
-                    ).order_by(Lessons.number).first()
-                    onboarding['first_lesson'] = {
-                        'title': first_lesson_obj.title,
-                        'module_title': first_module.title,
-                        'level_name': level.name if level else None,
-                        'level_code': level.code if level else None,
-                        'module_number': first_module.number,
-                        'grammar_topic_title': grammar_lesson.title if grammar_lesson else None,
-                        'estimated_minutes': LESSON_TIME.get('grammar', 12),
-                    }
+            start = _course_start_preview(user_id)
+            if start is not None:
+                onboarding['first_lesson'] = start
         if not has_any_books:
             available_books = Book.query.filter(
                 Book.chapters_cnt > 0, book_visibility,
@@ -1444,49 +1255,98 @@ def get_quick_stats(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
     }
 
 
-def get_tomorrow_preview(user_id: int) -> dict[str, Any] | None:
-    """Get next lesson title for evening 'Завтра' line."""
-    last_completed = LessonProgress.query.filter(
-        LessonProgress.user_id == user_id,
-        LessonProgress.status == 'completed',
-    ).order_by(LessonProgress.completed_at.desc()).first()
-
-    if not last_completed:
+def _course_lesson_preview(lesson: Lessons | None, user_id: int) -> dict | None:
+    if lesson is None:
         return None
-
-    lesson = Lessons.query.get(last_completed.lesson_id)
-    if not lesson:
-        return None
-
-    module = Module.query.get(lesson.module_id)
-    if not module:
-        return None
-
-    # Find next lesson in same module or next module
-    next_l = Lessons.query.filter(
-        Lessons.module_id == module.id,
-        Lessons.order > lesson.order,
-    ).order_by(Lessons.number).first()
-
-    if not next_l:
-        next_module = Module.query.filter(
-            Module.number == module.number + 1,
-        ).first()
-        if next_module:
-            next_l = Lessons.query.filter(
-                Lessons.module_id == next_module.id,
-            ).order_by(Lessons.number).first()
-
-    if not next_l:
-        return None
-
-    next_module = Module.query.get(next_l.module_id)
+    module = lesson.module
+    lessons = Lessons.query.filter_by(module_id=module.id)
     return {
-        'title': next_l.title,
-        'module_number': next_module.number if next_module else None,
-        'lesson_order': next_l.order,
-        'lesson_type': next_l.type,
-        'lesson_id': next_l.id,
+        'title': lesson.title,
+        'module_number': module.number,
+        'lesson_order': lesson.order,
+        'lesson_type': lesson.type,
+        'lesson_id': lesson.id,
+        'level_code': module.level.code,
+        'module_lessons_total': lessons.count(),
+        'module_lessons_completed': LessonProgress.query.filter(
+            LessonProgress.user_id == user_id, LessonProgress.status == 'completed',
+            LessonProgress.lesson_id.in_(lessons.with_entities(Lessons.id)),
+        ).count(),
+    }
+
+
+def _course_start_preview(user_id: int) -> dict | None:
+    lesson = find_next_lesson_linear(user_id, db)
+    if lesson is None:
+        return None
+    module = lesson.module
+    grammar = Lessons.query.filter_by(module_id=module.id, type='grammar').order_by(Lessons.number).first()
+    return {
+        'title': lesson.title,
+        'module_title': module.title,
+        'level_name': module.level.name,
+        'level_code': module.level.code,
+        'module_number': module.number,
+        'grammar_topic_title': grammar.title if grammar else None,
+        'estimated_minutes': LESSON_TIME.get('grammar', 12),
+    }
+
+
+def _course_bonus_preview(user_id: int, lesson_id: int) -> dict | None:
+    upcoming = get_spine_upcoming(user_id, db.session.get(Lessons, lesson_id), db, limit=1)
+    if not upcoming:
+        return None
+    lesson = upcoming[0]
+    return {
+        'title': lesson.title, 'lesson_id': lesson.id, 'module_number': lesson.module.number,
+        'lesson_type': lesson.type,
+    }
+
+
+def _next_launched_course_lesson(user_id: int, *, stay_in_module: bool = False) -> Lessons | None:
+    route = CourseProgression(user_id, db)
+    last = (
+        Lessons.query.join(LessonProgress)
+        .filter(LessonProgress.user_id == user_id, LessonProgress.status == 'completed')
+        .order_by(LessonProgress.completed_at.desc().nullslast(), LessonProgress.id.desc()).first()
+    )
+    if last is None:
+        return find_next_lesson_linear(user_id, db) if route.floor.entry is not None else None
+    module = last.module
+    if not module.is_published or route.floor.skips(module):
+        return find_next_lesson_linear(user_id, db)
+
+    if module.curriculum_version == 2:
+        upcoming = get_spine_upcoming(user_id, last, db, limit=1, route=route)
+        following = upcoming[0] if upcoming else None
+    else:
+        following = (
+            Lessons.query.filter(Lessons.module_id == module.id, Lessons.order > last.order)
+            .order_by(Lessons.number, Lessons.id).first()
+        )
+        if following is None and not stay_in_module:
+            next_module = Module.query.filter(
+                Module.is_published, Module.level_id == module.level_id, Module.number == module.number + 1,
+            ).first()
+            if next_module is not None:
+                following = Lessons.query.filter_by(module_id=next_module.id).order_by(Lessons.number, Lessons.id).first()
+
+    if following is None or (stay_in_module and following.module_id != module.id):
+        return None
+    return following if not route.blockers(following.module) else None
+
+
+def get_tomorrow_preview(user_id: int) -> dict[str, Any] | None:
+    """Get next published lesson title for the evening «Завтра» line."""
+    lesson = _next_launched_course_lesson(user_id)
+    if lesson is None:
+        return None
+    return {
+        'title': lesson.title,
+        'module_number': lesson.module.number,
+        'lesson_order': lesson.order,
+        'lesson_type': lesson.type,
+        'lesson_id': lesson.id,
     }
 
 
@@ -1528,29 +1388,9 @@ def get_quickest_action(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any] | 
             'minutes': count * 2,
         }
 
-    # Next lesson
-    last_completed = LessonProgress.query.filter(
-        LessonProgress.user_id == user_id,
-        LessonProgress.status == 'completed',
-    ).order_by(LessonProgress.completed_at.desc()).first()
-
-    if last_completed:
-        lesson = Lessons.query.get(last_completed.lesson_id)
-        if lesson:
-            module = Module.query.get(lesson.module_id)
-            if module:
-                next_l = Lessons.query.filter(
-                    Lessons.module_id == module.id,
-                    Lessons.order > lesson.order,
-                ).order_by(Lessons.number).first()
-                if next_l:
-                    return {
-                        'type': 'lesson',
-                        'label': next_l.title,
-                        'count': 1,
-                        'minutes': 10,
-                    }
-
+    lesson = _next_launched_course_lesson(user_id, stay_in_module=True)
+    if lesson is not None:
+        return {'type': 'lesson', 'label': lesson.title, 'count': 1, 'minutes': 10}
     return None
 
 

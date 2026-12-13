@@ -103,7 +103,7 @@ def _compute_level_mismatch(
     user_code = get_user_current_cefr_level(user_id, db)
     user_order = _cefr_code_to_order(user_code, db)
     book_order = _cefr_code_to_order(book_level, db)
-    if user_order < 0 or book_order < 0:
+    if user_order is None or book_order is None:
         return False, False
     diff = book_order - user_order
     return diff >= 2, diff <= -2

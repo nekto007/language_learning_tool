@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from functools import cached_property
+from typing import Any
 
 from sqlalchemy import and_, case, func, tuple_
 
@@ -10,7 +11,7 @@ from app.curriculum.constants import PASSING_SCORE_FINAL_TEST
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 
 
-def module_position(module):
+def module_position(module: Module) -> tuple[int, int, int]:
     return (module.level.order or 0, module.number, module.id)
 
 
@@ -28,44 +29,43 @@ class CourseFloor:
             return spine_position() >= self.entry
         return CEFRLevel.order >= self.level_order
 
-    def skips(self, module):
+    def skips(self, module: Module) -> bool:
         if self.entry is not None:
             return module_position(module) < self.entry
         return (module.level.order or 0) < self.level_order
 
 
-def user_course_floor(user_id, db):
+def published_course_entry(user: User | None, db: Any) -> Module | None:
+    if user is None or user.course_entry_module_id is None:
+        return None
+    module = db.session.get(Module, user.course_entry_module_id)
+    return module if module is not None and module.is_published else None
+
+
+def user_course_floor(user_id: int, db: Any) -> CourseFloor:
     user = db.session.get(User, user_id)
     if isinstance(user, User) and user.placement_pending_level and user.placement_pending_on:
         from app.onboarding.placement_engine import activate_pending
         activate_pending(user)
 
-    if user and user.course_entry_module_id is not None:
-        entry = db.session.get(Module, user.course_entry_module_id)
-        if entry is not None and entry.is_published:
-            return CourseFloor(entry.level.order or 0, module_position(entry))
+    entry = published_course_entry(user, db)
+    if entry is not None:
+        return CourseFloor(entry.level.order or 0, module_position(entry))
 
-    code = user.onboarding_level if user else None
-    if code not in (None, 'A0'):
-        from app.daily_plan.level_utils import _cefr_code_to_order
-        return CourseFloor(max(_cefr_code_to_order(code, db), 0))
+    from app.daily_plan.level_utils import _cefr_code_to_order
 
-    # Legacy A0 placement starts at A1 until there is a published Pre-A1 route.
-    a0 = (
-        db.session.query(CEFRLevel.order).join(Module)
-        .filter(CEFRLevel.code == 'A0', Module.is_published).first()
-    )
-    return CourseFloor(a0[0] if a0 and a0[0] is not None else 0)
+    code = (user.onboarding_level if user else None) or 'A0'
+    return CourseFloor(_cefr_code_to_order(code, db) or 0)
 
 
 class CourseProgression:
-    def __init__(self, user_id, db, floor=None):
+    def __init__(self, user_id: int, db: Any):
         self.user_id = user_id
         self.db = db
-        self.floor = floor if floor is not None else user_course_floor(user_id, db)
+        self.floor = user_course_floor(user_id, db)
 
     @cached_property
-    def first_unfinished_v2(self):
+    def first_unfinished_v2(self) -> Module | None:
         progress = and_(
             LessonProgress.lesson_id == Lessons.id,
             LessonProgress.user_id == self.user_id,
@@ -88,7 +88,7 @@ class CourseProgression:
             .first()
         )
 
-    def blockers(self, module):
+    def blockers(self, module: Module) -> list[str]:
         # A course entry grants review access to the modules the learner was placed past.
         if self.floor.entry is not None and self.floor.skips(module):
             return []
@@ -100,7 +100,7 @@ class CourseProgression:
             ]
         return module.check_prerequisites(self.user_id, course_floor=self.floor)[1]
 
-    def allows(self, module):
+    def allows(self, module: Module | None) -> bool:
         if module is None or not module.is_published or self.blockers(module):
             return False
         if self.floor.entry is not None and self.floor.skips(module):
@@ -112,9 +112,9 @@ class CourseProgression:
             .order_by(Module.number.desc())
             .first()
         )
-        if previous is None or (
-            previous.curriculum_version == 2
-        ) or (self.floor.entry is not None and self.floor.skips(previous)):
+        if previous is None or previous.curriculum_version == 2:
+            return True
+        if self.floor.entry is not None and self.floor.skips(previous):
             return True
 
         existing_progress = (

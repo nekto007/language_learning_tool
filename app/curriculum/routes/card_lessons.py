@@ -915,10 +915,10 @@ def rate_card_api():
         if not lesson_is_visible(lesson, current_user):
             logger.error(f"Lesson {lesson_id} not found")
             return jsonify({'success': False, 'error': 'Lesson not found'}), 404
-        if lesson.module.curriculum_version == 2 and not check_lesson_access(lesson_id):
-            return jsonify(success=False, error='lesson_locked'), 403
         if lesson.type in ('card', 'flashcards'):
             return jsonify(success=False, error='card_round_required'), 409
+        if not check_lesson_access(lesson_id):
+            return jsonify(success=False, error='lesson_locked'), 403
 
         result = process_card_review_for_lesson(
             lesson_id,

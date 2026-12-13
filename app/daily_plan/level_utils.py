@@ -2,23 +2,21 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any, Optional
 
-logger = logging.getLogger(__name__)
 
-
-def _cefr_code_to_order(level_code: Optional[str], db: Any) -> int:
-    """Return CEFRLevel.order for the given code, or -1 if not found."""
-    from app.curriculum.models import CEFRLevel
+def _cefr_code_to_order(level_code: Optional[str], db: Any) -> int | None:
+    """Return a known level's order, including negative values for Pre-A1."""
+    from app.curriculum.models import CEFRLevel, Module
 
     if not level_code:
-        return -1
-    row = db.session.query(CEFRLevel.order).filter(CEFRLevel.code == level_code).first()
-    if row is None:
-        logger.debug("CEFRLevel not found for code=%s, returning -1 (expected fallback)", level_code)
-        return -1
-    return row[0]
+        return None
+    levels = db.session.query(CEFRLevel.order).filter(CEFRLevel.code == level_code)
+    if level_code == 'A0':
+        # The legacy A0 choice still starts at A1 until Pre-A1 is published.
+        levels = levels.join(Module).filter(Module.is_published)
+    row = levels.first()
+    return row[0] if row is not None else None
 
 
 def get_user_current_cefr_level(user_id: int, db: Any) -> str:
@@ -34,6 +32,7 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
     """
     from app.auth.models import User
     from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+    from app.curriculum.progression import published_course_entry
 
     # --- progress-based level ---
     progress_order: int | None = None
@@ -56,23 +55,18 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
         progress_order, progress_code = row[0], row[1]
 
     # --- onboarding-based level ---
-    onboarding_order: int | None = None
-    onboarding_code: str | None = None
-
     user = db.session.get(User, user_id)
-    if user and user.onboarding_level:
-        levels = db.session.query(CEFRLevel).filter(CEFRLevel.code == user.onboarding_level)
-        if user.onboarding_level == 'A0':
-            levels = levels.join(Module).filter(Module.is_published)
-        level = levels.first()
-        if level is not None:
-            onboarding_order, onboarding_code = level.order or 0, level.code
+    entry = published_course_entry(user, db)
+    if entry is not None:
+        onboarding_code, onboarding_order = entry.level.code, entry.level.order or 0
+    else:
+        onboarding_code = (user.onboarding_level if user else None) or 'A0'
+        onboarding_order = _cefr_code_to_order(onboarding_code, db)
 
     if progress_code is not None and (
         onboarding_order is None or (progress_order or 0) >= onboarding_order
     ):
         return progress_code
-    if onboarding_code is not None:
+    if onboarding_order is not None:
         return onboarding_code
-
     return "A1"

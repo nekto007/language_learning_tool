@@ -148,14 +148,15 @@ def _resolve_target_lesson(user_id: int, db: Any, category: str) -> tuple[int | 
 
 def _last_passed_graded_lesson(user_id: int, db: Any):
     """Most recently completed server-graded lesson — the accuracy retake target."""
-    from app.curriculum.models import LessonProgress, Lessons
+    from app.curriculum.models import LessonProgress, Lessons, Module
 
     return (
         db.session.query(Lessons)
-        .join(LessonProgress, LessonProgress.lesson_id == Lessons.id)
+        .join(LessonProgress, LessonProgress.lesson_id == Lessons.id).join(Module)
         .filter(
             LessonProgress.user_id == user_id,
             LessonProgress.status == 'completed',
+            Module.is_published,
             Lessons.type.in_(list(CHALLENGE_GRADED_LESSON_TYPES)),
         )
         .order_by(LessonProgress.completed_at.desc().nullslast(), LessonProgress.id.desc())

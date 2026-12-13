@@ -14,9 +14,7 @@ api_native_catalog.register_error_handler(NativeLessonError, native_error)
 def courses():
     from app.curriculum.routes.api import api_get_levels
 
-    from app.curriculum.routes.public import PUBLIC_COURSE_CODES
-
-    return api_get_levels(course_codes=PUBLIC_COURSE_CODES)
+    return api_get_levels()
 
 
 @api_native_catalog.get("/courses/<level>/modules")

@@ -48,16 +48,16 @@ def is_completed_correction(progress: Any) -> bool:
 
 def pending_quiz_corrections(user_id: int, db: Any) -> list[PendingQuizCorrection]:
     from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-    from app.daily_plan.linear.progression import _user_min_level_order
+    from app.curriculum.progression import user_course_floor
 
-    floor = _user_min_level_order(user_id, db)
+    floor = user_course_floor(user_id, db)
     rows = (db.session.query(LessonProgress)
             .join(Lessons, Lessons.id == LessonProgress.lesson_id)
             .join(Module, Module.id == Lessons.module_id)
             .join(CEFRLevel, CEFRLevel.id == Module.level_id)
             .filter(LessonProgress.user_id == user_id,
                     LessonProgress.status == 'in_progress', Lessons.type != 'final_test',
-                    CEFRLevel.order >= floor)
+                    Module.is_published, floor.includes())
             .order_by(CEFRLevel.order, Module.number, Lessons.number, Lessons.id).all())
     return [PendingQuizCorrection(progress=row, lesson=row.lesson, state=correction_state(row))
             for row in rows if is_pending_correction(row)]

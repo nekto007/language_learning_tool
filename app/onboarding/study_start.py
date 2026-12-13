@@ -72,7 +72,7 @@ def build_study_start_card(user_id, db, plan, completion):
         if not isinstance(lesson_id, int) or isinstance(lesson_id, bool):
             return None
         lesson = db.session.get(Lessons, lesson_id)
-        if lesson is None:
+        if lesson is None or lesson.module is None or not lesson.module.is_published:
             return None
         progress = db.session.query(LessonProgress).filter_by(user_id=user_id, lesson_id=lesson_id).first()
         if progress and progress.status == 'completed':

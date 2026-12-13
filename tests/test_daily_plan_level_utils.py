@@ -89,17 +89,17 @@ def test_cefr_code_to_order_known_code(app, db_session):
 
 def test_cefr_code_to_order_unknown_code(app, db_session):
     result = _cefr_code_to_order("XX", db)
-    assert result == -1
+    assert result is None
 
 
 def test_cefr_code_to_order_empty_string(app, db_session):
     result = _cefr_code_to_order("", db)
-    assert result == -1
+    assert result is None
 
 
 def test_cefr_code_to_order_none(app, db_session):
     result = _cefr_code_to_order(None, db)  # type: ignore[arg-type]
-    assert result == -1
+    assert result is None
 
 
 # ---------------------------------------------------------------------------

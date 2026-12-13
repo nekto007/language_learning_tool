@@ -32,7 +32,7 @@ def published_route(db_session):
     for module in (*modules, draft, final_module):
         for number in range(1, 6):
             module.lessons.append(Lessons(
-                number=number, title=f'{module.title} lesson {number}',
+                number=number, order=number, title=f'{module.title} lesson {number}',
                 type='final_test' if number == 5 else 'text',
                 content={'text': 'Sample lesson'},
             ))
@@ -75,6 +75,7 @@ def test_published_spine_and_queue_switch_at_the_same_position(published_route, 
     _get_cache().clear()
     assert find_next_lesson_state(test_user.id, db) == (draft.lessons[0], None)
     assert get_spine_upcoming(test_user.id, anchor, db) == draft.lessons[:3]
+    assert get_spine_upcoming(test_user.id, second.lessons[-1], db) == draft.lessons[:3]
 
 
 def test_v2_final_gates_the_next_level_even_with_existing_progress(app, published_route, test_user):
@@ -219,11 +220,15 @@ def test_admin_can_preview_draft_by_id(app, admin_user, published_route):
 
 def test_catalogues_resolve_published_position_and_hide_empty_a0(authenticated_client, published_route, test_user):
     (first, second, _), draft, _, _ = published_route
+    from app.daily_plan.level_utils import _cefr_code_to_order, get_user_current_cefr_level
+
     a0 = CEFRLevel(code='A0', name='Pre-A1', order=-1)
     db.session.add(a0)
     test_user.onboarding_level = 'A0'
     db.session.flush()
     assert find_next_lesson_state(test_user.id, db) == (first.lessons[0], None)
+    assert _cefr_code_to_order('A0', db) is None
+    assert get_user_current_cefr_level(test_user.id, db) == 'A1'
 
     token = bearer(test_user)
     client = authenticated_client
@@ -265,7 +270,26 @@ def test_catalogues_resolve_published_position_and_hide_empty_a0(authenticated_c
     db.session.flush()
     _get_cache().clear()
     assert find_next_lesson_state(test_user.id, db) == (a0_lesson, None)
+    assert _cefr_code_to_order('A0', db) == -1
+    assert get_user_current_cefr_level(test_user.id, db) == 'A0'
     assert client.get('/api/native/courses/A0/modules', headers=token).status_code == 200
     assert client.get('/learn/a0/').status_code == 200
     assert client.get('/courses/A0').status_code == 200
     assert '/courses/A0' in client.get('/sitemap.xml').get_data(as_text=True)
+
+
+def test_continuation_and_telegram_ignore_unpublished_progress(published_route, test_user):
+    from app.daily_plan.next_step import _check_unfinished_lesson
+    from app.telegram.queries import get_quickest_action, get_tomorrow_preview
+
+    (first, second, _), draft, _, _ = published_route
+    for lesson in first.lessons:
+        complete(test_user, lesson)
+    db.session.add(LessonProgress(
+        user_id=test_user.id, lesson_id=draft.lessons[0].id, status='in_progress',
+    ))
+    db.session.flush()
+    assert _check_unfinished_lesson(test_user.id, db).data['lesson_id'] == second.lessons[0].id
+    assert get_tomorrow_preview(test_user.id)['lesson_id'] == second.lessons[0].id
+    complete(test_user, second.lessons[0])
+    assert get_quickest_action(test_user.id)['label'] == second.lessons[1].title

@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from sqlalchemy import case, func
+from sqlalchemy import case, func, tuple_
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.progression import CourseProgression, module_position, spine_position, user_course_floor
@@ -204,12 +204,13 @@ def get_user_level_progress(
     """
     floor = user_course_floor(user_id, db)
 
-    if next_lesson is None:
+    module = next_lesson.module if next_lesson is not None else None
+    if module is None or not module.is_published or floor.skips(module):
         next_lesson = find_next_lesson_linear(user_id, db)
+        module = next_lesson.module if next_lesson is not None else None
 
-    if next_lesson is not None:
-        module = db.session.get(Module, next_lesson.module_id)
-        current_level = module.level if module and module.is_published and not floor.skips(module) else None
+    if module is not None and module.is_published:
+        current_level = module.level
     else:
         current_level = (
             db.session.query(CEFRLevel)
@@ -306,6 +307,8 @@ def get_spine_upcoming(
     current_lesson: Lessons,
     db: Any,
     limit: int = 3,
+    *,
+    route: CourseProgression | None = None,
 ) -> list[Lessons]:
     """Return the next incomplete lessons on the full curriculum spine.
 
@@ -316,10 +319,21 @@ def get_spine_upcoming(
     if current_lesson is None or limit <= 0:
         return []
 
-    route = CourseProgression(user_id, db)
+    route = route or CourseProgression(user_id, db)
     current_module = db.session.get(Module, current_lesson.module_id)
-    if current_module is None or not current_module.is_published or current_module.level is None:
+    if current_module is None or current_module.level is None:
         return []
+
+    position = module_position(current_module)
+    if current_module.is_published:
+        after_anchor = (
+            (spine_position() > position)
+            | ((Lessons.module_id == current_module.id) & Lessons.follows(current_lesson))
+        )
+    else:
+        # A credited frozen slot can outlive publication. Its replacement
+        # takes the same position, with a different module and lesson ID.
+        after_anchor = tuple_(func.coalesce(CEFRLevel.order, 0), Module.number) >= position[:2]
 
     completed_subq = (
         db.session.query(LessonProgress.lesson_id)
@@ -338,8 +352,7 @@ def get_spine_upcoming(
             Module.is_published,
             route.floor.includes(),
             Lessons.id.notin_(db.session.query(completed_subq.c.lesson_id)),
-            (spine_position() > module_position(current_module))
-            | ((Lessons.module_id == current_module.id) & Lessons.follows(current_lesson)),
+            after_anchor,
             *(
                 [spine_position() <= module_position(route.first_unfinished_v2)]
                 if route.first_unfinished_v2 is not None else []
