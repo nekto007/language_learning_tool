@@ -157,11 +157,11 @@ def _theory(content):
     return project_theory(content, plain)
 
 
-def visible_native_lesson(lesson_id: int) -> 'Lessons':
+def visible_native_lesson(lesson_id: int, *, refresh: bool = False) -> 'Lessons':
     from app.curriculum.models import Lessons
-    from app.curriculum.security import lesson_is_visible
+    from app.curriculum.security import lesson_is_visible, reload_lesson
 
-    lesson = Lessons.query.get(lesson_id)
+    lesson = reload_lesson(lesson_id) if refresh else Lessons.query.get(lesson_id)
     if not lesson_is_visible(lesson, current_user):
         raise NativeLessonError('not_found', 404)
     return lesson
@@ -177,11 +177,10 @@ def require_visible_native_lesson(view):
 
 
 def _lesson_and_progress(lesson_id):
-    from app.curriculum.models import Lessons, LessonProgress
-    from app.curriculum.security import check_lesson_access, lesson_is_visible
-    lesson = Lessons.query.populate_existing().get(lesson_id)
-    if not lesson_is_visible(lesson, current_user):
-        raise NativeLessonError('not_found', 404)
+    from app.curriculum.models import LessonProgress
+    from app.curriculum.security import check_lesson_access
+
+    lesson = visible_native_lesson(lesson_id, refresh=True)
     if not check_lesson_access(lesson_id):
         raise NativeLessonError('lesson_locked', 403)
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).populate_existing().first()
@@ -514,10 +513,9 @@ def submit_native_lesson(lesson_id):
 
 def course_submission(lesson_id: int, *, allow_web_course: bool = False, require_final_exam_v1: bool = False) -> Response | tuple[Response, int]:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
-    from app.auth.models import User
     from app.curriculum.constants import QUIZ_FAMILY, get_lesson_passing_score
     from app.curriculum.grading import process_grammar_submission, process_quiz_submission
-    from app.curriculum.services.progress_service import ProgressService
+    from app.curriculum.services.progress_service import ProgressService, _lock_progress_writer
     from app.utils.db import db
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or set(data) != {'session_token', 'answers'} or not isinstance(data['session_token'], str):
@@ -558,9 +556,9 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
     # response marker with the actual progress, before releasing this row lock.
     # A waiting duplicate then reads that marker instead of grading again.
     try:
-        db.session.query(User.id).filter(User.id == current_user.id).with_for_update().one()
+        _lock_progress_writer(current_user.id)
         if final_exam_v1:
-            visible_native_lesson(lesson_id)
+            visible_native_lesson(lesson_id, refresh=True)
             from app.curriculum.final_exam import replay
 
             if versioned_receipt := replay(lesson_id, sealed['nonce'], data['answers']):

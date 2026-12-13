@@ -12,7 +12,7 @@ from uuid import uuid4
 from flask import current_app
 
 from app.curriculum.models import LessonAttempt, LessonProgress, Lessons, ListeningAttempt, ListeningPlayback
-from app.curriculum.services.progress_service import _lock_progress_writer
+from app.curriculum.services.progress_service import _lock_lesson_progress_writer
 from app.utils.db import db
 
 TAIL_MS = 500
@@ -155,7 +155,7 @@ def projection(draft: dict | None, recording: Recording) -> dict:
 
 
 def _locked_state(user_id: int, lesson_id: int) -> ListeningPlayback | None:
-    _lock_progress_writer(user_id)
+    _lock_lesson_progress_writer(user_id, lesson_id)
     return db.session.get(ListeningPlayback, (user_id, lesson_id))
 
 

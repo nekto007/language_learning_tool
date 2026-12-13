@@ -4,7 +4,10 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Dict, List, Optional
 
+from flask import has_request_context
+from flask_login import current_user
 from sqlalchemy import and_, func
+from werkzeug.exceptions import HTTPException
 
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, QUIZ_LESSON_TYPES, get_lesson_passing_score
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
@@ -52,6 +55,24 @@ def _lock_progress_writer(user_id: int) -> None:
 
     with db.session.no_autoflush:
         db.session.query(User.id).filter(User.id == user_id).with_for_update().one()
+        if has_request_context() and current_user.is_authenticated and current_user.id == user_id:
+            from app.utils.request_cache import clear_request_cache
+
+            user = db.session.get(User, user_id)
+            db.session.refresh(user, [
+                'course_entry_module_id', 'course_entry_is_pin', 'onboarding_level',
+                'placement_pending_level', 'placement_pending_on',
+            ])
+            clear_request_cache()
+
+
+def _lock_lesson_progress_writer(user_id: int, lesson_id: int) -> Lessons:
+    from app.curriculum.security import require_fresh_lesson_access
+
+    _lock_progress_writer(user_id)
+    if has_request_context() and current_user.is_authenticated and current_user.id == user_id:
+        return require_fresh_lesson_access(lesson_id)
+    return db.session.get(Lessons, lesson_id)
 
 
 def _require_versioned_objective_write(lesson: Lessons, progress: LessonProgress | None,
@@ -241,14 +262,13 @@ class ProgressService:
             LessonProgress instance
         """
         try:
-            _lock_progress_writer(user_id)
+            lesson = _lock_lesson_progress_writer(user_id, lesson_id)
             progress = LessonProgress.query.filter_by(
                 user_id=user_id,
                 lesson_id=lesson_id
             ).populate_existing().first()
 
             from app.daily_plan.quiz_corrections import is_pending_correction
-            lesson = db.session.get(Lessons, lesson_id)
             if getattr(lesson, 'type', None) != 'final_test' and is_pending_correction(progress):
                 raise ValueError('correction_required')
             _require_versioned_objective_write(lesson, progress, data)
@@ -286,6 +306,9 @@ class ProgressService:
             _invalidate_user_progress_cache(user_id)
             return progress
 
+        except HTTPException:
+            db.session.rollback()
+            raise
         except Exception as e:
             logger.error(f"Error creating/updating progress: {str(e)}")
             db.session.rollback()
@@ -319,9 +342,8 @@ class ProgressService:
         atomic_final = getattr(lesson, 'type', '') == 'final_test'
         objective = is_objective_practice(lesson)
         if objective or atomic_final:
+            lesson = _lock_lesson_progress_writer(user_id, lesson.id)
             passing_score = get_lesson_passing_score(lesson)
-        if objective:
-            _lock_progress_writer(user_id)
         score = result.get('score', 0)
         score = round(score, 2)
         is_completed = score >= passing_score

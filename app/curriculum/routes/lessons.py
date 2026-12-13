@@ -14,6 +14,7 @@ from flask import (
 )
 from flask_login import current_user, login_required
 from sqlalchemy.orm.attributes import flag_modified
+from werkzeug.exceptions import HTTPException
 
 from app import limiter
 from app.curriculum.constants import (
@@ -274,9 +275,9 @@ def update_lesson_progress(lesson_id):
         # Decks that send mid-lesson position snapshots (status=in_progress +
         # data); such a snapshot must never reopen a completed lesson.
         _SNAPSHOT_NO_DOWNGRADE_TYPES = frozenset(('vocabulary', 'flashcards'))
-        lesson_for_check = Lessons.query.get(lesson_id)
-        from app.curriculum.services.progress_service import _lock_progress_writer
-        _lock_progress_writer(current_user.id)
+        from app.curriculum.services.progress_service import _lock_lesson_progress_writer
+
+        lesson_for_check = _lock_lesson_progress_writer(current_user.id, lesson_id)
         # Exercise-backed grammar lessons are server-graded; treat them as such.
         # Theory-only grammar lessons (no exercises) still need to auto-complete
         # via this endpoint, so we strip only score for those.
@@ -461,6 +462,9 @@ def update_lesson_progress(lesson_id):
 
         return jsonify(response_data)
 
+    except HTTPException:
+        db.session.rollback()
+        raise
     except Exception as e:
         logger.error(f"Error updating lesson progress: {str(e)}")
         db.session.rollback()
@@ -637,23 +641,23 @@ def check_sentence_completion_item(lesson_id):
 
 def _locked_grammar_submission_lesson(lesson):
     """Serialize a grammar submission with content replacement by the importer."""
-    from app.curriculum.services.progress_service import _lock_progress_writer
+    from app.curriculum.services.progress_service import _lock_lesson_progress_writer
 
     # Consistent User -> Lesson lock order also matches native course writes.
-    _lock_progress_writer(current_user.id)
+    _lock_lesson_progress_writer(current_user.id, lesson.id)
     return (Lessons.query.filter_by(id=lesson.id, type='grammar')
             .with_for_update().populate_existing().first_or_404())
 
 
-def _lock_final_test_submission() -> None:
+def _lock_final_test_submission(lesson_id: int) -> Lessons:
     """Use the same account lock as native/shared course submissions.
 
     The failed-attempt cap and the persisted attempt must share this lock;
     otherwise two transports can both claim the final remaining attempt.
     """
-    from app.auth.models import User
+    from app.curriculum.services.progress_service import _lock_lesson_progress_writer
 
-    db.session.query(User.id).filter(User.id == current_user.id).with_for_update().one()
+    return _lock_lesson_progress_writer(current_user.id, lesson_id)
 
 
 def _guided_grammar_revision_error(lesson, payload):
@@ -721,7 +725,7 @@ def _attach_lesson_context(lesson_id: int, user_id: int, result: dict) -> None:
 def _submit_identified_writing(lesson_id: int, user_id: int, data: dict) -> Response | tuple[Response, int]:
     from app.api.errors import api_error
     from app.curriculum.models import UserWritingAttempt
-    from app.curriculum.services.progress_service import _lock_progress_writer
+    from app.curriculum.services.progress_service import _lock_lesson_progress_writer
     from app.curriculum.writing_context import current_web_snapshot, verify_web_context, web_submission_fingerprint
 
     context, error = verify_web_context(data.get('writing_context'), lesson_id, user_id)
@@ -731,8 +735,8 @@ def _submit_identified_writing(lesson_id: int, user_id: int, data: dict) -> Resp
     if fingerprint is None:
         return jsonify(success=False, error='invalid_writing_submission'), 400
 
-    lesson = Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).populate_existing().first_or_404()
-    _lock_progress_writer(user_id)
+    Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).first_or_404()
+    lesson = _lock_lesson_progress_writer(user_id, lesson_id)
     submission_id = data['writing_submission_id']
     history = UserWritingAttempt.query.filter_by(user_id=user_id, lesson_id=lesson_id, web_submission_id=submission_id)
     existing = history.one_or_none()
@@ -775,12 +779,14 @@ def _submit_identified_writing(lesson_id: int, user_id: int, data: dict) -> Resp
 def submit_lesson(lesson_id):
     """Submit lesson answers with proper validation"""
     try:
-        lesson = Lessons.query.get_or_404(lesson_id)
+        from app.curriculum.services.progress_service import _lock_lesson_progress_writer
+
         data = request.get_json(silent=True) or {}
         if not isinstance(data, dict):
             return jsonify(success=False, error='invalid_input'), 400
         if 'writing_submission_id' in data:
             return _submit_identified_writing(lesson_id, current_user.id, data)
+        lesson = _lock_lesson_progress_writer(current_user.id, lesson_id)
         prompt_snapshot = None
         if 'writing_context' in data:
             from app.curriculum.writing_context import resolve_web_context
@@ -795,9 +801,8 @@ def submit_lesson(lesson_id):
                 }[error]
         from app.curriculum.constants import is_objective_practice
         if is_objective_practice(lesson):
-            from app.curriculum.services.progress_service import _lock_progress_writer, _require_versioned_objective_write
+            from app.curriculum.services.progress_service import _require_versioned_objective_write
             from app.daily_plan.quiz_corrections import is_pending_correction
-            _lock_progress_writer(current_user.id)
             stored = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson.id).populate_existing().first()
             if is_pending_correction(stored):
                 raise ValueError('correction_required')
@@ -848,7 +853,6 @@ def submit_lesson(lesson_id):
             if result.get('success') is False:
                 return jsonify(result), 400
         elif lesson.type == 'final_test':
-            _lock_final_test_submission()
             from app.curriculum.services.progress_service import _require_versioned_objective_write
             stored = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson.id).populate_existing().first()
             _require_versioned_objective_write(lesson, stored)
@@ -870,6 +874,8 @@ def submit_lesson(lesson_id):
                     result=result,
                     passing_score=_ft_passing,
                 )
+            except HTTPException:
+                raise
             except Exception as _ft_err:
                 # Persisting the grade failed → LessonProgress/LessonAttempt are
                 # rolled back. We must NOT fall through and return result with
@@ -950,6 +956,9 @@ def submit_lesson(lesson_id):
 
         return jsonify(result)
 
+    except HTTPException:
+        db.session.rollback()
+        raise
     except Exception as e:
         if isinstance(e, ValueError) and str(e) in ('correction_required', 'versioned_submission_required'):
             db.session.rollback()

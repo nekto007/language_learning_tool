@@ -348,6 +348,14 @@ def test_transfer_honors_a_new_starting_level_below_existing_progress(
     user.course_entry_is_pin = True
     user.placement_pending_level = 'A2'
     user.placement_pending_on = get_user_local_date(user.id, db)
+    bank = PlacementBank(id='choose-a2', label='Placement', content={})
+    db.session.add(bank)
+    db.session.flush()
+    db.session.add(PlacementAttempt(
+        user_id=user.id, bank_id=bank.id, mode='quick', status='completed',
+        result={'recommended_level': 'A2', 'effective_on': user.placement_pending_on.isoformat()},
+        applied_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1),
+    ))
     if activate_before_preview:
         activate_pending(user)
 
@@ -362,6 +370,41 @@ def test_transfer_honors_a_new_starting_level_below_existing_progress(
     assert user.course_entry_module_id == new.id and not user.course_entry_is_pin
     assert find_next_lesson(user.id, db).id == new.lessons[0].id
     assert LessonProgress.query.filter_by(user_id=user.id, status='completed').count() == 2
+
+
+@pytest.mark.parametrize('activity', ['progress', 'completion', 'attempt'])
+def test_transfer_exempts_a_learner_who_studied_above_an_old_placement(db_session, admin_user, activity):
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    b1 = module(level('B1', 2), 1)
+    user = learner('old-a2-placement', 'A2')
+    complete(user, old.lessons[0])
+    db.session.flush()
+    user.course_entry_module_id = old.id
+    user.course_entry_is_pin = True
+    now = datetime.now(UTC).replace(tzinfo=None)
+    bank = PlacementBank(id='old-a2-placement', label='Placement', content={})
+    db.session.add(bank)
+    db.session.flush()
+    db.session.add(PlacementAttempt(
+        user_id=user.id, bank_id=bank.id, mode='quick', status='completed',
+        result={'recommended_level': 'A2'}, applied_at=now - timedelta(days=2),
+    ))
+    higher_lesson = b1.lessons[0]
+    if activity == 'progress':
+        db.session.add(LessonProgress(user=user, lesson=higher_lesson, status='in_progress', last_activity=now))
+    elif activity == 'completion':
+        db.session.add(CourseLessonCompletion(user_id=user.id, lesson_id=higher_lesson.id, completed_at=now))
+    else:
+        lesson_attempt(user, higher_lesson, now, passed=False)
+
+    preview = preview_level_transfer(a2)
+    assert preview.above == [user.id]
+    assert not preview.learners
+    batch = apply_level_transfer(a2.id, admin_user.id, preview.token, {})
+    assert [row.user_id for row in batch.exempt_learners] == [user.id]
+    assert user.course_entry_module_id == old.id and user.course_entry_is_pin
+    assert new.is_published
 
 
 @pytest.mark.parametrize('deferred', [False, True])
@@ -433,7 +476,7 @@ def test_transfer_refuses_preview_after_reimport_and_lesson_edit(admin_client, a
     assert admin_client.post(url, data=form).status_code == 302
 
 
-def test_transfer_locks_recipients_before_preview_and_until_commit(app, monkeypatch):
+def test_transfer_locks_both_course_versions_before_preview_and_until_commit(app, monkeypatch):
     from app.admin.services import curriculum_transfer
 
     engine = db.engine
@@ -443,31 +486,34 @@ def test_transfer_locks_recipients_before_preview_and_until_commit(app, monkeypa
     admin = learner('recipient-lock-admin')
     admin.is_admin = True
     target = level('A2', 1)
-    module(target, 1)
-    recipient = module(target, 1, version=2)
+    old = module(target, 1)
+    new = module(target, 1, version=2)
     db.session.commit()
-    admin_id, level_id, module_id, lesson_id = admin.id, target.id, recipient.id, recipient.lessons[0].id
+    admin_id, level_id = admin.id, target.id
+    locked_rows = [(Module, old.id), (Module, new.id),
+                   (Lessons, old.lessons[0].id), (Lessons, new.lessons[0].id)]
     token = preview_level_transfer(target).token
     preview = curriculum_transfer._preview_level_transfer
 
-    def assert_recipients_locked():
-        for row, row_id in ((Module, module_id), (Lessons, lesson_id)):
+    def assert_course_rows_locked():
+        for row, row_id in locked_rows:
             with engine.connect() as conn, pytest.raises(OperationalError) as error:
                 conn.execute(db.select(row.id).where(row.id == row_id).with_for_update(nowait=True)).all()
             assert error.value.orig.pgcode == '55P03'
 
     def check_locks_before_read(*args):
-        assert_recipients_locked()
+        assert_course_rows_locked()
         return preview(*args)
 
     monkeypatch.setattr(curriculum_transfer, '_preview_level_transfer', check_locks_before_read)
     try:
         apply_level_transfer(level_id, admin_id, token, {})
-        assert_recipients_locked()
+        assert_course_rows_locked()
         db.session.commit()
         with engine.connect() as conn:
-            assert conn.execute(db.select(Module.id).where(Module.id == module_id)
-                                .with_for_update(nowait=True)).scalar() == module_id
+            for row, row_id in locked_rows:
+                assert conn.execute(db.select(row.id).where(row.id == row_id)
+                                    .with_for_update(nowait=True)).scalar() == row_id
     finally:
         db.session.rollback()
         CourseTransferBatch.query.filter_by(level_id=level_id).delete(synchronize_session=False)
@@ -561,6 +607,80 @@ def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, oper
         assert response.status_code == 409 and 'Повторите попытку' in response.text
         assert not table_locked.is_set()
         assert LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson_id).one().status == 'completed'
+    finally:
+        db.session.rollback()
+        CourseTransferBatch.query.filter_by(level_id=level_id).delete(synchronize_session=False)
+        AdminAuditLog.query.filter_by(admin_id=admin_id).delete(synchronize_session=False)
+        User.query.filter(User.id.in_([admin_id, user_id])).delete(synchronize_session=False)
+        CEFRLevel.query.filter_by(id=level_id).delete(synchronize_session=False)
+        db.session.commit()
+        db.session.remove()
+        g.pop('_login_user', None)
+        g.pop('_request_cache', None)
+
+
+@pytest.mark.parametrize('operation', ['progress', 'submit'])
+def test_submission_waiting_for_transfer_rejects_the_archived_lesson(app, monkeypatch, operation):
+    engine = db.engine
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires PostgreSQL row and table locks')
+    monkeypatch.setattr(CurriculumCacheService, 'stage_course_revision', lambda: None)
+    target = level('A2', 1)
+    old, new = module(target, 1), module(target, 1, version=2)
+    admin, user = learner('switch-admin'), learner('switch-learner', 'A2')
+    admin.is_admin = True
+    user.last_login = datetime.now(UTC)
+    complete(user, old.lessons[0])
+    db.session.flush()
+    user.course_entry_module_id = old.id
+    user.course_entry_is_pin = True
+    legacy_lesson = old.lessons[1]
+    legacy_lesson.type = 'final_test'
+    db.session.commit()
+    admin_id, user_id, level_id = admin.id, user.id, target.id
+    old_lesson_id = legacy_lesson.id
+    new_lesson_id = new.lessons[0].id
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['_user_id'] = user.get_id()
+        session['_fresh'] = True
+
+    def submit(lesson_id):
+        body = {'status': 'in_progress'} if operation == 'progress' else {'answers': {}}
+        return client.post(f'/curriculum/api/lesson/{lesson_id}/{operation}', json=body)
+
+    at_user_lock = Event()
+
+    def on_user_lock(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith('SELECT users.id AS users_id') and 'FOR UPDATE' in statement:
+            at_user_lock.set()
+
+    try:
+        apply_level_transfer(level_id, admin_id, preview_level_transfer(target).token, {})
+        event.listen(engine, 'before_cursor_execute', on_user_lock)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(submit, old_lesson_id)
+                try:
+                    assert at_user_lock.wait(5), (
+                        f'The submission did not take the account lock: {pending.result().status_code}'
+                        if pending.done() else 'The submission did not reach the account lock in time'
+                    )
+                    assert not pending.done()
+                    db.session.commit()
+                finally:
+                    db.session.rollback()
+                response = pending.result(timeout=10)
+        finally:
+            event.remove(engine, 'before_cursor_execute', on_user_lock)
+
+        assert response.status_code == 404 and response.json['error'] == 'lesson_unavailable'
+        assert LessonProgress.query.filter_by(user_id=user_id, lesson_id=old_lesson_id).count() == 0
+        assert LessonAttempt.query.filter_by(user_id=user_id, lesson_id=old_lesson_id).count() == 0
+        g.pop('_login_user', None)
+        g.pop('_request_cache', None)
+        if operation == 'progress':
+            assert submit(new_lesson_id).status_code == 200
     finally:
         db.session.rollback()
         CourseTransferBatch.query.filter_by(level_id=level_id).delete(synchronize_session=False)

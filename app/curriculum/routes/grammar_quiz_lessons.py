@@ -913,7 +913,7 @@ def render_final_test_lesson(lesson):
     ).first()
 
     if request.method == 'POST':
-        _lock_final_test_submission()
+        lesson = _lock_final_test_submission(lesson.id)
         from app.curriculum.services.progress_service import _require_versioned_objective_write
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson.id).populate_existing().first()
         try:

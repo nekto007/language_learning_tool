@@ -17,13 +17,14 @@ from app.admin.services.curriculum_publication import PublicationError, change_l
 from app.admin.services.curriculum_transfer_metrics import capture_transfer_baseline
 from app.admin.services.curriculum_v2_import import lock_curriculum_level
 from app.auth.models import User
-from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.models import CEFRLevel, CourseLessonCompletion, LessonAttempt, LessonProgress, Lessons, Module
 from app.curriculum.navigation import find_next_lesson
 from app.curriculum.progression import course_pin, published_course_entry
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption, CourseTransferLearner
 from app.curriculum.url_helpers import get_beautiful_lesson_url
 from app.notifications.services import create_notification
 from app.onboarding.placement_engine import activate_pending
+from app.onboarding.placement_models import PlacementAttempt
 from app.utils.db import db
 from app.utils.request_cache import clear_request_cache
 
@@ -58,15 +59,39 @@ def _level_modules(level_id):
     )
 
 
-def _lock_transfer_recipients(level_id):
+def _lock_transfer_modules_and_lessons(level_id):
     # Lock the parent rows first: lesson creation locks its module before inserting.
     module_ids = [
         module_id for (module_id,) in Module.query.with_entities(Module.id)
-        .filter_by(level_id=level_id, curriculum_version=2).order_by(Module.id)
+        .filter(
+            Module.level_id == level_id,
+            db.or_(Module.curriculum_version == 2, db.and_(Module.curriculum_version == 1, Module.is_published)),
+        ).order_by(Module.id)
         .with_for_update(nowait=True)
     ]
     (Lessons.query.with_entities(Lessons.id).filter(Lessons.module_id.in_(module_ids))
      .order_by(Lessons.id).with_for_update(nowait=True).all())
+
+
+def _higher_level_activity(user_ids, target_order):
+    def activity(model, timestamp):
+        return (
+            db.session.query(model.user_id.label('user_id'), timestamp.label('occurred_at'))
+            .select_from(model).join(Lessons, Lessons.id == model.lesson_id).join(Lessons.module).join(Module.level)
+            .filter(model.user_id.in_(user_ids), db.func.coalesce(CEFRLevel.order, 0) > target_order)
+        )
+
+    events = activity(
+        LessonProgress, db.func.coalesce(
+            db.func.greatest(LessonProgress.last_activity, LessonProgress.completed_at), LessonProgress.started_at,
+        ),
+    ).union_all(
+        activity(CourseLessonCompletion, CourseLessonCompletion.completed_at),
+        activity(LessonAttempt, db.func.coalesce(LessonAttempt.completed_at, LessonAttempt.started_at)),
+    ).subquery()
+    return dict(
+        db.session.query(events.c.user_id, db.func.max(events.c.occurred_at)).group_by(events.c.user_id).all()
+    )
 
 
 def _learner_position(user, legacy_modules, progress, v2_modules):
@@ -120,35 +145,47 @@ def _preview_level_transfer(level, users):
         problems.append('На уровне нет опубликованных модулей v1 для замены.')
 
     progress_by_user = defaultdict(list)
-    for progress, level_id, order, module_id in (
-        db.session.query(LessonProgress, Module.level_id, CEFRLevel.order, Module.id)
-        .select_from(LessonProgress).join(LessonProgress.lesson).join(Lessons.module).join(Module.level)
-        .filter(LessonProgress.user_id.in_([user.id for user in users])).populate_existing()
+    user_ids = [user.id for user in users]
+    legacy_ids = {module.id for module in legacy}
+    for progress in (
+        LessonProgress.query.join(LessonProgress.lesson)
+        .filter(LessonProgress.user_id.in_(user_ids), Lessons.module_id.in_(legacy_ids)).populate_existing()
     ):
-        progress_by_user[progress.user_id].append((progress, level_id, order, module_id))
+        progress_by_user[progress.user_id].append(progress)
 
     rows, unpinned, above = [], [], []
     below = 0
-    legacy_ids = {module.id for module in legacy}
     placement_orders = {code: order or 0 for code, order in db.session.query(CEFRLevel.code, CEFRLevel.order)}
     target_order = level.order or 0
+    higher_activity = _higher_level_activity(user_ids, target_order)
+    placements = {
+        row.user_id: row for row in PlacementAttempt.query.filter(
+            PlacementAttempt.user_id.in_(higher_activity), PlacementAttempt.applied_at.isnot(None),
+        ).order_by(PlacementAttempt.user_id, PlacementAttempt.applied_at.desc(), PlacementAttempt.created_at.desc(),
+                   PlacementAttempt.id).distinct(PlacementAttempt.user_id)
+    }
     for user in users:
         entry = course_pin(user, db) or published_course_entry(user, db)
         if entry is None:
             unpinned.append(user)
-        progress = progress_by_user[user.id]
-        # Placement reanchors an existing learner at the chosen level. An
-        # onboarding level left behind by a higher pin still uses that pin.
-        placed_here = user.onboarding_level == level.code and entry is not None and entry.level_id == level.id
+        # A pin can stay at the original placement level after the learner moves on.
+        activity_at = higher_activity.get(user.id)
+        placement = placements.get(user.id)
+        placed_here = (
+            user.onboarding_level == level.code and entry is not None and entry.level_id == level.id
+            and not user.placement_pending_on and placement is not None
+            and (placement.result or {}).get('recommended_level') == level.code
+            and activity_at is not None and placement.applied_at > activity_at
+        )
         above_level = (
             placement_orders.get(user.onboarding_level, target_order) > target_order
             or (entry is not None and (entry.level.order or 0) > target_order)
-            or (not placed_here and any((order or 0) > target_order for _, _, order, _ in progress))
+            or (user.id in higher_activity and not placed_here)
         )
         if above_level:
             above.append(user.id)
             continue
-        on_level = [row for row, level_id, _, module_id in progress if level_id == level.id and module_id in legacy_ids]
+        on_level = progress_by_user[user.id]
         if level.code == 'A0' or not on_level:
             below += 1
             continue
@@ -197,7 +234,7 @@ def apply_level_transfer(level_id, admin_id, preview_token, overrides):
     users = learners_with_course_progress()
     if any(user.id not in learner_ids for user in users):
         raise PublicationError('Состав учеников изменился. Проверьте обновлённый предпросмотр.')
-    _lock_transfer_recipients(level_id)
+    _lock_transfer_modules_and_lessons(level_id)
     clear_request_cache()
     preview = _preview_level_transfer(level, users)
     if preview.problems:

@@ -8,7 +8,7 @@ from app.auth.models import User
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.security import check_lesson_access
 from app.curriculum.service import get_next_lesson
-from app.curriculum.services.progress_service import _lock_progress_writer
+from app.curriculum.services.progress_service import _lock_lesson_progress_writer
 from app.curriculum.services.vocabulary_enrollment import dictionary_words, enroll_vocabulary, vocabulary_items
 from app.srs.constants import STATUS_LEARNING, STATUS_REVIEW
 from app.study.models import QuizDeck, UserWord
@@ -93,7 +93,7 @@ def finish_vocabulary(user_id: int, lesson: Lessons, body: dict) -> tuple[Lesson
     """Commit the first result, deck schedule and optional course XP together."""
     from app.daily_plan.linear.xp import maybe_award_curriculum_xp
 
-    _lock_progress_writer(user_id)
+    lesson = _lock_lesson_progress_writer(user_id, lesson.id)
     progress = (LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson.id)
                 .populate_existing().first())
     if progress is not None and progress.status == 'completed':

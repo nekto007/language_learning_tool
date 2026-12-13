@@ -5,9 +5,10 @@ from functools import wraps
 from typing import Any, Dict, List, Optional, Union
 
 import bleach
-from flask import abort, flash, jsonify, redirect, request, url_for
+from flask import abort, flash, jsonify, make_response, redirect, request, url_for
 from flask_login import current_user
 from markupsafe import escape
+from sqlalchemy.orm import joinedload
 
 from app.curriculum.models import LessonProgress, Lessons, Module
 
@@ -260,6 +261,26 @@ def module_is_visible(module, user):
 
 def lesson_is_visible(lesson, user):
     return lesson is not None and module_is_visible(lesson.module, user)
+
+
+def reload_lesson(lesson_id):
+    # Publication is on the module. Refresh both rows even if an earlier
+    # access check already loaded them into this session.
+    return Lessons.query.options(joinedload(Lessons.module)).populate_existing().filter_by(id=lesson_id).one_or_none()
+
+
+def require_fresh_lesson_access(lesson_id):
+    lesson = reload_lesson(lesson_id)
+    if not lesson_is_visible(lesson, current_user):
+        if _is_api_request():
+            abort(make_response(jsonify(success=False, error='lesson_unavailable',
+                                        message='Урок больше недоступен. Откройте актуальный курс.'), 404))
+        abort(404)
+    if not check_lesson_access(lesson_id):
+        if _is_api_request():
+            abort(make_response(jsonify(success=False, error='lesson_locked', message='Урок недоступен.'), 403))
+        abort(403)
+    return lesson
 
 
 def lesson_or_404(lesson_id):

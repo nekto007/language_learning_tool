@@ -9,6 +9,7 @@ from app.curriculum.final_exam_navigation import navigation
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.navigation import find_next_lesson
 from app.curriculum.progression import user_course_floor
+from app.curriculum.security import check_lesson_access
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption
 from app.utils.db import db
 from app.utils.request_cache import clear_request_cache
@@ -147,6 +148,28 @@ def test_real_next_level_gate_and_remaining_lesson_link(
         assert level_result['target']['url'] == '/learn/b1/module-1/'
         assert 'continuation' not in level_result
         assert navigation(a2, False, following)['kind'] == 'module'
+
+
+def test_final_exam_continues_past_exempt_level_and_keeps_review_access(app, db_session, test_user, programme):
+    a1, a2, b1 = (programme[code] for code in ('A1', 'A2', 'B1'))
+    a2.module.curriculum_version = 2
+    test_user.course_entry_module_id = a1.module_id
+    _complete(db_session, test_user, [a1])
+
+    with app.test_request_context():
+        login_user(test_user)
+        assert module_navigation(a1)['id'] == a2.module_id
+        db_session.add(CourseTransferBatch(
+            level_id=a2.module.level_id, level_code='A2', applied_at=datetime.now(UTC).replace(tzinfo=None),
+            exempt_learners=[CourseTransferExemption(user_id=test_user.id)],
+        ))
+        db_session.flush()
+        clear_request_cache()
+
+        following = module_navigation(a1)
+        assert following['id'] == b1.module_id
+        assert navigation(a1, True, following)['target']['url'] == '/learn/b1/module-1/'
+        assert check_lesson_access(a2.id)
 
 
 def test_ordinary_passed_receipt_continues_to_the_current_lesson(

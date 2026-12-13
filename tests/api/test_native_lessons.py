@@ -1,4 +1,5 @@
 """Native lesson contracts; actual JWT/CSRF and graders, isolated persistence."""
+from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime, UTC
 from types import SimpleNamespace
@@ -54,6 +55,7 @@ def native_context(monkeypatch):
     import app.curriculum.models as models
     monkeypatch.setattr(models, 'LessonProgress', Mock(side_effect=lambda **values: SimpleNamespace(**values)))
     session = Mock()
+    session.no_autoflush = nullcontext()
     session.query.return_value.join.return_value.filter.return_value.first.return_value = None
     monkeypatch.setattr(db, 'session', session)
     writes = []
@@ -270,12 +272,11 @@ def test_required_course_cannot_skip_the_server_plan(native_context, monkeypatch
 
 
 def test_curriculum_access_is_still_checked(native_context, monkeypatch):
-    import app.curriculum.models as models
     import app.curriculum.security as security
     from flask import g
     c = native_context
-    query = Mock(); query.get.return_value = c.lesson
-    monkeypatch.setattr(models,'Lessons',SimpleNamespace(query=query))
+    c.lesson.module.is_published = True
+    monkeypatch.setattr(security, 'reload_lesson', lambda key: c.lesson)
     monkeypatch.setattr(security,'check_lesson_access',lambda key:False)
     with c.app.test_request_context():
         g._login_user = c.user
