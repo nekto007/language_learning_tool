@@ -21,13 +21,15 @@ from app.curriculum.answer_disputes import AnswerDispute, _course_rejection
 from app.curriculum.answer_keys import keyed_content
 from app.curriculum.answer_review import proposed_edit
 from app.curriculum.content_fields import (
-    CONTENT_KEY, CORRECT_OPTION_KEY, SHARED, TRANSLATABLE, V2_TYPES, classify_field, read_authored_lesson,
+    ADAPTATION, CONTENT_KEY, CORRECT_OPTION_KEY, INTERNAL, SHARED, TRANSLATABLE, V2_TYPES,
+    classify_field, read_authored_lesson,
 )
 from app.curriculum.grading import process_final_test_submission, process_grammar_submission, process_quiz_submission
 from app.curriculum.localizations import localized_lesson_content, source_rows
 from app.curriculum.models import (
-    CEFRLevel, ExplanationLocale, FinalExamSession, LessonAttempt, LessonLocalization, Lessons, Module,
+    CEFRLevel, ExplanationLocale, FinalExamSession, LessonAttempt, LessonLocalization, LessonProgress, Lessons, Module,
 )
+from app.grammar_lab.guided_learning import learning_steps
 from app.utils.jwt_auth import create_tokens_for_user
 from scripts.add_curriculum_v2_keys import add_keys, main as add_keys_cli
 
@@ -84,7 +86,7 @@ def test_all_authored_modules_have_unique_keys_and_total_field_coverage():
             assert len({field.path for field in keyed.fields}) == _string_count(lesson), (path, lesson['number'])
             assert len({(field.key, field.name) for field in keyed.fields}) == len(keyed.fields)
             classes.update(field.kind for field in keyed.fields)
-    assert set(types) == V2_TYPES
+    assert len(types) == 16 and types.keys() <= V2_TYPES
     assert sum(types.values()) == 770
     assert set(classes) == {'shared', 'translatable', 'adaptation', 'internal'}
 
@@ -273,6 +275,50 @@ def test_import_accepts_keyed_grammar_content_as_theory(db_session, admin_user, 
     assert field['class'] == kind and field['source'] == theory
 
 
+@pytest.mark.parametrize(('lesson_type', 'content'), [
+    ('flashcards', {'words': [{'word': 'hello', 'translation': 'привет'}]}),
+    ('idiom', {'items': [{'phrase': 'break the ice', 'meaning': 'разрядить обстановку', 'example': 'A joke breaks the ice.'}]}),
+    ('listening_immersion_quiz', {'questions': [_choice()]}),
+    ('matching', {'pairs': [{'english': 'hello', 'russian': 'привет'}]}),
+    ('ordering_quiz', {'questions': [{'type': 'ordering', 'words': ['I', 'am', 'Mia'], 'correct': 'I am Mia'}]}),
+    ('translation', {'items': [{'english': 'Hello.', 'russian': 'Привет.'}]}),
+    ('translation_quiz', {'questions': [{'type': 'translation', 'russian': 'Привет.',
+                                        'correct': 'Hello.', 'acceptable_answers': ['Hi.']}]}),
+    ('sentence_correction', {'incorrect_sentence': 'I is Mia.', 'correct_sentence': 'I am Mia.',
+                             'error_type': 'grammar', 'options': ['I am Mia.', 'I are Mia.']}),
+    ('sentence_correction', {'items': [{'incorrect_sentence': 'I is Mia.', 'correct_sentence': 'I am Mia.',
+                                       'error_type': 'grammar', 'error_type_ru': 'Грамматика',
+                                       'explanation': 'После I употребляется am.'}]}),
+])
+def test_import_accepts_keyed_content_for_validator_types(db_session, admin_user, lesson_type, content):
+    source = _entry(lesson_type, deepcopy(content))
+    assert add_keys(source) > 0
+    lesson = import_v2_draft(_module(source), admin_id=admin_user.id)['module'].lessons[0]
+    assert lesson.type == lesson_type and lesson.content == content
+    assert lesson.content_keys and lesson.source_revision
+
+
+def test_keyed_grammar_steps_keep_question_references_out_of_translation(db_session, admin_user):
+    theory = [{'title': 'Знакомство', 'body': 'I always goes with am.'},
+              {'title': 'Сравнение', 'body': 'В русском здесь можно опустить глагол.'}]
+    content = {'title': 'Теория', 'exercises': [_choice()], 'learning_steps': [
+        {'id': 'introductions', 'title': 'Представьтесь', 'theory': theory, 'question_ids': ['0']},
+    ]}
+    source = _entry('grammar', deepcopy(content))
+    add_keys(source)
+    lesson = import_v2_draft(_module(source), admin_id=admin_user.id)['module'].lessons[0]
+    assert lesson.content == content
+    [step] = learning_steps(lesson.content, question_count=1)
+    assert step['question_ids'] == ['0'] and step['theory'] == [{**block, 'kind': 'text'} for block in theory]
+    fields = {tuple(row['path']): row for row in source_rows(lesson)}
+    step_path = ('content', 'learning_steps', 0)
+    for index, kind in enumerate((TRANSLATABLE, ADAPTATION)):
+        field = fields[(*step_path, 'theory', index, 'body')]
+        assert field['class'] == kind and field['source'] == theory[index]['body']
+    assert classify_field('grammar', 'content.learning_steps[].question_ids[]', '0') == INTERNAL
+    assert (*step_path, 'question_ids', 0) not in fields
+
+
 def test_audio_gap_localizes_inline_instruction_and_preserves_stimulus(db_session, admin_user):
     stimulus = 'Phone number: 0647___5'
     instruction = 'Впишите цифру.'
@@ -452,6 +498,47 @@ def test_bind_published_source_is_atomic_and_preserves_live_lessons(admin_client
     exported = admin_client.get(export).json
     assert {row['lesson_id'] for row in exported['lessons']} == {lesson.id for lesson in lessons}
     assert exported['unavailable_lessons'] == []
+
+
+def test_bind_published_source_recovers_stale_answer_bindings(admin_client, admin_user, db_session):
+    quiz = _entry('quiz', {'questions': [_choice()]})
+    add_keys(quiz)
+    document = _module(quiz)
+    module = import_v2_draft(document, admin_id=admin_user.id)['module']
+    [lesson] = module.lessons
+    original_revision = lesson.source_revision
+    module.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+    # The answer editor changes the live row while the authored bindings still describe the old answer.
+    [question] = lesson.content['questions']
+    lesson.content = {'questions': [{**question, 'correct_index': 0}]}
+    db_session.commit()
+    db_session.refresh(lesson)
+    old_binding = deepcopy(lesson.content_keys)
+    timestamp = lesson.updated_at
+    assert old_binding and lesson.source_revision is None
+    assert '_correct_option_key' not in keyed_content(lesson)['questions'][0]
+    uri = '/admin/curriculum/v2/localizations/bind-source'
+
+    def upload():
+        return admin_client.post(uri, data={'file': (BytesIO(json.dumps(document).encode()), 'source.json')},
+                                 follow_redirects=True)
+
+    rejected = upload()
+    assert rejected.status_code == 400 and 'content.questions[0].correct_index' in rejected.text
+    assert lesson.content_keys == old_binding and lesson.source_revision is None
+
+    [authored] = quiz['content']['questions']
+    correct_key = authored['options'][0][CONTENT_KEY]
+    authored.update(correct_index=0, correct_option_key=correct_key)
+    assert 'Сохранены привязки для уроков: 1.' in upload().text
+    assert module.is_published and lesson.updated_at == timestamp
+    assert lesson.content == {'questions': [{**question, 'correct_index': 0}]}
+    assert lesson.source_revision and lesson.source_revision != original_revision
+    [bound] = keyed_content(lesson)['questions']
+    assert bound['_correct_option_key'] == correct_key
+    assert process_quiz_submission([bound], {'0': {'option_key': correct_key}})['score'] == 100
+    assert 'Сохранены привязки для уроков: 0.' in upload().text
+    assert AdminAuditLog.query.filter_by(action='curriculum.localization.bind_source', target_id=lesson.id).count() == 1
 
 
 def test_admin_translation_roundtrip_validates_exact_addresses_audit_and_status(admin_client, admin_user, db_session):
@@ -644,6 +731,33 @@ def test_legacy_web_audio_gap_preserves_choice_through_shuffle_and_grading(admin
     assert attempt.answer_keys == ({authored[CONTENT_KEY]: {
         'selected': wrong['option_key'], 'correct': right['option_key'],
     }} if keyed else None)
+
+
+@pytest.mark.parametrize('keyed', [False, True])
+def test_web_reading_saves_keyed_choices_in_attempts(admin_client, admin_user, db_session, keyed):
+    source = _entry('reading', {'text': 'Mia picks the second badge.', 'comprehension_questions': [_choice()]})
+    add_keys(source)
+    [authored] = source['content']['comprehension_questions']
+    [lesson] = import_v2_draft(_module(source), admin_id=admin_user.id)['module'].lessons
+    if not keyed:
+        lesson.content_keys = None
+    admin_user.onboarding_completed = True
+    db_session.commit()
+
+    submitted = admin_client.post(f'/curriculum/api/lesson/{lesson.id}/submit', json={
+        'lesson_type': 'reading', 'answers': {'0': 'Второй'}, 'reading_time': 12,
+    })
+    assert submitted.status_code == 200 and submitted.json['score'] == 100, submitted.json
+    assert 'answer_keys' not in submitted.json
+    progress = LessonProgress.query.filter_by(lesson_id=lesson.id, user_id=admin_user.id).one()
+    assert progress.data['reading_answers']['0']['value'] == 'Второй'
+    assert 'answer_keys' not in progress.data
+    attempts = LessonAttempt.query.filter_by(lesson_id=lesson.id, user_id=admin_user.id)
+    if keyed:
+        expected = authored[CORRECT_OPTION_KEY]
+        assert attempts.one().answer_keys == {authored[CONTENT_KEY]: {'selected': expected, 'correct': expected}}
+    else:
+        assert attempts.count() == 0
 
 
 def test_course_cache_uses_locale_namespace(app, monkeypatch):

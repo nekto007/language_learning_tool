@@ -8,7 +8,7 @@ from app.admin.services.curriculum_import_service import ALLOWED_CEFR_LEVELS, Cu
 from app.curriculum.answer_disputes import preserve_approved_answers
 from app.curriculum.answer_keys import reconcile_choice_bindings
 from app.curriculum.content_fields import read_authored_lesson
-from app.curriculum.localizations import lesson_document, set_source_bindings
+from app.curriculum.localizations import lesson_document, set_source_bindings, source_revision
 from app.curriculum.models import CEFRLevel, Lessons, Module
 from app.curriculum.prerequisites import normalize_prerequisites
 from app.curriculum.validators import LessonContentValidator
@@ -157,7 +157,7 @@ def bind_published_v2_source(data):
 
     changed = []
     for number, lesson in live.items():
-        if lesson.content_keys is None:
+        if not lesson.source_revision or lesson.source_revision != source_revision(lesson):
             set_source_bindings(lesson, authored[number][3])
             # Keep the lesson's editorial timestamp during a metadata backfill.
             flag_modified(lesson, 'updated_at')

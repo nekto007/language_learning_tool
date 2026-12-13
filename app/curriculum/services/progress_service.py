@@ -424,7 +424,9 @@ class ProgressService:
 
         log_legacy_course_errors(lesson, user_id, result, db)
 
-        atomic_attempt = atomic_final or submission_nonce is not None
+        answer_keys = getattr(result, 'answer_keys', None)
+        tracks_attempts = lesson.type in _GRADED_ATTEMPT_TYPES
+        atomic_attempt = atomic_final or submission_nonce is not None or (bool(answer_keys) and not tracks_attempts)
         if atomic_attempt:
             # Retain the caller's account lock until the attempt is durable.
             # The rolling final cap counts LessonAttempt, not progress rows.
@@ -441,21 +443,21 @@ class ProgressService:
             # helpful for browser requests but must never affect grading.
             pass
 
-        # Persist a LessonAttempt row for every grading event on server-graded
+        # Persist keyed answers and every grading event on historically tracked
         # lesson types. Passing retries of an already-completed lesson would
         # otherwise be invisible to the daily challenge `accuracy_focus` check,
         # and failed final_test attempts must be counted by the rate-limit gate
         # (check_final_test_attempts_exhausted). Non-graded callers (text /
-        # reading / listening_immersion_quiz via render_text_lesson) feed
-        # client-driven scores into this method and must not pollute attempt
-        # analytics. `started_at` is taken from `progress.started_at` (set when
+        # reading / listening_immersion_quiz via render_text_lesson) without
+        # private grading metadata remain outside attempt analytics.
+        # `started_at` is taken from `progress.started_at` (set when
         # the lesson was first opened) so that `completed_at - started_at`
         # remains the historical wall-clock span, including pauses/retries —
         # not a measurement of active study time. The existing daily challenge
         # `speed_run` check uses this duration. Date-based
         # analytics filter on `completed_at`, so a retry days later still
         # surfaces in today's reports.
-        if getattr(lesson, 'type', None) in _GRADED_ATTEMPT_TYPES:
+        if tracks_attempts or answer_keys:
             try:
                 from app.curriculum.models import LessonAttempt
                 attempt = LessonAttempt.create_attempt(
@@ -463,7 +465,7 @@ class ProgressService:
                     lesson_id=lesson.id,
                     lesson_progress_id=progress.id,
                 )
-                attempt.answer_keys = getattr(result, "answer_keys", None) or None
+                attempt.answer_keys = answer_keys or None
                 attempt.started_at = progress.started_at or now
                 attempt.completed_at = now
                 attempt.score = score

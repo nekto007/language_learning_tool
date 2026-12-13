@@ -101,10 +101,10 @@ def test_pins_preserve_live_route_and_plan_before_publishing_a0(db_session, admi
     upper = learner('upper', 'B2')
     advanced = learner('advanced', 'C1')
     fresh = learner('fresh')
-    complete(beginner, first.lessons[0])
-    complete(gaps, *first.lessons[:4], second.lessons[0])
-    complete(placed, b1.lessons[0])
-    complete(upper, b2.lessons[0])
+    complete(beginner, ordered(first)[0])
+    complete(gaps, *ordered(first)[:4], ordered(second)[0])
+    complete(placed, ordered(b1)[0])
+    complete(upper, ordered(b2)[0])
     complete(advanced, *c1.lessons)
     db.session.commit()
     existing = [beginner, gaps, placed, upper, advanced]
@@ -115,7 +115,7 @@ def test_pins_preserve_live_route_and_plan_before_publishing_a0(db_session, admi
         route = CourseProgression(user.id, db)
         next_lesson = find_next_lesson(user.id, db)
         with patch('app.curriculum.security.current_user', user):
-            lessons = [lesson.id for mod in legacy for lesson in mod.lessons if check_lesson_access(lesson.id)]
+            lessons = [lesson.id for mod in legacy for lesson in ordered(mod) if check_lesson_access(lesson.id)]
         return (
             next_lesson.id if next_lesson else None,
             [mod.id for mod in legacy if route.allows(mod)],
@@ -133,7 +133,7 @@ def test_pins_preserve_live_route_and_plan_before_publishing_a0(db_session, admi
     assert {user.id: state(user) for user in existing} == before
     assert all(user.course_entry_is_pin for user in existing)
     assert fresh.course_entry_module_id is None
-    assert before[gaps.id][0] == first.lessons[4].id
+    assert before[gaps.id][0] == ordered(first)[4].id
     assert placed.course_entry_module_id == b1.id
     assert upper.course_entry_module_id == b2.id
     assert advanced.course_entry_module_id == c1.id
@@ -145,7 +145,7 @@ def test_pins_preserve_live_route_and_plan_before_publishing_a0(db_session, admi
         g._request_cache = {}
         following = find_next_lesson(user.id, db)
         assert (following.id if following else None) == before[user.id][0]
-    assert find_next_lesson(fresh.id, db).id == a0.lessons[0].id
+    assert find_next_lesson(fresh.id, db).id == ordered(a0)[0].id
 
 
 @pytest.mark.parametrize('pinned_during_rollback', [False, True])
@@ -486,12 +486,15 @@ def test_placement_reanchors_learner_at_a_transferred_level(db_session, admin_us
 
 
 def test_transfer_refuses_preview_after_reimport_and_lesson_edit(admin_client, admin_user):
+    from scripts.add_curriculum_v2_keys import add_keys
     from tests.admin.test_curriculum_v2_import import authored_module, final_lesson
 
     a2 = level('A2', 1)
     old = module(a2, 1)
     payload = authored_module(level='A2')
-    payload['module']['lessons'].append(final_lesson())
+    final = final_lesson()
+    add_keys(final)
+    payload['module']['lessons'].append(final)
     new = import_v2_draft(payload, admin_id=admin_user.id)['module']
     db.session.commit()
     lesson = Lessons.query.filter_by(module_id=new.id, number=1).one()

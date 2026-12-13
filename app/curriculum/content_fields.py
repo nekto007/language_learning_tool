@@ -3,6 +3,8 @@
 import re
 from dataclasses import dataclass
 
+from app.curriculum.validators import LessonContentValidator, TextContentSchema
+
 SHARED = 'shared'
 TRANSLATABLE = 'translatable'
 ADAPTATION = 'adaptation'
@@ -16,35 +18,31 @@ CYRILLIC = re.compile(r'[\u0400-\u052f]')
 KEY_PATTERN = re.compile(r'[a-z][a-z0-9-]{0,63}\Z')
 RUSSIAN_REFERENCE = re.compile(r'по[-‑– ]русски|русск[а-яё]+|кириллиц[а-яё]*', re.IGNORECASE)
 
-V2_TYPES = frozenset({
-    'audio_fill_blank', 'card', 'collocation_matching', 'dialogue_completion_quiz',
-    'dictation', 'final_test', 'grammar', 'listening_immersion', 'listening_quiz',
-    'pronunciation', 'quiz', 'reading', 'sentence_completion', 'shadow_reading',
-    'vocabulary', 'writing_prompt',
-})
+V2_TYPES = frozenset(LessonContentValidator.SCHEMAS)
 
 # Field names have the same policy across types unless overridden by path.
 _SHARED = frozenset("""
     acceptable_answers alternatives answer_after_attempt answers audio audio_id audio_ref
     audio_url audio_clip_url example_audio_url image_url review_audio_url english example
+    correct_sentence incorrect_sentence
     follow_up gap_text helper_reply hint_words left model_response placeholder possible_questions
     possible_response possible_responses phrasing questions receptive_units sample
-    sample_after_attempt script_after_answer sentence spoken_response target_phrases
+    sample_after_attempt script_after_answer sentence spoken_response target_phrases tokens
     target_words transcript variants vocabulary_highlight voices witness_response word words
     written_response wrong prompt_after
 """.split())
 _TRANSLATABLE = frozenset("""
     annotation audio_translation button_label checklist criteria cue description dialogue_translation
     dialogue_translation_after_answer example_response_translation example_translation explanation
-    feedback goal helper_reply_translation important_notes instruction instructions label learning_goal
-    model_translation possible_response_translation placement prompt_ru question_ru question_translations
+    error_type_ru feedback goal helper_reply_translation important_notes instruction instructions label learning_goal
+    meaning model_translation possible_response_translation placement prompt_ru question_ru question_translations
     recording_translation result_title review_day_1 review_day_7 rule russian sample_translation
     statement_ru stimulus subtitle title topic translation translation_after_answer
     translation_after_attempt usage witness_response_translation
 """.split())
 _INTERNAL = frozenset("""
     audio_note card_id cards delayed_recall delayed_retrieval delayed_return delayed_review direction
-    encounters external_key first_deck first_introduction first_recall id in_course_modules level
+    encounters error_type external_key first_deck first_introduction first_recall id in_course_modules level
     lexical_line mode name next_encounter note pause_direction previous_exposure practice production
     prompt_role recall recall_id recall_task recognition_return recording_note recording_ref
     recording_script recording_text recording_title reencounter ref refs retrieval return reuse reveal
@@ -56,7 +54,7 @@ _INTERNAL = frozenset("""
 _BILINGUAL = frozenset("""
     alternative_answers answer audio_text back context cues evidence example_response examples
     dialogue form front grammar_focus hint key operation options phrase prompt pronoun pronunciation_hint
-    question right section self_check source speaker statement subject template text text_with_gap tldr
+    pronunciation question right section self_check source speaker statement subject template text text_with_gap tldr
 """.split())
 _AUTHOR_MAPS = (
     'content.encounter_map.', 'content.receptive_returns.', 'content.retrieval_plan.',
@@ -81,7 +79,7 @@ _PASSAGE_TITLES = frozenset({
 
 def classify_field(lesson_type, path, value, *, choice=False):
     """Classify a string at a schema path, with [] for array members."""
-    if lesson_type not in V2_TYPES and lesson_type != 'text':
+    if lesson_type not in V2_TYPES:
         raise ValueError(f'Неизвестный тип урока v2: {lesson_type}')
     field = path.rsplit('.', 1)[-1].removesuffix('[]')
     if field in {CONTENT_KEY, CORRECT_OPTION_KEY}:
@@ -96,8 +94,14 @@ def classify_field(lesson_type, path, value, *, choice=False):
         return SHARED
     if lesson_type == 'grammar' and path in {'content.summary.table[].example', 'content.summary.Исполнитель'}:
         return SHARED
-    if lesson_type == 'grammar' and path in {'content.content', 'content.rules[].note', 'content.sections[].rules[].note'}:
-        return ADAPTATION if RUSSIAN_REFERENCE.search(value) else TRANSLATABLE
+    if lesson_type == 'grammar':
+        if path in {'content.content', 'content.rules[].note', 'content.sections[].rules[].note',
+                    'content.learning_steps[].theory[].body'}:
+            return ADAPTATION if RUSSIAN_REFERENCE.search(value) else TRANSLATABLE
+        if path == 'content.learning_steps[].question_ids[]':
+            return INTERNAL
+    if path == 'content.content' and LessonContentValidator.SCHEMAS[lesson_type] is TextContentSchema:
+        return TRANSLATABLE if CYRILLIC.search(value) else SHARED
     if lesson_type == 'card' and path in {'content.cards[].front', 'content.cards[].back'}:
         return TRANSLATABLE if CYRILLIC.search(value) else SHARED
     if lesson_type == 'pronunciation' and path == _PRONUNCIATION_HINT_PATH:
@@ -252,7 +256,7 @@ def read_authored_lesson(entry: dict) -> AuthoredLesson:
         elif CORRECT_OPTION_KEY in value:
             raise ValueError(f'{schema} {path}: {CORRECT_OPTION_KEY} без вариантов')
         kind = value.get('type')
-        if kind in {'matching', 'match'} or (path == ('content',) and lesson_type == 'collocation_matching'):
+        if kind in {'matching', 'match'} or (path == ('content',) and lesson_type in {'collocation_matching', 'matching'}):
             field = 'pairs'
         elif kind in {'ordering', 'reorder', 'sentence_builder'}:
             field = 'words' if value.get('words') else 'tokens'

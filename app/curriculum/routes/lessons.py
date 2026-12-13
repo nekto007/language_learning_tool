@@ -1402,7 +1402,7 @@ def _process_reading_submission(lesson: 'Lessons', user_id: int, data: dict) -> 
     text without questions completes with ``score=None`` for XP — «not graded»,
     the full base — while the stored score stays 100 as before.
     """
-    from app.curriculum.grading import process_quiz_submission
+    from app.curriculum.grading import GradingResult, process_quiz_submission
     from app.curriculum.services.progress_service import ProgressService
 
     questions = _reading_questions(keyed_content(lesson))
@@ -1456,6 +1456,8 @@ def _process_reading_submission(lesson: 'Lessons', user_id: int, data: dict) -> 
                 ],
             },
         }
+        if answer_keys := getattr(graded, 'answer_keys', None):
+            result = GradingResult(result, answer_keys)
         xp_score = score
     else:
         score, correct, total, feedback = 100.0, 0, 0, {}
