@@ -32,7 +32,7 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
     """
     from app.auth.models import User
     from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-    from app.curriculum.progression import published_course_entry
+    from app.curriculum.progression import onboarding_course_level, published_course_entry
 
     # --- progress-based level ---
     progress_order: int | None = None
@@ -60,8 +60,7 @@ def get_user_current_cefr_level(user_id: int, db: Any) -> str:
     if entry is not None:
         onboarding_code, onboarding_order = entry.level.code, entry.level.order or 0
     else:
-        onboarding_code = (user.onboarding_level if user else None) or 'A0'
-        onboarding_order = _cefr_code_to_order(onboarding_code, db)
+        onboarding_code, onboarding_order = onboarding_course_level(user, db)
 
     if progress_code is not None and (
         onboarding_order is None or (progress_order or 0) >= onboarding_order

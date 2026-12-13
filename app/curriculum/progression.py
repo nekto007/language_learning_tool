@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from sqlalchemy import and_, case, func, tuple_
+from sqlalchemy import and_, case, func, or_, tuple_
 
 from app.auth.models import User
 from app.curriculum.constants import PASSING_SCORE_FINAL_TEST
@@ -23,23 +23,48 @@ def spine_position():
 class CourseFloor:
     level_order: int
     entry: tuple[int, int, int] | None = None
+    v2_level_order: int | None = None
 
     def includes(self):
         if self.entry is not None:
             return spine_position() >= self.entry
-        return CEFRLevel.order >= self.level_order
+        placement = CEFRLevel.order >= self.level_order
+        if self.v2_level_order is None:
+            return placement
+        return placement & or_(Module.curriculum_version == 1, CEFRLevel.order >= self.v2_level_order)
 
     def skips(self, module: Module) -> bool:
         if self.entry is not None:
             return module_position(module) < self.entry
-        return (module.level.order or 0) < self.level_order
+        order = module.level.order or 0
+        return order < self.level_order or (
+            self.v2_level_order is not None and module.curriculum_version == 2 and order < self.v2_level_order
+        )
 
 
 def published_course_entry(user: User | None, db: Any) -> Module | None:
-    if user is None or user.course_entry_module_id is None:
+    if user is None or user.course_entry_module_id is None or user.course_entry_is_pin:
         return None
     module = db.session.get(Module, user.course_entry_module_id)
     return module if module is not None and module.is_published else None
+
+
+def course_pin(user: User | None, db: Any) -> Module | None:
+    if user is not None and user.course_entry_is_pin and user.course_entry_module_id is not None:
+        # A pin keeps its level even after the referenced legacy module is archived.
+        return db.session.get(Module, user.course_entry_module_id)
+    return None
+
+
+def onboarding_course_level(user: User | None, db: Any) -> tuple[str, int | None]:
+    from app.daily_plan.level_utils import _cefr_code_to_order
+
+    code = (user.onboarding_level if user else None) or 'A0'
+    pin = course_pin(user, db)
+    order = _cefr_code_to_order(code, db)
+    if code == 'A0' and order is not None and pin is not None and order < (pin.level.order or 0):
+        order = None
+    return code, order
 
 
 def user_course_floor(user_id: int, db: Any) -> CourseFloor:
@@ -52,10 +77,9 @@ def user_course_floor(user_id: int, db: Any) -> CourseFloor:
     if entry is not None:
         return CourseFloor(entry.level.order or 0, module_position(entry))
 
-    from app.daily_plan.level_utils import _cefr_code_to_order
-
-    code = (user.onboarding_level if user else None) or 'A0'
-    return CourseFloor(_cefr_code_to_order(code, db) or 0)
+    _, order = onboarding_course_level(user, db)
+    pin = course_pin(user, db)
+    return CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None)
 
 
 class CourseProgression:

@@ -133,12 +133,13 @@ class StudySettings(db.Model):
         return f"<StudySettings user={self.user_id}>"
 
     @classmethod
-    def get_settings(cls, user_id, lock_for_update=False):
+    def get_settings(cls, user_id, lock_for_update=False, *, commit_if_created=True):
         """Get or create settings for user
 
         Args:
             user_id: User ID
             lock_for_update: If True, use SELECT FOR UPDATE to prevent race conditions
+            commit_if_created: If False, leave a new row in the caller's transaction.
 
         Read-path (``lock_for_update=False``) is memoized per request so the
         dashboard / plan assembly doesn't re-query the same row 8+ times.
@@ -146,10 +147,10 @@ class StudySettings(db.Model):
         """
         if lock_for_update:
             return cls._fetch_settings(user_id, lock_for_update=True)
-        return cls._fetch_settings_cached(user_id)
+        return cls._fetch_settings_cached(user_id, commit_if_created=commit_if_created)
 
     @classmethod
-    def _fetch_settings(cls, user_id, lock_for_update=False):
+    def _fetch_settings(cls, user_id, lock_for_update=False, *, commit_if_created=True):
         query = cls.query.filter_by(user_id=user_id)
         if lock_for_update:
             query = query.with_for_update()
@@ -157,22 +158,22 @@ class StudySettings(db.Model):
         if not settings:
             settings = cls(user_id=user_id)
             db.session.add(settings)
-            if not lock_for_update:
+            if not lock_for_update and commit_if_created:
                 db.session.commit()
             else:
                 db.session.flush()
         return settings
 
     @classmethod
-    def _fetch_settings_cached(cls, user_id):
+    def _fetch_settings_cached(cls, user_id, *, commit_if_created=True):
         from app.utils.request_cache import _get_cache
 
         cache = _get_cache()
         if cache is None:
-            return cls._fetch_settings(user_id, lock_for_update=False)
+            return cls._fetch_settings(user_id, commit_if_created=commit_if_created)
         key = ('StudySettings.get_settings', user_id)
         if key not in cache:
-            cache[key] = cls._fetch_settings(user_id, lock_for_update=False)
+            cache[key] = cls._fetch_settings(user_id, commit_if_created=commit_if_created)
         return cache[key]
 
 
