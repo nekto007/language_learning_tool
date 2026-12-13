@@ -77,7 +77,11 @@ def _exempt_levels(user_id: int, db: Any) -> frozenset[int]:
     return frozenset(
         level_id for (level_id,) in db.session.query(CourseTransferBatch.level_id)
         .join(CourseTransferExemption, CourseTransferBatch.id == CourseTransferExemption.batch_id)
-        .filter(CourseTransferExemption.user_id == user_id, CourseTransferBatch.rolled_back_at.is_(None))
+        .filter(
+            CourseTransferExemption.user_id == user_id,
+            CourseTransferBatch.rolled_back_at.is_(None),
+            CourseTransferBatch.level_id.is_not(None),
+        )
     )
 
 

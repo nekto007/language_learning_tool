@@ -15,6 +15,7 @@ from app.curriculum.services.curriculum_cache_service import CurriculumCacheServ
 from app.daily_plan.challenge import get_today_challenge
 from app.daily_plan.linear.progression import find_next_lesson_state
 from app.daily_plan.plan import get_daily_plan
+from app.daily_plan.quiz_corrections import pending_quiz_corrections
 from app.study.models import StudySettings
 from app.utils.db import db
 
@@ -54,10 +55,12 @@ def _course_state(user, modules, check_v2_access, pin=None):
         lesson = find_next_lesson(user.id, db)
         route = CourseProgression(user.id, db)
         if check_v2_access:
-            access = frozenset(
+            module_access = frozenset(
                 (module.id, route.floor.entry is not None and route.floor.skips(module))
                 for module in modules if route.allows(module)
             )
+            # Pending corrections can also lock later lesson URLs.
+            access = (module_access, tuple(item.lesson.id for item in pending_quiz_corrections(user.id, db)))
         else:
             # With only v1 published, access is determined by the placement
             # floor, review grants, and unchanged prerequisites and progress.

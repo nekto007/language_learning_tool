@@ -301,6 +301,12 @@ def test_learner_who_passes_the_level_after_pinning_is_not_sent_back(admin_clien
     assert CourseProgression(finished.id, db).allows(b1)
     assert Notification.query.count() == 0
 
+    # A deleted level leaves its batch in history with a NULL level_id.
+    CourseTransferBatch.query.one().level_id = None
+    db.session.flush()
+    g._request_cache = {}
+    assert not CourseProgression(finished.id, db).floor.v2_exempt_levels
+
 
 def test_transfer_drops_unreachable_snapshot_items_preserving_credit(admin_client, admin_user):
     a2 = level('A2', 1)
