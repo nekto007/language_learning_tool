@@ -702,8 +702,9 @@ def update_study_item():
         if course_round:
             if phrase_id is not None:
                 return api_error('invalid_input', 'Invalid reader phrase grade', 400)
-            from app.curriculum.security import check_lesson_access
+            from app.curriculum.security import check_lesson_access, lesson_or_404
 
+            lesson_or_404(session.course_lesson_id)
             if not check_lesson_access(session.course_lesson_id):
                 return _reject_grade('lesson_locked', 'Урок недоступен.', 403,
                                      lesson=session.course_lesson_id, session=session_id)

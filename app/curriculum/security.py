@@ -262,10 +262,16 @@ def lesson_is_visible(lesson, user):
     return lesson is not None and module_is_visible(lesson.module, user)
 
 
-def require_visible_lesson(lesson):
+def lesson_or_404(lesson_id):
+    lesson = Lessons.query.get(lesson_id)
     if not lesson_is_visible(lesson, current_user):
         abort(404)
     return lesson
+
+
+def visible_modules(query, user):
+    return query if getattr(user, 'is_admin', False) else query.filter(Module.is_published)
+
 
 def _is_api_request() -> bool:
     """Detect whether the current request expects a JSON/API response."""

@@ -8,7 +8,7 @@ from flask_login import current_user, login_required
 from sqlalchemy.orm import joinedload
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-from app.curriculum.security import check_module_access, require_lesson_access
+from app.curriculum.security import check_module_access, module_is_visible, require_lesson_access, visible_modules
 from app.curriculum.service import get_card_session_for_lesson, get_cards_for_lesson
 from app.utils.db import db
 
@@ -20,23 +20,28 @@ api_bp = Blueprint('curriculum_api', __name__)
 
 @api_bp.route('/api/levels')
 @login_required
-def api_get_levels():
+def api_get_levels(*, course_codes=None):
     """Get all CEFR levels with user progress"""
     try:
-        levels = CEFRLevel.query.order_by(CEFRLevel.order).all()
+        levels = CEFRLevel.query
+        if not current_user.is_admin:
+            levels = levels.filter(CEFRLevel.modules.any(Module.is_published))
+        if course_codes is not None:
+            levels = levels.filter(CEFRLevel.code.in_(course_codes))
+        levels = levels.order_by(CEFRLevel.order).all()
 
         # Batch: total lessons per level (2 queries instead of 2*N)
-        total_by_level = dict(db.session.query(
+        total_by_level = dict(visible_modules(db.session.query(
             Module.level_id,
             db.func.count(Lessons.id)
-        ).join(Lessons, Lessons.module_id == Module.id
+        ).join(Lessons, Lessons.module_id == Module.id), current_user
         ).group_by(Module.level_id).all())
 
-        completed_by_level = dict(db.session.query(
+        completed_by_level = dict(visible_modules(db.session.query(
             Module.level_id,
             db.func.count(LessonProgress.id)
         ).join(Lessons, Lessons.module_id == Module.id
-        ).join(LessonProgress, LessonProgress.lesson_id == Lessons.id
+        ).join(LessonProgress, LessonProgress.lesson_id == Lessons.id), current_user
         ).filter(
             LessonProgress.user_id == current_user.id,
             LessonProgress.status == 'completed'
@@ -76,7 +81,9 @@ def api_get_level_modules(level_code):
         if not level:
             return jsonify({'success': False, 'error': 'Level not found'}), 404
 
-        modules = Module.query.filter_by(level_id=level.id).order_by(Module.number).all()
+        modules = visible_modules(Module.query, current_user).filter_by(level_id=level.id).order_by(Module.number).all()
+        if not modules and not current_user.is_admin:
+            return jsonify({'success': False, 'error': 'Level not found'}), 404
         module_ids = [m.id for m in modules]
 
         # Batch: lesson counts and completed counts (2 queries instead of 2*N)
@@ -133,7 +140,7 @@ def api_get_module_lessons(module_id):
     """Get lessons for a specific module"""
     try:
         module = Module.query.get(module_id)
-        if not module:
+        if not module_is_visible(module, current_user):
             return jsonify({'success': False, 'error': 'Module not found'}), 404
 
         # Check access
@@ -152,20 +159,23 @@ def api_get_module_lessons(module_id):
         ).all() if lesson_ids else []
         progress_by_lesson = {p.lesson_id: p for p in progress_records}
 
-        # Compute lesson access in-memory (avoids N * check_lesson_access calls)
-        module_accessible = check_module_access(module_id)
+        # Placement may grant review access to every lesson in this module.
+        from app.curriculum.progression import user_course_floor
+
+        floor = user_course_floor(current_user.id, db)
+        placed_past_module = floor.entry is not None and floor.skips(module)
 
         result = []
         for i, lesson in enumerate(lessons):
             progress = progress_by_lesson.get(lesson.id)
 
             # Inline access check using pre-loaded data
-            if current_user.is_admin:
+            if current_user.is_admin or placed_past_module:
                 accessible = True
             elif progress and progress.status == 'completed':
                 accessible = True
             elif i == 0:
-                accessible = module_accessible
+                accessible = True
             else:
                 prev_progress = progress_by_lesson.get(lessons[i - 1].id)
                 accessible = prev_progress is not None and prev_progress.status == 'completed'

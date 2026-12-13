@@ -14,16 +14,18 @@ api_native_catalog.register_error_handler(NativeLessonError, native_error)
 def courses():
     from app.curriculum.routes.api import api_get_levels
 
-    return api_get_levels()
+    from app.curriculum.routes.public import PUBLIC_COURSE_CODES
+
+    return api_get_levels(course_codes=PUBLIC_COURSE_CODES)
 
 
 @api_native_catalog.get("/courses/<level>/modules")
 @api_bearer_required
 def modules(level):
-    from app.curriculum.routes.public import PUBLIC_CEFR_CODES
+    from app.curriculum.routes.public import PUBLIC_COURSE_CODES
     from app.curriculum.routes.api import api_get_level_modules
 
-    if level not in PUBLIC_CEFR_CODES:
+    if level not in PUBLIC_COURSE_CODES:
         raise NativeLessonError("not_found", 404)
     return api_get_level_modules(level)
 

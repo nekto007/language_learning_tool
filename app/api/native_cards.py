@@ -15,6 +15,7 @@ from app.api.native_lessons import (
     native_error,
     private_response,
     _lesson_and_progress,
+    require_visible_native_lesson,
     _guard_plan,
     _digest,
 )
@@ -256,6 +257,7 @@ def _complete(lesson, progress, run, state):
 @csrf.exempt
 @api_bearer_required
 @limiter.limit("30 per minute", key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def start_cards(lesson_id):
     body = request.get_json(silent=True)
     if (
@@ -369,6 +371,7 @@ def start_cards(lesson_id):
 @csrf.exempt
 @api_bearer_required
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
+@require_visible_native_lesson
 def grade_cards(lesson_id):
     body = request.get_json(silent=True)
     if (

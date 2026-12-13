@@ -46,11 +46,11 @@ def get_user_level_progress(user_id: int) -> Dict[int, Dict[str, Any]]:
     from app.curriculum.models import CEFRLevel
 
     # Получаем все уровни
-    levels = CEFRLevel.query.all()
+    levels = CEFRLevel.query.filter(CEFRLevel.modules.any(Module.is_published)).all()
     level_ids = [level.id for level in levels]
 
     # Получаем все модули для этих уровней
-    modules = query_by_ids(Module.query, Module.level_id, level_ids)
+    modules = query_by_ids(Module.query.filter(Module.is_published), Module.level_id, level_ids)
     module_ids = [module.id for module in modules]
 
     # Получаем все уроки для этих модулей
@@ -112,9 +112,10 @@ def get_user_active_lessons(user_id: int, limit: int = 5) -> List[Dict[str, Any]
     ).join(
         LessonProgress,
         Lessons.id == LessonProgress.lesson_id
-    ).filter(
+    ).join(Module, Module.id == Lessons.module_id).filter(
         LessonProgress.user_id == user_id,
-        LessonProgress.status == 'in_progress'
+        LessonProgress.status == 'in_progress',
+        Module.is_published,
     ).order_by(
         LessonProgress.last_activity.desc()
     ).limit(limit).all()
@@ -160,8 +161,11 @@ def get_next_lesson(current_lesson_id: int) -> Optional[Lessons]:
     Returns:
         Lessons: Объект следующего урока или None, если текущий урок последний
     """
+    from flask_login import current_user
+    from app.curriculum.security import lesson_is_visible
+
     current_lesson = Lessons.query.get(current_lesson_id)
-    if not current_lesson:
+    if not lesson_is_visible(current_lesson, current_user):
         return None
 
     return Lessons.query.filter(

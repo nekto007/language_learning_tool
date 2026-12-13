@@ -417,7 +417,8 @@ def create_app(config_class=Config):
         """Check if the client prefers a JSON response."""
         from flask import request
         return (
-            request.path.startswith('/api/')
+            '/api/' in request.path
+            or request.is_json
             or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
             or 'application/json' in request.headers.get('Accept', '')
         )

@@ -108,6 +108,8 @@ def test_v2_final_gates_the_next_level_even_with_existing_progress(app, publishe
 
 
 def test_course_entry_waives_prior_prerequisites_without_writing_progress(app, published_route, test_user):
+    from app.achievements.models import UserStatistics
+
     (first, second, third), _, _, _ = published_route
     for module in (second, third):
         module.prerequisites = [{'type': 'module', 'id': first.id}]
@@ -120,12 +122,17 @@ def test_course_entry_waives_prior_prerequisites_without_writing_progress(app, p
         assert not check_module_access(third.id)
         assert find_next_lesson_state(test_user.id, db) == (second.lessons[0], None)
         assert LessonProgress.query.filter_by(user_id=test_user.id).count() == 0
+        assert UserStatistics.query.filter_by(user_id=test_user.id).count() == 0
+        for lesson in second.lessons[:4]:
+            complete(test_user, lesson)
+        assert check_module_access(third.id)
 
         test_user.course_entry_module_id = third.id
         _get_cache().clear()
         assert check_module_access(third.id)
         assert find_next_lesson_state(test_user.id, db) == (third.lessons[0], None)
-        assert LessonProgress.query.filter_by(user_id=test_user.id).count() == 0
+        assert LessonProgress.query.filter_by(user_id=test_user.id).count() == 4
+        assert UserStatistics.query.filter_by(user_id=test_user.id).count() == 0
 
 
 def test_unpublished_snapshot_lesson_only_retains_completed_credit(published_route, test_user):
@@ -141,3 +148,124 @@ def test_unpublished_snapshot_lesson_only_retains_completed_credit(published_rou
     result = overlay_completion(test_user.id, {'items': items}, db)
     assert [item['id'] for item in result] == [items[0]['id']]
     assert result[0]['completed'] is True
+
+
+def bearer(user):
+    from flask_jwt_extended import create_access_token
+
+    token = create_access_token(identity=str(user.id), additional_claims={'auth_version': user.auth_version()})
+    return {'Authorization': f'Bearer {token}'}
+
+
+def test_draft_ids_are_hidden_before_redirects_and_writes(authenticated_client, published_route, test_user):
+    _, draft, final_module, _ = published_route
+    lesson_id = draft.lessons[0].id
+    final_id = draft.lessons[-1].id
+    requests = [
+        ('GET', f'/learn/{lesson_id}/?from=linear_plan'),
+        ('GET', f'/curriculum/lesson/{lesson_id}'),
+        ('GET', f'/curriculum/lesson/{lesson_id}/card'),
+        ('GET', f'/curriculum/module/{draft.id}/test-out'),
+        ('GET', f'/curriculum/api/module/{draft.id}/lessons'),
+        ('POST', f'/curriculum/api/module/{draft.id}/test-out'),
+        ('POST', f'/curriculum/api/lesson/{lesson_id}/progress'),
+        ('POST', f'/curriculum/api/lesson/{lesson_id}/submit'),
+        ('POST', f'/curriculum/lessons/{lesson_id}/complete-srs'),
+        ('GET', f'/curriculum/api/lesson/{lesson_id}/practice'),
+        ('GET', f'/curriculum/api/lesson/{final_id}/practice/final-exam/v1/attempts'),
+        ('GET', f'/api/native/modules/{draft.id}/lessons'),
+        ('GET', f'/api/native/lessons/{lesson_id}'),
+        ('POST', f'/api/native/lessons/{lesson_id}/submit'),
+        ('POST', f'/api/native/lessons/{lesson_id}/cards/session'),
+        ('POST', f'/api/native/lessons/{lesson_id}/cards/grade'),
+        ('GET', f'/api/native/lessons/{final_id}/final-exam/v1/attempts'),
+    ]
+    for method, url in requests:
+        options = {'headers': bearer(test_user)} if url.startswith('/api/native/') else {}
+        if method == 'POST':
+            options['json'] = {'status': 'completed', 'score': 100}
+        response = authenticated_client.open(url, method=method, **options)
+        assert response.status_code == 404, url
+        if '/api/' in url:
+            assert response.is_json, url
+    assert LessonProgress.query.filter_by(user_id=test_user.id).count() == 0
+
+    response = authenticated_client.post(f'/curriculum/api/module/{final_module.id}/test-out', json={})
+    assert response.status_code == 403
+    assert response.json['error'] == 'test_out_unavailable_for_v2'
+    response = authenticated_client.get(f'/curriculum/module/{final_module.id}/test-out')
+    assert response.status_code == 403
+    assert 'В этом модуле экстерн недоступен' in response.get_data(as_text=True)
+
+
+def test_admin_can_preview_draft_by_id(app, admin_user, published_route):
+    _, draft, _, _ = published_route
+    admin_user.onboarding_completed = True
+    db.session.flush()
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['_user_id'] = admin_user.get_id()
+        session['user_id'] = admin_user.id
+        session['_fresh'] = True
+    lesson_id = draft.lessons[0].id
+    page = client.get(f'/learn/{lesson_id}/')
+    assert page.status_code == 200
+    assert draft.lessons[0].title in page.get_data(as_text=True)
+    response = client.get(f'/api/native/modules/{draft.id}/lessons', headers=bearer(admin_user))
+    assert response.status_code == 200
+    response = client.get(f'/api/native/lessons/{lesson_id}', headers=bearer(admin_user))
+    assert response.status_code == 200
+
+
+def test_catalogues_resolve_published_position_and_hide_empty_a0(authenticated_client, published_route, test_user):
+    (first, second, _), draft, _, _ = published_route
+    a0 = CEFRLevel(code='A0', name='Pre-A1', order=-1)
+    db.session.add(a0)
+    test_user.onboarding_level = 'A0'
+    db.session.flush()
+    assert find_next_lesson_state(test_user.id, db) == (first.lessons[0], None)
+
+    token = bearer(test_user)
+    client = authenticated_client
+    courses = client.get('/api/native/courses', headers=token)
+    assert courses.status_code == 200
+    assert [level['code'] for level in courses.json['levels']] == ['A1', 'A2']
+    assert client.get('/api/native/courses/A0/modules', headers=token).status_code == 404
+    assert client.get('/learn/a0/').status_code == 404
+    assert client.get('/courses/a0').status_code == 404
+    assert '/courses/A0' not in client.get('/sitemap.xml').get_data(as_text=True)
+    for url in ('/learn/', '/courses/', '/courses/A1', '/learn/a1/'):
+        response = client.get(url)
+        assert response.status_code == 200, url
+        page = response.get_data(as_text=True)
+        assert 'Pre-A1' not in page
+        assert draft.title not in page
+
+    def assert_position(current, hidden):
+        modules = client.get('/api/native/courses/A1/modules', headers=token)
+        assert modules.status_code == 200
+        assert [module['id'] for module in modules.json['modules'] if module['number'] == 2] == [current.id]
+        page = client.get('/learn/a1/module-2/').get_data(as_text=True)
+        assert current.title in page
+        assert hidden.title not in page
+        page = client.get('/curriculum/search', query_string={'q': hidden.title}).get_data(as_text=True)
+        assert hidden.lessons[0].title not in page
+        page = client.get('/curriculum/search', query_string={'q': current.title}).get_data(as_text=True)
+        assert current.lessons[0].title in page
+
+    assert_position(second, draft)
+    second.publication_status = Module.PUBLICATION_STATUS_DRAFT
+    db.session.flush()
+    draft.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+    db.session.flush()
+    assert_position(draft, second)
+
+    a0_lesson = Lessons(number=1, title='Pre-A1 first lesson', type='text', content={'text': 'Sample lesson'})
+    db.session.add(Module(level=a0, number=1, title='Pre-A1 first module', lessons=[a0_lesson]))
+    db.session.flush()
+    _get_cache().clear()
+    assert find_next_lesson_state(test_user.id, db) == (a0_lesson, None)
+    assert client.get('/api/native/courses/A0/modules', headers=token).status_code == 200
+    assert client.get('/learn/a0/').status_code == 200
+    assert client.get('/courses/A0').status_code == 200
+    assert '/courses/A0' in client.get('/sitemap.xml').get_data(as_text=True)

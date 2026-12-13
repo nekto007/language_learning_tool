@@ -1,17 +1,18 @@
 """Routes: сдача модуля экстерном (test-out)."""
 import logging
 
-from flask import flash, jsonify, redirect, render_template, request, session, url_for
+from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.curriculum.models import Module
 from app.curriculum.routes.lessons import lessons_bp
-from app.curriculum.security import check_module_access
+from app.curriculum.security import check_module_access, module_is_visible
 from app.curriculum.services.test_out import (
     SESSION_KEY_PREFIX,
     TEST_OUT_MIN_QUESTIONS,
     TEST_OUT_PASSING_SCORE,
+    TEST_OUT_V2_REASON,
     apply_test_out_pass,
     client_questions,
     get_test_out_state,
@@ -44,7 +45,11 @@ def _module_page_url(module: Module) -> str:
 @login_required
 def module_test_out(module_id: int):
     """Страница экстерна: вопросы по материалу модуля, порог 80%."""
-    module = Module.query.get_or_404(module_id)
+    module = Module.query.get(module_id)
+    if not module_is_visible(module, current_user):
+        abort(404)
+    if module.curriculum_version == 2:
+        return render_template('errors/403.html', reason=TEST_OUT_V2_REASON), 403
     if not check_module_access(module.id):
         flash('Этот модуль пока недоступен.', 'warning')
         return redirect(url_for('learn.learn_index'))
@@ -70,7 +75,11 @@ def module_test_out(module_id: int):
 @login_required
 def module_test_out_submit(module_id: int):
     """Принять ответы экстерна; при сдаче — mass-complete уроков модуля."""
-    module = Module.query.get_or_404(module_id)
+    module = Module.query.get(module_id)
+    if not module_is_visible(module, current_user):
+        abort(404)
+    if module.curriculum_version == 2:
+        return jsonify(success=False, error='test_out_unavailable_for_v2', message=TEST_OUT_V2_REASON), 403
     if not check_module_access(module.id):
         return jsonify({'success': False, 'error': 'forbidden'}), 403
 

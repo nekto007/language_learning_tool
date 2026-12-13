@@ -35,23 +35,27 @@ class CurriculumCacheService:
             List of level data dictionaries
         """
         try:
-            from app.curriculum.routes.public import PUBLIC_CEFR_CODES
+            from app.auth.models import User
+            from app.curriculum.progression import CourseProgression
+            from app.curriculum.routes.public import PUBLIC_COURSE_CODES
+            from app.curriculum.security import visible_modules
 
-            # Step 1: Eager load all levels, modules, and lessons in ONE query
-            # Restrict to publicly navigable CEFR levels so /learn/ only surfaces
-            # cards that have a working detail page (/learn/<level>/).
-            levels = db.session.query(CEFRLevel).options(
-                joinedload(CEFRLevel.modules).joinedload(Module.lessons)
-            ).filter(CEFRLevel.code.in_(PUBLIC_CEFR_CODES)).order_by(CEFRLevel.order).all()
-
-            if not levels:
+            user = db.session.get(User, user_id)
+            admin = bool(user and user.is_admin)
+            catalogue = db.session.query(CEFRLevel, Module).join(Module).options(joinedload(Module.lessons))
+            rows = (
+                visible_modules(catalogue, user).filter(CEFRLevel.code.in_(PUBLIC_COURSE_CODES))
+                .order_by(CEFRLevel.order, CEFRLevel.id, Module.number, Module.id).all()
+            )
+            if not rows:
                 return []
 
-            # Step 2: Bulk fetch ALL lesson progress for user in ONE query
+            route = None if admin else CourseProgression(user_id, db)
+            modules_by_level = {}
             all_lesson_ids = []
-            for level in levels:
-                for module in level.modules:
-                    all_lesson_ids.extend([lesson.id for lesson in module.lessons])
+            for level, module in rows:
+                modules_by_level.setdefault(level, []).append(module)
+                all_lesson_ids.extend(lesson.id for lesson in module.lessons)
 
             # Get all progress entries at once
             progress_map = {}
@@ -67,13 +71,13 @@ class CurriculumCacheService:
             levels_data = []
             total_stats = {'total_lessons': 0, 'completed_lessons': 0}
 
-            for level in levels:
+            for level, modules in modules_by_level.items():
                 modules_data = []
                 level_lessons = 0
                 level_completed = 0
 
                 # Sort modules by number to ensure correct order
-                for module in sorted(level.modules, key=lambda m: m.number):
+                for module in modules:
                     module_total = len(module.lessons)
                     module_completed = sum(
                         1 for lesson in module.lessons
@@ -106,16 +110,16 @@ class CurriculumCacheService:
                             'progress': progress
                         })
 
-                    # Determine module availability
-                    # First module is always available
-                    # Subsequent modules require 80% completion of previous module
                     module_progress_percent = round((module_completed / module_total * 100) if module_total > 0 else 0)
-                    is_module_available = True
-
-                    if module.number > 1 and modules_data:
-                        # Check if previous module is completed at least 80%
-                        prev_module_progress = modules_data[-1]['progress_percent']
-                        is_module_available = prev_module_progress >= 80
+                    is_module_available = admin or not route.blockers(module)
+                    if is_module_available and route and modules_data and module.number > 1:
+                        previous = modules_data[-1]
+                        prev_module = previous['module']
+                        is_module_available = (
+                            prev_module.curriculum_version == 2
+                            or (route.floor.entry is not None and route.floor.skips(prev_module))
+                            or previous['progress_percent'] >= 80
+                        )
 
                     modules_data.append({
                         'module': module,
@@ -131,8 +135,10 @@ class CurriculumCacheService:
 
                 # Find next lesson for this level (sorted by module number, then lesson number)
                 next_lesson = None
-                sorted_modules = sorted(level.modules, key=lambda m: m.number)
-                for module in sorted_modules:
+                for module_data in modules_data:
+                    module = module_data['module']
+                    if not module_data['is_available'] or (route and route.floor.skips(module)):
+                        continue
                     sorted_lessons = sorted(module.lessons, key=lambda row: (row.number, row.id))
                     for lesson in sorted_lessons:
                         progress = progress_map.get(lesson.id)
@@ -181,12 +187,12 @@ class CurriculumCacheService:
         """
         try:
             # Single query with all joins
-            recent_progress = db.session.query(LessonProgress).options(
+            recent_progress = db.session.query(LessonProgress).join(Lessons).join(Module).options(
                 joinedload(LessonProgress.lesson)
                 .joinedload(Lessons.module)
                 .joinedload(Module.level)
             ).filter(
-                LessonProgress.user_id == user_id
+                LessonProgress.user_id == user_id, Module.is_published,
             ).order_by(
                 LessonProgress.last_activity.desc()
             ).limit(limit).all()

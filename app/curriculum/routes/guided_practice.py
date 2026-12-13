@@ -100,11 +100,12 @@ def uses_legacy_practice(lesson):
 
 def course_errors(view):
     @wraps(view)
-    def wrapped(*args, **kwargs):
-        from app.api.native_lessons import NativeLessonError, native_error
+    def wrapped(lesson_id, *args, **kwargs):
+        from app.api.native_lessons import NativeLessonError, native_error, visible_native_lesson
 
         try:
-            response = view(*args, **kwargs)
+            visible_native_lesson(lesson_id)
+            response = view(lesson_id, *args, **kwargs)
         except NativeLessonError as error:
             response = native_error(error)
         response = make_response(response)

@@ -52,16 +52,11 @@ def sitemap() -> Response:
             SubElement(url_el, 'changefreq').text = changefreq
 
     # Course catalog
-    from app.curriculum.models import CEFRLevel
-    from app.curriculum.routes.public import PUBLIC_CEFR_CODES
+    from app.curriculum.routes.public import PUBLIC_CEFR_CODES, public_course_levels
+
+    levels = public_course_levels().all()
     for base_url in site_urls:
         _add(urlset, base_url + '/courses/', '0.8', 'weekly')
-        levels = (
-            CEFRLevel.query
-            .filter(CEFRLevel.code.in_(PUBLIC_CEFR_CODES))
-            .order_by(CEFRLevel.order)
-            .all()
-        )
         for level in levels:
             _add(urlset, f'{base_url}/courses/{level.code}', '0.7', 'weekly',
                  lastmod=_lastmod(level.updated_at))
