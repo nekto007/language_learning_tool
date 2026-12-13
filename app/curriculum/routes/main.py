@@ -340,7 +340,13 @@ def phrase_review_session():
     )
 
 
-@learn_bp.route('/<string:level_code>/')
+def _learn_slash_redirect():
+    parts = urlsplit(request.full_path)
+    canonical = parts._replace(path=request.script_root + parts.path + '/')
+    return redirect(canonical.geturl(), code=308)
+
+
+@learn_bp.route('/<string:level_code>/', strict_slashes=False)
 @login_required
 def learn_by_level(level_code):
     """Страница уровня: /learn/a1/, /learn/a2/ и т.д."""
@@ -354,6 +360,8 @@ def learn_by_level(level_code):
         return redirect(url_for('learn.learn_index'))
     levels = visible_modules(CEFRLevel.query.join(Module), current_user)
     level = levels.filter(CEFRLevel.code == level_code_upper).first_or_404()
+    if not request.path.endswith('/'):
+        return _learn_slash_redirect()
 
     try:
         # Получаем все данные через существующий сервис и фильтруем
@@ -407,7 +415,7 @@ def learn_by_level(level_code):
         return redirect(url_for('learn.learn_index'))
 
 
-@learn_bp.route('/<string:level_code>/module-<int:module_number>/')
+@learn_bp.route('/<string:level_code>/module-<int:module_number>/', strict_slashes=False)
 @login_required
 def learn_by_module(level_code, module_number):
     """Страница модуля: /learn/a1/module-1/ - показывает список уроков модуля"""
@@ -419,6 +427,9 @@ def learn_by_module(level_code, module_number):
         .order_by(Module.is_published.desc(), Module.id)
         .first_or_404()
     )
+
+    if not request.path.endswith('/'):
+        return _learn_slash_redirect()
 
     # Сортируем уроки по номеру
     sorted_lessons = sorted(module.lessons, key=lambda row: (row.number, row.id))
@@ -563,9 +574,13 @@ def _course_entry_redirect(lesson: Lessons) -> Response | None:
     return None
 
 
-@learn_bp.route('/<int:lesson_id>/', methods=['GET', 'POST'])
+@learn_bp.route('/<int:lesson_id>/', methods=['GET', 'POST'], strict_slashes=False)
 @login_required
 def lesson_by_id(lesson_id: int) -> Response | str:
+    if not request.path.endswith('/'):
+        lesson_or_404(lesson_id)
+        return _learn_slash_redirect()
+
     if request.method in ('GET', 'HEAD'):
         lesson = lesson_or_404(lesson_id)
         if current_user.is_admin and not lesson.module.is_published:

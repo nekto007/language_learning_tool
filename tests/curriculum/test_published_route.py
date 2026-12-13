@@ -164,6 +164,8 @@ def test_draft_ids_are_hidden_before_redirects_and_writes(authenticated_client, 
     final_id = draft.lessons[-1].id
     requests = [
         ('GET', f'/learn/{lesson_id}/?from=linear_plan'),
+        ('GET', f'/learn/{lesson_id}'),
+        ('POST', f'/learn/{lesson_id}'),
         ('GET', f'/curriculum/lesson/{lesson_id}'),
         ('GET', f'/curriculum/lesson/{lesson_id}/card'),
         ('GET', f'/curriculum/module/{draft.id}/test-out'),
@@ -237,6 +239,7 @@ def test_catalogues_resolve_published_position_and_hide_empty_a0(authenticated_c
     assert [level['code'] for level in courses.json['levels']] == ['A1', 'A2']
     assert client.get('/api/native/courses/A0/modules', headers=token).status_code == 404
     assert client.get('/learn/a0/').status_code == 404
+    assert client.get('/learn/a0').status_code == 404
     assert client.get('/courses/a0').status_code == 404
     assert '/courses/A0' not in client.get('/sitemap.xml').get_data(as_text=True)
     for url in ('/learn/', '/courses/', '/courses/A1', '/learn/a1/'):
@@ -259,8 +262,13 @@ def test_catalogues_resolve_published_position_and_hide_empty_a0(authenticated_c
         assert current.lessons[0].title in page
 
     assert_position(second, draft)
+    redirect = client.get('/learn/a1/module-2?from=catalogue')
+    assert redirect.status_code == 308
+    assert redirect.location.endswith('/learn/a1/module-2/?from=catalogue')
     second.publication_status = Module.PUBLICATION_STATUS_DRAFT
     db.session.flush()
+    assert client.get('/learn/a1/module-2').status_code == 404
+    assert client.get('/learn/a1/module-2/').status_code == 404
     draft.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
     db.session.flush()
     assert_position(draft, second)
