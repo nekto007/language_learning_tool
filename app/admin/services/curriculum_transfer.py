@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_pins import learners_with_course_progress, lock_course_transfer
 from app.admin.services.curriculum_publication import PublicationError, change_level_publication
+from app.admin.services.curriculum_transfer_metrics import capture_transfer_baseline
 from app.admin.services.curriculum_v2_import import lock_curriculum_level
 from app.auth.models import User
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
@@ -185,6 +186,7 @@ def apply_level_transfer(level_id, admin_id, preview_token, overrides):
     batch.publication_audit_id = _stage_publication_audit(admin_id, 'curriculum.transfer.apply', level_id, publication)
     db.session.add(batch)
     db.session.flush()
+    capture_transfer_baseline(batch)
     for row in batch.learners:
         module = entries[row.entry_after_id]
         next_lesson = find_next_lesson(row.user_id, db)

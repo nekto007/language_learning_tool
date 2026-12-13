@@ -57,6 +57,9 @@ class CourseTransferLearner(db.Model):
     entry_after_id = db.Column(db.Integer, nullable=False)
     position_v1 = db.Column(db.JSON, nullable=False)
     notification_sent = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
+    # Active days, completed lessons, secured days. The final window also includes feedback.
+    metrics_before = db.Column(db.JSON(none_as_null=True))
+    metrics_after = db.Column(db.JSON(none_as_null=True))
 
     user = db.relationship('User')
 

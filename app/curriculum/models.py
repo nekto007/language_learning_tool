@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     event,
     func,
+    inspect,
     tuple_,
 )
 from sqlalchemy.sql.elements import ColumnElement
@@ -495,6 +496,7 @@ class LessonAttempt(db.Model):
 
     score = Column(Float)  # Score achieved (0-100)
     passed = Column(Boolean)  # Whether passed (score >= passing_score)
+    first_passed_at = Column(DateTime)  # Write-once, including passes earned on appeal.
 
     # Detailed analytics
     mistakes = Column(JSON)  # Array of mistakes with question IDs and answers
@@ -562,6 +564,16 @@ class LessonAttempt(db.Model):
 
             delta = completed - started
             self.time_spent_seconds = int(delta.total_seconds())
+
+
+@event.listens_for(LessonAttempt, 'before_insert')
+@event.listens_for(LessonAttempt, 'before_update')
+def _record_first_attempt_pass(_mapper, _connection, attempt):
+    if attempt.first_passed_at is None and attempt.passed and attempt.completed_at is not None:
+        # A pass added by an answer dispute belongs to the day of the decision.
+        attempt.first_passed_at = (
+            attempt.completed_at if inspect(attempt).pending else datetime.now(timezone.utc).replace(tzinfo=None)
+        )
 
 
 class ListeningAttempt(db.Model):

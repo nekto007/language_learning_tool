@@ -354,12 +354,15 @@ def _render_transfer_batch(batch_id, *, errors=()):
     batch = CourseTransferBatch.query.options(
         selectinload(CourseTransferBatch.learners).selectinload(CourseTransferLearner.user),
     ).get_or_404(batch_id)
+    metrics = transfer_metrics(batch)
+    if metrics['snapshots_changed']:
+        db.session.commit()
     modules = {
         module.id: module for module in Module.query.filter(
             Module.id.in_([row.entry_after_id for row in batch.learners]),
         )
     }
-    return render_template('admin/curriculum/transfer_batch.html', batch=batch, metrics=transfer_metrics(batch),
+    return render_template('admin/curriculum/transfer_batch.html', batch=batch, metrics=metrics,
                            modules=modules, errors=errors)
 
 

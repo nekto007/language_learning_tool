@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -6,14 +6,17 @@ from bs4 import BeautifulSoup
 from flask import g
 from sqlalchemy import text
 
-from app.achievements.models import UserStatistics
+from app.achievements.models import StreakEvent, UserStatistics
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_pins import check_course_pins, pin_course_positions, preview_course_pins
 from app.admin.services.curriculum_publication import change_level_publication
 from app.admin.services.curriculum_transfer import preview_level_transfer
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.auth.models import User
-from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.books.reading_session import UserReadingSession
+from app.curriculum.book_courses import BookCourse, BookCourseModule
+from app.curriculum.daily_lessons import DailyLesson, LessonCompletionEvent
+from app.curriculum.models import CEFRLevel, LessonAttempt, LessonProgress, Lessons, Module
 from app.curriculum.navigation import find_next_lesson
 from app.curriculum.progression import CourseProgression
 from app.curriculum.security import check_lesson_access
@@ -23,6 +26,7 @@ from app.daily_plan.plan import get_daily_plan
 from app.daily_plan.service import compute_day_secured_from_activity, get_daily_plan_unified
 from app.daily_plan.snapshot import SNAPSHOT_VERSION
 from app.feedback.models import Feedback
+from app.grammar_lab.models import GrammarAttempt, GrammarExercise, GrammarTopic, UserGrammarExercise
 from app.notifications.models import Notification
 from app.study.models import ReaderPhrase, UserCardDirection
 from app.utils.db import db
@@ -66,6 +70,12 @@ def complete(user, *lessons, at=None, score=90):
     db.session.add_all(LessonProgress(
         user=user, lesson=lesson, status='completed', score=score, completed_at=at, last_activity=at,
     ) for lesson in lessons)
+
+
+def lesson_attempt(user, lesson, at, *, number=1, passed=True):
+    row = LessonAttempt(user=user, lesson=lesson, attempt_number=number, started_at=at, completed_at=at, passed=passed)
+    db.session.add(row)
+    return row
 
 
 def test_pins_preserve_live_route_and_plan_before_publishing_a0(db_session, admin_user):
@@ -464,7 +474,7 @@ def test_transfer_drops_unreachable_snapshot_items_preserving_credit(admin_clien
     assert find_next_lesson(user.id, db).id == min(new.lessons, key=lambda lesson: lesson.number).id
 
 
-def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_session, admin_user):
+def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_session, admin_user, test_chapter):
     applied_at = datetime(2026, 1, 15, 12)
     a2 = level('A2', 1)
     old, new = module(a2, 1, lesson_count=5), module(a2, 1, version=2)
@@ -476,20 +486,122 @@ def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_se
         for member in (user, second)
     ]
     db.session.add(batch)
-    complete(user, old.lessons[0], at=applied_at - timedelta(days=7))
-    complete(user, old.lessons[1], at=applied_at - timedelta(hours=1))
-    complete(user, old.lessons[2], old.lessons[3], at=applied_at)
-    complete(user, old.lessons[4], at=applied_at + timedelta(days=7))
-    complete(second, old.lessons[0], at=applied_at + timedelta(days=2))
+    lesson_attempt(user, old.lessons[0], applied_at - timedelta(days=7))
+    lesson_attempt(user, old.lessons[1], applied_at - timedelta(hours=1))
+    lesson_attempt(user, old.lessons[2], applied_at)
+    lesson_attempt(user, old.lessons[3], applied_at)
+    lesson_attempt(user, old.lessons[4], applied_at + timedelta(days=7))
+    lesson_attempt(second, old.lessons[0], applied_at + timedelta(days=2))
+    complete(second, old.lessons[1], at=applied_at + timedelta(days=6))
+    book_course = BookCourse(book_id=test_chapter.book_id, title='Reading course', level='A2')
+    book_module = BookCourseModule(course=book_course, module_number=1, title='Reading module')
+    book_lesson = DailyLesson(module=book_module, chapter=test_chapter, day_number=1, slice_number=1,
+                             lesson_type='reading')
+    db.session.add(LessonCompletionEvent(user=second, daily_lesson=book_lesson, event_type='lesson_completed',
+                                         created_at=applied_at + timedelta(days=3)))
+    reading = (applied_at + timedelta(days=4)).replace(tzinfo=UTC).astimezone(timezone(timedelta(hours=3)))
+    db.session.add(UserReadingSession(user_id=second.id, chapter_id=test_chapter.id, started_at=reading))
+    for offset, event_type in ((5, 'xp_linear'), (6, 'xp_referral'), (6, 'repaired')):
+        when = applied_at + timedelta(days=offset)
+        db.session.add(StreakEvent(user_id=second.id, event_type=event_type, event_date=when.date(),
+                                   created_at=when, details={'source': 'exercise', 'xp': 5}))
     for when in (applied_at - timedelta(days=1), applied_at):
         db.session.add(DailyPlanLog(user_id=user.id, plan_date=when.date(), secured_at=when))
     for when in (applied_at - timedelta(seconds=1), applied_at, applied_at + timedelta(days=7)):
         db.session.add(Feedback(user_id=user.id, category='other', message='feedback', created_at=when))
     db.session.flush()
 
-    full = transfer_metrics(batch, now=applied_at + timedelta(days=8))
-    assert full['learners'][user.id] == (2, 2, 1, 1, 2, 1, 1)
-    assert full['learners'][second.id] == (0, 0, 0, 1, 1, 0, 0)
-    assert full['totals'] == (2, 2, 1, 2, 3, 1, 1) and full['after_complete']
     partial = transfer_metrics(batch, now=applied_at + timedelta(days=1))
     assert partial['totals'] == (2, 2, 1, 1, 2, 1, 1) and not partial['after_complete']
+    assert partial['snapshots_changed']  # A batch predating the snapshots gets its baseline on first view.
+    assert all(row.metrics_after is None for row in batch.learners)
+
+    full = transfer_metrics(batch, now=applied_at + timedelta(days=7))
+    assert full['learners'][user.id] == (2, 2, 1, 1, 2, 1, 1)
+    assert full['learners'][second.id] == (0, 0, 0, 4, 1, 0, 0)
+    assert full['totals'] == (2, 2, 1, 5, 3, 1, 1) and full['after_complete']
+
+
+def test_transfer_snapshots_survive_retries_and_late_events(admin_client, admin_user, monkeypatch):
+    a2 = level('A2', 1)
+    old, new = module(a2, 1), module(a2, 1, version=2)
+    user = learner('snapshot')
+    earlier = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=2)
+    complete(user, old.lessons[0], at=earlier)
+    lesson_attempt(user, old.lessons[0], earlier)
+    check_course_pins(admin_user.id)
+    pin_course_positions(admin_user.id)
+    db.session.commit()
+
+    url, fields = _level_form(admin_client, a2)
+    result = admin_client.post(url, data=fields)
+    assert result.status_code == 302
+    member = CourseTransferLearner.query.one()
+    assert member.metrics_before == [1, 1, 0]
+    assert member.metrics_after is None
+    batch = CourseTransferBatch.query.one()
+    start = batch.applied_at
+    user_id = user.id
+
+    # Late data in the baseline window must not change the stored baseline.
+    lesson_attempt(user, old.lessons[1], earlier - timedelta(days=1))
+    first = start + timedelta(hours=1)
+    complete(user, new.lessons[0], at=first)
+    lesson_attempt(user, new.lessons[0], first)
+    topic = GrammarTopic(slug='retry', title='Retry', title_ru='Повтор', level='A2')
+    exercise = GrammarExercise(topic=topic, exercise_type='fill_blank',
+                               content={'question': 'I ___ here', 'correct_answer': 'am'})
+    db.session.add(exercise)
+    db.session.flush()
+    grammar_first = first + timedelta(days=1)
+    grammar_state = UserGrammarExercise(user_id=user_id, exercise_id=exercise.id)
+    grammar_state.last_reviewed = grammar_first
+    db.session.add_all([grammar_state, GrammarAttempt(user_id=user_id, exercise_id=exercise.id,
+                                                     is_correct=True, created_at=grammar_first)])
+    live = transfer_metrics(batch, now=grammar_first + timedelta(hours=1))
+    assert live['learners'][user_id] == (1, 1, 0, 2, 1, 0, 0)
+
+    # The mutable state has moved on, and each retry writes a fresh attempt.
+    lesson_retry, grammar_retry = first + timedelta(days=2), first + timedelta(days=3)
+    progress = LessonProgress.query.filter_by(user_id=user_id, lesson_id=new.lessons[0].id).one()
+    progress.last_activity = progress.completed_at = lesson_retry
+    lesson_attempt(user, new.lessons[0], lesson_retry, number=2)
+    grammar_state.last_reviewed = grammar_retry
+    db.session.add(GrammarAttempt(user_id=user_id, exercise_id=exercise.id, is_correct=False, created_at=grammar_retry))
+    expected = (1, 1, 0, 4, 1, 0, 0)
+    assert transfer_metrics(batch, now=grammar_retry + timedelta(hours=1))['learners'][user_id] == expected
+    db.session.commit()
+
+    end = start + timedelta(days=7)
+    monkeypatch.setattr('app.admin.routes.curriculum_routes.transfer_metrics',
+                        lambda batch: transfer_metrics(batch, now=end))
+    assert admin_client.get(result.location).status_code == 200
+    db.session.rollback()
+    assert CourseTransferLearner.query.one().metrics_after == list(expected[3:])
+
+    late = start + timedelta(days=4)
+    lesson_attempt(user, new.lessons[1], late)
+    db.session.add(Feedback(user_id=user_id, category='other', message='late', created_at=late))
+    db.session.commit()
+    frozen = transfer_metrics(batch, now=end + timedelta(days=1))
+    assert frozen['learners'][user_id] == expected
+    assert not frozen['snapshots_changed']
+
+
+def test_attempt_first_pass_is_kept_when_the_result_changes(db_session):
+    old = module(level('A2', 1), 1)
+    user = learner('appeal')
+    submitted = datetime(2026, 1, 15, 12)
+    first = lesson_attempt(user, old.lessons[0], submitted)
+    appealed = lesson_attempt(user, old.lessons[1], submitted, passed=False)
+    db.session.flush()
+    assert first.first_passed_at == submitted and appealed.first_passed_at is None
+
+    appealed.passed = True
+    db.session.flush()
+    credited = appealed.first_passed_at
+    assert credited > submitted
+    appealed.score = 100
+    first.score = 100
+    db.session.flush()
+    assert first.first_passed_at == submitted and appealed.first_passed_at == credited
