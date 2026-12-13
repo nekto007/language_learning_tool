@@ -732,7 +732,7 @@ def grade_audio_fill_blank(
     in C1:04 — audit E-102); never treat option strings as JSON-null / falsy.
 
     Args:
-        user_answers: List of strings, one per item (same order as items).
+        user_answers: List of text or keyed choices, one per item.
         items: List of item dicts with 'answer' (and optional 'options') fields.
 
     Returns:
@@ -752,6 +752,7 @@ def grade_audio_fill_blank(
 
     correct = 0
     item_results = []
+    answer_keys = {}
     for i, item in enumerate(items):
         user_answer = user_answers[i] if i < len(user_answers) else ''
         correct_answer = item.get('answer', '')
@@ -759,8 +760,13 @@ def grade_audio_fill_blank(
 
         checked = {}
         if options:
-            # Multiple-choice mode: exact match after normalization
-            is_correct = _normalize_answer(user_answer) == _normalize_answer(correct_answer)
+            if isinstance(user_answer, dict) and choice_keys(item):
+                selected, expected, is_correct = _check_choice(item, user_answer, answer_keys)
+                user_answer = options[selected] if selected >= 0 else ''
+                correct_answer = options[expected]
+            else:
+                # Legacy multiple-choice clients submit the label.
+                is_correct = _normalize_answer(user_answer) == _normalize_answer(correct_answer)
         else:
             checked = grade_gap_answer(user_answer, _quiz_text_candidates(item, correct_answer),
                                        exact=item.get('exact_answer') is True)
@@ -778,13 +784,13 @@ def grade_audio_fill_blank(
     score = round(correct / total * 100)
     passed = score >= passing_score
 
-    return {
+    return _grading_result({
         'score': score,
         'passed': passed,
         'correct_items': correct,
         'total_items': total,
         'item_results': item_results,
-    }
+    }, answer_keys)
 
 
 def grade_translation(user_answer: str, correct_answer: str) -> dict:
@@ -1117,6 +1123,18 @@ def grammar_exact_answer_matches(answer: object, candidates: list) -> bool:
     )
 
 
+class GradingResult(dict):
+    """The public grading payload plus private attempt metadata."""
+
+    def __init__(self, payload, answer_keys):
+        super().__init__(payload)
+        self.answer_keys = answer_keys
+
+
+def _grading_result(payload, answer_keys):
+    return GradingResult(payload, answer_keys) if answer_keys else payload
+
+
 def process_grammar_submission(exercises: list, answers: dict) -> dict:
     """Grade grammar with the same text policy as quiz preview/submit.
 
@@ -1125,6 +1143,7 @@ def process_grammar_submission(exercises: list, answers: dict) -> dict:
     """
     correct_count = 0
     feedback = {}
+    answer_keys = {}
     for i, exercise in enumerate(exercises):
         key = str(i)
         given = answers.get(i, answers.get(key, ''))
@@ -1176,11 +1195,7 @@ def process_grammar_submission(exercises: list, answers: dict) -> dict:
         elif kind == 'multiple_choice' or (kind in ('fill_blank', 'fill-blank', 'fill_in_blank', 'fill-in-blank')
                                            and exercise.get('options')):
             options = exercise.get('options') or []
-            explicit_index = ('correct_index' in exercise and not any(
-                field in exercise for field in ('answer', 'correct_answer', 'correct', 'answers')))
-            correct_index = _quiz_option_index(options, correct, prefer_literal=not explicit_index)
-            actual_index = _quiz_option_index(options, given)
-            ok = correct_index >= 0 and actual_index >= 0 and correct_index == actual_index
+            actual_index, correct_index, ok = _check_choice(exercise, given, answer_keys, grammar=True)
             if correct_index >= 0:
                 correct = options[correct_index]
             if actual_index >= 0:
@@ -1218,7 +1233,7 @@ def process_grammar_submission(exercises: list, answers: dict) -> dict:
             entry['alternative_answers'] = exercise['alternative_answers']
         feedback[key] = entry
     count = len(exercises)
-    return {
+    return _grading_result({
         'correct_exercises': correct_count,
         'total_exercises': count,
         'correct_answers': correct_count,
@@ -1226,7 +1241,7 @@ def process_grammar_submission(exercises: list, answers: dict) -> dict:
         'score': round(correct_count / count * 100, 2) if count else 0,
         'feedback': feedback,
         'timestamp': datetime.now(UTC).isoformat(),
-    }
+    }, answer_keys)
 
 
 def _quiz_option_index(options, answer, *, prefer_literal=False):
@@ -1272,10 +1287,49 @@ def quiz_answer_key(question: dict):
     return next((question[field] for field in fields if field in question), None)
 
 
+def legacy_choice_index(row, *, grammar=False):
+    fields = ('answer', 'correct_answer', 'correct', 'answers') if grammar else (
+        'answer', 'correct_answer', 'correct',
+    )
+    fields_with_index = (*fields, 'correct_index') if grammar else (*fields, 'correct_index', 'correct_sentence')
+    correct = next((row[field] for field in fields_with_index if field in row), None)
+    return _quiz_option_index(row.get('options'), correct, prefer_literal=(
+        'correct_index' not in row or any(field in row for field in fields)
+    ))
+
+
+def choice_keys(row):
+    options = row.get('options')
+    keys = row.get('_option_keys')
+    if (isinstance(options, list) and isinstance(keys, list) and len(keys) == len(options)
+            and row.get('_correct_option_key') in keys):
+        return keys
+    return None
+
+
+def _check_choice(row, given, answer_keys, *, grammar=False):
+    options = row.get('options')
+    if keys := choice_keys(row):
+        correct_key = row['_correct_option_key']
+        # The explicit keyed representation cannot collide with an option label.
+        given_key = given.get('option_key') if isinstance(given, dict) else None
+        if isinstance(given, dict):
+            actual = keys.index(given_key) if given_key in keys else -1
+        else:
+            actual = _quiz_option_index(options, given)
+        selected_key = keys[actual] if actual >= 0 else None
+        answer_keys[row['_content_key']] = {'selected': selected_key, 'correct': correct_key}
+        return actual, keys.index(correct_key), selected_key == correct_key
+    actual = _quiz_option_index(options, given)
+    expected = legacy_choice_index(row, grammar=grammar)
+    return actual, expected, actual >= 0 and actual == expected
+
+
 def process_quiz_submission(questions: list, answers: dict) -> dict:
     correct_count = 0
     total_count = len(questions)
     feedback = {}
+    answer_keys = {}
 
     for i, question in enumerate(questions):
         # Support both integer and string keys (frontend may send '0', '1', etc.)
@@ -1292,16 +1346,7 @@ def process_quiz_submission(questions: list, answers: dict) -> dict:
 
         if question_type in ['multiple_choice', 'dialogue_completion', 'listening_choice', 'reading_comprehension']:
             options = question.get('options', [])
-            # Explicit correct_index stays an index even when a numeric label
-            # with that spelling is offered. Other authored strings prefer the
-            # literal option, e.g. correct='2018' maps to label 2018, not index2018.
-            explicit_index = ('correct_index' in question and not any(
-                field in question for field in ('answer', 'correct_answer', 'correct')
-            ))
-            user_idx = _quiz_option_index(options, user_answer)
-            correct_idx = _quiz_option_index(options, correct_answer, prefer_literal=not explicit_index)
-            # Two failed lookups (-1/-1) must never become a correct response.
-            is_correct = user_idx >= 0 and correct_idx >= 0 and user_idx == correct_idx
+            user_idx, correct_idx, is_correct = _check_choice(question, user_answer, answer_keys)
 
 
         elif question_type == 'true_false':
@@ -1476,14 +1521,14 @@ def process_quiz_submission(questions: list, answers: dict) -> dict:
 
     score = round((correct_count / total_count) * 100, 2) if total_count > 0 else 0
 
-    return {
+    return _grading_result({
         'correct_answers': correct_count,
         'total_questions': total_count,
         'score': score,
         'feedback': feedback,
         'answers': answers,
         'timestamp': datetime.now(UTC).isoformat()
-    }
+    }, answer_keys)
 
 
 def process_matching_submission(pairs: list, user_matches: dict) -> dict:
@@ -1559,7 +1604,7 @@ def process_final_test_submission(
     tests require 75% by default and expose ``is_correct`` per question.
     """
     result = process_quiz_submission(questions, user_answers)
-    return {
+    return _grading_result({
         'score': result['score'],
         'correct_answers': result['correct_answers'],
         'total_questions': result['total_questions'],
@@ -1573,4 +1618,4 @@ def process_final_test_submission(
             }
             for key, checked in result['feedback'].items()
         },
-    }
+    }, getattr(result, 'answer_keys', None))

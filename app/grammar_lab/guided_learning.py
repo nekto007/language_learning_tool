@@ -16,10 +16,12 @@ def grade_guided_answers(rows, answers):
     the same answer in the other.
     """
     from datetime import datetime, UTC
+    from app.curriculum.grading import _grading_result
     from app.grammar_lab.services.grader import GrammarExerciseGrader
     from app.api.native_lessons import NativeLessonError
 
     feedback = {}
+    answer_keys = {}
     correct = 0
     for i, row in enumerate(rows):
         kind = "matching" if row["type"] == "match" else row["type"]
@@ -30,10 +32,11 @@ def grade_guided_answers(rows, answers):
         ok = checked["is_correct"]
         correct += int(ok)
         feedback[str(i)] = {**checked, "status": "correct" if ok else "incorrect"}
-    return {"correct_exercises": correct, "correct_answers": correct,
+        answer_keys.update(getattr(checked, "answer_keys", {}))
+    return _grading_result({"correct_exercises": correct, "correct_answers": correct,
             "total_exercises": len(rows), "total_questions": len(rows),
             "score": round(correct / len(rows) * 100, 2) if rows else 0,
-            "feedback": feedback, "timestamp": datetime.now(UTC).isoformat()}
+            "feedback": feedback, "timestamp": datetime.now(UTC).isoformat()}, answer_keys)
 
 
 def learning_steps(content, question_count):

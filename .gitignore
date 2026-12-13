@@ -408,6 +408,7 @@ grammar_extra_audit_report.md
 /scripts/*
 !/scripts/complete_lesson_explanations.py
 !/scripts/backup_database.py
+!/scripts/add_curriculum_v2_keys.py
 work/
 /reports/
 # Operational instructions remain local, including files previously tracked.

@@ -67,17 +67,18 @@
       <div class="afb-item__options" id="afb-options-{{ item_idx }}" role="group"
            aria-label="{{ _('Варианты ответа') }}">
         {% for opt in item.options %}
+        {% set value = item._option_keys[loop.index0] if item._option_keys else opt %}
         <button class="option-btn afb-option-btn"
           type="button"
           aria-pressed="false"
           data-index="{{ item_idx }}"
-          data-option="{{ opt }}"
-          onclick='selectOption({{ item_idx }}, {{ opt | tojson }})'>
+          data-option="{{ value }}"
+          onclick='selectOption({{ item_idx }}, {{ value | tojson }})'>
           {{ opt }}
         </button>
         {% endfor %}
       </div>
-      <input type="hidden" id="afb-answer-{{ item_idx }}" value="">
+      <input type="hidden" id="afb-answer-{{ item_idx }}" value=""{% if item._option_keys %} data-keyed-choice{% endif %}>
       {% else %}
       <label class="afb-item__input-label" for="afb-answer-{{ item_idx }}">
         <i class="fas fa-pen"></i> {{ _('Ваш ответ:') }}
@@ -272,7 +273,20 @@ function fillAfbGap(item, expected) {
   gap.removeAttribute('aria-label');
 }
 
-function _showCorrect(idx, expected) {
+function _lockAfbOptions(idx, expected, expectedKey) {
+  const opts = document.getElementById('afb-options-' + idx);
+  if (!opts) return;
+  const keyed = document.getElementById('afb-answer-' + idx).hasAttribute('data-keyed-choice');
+  opts.querySelectorAll('.option-btn').forEach(btn => {
+    btn.disabled = true;
+    const matches = keyed
+      ? (expectedKey ? btn.dataset.option === expectedKey : btn.textContent.trim() === expected.trim())
+      : _normalize(btn.dataset.option) === _normalize(expected);
+    if (matches) btn.classList.add('option-btn--correct');
+  });
+}
+
+function _showCorrect(idx, expected, expectedKey) {
   itemState[idx] = 'correct';
   const itemEl = document.getElementById('afb-item-' + idx);
   if (itemEl) itemEl.classList.add('afb-item--correct');
@@ -284,21 +298,13 @@ function _showCorrect(idx, expected) {
     inp.classList.add('input--correct', 'afb-input--correct');
     inp.readOnly = true;
   }
-  const opts = document.getElementById('afb-options-' + idx);
-  if (opts) {
-    opts.querySelectorAll('.option-btn').forEach(btn => {
-      btn.disabled = true;
-      if (_normalize(btn.dataset.option) === _normalize(expected)) {
-        btn.classList.add('option-btn--correct');
-      }
-    });
-  }
+  _lockAfbOptions(idx, expected, expectedKey);
   _setFeedback(idx, 'correct', '{{ _("Правильно!") }}');
   _updateProgress();
   _maybeFinalize();
 }
 
-function _showGivenUp(idx, userAttempt, expected) {
+function _showGivenUp(idx, userAttempt, expected, expectedKey) {
   itemState[idx] = 'given-up';
   const itemEl = document.getElementById('afb-item-' + idx);
   if (itemEl) itemEl.classList.add('afb-item--wrong');
@@ -309,15 +315,7 @@ function _showGivenUp(idx, userAttempt, expected) {
     inp.classList.add('input--wrong', 'afb-input--wrong');
     inp.readOnly = true;
   }
-  const opts = document.getElementById('afb-options-' + idx);
-  if (opts) {
-    opts.querySelectorAll('.option-btn').forEach(btn => {
-      btn.disabled = true;
-      if (_normalize(btn.dataset.option) === _normalize(expected)) {
-        btn.classList.add('option-btn--correct');
-      }
-    });
-  }
+  _lockAfbOptions(idx, expected, expectedKey);
   const reveal = document.getElementById('afb-reveal-' + idx);
   if (reveal) {
     reveal.textContent = '';
@@ -347,9 +345,12 @@ function _markTryAgain(idx, remaining) {
     `<span class="afb-item__attempts">{{ _("Попыток осталось:") }} ${remaining}</span>`);
 }
 
-// A6: per-item grading is server-side — the answer is never in the DOM.
-// POST {index, answer, final}; the endpoint returns {correct, answer?} and
-// reveals `answer` only when correct or on the final try.
+function _afbAnswer(input) {
+  const value = input ? input.value.trim() : '';
+  return value && input.hasAttribute('data-keyed-choice') ? {option_key: value} : value;
+}
+
+// The server reveals the expected answer only when correct or on the final try.
 async function _serverCheck(idx, value, isFinalTry) {
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
   try {
@@ -372,7 +373,7 @@ async function checkInputAnswer(idx) {
   const isFinalTry = (itemAttempts[idx] + 1) >= MAX_ATTEMPTS;
   checkingItems.add(idx);
   syncAfbCheck(idx);
-  const res = await _serverCheck(idx, val, isFinalTry);
+  const res = await _serverCheck(idx, _afbAnswer(inp), isFinalTry);
   checkingItems.delete(idx);
   syncAfbCheck(idx);
   if (inp.value.trim() !== val) return;
@@ -383,13 +384,13 @@ async function checkInputAnswer(idx) {
   }
   if (itemState[idx] !== 'pending') return;  // залочено параллельной проверкой
   if (res.correct) {
-    _showCorrect(idx, res.answer || val);
+    _showCorrect(idx, res.answer || val, res.option_key);
     window.AnswerDiff?.append(document.getElementById('afb-feedback-' + idx), res);
     return;
   }
   itemAttempts[idx] += 1;
   if (itemAttempts[idx] >= MAX_ATTEMPTS) {
-    _showGivenUp(idx, val, res.answer || '');
+    _showGivenUp(idx, val, res.answer || '', res.option_key);
   } else {
     const wrongBtn = [...itemEl.querySelectorAll('.option-btn')].find(btn => btn.dataset.option === val);
     if (wrongBtn) {
@@ -460,7 +461,7 @@ async function _submitFinal() {
   const answers = [];
   for (let i = 0; i < totalItems; i++) {
     const inp = document.getElementById('afb-answer-' + i);
-    answers.push(inp ? String(inp.value || '').trim() : '');
+    answers.push(_afbAnswer(inp));
   }
   try {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';

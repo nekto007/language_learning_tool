@@ -17,6 +17,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from werkzeug.exceptions import HTTPException
 
 from app import limiter
+from app.curriculum.answer_keys import keyed_content
 from app.curriculum.constants import (
     PASSING_SCORE_DEFAULT,
     PASSING_SCORE_DICTATION,
@@ -552,9 +553,15 @@ def check_sentence_completion_item(lesson_id):
         return jsonify({'success': False, 'error': 'index_out_of_range'}), 400
 
     from app.curriculum.grading import (
-        _normalize_answer, _quiz_text_candidates, _strict_text_match, gap_feedback, grade_gap_answer,
+        _check_choice, _normalize_answer, _quiz_text_candidates, _strict_text_match, choice_keys,
+        gap_feedback, grade_gap_answer,
     )
     item = items[idx]
+    keyed_choice = None
+    if lesson.type == 'audio_fill_blank' and isinstance(data.get('answer'), dict):
+        bound_item = keyed_content(lesson, content)['items'][idx]
+        if choice_keys(bound_item):
+            keyed_choice = bound_item
     if lesson.type == 'translation' and content.get('mode') in ('open', 'rubric'):
         from app.curriculum.translation_review import review_item
         from app.curriculum.translation_feedback import translation_verdict
@@ -598,7 +605,10 @@ def check_sentence_completion_item(lesson_id):
     candidates = [canonical] + [str(a) for a in extra if str(a).strip()]
     user_answer = str(data.get('answer', ''))
     checked = {}
-    if is_collocation:
+    if keyed_choice is not None:
+        _, expected, is_correct = _check_choice(keyed_choice, data['answer'], {})
+        canonical = keyed_choice['options'][expected]
+    elif is_collocation:
         # A matching game has a CLOSED answer set, so grade by exact normalized
         # equality (matching the authoritative /submit grader). _strict_text_match's
         # Levenshtein-1 tolerance could mark a near-duplicate wrong translation
@@ -631,6 +641,8 @@ def check_sentence_completion_item(lesson_id):
     reveal = is_correct or (bool(data.get('final')) and not is_collocation)
     if reveal:
         resp['answer'] = canonical
+        if keyed_choice is not None:
+            resp['option_key'] = keyed_choice['_correct_option_key']
         # sentence_correction reveals a per-item explanation alongside the
         # answer; other types have no `explanation` field so this is omitted.
         explanation = item.get('explanation')
@@ -832,10 +844,10 @@ def submit_lesson(lesson_id):
                 return _api_error('rate_limit_exceeded', 'Daily writing attempt limit reached.', 429)
 
         if lesson.type == 'quiz':
-            _content = lesson.content if isinstance(lesson.content, dict) else {}
+            _content = keyed_content(lesson)
             result = process_quiz_submission(_content.get('questions', []), data.get('answers', {}))
         elif lesson.type == 'grammar':
-            _content = lesson.content if isinstance(lesson.content, dict) else {}
+            _content = keyed_content(lesson)
             if _content.get('guided_catalog_digest'):
                 try:
                     result = _grade_web_guided_grammar(_content.get('exercises', []), data.get('answers', {}))
@@ -859,7 +871,7 @@ def submit_lesson(lesson_id):
             rate_limit = check_final_test_attempts_exhausted(current_user.id, lesson.id, db_session=db)
             if rate_limit is not None:
                 return jsonify({'success': False, **rate_limit}), 429
-            _content = lesson.content if isinstance(lesson.content, dict) else {}
+            _content = keyed_content(lesson)
             _ft_passing = get_lesson_passing_score(lesson)
             result = process_final_test_submission(
                 _content.get('questions', []),
@@ -1358,7 +1370,7 @@ def _check_reading_item(lesson: 'Lessons', data: dict):
     """
     from app.curriculum.grading import process_quiz_submission
 
-    questions = _reading_questions(lesson.content if isinstance(lesson.content, dict) else {})
+    questions = _reading_questions(keyed_content(lesson))
     try:
         idx = int(data.get('index'))
     except (TypeError, ValueError):
@@ -1390,11 +1402,10 @@ def _process_reading_submission(lesson: 'Lessons', user_id: int, data: dict) -> 
     text without questions completes with ``score=None`` for XP — «not graded»,
     the full base — while the stored score stays 100 as before.
     """
-    from app.curriculum.grading import process_quiz_submission
+    from app.curriculum.grading import GradingResult, process_quiz_submission
     from app.curriculum.services.progress_service import ProgressService
 
-    content = lesson.content if isinstance(lesson.content, dict) else {}
-    questions = _reading_questions(content)
+    questions = _reading_questions(keyed_content(lesson))
     raw_answers = data.get('answers') if isinstance(data, dict) else None
     if not isinstance(raw_answers, dict):
         raw_answers = {}
@@ -1445,6 +1456,8 @@ def _process_reading_submission(lesson: 'Lessons', user_id: int, data: dict) -> 
                 ],
             },
         }
+        if answer_keys := getattr(graded, 'answer_keys', None):
+            result = GradingResult(result, answer_keys)
         xp_score = score
     else:
         score, correct, total, feedback = 100.0, 0, 0, {}
@@ -1624,16 +1637,22 @@ def _afb_display_items(items: list) -> list[dict]:
     purpose — a stable order would let the learner memorise it across reloads.
     The lesson row is never touched: ``lesson.content`` is a tracked JSON
     column and shuffling in place would persist the new order on the next
-    commit. Grading (``/check-item`` and the final submit) compares option
-    text, so the order carries no meaning server-side.
+    commit. Stable keys follow their labels through the shuffle.
     """
+    from app.curriculum.grading import choice_keys
+
     display: list[dict] = []
     for item in items or []:
         if not isinstance(item, dict):
             continue
         copy = dict(item)
         options = copy.get('options')
-        if isinstance(options, list) and len(options) > 1:
+        if keys := choice_keys(item):
+            shuffled = list(zip(options, keys, strict=True))
+            random.shuffle(shuffled)
+            copy['options'] = [label for label, _ in shuffled]
+            copy['_option_keys'] = [key for _, key in shuffled]
+        elif isinstance(options, list) and len(options) > 1:
             shuffled = list(options)
             random.shuffle(shuffled)
             copy['options'] = shuffled
@@ -1651,7 +1670,7 @@ def audio_fill_blank_lesson(lesson_id: int):
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
 
-    content = lesson.content or {}
+    content = keyed_content(lesson)
     audio_url = content.get('audio_url', '')
     items = _afb_display_items(content.get('items', []))
 
@@ -1698,12 +1717,17 @@ def _process_audio_fill_blank_submission(lesson: 'Lessons', user_id: int, data: 
     from app.curriculum.listening_service import log_listening_attempt
     from app.curriculum.services.progress_service import ProgressService
 
-    content = lesson.content or {}
+    content = keyed_content(lesson)
     items = content.get('items', [])
     user_answers = data.get('answers') or []
     if not isinstance(user_answers, list):
         user_answers = []
-    user_answers = [(str(a) if a is not None else '')[:2000] for a in user_answers]
+    user_answers = [
+        {'option_key': answer['option_key'][:2000]}
+        if isinstance(answer, dict) and isinstance(answer.get('option_key'), str)
+        else (str(answer) if answer is not None else '')[:2000]
+        for answer in user_answers
+    ]
     try:
         replay_count = max(0, min(int(data.get('replay_count') or 0), _DICTATION_MAX_REPLAYS))
     except (TypeError, ValueError):

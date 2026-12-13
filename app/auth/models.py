@@ -22,7 +22,7 @@ from sqlalchemy import (
     desc,
     false,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.utils.db import db
@@ -82,6 +82,22 @@ class User(db.Model, UserMixin):
 
     # Profile settings
     timezone = Column(String(50), nullable=True, default='Europe/Moscow')
+    explanation_locale = Column(String(24), nullable=False, default='ru', server_default='ru')
+
+    @validates('explanation_locale')
+    def _validate_explanation_locale(self, _key, value):
+        if value != 'ru':
+            from app.curriculum.localizations import LOCALE_PATTERN
+            from app.curriculum.models import ExplanationLocale
+
+            if not isinstance(value, str) or not LOCALE_PATTERN.fullmatch(value):
+                raise ValueError(f'Некорректный код языка объяснений: {value!r}')
+            locale = (ExplanationLocale.query.filter_by(code=value)
+                      .populate_existing().with_for_update().one_or_none())
+            if locale is None or not locale.enabled:
+                raise ValueError(f'Язык объяснений недоступен: {value!r}')
+        return value
+
     daily_goal_minutes = Column(Integer, nullable=True, default=15)
     listening_goal_minutes = Column(Integer, nullable=True, default=10)
 
