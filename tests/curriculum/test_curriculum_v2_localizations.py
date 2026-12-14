@@ -901,6 +901,38 @@ def _complete_translation(lesson, locale, texts):
                               status='published', translations=translations)
 
 
+def test_guided_dictation_separates_localized_authored_hint_from_generated_prompt(
+    admin_client, admin_user, db_session, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _language_module(admin_user, _entry('dictation', {
+        'gap_text': 'I {0} my {1}.', 'transcript': 'I see my cat.',
+        'gaps': [{'answer': 'see'}, {'answer': 'cat', 'hint': 'Домашнее животное'}],
+    }))
+    lesson = module.lessons[0]
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    db_session.add(_complete_translation(lesson, 'fr-FR', {'Домашнее животное': 'Un animal domestique'}))
+    admin_user.explanation_locale = 'fr-FR'
+    db_session.commit()
+    monkeypatch.setattr('app.api.native_lessons._guard_plan', lambda _: 'curriculum')
+
+    browser = admin_client.get(f'/curriculum/api/lesson/{lesson.id}/practice?mode=course&weighted=1')
+    assert browser.status_code == 200, browser.json
+    document = browser.json['lesson']
+    assert document['explanation_locale'] == 'fr-FR'
+    unhinted, hinted = document['questions']
+    assert 'Mot manquant' in unhinted['prompt']
+    assert unhinted.get('dictation_hint') is None
+    assert hinted['dictation_hint'] == 'Un animal domestique'
+
+    auth = {'Authorization': 'Bearer ' + create_tokens_for_user(admin_user)['access_token']}
+    native = admin_client.get(f'/api/native/lessons/{lesson.id}', headers=auth)
+    assert native.status_code == 200, native.json
+    native_questions = native.json['lesson']['questions']
+    assert all('dictation_hint' not in question for question in native_questions)
+    assert 'Домашнее животное' in native_questions[1]['prompt']
+
+
 def _enable_english(db_session, *, enabled=True):
     db_session.add(ExplanationLocale(code='ru', name='Русский', enabled=True))
     db_session.flush()
@@ -1501,7 +1533,7 @@ def test_listening_web_delegation_keeps_presentation_and_fallback(admin_client, 
         page = response.get_data(as_text=True)
         assert 'Meet Mia' in page
         assert fallback_notice not in page
-        assert ('Listen to the dialogue first' if has_questions else 'Listen without the transcript first') in page, endpoint
+        assert ('First listen without the text' if has_questions else 'Listen without the transcript first') in page, endpoint
 
 
 def test_native_writing_uses_generated_copy_from_the_presentation_locale(admin_client, admin_user, db_session):

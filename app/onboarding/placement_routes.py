@@ -78,8 +78,12 @@ def _mutate(action: str, attempt_id: str = '', actor: int | str | None = None) -
         raise
 
 
+def placement_language_supported() -> bool:
+    return not current_user.is_authenticated or current_user.explanation_locale == 'ru'
+
+
 def _localized_placement_unavailable() -> tuple[Response, int] | None:
-    if not current_user.is_authenticated or current_user.explanation_locale == 'ru':
+    if placement_language_supported():
         return None
     from app.api.errors import api_error
     from app.curriculum.learner_messages import starter_message

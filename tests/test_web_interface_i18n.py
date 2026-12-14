@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -113,6 +114,29 @@ def test_template_translation_calls_use_literal_messages() -> None:
                 seen.add((template.relative_to(TEMPLATES).as_posix(), call.lineno, call.node.name))
     assert not (unexpected := seen - allowed_dynamic_calls.keys()), sorted(unexpected)
     assert not (obsolete := allowed_dynamic_calls.keys() - seen), sorted(obsolete)
+
+
+def test_lesson_templates_pass_untranslated_labels_to_lesson_text() -> None:
+    env = Environment(extensions=['jinja2.ext.do', 'jinja2.ext.loopcontrols', 'jinja2.ext.i18n'])
+    for template in sorted(TEMPLATES.rglob('*.html')):
+        tree = env.parse(template.read_text(encoding='utf-8'), name=str(template))
+        for call in tree.find_all(nodes.Call):
+            if isinstance(call.node, nodes.Name) and call.node.name == 'lesson_text':
+                assert len(call.args) == 3 and all(
+                    isinstance(arg, nodes.Const) and isinstance(arg.value, str) for arg in call.args[1:]
+                ), f'{template.relative_to(TEMPLATES)}:{call.lineno}'
+
+
+@pytest.mark.parametrize(('lesson_locale', 'heading'), [
+    ('fr-FR', 'Forme les paires'),
+    ('ru', 'Подберите соответствия'),
+])
+def test_collocation_instruction_uses_the_lesson_language(app, lesson_locale: str, heading: str) -> None:
+    lesson = SimpleNamespace(id=1, title='Meet and greet', explanation_locale=lesson_locale)
+    with app.test_request_context(), force_locale('fr'):
+        html = render_template('curriculum/lessons/collocation_pairs.html', lesson=lesson, course_practice=True)
+    page = BeautifulSoup(html, 'html.parser')
+    assert page.select_one('.cp-instruction-title').get_text(strip=True) == heading
 
 
 def test_image_catalogs_compile_from_sources_alone(tmp_path: Path) -> None:

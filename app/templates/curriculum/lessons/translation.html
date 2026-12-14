@@ -45,7 +45,7 @@
       <article class="lesson-shell__card translation-item" id="tr-item-{{ item_idx }}"
                data-index="{{ item_idx }}">
         <header class="translation-item__head">
-          <span class="translation-item__label">{{ lesson_text(lesson, _('Переведите на английский.'), 'Translate into English.') }}</span>
+          <span class="translation-item__label">{{ lesson_text(lesson, 'Переведите на английский.', 'Translate into English.') }}</span>
         </header>
         <div class="translation-source-card">
           <span class="translation-source-label">{{ _('Русский') }}</span>
@@ -73,7 +73,7 @@
             id="tr-answer-{{ item_idx }}"
             data-index="{{ item_idx }}"
             rows="2"
-            placeholder="{{ lesson_text(lesson, _('Напишите на английском…'), 'Write in English…') }}"
+            placeholder="{{ lesson_text(lesson, 'Напишите на английском…', 'Write in English…') }}"
             autocomplete="off"
             autocorrect="off"
             spellcheck="false"></textarea>
@@ -339,7 +339,7 @@ function _showReviewChoice(idx, value, res) {
   panel.append(open);
   open.addEventListener('click', () => {
     const criteria = document.createElement('p');
-    criteria.textContent = '{{ lesson_text(lesson, _("Сверьте участников и действия, числа и отрицания, время и стиль. Другая формулировка сама по себе не ошибка."), 'Check people and actions, numbers and negatives, tense and tone. Different wording can still be correct.') }}';
+    criteria.textContent = '{{ lesson_text(lesson, "Сверьте участников и действия, числа и отрицания, время и стиль. Другая формулировка сама по себе не ошибка.", 'Check people and actions, numbers and negatives, tense and tone. Different wording can still be correct.') }}';
     const confirm = document.createElement('button');
     confirm.type = 'button';
     confirm.className = 'btn translation-feedback__action';

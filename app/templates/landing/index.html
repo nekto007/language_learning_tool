@@ -65,11 +65,17 @@
             {{ _("Английский с первых фраз.") }}<br>{{ _("С объяснениями на русском.") }}
         </h1>
         <p class="land-hero__desc land-anim land-anim--d2">
-            {{ _("Подберём бесплатный урок под ваш уровень.") }}
+            {{ _("Подберём бесплатный урок под ваш уровень.") if show_placement else starter.message }}
         </p>
+        {% if show_placement %}
         <p class="land-hero__facts land-anim land-anim--d2" id="placement-conditions">{{ _("10 вопросов · около 2 минут · результат сразу · без регистрации") }}</p>
+        {% endif %}
         <div class="land-hero__actions land-anim land-anim--d3">
+            {% if show_placement %}
             <a href="{{ url_for('onboarding.placement_page', start=1) }}" class="land-btn land-btn--primary" aria-describedby="placement-conditions">{{ _("Проверить уровень") }}</a>
+            {% else %}
+            <a href="{{ starter.url }}" class="land-btn land-btn--primary">{{ starter.label }}</a>
+            {% endif %}
             <a href="#try-english" class="land-btn land-btn--secondary">{{ _("Попробовать одно задание") }}</a>
         </div>
         <p class="land-hero__direct land-anim land-anim--d3">
@@ -103,8 +109,14 @@
             <div id="preview-feedback" class="land-preview__feedback" role="status" aria-live="polite" hidden></div>
             <button id="preview-reset" class="land-preview__reset" type="button" hidden>{{ _("Попробовать ещё раз") }}</button>
             <noscript><p>{{ _("Ответ:") }} <strong lang="en">{{ preview.correct }}</strong>. {{ preview.explanation }}</p></noscript>
-            <p class="land-preview__next">{{ _("В курсе A1 начнёте с приветствий и знакомства. После регистрации предложим сразу перейти к первому занятию. Уровень можно изменить.") }}</p>
-            <a class="land-btn land-btn--accent" id="preview-register" rel="nofollow" href="{{ url_for('auth.register', level='A1', entry='preview') }}">{{ _("Начать курс A1") }}</a>
+            <p class="land-preview__next">
+                {% if localized %}
+                {{ _("После регистрации предложим первое занятие. Начальный уровень зависит от языка объяснений.") }}
+                {% else %}
+                {{ _("В курсе A1 начнёте с приветствий и знакомства. После регистрации предложим сразу перейти к первому занятию. Уровень можно изменить.") }}
+                {% endif %}
+            </p>
+            <a class="land-btn land-btn--accent" id="preview-register" rel="nofollow" href="{{ url_for('auth.register', level='A1', entry='preview') }}">{{ _("Начать обучение") if localized else _("Начать курс A1") }}</a>
             <p class="land-preview__note">{{ _("Пример на этой странице не сохраняется в учебный прогресс.") }}</p>
         </div>
     </section>

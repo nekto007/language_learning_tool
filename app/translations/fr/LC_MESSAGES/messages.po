@@ -11278,3 +11278,9 @@ msgstr "Mots ajoutés : %(added)s. Doublons ignorés : %(skipped)s."
 #: app/templates/words/_word_profile.html:49
 msgid "Частая ошибка"
 msgstr "Erreur fréquente"
+
+msgid "После регистрации предложим первое занятие. Начальный уровень зависит от языка объяснений."
+msgstr "Après votre inscription, nous vous proposerons une première leçon. Le niveau de départ dépend de la langue des explications."
+
+msgid "Создайте аккаунт, чтобы сохранять прогресс. Начните с A1 с объяснениями на русском или с A0 на других доступных языках."
+msgstr "Créez un compte pour enregistrer vos progrès. Commencez au niveau A1 avec des explications en russe ou au niveau A0 dans les autres langues disponibles."

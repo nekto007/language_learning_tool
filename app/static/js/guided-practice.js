@@ -1668,9 +1668,7 @@
       field.setAttribute('aria-label', full ? (window.I18N?.guided_practice_your_dictator || "Ваш диктант") : (window.I18N?.guided_practice_passing || "Пропуск") + " " + (index + 1));
       if (!full) {
         field.placeholder = '…';
-        const hint = / · (?:подсказка|hint): (.+)$/.exec(q.prompt)?.[1];
-        // Compare the raw placeholders emitted by the API.
-        if (allowHints && hint && !['Пропущенное слово', 'Missing word'].includes(hint)) hints.set(field, hint);
+        if (allowHints && q.dictation_hint) hints.set(field, q.dictation_hint);
       }
       field.value = readOnly ? (answer?.answer ?? state.answers[q.id] ?? '') : (state.answers[q.id] ?? answer?.answer ?? '');
       field.readOnly = readOnly;

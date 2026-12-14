@@ -39,12 +39,12 @@
           {% call audio_player(recording, _('Прослушать запись'), compact=true, player_id='shadow-audio',
                                rates=(75, 100), loop=true, rate_control_label=_('Скорость')) %}{% endcall %}
         </div>
-        <p>{{ lesson_text(lesson, _('Слушайте ритм и интонацию. После полного прослушивания откроется следующий шаг.'), 'Listen for rhythm and intonation. The next step opens once you finish listening.') }}</p>
+        <p>{{ lesson_text(lesson, 'Слушайте ритм и интонацию. После полного прослушивания откроется следующий шаг.', 'Listen for rhythm and intonation. The next step opens once you finish listening.') }}</p>
         <div data-shadow-coverage-slot></div>
         <button type="button" class="btn btn-primary" data-shadow-move="2" disabled>{{ _('Перейти к чтению') }}</button>
       </section>
       <section data-shadow-phase="2" {% if not shadow.draft or shadow.draft.step != 2 %}hidden{% endif %}>
-        <h2 tabindex="-1">{{ lesson_text(lesson, _('Повторяйте за диктором'), 'Speak along with the recording') }}</h2>
+        <h2 tabindex="-1">{{ lesson_text(lesson, 'Повторяйте за диктором', 'Speak along with the recording') }}</h2>
         <p>{{ _('Говорите вслух вместе с записью или с небольшим отставанием. Старайтесь сохранять ритм и интонацию.') }}</p>
         <div data-shadow-player-slot></div>
         <div class="shadow-web__reader">
@@ -72,7 +72,7 @@
         <button type="button" class="shadow-web__back" data-shadow-move="1">{{ _('Назад к прослушиванию') }}</button>
       </section>
       <section data-shadow-phase="3" {% if not shadow.draft or shadow.draft.step != 3 %}hidden{% endif %}>
-        <h2 tabindex="-1">{{ lesson_text(lesson, _('Как получилось повторить за диктором?'), 'How well did you keep up with the recording?') }}</h2>
+        <h2 tabindex="-1">{{ lesson_text(lesson, 'Как получилось повторить за диктором?', 'How well did you keep up with the recording?') }}</h2>
         <p>{{ _('Здесь нет правильных или неправильных ответов.') }}</p>
         <fieldset class="shadow-web__ratings">
           <legend class="visually-hidden">{{ _('Самооценка') }}</legend>
