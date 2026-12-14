@@ -94,14 +94,12 @@ def enroll_word(word_id):
     word = db.session.get(CollectionWords, word_id)
     if word is None:
         raise NativeLessonError('not_found', 404)
-    from app.words.translations import dictionary_word_available
+    from app.words.translations import word_translation
 
-    if not (word.english_word or '').strip() or not (word.russian_word or '').strip():
-        raise NativeLessonError('unsupported_word', 422)
-    if not dictionary_word_available(word_id, current_user.id):
-        raise NativeLessonError('unsupported_word', 422)
     try:
-        _lock_user()
+        locale = _lock_user()
+        if not (word.english_word or '').strip() or not word_translation(word, locale):
+            raise NativeLessonError('unsupported_word', 422)
         owned = UserWord.get_or_create(current_user.id, word_id)
         owned.srs_excluded = False
         db.session.flush()
@@ -109,6 +107,9 @@ def enroll_word(word_id):
         ensure_word_in_default_deck(current_user.id, word_id, owned.id)
         db.session.commit()
         return jsonify(success=True, word_id=word_id, in_study=True)
+    except NativeLessonError:
+        db.session.rollback()
+        raise
     except Exception:
         db.session.rollback()
         current_app.logger.exception('Native word enrollment failed user=%s word=%s', current_user.id, word_id)

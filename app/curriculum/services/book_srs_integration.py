@@ -4,7 +4,6 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from app.words.translations import available_word_ids, dictionary_word_available, learner_word_locale
 from app.curriculum.book_courses import BookCourse, BookCourseEnrollment
 from app.curriculum.daily_lessons import DailyLesson, LessonCompletionEvent, SliceVocabulary
 from app.srs.constants import DEFAULT_EASE_FACTOR, LEARNED_INTERVAL_THRESHOLD, CardState
@@ -12,6 +11,10 @@ from app.srs.visibility import is_card_servable, srs_scope_filter, srs_servable_
 from app.study.models import QuizDeck, QuizDeckWord, UserCardDirection, UserWord
 from app.utils.db import db
 from app.words.models import CollectionWords, word_book_link
+from app.words.translations import (
+    BASE_LOCALE, dictionary_word_available, learner_word_locale, published_word_filter,
+    word_examples, word_locale_chain, word_translation_rows,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -183,10 +186,11 @@ class BookSRSIntegration:
         """
         result = []
         seen_word_ids = set()
+        locales = word_locale_chain(learner_word_locale(user_id))
 
         # 1. Сначала слова из текущего урока (с контекстом)
         current_lesson_words = self._get_words_from_lesson(
-            daily_lesson, user_id, filter_learned, seen_word_ids
+            daily_lesson, user_id, filter_learned, seen_word_ids, locales=locales
         )
         result.extend(current_lesson_words)
 
@@ -200,7 +204,7 @@ class BookSRSIntegration:
             if book_id:
                 book_words = self._get_words_from_book(
                     book_id, user_id, filter_learned, seen_word_ids,
-                    limit=target_count - len(result)
+                    limit=target_count - len(result), locales=locales
                 )
                 result.extend(book_words)
 
@@ -211,7 +215,7 @@ class BookSRSIntegration:
 
     def _get_words_from_book(self, book_id: int, user_id: int,
                              filter_learned: bool, seen_word_ids: set,
-                             limit: int = 10) -> List[Dict[str, Any]]:
+                             limit: int = 10, *, locales: tuple[str, ...] = (BASE_LOCALE,)) -> List[Dict[str, Any]]:
         """
         Получает незнакомые слова из всей книги через word_book_link.
         Слова отсортированы по частоте (самые частые первыми).
@@ -223,6 +227,9 @@ class BookSRSIntegration:
             .filter(word_book_link.c.book_id == book_id)
             .order_by(word_book_link.c.frequency.desc())
         )
+
+        if locales[0] != BASE_LOCALE:
+            query = query.filter(published_word_filter(CollectionWords.id, locales))
 
         result = []
         for word, frequency in query.all():
@@ -249,21 +256,18 @@ class BookSRSIntegration:
         return result
 
     def _get_words_from_lesson(self, lesson: DailyLesson, user_id: int,
-                               filter_learned: bool, seen_word_ids: set) -> List[Dict[str, Any]]:
+                               filter_learned: bool, seen_word_ids: set, *,
+                               locales: tuple[str, ...] = (BASE_LOCALE,)) -> List[Dict[str, Any]]:
         """
         Получает незнакомые слова из конкретного урока.
         Обновляет seen_word_ids чтобы избежать дубликатов.
         """
-        vocabulary_entries = (
-            SliceVocabulary.query
-            .filter_by(daily_lesson_id=lesson.id)
-            .join(CollectionWords)
-            .order_by(SliceVocabulary.frequency_in_slice.desc())
-            .all()
-        )
+        query = SliceVocabulary.query.filter_by(daily_lesson_id=lesson.id).join(CollectionWords)
+        if locales[0] != BASE_LOCALE:
+            query = query.filter(published_word_filter(CollectionWords.id, locales))
 
         result = []
-        for entry in vocabulary_entries:
+        for entry in query.order_by(SliceVocabulary.frequency_in_slice.desc()).all():
             # Пропускаем уже добавленные слова
             if entry.word_id in seen_word_ids:
                 continue
@@ -289,13 +293,13 @@ class BookSRSIntegration:
                                  daily_lesson: DailyLesson) -> List[Dict[str, Any]]:
         """Создает или получает SRS карточки для слов с контекстом"""
         cards_with_context = []
-        available = available_word_ids(
-            (entry['word'].id for entry in word_data_list), learner_word_locale(user_id),
-        )
+        locale = learner_word_locale(user_id)
+        translations = word_translation_rows((entry['word'].id for entry in word_data_list), locale)
 
         for word_data in word_data_list:
             word = word_data['word']
-            if word.id not in available:
+            translation = translations.get(word.id)
+            if locale != BASE_LOCALE and translation is None:
                 continue
             context = word_data.get('context')
             unit_type = word_data.get('unit_type')
@@ -312,8 +316,14 @@ class BookSRSIntegration:
             rus_eng_card = self._get_or_create_card_direction(user_word, 'rus-eng')
 
             # Store cards with context and pedagogical metadata
-            cards_with_context.append({'card': eng_rus_card, 'context': context, 'unit_type': unit_type, 'note': note})
-            cards_with_context.append({'card': rus_eng_card, 'context': context, 'unit_type': unit_type, 'note': note})
+            presentation = {
+                'context': context, 'unit_type': unit_type, 'note': note,
+                'translation': translation.translation if translation else word.russian_word,
+                'examples': word_examples(word, locale, translation),
+            }
+            cards_with_context.extend(
+                {'card': card, **presentation} for card in (eng_rus_card, rus_eng_card)
+            )
 
         return cards_with_context
 
@@ -387,12 +397,14 @@ class BookSRSIntegration:
             context = item.get('context')
             word = card.user_word.word
 
+            translation = item.get('translation', word.russian_word)
+
             # Определяем front и back согласно направлению
             if card.direction == 'eng-rus':
                 front = word.english_word
-                back = word.russian_word
+                back = translation
             else:  # rus-eng
-                front = word.russian_word
+                front = translation
                 back = word.english_word
 
             # Determine phase from state (not repetitions — a lapsed card has repetitions=0 but state=REVIEW)
@@ -404,7 +416,7 @@ class BookSRSIntegration:
                 phase = 'review'
 
             # Get examples, but filter out Anki templates (contain {{ }})
-            examples = getattr(word, 'sentences', None)
+            examples = item.get('examples', word.sentences)
             if examples and '{{' in examples:
                 examples = None  # Skip Anki template syntax
 
@@ -422,7 +434,7 @@ class BookSRSIntegration:
                 # Full word data for vocabulary template
                 'word_id': word.id,
                 'lemma': word.english_word,
-                'translation': word.russian_word,
+                'translation': translation,
                 'part_of_speech': getattr(word, 'part_of_speech', None),
                 'level': getattr(word, 'level', None),
                 'transcription': getattr(word, 'transcription', None),

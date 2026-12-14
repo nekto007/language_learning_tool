@@ -80,3 +80,26 @@ def test_word_csv_validation(admin_client, course_word):
     assert 'Заполните перевод' in upload(admin_client, csv_row(course_word, '')).text
     assert 'Слово повторяется' in upload(admin_client, csv_row(course_word, 'un'), csv_row(course_word, 'deux')).text
     assert WordTranslation.query.count() == 0
+
+
+def test_russian_enrollment_restores_authored_gloss_after_localized_csv(admin_client, course_word, test_user, db_session):
+    from app.curriculum.services.vocabulary_enrollment import enroll_vocabulary
+    from app.study.models import UserWord
+
+    lesson = Lessons.query.filter_by(type='vocabulary').one()
+    lesson.content = {'words': [{'english': 'syllable', 'russian': 'слог'}]}
+    db_session.flush()
+    preview = upload(admin_client, ['', 'syllable', 'noun', 'слог', '', 'syllabe', '', ''])
+    assert preview.status_code == 200
+    token = BeautifulSoup(preview.text, 'html.parser').select_one('input[name=preview_token]')['value']
+    assert admin_client.post(ROOT, data={
+        'locale': 'fr-FR', 'scope': 'A0', 'action': 'apply', 'preview_token': token,
+    }).status_code == 302
+    word = CollectionWords.query.filter_by(english_word='syllable').one()
+    assert WordTranslation.query.filter_by(word_id=word.id, locale='fr-FR').one().translation == 'syllabe'
+    counts, _ = enroll_vocabulary(test_user.id, lesson, {'syllable': 'new'})
+    assert counts['new'] == 1
+    assert word.russian_word == 'слог'
+    assert {card.direction for card in UserWord.query.filter_by(
+        user_id=test_user.id, word_id=word.id,
+    ).one().directions} == {'eng-rus', 'rus-eng'}

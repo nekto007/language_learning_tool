@@ -46,21 +46,24 @@ def _answer_variants(text: Optional[str]) -> Set[str]:
 
 
 def deck_quiz_word_filter(locale: str) -> ColumnElement:
-    if locale != BASE_LOCALE:
-        return and_(not_blank(CollectionWords.english_word),
-                    published_word_filter(QuizDeckWord.word_id, word_locale_chain(locale)))
+    dictionary_gloss = (
+        not_blank(CollectionWords.russian_word) if locale == BASE_LOCALE else
+        published_word_filter(QuizDeckWord.word_id, word_locale_chain(locale))
+    )
     return or_(
-        and_(QuizDeckWord.word_id.is_not(None), not_blank(CollectionWords.english_word),
-             not_blank(CollectionWords.russian_word)),
-        and_(not_blank(QuizDeckWord.custom_english), not_blank(QuizDeckWord.custom_russian)),
+        and_(QuizDeckWord.word_id.is_not(None), not_blank(CollectionWords.english_word), dictionary_gloss),
+        and_(QuizDeckWord.word_id.is_(None) if locale != BASE_LOCALE else True,
+             not_blank(QuizDeckWord.custom_english), not_blank(QuizDeckWord.custom_russian)),
     )
 
 
 def _quiz_words(words: Sequence[CollectionWords], translations: dict) -> list:
     return [
-        SimpleNamespace(id=word.id, english_word=word.english_word, russian_word=translations[word.id].translation,
-                        get_download=word.get_download, listening=word.listening)
-        for word in words if word.id in translations
+        word if word.id is None else SimpleNamespace(
+            id=word.id, english_word=word.english_word, russian_word=translations[word.id].translation,
+            get_download=word.get_download, listening=word.listening,
+        )
+        for word in words if word.id is None or word.id in translations
     ]
 
 

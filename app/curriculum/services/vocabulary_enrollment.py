@@ -9,6 +9,7 @@ from app.srs.constants import EASY_INTERVAL
 from app.study.deck_utils import ensure_word_in_default_deck
 from app.study.models import UserCardDirection, UserWord
 from app.utils.db import db
+from app.utils.db_utils import not_blank
 from app.utils.time_utils import day_to_naive_utc
 from app.words.models import CollectionWords
 from app.words.translations import learner_word_locale, word_translations
@@ -82,6 +83,16 @@ def enroll_vocabulary(
                     db.session.add(word)
             except IntegrityError:
                 word = CollectionWords.query.filter_by(english_word=term).one()
+        if locale == BASE_LOCALE and not (word.russian_word or '').strip():
+            authored_gloss = translations[term].strip()
+            if not authored_gloss:
+                continue
+            # The dictionary is shared by learners. Fill the missing gloss
+            # without overwriting one published while this lesson was open.
+            CollectionWords.query.filter(
+                CollectionWords.id == word.id,
+                or_(CollectionWords.russian_word.is_(None), ~not_blank(CollectionWords.russian_word)),
+            ).update({CollectionWords.russian_word: authored_gloss}, synchronize_session='fetch')
         uw = UserWord.get_or_create(user_id, word.id)
         # SRS grading locks direction rows before updating the parent status.
         # Re-read both in that order, including a grade from another device.

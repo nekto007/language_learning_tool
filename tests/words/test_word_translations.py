@@ -154,3 +154,29 @@ def test_untranslated_word_cannot_be_added_from_reader_or_deck(authenticated_cli
     test_user.explanation_locale = 'ru'
     db_session.commit()
     assert DeckService.add_bulk_words_to_deck(quiz_deck.id, test_user.id, [word.id]) == (1, 0)
+
+
+def test_custom_only_deck_remains_playable_in_both_quiz_modes(
+    authenticated_client, test_user, db_session, quiz_deck_custom_words,
+):
+    from app.daily_plan.linear.slots.srs_slot import _count_user_deck_quiz_words
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    untranslated = CollectionWords(english_word='untranslated-dictionary-entry', russian_word='словарное')
+    db_session.add(untranslated)
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    db_session.add(QuizDeckWord(
+        deck_id=quiz_deck_custom_words.id, word_id=untranslated.id, order_index=2,
+        custom_english='untranslated-dictionary-entry', custom_russian='переопределение',
+    ))
+    db_session.commit()
+    assert _count_user_deck_quiz_words(test_user.id, db) == 2
+
+    for source in (f'deck&deck_id={quiz_deck_custom_words.id}', 'linear_plan_deck_quiz'):
+        response = authenticated_client.get(f'/study/api/get-quiz-questions?count=4&source={source}')
+        assert response.status_code == 200
+        questions = response.json['questions']
+        assert len(questions) == 4
+        assert all(question['word_id'] is None for question in questions)
+        assert {q['text'] for q in questions} == {'custom1', 'custom2', 'кастом1', 'кастом2'}

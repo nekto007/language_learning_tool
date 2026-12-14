@@ -15,6 +15,7 @@ from app.api.native_lessons import NativeLessonError, native_error, plain, priva
 from app.study.models import StudySettings
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
+from app.words.translations import BASE_LOCALE, learner_word_locale
 
 api_native_srs = Blueprint('api_native_srs', __name__)
 api_native_srs.after_request(private_response)
@@ -52,9 +53,11 @@ def _day():
     return get_user_local_date(current_user.id, db).isoformat()
 
 
-def _lock_user():
+def _lock_user() -> str:
     from app.auth.models import User
-    db.session.query(User.id).filter(User.id == current_user.id).with_for_update().one()
+
+    user = User.query.filter_by(id=current_user.id).populate_existing().with_for_update().one()
+    return user.explanation_locale or BASE_LOCALE
 
 
 def _run():
@@ -262,12 +265,16 @@ def start_srs():
         except NativeLessonError as error: guard_error = error
         if guard_error is not None and guard_error.code == 'access_denied': raise guard_error
         day = _day()
+        prepared_locale = learner_word_locale(current_user.id)
         items = []
         if guard_error is None:
             items = _pool(include_phrases=True) if include_phrases else _pool()
-        _lock_user()
+        locale = _lock_user()
+        if guard_error is None and locale != prepared_locale:
+            raise NativeLessonError('srs_changed', 409)
         run = _run()
-        if run and run.study_day == day and run.state.get('lesson_id') is None:
+        if (run and run.study_day == day and run.state.get('lesson_id') is None
+                and run.state.get('word_locale', BASE_LOCALE) == locale):
             if (run.state['start_id'] == data['request_id'] and run.state['complete']) or (not run.state['complete'] and guard_error is None):
                 if not include_phrases and run.state.get('reader_phrases') and any(
                     item.get('phrase_id') for item in run.state['queue']
@@ -288,7 +295,7 @@ def start_srs():
         run.session_id, run.study_day = session.id, day
         state = {'start_id': data['request_id'], 'queue': queue, 'step': 0, 'reviewed': 0,
                  'remembered': 0, 'complete': False, 'xp_earned': 0, 'notice': None,
-                 'reader_phrases': include_phrases, **_round_metadata(queue)}
+                 'reader_phrases': include_phrases, 'word_locale': locale, **_round_metadata(queue)}
         run.state = state
         if not queue: _finish(run, state)
         run.state, run.updated_at = state, datetime.now(UTC)
@@ -378,9 +385,10 @@ def grade_srs():
         except NativeLessonError as error: guard_error = error
         if guard_error is not None and guard_error.code == 'access_denied': raise guard_error
         day = _day()
-        _lock_user()
+        locale = _lock_user()
         run = _run()
-        if run is None or run.session_id != data['session_id'] or run.study_day != day or run.state.get('lesson_id') is not None:
+        if (run is None or run.session_id != data['session_id'] or run.study_day != day
+                or run.state.get('lesson_id') is not None or run.state.get('word_locale', BASE_LOCALE) != locale):
             raise NativeLessonError('srs_changed', 409)
         state = deepcopy(run.state)
         if state.get('last_step') == data['step']:

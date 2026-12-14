@@ -60,8 +60,8 @@ def _build_display_cards_from_content(content: dict) -> list[dict]:
     for idx, card in enumerate(cards):
         if not isinstance(card, dict):
             continue
-        front = (card.get('front') or card.get('english') or '').strip()
-        back = (card.get('back') or card.get('russian') or '').strip()
+        front = (card.get('front') or card.get('english') or card.get('word') or '').strip()
+        back = (card.get('back') or card.get('russian') or card.get('translation') or '').strip()
         if not front or not back:
             continue
 
@@ -364,6 +364,7 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
     if names:
         conditions.append(func.lower(func.trim(CollectionWords.english_word)).in_(names))
     candidates = CollectionWords.query.filter(or_(*conditions)).all() if conditions else []
+    available = word_translation_rows((word.id for word in candidates), locale)
     by_id = {word.id: word for word in candidates}
     by_name = {}
     for word in sorted(candidates, key=lambda word: (word.id not in linked_ids, word.id)):
@@ -379,13 +380,15 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
         # Its authored Russian card keeps the original display-only behavior.
         if v2 and locale == BASE_LOCALE and word is not None and word.russian_word is None and name:
             word = None
-        if word is not None:
+        if word is not None and (locale == BASE_LOCALE or word.id in available):
             if word.id not in seen_words:
                 words.append(word)
                 seen_words.add(word.id)
-        elif name and name not in seen_missing:
-            missing.append(card)
-            seen_missing.add(name)
+        else:
+            display_name = name or (word.english_word.casefold() if word is not None else '')
+            if display_name and display_name not in seen_missing:
+                missing.append(card if name else {**card, 'front': word.english_word})
+                seen_missing.add(display_name)
     return words, _build_display_cards_from_content({'cards': missing}), content
 
 
@@ -463,7 +466,7 @@ def render_card_lesson(lesson):
         cards_list = _build_cards_for_words(
             word_objects, current_user.id, activate_srs=True, locale=locale,
         )
-    if locale == BASE_LOCALE:
+    if lesson_locale(lesson) == locale:
         cards_list.extend(display_cards)
 
     next_review_time = None
@@ -607,7 +610,7 @@ def card_lesson(lesson_id):
         cards_list = _build_cards_for_words(
             word_objects, current_user.id, activate_srs=True, locale=locale,
         )
-    if locale == BASE_LOCALE:
+    if lesson_locale(lesson) == locale:
         cards_list.extend(display_cards)
 
     next_review_time = None

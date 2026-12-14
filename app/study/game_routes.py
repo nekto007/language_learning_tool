@@ -573,7 +573,7 @@ def get_quiz_questions():
             reader_word, entry_id = reader_quiz_card(reader_card, deck.id)
             deck_words_query = deck_words_query.filter(QuizDeckWord.id == entry_id)
         if locale != BASE_LOCALE:
-            deck_words_query = deck_words_query.filter(published_word_filter(QuizDeckWord.word_id, word_locale_chain(locale)))
+            deck_words_query = deck_words_query.outerjoin(QuizDeckWord.word).filter(deck_quiz_word_filter(locale))
         deck_words = deck_words_query.options(joinedload(QuizDeckWord.word)).all()
 
         if not deck_words:

@@ -45,7 +45,7 @@ def _queue(lesson):
     from app.curriculum.card_service import apply_lesson_card_context
     from app.srs.counting import get_new_card_budget, is_unseen_card
     from app.study.models import UserCardDirection
-    from app.curriculum.localizations import BASE_LOCALE
+    from app.curriculum.localizations import BASE_LOCALE, lesson_locale
     from app.words.translations import learner_word_locale, word_translation_rows
 
     content = lesson.content
@@ -75,6 +75,7 @@ def _queue(lesson):
     translations = word_translation_rows((word.id for word in words), locale)
     if locale != BASE_LOCALE:
         words = [word for word in words if word.id in translations]
+    if lesson_locale(lesson) != locale:
         missing = []
     budget, _ = get_new_card_budget(current_user.id, db)
     cards = _build_cards_for_words(words, current_user.id, activate_srs=budget > 0) + missing
