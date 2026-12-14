@@ -1,0 +1,9 @@
+{% macro gap_message(gap, language) -%}
+  {% if gap.completed_translated and gap.completed_level -%}
+    {{ _('Поздравляем, %(completed_level)s пройден! Уровень %(level)s на %(language)s скоро появится.', completed_level=gap.completed_level, level=gap.level, language=language) }}
+  {%- elif gap.completed_translated -%}
+    {{ _('Поздравляем, ты прошёл все доступные уроки! Уровень %(level)s на %(language)s скоро появится.', level=gap.level, language=language) }}
+  {%- else -%}
+    {{ _('Твой уровень %(level)s пока недоступен на %(language)s.', level=gap.level, language=language) }}
+  {%- endif %}
+{%- endmacro %}

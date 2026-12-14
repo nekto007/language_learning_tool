@@ -32,7 +32,7 @@ from app.admin.services.curriculum_translation_batch import apply_translation_ba
 from app.admin.services.curriculum_v2_import import lock_curriculum_level
 from app.admin.utils.decorators import admin_required
 from app.curriculum.localizations import BASE_LOCALE
-from app.curriculum.models import CourseAudioAsset, ExplanationLocale, Module
+from app.curriculum.models import CourseAudioAsset, ExplanationLocale, LevelTranslationInterest, Module
 from app.curriculum.transfer_models import CourseTransferBatch
 from app.utils.db import db
 
@@ -122,9 +122,14 @@ def observation() -> Response:
     if period not in PERIODS or (locale and locale not in locales):
         abort(400)
     report = observe_level(level.id, period, locale) if level else None
+    counts = db.session.query(
+        LevelTranslationInterest.locale, LevelTranslationInterest.level_code, db.func.count(),
+    ).group_by(LevelTranslationInterest.locale, LevelTranslationInterest.level_code).order_by(
+        LevelTranslationInterest.locale, LevelTranslationInterest.level_code,
+    ).all()
     response = make_response(render_template(
         'admin/course_v2/observation.html', levels=levels, level=level, periods=PERIODS, period=period,
-        locales=locales, locale=locale, report=report, workspace_step='observation',
+        locales=locales, locale=locale, report=report, translation_interest=counts, workspace_step='observation',
     ))
     response.cache_control.private = True
     response.cache_control.no_store = True

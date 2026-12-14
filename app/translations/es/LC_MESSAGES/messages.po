@@ -11312,3 +11312,33 @@ msgstr "Grupo anterior"
 msgid "Следующая группа"
 msgstr "Grupo siguiente"
 
+#: app/templates/components/_locale_gap_message.html:3
+#, python-format
+msgid "Поздравляем, %(completed_level)s пройден! Уровень %(level)s на %(language)s скоро появится."
+msgstr "¡Enhorabuena, has completado el nivel %(completed_level)s! El nivel %(level)s estará disponible pronto en %(language)s."
+
+#: app/templates/components/_locale_gap_message.html:5
+#, python-format
+msgid "Поздравляем, ты прошёл все доступные уроки! Уровень %(level)s на %(language)s скоро появится."
+msgstr "¡Enhorabuena, has completado todas las lecciones disponibles! El nivel %(level)s estará disponible pronto en %(language)s."
+
+#: app/templates/components/_locale_gap_message.html:7
+#, python-format
+msgid "Твой уровень %(level)s пока недоступен на %(language)s."
+msgstr "Tu nivel %(level)s aún no está disponible en %(language)s."
+
+#: app/templates/partials/unified_daily_plan.html:259
+msgid "Пока можешь повторять слова."
+msgstr "Mientras tanto, puedes repasar vocabulario."
+
+#: app/templates/partials/unified_daily_plan.html:267
+msgid "Сообщить, когда будет готов"
+msgstr "Avísame cuando esté listo"
+
+#: app/templates/partials/unified_daily_plan.html:260
+msgid "Записали! Как только уровень будет готов, он появится здесь, в плане."
+msgstr "¡Anotado! En cuanto el nivel esté listo, aparecerá aquí, en tu plan."
+
+#: app/templates/partials/unified_daily_plan.html:275
+msgid "Вернуть русские объяснения"
+msgstr "Volver a las explicaciones en ruso"

@@ -3,6 +3,7 @@ import threading
 import time
 from typing import Any
 
+from babel import Locale
 from babel.dates import format_interval
 from flask_babel import format_date, get_locale, gettext
 from flask import Blueprint, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, session, url_for
@@ -1110,6 +1111,20 @@ def _render_unified_dashboard(tz: str):
     from app.daily_plan.service import compute_day_secured_from_activity, write_secured_at
     _day_secured = compute_day_secured_from_activity(unified_plan, plan_completion)
     unified_plan['day_secured'] = _day_secured
+    locale_gap = None
+    gap_language = None
+    gap_subscribed = False
+    if unified_plan.get('locale_gap'):
+        from app.curriculum.models import LevelTranslationInterest
+        from app.daily_plan.linear.progression import find_locale_gap
+        from app.utils.i18n import CATALOGS
+
+        locale_gap = find_locale_gap(current_user.id, db)
+        if locale_gap:
+            gap_language = Locale.parse(CATALOGS[locale_gap.locale]).get_language_name()
+            gap_subscribed = db.session.get(
+                LevelTranslationInterest, (current_user.id, locale_gap.locale, locale_gap.level),
+            ) is not None
     _secured_date = None
     if _day_secured:
         # DP-003: the plan_date must be the STUDY day (02:00 local), not the
@@ -1352,6 +1367,9 @@ def _render_unified_dashboard(tz: str):
         'words/dashboard_unified.html',
         study_start=study_start,
         unified_plan=unified_plan,
+        locale_gap=locale_gap,
+        gap_language=gap_language,
+        gap_subscribed=gap_subscribed,
         next_day=next_day,
         telegram_hour=telegram_hour,
         offer_telegram_link=offer_telegram_link,
