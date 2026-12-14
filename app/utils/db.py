@@ -1,46 +1,6 @@
-from collections.abc import Iterator
-from contextlib import contextmanager
-
-from flask import g
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import event
-from sqlalchemy.orm import Session
 
 db = SQLAlchemy()
-
-
-@contextmanager
-def discard_trial_writes() -> Iterator[None]:
-    """Run a computation against a savepoint and discard its staged changes."""
-    session = db.session()
-    savepoint = session.begin_nested()
-    commit_attempted = False
-    previous_cache = getattr(g, '_request_cache', None)
-    g._request_cache = {}
-
-    def reject_commit(session: Session) -> None:
-        nonlocal commit_attempted
-        # A helper may release its own savepoint, but must not release this
-        # boundary or commit its parent transaction.
-        if not session.in_nested_transaction() or session.get_nested_transaction() is savepoint:
-            commit_attempted = True
-            raise RuntimeError('Commit during rollback-only computation')
-
-    event.listen(session, 'before_commit', reject_commit)
-    try:
-        yield
-        if commit_attempted:
-            raise RuntimeError('Commit during rollback-only computation')
-    finally:
-        event.remove(session, 'before_commit', reject_commit)
-        try:
-            savepoint.rollback()
-        finally:
-            if previous_cache is None:
-                g.pop('_request_cache', None)
-            else:
-                g._request_cache = previous_cache
-
 
 # word_book_link is now defined in app/words/models.py (after models are loaded)
 # Re-export here for backward compatibility

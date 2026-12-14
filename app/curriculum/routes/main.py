@@ -15,7 +15,7 @@ from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.lesson_urls import canonical_plan_url
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.security import lesson_or_404, require_lesson_access, visible_modules
-from app.utils.db import db, discard_trial_writes
+from app.utils.db import db
 
 logger = logging.getLogger(__name__)
 
@@ -565,15 +565,6 @@ def _plan_entry_redirect(lesson: Lessons, *, completed: bool) -> Response | None
             return None
 
     tz = get_user_timezone_name(current_user.id, db.session)
-    if request.method == 'HEAD':
-        from app.study.models import StudySettings
-
-        # Prepare SRS defaults without the settings getter's usual commit.
-        try:
-            with db.session.begin_nested():
-                StudySettings.get_settings(current_user.id, commit_if_created=False)
-        except IntegrityError:
-            StudySettings.get_settings(current_user.id, commit_if_created=False)
     plan = get_daily_plan_unified(current_user.id, tz=tz)
     member = plan_lesson_slot(plan, lesson.id)
     summary = get_daily_summary(current_user.id, tz=tz)
@@ -620,12 +611,7 @@ def lesson_by_id(lesson_id: int) -> Response | str:
         lesson_or_404(lesson_id)
         return _learn_slash_redirect()
 
-    if request.method == 'HEAD':
-        # Access and redirect resolution can stage placement changes and plan
-        # snapshots. Use their result for HEAD, then discard the staged changes.
-        with discard_trial_writes():
-            return _lesson_page(lesson_id)
-    if request.method == 'GET':
+    if request.method in ('GET', 'HEAD'):
         return _lesson_page(lesson_id)
     if is_admin_lesson_preview():
         abort(405)
@@ -667,11 +653,6 @@ def _lesson_page_redirect(lesson: Lessons) -> Response | None:
 @require_lesson_access
 def _render_lesson_by_id(lesson_id: int) -> Response | str:
     """Прямой рендер урока: /learn/{lesson_id}/"""
-    if request.method == 'HEAD':
-        response = Response()
-        response.automatically_set_content_length = False
-        return response
-
     from app.curriculum.routes.card_lessons import render_card_lesson
     from app.curriculum.routes.grammar_quiz_lessons import (
         render_final_test_results,
@@ -700,12 +681,17 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
     )
 
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
-    page_request = request.method == 'GET'
+    page_request = request.method in ('GET', 'HEAD')
     preview = is_admin_lesson_preview()
+    content_required_types = {'vocabulary', 'flashcards', 'grammar', 'matching', 'text', 'reading',
+                              'listening_immersion', 'quiz', 'ordering_quiz', 'translation_quiz', 'listening_quiz',
+                              'dialogue_completion_quiz', 'listening_immersion_quiz', 'final_test'}
     if page_request and not lesson.content:
         from app.curriculum.constants import is_objective_practice
-        if lesson.type == 'final_test' or is_objective_practice(lesson):
-            return render_template('curriculum/lessons/empty_content.html', lesson=lesson)
+        v2 = lesson.module.curriculum_version == 2
+        if lesson.type == 'final_test' or is_objective_practice(lesson) or (v2 and lesson.type in content_required_types):
+            status = 422 if v2 else 200
+            return make_response(render_template('curriculum/lessons/empty_content.html', lesson=lesson), status)
     if page_request and lesson.type == 'final_test':
         if not preview and request.args.get('lesson_result') == '1':
             return render_final_test_results(lesson)
@@ -828,10 +814,6 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
         return redirect('/learn/')
 
     # Validate that lesson has content before rendering (card lessons may use collection_id)
-    content_required_types = {'vocabulary', 'flashcards', 'grammar', 'matching', 'text',
-                              'reading', 'listening_immersion', 'quiz', 'ordering_quiz',
-                              'translation_quiz', 'listening_quiz', 'dialogue_completion_quiz',
-                              'listening_immersion_quiz', 'final_test'}
     if lesson.type in content_required_types and not lesson.content:
         logger.warning(f"Lesson {lesson.id} ({lesson.type}) has no content")
         return render_template('curriculum/lessons/empty_content.html', lesson=lesson)

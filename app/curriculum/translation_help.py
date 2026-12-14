@@ -178,8 +178,8 @@ def open_legacy_help(lesson: Any, index: int, token: Any) -> dict[str, Any]:
     if row is None:
         raise NativeLessonError('lesson_changed', 409)
     state = row.state
-    row.state = {**state, 'opened': sorted(set(state['opened']) | {index}),
-                 'hints': sorted(set(state['hints']) | ({index} if index not in state['first'] else set()))}
+    row.record_activity({**state, 'opened': sorted(set(state['opened']) | {index}),
+                         'hints': sorted(set(state['hints']) | ({index} if index not in state['first'] else set()))})
     db.session.commit()
     return hint
 
@@ -189,7 +189,7 @@ def mark_legacy_check(lesson: Any, index: int, token: Any) -> None:
 
     row = _legacy_round(lesson, token, create=True)
     if row is not None and index not in row.state['first']:
-        row.state = {**row.state, 'first': [*row.state['first'], index]}
+        row.record_activity({**row.state, 'first': [*row.state['first'], index]})
         db.session.commit()
 
 

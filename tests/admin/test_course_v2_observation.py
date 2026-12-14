@@ -1,22 +1,23 @@
 """Metrics and access checks through the course v2 admin routes."""
 
 # ruff: noqa: RUF001
-from datetime import timedelta
+from datetime import UTC, timedelta
+from uuid import uuid4
 
+import pytest
 from bs4 import BeautifulSoup
 from flask import g
 from flask_jwt_extended import create_access_token
 from sqlalchemy import event
 
-from app.admin.services.course_v2_observation import utc_now
+from app.admin.services.course_v2_observation import observe_level, utc_now
 from app.auth.models import User
 from app.curriculum.models import (
     CEFRLevel, CourseLessonCompletion, CourseLessonOpen, ExplanationLocale, LessonAttempt, LessonFeedback,
     LessonProgress, Lessons, Module,
 )
-from app.daily_plan.models import DailyChallenge, DailyPlanLog
+from app.curriculum.web_practice_round import WebPracticeRound
 from app.feedback.models import Feedback
-from app.study.models import StudySession, StudySettings
 from app.utils.db import db
 
 ROOT = '/admin/course-v2'
@@ -227,63 +228,87 @@ def test_v2_openings_from_web_and_native_before_submission(app, db_session):
     assert CourseLessonCompletion.query.filter_by(user_id=native_user.id, lesson_id=lesson.id).one()
 
 
-def test_head_does_not_open_or_refresh_a_course_card_lesson(app, db_session) -> None:
+def test_head_of_missing_exam_result_redirects_without_recording_an_open(app, db_session) -> None:
+    lesson, = _level(db_session, 'A0', 0, [('final_test',)])
+    learner = _learner(db_session, 'head-reader', utc_now())
+    learner.curriculum_version = 2
+    learner.course_entry_module_id = lesson.module_id
+    db_session.commit()
+
+    url = f'/learn/{lesson.id}/'
+    with app.test_client() as web:
+        with web.session_transaction() as session:
+            session['_user_id'] = learner.get_id()
+        for request_method in (web.head, web.get):
+            response = request_method(f'{url}?lesson_result=1')
+            assert (response.status_code, response.location) == (302, url)
+        assert CourseLessonOpen.query.filter_by(user_id=learner.id).count() == 0
+
+
+@pytest.mark.parametrize('kind', ['quiz', 'final_test', 'matching'])
+def test_unavailable_lesson_does_not_count_as_open(app, db_session, kind: str) -> None:
+    lesson, = _level(db_session, 'A0', 0, [(kind,)])
+    lesson.content = {}
+    learner = _learner(db_session, 'unavailable-lesson', utc_now())
+    learner.curriculum_version = 2
+    learner.course_entry_module_id = lesson.module_id
+    db_session.commit()
+
+    with app.test_client() as web:
+        with web.session_transaction() as session:
+            session['_user_id'] = learner.get_id()
+        response = web.get(f'/learn/{lesson.id}/')
+    assert 'Содержимое урока недоступно' in response.text
+    assert CourseLessonOpen.query.filter_by(user_id=learner.id).count() == 0
+    assert LessonProgress.query.filter_by(user_id=learner.id).count() == 0
+    assert response.status_code == 422
+    report = observe_level(lesson.module.level_id, '7', None)
+    assert [count for _, count, _ in report['funnel']] == [1, 1, 0, 0, 0, 0]
+    assert report['lesson_rows'][0]['counts'] is None
+
+
+def test_saved_quiz_round_refreshes_activity_and_older_rounds_count(app, db_session) -> None:
     now = utc_now()
-    card, later = _level(db_session, 'A0', 0, [('card', 'text')])
-    card.content = {'cards': [{'front': 'Hello', 'back': 'Привет'}]}
-    learner = _learner(db_session, 'head-reader', now - timedelta(days=5))
-    stale = now - timedelta(days=4)
-    learner.last_login = stale
-    learner.curriculum_version = 2
-    learner.course_entry_module_id = card.module_id
+    stale = now - timedelta(days=5)
+    lesson, = _level(db_session, 'A0', 0, [('quiz',)])
+    lesson.content = {'questions': [
+        {'type': 'multiple_choice', 'question': 'Say hello.', 'options': ['Hi', 'Bye'], 'correct': 0},
+        {'type': 'multiple_choice', 'question': 'Say goodbye.', 'options': ['Hi', 'Bye'], 'correct': 1},
+    ]}
+    active = _learner(db_session, 'active-round', stale)
+    older = _learner(db_session, 'old-round', stale)
+    active.curriculum_version = 2
+    active.course_entry_module_id = lesson.module_id
+    _opening(db_session, active, lesson, stale)
+    legacy_started_at = stale + timedelta(hours=1)
+    legacy_state = {'started_at': legacy_started_at.replace(tzinfo=UTC).isoformat()}
+    db_session.add(WebPracticeRound(id=uuid4().hex, user_id=older.id, lesson_id=lesson.id, revision='old',
+                                    progress_version='old', web_course=True, completed=False, state=legacy_state))
     db_session.commit()
 
-    url = f'/learn/{card.id}/'
+    practice = f'/curriculum/api/lesson/{lesson.id}/practice'
     with app.test_client() as web:
         with web.session_transaction() as session:
-            session['_user_id'] = learner.get_id()
-        assert web.head(url).status_code == 200
-        assert not LessonProgress.query.filter_by(user_id=learner.id).count()
-        assert web.head(f'/learn/{later.id}/').location == url
-        assert web.head(f'/curriculum/lesson/{card.id}/card').location == url
-        assert not LessonProgress.query.filter_by(user_id=learner.id).count()
-        assert not StudySession.query.filter_by(user_id=learner.id).count()
-        assert learner.last_login == stale
-
-        assert web.get(url).status_code == 200
-        progress = LessonProgress.query.filter_by(user_id=learner.id, lesson_id=card.id).one()
-        progress.last_activity = stale
+            session['_user_id'] = active.get_id()
+        document = web.get(f'{practice}?mode=course&weighted=1').json['lesson']
+        cursor = document['web_round']
+        body = {'session_token': document['session_token'], 'question_id': cursor['question_id'],
+                'step': cursor['step'], 'answer': '0'}
+        response = web.post(f'{practice}/round-check', json=body)
+        assert response.status_code == 200 and response.json['round']['result'] is None
+        row = WebPracticeRound.query.filter_by(user_id=active.id).one()
+        # A long-lived round has a stale start even after a freshly saved answer.
+        row.state = {**row.state, 'started_at': stale.replace(tzinfo=UTC).isoformat()}
         db_session.commit()
-        opened = CourseLessonOpen.query.filter_by(user_id=learner.id).count()
-        sessions = StudySession.query.filter_by(user_id=learner.id).count()
-        assert opened == 1
-        assert web.head(url).status_code == 200
-        assert progress.last_activity == stale
-        assert CourseLessonOpen.query.filter_by(user_id=learner.id).count() == opened
-        assert StudySession.query.filter_by(user_id=learner.id).count() == sessions
+        before_replay = row.state.copy()
+        assert web.post(f'{practice}/round-check', json=body).status_code == 200
+        assert row.state == before_replay
 
-
-def test_head_uses_daily_plan_redirects_without_saving_a_plan(app, db_session) -> None:
-    first, later = _level(db_session, 'A0', 0, [('text', 'text')])
-    learner = _learner(db_session, 'plan-link-check', utc_now())
-    learner.curriculum_version = 2
-    learner.course_entry_module_id = first.module_id
-    db_session.commit()
-
-    canonical = f'/learn/{first.id}/?from=linear_plan&slot=curriculum'
-    urls = [f'/learn/{lesson.id}/?from=linear_plan' for lesson in (first, later)]
-    with app.test_client() as web:
-        with web.session_transaction() as session:
-            session['_user_id'] = learner.get_id()
-        for url in urls:
-            response = web.head(url)
-            assert response.status_code == 302 and response.location == canonical
-        assert web.head(canonical).status_code == 200
-        assert not DailyPlanLog.query.filter_by(user_id=learner.id).count()
-        assert not StudySettings.query.filter_by(user_id=learner.id).count()
-        assert not DailyChallenge.query.count()
-        assert not LessonProgress.query.filter_by(user_id=learner.id).count()
-        assert not CourseLessonOpen.query.filter_by(user_id=learner.id).count()
-        for url in urls:
-            response = web.get(url)
-            assert response.status_code == 302 and response.location == canonical
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonAttempt.query.filter_by(lesson_id=lesson.id).count()
+    report = observe_level(lesson.module.level_id, '7', None)
+    counts = report['lesson_rows'][0]['counts']
+    assert (counts['started'], counts['passed'], counts['stuck'], counts['samples']) == (2, 0, 1, 0)
+    first, second = [entry['user'] for entry in report['learners']]
+    assert first['id'] == active.id and first['active_at'] >= now
+    assert second['id'] == older.id and second['active_at'] == legacy_started_at

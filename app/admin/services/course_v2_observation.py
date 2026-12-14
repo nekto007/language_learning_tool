@@ -14,6 +14,7 @@ from app.curriculum.models import (
     CEFRLevel, CourseLessonCompletion, CourseLessonOpen, LessonAttempt, LessonFeedback, LessonProgress, Lessons,
     ListeningAttempt, Module, UserWritingAttempt,
 )
+from app.curriculum.web_practice_round import WebPracticeRound
 from app.feedback.models import Feedback
 from app.utils.db import db
 
@@ -64,7 +65,7 @@ def _completions(lesson_ids: list[int]) -> Select:
                    LessonProgress.data['test_out'].as_boolean().is_not(True)))
 
 
-def _activity(lesson_ids: list[int], locale: str | None) -> CTE:
+def _activity(lesson_ids: list[int], locale: str | None, sqlite: bool) -> CTE:
     def signals(model: type, timestamp: Any, *conditions: Any) -> Select:
         return select(model.user_id, model.lesson_id, timestamp.label('active_at'),
                       cast(null(), DateTime).label('opened_at'), cast(null(), DateTime).label('completed_at'),
@@ -76,6 +77,10 @@ def _activity(lesson_ids: list[int], locale: str | None) -> CTE:
     # a submission. Completion status and dates come from the first completion log.
     opens = CourseLessonOpen
     completions = _completions(lesson_ids).subquery()
+    # Older rounds only stored their start time. Both fields use UTC ISO format.
+    round_state = WebPracticeRound.state
+    round_time = func.coalesce(round_state['last_activity_at'].as_string(), round_state['started_at'].as_string())
+    round_time = func.replace(func.replace(round_time, 'T', ' '), '+00:00', '') if sqlite else cast(round_time, DateTime)
     events = union_all(
         select(opens.user_id, opens.lesson_id, func.max(opens.opened_at).label('active_at'),
                func.min(opens.opened_at).label('opened_at'), cast(null(), DateTime).label('completed_at'),
@@ -88,6 +93,7 @@ def _activity(lesson_ids: list[int], locale: str | None) -> CTE:
         signals(LessonAttempt, func.coalesce(LessonAttempt.completed_at, LessonAttempt.started_at)),
         signals(ListeningAttempt, ListeningAttempt.created_at),
         signals(UserWritingAttempt, UserWritingAttempt.created_at),
+        signals(WebPracticeRound, round_time),
     ).subquery()
     return (select(events.c.user_id, events.c.lesson_id, func.max(events.c.active_at).label('active_at'),
                    func.min(events.c.opened_at).label('first_open'), func.min(events.c.completed_at).label('completed_at'),
@@ -210,9 +216,9 @@ def _json_rows(query: Select, sqlite: bool) -> ScalarSelect:
 
 def _metrics(lessons: list, cutoff: datetime | None, now: datetime, locale: str | None) -> tuple:
     lesson_ids = [lesson.id for lesson, *_ in lessons]
-    activity = _activity(lesson_ids, locale)
-    eligible = select(activity).where(*_since(activity.c.active_at, cutoff)).cte('active_lessons')
     sqlite = db.session.get_bind().dialect.name == 'sqlite'
+    activity = _activity(lesson_ids, locale, sqlite)
+    eligible = select(activity).where(*_since(activity.c.active_at, cutoff)).cte('active_lessons')
     dropoffs = (_json_rows(_dropoff_query(eligible, activity, lesson_ids), sqlite)
                 if len(lesson_ids) > 1 else null())
     return db.session.execute(

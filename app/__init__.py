@@ -515,16 +515,14 @@ def create_app(config_class=Config):
             is_auth = False
 
         if is_auth:
-            from app.curriculum.lesson_preview import is_admin_lesson_preview, is_lesson_head_request
+            from app.curriculum.lesson_preview import is_admin_lesson_preview
 
             if is_admin_lesson_preview():
                 return None
             now = datetime.now(UTC)
             # Update if last_login is None or older than 12 hours
-            if not is_lesson_head_request() and (
-                current_user.last_login is None
-                or now - current_user.last_login.replace(tzinfo=UTC) > timedelta(hours=12)
-            ):
+            if (current_user.last_login is None
+                    or now - current_user.last_login.replace(tzinfo=UTC) > timedelta(hours=12)):
                 current_user.last_login = now
                 db.session.commit()
 
@@ -575,10 +573,8 @@ def create_app(config_class=Config):
         if not any(endpoint.startswith(prefix) for prefix in _LESSON_ENDPOINT_PREFIXES):
             return {}
 
-        from app.curriculum.lesson_preview import is_admin_lesson_preview, is_lesson_head_request
+        from app.curriculum.lesson_preview import is_admin_lesson_preview
 
-        if is_lesson_head_request():
-            return {}
         if is_admin_lesson_preview():
             return {'admin_lesson_preview': True}
 

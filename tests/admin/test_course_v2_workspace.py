@@ -265,6 +265,30 @@ def test_incomplete_exam_preview_links_to_the_lesson_content(admin_client, admin
     assert not LessonAttempt.query.filter_by(lesson_id=lesson.id).count()
 
 
+def test_matching_preview_builds_authored_board_without_network(admin_client, admin_user) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node.js is not installed')
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    lesson = module.lessons[0]
+    lesson.type = 'matching'
+    lesson.content = {'pairs': [{'left': 'cat', 'right': 'кот'}, {'left': 'dog', 'right': 'собака'}]}
+    db.session.commit()
+
+    response = admin_client.get(f'/learn/{lesson.id}/?preview=1')
+    assert response.status_code == 200 and response.cache_control.no_store
+    page = doc(response)
+    assert "connect-src 'none'" in page.select_one('meta[http-equiv="Content-Security-Policy"]')['content']
+    script = next(script.string for script in page.find_all('script')
+                  if script.string and 'function startGame()' in script.string)
+    harness = Path(__file__).with_name('verify_matching_preview.cjs')
+    result = subprocess.run([node, str(harness)], input=script, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not CourseLessonOpen.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonAttempt.query.filter_by(lesson_id=lesson.id).count()
+
+
 def test_audio_tab_shows_legacy_audio_without_audio_url(admin_client, admin_user, course_media):
     module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
     recording = course_media / 'legacy-recording.mp3'

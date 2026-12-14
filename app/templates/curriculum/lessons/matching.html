@@ -212,6 +212,7 @@
 // Конфигурация игры
 const gameConfig = {
   lessonId: {{ lesson.id }},
+  previewWords: {{ preview_words|default(none)|tojson }},
   playAudio: {{ settings.include_audio|default(true)|tojson|safe }},
   showTranslations: {{ settings.include_translations|default(true)|tojson|safe }},
   showExamples: {{ settings.include_examples|default(true)|tojson|safe }},
@@ -335,10 +336,16 @@ async function startGame() {
       gameState.hintTimeout = null;
     }
 
+    resetBoard();
+    gameState.matchedPairs = 0;
+    gameState.moves = 0;
+    gameState.showingHint = false;
+    updateMovesCounter();
     elements.gameSetup.style.display = 'none';
 
     // Загружаем слова
     await fetchWords();
+    updateProgress();
     
     // Создаем игровое поле
     createGameBoard();
@@ -363,7 +370,13 @@ async function startGame() {
 async function fetchWords() {
   const settings = difficultySettings[gameState.difficulty];
   const requiredPairs = settings.pairs;
-  
+  if (gameConfig.previewWords) {
+    gameState.words = shuffleArray([...gameConfig.previewWords]).slice(0, requiredPairs);
+    gameState.totalPairs = gameState.words.length;
+    updatePairsCounter();
+    return;
+  }
+
   try {
     const response = await fetch(`{{ url_for('study.get_matching_words') }}?lesson_id=${gameConfig.lessonId}&count=${requiredPairs}`);
     
@@ -649,6 +662,7 @@ function startTimer() {
 
   gameState.gameStartTime = Date.now();
   gameState.gameSeconds = 0;
+  updateTimerDisplay();
 
   gameState.gameTimer = setInterval(() => {
     gameState.gameSeconds++;
@@ -667,8 +681,16 @@ function completeGame() {
   // Останавливаем таймер
   if (gameState.gameTimer) {
     clearInterval(gameState.gameTimer);
+    gameState.gameTimer = null;
   }
-  
+
+  if (gameConfig.previewWords) {
+    elements.gameContainer.style.display = 'none';
+    elements.gameSetup.style.display = '';
+    hideWordPopup();
+    return;
+  }
+
   // Воспроизводим звук успеха
   playSound(elements.successSound);
 

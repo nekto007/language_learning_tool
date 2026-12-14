@@ -400,7 +400,7 @@ def vocabulary_result(lesson_id: int) -> Response | tuple[Response, int]:
     response.cache_control.no_store = True
     return response
 
-def render_matching_lesson(lesson):
+def render_matching_lesson(lesson: Lessons) -> str | Response:
     """Рендер matching урока"""
     if lesson.type != 'matching':
         abort(400, "This is not a matching lesson")
@@ -420,20 +420,27 @@ def render_matching_lesson(lesson):
         flash('Ошибка в содержимом урока', 'error')
         return redirect('/learn/')
 
-    for pair in cleaned_content['pairs']:
-        pair['left'] = sanitize_html(pair['left'])
-        pair['right'] = sanitize_html(pair['right'])
+    pairs = cleaned_content['pairs']
+    for pair in pairs:
+        pair['left'] = sanitize_html(pair.get('left') or pair['english'])
+        pair['right'] = sanitize_html(pair.get('right') or pair['russian'])
         if 'hint' in pair:
             pair['hint'] = sanitize_html(pair['hint'])
 
     progress = learner_page_progress(lesson.id)
-
     next_lesson = get_next_lesson(lesson.id)
+    preview_words = None
+    if is_admin_lesson_preview():
+        preview_words = [
+            {'id': index, 'word': pair['left'], 'translation': pair['right'], 'explanation': pair.get('hint')}
+            for index, pair in enumerate(pairs)
+        ]
 
     return render_template(
         'curriculum/lessons/matching.html',
         lesson=lesson,
-        pairs=cleaned_content['pairs'],
+        pairs=pairs,
+        preview_words=preview_words,
         settings=cleaned_content,
         progress=retry_display_progress(progress),
         next_lesson=next_lesson

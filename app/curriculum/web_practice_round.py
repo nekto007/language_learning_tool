@@ -43,6 +43,10 @@ class WebPracticeRound(db.Model):
         db.Index('ix_web_practice_round_resume', 'user_id', 'lesson_id', 'web_course', 'completed'),
     )
 
+    def record_activity(self, state: dict) -> None:
+        """Store learner activity with its saved round, leaving replays and moderation alone."""
+        self.state = {**state, 'last_activity_at': datetime.now(UTC).isoformat()}
+
 
 def _find_round(round_id: str, lesson_id: int) -> WebPracticeRound | None:
     return (WebPracticeRound.query.filter_by(id=round_id, user_id=current_user.id, lesson_id=lesson_id)
@@ -392,7 +396,7 @@ def open_translation_help(lesson_id: int, body: object) -> dict:
         db.session.add(row)
     if 'translation_hints' in state and qid not in state['first'] and qid not in state['translation_hints']:
         state['translation_hints'].append(qid)
-    row.state = state
+    row.record_activity(state)
     db.session.commit()
     return hint
 
@@ -441,7 +445,7 @@ def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> bo
         next_state['started_at'] = sealed['started_at']
         if sealed.get('translation_help') is True and not native and not state['first']:
             next_state['translation_hints'] = []
-    row.state = next_state
+    row.record_activity(next_state)
     db.session.commit()
     return True
 
@@ -543,7 +547,7 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
         sealed.update(started_at=state['started_at'], revision=row.revision)
         state['result'] = _finish(lesson, progress, sealed, questions, state)
         row.completed = True
-    row.state = state
+    row.record_activity(state)
     db.session.commit()
     if row.completed:
         _invalidate_user_progress_cache(row.user_id)

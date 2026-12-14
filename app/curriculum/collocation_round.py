@@ -338,7 +338,7 @@ def check_round(lesson_id: int, payload: object, web_course: bool) -> dict:
         row.completed = True
     elif complete_group:
         state['index'] += 1
-    row.state = state
+    row.record_activity(state)
     db.session.commit()
     if row.completed:
         _invalidate_user_progress_cache(row.user_id)
