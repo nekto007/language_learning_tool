@@ -205,7 +205,13 @@ async function submitAfterAlertTimer() {
         setAttribute() {},
         removeAttribute() {},
     };
-    const form = { action: page.action, closest: () => section, querySelector: () => button };
+    // Like a real form with <input name="action">: the property is the input, the attribute is the URL.
+    const form = {
+        action: { name: 'action', value: 'preview' },
+        getAttribute: name => (name === 'action' ? page.action : null),
+        closest: () => section,
+        querySelector: () => button,
+    };
     const file = { name: 'translations.zip' };
     const requests = [];
     const sandbox = vm.createContext({
