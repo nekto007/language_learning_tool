@@ -11200,3 +11200,17 @@ msgstr "Writing"
 msgctxt "placement skill"
 msgid "Словарь"
 msgstr "Vocabulary"
+
+#: app/words/detail_service.py:313
+#, python-format
+msgid "Отдыхает до %(date)s"
+msgstr "Resting until %(date)s"
+
+#: app/study/routes.py:1389
+#, python-format
+msgid "Добавлено %(added)s слов, пропущено %(skipped)s дублей"
+msgstr "Words added: %(added)s. Duplicates skipped: %(skipped)s."
+
+#: app/templates/words/_word_profile.html:49
+msgid "Частая ошибка"
+msgstr "Common mistake"

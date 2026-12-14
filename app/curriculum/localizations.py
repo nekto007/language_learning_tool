@@ -7,6 +7,8 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from flask_babel import force_locale, lazy_gettext
+
 from app.curriculum.answer_keys import binding_matches
 from app.curriculum.content_fields import ANSWER_MIRRORS, INTERNAL, LOCALIZABLE, ROW_ANCHORS
 
@@ -366,17 +368,56 @@ def canonical_lesson(lesson):
     return lesson._lesson if isinstance(lesson, LearnerLesson) else lesson
 
 
+# Only fixed generated prompts have catalog entries. Authored lesson material
+# is assembled separately from these labels.
+_LESSON_LABELS = {
+    'Верно / True': lazy_gettext('Верно / True'),
+    'Выбери ответ': lazy_gettext('Выбери ответ'),
+    'Напишите на английском…': lazy_gettext('Напишите на английском…'),
+    'Неверно / False': lazy_gettext('Неверно / False'),
+    'Переведите на английский.': lazy_gettext('Переведите на английский.'),
+    'Подберите соответствия': lazy_gettext('Подберите соответствия'),
+    'Подсказка': lazy_gettext('Подсказка'),
+    'Подсказка: ': lazy_gettext('Подсказка: '),
+    'Показать подсказки': lazy_gettext('Показать подсказки'),
+    'Пропуск': lazy_gettext('Пропуск'),
+    'Пропущенное слово': lazy_gettext('Пропущенное слово'),
+    'Прослушайте диалог': lazy_gettext('Прослушайте диалог'),
+    'Прослушайте запись и заполните пропуски.': lazy_gettext('Прослушайте запись и заполните пропуски.'),
+    'Прослушайте запись полностью, чтобы проверить диктант.': lazy_gettext('Прослушайте запись полностью, чтобы проверить диктант.'),
+    'Прослушайте запись полностью, чтобы проверить ответ.': lazy_gettext('Прослушайте запись полностью, чтобы проверить ответ.'),
+    'Прослушайте фразу и выберите пропущенное слово.': lazy_gettext('Прослушайте фразу и выберите пропущенное слово.'),
+    'Прослушайте фразу и напишите пропущенное слово.': lazy_gettext('Прослушайте фразу и напишите пропущенное слово.'),
+    'Самопроверка': lazy_gettext('Самопроверка'),
+    'Скрыть подсказки': lazy_gettext('Скрыть подсказки'),
+    'Слов': lazy_gettext('Слов'),
+    'Слова для перевода: ': lazy_gettext('Слова для перевода: '),
+    'Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё '
+    'раз. Перевод откройте, только если что-то осталось непонятным.': lazy_gettext(
+        'Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё '
+        'раз. Перевод откройте, только если что-то осталось непонятным.'
+    ),
+    'Собери предложение': lazy_gettext('Собери предложение'),
+    'Текст записи': lazy_gettext('Текст записи'),
+    'Чтение': lazy_gettext('Чтение'),
+    'Что вы услышали?': lazy_gettext('Что вы услышали?'),
+    'Шаблон': lazy_gettext('Шаблон'),
+}
+
+
 def lesson_text(lesson, russian, english):
     locale = lesson_locale(lesson)
     if locale == BASE_LOCALE:
         return russian
     if not isinstance(russian, str):
         return english
-    from flask_babel import force_locale, gettext
+    label = _LESSON_LABELS.get(russian)
+    if label is None:
+        return english
     from app.utils.i18n import CATALOGS
 
     with force_locale(CATALOGS.get(locale, 'en')):
-        translated = gettext(russian)
+        translated = str(label)
     return translated if translated != russian else english
 
 

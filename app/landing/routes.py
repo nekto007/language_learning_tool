@@ -1,12 +1,12 @@
 from typing import Any, Callable
 from flask import Response, current_app, make_response, redirect, render_template, request, url_for
 from flask_login import AnonymousUserMixin, current_user
-from flask_babel import gettext, get_locale
+from flask_babel import get_locale
 
 from app.landing import landing_bp
 from app.landing.analytics import get_or_create_visit, is_probable_bot
 from app.landing.demo_publication import demo_for_landing
-from app.landing.previews import PREVIEWS_BY_ID, pick_preview
+from app.landing.previews import localized_preview, pick_preview
 from app.public_copy import copy_for_public_view
 from app.utils.db import db
 
@@ -74,9 +74,7 @@ def render_landing(*, editorial_preview: bool = False, guest_view: bool = True) 
     if editorial_preview or str(get_locale()) == 'ru':
         preview = demo_for_landing(preview_id)
     else:
-        preview = PREVIEWS_BY_ID[preview_id]
-        preview = {**preview, 'instruction': gettext(preview['instruction']),
-                   'explanation': gettext(preview['explanation'])}
+        preview = localized_preview(preview_id)
     recorded_events = ','.join(name for name, timestamp in (
         ('preview_started', visit.started_at if visit else None),
         ('preview_answered', visit.answered_at if visit else None),

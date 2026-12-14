@@ -45,9 +45,7 @@
             <span class="linear-plan__day-secured-banner-stat-value">{{ day_secured_banner.streak | int }}</span>
             <span class="linear-plan__day-secured-banner-stat-label">
                 {% set _s = day_secured_banner.streak | int %}
-                {% set _sm10 = _s % 10 %}
-                {% set _sm100 = _s % 100 %}
-                {% if _sm10 == 1 and _sm100 != 11 %}{{ _("день") }}{% elif 2 <= _sm10 <= 4 and not 12 <= _sm100 <= 14 %}{{ _("дня") }}{% else %}{{ _("дней") }}{% endif %}
+                {{ ngettext("день", "дней", _s) }}
                 {{ _("подряд") }}
             </span>
         </li>

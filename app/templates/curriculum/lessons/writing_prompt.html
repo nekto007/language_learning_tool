@@ -53,6 +53,15 @@
   'Указано, что вам нравится (I like …)': _('Я рассказал, что мне нравится'),
 } %}
 {% set introduction_actions = checklist|length == introduction_checklist|length and checklist|reject('in', introduction_checklist)|list|length == 0 %}
+{% set default_checklist_labels = {} %}
+{% if not lesson.content.checklist %}
+  {% set default_checklist_labels = {
+    'Использовал(а) новые слова': _('Использовал(а) новые слова'),
+    'Структура предложений правильная': _('Структура предложений правильная'),
+    'Нет пропущенных артиклей': _('Нет пропущенных артиклей'),
+    'Нет ошибок во временах': _('Нет ошибок во временах'),
+  } %}
+{% endif %}
 <section class="writing-prompt-lesson writing-editor" data-editor-space="{{ editor_space }}" aria-labelledby="writing-prompt-title"{% if is_completed %} hidden{% endif %}>
   <header class="writing-editor__heading">
     <h1 class="lsn-title" id="writing-prompt-title">{{ writing_topic|default(lesson.title) }}</h1>
@@ -132,7 +141,7 @@
         <input class="writing-prompt-checkbox" id="check-{{ loop.index0 }}" type="checkbox"
                value="{{ item | e }}" data-index="{{ loop.index0 }}"
                onchange="this.dataset.manual = 'true'; updateWritingProgress()">
-        <span>{{ introduction_checklist[item] if introduction_actions else _(item) }}</span>
+        <span>{{ introduction_checklist[item] if introduction_actions else default_checklist_labels.get(item, item) }}</span>
         <small class="writing-prompt-checklist-auto" data-auto-for="{{ loop.index0 }}" hidden>{{ _('авто') }}</small>
       </label>
       {% endfor %}

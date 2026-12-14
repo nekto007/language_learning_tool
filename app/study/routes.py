@@ -1386,7 +1386,8 @@ def custom_list_detail(list_id):
             if added:
                 db.session.commit()
             if pairs:
-                flash(_(f'Добавлено {added} слов, пропущено {skipped} дублей'), 'success' if added else 'info')
+                flash(_('Добавлено %(added)s слов, пропущено %(skipped)s дублей', added=added, skipped=skipped),
+                      'success' if added else 'info')
             else:
                 flash(_('Ничего не добавлено — проверьте формат'), 'danger')
         return redirect(url_for('study.custom_list_detail', list_id=list_id))

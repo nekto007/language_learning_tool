@@ -611,13 +611,13 @@ TIMEZONE_CHOICES = [
 @login_required
 def profile():
     """Show account details, placement and rank."""
-    from app.achievements.ranks import RANK_RU_NAMES
+    from app.achievements.ranks import rank_names
 
     return render_template(
         'auth/profile.html',
         user=current_user,
         rank=_get_profile_rank(current_user.id),
-        rank_ru_names=RANK_RU_NAMES,
+        rank_labels=rank_names(),
     )
 
 
@@ -673,7 +673,7 @@ def change_password() -> str | Response:
         from app.utils.password_validator import validate_password_strength
 
         is_strong, strength_errors = validate_password_strength(
-            new_password or '', current_user.username, current_user.email,
+            new_password or '', current_user.username, current_user.email, localized=True,
         )
 
         # `or ''` is load-bearing: check_password concatenates the salt, so a
@@ -684,7 +684,7 @@ def change_password() -> str | Response:
         elif new_password != confirm_password:
             password_errors['confirm_password'] = [gettext('Новые пароли не совпадают.')]
         elif not is_strong:
-            password_errors['new_password'] = [gettext(message) for message in strength_errors]
+            password_errors['new_password'] = strength_errors
         else:
             current_user.set_password(new_password)
             try:

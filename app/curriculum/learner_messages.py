@@ -1,15 +1,26 @@
 """Localized messages for course access and review failures."""
 
-from flask_babel import gettext
+from collections.abc import Callable
+
+from flask_babel import lazy_gettext
+
+def _russian_messages(_: Callable[[str], object]) -> tuple[object, ...]:
+    return (
+        _('Этот урок пока недоступен на вашем языке.'),
+        _('Уроки этого уровня ещё переводятся на ваш язык.'),
+        _('Начните с A0. Тест определения уровня пока доступен только на русском.'),
+        _('Начать A0'),
+        _('Разбор временно недоступен.'),
+        _('Продолжить на другом языке'),
+    )
+
+
+_CATALOG_MESSAGES = _russian_messages(lazy_gettext)
+
 
 _MESSAGES = {
     # Access, onboarding, review failure, and language switch
-    'ru': (
-        'Этот урок пока недоступен на вашем языке.',
-        'Уроки этого уровня ещё переводятся на ваш язык.',
-        'Начните с A0. Тест определения уровня пока доступен только на русском.',
-        'Начать A0', 'Разбор временно недоступен.', 'Продолжить на другом языке',
-    ),
+    'ru': _russian_messages(str),
     'en': (
         'This lesson isn’t available in your language yet.',
         'Lessons at this level are still being translated into your language.',
@@ -52,8 +63,8 @@ AI_LANGUAGES = {
 
 def _message(locale: str, index: int) -> str:
     strings = _MESSAGES.get(locale) or _MESSAGES.get(locale.split('-')[0], _MESSAGES['en'])
-    translated = gettext(_MESSAGES['ru'][index])
-    return translated if translated != _MESSAGES['ru'][index] else strings[index]
+    translated = str(_CATALOG_MESSAGES[index])
+    return translated if translated != _MESSAGES['ru'][index] else str(strings[index])
 
 
 def lesson_unavailable_message(locale: str) -> str:
@@ -75,7 +86,7 @@ def starter_action(locale: str) -> str:
 def review_unavailable(locale: str) -> str:
     # Called by background jobs whose request language may be unrelated.
     strings = _MESSAGES.get(locale) or _MESSAGES.get(locale.split('-')[0], _MESSAGES['en'])
-    return strings[4]
+    return str(strings[4])
 
 
 def switch_language_message(locale: str) -> str:

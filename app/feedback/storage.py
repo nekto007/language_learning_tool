@@ -12,6 +12,7 @@ import os
 import uuid
 from typing import Optional
 
+from flask_babel import lazy_gettext
 from PIL import Image
 from werkzeug.datastructures import FileStorage
 
@@ -32,13 +33,13 @@ MAX_SCREENSHOT_PIXELS = 16_000_000  # bound decoding RAM before Image.load()
 
 
 SCREENSHOT_REJECT_REASONS = {
-    'too_large': 'Файл больше 5 МБ — сожмите или сделайте меньший снимок.',
-    'too_many_pixels': 'Слишком большое разрешение — уменьшите снимок до 16 мегапикселей.',
-    'unsupported_format': 'Поддерживаются PNG, JPEG и WEBP.',
-    'malicious_content': 'Файл отклонён как небезопасный.',
-    'read_failed': 'Не удалось прочитать файл.',
-    'process_failed': 'Не удалось обработать изображение.',
-    'empty': 'Пустой файл.',
+    'too_large': lazy_gettext('Файл больше 5 МБ — сожмите или сделайте меньший снимок.'),
+    'too_many_pixels': lazy_gettext('Слишком большое разрешение — уменьшите снимок до 16 мегапикселей.'),
+    'unsupported_format': lazy_gettext('Поддерживаются PNG, JPEG и WEBP.'),
+    'malicious_content': lazy_gettext('Файл отклонён как небезопасный.'),
+    'read_failed': lazy_gettext('Не удалось прочитать файл.'),
+    'process_failed': lazy_gettext('Не удалось обработать изображение.'),
+    'empty': lazy_gettext('Пустой файл.'),
 }
 
 

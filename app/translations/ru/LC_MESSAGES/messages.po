@@ -11245,3 +11245,17 @@ msgstr "Письменные задания"
 msgctxt "placement skill"
 msgid "Словарь"
 msgstr "Словарь"
+
+#: app/words/detail_service.py:313
+#, python-format
+msgid "Отдыхает до %(date)s"
+msgstr "Отдыхает до %(date)s"
+
+#: app/study/routes.py:1389
+#, python-format
+msgid "Добавлено %(added)s слов, пропущено %(skipped)s дублей"
+msgstr "Добавлено %(added)s слов, пропущено %(skipped)s дублей"
+
+#: app/templates/words/_word_profile.html:49
+msgid "Частая ошибка"
+msgstr "Частая ошибка"

@@ -32,6 +32,6 @@
     <a href="{{ url_for('study.achievements') }}"><span>{{ _("Достижения") }}{% if achievements_by_category and achievements_by_category.total_achievements %}<small>{{ achievements_by_category.earned_count }} {{ _("из") }} {{ achievements_by_category.total_achievements }} {{ _("открыто") }}</small>{% endif %}</span><span aria-hidden="true">↗</span></a>
     <a href="{{ url_for('study.leaderboard') }}"><span>{{ _("Рейтинг XP") }}</span><span aria-hidden="true">↗</span></a>
     </div>
-    {% if rank_info %}<p class="today-sidebar__note">{{ rank_info.icon }} {{ _(rank_info.display_name) }} {{ _("· Планов выполнено:") }} {{ rank_info.plans_completed }}</p>{% endif %}
+    {% if rank_info %}<p class="today-sidebar__note">{{ rank_info.icon }} {{ rank_info.display_name }} {{ _("· Планов выполнено:") }} {{ rank_info.plans_completed }}</p>{% endif %}
   </nav>
 </aside>

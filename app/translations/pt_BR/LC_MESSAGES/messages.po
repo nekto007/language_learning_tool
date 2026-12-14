@@ -11231,3 +11231,17 @@ msgstr "Produção escrita"
 msgctxt "placement skill"
 msgid "Словарь"
 msgstr "Vocabulário"
+
+#: app/words/detail_service.py:313
+#, python-format
+msgid "Отдыхает до %(date)s"
+msgstr "Em pausa até %(date)s"
+
+#: app/study/routes.py:1389
+#, python-format
+msgid "Добавлено %(added)s слов, пропущено %(skipped)s дублей"
+msgstr "Palavras adicionadas: %(added)s. Duplicatas ignoradas: %(skipped)s."
+
+#: app/templates/words/_word_profile.html:49
+msgid "Частая ошибка"
+msgstr "Erro comum"

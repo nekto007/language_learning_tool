@@ -25,14 +25,14 @@
 <section class="acct-card acct-rank" aria-labelledby="account-rank" data-rank-code="{{ rank.info.code }}">
     <h2 id="account-rank">{{ _('Звание') }}</h2>
     <div class="acct-row">
-        <span class="acct-badge"><i class="fas fa-trophy fa-fw" aria-hidden="true"></i> {{ _(rank_ru_names.get(rank.info.code, rank.info.name)) }}</span>
+        <span class="acct-badge"><i class="fas fa-trophy fa-fw" aria-hidden="true"></i> {{ rank_labels.get(rank.info.code, rank.info.name) }}</span>
         <span data-rank-days="{{ rank.days_at_rank }}">{{ _('Дней в звании') }} <strong>{{ rank.days_at_rank }}</strong></span>
         <span>{{ _('Завершено планов') }} <strong>{{ rank.plans_completed }}</strong></span>
     </div>
     {% if rank.info.next_code %}
     <div>
         <label for="acct-rank-progress">
-            {{ rank.info.plans_completed }}/{{ rank.info.next_threshold }} {{ _('до «') }}{{ _(rank_ru_names.get(rank.info.next_code, rank.info.next_name)) }}{{ _('»') }}
+            {{ rank.info.plans_completed }}/{{ rank.info.next_threshold }} {{ _('до «') }}{{ rank_labels.get(rank.info.next_code, rank.info.next_name) }}{{ _('»') }}
         </label>
         <progress class="acct-progress" id="acct-rank-progress" value="{{ rank.info.progress_percent }}" max="100"></progress>
     </div>
@@ -44,7 +44,7 @@
     <ol class="acct-rank__timeline" aria-labelledby="rank-history" data-rank-timeline="true">
         {% for milestone in rank.history %}
         <li class="acct-row acct-spread">
-            <span>{{ _(rank_ru_names.get(milestone.code, milestone.name)) }}</span>
+            <span>{{ rank_labels.get(milestone.code, milestone.name) }}</span>
             <small>{{ milestone.achieved_on|local_date if milestone.achieved_on else '—' }}</small>
         </li>
         {% endfor %}

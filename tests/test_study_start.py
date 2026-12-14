@@ -8,6 +8,8 @@ from uuid import uuid4
 from unittest.mock import patch
 
 import pytest
+from bs4 import BeautifulSoup
+from flask_babel import force_locale
 from jinja2 import ChainableUndefined, ChoiceLoader, DictLoader, Environment, FileSystemLoader
 from sqlalchemy import func
 
@@ -201,7 +203,10 @@ def _dashboard_html(card):
     ]), autoescape=True, undefined=ChainableUndefined)
     env.globals.update(url_for=lambda endpoint, **kw: f'/stub/{kw.get("filename", endpoint)}',
                        current_user=SimpleNamespace(id=1, username='learner'),
-                       csrf_token=lambda: 'token', _=lambda text: text)
+                       csrf_token=lambda: 'token', _=lambda text: text,
+                       pgettext=lambda context, text: text,
+                       ngettext=lambda one, many, count: one if count == 1 else many)
+    env.filters['local_number'] = str
     item = {'id': 'frozen:1', 'kind': 'curriculum', 'title': 'Full-plan lesson',
             'url': '/existing/lesson?slot=frozen', 'eta_minutes': 7, 'data': {},
             'lesson_type': 'vocabulary', 'completed': False, 'skipped': False, 'blocked': False}
@@ -215,12 +220,24 @@ def _dashboard_html(card):
 
 
 class TestStudyStartDashboard:
+    @pytest.mark.parametrize(('locale', 'title', 'expected_title'), [
+        ('ru', '100% English · %(x)s · %s', '100% English · %(x)s · %s'),
+        ('fr', '100% English · %(x)s · %s', '100% English · %(x)s · %s'),
+        ('fr', 'Занятие по английскому', 'Занятие по английскому'),
+        ('fr', None, 'Séance d’anglais'),
+    ])
     def test_dashboard_route_wires_real_card_and_skips_hidden_widgets(
-            self, authenticated_client, test_user, start_lessons):
-        plan = _plan(_item(start_lessons[0]))
+            self, authenticated_client, test_user, start_lessons, locale: str, title: str | None,
+            expected_title: str):
+        lesson = start_lessons[0]
+        if title:
+            lesson.title = title
+        plan = _plan(_item(lesson, title=title))
         summary = {'lessons_count': 0, 'lesson_types': [], 'words_reviewed': 0,
                    'grammar_exercises': 0, 'books_read': []}
         with (
+            authenticated_client.application.app_context(),
+            force_locale(locale),
             patch('app.modules.service.ModuleService.is_module_enabled_for_user', return_value=True),
             patch('app.daily_plan.service.get_daily_plan_unified', return_value=plan),
             patch('app.telegram.queries.get_daily_summary', return_value=summary),
@@ -231,6 +248,9 @@ class TestStudyStartDashboard:
             response = authenticated_client.get('/dashboard')
         assert response.status_code == 200
         html = response.get_data(as_text=True)
+        document = BeautifulSoup(html, 'html.parser')
+        assert document.html['lang'] == {'ru': 'ru', 'fr': 'fr-FR'}[locale]
+        assert document.select_one('#study-start-title').get_text(strip=True) == expected_title
         parser = _DashboardParser()
         parser.feed(html)
         assert parser.primary_ctas == [{'href': plan['required'][0]['url'], 'inside_details': False}]

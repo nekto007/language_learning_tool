@@ -15,19 +15,22 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from babel.messages.pofile import read_po
 from bs4 import BeautifulSoup
-from flask import render_template_string, url_for
+from flask import render_template, render_template_string, url_for
 from flask_babel import Domain, force_locale
+from jinja2 import Environment, nodes
 
 from app.auth.account_deletion import AccountDeletionRequest
 from app.auth.models import User
 from app.curriculum.models import ExplanationLocale, Lessons
 from app.landing.previews import PREVIEWS
+from app.notifications.models import Notification
 from tests.books.test_routes import published_book  # noqa: F401
 from tests.test_dashboard_badges_showcase import words_module_access  # noqa: F401
 from tests.test_lesson_ux import level_and_module, vocabulary_lesson  # noqa: F401
 
 
 TRANSLATIONS = Path(__file__).resolve().parents[1] / 'app' / 'translations'
+TEMPLATES = TRANSLATIONS.parent / 'templates'
 CYRILLIC = re.compile(r'[А-Яа-яЁё]')
 PLACEHOLDER = re.compile(r'%\([a-zA-Z_]\w*\)[#0\- +.0-9]*[disfg]|\{[a-zA-Z_]\w*\}')
 SCRIPTS = 'script, style'
@@ -89,6 +92,27 @@ def test_base_catalogs_match_russian_ids_and_placeholders(locale: str) -> None:
             assert Counter(PLACEHOLDER.findall(translated)) == Counter(
                 PLACEHOLDER.findall(source[min(form, len(source) - 1)])
             ), (entry.id, translated)
+
+
+def test_template_translation_calls_use_literal_messages() -> None:
+    env = Environment(extensions=['jinja2.ext.do', 'jinja2.ext.loopcontrols', 'jinja2.ext.i18n'])
+    literal_arguments = {'_': 1, 'gettext': 1, 'lazy_gettext': 1,
+                         'ngettext': 2, 'pgettext': 2, 'npgettext': 3}
+    # Exceptions must identify the call site and document why the source must be dynamic.
+    allowed_dynamic_calls: dict[tuple[str, int, str], str] = {}
+    seen = set()
+    for template in sorted(TEMPLATES.rglob('*.html')):
+        parsed = env.parse(template.read_text(encoding='utf-8'), name=str(template))
+        for call in parsed.find_all(nodes.Call):
+            if not isinstance(call.node, nodes.Name) or call.node.name not in literal_arguments:
+                continue
+            required = literal_arguments[call.node.name]
+            if len(call.args) < required or any(
+                not isinstance(arg, nodes.Const) or not isinstance(arg.value, str) for arg in call.args[:required]
+            ):
+                seen.add((template.relative_to(TEMPLATES).as_posix(), call.lineno, call.node.name))
+    assert not (unexpected := seen - allowed_dynamic_calls.keys()), sorted(unexpected)
+    assert not (obsolete := allowed_dynamic_calls.keys() - seen), sorted(obsolete)
 
 
 def test_image_catalogs_compile_from_sources_alone(tmp_path: Path) -> None:
@@ -669,6 +693,59 @@ def test_english_writing_checks_russian_fallback_items(authenticated_client, tes
     assert [json.loads(line) for line in completed.stdout.splitlines()] == [
         [True, False, False, False, False], [False, True, True, True, True],
     ]
+
+
+@pytest.mark.parametrize('locale', ['ru', 'fr'])
+def test_writing_renders_authored_checklist_literally(authenticated_client, level_and_module, db_session, locale: str) -> None:
+    _, module = level_and_module
+    checklist = ['Use 100% of the vocabulary.', 'Write %(x)s as text.', 'Include the literal %s.',
+                 'Самопроверка', '<b>Keep markup literal</b>']
+    lesson = Lessons(title='Writing exercise', type='writing_prompt', number=1, module_id=module.id,
+                     content={'prompt': 'Introduce yourself.', 'mode': 'free', 'checklist': checklist})
+    db_session.add(lesson)
+    db_session.flush()
+    with authenticated_client.application.app_context(), force_locale(locale):
+        response = authenticated_client.get(f'/learn/{lesson.id}/')
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, 'html.parser')
+    assert page.html['lang'] == {'ru': 'ru', 'fr': 'fr-FR'}[locale]
+    assert [el.get_text(strip=True) for el in page.select('#checklist label > span')] == checklist
+    assert [el['value'] for el in page.select('#checklist input')] == checklist
+
+
+@pytest.mark.parametrize(('locale', 'streak', 'label'), [
+    ('en', 1, 'day in a row'),
+    ('en', 21, 'days in a row'),
+    ('ru', 21, 'день подряд'),
+    ('ru', 22, 'дня подряд'),
+])
+def test_day_secured_banner_uses_the_rendered_locales_plural_rule(app, locale: str, streak: int, label: str) -> None:
+    with app.test_request_context(), force_locale(locale):
+        html = render_template(
+            'partials/_day_secured_banner.html',
+            day_secured_banner={'streak': streak, 'today_xp': 10, 'slots_done': 1, 'slots_total': 1},
+        )
+    stats = BeautifulSoup(html, 'html.parser').select('.linear-plan__day-secured-banner-stat')
+    assert stats[1].select_one('.linear-plan__day-secured-banner-stat-value').get_text(strip=True) == str(streak)
+    caption = stats[1].select_one('.linear-plan__day-secured-banner-stat-label')
+    assert ' '.join(caption.get_text().split()) == label
+
+
+def test_french_notification_keeps_authored_text_and_formats_known_title(french_learner, test_user, db_session) -> None:
+    user_text = '100% · %(x)s · %s'
+    db_session.add_all([
+        Notification(user_id=test_user.id, type='referral', title=f'{user_text} присоединился!'),
+        Notification(user_id=test_user.id, type='feedback', title='Ответ на ваше обращение', message=user_text),
+        Notification(user_id=test_user.id, type='feedback', title=user_text, message='Новое слово'),
+    ])
+    db_session.flush()
+    with french_learner.application.app_context():
+        response = french_learner.get('/api/notifications/list')
+    assert response.status_code == 200
+    titles = {row['title']: row['message'] for row in response.json['notifications']}
+    assert f'{user_text} vient de nous rejoindre !' in titles
+    assert titles['Réponse à ta demande'] == user_text
+    assert titles[user_text] == 'Новое слово'
 
 
 # Russian catalog entries already maintained by the project now ship in Docker.

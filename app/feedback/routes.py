@@ -271,7 +271,7 @@ def submit_feedback():
         screenshot_status = 'rejected'
         screenshot_message = SCREENSHOT_REJECT_REASONS.get(
             screenshot_reject_reason,
-            'Скриншот отклонён.',
+            gettext('Скриншот отклонён.'),
         )
     elif screenshot_rel:
         screenshot_status = 'attached'
@@ -285,7 +285,7 @@ def submit_feedback():
         'id': row.id,
         'thread_url': url_for('feedback.thread_view', feedback_id=row.id),
         'screenshot_status': screenshot_status,
-        'screenshot_message': gettext(screenshot_message) if screenshot_message else None,
+        'screenshot_message': str(screenshot_message) if screenshot_message is not None else None,
         'screenshot_reject_reason': screenshot_reject_reason,
     }), 201
 

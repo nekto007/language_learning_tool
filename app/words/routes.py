@@ -667,25 +667,26 @@ def _build_rank_info(current_user_id: int) -> dict | None:
     from app.achievements.ranks import (
         RANK_COLORS,
         RANK_ICONS,
-        RANK_RU_NAMES,
         get_user_rank,
+        rank_names,
     )
 
     stats = UserStatistics.query.filter_by(user_id=current_user_id).first()
     plans_completed = int(stats.plans_completed_total) if stats and stats.plans_completed_total else 0
     info = get_user_rank(plans_completed)
+    labels = rank_names()
 
     return {
         'code': info.code,
         'name': info.name,
-        'display_name': RANK_RU_NAMES.get(info.code, info.name),
+        'display_name': labels.get(info.code, info.name),
         'icon': RANK_ICONS.get(info.code, '\U0001F3C6'),
         'color': RANK_COLORS.get(info.code, '#64748b'),
         'plans_completed': info.plans_completed,
         'threshold': info.threshold,
         'next_code': info.next_code,
         'next_name': info.next_name,
-        'next_display_name': RANK_RU_NAMES.get(info.next_code) if info.next_code else None,
+        'next_display_name': labels.get(info.next_code) if info.next_code else None,
         'next_threshold': info.next_threshold,
         'progress_percent': info.progress_percent,
         'plans_to_next': info.plans_to_next,
@@ -1755,7 +1756,7 @@ def word_detail(word_id):
             'study_facts': [], 'public_facts': [],
             'base_word': None, 'phrasal_verbs': [], 'common_mistake': None,
         }
-    study_summary = build_word_study_summary(user_word)
+    study_summary = build_word_study_summary(user_word, localized=True)
     try:
         related_words = get_related_words(word, limit=6)
     except Exception:
