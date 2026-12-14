@@ -27,6 +27,7 @@ PR3_REVISION = '20261213_course_audio_overrides'
 PR4_REVISION = '20261213_course_transfer_metrics'
 PR6_REVISION = '20261213_course_localizations'
 PR7_REVISION = '20261214_course_languages'
+OBSERVATION_REVISION = '20261214_course_lesson_opens'
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
     'course_pin_checks', 'course_lesson_completions',
@@ -220,12 +221,12 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
 
                 config = Config()
                 config.set_main_option('script_location', MIGRATIONS)
-                assert ScriptDirectory.from_config(config).get_heads() == [PR7_REVISION]
+                assert ScriptDirectory.from_config(config).get_heads() == [OBSERVATION_REVISION]
 
                 for cycle in range(2):
                     upgrade(directory=MIGRATIONS, revision='head')
                     with engine.connect() as conn:
-                        assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR7_REVISION
+                        assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == OBSERVATION_REVISION
                         assert conn.execute(sa.text("""
                             SELECT code, name, "order" FROM cefr_levels ORDER BY "order"
                         """)).all() == [('A0', 'Pre-A1', -1), ('A1', 'A1', 0)]
@@ -240,6 +241,9 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             column['name'] for column in inspector.get_columns('admin_course_publication_audit')
                         } == {'audit_id', 'published_before', 'published_after'}
                         assert all(inspector.has_table(table) for table in TRANSFER_TABLES)
+                        assert inspector.get_pk_constraint('course_lesson_opens')['constrained_columns'] == [
+                            'lesson_id', 'user_id', 'opened_at',
+                        ]
                         assert inspector.get_pk_constraint('course_lesson_completions')['constrained_columns'] == [
                             'user_id', 'lesson_id',
                         ]
@@ -268,6 +272,9 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         for table in ('users', 'lesson_attempts', 'final_exam_sessions'):
                             assert conn.scalar(sa.text(f'SELECT explanation_locale FROM {table}')) == 'ru'
                     if cycle == 0:
+                        downgrade(directory=MIGRATIONS, revision=PR7_REVISION)
+                        with engine.connect() as conn:
+                            assert not sa.inspect(conn).has_table('course_lesson_opens')
                         downgrade(directory=MIGRATIONS, revision=PR6_REVISION)
                         with engine.connect() as conn:
                             assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR6_REVISION
@@ -312,7 +319,7 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             assert 'course_audio_overrides' not in {col['name'] for col in inspector.get_columns('modules')}
                         upgrade(directory=MIGRATIONS, revision='head')
                         with engine.connect() as conn:
-                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR7_REVISION
+                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == OBSERVATION_REVISION
                             assert sa.inspect(conn).has_table('course_audio_assets')
                             assert 'course_audio_overrides' in {
                                 col['name'] for col in sa.inspect(conn).get_columns('modules')

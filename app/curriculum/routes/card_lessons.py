@@ -11,9 +11,11 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.curriculum.localizations import learner_lesson
 from app.curriculum.card_service import get_audio_filename
+from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.routes.lessons import (
     clear_lesson_retry,
+    learner_page_progress,
     lessons_bp,
     retry_display_progress,
 )
@@ -439,6 +441,9 @@ def _course_round_context(lesson: Lessons, cards: list[dict], progress: LessonPr
     from app.achievements.models import UserStatistics
     from app.achievements.xp_service import get_level_info
 
+    if is_admin_lesson_preview():
+        return {'fc_session_id': None, 'fc_tracked_round': False,
+                'fc_is_completed': False, 'fc_completed_stats': None}
     display = retry_display_progress(progress)
     resume = owned_round(current_user.id, request.args.get('card_session', type=int))
     resuming = resume and resume.course_lesson_id == lesson.id and resume.end_time is None
@@ -477,10 +482,8 @@ def render_card_lesson(lesson):
         from flask import abort
         abort(400, "This is not a card lesson")
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
+    preview = is_admin_lesson_preview()
 
     # A retry presents an empty lesson session but leaves the completed
     # milestone and best score untouched. SRS state lives independently in
@@ -493,12 +496,12 @@ def render_card_lesson(lesson):
     cards_list = []
     if word_objects:
         # A browser with a saved course queue is reopening the same session.
-        if request.args.get('card_resume') != '1' and not (
+        if not preview and request.args.get('card_resume') != '1' and not (
             progress and progress.status == 'completed' and request.args.get('retry') != 'true'
         ):
             _reset_lesson_session_attempts(current_user.id, word_ids)
         cards_list = _build_cards_for_words(
-            word_objects, current_user.id, activate_srs=True,
+            word_objects, current_user.id, activate_srs=not preview,
         )
     cards_list.extend(display_cards)
 
@@ -567,7 +570,8 @@ def render_card_lesson(lesson):
             'translation': c.get('translation', c['back']),
         })
 
-    next_lesson_url = f"/learn/{next_lesson.id}/" if next_lesson else None
+    preview_args = {'preview': 1} if preview else {}
+    next_lesson_url = url_for('learn.lesson_by_id', lesson_id=next_lesson.id, **preview_args) if next_lesson else None
     if lesson.module and lesson.module.level:
         # Используем именованный роут — даёт каноничный
         # /learn/<level>/module-<N>/ вместо легаси-якоря /learn/<level>/#module-N.
@@ -592,8 +596,8 @@ def render_card_lesson(lesson):
         fc_title=f"Урок {lesson.order_index}" if hasattr(lesson, 'order_index') and lesson.order_index else lesson.title,
         fc_back_url=back_url,
         fc_cards=fc_cards,
-        fc_grade_url='/study/api/update-study-item',
-        fc_complete_url=f'/curriculum/lessons/{lesson.id}/complete-srs',
+        fc_grade_url=None if preview else '/study/api/update-study-item',
+        fc_complete_url=None if preview else f'/curriculum/lessons/{lesson.id}/complete-srs',
         fc_on_complete_url=next_lesson_url or '/learn/',
         fc_on_complete_text='Следующий урок' if next_lesson else 'К обучению',
         fc_show_examples=True,
@@ -602,7 +606,7 @@ def render_card_lesson(lesson):
         fc_nothing_to_study=len(fc_cards) == 0,
         fc_extra_study=True,
         fc_lesson_mode=True,
-        fc_retry_lesson_url=url_for('learn.lesson_by_id', lesson_id=lesson.id) + '?retry=true',
+        fc_retry_lesson_url=url_for('learn.lesson_by_id', lesson_id=lesson.id, retry='true', **preview_args),
         **_course_round_context(lesson, fc_cards, progress),
     )
 

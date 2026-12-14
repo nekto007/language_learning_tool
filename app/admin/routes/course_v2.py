@@ -3,12 +3,13 @@
 # ruff: noqa: RUF001
 from typing import Any
 
-from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, make_response, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy.orm import selectinload
 
 from app.admin.audit import log_admin_action
 from app.admin.routes import curriculum_routes as curriculum
+from app.admin.services.course_v2_observation import PERIODS, observe_level, overview_counts, published_levels
 from app.admin.services.course_v2_workspace import (
     LEVEL_CODES, ROLLOUT_ORDER, LevelRow, audio_places_by_lesson, expected_filename, lesson_type_label,
     module_rows, place_label, workspace_levels,
@@ -55,7 +56,9 @@ def _next_action(row: LevelRow, *, needs_pins: bool) -> tuple[str, str]:
             return (url_for('.module_detail', module_id=module_row.module.id, tab='readiness'),
                     f'Снимите блокеры в {row.code}.{module_row.module.number:02d}.')
     if row.can_publish and (row.code == 'A0' or row.versions == 'v1'):
-        if needs_pins:
+        # A0's preview recognizes returning learners after a rollback and owns
+        # the entry checks, including any pins still required.
+        if needs_pins and not row.a0_rollback:
             return url_for('.transfer_pins'), 'Проверьте и закрепите позиции учеников.'
         return (url_for('.transfer_preview', level_id=row.level_id),
                 'Проверьте публикацию A0.' if row.code == 'A0' else f'Откройте предпросмотр переноса {row.code}.')
@@ -84,15 +87,41 @@ def overview() -> str:
     needs_pins = any(not row.existing for row in pins)
     actions = {row.code: _next_action(row, needs_pins=needs_pins) for row in levels}
     by_code = {row.code: row for row in levels}
+    monitoring = overview_counts([row.level_id for row in levels if 'v2' in row.versions])
     next_row = next((by_code[code] for code in ROLLOUT_ORDER if by_code[code].versions != 'v2'), None)
-    if needs_pins:
+    if needs_pins and not (next_row and next_row.a0_rollback and next_row.can_publish):
         suggestion = (url_for('.transfer_pins'), 'Проверьте и закрепите позиции учеников перед публикацией.')
     elif next_row:
         suggestion = actions[next_row.code]
     else:
         suggestion = (url_for('.transfer_index'), 'Откройте историю публикаций и переноса.')
     return render_template('admin/course_v2/overview.html', levels=levels, needs_pins=needs_pins,
-                           pins_count=len(pins), actions=actions, suggestion=suggestion, workspace_step='overview')
+                           pins_count=len(pins), actions=actions, suggestion=suggestion,
+                           monitoring=monitoring, workspace_step='overview')
+
+
+@course_v2_bp.get('/observation')
+@admin_required(forbidden=True)
+def observation() -> Response:
+    levels = published_levels()
+    level_code = request.args.get('level')
+    level = next((level for level in levels if level.code == level_code), None) if level_code else next(iter(levels), None)
+    if level_code and level is None:
+        abort(404)
+    period = request.args.get('period', '30')
+    locales = {row.code: row.name for row in ExplanationLocale.query.order_by(ExplanationLocale.code)}
+    locales = {BASE_LOCALE: locales.get(BASE_LOCALE, 'Русский'), **locales}
+    locale = request.args.get('locale') or None
+    if period not in PERIODS or (locale and locale not in locales):
+        abort(400)
+    report = observe_level(level.id, period, locale) if level else None
+    response = make_response(render_template(
+        'admin/course_v2/observation.html', levels=levels, level=level, periods=PERIODS, period=period,
+        locales=locales, locale=locale, report=report, workspace_step='observation',
+    ))
+    response.cache_control.private = True
+    response.cache_control.no_store = True
+    return response
 
 
 def render_modules(*, results: list, errors: list) -> str:

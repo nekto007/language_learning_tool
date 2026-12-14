@@ -12,8 +12,10 @@ from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_audio import course_audio_report
 from app.admin.services.curriculum_publication import final_test_publication_blocker
 from app.admin.services.curriculum_v2_import import import_v2_draft
-from app.curriculum.models import CourseAudioAsset, LessonProgress, Module
+from app.curriculum.models import CourseAudioAsset, CourseLessonOpen, LessonAttempt, LessonProgress, Lessons, Module
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferLearner
+from app.study.models import StudySession
+from app.utils.db import db
 from tests.admin.test_curriculum_v2_import import authored_module, final_lesson, mp3_frames, upload_json
 from tests.admin.test_curriculum_v2_import import course_media as course_media
 
@@ -31,7 +33,7 @@ def audio_post(client, module, *names):
     })
 
 
-def test_workspace_from_four_json_drafts_to_published_a0(admin_client, admin_user, course_media):
+def test_workspace_from_four_json_drafts_to_published_a0(admin_client, admin_user, test_user, course_media):
     files = [upload_json(authored_module('A0', number, lessons=[final_lesson(1)]), f'A0.0{number}.json')
              for number in range(1, 4)]
     listening = {'number': 1, 'title': 'Встреча', 'type': 'listening_immersion',
@@ -102,10 +104,70 @@ def test_workspace_from_four_json_drafts_to_published_a0(admin_client, admin_use
     batch_page = doc(admin_client.get(published.location))
     assert batch_page.select_one('a[aria-current="step"]')['href'] == f'{ROOT}/publication'
     rollback = batch_page.select_one('form[action$="/rollback"]')['action']
+    first = Module.query.filter_by(number=1, curriculum_version=2).one().lessons[0]
+    test_user.onboarding_level = 'A0'
+    db.session.add(LessonProgress(user_id=test_user.id, lesson_id=first.id, status='completed'))
+    db.session.commit()
     assert admin_client.post(rollback, data={'confirm': 'yes'}).location == published.location
     assert not module.is_published
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.apply').count() == 1
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.rollback').count() == 1
+    publication = doc(admin_client.get(f'{ROOT}/publication'))
+    assert publication.select_one('#publish-A0 a.btn-primary')['href'] == preview_url
+    overview = doc(admin_client.get(ROOT))
+    assert overview.select_one('tr[data-level="A0"] a.btn')['href'] == preview_url
+    preview = doc(admin_client.get(preview_url))
+    assert preview.select_one(f'form[action="{preview_url}"] button[type="submit"]')
+    token = preview.select_one('input[name="preview_token"]')['value']
+    republished = admin_client.post(preview_url, data={'confirm': 'yes', 'preview_token': token})
+    assert republished.status_code == 302 and republished.location != published.location
+    assert module.is_published
+
+
+def test_published_preview_opens_selected_lesson_without_learner_records(admin_client, admin_user, course_media):
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    pronunciation = Lessons(module=module, number=2, type='pronunciation', title='Preview this pronunciation',
+                            content={'items': [{'word': 'hello'}]})
+    cards = Lessons(module=module, number=3, type='card', title='Preview these cards',
+                    content={'cards': [{'front': 'Hello', 'back': 'Привет'}]})
+    exam = Lessons(module=module, number=4, type='final_test', title='Preview this exam',
+                   content=final_lesson(4)['content'])
+    db.session.add_all([pronunciation, cards, exam])
+    db.session.commit()
+    page = doc(admin_client.get(f'{ROOT}/modules/{module.id}'))
+    admin_user.last_login = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=3)
+    db.session.commit()
+    before_login = admin_user.last_login
+    for lesson in (pronunciation, cards, exam):
+        url = page.select_one(f'#lesson-{lesson.number} a')['href']
+        response = admin_client.get(url)
+        assert response.status_code == 200 and lesson.title in response.text
+        assert 'Предпросмотр ученика' in response.text
+        assert "connect-src 'none'; form-action 'none'" in response.text
+        assert admin_client.post(url).status_code == 405
+        if lesson == exam:
+            payload = doc(response).select_one('#lesson-preview-document').string
+            assert 'Choose a greeting.' in payload and 'session_token' not in payload
+    assert not LessonProgress.query.filter_by(user_id=admin_user.id).count()
+    assert not LessonAttempt.query.filter_by(user_id=admin_user.id).count()
+    assert not CourseLessonOpen.query.filter_by(user_id=admin_user.id).count()
+    assert not StudySession.query.filter_by(user_id=admin_user.id).count()
+    assert admin_user.last_login == before_login
+
+
+def test_audio_tab_shows_legacy_audio_without_audio_url(admin_client, admin_user, course_media):
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    recording = course_media / 'legacy-recording.mp3'
+    recording.write_bytes(mp3_frames())
+    lesson = module.lessons[0]
+    lesson.content = {'text': 'Welcome.', 'extra': {'text': 'Welcome again.', 'audio': recording.name}}
+    db.session.commit()
+    page = doc(admin_client.get(f'{ROOT}/modules/{module.id}?tab=audio'))
+    assert 'Welcome again.' in page.select_one('#audio-lesson-1').get_text(' ', strip=True)
+    source = page.select_one('#audio-lesson-1 audio')['src']
+    assert admin_client.get(source).data == mp3_frames()
+    assert '1 из 1 мест' in admin_client.get(f'{ROOT}/modules').text
 
 
 def test_foreign_zip_is_rejected_as_one_batch(admin_client, admin_user, course_media):
@@ -186,6 +248,7 @@ def test_workspace_urls_and_csrf(app, admin_client, admin_user, monkeypatch):
         ('POST', f'{ROOT}/publication/batches/1/rollback'): 'transfer_rollback',
         ('POST', f'{ROOT}/publication/batches/1/metrics'): 'save_batch_metrics',
         ('GET', f'{ROOT}/translations'): 'translations',
+        ('GET', f'{ROOT}/observation'): 'observation',
     }
     adapter = app.url_map.bind('localhost')
     seen = set()

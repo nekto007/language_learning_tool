@@ -10,6 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app.curriculum.localizations import learner_lesson
+from app.curriculum.lesson_observation import record_course_lesson_open
+from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.lesson_urls import canonical_plan_url
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.security import lesson_or_404, require_lesson_access, visible_modules
@@ -609,6 +611,14 @@ def lesson_by_id(lesson_id: int) -> Response | str:
         lesson_or_404(lesson_id)
         return _learn_slash_redirect()
 
+    if is_admin_lesson_preview():
+        if request.method not in ('GET', 'HEAD'):
+            abort(405)
+        response = make_response(_render_lesson_by_id(lesson_id=lesson_id))
+        response.cache_control.private = True
+        response.cache_control.no_store = True
+        return response
+
     if request.method in ('GET', 'HEAD'):
         lesson = lesson_or_404(lesson_id)
         if current_user.is_admin and not lesson.module.is_published:
@@ -627,6 +637,10 @@ def lesson_by_id(lesson_id: int) -> Response | str:
             entry = None if completed or resume_draft else _course_entry_redirect(lesson)
         if entry is not None:
             return entry
+        response = make_response(_render_lesson_by_id(lesson_id=lesson_id))
+        if request.method == 'GET' and response.status_code == 200 and record_course_lesson_open(lesson):
+            db.session.commit()
+        return response
     return _render_lesson_by_id(lesson_id=lesson_id)
 
 
@@ -662,12 +676,13 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
 
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     page_request = request.method in ('GET', 'HEAD')
+    preview = is_admin_lesson_preview()
     if page_request and not lesson.content:
         from app.curriculum.constants import is_objective_practice
         if lesson.type == 'final_test' or is_objective_practice(lesson):
             return render_template('curriculum/lessons/empty_content.html', lesson=lesson)
     if page_request and lesson.type == 'final_test':
-        if request.args.get('lesson_result') == '1':
+        if not preview and request.args.get('lesson_result') == '1':
             return render_final_test_results(lesson)
         # Final keys must never return through the old browser renderer, even
         # for a bookmarked ?ui=legacy URL or a pre-rollout draft.
@@ -681,11 +696,11 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
         from app.curriculum.routes.guided_practice import render_practice
 
         return render_practice(lesson)
-    if page_request and request.args.get('ui') != 'legacy':
+    if page_request and (preview or request.args.get('ui') != 'legacy'):
         from app.curriculum.constants import is_objective_practice
         if is_objective_practice(lesson):
             from app.curriculum.routes.guided_practice import render_practice, uses_legacy_practice
-            if not uses_legacy_practice(lesson):
+            if preview or not uses_legacy_practice(lesson):
                 return render_practice(lesson)
     if request.method == 'POST' and lesson.type == 'grammar':
         from app.curriculum.routes.lessons import (
@@ -720,7 +735,8 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
                    and bool(lesson.content.get('guided_catalog_digest')))
     # Reading submissions also create progress under the access check and learner lock.
     reading_post = request.method == 'POST' and lesson.type in READING_LESSON_TYPES
-    if not (guided_post or reading_post or (page_request and current_user.is_admin and not lesson.module.is_published)):
+    if not (preview or guided_post or reading_post
+            or (page_request and current_user.is_admin and not lesson.module.is_published)):
         # Get or create user progress
         progress = LessonProgress.query.filter_by(
             user_id=current_user.id,

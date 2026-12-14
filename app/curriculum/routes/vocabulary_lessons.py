@@ -11,6 +11,7 @@ from marshmallow import ValidationError
 from sqlalchemy.orm import joinedload
 
 from app.curriculum.localizations import learner_lesson
+from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.models import (
     LessonProgress,
     Lessons,
@@ -26,6 +27,7 @@ from app.curriculum.routes.lessons import (
     _process_reading_submission,
     clear_lesson_retry,
     is_lesson_retry_requested,
+    learner_page_progress,
     lessons_bp,
     maybe_reset_lesson_progress,
     retry_display_progress,
@@ -205,10 +207,7 @@ def render_vocabulary_lesson(lesson):
     if lesson.type not in ['vocabulary', 'flashcards']:
         abort(400, "This is not a vocabulary lesson")
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     display_progress = retry_display_progress(progress)
     if display_progress and display_progress.status == 'completed':
@@ -427,10 +426,7 @@ def render_matching_lesson(lesson):
         if 'hint' in pair:
             pair['hint'] = sanitize_html(pair['hint'])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     next_lesson = get_next_lesson(lesson.id)
 
@@ -534,10 +530,7 @@ def render_text_lesson(lesson):
                     for ans in question['alternative_answers']
                 ]
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     next_lesson = get_next_lesson(lesson.id)
 
@@ -866,12 +859,9 @@ def listening_immersion_lesson(lesson_id):
     if 'instruction' in cleaned_content:
         cleaned_content['instruction'] = sanitize_html(cleaned_content['instruction'])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             from datetime import UTC, datetime
             progress = LessonProgress(

@@ -282,6 +282,8 @@ def _complete(lesson, progress, run, state):
 @limiter.limit("30 per minute", key_func=get_authenticated_user_key)
 @require_visible_native_lesson
 def start_cards(lesson_id):
+    from app.curriculum.lesson_observation import record_course_lesson_open
+
     body = request.get_json(silent=True)
     if (
         not isinstance(body, dict)
@@ -332,6 +334,8 @@ def start_cards(lesson_id):
                 or (not run.state["complete"] and guard_error is None)
             )
         ):
+            if record_course_lesson_open(lesson):
+                db.session.commit()
             return jsonify(_response(run))
         if guard_error:
             raise guard_error
@@ -381,6 +385,7 @@ def start_cards(lesson_id):
             state = deepcopy(run.state)
             _complete(lesson, progress, run, state)
             run.state = state
+        record_course_lesson_open(lesson)
         db.session.commit()
         return jsonify(_response(run))
     except NativeLessonError:

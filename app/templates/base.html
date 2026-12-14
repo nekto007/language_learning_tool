@@ -82,6 +82,7 @@
     {% include 'components/_metrika.html' %}
     {% block styles %}{% endblock %}
     {% block extra_css %}{% endblock %}
+    {% if admin_lesson_preview %}<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">{% endif %}
     {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% if progress and progress.status == 'completed' %}lesson-completed{% endif %}{% endblock %} body-full-height">
@@ -344,6 +345,7 @@
         {% endif %}
         {% endwith %}
 
+        {% if admin_lesson_preview %}<p class="alert alert-info">Предпросмотр ученика. Прогресс и ответы не сохраняются.</p>{% endif %}
         {% if russian_explanation_fallback|default(false) or (lesson is defined and lesson.explanation_fallback|default(false)) %}<p role="status" class="alert alert-info">Этот урок пока на русском.</p>{% endif %}{% block content %}{% endblock %}
     </main>
 

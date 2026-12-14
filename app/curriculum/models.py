@@ -532,6 +532,17 @@ def _initialize_lesson_progress_scores(mapper, connection, target):
         target.last_score = target.score
 
 
+class CourseLessonOpen(db.Model):
+    """A successful opening of a published v2 lesson."""
+
+    __tablename__ = 'course_lesson_opens'
+    __table_args__ = (Index('idx_course_lesson_opens_user', 'user_id'),)
+
+    lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), primary_key=True)
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    opened_at = Column(DateTime, primary_key=True)
+
+
 class CourseLessonCompletion(db.Model):
     """First completion of a course lesson, independent of progress and retries."""
 

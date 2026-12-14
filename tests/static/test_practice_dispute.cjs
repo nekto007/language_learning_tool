@@ -45,6 +45,10 @@ async function editor(options={}) {
   const answer=options.answer??'My exact ANSWER!';
   const lesson={type:options.type||'quiz',quiz_phase:options.correction?'correction':'first',content_revision:options.revision||'r1',session_token:'signed-session',questions:[{id:'0',input:'text',instruction:'Write an answer',prompt:'A question',options:[]}],theory:[],support_mode:'off'};
   Object.assign(lesson, options.lesson);
+  if (options.preview) {
+    delete lesson.session_token;
+    refs['#lesson-preview-document'] = {textContent: JSON.stringify(lesson)};
+  }
   if (options.round) lesson.web_round = {id:'round', step:0, phase:'first', question_id:'0', remaining:0};
   if(options.correction) lesson.correction={attempt_id:'correction-id',first_score:50,previous_answers:{0:answer}};
   if(options.result||options.history) lesson.study_day='2026-11-24';
@@ -59,9 +63,10 @@ async function editor(options={}) {
   const storage={getItem:key=>rows.get(key)||null,setItem:(key,value)=>{if(options.quota)throw Error('quota');rows.set(key,value);},removeItem:key=>rows.delete(key)};
   const history=options.history&&{state:options.history,replaceState(next){this.state=next;}};
   const requests=[],planRequests=[],writes=[],identities=[],timers=[],events={};
-  const roundRequests = [];
+  const roundRequests = [], previewRequests = [];
   let loadFails = options.loadFails;
   const fetch=async(url,init)=>{
+    if (options.preview) previewRequests.push(url);
     if (options.activity) {
       const action = url.split('/').at(-1);
       const value = await options.activity[action](JSON.parse(init.body), lesson);
@@ -101,8 +106,31 @@ async function editor(options={}) {
   await flush();await flush();
   const buttons=()=>root.querySelectorAll('button');
   const click=async label=>{const el=buttons().find(x=>x.textContent===label);assert(el,'Missing button '+label);const result=el.listeners.click();await result;await flush();return el;};
-  return {root,screen,error,warning,rows,requests,timers,buttons,click,draft,planRequests,events,history,writes,identities,roundRequests};
+  return {root,screen,error,warning,rows,requests,timers,buttons,click,draft,planRequests,events,history,writes,identities,roundRequests,previewRequests};
 }
+
+test('lesson preview browses real questions without fetching or saving a draft', async () => {
+  const practice = await editor({
+    preview: true,
+    clean: true,
+    lesson: {
+      questions: [
+        {id: '0', input: 'text', instruction: 'Write an answer', prompt: 'First prompt'},
+        {id: '1', input: 'text', instruction: 'Write an answer', prompt: 'Second prompt'},
+      ],
+    },
+  });
+  assert.match(practice.screen.textContent, /First prompt/);
+  const field = practice.screen.querySelector('textarea');
+  field.value = 'An answer for preview';
+  field.listeners.input();
+  await practice.click('Следующее задание');
+  assert.match(practice.screen.textContent, /Second prompt/);
+  await practice.click('Предыдущее задание');
+  assert.equal(practice.screen.querySelector('textarea').value, 'An answer for preview');
+  assert.equal(practice.rows.size, 0);
+  assert.deepEqual(practice.previewRequests, []);
+});
 
 test('error review renders only the passage for the current comprehension question', async () => {
   const practice = await editor({

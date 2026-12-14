@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import cached_property
 
+from sqlalchemy import or_
 from sqlalchemy.orm import selectinload
 
 from app.admin.audit import AdminAuditLog
@@ -72,6 +73,7 @@ class LevelRow:
     versions: str
     modules: list[ModuleRow]
     batch: CourseTransferBatch | None
+    a0_rollback: bool
 
     @property
     def drafts(self) -> list[ModuleRow]:
@@ -108,16 +110,24 @@ def workspace_levels(level_code: str | None = None) -> list[LevelRow]:
         Module.level_id.in_(level_ids), Module.is_published,
     ).distinct().order_by(Module.curriculum_version):
         published[level_id].append(f'v{version}')
-    batches = {batch.level_id: batch for batch in CourseTransferBatch.query.filter(
-        CourseTransferBatch.level_id.in_(level_ids), CourseTransferBatch.rolled_back_at.is_(None),
-    )}
+    batches = {}
+    a0_rollback = False
+    for batch in CourseTransferBatch.query.filter(
+        CourseTransferBatch.level_id.in_(level_ids),
+        or_(CourseTransferBatch.rolled_back_at.is_(None), CourseTransferBatch.level_code == 'A0'),
+    ):
+        if batch.rolled_back_at is None:
+            batches[batch.level_id] = batch
+        else:
+            a0_rollback = True
     modules = (Module.query.filter(Module.curriculum_version == 2, Module.level_id.in_(level_ids))
                .options(selectinload(Module.lessons), selectinload(Module.audio_assets))
                .order_by(Module.number, Module.id).all())
     by_level = defaultdict(list)
     for row in module_rows(modules):
         by_level[row.module.level_id].append(row)
-    return [LevelRow(code, level_id, ' / '.join(published[level_id]), by_level[level_id], batches.get(level_id))
+    return [LevelRow(code, level_id, ' / '.join(published[level_id]), by_level[level_id],
+                     batches.get(level_id), code == 'A0' and a0_rollback)
             for code in codes if (level_id := levels.get(code)) is not None or code in LEVEL_CODES]
 
 
@@ -145,12 +155,17 @@ def displayed_places(lesson: Lessons, report: AudioReport) -> list[AudioPlace]:
     known = {(place.path, place.field) for place in places}
     positions = dict(content_nodes(lesson.content))
     for path, node in positions.items():
+        legacy = node.get('audio')
+        clip = node.get('audio_clip_url')
+        legacy_audio = (isinstance(legacy, str) and legacy and not node.get('audio_url')
+                        and legacy != clip and (clip or (path, 'audio_clip_url') not in known))
         for field in URL_FIELDS:
             authored_letter = (lesson.type == 'pronunciation' and field == 'audio_url'
                                and re.fullmatch(r'content\.items\[\d+\]', path) and node.get('audio_text'))
             authored_card = (lesson.type in ('vocabulary', 'card') and field == 'audio_url' and field in node
                              and re.fullmatch(r'content\.(vocabulary|cards)\[\d+\]', path))
-            if (node.get(field) or authored_letter or authored_card) and (path, field) not in known:
+            has_url = node.get(field) or (field == 'audio_url' and legacy_audio)
+            if (has_url or authored_letter or authored_card) and (path, field) not in known:
                 value = next((node[key] for key in ('audio_text', 'word', 'english', 'transcript', 'text', 'front')
                               if isinstance(node.get(key), str) and node[key]), '')
                 places.append(AudioPlace(lesson.number, path, node, field, (value,)))

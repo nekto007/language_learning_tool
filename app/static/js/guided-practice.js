@@ -9,6 +9,7 @@
   const errorBox = root.querySelector('#practice-error');
   const storageWarning = root.querySelector('#practice-storage-warning');
   const endpoint = root.dataset.endpoint;
+  const previewDocument = root.querySelector('#lesson-preview-document');
   let requestId = root.dataset.requestId;
   const readingPreview = root.dataset.readingPreview === 'true';
   const errorReview = root.dataset.errorReview === 'true';
@@ -40,7 +41,7 @@
   const grammarReference = root.querySelector('[data-grammar-reference]');
   const grammarTheoryConfirm = grammarReference?.querySelector('[data-grammar-theory-confirm]');
   const grammarBar = root.querySelector('[data-grammar-practice-bar]');
-  const drafts = !readingPreview && window.LLTPracticeDrafts ? new window.LLTPracticeDrafts.Store(window, root.dataset.account, root.dataset.lesson) : null;
+  const drafts = !previewDocument && !readingPreview && window.LLTPracticeDrafts ? new window.LLTPracticeDrafts.Store(window, root.dataset.account, root.dataset.lesson) : null;
   const draftStorage = () => drafts || window.sessionStorage;
   const lessonKey = `llt:practice:${root.dataset.account}:${root.dataset.lesson}:`;
   const draftPrefix = coursePractice ? lessonKey + 'course:' : lessonKey;
@@ -186,7 +187,7 @@
     catch (_) { storageReadable = false; browserDraftAvailable = false; updateStorageWarning(); return null; }
   };
   const save = () => {
-    if (readingPreview) return;
+    if (previewDocument || readingPreview) return;
     try {
       const storedState = state.roundView?.result
         ? {revision: state.revision, lessonType: state.lessonType, roundId: state.roundId,
@@ -1877,7 +1878,7 @@
     }
     state.examEditionToken = lesson.session_token;
   };
-  const exam = finalLayout && window.LLTFinalExam?.({
+  const exam = !previewDocument && finalLayout && window.LLTFinalExam?.({
     root, screen, node, button,
     onStart: () => perform(async () => {
       await pinExamEdition();
@@ -2018,7 +2019,7 @@
       if (!showGrammarTheory) grammarReference.open = false;
       screen.hidden = Boolean(showGrammarTheory);
     }
-    if (grammarTheoryConfirm) grammarTheoryConfirm.disabled = busy || !showGrammarTheory;
+    if (grammarTheoryConfirm) grammarTheoryConfirm.disabled = busy || !showGrammarTheory || Boolean(previewDocument && !q);
     if (grammarBar) {
       const total = lesson.questions?.length || 0;
       const showPractice = Boolean(!state.result && !showGrammarTheory && q
@@ -2225,7 +2226,8 @@
     if (grammarLayout && !lesson.questions.length) {
       const rule = node('section', null, 'practice-grammar-rule');
       blocks(rule, lesson.theory);
-      screen.append(rule, button(state.pendingSubmission ? 'Повторить сохранение' : 'Я понял(а) правило',
+      screen.append(rule);
+      if (!previewDocument) screen.append(button(state.pendingSubmission ? 'Повторить сохранение' : 'Я понял(а) правило',
         () => perform(submitCurrentAnswers), true));
       return;
     }
@@ -2248,7 +2250,7 @@
         }), true));
       return;
     }
-    if (dictationLayout && lesson.questions.length) {
+    if (!previewDocument && dictationLayout && lesson.questions.length) {
       drawDictation();
       return;
     }
@@ -2371,7 +2373,7 @@
     }
     if (q.context && !audioBlankLayout) questionCard.append(node('p', q.context));
     const recording = q.audio_url || (!readingPassage && lesson.audio_url);
-    if (listeningLayout) mountQuizAudio(q, questionCard, feedback);
+    if (listeningLayout && !previewDocument) mountQuizAudio(q, questionCard, feedback);
     else if (audioBlankLayout) {
       mountPracticeAudio(recording, questionCard, () => {
         const check = questionCard.querySelector('[data-check]');
@@ -2432,8 +2434,16 @@
     }
     const help = state.help[q.id] || q.correction_help;
     if (!isFinal() && help?.hint && (!readingLayout || !state.checks[q.id])) questionCard.append(node('p', help.hint, 'text-secondary'));
-    if (completionLayout && q.web_has_hint && !feedback) questionCard.append(completionHint(q));
+    if (!previewDocument && completionLayout && q.web_has_hint && !feedback) questionCard.append(completionHint(q));
     input(q, questionCard);
+    if (previewDocument) {
+      const back = button('Предыдущее задание', () => { state.index -= 1; draw(); });
+      const next = button('Следующее задание', () => { state.index += 1; draw(); }, true);
+      back.disabled = state.index === 0;
+      next.disabled = state.index >= lesson.questions.length - 1;
+      questionCard.append(back, next);
+      return;
+    }
     if (isFinal()) {
       const actions = node('div', null, 'exam-step-actions');
       if (exam && state.examEdit) {
@@ -2820,6 +2830,22 @@
     }
     finishRetry();
   };
+  if (previewDocument) {
+    lesson = JSON.parse(previewDocument.textContent);
+    state = {index: 0, answers: {}, checks: {}, help: {}, fragments: {}, levels: {}, readSteps: [], intro: false};
+    const showPractice = event => {
+      event.preventDefault();
+      if (!lesson.questions.length) return;
+      state.grammarTheorySeen = true;
+      draw();
+    };
+    grammarReference?.querySelectorAll('[data-grammar-practice-link]').forEach(link => {
+      link.addEventListener('click', showPractice);
+    });
+    grammarTheoryConfirm?.addEventListener('click', showPractice);
+    draw();
+    return;
+  }
   refreshButton = button('Повторить загрузку', () => openEditor());
   refreshButton.hidden = true;
   root.append(refreshButton);

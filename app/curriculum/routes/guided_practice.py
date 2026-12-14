@@ -7,6 +7,7 @@ from flask import Response, jsonify, make_response, render_template, request, ur
 from flask_login import current_user, login_required
 
 from app import limiter
+from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.models import Lessons, LessonProgress
@@ -39,12 +40,13 @@ def render_practice(lesson: Lessons) -> Response:
     from app.curriculum.path_view import LESSON_TYPE_ICONS
     from app.curriculum.service import current_course_lesson, get_next_lesson
 
-    course = request.args.get('from') != 'linear_plan'
+    preview = is_admin_lesson_preview()
+    course = preview or request.args.get('from') != 'linear_plan'
     module = lesson.module
     back = url_for('learn.learn_index')
     if course and module and module.level:
         back = url_for('learn.learn_by_module', level_code=module.level.code.lower(), module_number=module.number)
-    if lesson.type == 'collocation_matching':
+    if lesson.type == 'collocation_matching' and not preview:
         from app.curriculum.collocation_round import supports_grouped_page
 
         if supports_grouped_page(lesson, course):
@@ -55,9 +57,9 @@ def render_practice(lesson: Lessons) -> Response:
             response.cache_control.private = True
             response.cache_control.no_store = True
             return response
-    saved_score = _saved_sentence_score(lesson)
+    saved_score = None if preview else _saved_sentence_score(lesson)
     following = None
-    if course:
+    if course and not preview:
         if saved_score is None:
             following = get_next_lesson(lesson.id)
         else:
@@ -78,11 +80,24 @@ def render_practice(lesson: Lessons) -> Response:
         grammar_explanation=guided_grammar_theory(lesson.content, authored=lesson.module.curriculum_version == 2)
         if lesson.type == 'grammar' else None,
         grammar_audio_url=grammar_audio_url,
+        preview_document=_preview_document(lesson) if preview else None,
     ))
     if saved_score is not None:
         response.cache_control.private = True
         response.cache_control.no_store = True
     return response
+
+
+def _preview_document(lesson: Lessons) -> dict:
+    from app.api.native_lessons import _content, project_course_document, project_questions
+
+    questions = project_questions(lesson)
+    payload = project_course_document(lesson, questions, _content(lesson))
+    if lesson.type == 'grammar' and questions:
+        _project_web_grammar(lesson, questions)
+    if lesson.type == 'sentence_completion':
+        _project_web_sentence(lesson, payload)
+    return payload
 
 
 def uses_legacy_practice(lesson):

@@ -23,8 +23,8 @@
             {% if level.batch %}
                 <a class="btn btn-outline-primary" href="{{ url_for('course_v2_admin.transfer_batch', batch_id=level.batch.id) }}">Открыть партию</a>
             {% elif level.code == 'A0' and level.versions != 'v2' %}
-                {% if level.can_publish and not needs_pins %}
-                    <a class="btn btn-primary" href="{{ url_for('course_v2_admin.transfer_preview', level_id=level.level_id) }}">Опубликовать A0</a>
+                {% if level.can_publish and (not needs_pins or level.a0_rollback) %}
+                    <a class="btn btn-primary" href="{{ url_for('course_v2_admin.transfer_preview', level_id=level.level_id) }}">{{ 'Проверить повторную публикацию A0' if level.a0_rollback else 'Опубликовать A0' }}</a>
                 {% else %}
                     <button class="btn btn-primary" type="button" disabled>Опубликовать A0</button>
                 {% endif %}

@@ -190,6 +190,7 @@
     </header>
   </template>
   {% endif %}
+  {% if preview_document %}<script id="lesson-preview-document" type="application/json" nonce="{{ csp_nonce }}">{{ preview_document|tojson }}</script>{% endif %}
   <section id="practice-screen" aria-live="polite" aria-atomic="false"{% if reading_passage %} tabindex="-1"{% endif %}><p data-practice-loading>Открываем занятие…</p></section>
   {% if lesson_card_layout and not sentence_layout and not quiz_family and lesson.type not in ('audio_fill_blank', 'translation') %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
   {% if final_layout or listening_layout or lesson.type in ('audio_fill_blank', 'dictation') %}
@@ -235,6 +236,6 @@
 <script src="{{ url_for('static', filename='js/matching-pairs.js', v='20261203-matching-pairs') }}" defer></script>
 <script src="{{ url_for('static', filename='js/final-exam.js', v='20261213-course-audio') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261214-course-lesson-copy') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261214-course-lesson-preview') }}" defer></script>
 {% endif %}
 {% endblock %}

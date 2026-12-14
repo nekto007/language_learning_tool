@@ -24,6 +24,7 @@ from app.curriculum.constants import (
     PASSING_SCORE_DICTATION,
     get_lesson_passing_score,
 )
+from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.lesson_urls import canonical_lesson_url
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.security import lesson_or_404, require_lesson_access
@@ -81,6 +82,12 @@ def _count_writing_attempts_today(user_id: int) -> int:
 
 
 _RETRY_SESSION_KEY_PREFIX = 'curriculum_lesson_retry_'
+
+
+def learner_page_progress(lesson_id: int) -> LessonProgress | None:
+    if is_admin_lesson_preview():
+        return None
+    return LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
 
 
 def _retry_session_key(lesson_id: int) -> str:
@@ -1236,15 +1243,12 @@ def dictation_lesson(lesson_id: int):
     level_code = _dictation_level_code(lesson)
     hint_budget = _dictation_hint_budget(level_code, len(word_items), hint_chars)
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
     completed_result = None
     completed_gap_values = []
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -1258,7 +1262,7 @@ def dictation_lesson(lesson_id: int):
         except Exception as e:
             logger.error(f"Error creating dictation progress: {e}")
             db.session.rollback()
-    elif progress.status == 'completed' and isinstance(progress.data, dict):
+    elif progress and progress.status == 'completed' and isinstance(progress.data, dict):
         completed_result = dict(progress.data)
         completed_result.setdefault('passed', True)
         completed_result.setdefault('score', progress.score or 100)
@@ -1269,7 +1273,7 @@ def dictation_lesson(lesson_id: int):
         if next_lesson:
             completed_result['next_lesson_url'] = _lesson_completion_url(next_lesson)
         completed_gap_values = [item.get("display", "") for item in word_items]
-    elif isinstance(progress.data, dict):
+    elif progress and isinstance(progress.data, dict):
         # Reset stale state on page reload for an in-progress lesson. Two
         # families to drop:
         #   • per-word counters (``dictation_attempts``, ``dictation_failed_indices``)
@@ -1689,13 +1693,10 @@ def audio_fill_blank_lesson(lesson_id: int):
     audio_url = content.get('audio_url', '')
     items = _afb_display_items(content.get('items', []))
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -1918,10 +1919,7 @@ def translation_lesson(lesson_id: int):
     for index, item in enumerate(items):
         item['help_label'] = translation_help(lesson, item, index).get('label')
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     # ?retry=true открывает чистую попытку урока-тренировки (после
     # partial-score 2/3, например), не стирая завершение и лучший score.
@@ -1931,7 +1929,7 @@ def translation_lesson(lesson_id: int):
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
 
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2093,15 +2091,12 @@ def sentence_correction_lesson(lesson_id: int):
     explanation = content.get('explanation', '')
     options = content.get('options') or []
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
 
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2244,14 +2239,11 @@ def writing_prompt_lesson(lesson_id: int):
         flash('Неверный тип урока', 'error')
         return redirect('/learn/')
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     maybe_reset_lesson_progress(progress)
 
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2510,13 +2502,10 @@ def sentence_completion_lesson(lesson_id: int):
         item['has_hint'] = bool(_sentence_hint(item))
         item.pop('hint', None)
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2661,13 +2650,10 @@ def collocation_matching_lesson(lesson_id: int):
             shuffled_pairs.append(pairs[global_idx])
             round_of_translation.append(round_idx)
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2975,13 +2961,10 @@ def shadow_reading_lesson(lesson_id: int):
     translation = content.get('translation', '')
     words = content.get('words', [])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -3225,13 +3208,10 @@ def pronunciation_lesson(lesson_id: int):
     content = lesson.content or {}
     items = content.get('items', [])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -3416,12 +3396,9 @@ def idiom_lesson(lesson_id: int):
     content = lesson.content or {}
     items = content.get('items', [])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,

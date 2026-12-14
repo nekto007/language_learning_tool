@@ -262,8 +262,8 @@ def get_native_lesson(lesson_id: int) -> Response:
     from app.curriculum.web_practice_round import FLOW, attach_round
 
     if request.args.get('quiz_flow') != FLOW:
-        return course_document(lesson_id)
-    value = course_document(lesson_id, weighted_client=True).get_json()
+        return course_document(lesson_id, track_open=True)
+    value = course_document(lesson_id, weighted_client=True, track_open=True).get_json()
     if not value['lesson'].get('quiz_family'):
         raise NativeLessonError('not_found', 404)
     attach_round(value, lesson_id)
@@ -342,7 +342,7 @@ def project_course_document(lesson: 'Lessons', questions: list[dict], content: d
 
 
 def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool = False,
-                    weighted_client: bool = False, final_exam_v1: bool = False) -> Response:
+                    weighted_client: bool = False, final_exam_v1: bool = False, track_open: bool = False) -> Response:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
     from app.curriculum.constants import QUIZ_FAMILY, is_objective_practice
     from app.grammar_lab.guided_learning import lesson_reference
@@ -419,6 +419,12 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
         else:
             payload.update(questions=public_questions(lesson_id, questions), theory=[])
     payload['session_token'] = _signer().dumps(sealed)
+    if track_open and request.method == 'GET' and (not weighted_client or lesson.type in QUIZ_FAMILY):
+        from app.curriculum.lesson_observation import record_course_lesson_open
+        from app.utils.db import db
+
+        if record_course_lesson_open(lesson):
+            db.session.commit()
     return jsonify(success=True, lesson=payload)
 
 
@@ -768,7 +774,8 @@ def review_native_translation(lesson_id):
 @api_bearer_required
 @limiter.limit('60 per minute', key_func=get_authenticated_user_key)
 def native_final_exam(lesson_id: int) -> Response:
-    return course_document(lesson_id, web_course=request.args.get('mode') == 'course', final_exam_v1=True)
+    return course_document(lesson_id, web_course=request.args.get('mode') == 'course',
+                           final_exam_v1=True, track_open=True)
 
 
 @api_native_lessons.post('/lessons/<int:lesson_id>/final-exam/v1/start', defaults={'operation': 'start'})
