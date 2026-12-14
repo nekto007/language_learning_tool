@@ -204,17 +204,27 @@ _LEGAL_LAYOUT = {
 }
 
 
-def _legal_groups(markup: _Markup, page: str) -> dict[str, dict[str, Field]]:
+def _legal_groups(markup: _Markup, page: str, *, body_only: bool = False) -> dict[str, dict[str, Field]]:
     article = markup.one('article.legal-page')
     groups: list[tuple[str, list[Field]]] = [('Заголовок страницы', [])]
+    paragraph_fields = set()
     for tag in article.find_all(('h1', 'h2', 'h3', 'p'), recursive=False):
         if tag.name == 'h2':
             groups.append((tag.get_text(strip=True), []))
-        groups[-1][1].extend(markup.fields(tag, inline_links=True))
+        fields = markup.fields(tag, inline_links=True)
+        groups[-1][1].extend(fields)
+        if body_only and tag.name == 'p':
+            paragraph_fields.update(field.start for field in fields)
     if len(groups) != len(_LEGAL_LAYOUT[page]):
         raise LayoutMismatch('wrong number of legal sections')
-    return {label: _group(fields, slot, range(1, count + 1))
-            for slot, ((label, fields), count) in enumerate(zip(groups, _LEGAL_LAYOUT[page], strict=True), 1)}
+    addressed = {label: _group(fields, slot, range(1, count + 1))
+                 for slot, ((label, fields), count) in enumerate(zip(groups, _LEGAL_LAYOUT[page], strict=True), 1)}
+    if body_only:
+        # Paragraphs and their inline link labels keep the Russian publication's
+        # addresses. Headings and metadata use the selected message catalog.
+        return {label: {key: field for key, field in fields.items() if field.start in paragraph_fields}
+                for label, fields in addressed.items()}
+    return addressed
 
 
 def _fields(markup: _Markup, page: str) -> dict[str, dict[str, Field]]:
@@ -290,12 +300,13 @@ def _faq_edits(markup: _Markup, pairs: list[list[str]], expected: str | None) ->
             (structured.body, structured.close, str(htmlsafe_json_dumps(schema, ensure_ascii=False)))]
 
 
-def apply_copy(page: str, html: str, overrides: dict) -> str:
+def apply_copy(page: str, html: str, overrides: dict, *, legal_body_only: bool = False) -> str:
     """Patch only addressed source ranges, keeping the rest of this response intact."""
     markup = _Markup(html)
     edits = []
     expected = overrides.get('base', {})
-    for fields in _fields(markup, page).values():
+    groups = _legal_groups(markup, page, body_only=True) if legal_body_only else _fields(markup, page)
+    for fields in groups.values():
         for key, field in fields.items():
             if (value := overrides['text'].get(key)) is None:
                 continue

@@ -11263,3 +11263,7 @@ msgstr "Esta idea"
 msgid "🔄 Исправлено со 2-й попытки ("
 msgstr "⁇  Resolución de la segunda prueba ("
 
+
+#: app/templates/components/_web_language_switch.html:3 app/templates/components/_web_language_switch.html:7
+msgid "Язык интерфейса"
+msgstr "Idioma de la interfaz"

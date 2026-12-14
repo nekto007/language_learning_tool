@@ -357,9 +357,11 @@ def practice_document(lesson_id):
 
         lesson = learner_lesson(Lessons.query.get(lesson_id))
         rows = help_rows(lesson)
+        # The shared question projector uses the lesson's language for these
+        # lines, independently of the website's language.
         help_prefixes = (
-            gettext("Слова для перевода: "),
-            gettext("Подсказка: "),
+            lesson_text(lesson, "Слова для перевода: ", "Word bank: "),
+            lesson_text(lesson, "Подсказка: ", "Hint: "),
         )
         for question in value["lesson"]["questions"]:
             row = rows[int(question["id"])]

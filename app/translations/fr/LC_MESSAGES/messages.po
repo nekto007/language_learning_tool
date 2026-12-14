@@ -11309,3 +11309,7 @@ msgstr "Cette idée"
 msgid "🔄 Исправлено со 2-й попытки ("
 msgstr "⁇  Réparé par la 2e tentative ("
 
+
+#: app/templates/components/_web_language_switch.html:3 app/templates/components/_web_language_switch.html:7
+msgid "Язык интерфейса"
+msgstr "Langue de l’interface"

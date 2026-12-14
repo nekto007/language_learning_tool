@@ -150,6 +150,42 @@ def test_legal_copy_retains_inline_links_and_allows_a_second_publication(
         assert baseline.select_one('#google-data') is not None
 
 
+@pytest.mark.parametrize(('page', 'url'), [('support', '/support/mobile'), ('privacy', '/privacy')])
+def test_published_legal_body_updates_in_every_interface_language(
+    page: str, url: str, app: Flask, admin_client: FlaskClient,
+) -> None:
+    guest = app.test_client()
+
+    def public(language: str) -> BeautifulSoup:
+        with app.app_context():
+            return _as_guest(guest, f'{url}?lang={language}')
+
+    before = {language: public(language) for language in ('ru', 'fr', 'en')}
+    editor = f'{PAGES}/{page}'
+    g.pop('_login_user', None)
+    data = _form(_page(admin_client.get(editor)))
+    body = 'Проверенная поправка к опубликованному документу.'
+    data['text.1.1'] = 'Новый русский заголовок'
+    data['text.1.2'] = body
+    data['text.seo.title'] = 'Новый русский SEO-заголовок'
+    data['action'] = 'preview'
+    preview = admin_client.post(editor, data=data)
+    assert preview.status_code == 200
+    publish = _form(_page(preview))
+    publish['action'] = 'publish'
+    assert admin_client.post(editor, data=publish).status_code == 303
+
+    for language, baseline in before.items():
+        article = public(language)
+        assert body in article.select_one('.legal-page > p').get_text()
+        assert _layout(article, '.legal-page') == _layout(baseline, '.legal-page')
+        if language != 'ru':
+            for selector in ('title', '.legal-page > h1', '.legal-page > h2'):
+                assert article.select_one(selector).get_text() == baseline.select_one(selector).get_text()
+            for selector in ('meta[name=description]', 'meta[property="og:title"]', 'meta[property="og:description"]'):
+                assert article.select_one(selector)['content'] == baseline.select_one(selector)['content']
+
+
 def test_permission_and_expired_or_modified_previews(
     app: Flask, admin_client: FlaskClient, test_user: User, db_session: scoped_session, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
+from flask_babel import force_locale
 
 from app.curriculum.models import LessonAttempt, LessonProgress, Lessons
 
@@ -435,8 +436,9 @@ def test_translation_feedback_uses_matching_alias_and_keeps_replay_stable(
     assert correction['feedback']['web_translation_feedback'] == {}
 
 
+@pytest.mark.parametrize('interface_locale', ['ru', 'fr'])
 def test_translation_help_survives_reload_without_changing_score_or_xp(
-        quiz_family_lesson, authenticated_client) -> None:
+        quiz_family_lesson, authenticated_client, interface_locale: str) -> None:
     rows = [
         {'type': 'translation', 'question': f'Фраза {i}.', 'correct': f'This is phrase {i}.',
          'hint': 'В английском нужен глагол.'}
@@ -445,7 +447,8 @@ def test_translation_help_survives_reload_without_changing_score_or_xp(
     lesson = quiz_family_lesson('translation_quiz', rows)
     client = authenticated_client
     query = 'mode=course&translation_help=1'
-    doc = practice(client, lesson, query)
+    with force_locale(interface_locale):
+        doc = practice(client, lesson, query)
     cursor = doc['web_round']
     url = f'/curriculum/api/lesson/{lesson.id}/practice/translation-help'
     assert all(q['web_translation_help_label'] for q in doc['questions'])
@@ -456,7 +459,9 @@ def test_translation_help_survives_reload_without_changing_score_or_xp(
             for _ in range(2):
                 response = client.post(url, json=body)
                 assert response.status_code == 200, response.json
-            doc = practice(client, lesson, query + '&round=' + cursor['id'])
+            with force_locale(interface_locale):
+                doc = practice(client, lesson, query + '&round=' + cursor['id'])
+            assert 'В английском нужен глагол' not in str(doc)
             cursor = doc['web_round']
         answer = row['correct'] if index < 9 else 'Another answer.'
         response = post_round(client, lesson, doc, cursor, answer)
@@ -479,6 +484,30 @@ def test_translation_help_survives_reload_without_changing_score_or_xp(
     assert result['xp_awarded'] == 10
     restored = practice(client, lesson, query + '&round=' + cursor['id'])['web_round']['result']
     assert restored == result
+
+
+def test_mixed_locale_translation_document_defers_both_help_fields(
+    quiz_family_lesson, authenticated_client, db_session,
+) -> None:
+    lesson = quiz_family_lesson('translation', [])
+    lesson.content = {'mode': 'guided', 'items': [{
+        'russian': 'Мы подойдём к маяку.', 'english': 'We will approach the lighthouse.',
+        'hint_words': ['approach', 'lighthouse'],
+        'hint': 'Сохрани будущее время.',
+    }]}
+    db_session.flush()
+    with force_locale('fr'):
+        doc = practice(authenticated_client, lesson, 'mode=course&weighted=1&translation_help=1')
+    assert 'Сохрани будущее время.' not in str(doc)
+    assert 'lighthouse' not in str(doc)
+    assert doc['questions'][0]['web_translation_help_label']
+    cursor = doc['web_round']
+    response = authenticated_client.post(f'/curriculum/api/lesson/{lesson.id}/practice/translation-help', json={
+        'session_token': doc['session_token'], 'question_id': cursor['question_id'], 'step': cursor['step'],
+    })
+    assert response.status_code == 200, response.json
+    assert 'Сохрани будущее время.' in str(response.json)
+    assert 'lighthouse' in str(response.json)
 
 
 @pytest.mark.parametrize('authored_scope', ['learning_steps', 'guided_key'])

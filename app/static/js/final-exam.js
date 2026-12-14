@@ -1,7 +1,8 @@
 /* Guided editor presentation for the versioned, server-graded module exam. */
 (() => {
   'use strict';
-  const percent = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
+  const locale = document.documentElement.lang || 'ru-RU';
+  const percent = new Intl.NumberFormat(locale, {maximumFractionDigits: 2});
   const score = value => Number.isFinite(value) ? percent.format(value) + '%' : '—';
 
   window.LLTFinalExam = ({root, screen, node, button, request, onJump, onStart, onReceipt, onBack, onRetry,
@@ -17,7 +18,7 @@
       return tile;
     };
     const limitMessage = retryAt => retryAt
-      ? (window.I18N?.final_exam_three_unnummers_in_the_last_24 || "Три незачёта за последние 24 часа. Следующая попытка доступна") + " " + new Intl.DateTimeFormat('ru-RU', {
+      ? (window.I18N?.final_exam_attempts_locked_until || "Три незачёта за последние 24 часа. Следующая попытка доступна") + " " + new Intl.DateTimeFormat(locale, {
         dateStyle: 'medium', timeStyle: 'short',
       }).format(new Date(retryAt)) + '.'
       : '';

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-{% set html_lang = web_locale()|string|replace('_', '-') %}
+{% set page_locale = web_locale()|string %}
+{% set html_lang, og_locale, active_language = web_languages.get(page_locale, web_languages['ru']) %}
 <html lang="{{ html_lang }}">
 <head>
     <meta charset="UTF-8">
@@ -406,6 +407,9 @@
         </div>
         <div class="cabinet-footer__bottom">
             <strong class="cabinet-footer__brand">LLT English</strong>
+            {% with footer_language_list_class='cabinet-footer__list' %}
+            {% include 'components/_web_language_switch.html' %}
+            {% endwith %}
             <span>&copy; {{ current_year }}</span>
         </div>
     </footer>

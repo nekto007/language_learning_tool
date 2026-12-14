@@ -1,0 +1,16 @@
+{% if current_user.is_authenticated %}
+    <a data-web-language-settings href="{{ url_for('study.settings', _anchor='account-explanation-language') }}">
+        {{ _('Язык интерфейса') }}
+    </a>
+{% else %}
+    <details data-web-language-switch>
+        <summary>{{ _('Язык интерфейса') }} · <span lang="{{ html_lang }}">{{ active_language }}</span></summary>
+        <ul class="{{ footer_language_list_class }}">
+            {% for locale, (language_tag, social_locale, name) in web_languages.items() %}
+            <li>
+                <a href="{{ language_switch_url(locale) }}" lang="{{ language_tag }}" hreflang="{{ language_tag }}"{% if locale == page_locale %} aria-current="true"{% endif %}>{{ name }}</a>
+            </li>
+            {% endfor %}
+        </ul>
+    </details>
+{% endif %}

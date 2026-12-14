@@ -10030,7 +10030,8 @@ msgstr "Three tasks · about 3-5 minutes. This is a training, not a new exam."
 
 #: app/templates/components/_lesson_ui_i18n.html:383
 msgid "Три незачёта за последние 24 часа. Следующая попытка доступна"
-msgstr "Three unnummers in the last 24 hours. next attempt is available"
+msgstr ""
+"You have three failed attempts in the last 24 hours. You can try again at"
 
 #: app/templates/components/_lesson_ui_i18n.html:80
 msgid "Трудные слова"
@@ -11175,3 +11176,7 @@ msgstr "The idea"
 msgid "🔄 Исправлено со 2-й попытки ("
 msgstr "The second attempt ("
 
+
+#: app/templates/components/_web_language_switch.html:3 app/templates/components/_web_language_switch.html:7
+msgid "Язык интерфейса"
+msgstr "Interface language"
