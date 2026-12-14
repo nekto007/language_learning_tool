@@ -1120,6 +1120,45 @@ def test_b1_offer_and_language_preferences(admin_client, admin_user, db_session,
     assert admin_client.put(settings, headers=auth, json={'explanation_locale': 'ru'}).status_code == 200
     assert not provided()
 
+    choices = admin_client.get(settings, headers=auth).json['explanation_locales']
+    assert ('en' in {choice['code'] for choice in choices}) is accepted
+    settings_page = BeautifulSoup(admin_client.get('/study/settings').text, 'html.parser')
+    assert bool(settings_page.select('select[name="explanation_locale"] option[value="en"]')) is accepted
+    if accepted:
+        assert admin_client.post('/study/settings', data={'explanation_locale': 'en'}).status_code == 302
+        assert admin_user.explanation_locale == 'en'
+        assert admin_client.post('/study/settings', data={'explanation_locale': 'ru'}).status_code == 302
+    restored = admin_client.put(settings, headers=auth, json={'explanation_locale': 'en'})
+    assert restored.status_code == (200 if accepted else 400)
+    if accepted:
+        from app.curriculum.explanation_settings import locale_choices
+
+        assert restored.json['explanation_locale'] == 'en'
+        assert 'en' not in dict(locale_choices())  # Signup still requires a complete A0.
+        en.enabled = False
+        db_session.commit()
+        assert admin_client.put(settings, headers=auth, json={'explanation_locale': 'en'}).status_code == 400
+
+
+def test_b1_offer_stays_hidden_without_english_catalogue(
+    admin_client, admin_user, db_session, install_message_catalogue,
+):
+    install_message_catalogue('ru')
+    module = _language_module(admin_user, _entry('quiz', {'questions': [_choice()]}))
+    _enable_english(db_session)
+    db_session.add(_complete_translation(module.lessons[0], 'en', {'Приветствие': 'First exercise'}))
+    db_session.commit()
+    auth = {'Authorization': 'Bearer ' + create_tokens_for_user(admin_user)['access_token']}
+
+    page = admin_client.get('/learn/b1/module-1/')
+    assert page.status_code == 200 and 'Хотите учиться на английском?' not in page.text
+    native = admin_client.get(f'/api/native/modules/{module.id}/lessons', headers=auth)
+    assert native.status_code == 200 and not native.json.get('english_explanation_offer')
+    reply = admin_client.post('/api/native/settings/english-offer', headers=auth,
+                              json={'module_id': module.id, 'accepted': True})
+    assert reply.status_code == 400 and reply.json['error'] == 'unavailable_english_offer'
+    assert admin_user.explanation_locale == 'ru' and admin_user.english_explanations_accepted is None
+
 
 def test_last_a2_exam_advertises_the_b1_offer(admin_client, admin_user, db_session, monkeypatch,
                                              install_message_catalogue):
@@ -1831,6 +1870,16 @@ def test_native_player_does_not_replace_a_regional_web_correction(
     assert browser.json['lesson']['explanation_locale'] == 'es-419'
     assert browser.json['lesson']['content_revision'] == state['revision']
 
+    translation = db_session.get(LessonLocalization, (lesson.id, 'es-ES'))
+    translation.translations = _complete_translation(lesson, 'es-ES', {'Приветствие': 'Saludos nuevos'}).translations
+    db_session.commit()
+    fresh_native = admin_client.get(url + '?quiz_flow=weighted_web_v1', headers=auth)
+    assert fresh_native.status_code == 200, fresh_native.json
+    fresh_document = fresh_native.json['lesson']
+    assert fresh_document['title'] == 'Приветствие'
+    assert fresh_document['content_revision'] != state['revision']
+    assert progress.data['quiz_correction'] == state
+
 
 @pytest.mark.parametrize('from_plan,weighted', [(False, False), (False, True), (True, True)])
 def test_open_web_round_finishes_in_the_issued_locale_after_switch(
@@ -2091,3 +2140,139 @@ def test_frozen_plan_stops_at_first_untranslated_lesson(admin_user, test_user, d
     assert overlaid[0]['title'] == 'Greetings'
     assert all(item['completed'] and item['url'] is None for item in overlaid[1:])
     assert find_next_lesson_state(test_user.id, db, exclude_lesson_ids={first.id}) == (None, module.id)
+
+
+@pytest.mark.parametrize('mode', ['?mode=course', ''])
+def test_issued_french_round_survives_drafting_a_different_translation(
+    admin_user, authenticated_client, test_user, db_session, mode,
+):
+    from app.utils.request_cache import clear_request_cache
+
+    module = _language_module(admin_user, _entry('quiz', {'questions': [_choice()]}),
+                              _entry('quiz', {'questions': [_choice()]}, number=2), level='A1')
+    lesson, later = sorted(module.lessons, key=lambda row: row.number)
+    current = _complete_translation(lesson, 'fr-FR', {'Приветствие': 'Salutations',
+                                                      'Первый': 'Premier', 'Второй': 'Deuxième'})
+    unrelated = _complete_translation(later, 'fr-FR', {})
+    db_session.add_all([ExplanationLocale(code='fr-FR', name='Français', enabled=True), current, unrelated])
+    db_session.flush()
+    test_user.onboarding_level = 'A1'
+    test_user.onboarding_completed = True
+    test_user.explanation_locale = 'fr-FR'
+    db_session.commit()
+
+    url = f'/curriculum/api/lesson/{lesson.id}/practice'
+    opened = authenticated_client.get(url + mode)
+    assert opened.status_code == 200, opened.json
+    document = opened.json['lesson']
+    answer = next(option['value'] for option in document['questions'][0]['options'] if option['label'] == 'Deuxième')
+    unrelated.status = 'draft'
+    db_session.commit()
+    clear_request_cache()
+    assert authenticated_client.get(url + mode).status_code == 403
+    body = {'session_token': document['session_token'], 'question_id': '0', 'answer': answer}
+    checked = authenticated_client.post(url + '/check', json=body)
+    assert checked.status_code == 200 and checked.json['feedback']['correct'], checked.json
+
+    original = current.translations
+    current.translations = _complete_translation(lesson, 'fr-FR', {'Приветствие': 'Nouveau titre'}).translations
+    db_session.commit()
+    assert authenticated_client.post(url + '/check', json=body).status_code == 409
+    current.translations = original
+    db_session.commit()
+    submitted = authenticated_client.post(url + '/submit', json={
+        'session_token': document['session_token'], 'answers': {'0': answer},
+    })
+    assert submitted.status_code == 200 and submitted.json['passed'], submitted.json
+    assert LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one().explanation_locale == 'fr-FR'
+
+
+def test_old_tab_submit_after_rollover_keeps_profile_language_for_next_snapshot(
+    admin_user, authenticated_client, test_user, db_session,
+):
+    from freezegun import freeze_time
+
+    from app.achievements.models import StreakEvent
+    from app.books.models import Book, Chapter
+    from app.daily_plan.linear.models import UserReadingPreference
+    from app.daily_plan.models import DailyPlanLog
+    from app.daily_plan.snapshot import resolve_snapshot_for_today
+    from app.study.models import StudySettings
+    from app.utils.db import db
+    from app.utils.time_utils import get_user_local_date
+
+    module = _language_module(admin_user, _entry('quiz', {'questions': [_choice()]}),
+                              _entry('quiz', {'questions': [_choice()]}, number=2))
+    lesson, later = sorted(module.lessons, key=lambda row: row.number)
+    _enable_english(db_session)
+    db_session.add_all([_complete_translation(lesson, 'en', {'Приветствие': 'Greetings',
+                                                             'Первый': 'First', 'Второй': 'Second'}),
+                        _complete_translation(later, 'en', {'Приветствие': 'Further practice'})])
+    test_user.timezone = 'UTC'
+    test_user.onboarding_level = 'B1'
+    test_user.onboarding_completed = True
+    test_user.explanation_locale = 'en'
+    with freeze_time('2026-12-14 01:59:00+00:00') as clock:
+        book = Book(title='Reading goal', author='Author', is_published=True,
+                    rights_status='public_domain', level='B1', chapters_cnt=1)
+        db_session.add(book)
+        db_session.flush()
+        db_session.add_all([
+            Chapter(book_id=book.id, chap_num=1, title='Chapter', words=10, text_raw='A book to read.'),
+            UserReadingPreference(user_id=test_user.id, book_id=book.id, selected_at=datetime.now(UTC) - timedelta(days=2)),
+            StudySettings(user_id=test_user.id, reading_minutes_per_day=10),
+            LessonProgress(user_id=test_user.id, lesson_id=lesson.id, status='in_progress', last_activity=datetime.now(UTC)),
+            StreakEvent(user_id=test_user.id, event_type='xp_linear', event_date=get_user_local_date(test_user.id, db)),
+        ])
+        db_session.commit()
+        url = f'/curriculum/api/lesson/{lesson.id}/practice'
+        opened = authenticated_client.get(url)
+        assert opened.status_code == 200, opened.json
+        document = opened.json['lesson']
+        answer = next(option['value'] for option in document['questions'][0]['options'] if option['label'] == 'Second')
+        test_user.explanation_locale = 'ru'
+        db_session.commit()
+
+        clock.move_to('2026-12-14 02:01:00+00:00')
+        reply = authenticated_client.post(url + '/submit', json={
+            'session_token': document['session_token'], 'answers': {'0': answer},
+        })
+        assert reply.status_code == 200 and reply.json['passed'], reply.json
+        today = get_user_local_date(test_user.id, db)
+        row = DailyPlanLog.query.filter_by(user_id=test_user.id, plan_date=today).first()
+        assert row is None or row.plan_json is None
+        snapshot = resolve_snapshot_for_today(test_user.id, today, db)
+        assert any(item['kind'] == 'reading' and item['data']['book_id'] == book.id for item in snapshot['items']), snapshot
+
+
+def test_legacy_translation_hint_uses_signed_page_presentation(
+    admin_user, authenticated_client, test_user, db_session,
+):
+    from app.curriculum.web_practice_round import WebPracticeRound
+
+    lesson = _language_module(admin_user, _entry('translation', {'items': [{
+        'english': 'I live in a flat.', 'russian': 'Я живу в квартире.', 'hint_words': ['live', 'flat'],
+    }]}), level='A1').lessons[0]
+    test_user.onboarding_level = 'A1'
+    test_user.onboarding_completed = True
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.commit()
+    page = authenticated_client.get(f'/learn/{lesson.id}/?ui=legacy')
+    assert page.status_code == 200
+    presentation = re.search(r'const lessonPresentation = "([^"]+)"', page.text).group(1)
+    help_token = re.search(r'const translationHelpToken = "([^"]+)"', page.text).group(1)
+    request_code = page.text.split('async function toggleHints(', 1)[1].split('response.ok', 1)[0]
+    assert "'X-Lesson-Presentation': lessonPresentation" in request_code
+    test_user.explanation_locale = 'fr-FR'
+    db_session.commit()
+
+    url = f'/curriculum/api/lesson/{lesson.id}/practice/translation-help'
+    body = {'legacy_token': help_token, 'index': 0}
+    assert authenticated_client.post(url, json=body).status_code == 403
+    forged = {'X-Lesson-Presentation': presentation + 'invalid'}
+    assert authenticated_client.post(url, headers=forged, json=body).status_code == 409
+    reply = authenticated_client.post(url, headers={'X-Lesson-Presentation': presentation}, json=body)
+    assert reply.status_code == 200, reply.json
+    assert set(reply.json['hint']['words']) == {'live', 'flat'}
+    round_ = WebPracticeRound.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+    assert round_.state['hints'] == [0]

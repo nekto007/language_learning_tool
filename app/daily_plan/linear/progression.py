@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from sqlalchemy import case, func, tuple_
 
-from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+from app.curriculum.explanation_settings import issued_plan_lesson_id, spine_lesson_available, user_locale
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.progression import CourseProgression, module_position, spine_position, user_course_floor
 
@@ -78,7 +78,7 @@ def find_next_lesson_state(
     cache_key: Any = None
     if cache is not None:
         ex_key = frozenset(exclude_lesson_ids) if exclude_lesson_ids else None
-        cache_key = ('find_next_lesson_state', user_id, ex_key, locale)
+        cache_key = ('find_next_lesson_state', user_id, ex_key, locale, issued_plan_lesson_id())
         if cache_key in cache:
             return cache[cache_key]
 

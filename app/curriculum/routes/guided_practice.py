@@ -574,13 +574,21 @@ def practice_round_check(lesson_id: int) -> Any:
 @limiter.limit("90 per minute", key_func=get_authenticated_user_key)
 @course_errors
 def practice_translation_help(lesson_id: int) -> Response:
-    from app.api.native_lessons import _lesson_and_progress
+    from app.api.native_lessons import NativeLessonError, _lesson_and_progress
+    from app.curriculum.routes.lessons import _legacy_page_lesson
+    from app.curriculum.security import legacy_presentation_claims
     from app.curriculum.translation_help import open_legacy_help
 
     body = request.get_json(silent=True)
     if isinstance(body, dict) and set(body) == {'legacy_token', 'index'}:
-        lesson, _ = _lesson_and_progress(lesson_id)
-        lesson = learner_lesson(lesson)
+        options = {}
+        if request.headers.get('X-Lesson-Presentation'):
+            issued = legacy_presentation_claims(lesson_id)
+            if issued is None:
+                raise NativeLessonError('lesson_changed', 409)
+            options['locale'] = issued.get('explanation_locale', 'ru')
+        lesson, _ = _lesson_and_progress(lesson_id, **options)
+        lesson = _legacy_page_lesson(lesson)
         if lesson.type == 'translation':
             return jsonify(success=True, hint=open_legacy_help(lesson, body['index'], body['legacy_token']))
     return jsonify(success=True, hint=web_practice_round.open_translation_help(lesson_id, body))

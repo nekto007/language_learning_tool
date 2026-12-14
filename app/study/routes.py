@@ -370,7 +370,7 @@ def settings() -> str | Response:
             form.lessons_per_day.data = str(pace_for_user(current_user.id, db))
     bot_username = current_app.config.get('TELEGRAM_BOT_USERNAME', 'llt_englishbot')
     return render_template('study/settings.html', form=form, timezone_choices=TIMEZONE_CHOICES,
-                           telegram_bot_username=bot_username, explanation_locales=locale_choices())
+                           telegram_bot_username=bot_username, explanation_locales=locale_choices(current_user))
 
 
 def _get_custom_list_word_ids(list_id: int, user_id: int):

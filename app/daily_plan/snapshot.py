@@ -114,15 +114,25 @@ def resolve_snapshot_for_today(
     from datetime import timedelta
 
     from app.auth.models import User
-    user = db.session.get(User, user_id)
-    if isinstance(user, User) and user.placement_pending_level and user.placement_pending_on:
-        from app.onboarding.placement_engine import activate_pending
-        activate_pending(user)
-    log = _get_or_create_log_row(user_id, today_local, db)
-    if log is None:
-        return _empty_snapshot(today_local)
+    from app.curriculum.explanation_settings import is_issued_plan_preview
+    from app.daily_plan.models import DailyPlanLog
 
-    existing = _valid_snapshot(log.plan_json)
+    preview = is_issued_plan_preview(user_id)
+    if preview:
+        # A session issued under another preference may need a temporary queue.
+        # The regular plan flow owns the day's saved composition.
+        log = db.session.query(DailyPlanLog).filter_by(user_id=user_id, plan_date=today_local).first()
+    else:
+        user = db.session.get(User, user_id)
+        if isinstance(user, User) and user.placement_pending_level and user.placement_pending_on:
+            from app.onboarding.placement_engine import activate_pending
+            activate_pending(user)
+        log = _get_or_create_log_row(user_id, today_local, db)
+        if log is None:
+            return _empty_snapshot(today_local)
+
+    raw_snapshot = log.plan_json if log is not None else None
+    existing = _valid_snapshot(raw_snapshot)
     if existing is not None and (existing['items'] or not next_lesson_available):
         return existing
 
@@ -137,21 +147,17 @@ def resolve_snapshot_for_today(
         return _empty_snapshot(today_local)
 
     yesterday = today_local - timedelta(days=1)
-    explicit_level_change = isinstance(log.plan_json, dict) and log.plan_json.get('placement_rebuild') is True
+    explicit_level_change = isinstance(raw_snapshot, dict) and raw_snapshot.get('placement_rebuild') is True
     # Empty snapshots saved before content became available are rebuilt
     # from the live spine rather than importing a stale previous queue.
     rolled = None if explicit_level_change or existing is not None else _try_rollover_from_yesterday(
         user_id, yesterday, today_local, db,
     )
-    if rolled is not None:
-        log.plan_json = rolled
+    snapshot = rolled if rolled is not None else _build_fresh_snapshot(user_id, today_local, db)
+    if not preview:
+        log.plan_json = snapshot
         db.session.flush()
-        return rolled
-
-    fresh = _build_fresh_snapshot(user_id, today_local, db)
-    log.plan_json = fresh
-    db.session.flush()
-    return fresh
+    return snapshot
 
 
 def _empty_snapshot(today_local: Any) -> dict[str, Any]:
