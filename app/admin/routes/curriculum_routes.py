@@ -265,10 +265,11 @@ def edit_course_localization(module_id, locale):
         # Serialize translation version checks and writes, including the first upload.
         module_query = module_query.populate_existing().with_for_update()
     module = module_query.first_or_404()
-    lessons_query = Lessons.query.filter_by(module_id=module.id).order_by(Lessons.number, Lessons.id)
+    lessons_query = Lessons.query.filter_by(module_id=module.id)
     if request.method == 'POST':
-        lessons_query = lessons_query.populate_existing().with_for_update()
-    lessons = lessons_query.all()
+        # Match the row lock order of content patching and batch translation.
+        lessons_query = lessons_query.order_by(Lessons.id).populate_existing().with_for_update()
+    lessons = sorted(lessons_query.all(), key=lambda lesson: (lesson.number, lesson.id))
     document = module_translation(module, lessons, locale)
     if request.method == 'POST':
         try:

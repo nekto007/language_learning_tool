@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 from bs4 import BeautifulSoup
+from sqlalchemy import event
 
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_v2_import import _authored_lessons, import_v2_draft
@@ -590,6 +591,37 @@ def test_admin_translation_roundtrip_validates_exact_addresses_audit_and_status(
     assert {row.action for row in AdminAuditLog.query.filter_by(
         target_type='lesson_localization.fr-FR', target_id=lesson_id,
     )} == {'curriculum.localization.draft', 'curriculum.localization.reviewed', 'curriculum.localization.published'}
+
+
+def test_module_editor_locks_lessons_by_id_and_exports_by_number(admin_client, admin_user, db_session) -> None:
+    engine = db_session.get_bind()
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires PostgreSQL row locks.')
+    sources = [_entry('quiz', {'questions': [_choice()]}, number=number) for number in (2, 1)]
+    for source in sources:
+        add_keys(source)
+    module = import_v2_draft(_module(*sources), admin_id=admin_user.id)['module']
+    first, second = sorted(module.lessons, key=lambda lesson: lesson.number)
+    assert second.id < first.id
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français'))
+    db_session.commit()
+    url = f'/admin/curriculum/v2/localizations/{module.id}/fr-FR'
+    document = admin_client.get(url + '?download=1').json
+    assert [entry['lesson_id'] for entry in document['lessons']] == [first.id, second.id]
+
+    statements = []
+
+    def record_lock(_conn, _cursor, statement: str, _parameters, _context, _executemany) -> None:
+        if 'FROM lessons' in statement and 'FOR UPDATE' in statement:
+            statements.append(statement)
+
+    event.listen(engine, 'before_cursor_execute', record_lock)
+    try:
+        assert _upload_locale(admin_client, url, document).status_code == 302
+    finally:
+        event.remove(engine, 'before_cursor_execute', record_lock)
+    [statement] = statements
+    assert 'ORDER BY lessons.id FOR UPDATE' in statement
 
 
 def test_stale_translation_upload_lists_conflicts_and_never_partially_saves(admin_client, admin_user, db_session):

@@ -2,6 +2,8 @@
 
 import json
 import re
+import shutil
+import subprocess
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
@@ -160,6 +162,85 @@ def test_publish_a0_package_and_repeat_without_changing_versions(admin_client, a
     assert 'Проверен человеком' in admin_client.get(editor).text
 
 
+def test_batch_form_submits_after_admin_alert_timer(admin_client) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node.js is required to exercise the admin alert timer.')
+    page = BeautifulSoup(admin_client.get(WORKSPACE).text, 'html.parser')
+    alert = page.select_one('[data-batch-request-error]')
+    form = page.select_one('#translation-batch form')
+    layout_script = next(script.get_text() for script in page.select('script')
+                         if 'Auto-hide alerts after 5 seconds' in script.get_text())
+    timer_script = layout_script[layout_script.index('// Auto-hide alerts after 5 seconds'):]
+    root = Path(__file__).resolve().parents[2]
+    script = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const page = JSON.parse(fs.readFileSync(0, 'utf8'));
+
+async function submitAfterAlertTimer() {
+    const listeners = {};
+    const timers = [];
+    const notice = { persistent: false };
+    const error = { persistent: page.persistent, hidden: true };
+    for (const alert of [notice, error]) {
+        alert.matches = () => false;
+        alert.contains = () => false;
+    }
+    const button = {};
+    const section = {
+        querySelector: () => error.removed ? null : error,
+        setAttribute() {},
+        removeAttribute() {},
+    };
+    const form = { action: page.action, closest: () => section, querySelector: () => button };
+    const file = { name: 'translations.zip' };
+    const requests = [];
+    const sandbox = vm.createContext({
+        document: {
+            addEventListener(name, listener) { listeners[name] = listener; },
+            querySelectorAll(selector) {
+                assert.equal(selector, '.alert:not([data-persist="true"])');
+                return [notice, error].filter(alert => !alert.persistent);
+            },
+        },
+        restoreNavState() {},
+        initGlobalSearch() {},
+        setTimeout(callback, delay) { timers.push({ callback, delay }); },
+        bootstrap: { Alert: function (element) { this.close = () => { element.removed = true; }; } },
+        FormData: class { constructor() { return new Map([['file', file], ['action', 'preview']]); } },
+        async fetch(url, request) {
+            requests.push({ url, request });
+            throw new Error('Offline');
+        },
+    });
+    vm.runInContext(page.timerScript, sandbox);
+    vm.runInContext(fs.readFileSync('app/static/js/admin-translation-batch.js', 'utf8'), sandbox);
+    listeners.DOMContentLoaded();
+    assert.ok(timers.some(timer => timer.delay === 5000));
+    for (const timer of timers) timer.callback();
+    assert.equal(notice.removed, true);
+
+    await listeners.submit({ target: form, preventDefault() {} });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, page.action);
+    assert.equal(requests[0].request.method, 'POST');
+    assert.equal(requests[0].request.body.get('action'), 'preview');
+    assert.equal(requests[0].request.body.get('file'), file);
+    assert.equal(error.hidden, false);
+    assert.match(error.textContent, /Не удалось получить ответ/);
+}
+submitAfterAlertTimer().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        [node, '-e', script], cwd=root, input=json.dumps({
+            'timerScript': timer_script, 'persistent': alert.get('data-persist') == 'true', 'action': form['action'],
+        }), capture_output=True, text=True, timeout=15, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_changed_source_conflicts_only_one_row_and_other_rows_are_saved(admin_client, db_session, a0_files):
     name = 'fr-FR/A0.01_module-1-fr-FR.json'
     document = json.loads(a0_files[name])
@@ -214,6 +295,50 @@ def test_draft_package_with_regional_base_can_be_published_later(admin_client, a
     preview = _form(admin_client, package)
     result = _form(admin_client, package, token=_token(preview))
     assert len(_rows(result, '[data-batch-saved=published]')) == 48
+
+
+@pytest.mark.parametrize('edit_base', [False, True])
+def test_regional_batch_draft_after_manual_base_publication(admin_client, a0_files, edit_base: bool) -> None:
+    files = ('pt-BR/A0.01_module-1-pt-BR.json', 'pt-PT/A0.01_module-1-pt-PT.json')
+    package = _zip({name: a0_files[name] for name in files})
+    preview = _form(admin_client, package, mode='draft')
+    applied = _form(admin_client, package, mode='draft', token=_token(preview))
+    assert len(_rows(applied, '[data-batch-saved=draft]')) == 12
+
+    module = Module.query.filter_by(curriculum_version=2, number=1).one()
+    base_url = f'{EDITOR}/{module.id}/pt-BR'
+    region_url = f'{EDITOR}/{module.id}/pt-PT'
+
+    def set_status(url: str, action: str) -> TestResponse:
+        lesson = admin_client.get(url + '?download=1').json['lessons'][0]
+        return admin_client.post(url, data={
+            'action': action, 'lesson_id': lesson['lesson_id'], 'source_revision': lesson['source_revision'],
+            'translation_version': lesson['translation_version'],
+        })
+
+    assert set_status(region_url, 'reviewed').status_code == 400  # The base is still a draft.
+    assert set_status(base_url, 'reviewed').status_code == 302
+    if edit_base:
+        document = admin_client.get(base_url + '?download=1').json
+        document['lessons'][0]['fields'][0]['translation'] = 'Texto da base alterado.'
+        response = admin_client.post(base_url, data={
+            'action': 'upload', 'file': (BytesIO(json.dumps(document).encode()), 'lesson.json'),
+        })
+        assert response.status_code == 302
+        assert set_status(base_url, 'reviewed').status_code == 302
+    assert set_status(base_url, 'published').status_code == 302
+
+    region = admin_client.get(region_url + '?download=1').json['lessons'][0]
+    if edit_base:
+        assert region['status'] == 'needs_review'
+        response = set_status(region_url, 'reviewed')
+        assert response.status_code == 400
+        assert 'Основной перевод изменился' in response.text
+    else:
+        assert region['status'] == 'draft'
+        assert set_status(region_url, 'reviewed').status_code == 302
+        assert set_status(region_url, 'published').status_code == 302
+        assert admin_client.get(region_url + '?download=1').json['lessons'][0]['status'] == 'published'
 
 
 def test_draft_batch_preserves_published_base_and_regional_translations(admin_client, db_session, a0_files) -> None:

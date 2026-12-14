@@ -226,4 +226,18 @@ def set_translation_status(
         item.reviewed_by, item.reviewed_at = admin_id, now
     else:
         item.published_by, item.published_at = admin_id, now
+    if item.base_locale is None:
+        # A status change bumps the editor version without changing the base text.
+        # Carry forward only drafts pinned to the exact version we just reviewed or published.
+        db.session.flush()
+        db.session.execute(update(LessonLocalization).where(
+            LessonLocalization.lesson_id == lesson.id,
+            LessonLocalization.base_locale == locale,
+            LessonLocalization.source_revision == revision,
+            LessonLocalization.base_translation_version == translation_version,
+            LessonLocalization.status == 'draft',
+        ).values(
+            base_translation_version=item.translation_version,
+            translation_version=LessonLocalization.translation_version + 1,
+        ).execution_options(synchronize_session='fetch'))
     return True

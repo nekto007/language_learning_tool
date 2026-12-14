@@ -2,7 +2,7 @@
   <h2 id="translation-batch-title" class="h4" tabindex="-1">Загрузить пакет переводов</h2>
   {% if batch_error %}<p role="alert" class="alert alert-danger">{{ batch_error }}</p>{% endif %}
   {% if batch_notice %}<p role="alert" class="alert alert-warning">{{ batch_notice }}</p>{% endif %}
-  <p class="alert alert-danger" role="alert" data-batch-request-error hidden></p>
+  <p class="alert alert-danger" role="alert" data-batch-request-error data-persist="true" hidden></p>
 
   {% if batch_plans %}
     {% set status_names = {'new': 'Новый', 'update': 'Обновится', 'same': 'Без изменений', 'conflict': 'Конфликт'} %}
