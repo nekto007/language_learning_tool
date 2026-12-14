@@ -22,6 +22,8 @@ COPY cli.py .
 COPY create_admin.py .
 COPY convert_fb2_to_txt.py .
 COPY app app/
+# Interface catalogs: .mo files are excluded from the build context, compile them from .po
+RUN pybabel compile -d app/translations
 COPY config config/
 COPY migrations migrations/
 # Reviewed grammar packs are loaded explicitly by dry-run-first CLI commands.
