@@ -186,6 +186,7 @@ def test_workspace_urls_and_csrf(app, admin_client, admin_user, monkeypatch):
         ('POST', f'{ROOT}/publication/batches/1/rollback'): 'transfer_rollback',
         ('POST', f'{ROOT}/publication/batches/1/metrics'): 'save_batch_metrics',
         ('GET', f'{ROOT}/translations'): 'translations',
+        ('POST', f'{ROOT}/translations/import'): 'import_translations',
     }
     adapter = app.url_map.bind('localhost')
     seen = set()

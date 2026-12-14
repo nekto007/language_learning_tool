@@ -149,6 +149,18 @@
                                     → {{ entry.course_publication.published_after|join(', ') or '—' }}
                                 </div>
                             {% endif %}
+                            {% if entry.batch_translation %}
+                                <div class="text-muted">
+                                    {% if entry.batch_translation.source == 'machine_draft' %}Машинный перевод{% endif %}
+                                    {% if entry.batch_translation.batch_id %} · Пакет #{{ entry.batch_translation.batch_id }}{% endif %}
+                                    {% if entry.batch_translation.mode %}
+                                        · Опубликовано {{ entry.batch_translation.published_count }},
+                                        черновиков {{ entry.batch_translation.draft_count }},
+                                        без изменений {{ entry.batch_translation.unchanged_count }},
+                                        конфликтов {{ entry.batch_translation.conflict_count }}
+                                    {% endif %}
+                                </div>
+                            {% endif %}
                             {% if filter_chapter_id %}
                             <div class="d-md-none mt-2 text-break">
                                 <code>{{ entry.action }}</code>

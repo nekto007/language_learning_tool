@@ -619,7 +619,7 @@ def test_stale_translation_upload_lists_conflicts_and_never_partially_saves(admi
     editor = deepcopy(stale)
     for lesson in editor['lessons'][:2]:
         for field in lesson['fields']:
-            field['translation'] = 'Premier texte'
+            field['translation'] = 'Premier texte ' + field['key']
     assert upload(editor).status_code == 302
     for status in ('reviewed', 'published'):
         assert admin_client.post(uri, data={**form(second), 'action': status}).status_code == 302

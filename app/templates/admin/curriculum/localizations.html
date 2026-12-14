@@ -20,6 +20,7 @@
   {% endif %}
   {% if document.lessons %}
     <p><a class="btn btn-secondary" href="{{ url_for('admin_curriculum.edit_course_localization', module_id=module.id, locale=language.code, download=1) }}">Выгрузить JSON</a></p>
+    <p><a href="{{ url_for('course_v2_admin.translations', _anchor='translation-batch') }}">Импортировать перевод из другой базы или загрузить ZIP</a></p>
     <form method="post" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label for="translation-file">Файл перевода</label>
@@ -33,19 +34,25 @@
         {% for lesson in document.lessons %}
           <tr>
             <td>{{ lesson.title }}</td>
-            <td>{{ status_names[lesson.status] }}</td>
+            <td>
+              {{ status_names[lesson.status] }}
+              {% if lesson.translation_source == 'machine_draft' %}
+                <div>Машинный перевод{% if lesson.human_reviewed %} · Проверен человеком{% else %} · Без вычитки{% endif %}</div>
+              {% endif %}
+            </td>
             <td>{{ lesson.fields|selectattr('translation')|list|length }} / {{ lesson.fields|length }}</td>
             <td>
-              {% if lesson.status in ['draft', 'reviewed'] %}
+              {% if lesson.status in ['draft', 'reviewed'] or
+                  (lesson.status == 'published' and lesson.translation_source == 'machine_draft' and not lesson.human_reviewed) %}
                 <form method="post">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <input type="hidden" name="lesson_id" value="{{ lesson.lesson_id }}">
                   <input type="hidden" name="source_revision" value="{{ lesson.source_revision }}">
                   <input type="hidden" name="translation_version" value="{{ lesson.translation_version }}">
-                  {% if lesson.status == 'draft' %}
-                    <button class="btn btn-secondary" type="submit" name="action" value="reviewed">Отметить проверенным</button>
-                  {% else %}
+                  {% if lesson.status == 'reviewed' %}
                     <button class="btn btn-primary" type="submit" name="action" value="published">Опубликовать перевод</button>
+                  {% else %}
+                    <button class="btn btn-secondary" type="submit" name="action" value="reviewed">Отметить проверенным</button>
                   {% endif %}
                 </form>
               {% endif %}

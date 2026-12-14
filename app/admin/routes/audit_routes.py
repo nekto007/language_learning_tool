@@ -11,7 +11,7 @@ from flask_login import current_user
 from sqlalchemy import desc
 from sqlalchemy.orm import Query
 
-from app.admin.audit import AdminAuditLog, ChapterEditAudit, CoursePublicationAudit, log_admin_action
+from app.admin.audit import AdminAuditLog, ChapterEditAudit, CoursePublicationAudit, CourseTranslationAudit, log_admin_action
 from app.admin.utils.decorators import admin_required
 from app.admin.utils.export_helpers import (
     MAX_EXPORT_ROWS,
@@ -136,6 +136,11 @@ def _get_audit_entries(
         entry.audit_id: entry for entry in db_session.query(CoursePublicationAudit)
         .filter(CoursePublicationAudit.audit_id.in_(course_action_ids))
     } if course_action_ids else {}
+    translation_action_ids = {log.id for log, _ in rows if log.action.startswith('curriculum.localization.')}
+    course_translations = {
+        entry.audit_id: entry for entry in db_session.query(CourseTranslationAudit)
+        .filter(CourseTranslationAudit.audit_id.in_(translation_action_ids))
+    } if translation_action_ids else {}
     entries = []
     for log, user in rows:
         chapter_details = revisions.get(log.id)
@@ -150,6 +155,7 @@ def _get_audit_entries(
             'action': log.action,
             'target_type': log.target_type,
             'target_id': log.target_id,
+            'batch_translation': course_translations.get(log.id),
             'course_publication': course_publications.get(log.id),
             'chapter_entry': log.id in chapter_targets,
             'chapter': chapter,

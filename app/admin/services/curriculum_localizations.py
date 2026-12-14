@@ -1,15 +1,19 @@
 """Transactional editor workflow for module translation files."""
 
 from datetime import UTC, datetime
+from unicodedata import normalize
+
+from sqlalchemy import update
 
 from app.curriculum.localizations import published_translation, source_revision, source_rows, translations_match
-from app.curriculum.models import ExplanationLocale, LessonLocalization
+from app.curriculum.models import ExplanationLocale, LessonLocalization, Lessons, Module
 from app.utils.db import db
 
 FORMAT = 'curriculum-v2-localization-v2'
+MACHINE_DRAFT = 'machine_draft'
 
 
-def module_translation(module, lessons, locale):
+def module_translation(module: Module, lessons: list[Lessons], locale: str) -> dict:
     base_locale = db.session.get(ExplanationLocale, locale).base_locale
     localizations = {item.lesson_id: item for item in LessonLocalization.query.populate_existing().filter(
         LessonLocalization.lesson_id.in_([lesson.id for lesson in lessons]),
@@ -32,7 +36,10 @@ def module_translation(module, lessons, locale):
             or (base_locale and base is None)
         )
         entries.append({
-            'lesson_id': lesson.id, 'title': lesson.title, 'source_revision': lesson.source_revision,
+            'lesson_id': lesson.id, 'lesson_number': lesson.number, 'title': lesson.title,
+            'source_revision': lesson.source_revision,
+            'translation_source': translation.translation_source if translation is not None else None,
+            'human_reviewed': translation is not None and translation.reviewed_at is not None,
             'translation_version': translation.translation_version if translation is not None else 0,
             'status': ('stale' if stale else 'needs_review' if needs_review
                        else translation.status if translation is not None else 'missing'),
@@ -46,8 +53,9 @@ def module_translation(module, lessons, locale):
                 for row in rows
             ],
         })
-    return {'format': FORMAT, 'module_id': module.id, 'locale': locale, 'lessons': entries,
-            'unavailable_lessons': unavailable, **({'base_locale': base_locale} if base_locale else {})}
+    return {'format': FORMAT, 'module_id': module.id, 'module_code': f'{module.level.code}.{module.number:02d}',
+            'locale': locale, 'lessons': entries, 'unavailable_lessons': unavailable,
+            **({'base_locale': base_locale} if base_locale else {})}
 
 
 def prepare_translation_upload(document, expected):
@@ -148,7 +156,29 @@ def save_translation_drafts(locale, prepared, admin_id):
     return changed
 
 
-def set_translation_status(lesson, locale, revision, translation_version, status, admin_id):
+def translation_publication_problem(
+    lesson: Lessons, rows: list[dict], values: dict, base_values: dict | None = None,
+) -> str | None:
+    if not translations_match(rows, values, complete=base_values is None):
+        return 'Проверьте ключи и заполненность полей перевода.'
+    by_path = {}
+    for row in rows:
+        key, field = row['key'], row['field']
+        text = values.get(key, {}).get(field)
+        if text is None and base_values is not None:
+            text = base_values[key][field]
+        by_path[tuple(row['path'])] = row.get('prefix', '') + text
+    for choice in lesson.content_keys['choices']:
+        path = ('content', *choice['path'], 'options')
+        labels = [by_path.get((*path, index), label) for index, label in enumerate(choice['source'])]
+        if len({' '.join(normalize('NFKC', label).casefold().split()) for label in labels}) != len(labels):
+            return f"Варианты ответа совпадают в задании «{choice['key']}»."
+    return None
+
+
+def set_translation_status(
+    lesson: Lessons, locale: str, revision: str | None, translation_version: int | None, status: str, admin_id: int,
+) -> bool:
     item = db.session.get(LessonLocalization, (lesson.id, locale))
     if item is None or not revision or item.source_revision != revision or lesson.source_revision != revision:
         raise ValueError('Черновик отсутствует или устарел. Загрузите перевод текущей ревизии.')
@@ -158,6 +188,7 @@ def set_translation_status(lesson, locale, revision, translation_version, status
     if rows is None or revision != source_revision(lesson, rows=rows):
         raise ValueError('Исходник урока изменился. Обновите страницу.')
     language = db.session.get(ExplanationLocale, locale)
+    base = None
     if language.base_locale:
         base = published_translation(lesson, language.base_locale, rows)
         if (base is None or item.base_locale != language.base_locale
@@ -167,13 +198,28 @@ def set_translation_status(lesson, locale, revision, translation_version, status
         raise ValueError('Загрузите полный перевод для этого языка.')
     if not translations_match(rows, item.translations, complete=not language.base_locale):
         raise ValueError('Проверьте ключи и заполненность полей перевода.')
+    now = datetime.now(UTC)
+    human_review = status == 'reviewed' and item.status == 'published' and item.translation_source == MACHINE_DRAFT
+    if human_review or status == 'published' and item.status != status:
+        problem = translation_publication_problem(lesson, rows, item.translations, base.translations if base else None)
+        if problem:
+            raise ValueError(problem)
+    if human_review:
+        if item.reviewed_at is not None:
+            return False
+        # A review changes metadata only. Regions still refer to the same published text.
+        db.session.execute(update(LessonLocalization).where(
+            LessonLocalization.lesson_id == lesson.id, LessonLocalization.locale == locale,
+        ).values(reviewed_by=admin_id, reviewed_at=now, updated_by=admin_id, updated_at=now)
+            .execution_options(synchronize_session=False))
+        db.session.expire(item)
+        return True
     if item.status == status:
         return False
     if status == 'reviewed' and item.status != 'draft':
         raise ValueError('Проверить можно только черновик.')
     if status == 'published' and item.status != 'reviewed':
         raise ValueError('Перед публикацией отметьте перевод проверенным.')
-    now = datetime.now(UTC)
     item.status = status
     item.updated_by, item.updated_at = admin_id, now
     if status == 'reviewed':
