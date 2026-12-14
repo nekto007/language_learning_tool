@@ -22,7 +22,7 @@ from app.words.translations import (
 logger = logging.getLogger(__name__)
 
 
-def apply_lesson_card_context(cards, content):
+def apply_lesson_card_context(cards, content, *, translation_locale: str | None = None):
     """Overlay an authored lesson sense without changing word/SRS identity.
 
     General SRS keeps dictionary senses. Only cards explicitly authored for
@@ -61,6 +61,8 @@ def apply_lesson_card_context(cards, content):
         front, back = (russian, english) if card.get('direction') == 'rus-eng' else (english, russian)
         display = {**card, 'front': front, 'back': back, 'word': front, 'translation': back,
                    'english': english, 'russian': russian}
+        if translation_locale is not None:
+            display['translation_locale'] = translation_locale
         if source.get('example'):
             example_en = sanitize_html(source['example'])
             example_ru = sanitize_html(source.get('example_translation') or '')

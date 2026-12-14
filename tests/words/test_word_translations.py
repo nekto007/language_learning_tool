@@ -137,8 +137,45 @@ def test_browser_srs_has_explicit_localized_example_fields(
     items = [item for item in response.json['items'] if item['word_id'] == word.id]
     assert items
     for item in items:
+        assert item['translation_locale'] == 'fr-FR'
         assert item['example_en'] == 'The bookshop is open.'
         assert item['example_ru'] == 'La librairie est ouverte.'
+
+
+def test_daily_plan_mix_counts_the_same_translated_words_it_serves(
+    authenticated_client, test_user, db_session, quiz_deck,
+) -> None:
+    from app.daily_plan.assembler import _count_srs_due, _has_guided_recall_content
+    from app.srs.counting import count_due_cards
+
+    word = CollectionWords(english_word='bookshop', russian_word='книжный магазин')
+    db_session.add_all([ExplanationLocale(code='fr-FR', name='Français', enabled=True), word])
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    owned = UserWord.get_or_create(test_user.id, word.id)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    db_session.add_all([
+        QuizDeckWord(deck_id=quiz_deck.id, word_id=word.id, user_word_id=owned.id),
+        UserCardDirection(user_word_id=owned.id, direction='eng-rus', state='review',
+                          next_review=now - timedelta(days=1), first_reviewed=now - timedelta(days=2)),
+    ])
+    db_session.commit()
+    api = '/study/api/get-study-items'
+    mix = api + '?source=daily_plan_mix'
+    named_deck = f'{api}?source=deck&deck_id={quiz_deck.id}'
+
+    assert authenticated_client.get(mix).json['items'] == []
+    assert _count_srs_due(test_user.id) == 0
+    assert not _has_guided_recall_content(test_user.id)
+    assert count_due_cards(test_user.id, word_ids=[word.id]) == 1
+    assert [card['translation'] for card in authenticated_client.get(named_deck).json['items']] == ['книжный магазин']
+
+    db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published', translation='librairie'))
+    db_session.commit()
+    items = authenticated_client.get(mix).json['items']
+    assert [(card['word_id'], card['translation']) for card in items] == [(word.id, 'librairie')]
+    assert _count_srs_due(test_user.id) == len(items)
+    assert _has_guided_recall_content(test_user.id)
 
 
 def test_locale_or_translation_change_invalidates_cached_browser_round(app, test_user, db_session):

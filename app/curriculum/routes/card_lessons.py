@@ -227,6 +227,7 @@ def _build_cards_for_words(
                     'back': back,
                     'word': front,
                     'translation': back,
+                    'translation_locale': row.locale if row else BASE_LOCALE,
                     'english': word.english_word,
                     'russian': translation,
                     'listening': word.listening or '',
@@ -265,6 +266,7 @@ def _build_cards_for_words(
                 'back': translation,
                 'word': word.english_word,
                 'translation': translation,
+                'translation_locale': row.locale if row else BASE_LOCALE,
                 'english': word.english_word,
                 'russian': translation,
                 'listening': word.listening or '',
@@ -387,7 +389,13 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
         else:
             display_name = name or (word.english_word.casefold() if word is not None else '')
             if display_name and display_name not in seen_missing:
-                missing.append(card if name else {**card, 'front': word.english_word})
+                if not name:
+                    card = {**card, 'front': word.english_word}
+                    if lesson_locale(lesson) == BASE_LOCALE and not any(
+                        card.get(key) for key in ('back', 'russian', 'translation')
+                    ):
+                        card['back'] = word.russian_word
+                missing.append(card)
                 seen_missing.add(display_name)
     return words, _build_display_cards_from_content({'cards': missing}), content
 
@@ -497,7 +505,7 @@ def render_card_lesson(lesson):
 
     from app.curriculum.card_service import apply_lesson_card_context
     if lesson_locale(lesson) == locale:
-        cards_list = apply_lesson_card_context(cards_list, content)
+        cards_list = apply_lesson_card_context(cards_list, content, translation_locale=locale)
     cards_data = {
         'cards': cards_list,
         'srs_settings': {
@@ -532,6 +540,7 @@ def render_card_lesson(lesson):
             'is_new': c.get('is_new', True),
             'word': c.get('word', c['front']),
             'translation': c.get('translation', c['back']),
+            'translation_locale': c.get('translation_locale', lesson_locale(lesson)),
         })
 
     next_lesson_url = f"/learn/{next_lesson.id}/" if next_lesson else None
@@ -640,7 +649,7 @@ def card_lesson(lesson_id):
 
     from app.curriculum.card_service import apply_lesson_card_context
     if lesson_locale(lesson) == locale:
-        cards_list = apply_lesson_card_context(cards_list, content)
+        cards_list = apply_lesson_card_context(cards_list, content, translation_locale=locale)
     cards_data = {
         'cards': cards_list,
         'srs_settings': {
@@ -675,6 +684,7 @@ def card_lesson(lesson_id):
             'is_new': c.get('is_new', True),
             'word': c.get('word', c['front']),
             'translation': c.get('translation', c['back']),
+            'translation_locale': c.get('translation_locale', lesson_locale(lesson)),
         })
 
     next_lesson_url = f"/learn/{next_lesson.id}/" if next_lesson else None

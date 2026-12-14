@@ -262,7 +262,7 @@ def test_single_authored_card_finishes_below_legacy_threshold(
     assert UserWord.query.filter_by(user_id=user_id).count() == 0
 
 
-@pytest.mark.parametrize('presentation', ['localized', 'russian_fallback'])
+@pytest.mark.parametrize('presentation', ['localized', 'russian_fallback', 'russian_fallback_id_only'])
 @pytest.mark.parametrize('entry', ['learn', 'legacy_handler'])
 def test_localized_authored_cards_complete_without_dictionary_coverage(
     app, client, admin_user, db_session, entry, presentation,
@@ -279,12 +279,13 @@ def test_localized_authored_cards_complete_without_dictionary_coverage(
     db_session.flush()
     admin_user.explanation_locale = 'fr-FR'
     admin_user.onboarding_completed = True
+    cards = [{'word_id': word.id}] if presentation == 'russian_fallback_id_only' else [
+        {'word_id': word.id, 'front': 'spell', 'back': 'назвать по буквам'},
+        {'front': 'spell it again', 'back': 'повторить по буквам'},
+    ]
     authored = {
         'number': 1, 'type': 'card', 'title': 'Буквы', 'description': 'Назовите по буквам',
-        'content': {'cards': [
-            {'word_id': word.id, 'front': 'spell', 'back': 'назвать по буквам'},
-            {'front': 'spell it again', 'back': 'повторить по буквам'},
-        ]},
+        'content': {'cards': cards},
     }
     add_keys(authored)
     module = import_v2_draft({'module': {
@@ -317,12 +318,15 @@ def test_localized_authored_cards_complete_without_dictionary_coverage(
             page_text = card_lesson(lesson_id=lesson.id)
     if presentation == 'localized':
         assert 'peler de nouveau' in page_text
+        assert '"translation_locale": "fr-FR"' in page_text
     else:
-        escaped = json.dumps('повторить по буквам')[1:-1]
+        russian = 'назвать по буквам' if presentation == 'russian_fallback_id_only' else 'повторить по буквам'
+        escaped = json.dumps(russian)[1:-1]
         assert escaped in page_text
+        assert '"translation_locale": "ru"' in page_text
     session = StudySession.query.filter_by(user_id=admin_user.id, course_lesson_id=lesson.id).one()
     required = session.card_round['required']
-    assert len(required) == 2 and all(word_id is None for word_id, _, _ in required.values())
+    assert len(required) == len(cards) and all(word_id is None for word_id, _, _ in required.values())
     for key, (_, direction, _) in required.items():
         graded = client.post('/study/api/update-study-item', json={
             'session_id': session.id, 'round_card_key': key, 'word_id': None,

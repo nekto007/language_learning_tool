@@ -444,7 +444,7 @@ def cards():
     if source == 'custom_list' and list_id_arg:
         deck_word_ids = _get_custom_list_word_ids(list_id_arg, current_user.id)
     elif source == 'daily_plan_mix':
-        deck_word_ids = get_daily_plan_mix_word_ids(current_user.id)
+        deck_word_ids = get_daily_plan_mix_word_ids(current_user.id, servable=True)
     elif source == 'word_detail' and word_id_arg:
         deck_word_ids = [word_id_arg]
     else:

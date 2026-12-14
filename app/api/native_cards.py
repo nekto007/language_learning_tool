@@ -68,6 +68,7 @@ def _queue(lesson):
         number=lesson.number,
         id=lesson.id,
         module=getattr(lesson, "module", None),
+        explanation_locale=lesson_locale(lesson),
     )
     locale = learner_word_locale(current_user.id)
     words, missing, _ = _resolve_lesson_deck(proxy, locale=locale)

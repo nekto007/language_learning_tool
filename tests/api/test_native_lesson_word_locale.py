@@ -45,12 +45,16 @@ def _grade(lesson, client, headers, state):
                        json={'session_id': state['session_id'], 'step': state['step'], 'rating': 3})
 
 
-def test_native_russian_fallback_authored_cards_are_completable_practice(native_lesson, db_session, test_user):
+@pytest.mark.parametrize('id_only', [False, True], ids=['authored', 'id_only'])
+def test_native_russian_fallback_authored_cards_are_completable_practice(native_lesson, db_session, test_user, id_only):
     lesson, client, headers = native_lesson
     word = CollectionWords(english_word='spell', russian_word='назвать по буквам')
     db_session.add(word)
     db_session.flush()
-    lesson.content = {'cards': [{'word_id': word.id, 'front': 'spell', 'back': 'назвать по буквам'}]}
+    card = {'word_id': word.id}
+    if not id_only:
+        card.update(front='spell', back='назвать по буквам')
+    lesson.content = {'cards': [card]}
     db_session.commit()
     started = _start(lesson, client, headers)
     assert started.status_code == 200, started.json

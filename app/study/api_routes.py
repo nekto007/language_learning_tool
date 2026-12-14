@@ -133,7 +133,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         else:
             return api_error('deck_not_found', 'Deck not found or access denied', 404)
     elif word_source == 'daily_plan_mix':
-        deck_word_ids = get_daily_plan_mix_word_ids(current_user.id)
+        deck_word_ids = get_daily_plan_mix_word_ids(current_user.id, servable=True)
     elif word_source == 'word_detail':
         word_id_param = request.args.get('word_id', type=int)
         if not word_id_param:
@@ -519,8 +519,10 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 continue
             display = (word.russian_word or translation) if native_plan else translation
             item = format_card(direction, word, display, example_fields(word, row))
-            if native_plan and row:
-                item.update(word_translation=translation, translation_locale=row.locale)
+            if row:
+                item['translation_locale'] = row.locale
+                if native_plan:
+                    item['word_translation'] = translation
             result_items.append(item)
 
     # PRIORITY 4: NEW cards (words without UserCardDirection records)
@@ -605,7 +607,8 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                     'word': front,
                     'translation': back,
                     **examples,
-                    **({'word_translation': row.translation, 'translation_locale': row.locale} if native_plan and row else {}),
+                    **({'translation_locale': row.locale} if row else {}),
+                    **({'word_translation': row.translation} if native_plan and row else {}),
                     'audio_url': audio_url,
                     'is_new': True,
                     'state': CardState.NEW.value,
