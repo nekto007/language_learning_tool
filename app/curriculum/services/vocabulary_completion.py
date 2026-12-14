@@ -13,6 +13,7 @@ from app.curriculum.services.vocabulary_enrollment import dictionary_words, enro
 from app.srs.constants import STATUS_LEARNING, STATUS_REVIEW
 from app.study.models import QuizDeck, UserWord
 from app.utils.db import db
+from app.words.translations import BASE_LOCALE, learner_word_locale
 
 RECEIPT_FIELD = '_vocabulary_completion'
 
@@ -56,7 +57,12 @@ def completion_result(
     stats = saved.get('stats')
     current = _current_deck_metrics(user_id, lesson) if saved.get('word_groups') is None else None
     user = db.session.get(User, user_id, populate_existing=True)
-    deck = db.session.get(QuizDeck, user.default_study_deck_id) if user.default_study_deck_id else None
+    if learner_word_locale(user_id) != BASE_LOCALE:
+        study_url = url_for('study.cards')
+    else:
+        deck = db.session.get(QuizDeck, user.default_study_deck_id) if user.default_study_deck_id else None
+        study_url = (url_for('study.cards_deck', deck_id=deck.id) if deck and deck.user_id == user_id
+                     else url_for('study.index'))
     module = lesson.module
     next_lesson = get_next_lesson(lesson.id)
 
@@ -79,8 +85,7 @@ def completion_result(
         'next_lesson_title': next_lesson.title if can_open_next else None,
         'next_lesson_number': next_lesson.number if can_open_next else None,
         'links': {
-            'deck': url_for('study.cards_deck', deck_id=deck.id) if deck and deck.user_id == user_id
-            else url_for('study.index'),
+            'deck': study_url,
             'next_lesson': url_for('learn.lesson_by_id', lesson_id=next_lesson.id)
             if can_open_next else None,
             'module': url_for('learn.learn_by_module', level_code=module.level.code.lower(),

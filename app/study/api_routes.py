@@ -34,10 +34,16 @@ from app.study.models import (
     PLAN_SRS_SESSION_TYPE, CardGradeEvent, QuizDeck, StudySession, StudySettings, UserCardDirection, UserWord,
 )
 from app.study.services import DeckService, SRSService
-from app.study.web_card_round import COURSE_CARD_SESSION, card_key, owned_round, round_schedule_updated, round_stats, store_grade
+from app.study.web_card_round import COURSE_CARD_SESSION, card_key, owned_round, round_word_locale, round_schedule_updated, round_stats, store_grade
 from app.utils.db import db
+from app.utils.db_utils import not_blank
 from app.utils.rate_limit_helpers import get_authenticated_user_key
-from app.words.models import CollectionWords
+from app.words.models import CollectionWords, WordTranslation
+from app.words.translations import (
+    BASE_LOCALE,
+    available_word_ids, dictionary_word_filter, localized_word_example_parts, published_word_filter, word_locale_chain,
+    word_translation_rows,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +102,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
     from app.srs.constants import CardState
     from app.srs.visibility import not_buried_filter, personal_card_queue
     from app.study.web_card_round import phrase_card_key
+    from app.study.models import ReaderPhrase
 
     word_source = 'linear_plan' if native_plan else request.args.get('source', 'auto')
     deck_id = None if native_plan else request.args.get('deck_id', type=int)
@@ -128,7 +135,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         else:
             return api_error('deck_not_found', gettext('Deck not found or access denied'), 404)
     elif word_source == 'daily_plan_mix':
-        deck_word_ids = get_daily_plan_mix_word_ids(current_user.id)
+        deck_word_ids = get_daily_plan_mix_word_ids(current_user.id, servable=True)
     elif word_source == 'word_detail':
         word_id_param = request.args.get('word_id', type=int)
         if not word_id_param:
@@ -149,7 +156,13 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 else:
                     deck_word_ids = []
 
+    locale = round_word_locale(current_user.id, {'source': word_source, 'deck_id': deck_id})
+    locales = word_locale_chain(locale)
+    localized = locale != BASE_LOCALE
     include_phrases = deck_word_ids is None and (not native_plan or native_phrases)
+    dictionary_condition = (published_word_filter(CollectionWords.id, locales) if localized
+                            else not_blank(CollectionWords.russian_word))
+    available = dictionary_word_filter(UserWord.word_id, locales)
 
     if deck_id and deck:
         new_cards_today, reviews_today = SRSService.get_deck_stats_today(current_user.id, deck_id)
@@ -242,7 +255,17 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         due_budget = max(0, (settings.reviews_per_day or 0) - reviews_today)
     is_word_detail_study = word_source == 'word_detail' and deck_word_ids is not None
 
-    def format_card(direction, word):
+    def example_fields(word: CollectionWords | ReaderPhrase, row: WordTranslation | None) -> dict[str, str | None]:
+        if row is None:
+            return {'examples': word.sentences}
+        english, translation = localized_word_example_parts(word, row)
+        return {
+            'examples': '\n'.join(filter(None, (english, translation))) or None,
+            'example_en': english,
+            'example_ru': translation,
+        }
+
+    def format_card(direction, word, translation: str, examples: dict[str, str | None]) -> dict:
         phrase_id = direction.reader_phrase_id
         identity = {'word_id': None, 'phrase_id': phrase_id, 'kind': 'reader_phrase'} if phrase_id else {'word_id': word.id}
         audio_url = get_audio_url_for_word(word)
@@ -251,7 +274,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         is_leech = direction.is_leech
         is_recovery = bool(direction.recovery_required)
 
-        leech_hint = word.sentences if is_leech and word.sentences else None
+        leech_hint = examples['examples'] if is_leech else None
 
         if direction.direction == 'eng-rus':
             return {
@@ -259,8 +282,8 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 **identity,
                 'direction': 'eng-rus',
                 'word': word.english_word,
-                'translation': word.russian_word,
-                'examples': word.sentences,
+                'translation': translation,
+                **examples,
                 'audio_url': audio_url,
                 'is_new': is_new,
                 'state': state,
@@ -278,9 +301,9 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 'id': direction.id,
                 **identity,
                 'direction': 'rus-eng',
-                'word': word.russian_word,
+                'word': translation,
                 'translation': word.english_word,
-                'examples': word.sentences,
+                **examples,
                 'audio_url': audio_url,
                 'is_new': is_new,
                 'state': state,
@@ -309,9 +332,10 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         query = db.session.query(UserCardDirection.id).filter(not_buried_filter(now), *conditions)
         if exclude_card_ids:
             query = query.filter(~UserCardDirection.id.in_(exclude_card_ids))
-        return personal_card_queue(
+        queue = personal_card_queue(
             query, current_user.id, include_phrases=include_phrases, word_ids=deck_word_ids,
         )
+        return queue.filter(or_(ReaderPhrase.id.is_not(None), available) if include_phrases else available)
 
     def base_due_query(include_learning_grace=False, include_today=False):
         if is_word_detail_study and extra_study:
@@ -475,12 +499,30 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             joinedload(UserCardDirection.reader_phrase),
         ).all()
         directions_by_id = {direction.id: direction for direction in selected}
+        translations = word_translation_rows(
+            (direction.user_word.word_id for direction in selected if direction.user_word), locale,
+        )
         for card_id in ordered_ids:
             direction = directions_by_id.get(card_id)
-            if direction is not None:
-                word = direction.reader_phrase or direction.user_word.word
-                if word and word.russian_word:
-                    result_items.append(format_card(direction, word))
+            if direction is None:
+                continue
+            word = direction.reader_phrase or direction.user_word.word
+            if word is None:
+                continue
+            is_phrase = direction.reader_phrase_id is not None
+            row = None if is_phrase else translations.get(word.id)
+            if localized and not is_phrase and row is None:
+                continue
+            translation = row.translation if row else word.russian_word
+            if not translation:
+                continue
+            display = (word.russian_word or translation) if native_plan else translation
+            item = format_card(direction, word, display, example_fields(word, row))
+            if row:
+                item['translation_locale'] = row.locale
+                if native_plan:
+                    item['word_translation'] = translation
+            result_items.append(item)
 
     # PRIORITY 4: NEW cards (words without UserCardDirection records)
     if remaining_new > 0:
@@ -503,8 +545,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                     ~CollectionWords.id.in_(user_words_with_directions),
                 ),
             ),
-            CollectionWords.russian_word.isnot(None),
-            CollectionWords.russian_word != ''
+            dictionary_condition,
         )
 
         if deck_word_ids is not None:
@@ -529,22 +570,30 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
 
         RUS_ENG_PROBABILITY = 0.7
 
+        translations = word_translation_rows((word.id for word in new_words), locale)
         new_cards_added = 0
         for word in new_words:
             if new_cards_added >= remaining_new:
                 break
 
+            row = translations.get(word.id)
+            if localized and row is None:
+                continue
+            translation = (word.russian_word or row.translation) if native_plan and row else (
+                row.translation if row else word.russian_word
+            )
             audio_url = get_audio_url_for_word(word)
+            examples = example_fields(word, row)
 
             if random.random() < RUS_ENG_PROBABILITY:
                 directions = [
-                    ('rus-eng', word.russian_word, word.english_word),
-                    ('eng-rus', word.english_word, word.russian_word)
+                    ('rus-eng', translation, word.english_word),
+                    ('eng-rus', word.english_word, translation)
                 ]
             else:
                 directions = [
-                    ('eng-rus', word.english_word, word.russian_word),
-                    ('rus-eng', word.russian_word, word.english_word)
+                    ('eng-rus', word.english_word, translation),
+                    ('rus-eng', translation, word.english_word)
                 ]
 
             for dir_str, front, back in directions:
@@ -556,7 +605,9 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                     'direction': dir_str,
                     'word': front,
                     'translation': back,
-                    'examples': word.sentences,
+                    **examples,
+                    **({'translation_locale': row.locale} if row else {}),
+                    **({'word_translation': row.translation} if native_plan and row else {}),
                     'audio_url': audio_url,
                     'is_new': True,
                     'state': CardState.NEW.value,
@@ -578,8 +629,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             (CollectionWords.id == UserWord.word_id) & (UserWord.user_id == current_user.id)
         ).filter(
             UserWord.id == None,
-            CollectionWords.russian_word.isnot(None),
-            CollectionWords.russian_word != ''
+            dictionary_condition,
         )
         if deck_word_ids is not None:
             more_new_words = more_new_words.filter(CollectionWords.id.in_(deck_word_ids))
@@ -611,6 +661,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         session = owned_round(current_user.id, request.args.get('web_card_session', type=int), lock=True)
         if (not session or session.session_type not in ('cards', PLAN_SRS_SESSION_TYPE)
                 or not session.card_round or session.end_time is not None
+                or session.card_round.get('word_locale', BASE_LOCALE) != locale
                 or session.card_round['scope'] != {
                     key: request.args[key] for key in ('source', 'deck_id', 'word_id', 'list_id', 'extra_study', 'from', 'slot')
                     if key in request.args
@@ -694,6 +745,8 @@ def update_study_item():
     session = owned_round(current_user.id, session_id, lock=True)
     modern = bool(session and session.card_round is not None)
     course_round = modern and session.session_type == COURSE_CARD_SESSION
+    scope = session.card_round['scope'] if modern else {'deck_id': deck_id, 'source': request.args.get('source')}
+    locale = round_word_locale(current_user.id, scope)
     if modern != (grade_id is not None):
         return _reject_grade('card_round_required', gettext('Откройте актуальный проход карточек.'), 409,
                              word=word_id, session=session_id, has_grade_id=grade_id is not None)
@@ -724,6 +777,9 @@ def update_study_item():
                 return _reject_grade('grade_changed', gettext('Эта оценка уже сохранена.'), 409,
                                      word=word_id, session=session_id)
             return jsonify(earlier['response'])
+        if session.card_round.get('word_locale', BASE_LOCALE) != locale:
+            return _reject_grade('wrong_round', 'Язык карточек изменился. Откройте повторение заново.', 409,
+                                 word=word_id, session=session_id)
         if session.end_time is not None:
             return _reject_grade('session_completed', gettext('Это повторение уже завершено.'), 409,
                                  word=word_id, session=session_id)
@@ -741,6 +797,8 @@ def update_study_item():
     else:
         if not word_id and not course_round:
             return jsonify({'success': False, 'error': 'word_id is required'}), 400
+        if word_id and word_id not in available_word_ids((word_id,), locale):
+            return api_error('translation_unavailable', 'У слова пока нет перевода на вашем языке.', 409)
         user_word = UserWord.get_or_create(current_user.id, word_id) if word_id else None
         if user_word is None or user_word.srs_excluded:
             if not course_round:

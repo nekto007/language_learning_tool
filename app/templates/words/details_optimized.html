@@ -37,8 +37,8 @@
 
     <div class="wdet-hero__content">
       <h1 class="wdet-hero__word">{{ word.english_word }}</h1>
-      {% if word.russian_word %}
-      <p class="wdet-hero__translation">{{ word.russian_word }}</p>
+      {% if translation %}
+      <p class="wdet-hero__translation">{{ translation }}</p>
       {% endif %}
       {% if word.ipa_transcription %}
       <div class="wdet-hero__pronunciation">/{{ word.ipa_transcription }}/</div>
@@ -111,7 +111,7 @@
     <div>
       {% set word_profile_mode = 'study' %}
       {% set word_profile_show_facts = false %}
-      {% include 'words/_word_profile.html' %}
+      {% if not localized_word %}{% include 'words/_word_profile.html' %}{% endif %}
 
       <!-- Related Words -->
       {% if related_words %}
@@ -262,7 +262,7 @@
       {% set word_profile_facts = word_profile.admin_facts if current_user.is_admin else word_profile.study_facts %}
       {% set word_profile_facts_title = _('Технические данные') if current_user.is_admin else _('Данные слова') %}
       {% set word_profile_facts_collapsible = current_user.is_admin %}
-      {% include 'words/_word_profile.html' %}
+      {% if not localized_word %}{% include 'words/_word_profile.html' %}{% endif %}
     </div>
   </div>
 

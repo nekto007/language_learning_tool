@@ -2,7 +2,6 @@
 
 from copy import deepcopy
 from datetime import datetime, UTC
-from types import SimpleNamespace
 from uuid import UUID
 
 from flask import Blueprint, request, jsonify, current_app
@@ -25,6 +24,7 @@ from app.curriculum.localizations import FALLBACK_NOTICE, learner_lesson, pinned
 from app.curriculum.services.progress_service import _lock_progress_writer
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
+from app.words.translations import BASE_LOCALE, learner_word_locale
 
 api_native_cards = Blueprint("api_native_cards", __name__)
 api_native_cards.after_request(private_response)
@@ -41,36 +41,12 @@ def _lesson(lesson_id):
 
 
 def _queue(lesson):
-    from app.curriculum.routes.card_lessons import _resolve_lesson_deck, _build_cards_for_words
-    from app.curriculum.card_service import apply_lesson_card_context
+    from app.curriculum.routes.card_lessons import _build_lesson_cards
     from app.srs.counting import get_new_card_budget, is_unseen_card
-    from app.study.models import UserCardDirection, UserWord
+    from app.study.models import UserCardDirection
 
-    content = lesson.content
-    if isinstance(content, list):
-        content = {"words": content}
-    if isinstance(content, str):
-        import json
-
-        content = json.loads(content)
-    if not isinstance(content, dict):
-        raise NativeLessonError("unsupported_lesson", 422)
-    if lesson.type in ("vocabulary", "flashcards") and "cards" not in content:
-        content = {
-            **content,
-            "cards": content.get("words") or content.get("items") or content.get("vocabulary") or [],
-        }
-    proxy = SimpleNamespace(
-        content=content,
-        collection_id=lesson.collection_id,
-        module_id=lesson.module_id,
-        number=lesson.number,
-        id=lesson.id,
-    )
-    words, missing, _ = _resolve_lesson_deck(proxy)
     budget, _ = get_new_card_budget(current_user.id, db)
-    cards = _build_cards_for_words(words, current_user.id, activate_srs=budget > 0) + missing
-    cards = apply_lesson_card_context(cards, content)
+    cards, _ = _build_lesson_cards(lesson, current_user.id, activate_srs=budget > 0)
     if not cards or len(cards) > 1000:
         raise NativeLessonError("unsupported_lesson", 422)
     queue = []
@@ -82,7 +58,8 @@ def _queue(lesson):
             raise NativeLessonError("unsupported_lesson", 422)
         word_id = item.get("word_id")
         direction = item.get("direction") or "eng-rus"
-        key = f"{word_id}:{direction}" if word_id else f"display:{i}"
+        # Dictionary coverage can reorder the queue without changing the lesson revision.
+        key = f"{word_id}:{direction}" if word_id else f"display:authored:{item['english'].strip().casefold()}"
         if key in seen:
             continue
         seen.add(key)
@@ -101,6 +78,8 @@ def _queue(lesson):
         queue.append(
             {
                 "word_id": word_id or 1000000000 + i,
+                "translation": back if direction == "eng-rus" else front,
+                "translation_locale": item["translation_locale"],
                 "direction": direction,
                 "front": front,
                 "back": back,
@@ -130,10 +109,12 @@ def _short_round(queue, covered):
     ]
 
 
-def _coverage(progress, revision):
+def _coverage(progress, revision, locale: str):
     data = (progress.data or {}) if progress else {}
     saved = data.get("native_card_rounds") or {}
-    return dict(saved.get("ratings") or {}) if saved.get("revision") == revision else {}
+    if saved.get("revision") != revision or saved.get("word_locale", BASE_LOCALE) != locale:
+        return {}
+    return dict(saved.get("ratings") or {})
 
 
 def _save_coverage(lesson, progress, state):
@@ -149,7 +130,10 @@ def _save_coverage(lesson, progress, state):
         db.session.add(progress)
     progress.data = {
         **(progress.data or {}),
-        "native_card_rounds": {"revision": state["revision"], "ratings": state["seen"]},
+        "native_card_rounds": {
+            "revision": state["revision"], "word_locale": state.get("word_locale", BASE_LOCALE),
+            "ratings": state["seen"],
+        },
     }
     progress.last_activity = datetime.now(UTC)
     return progress
@@ -179,6 +163,8 @@ def _response(run):
                 "direction",
                 "front",
                 "back",
+                "translation",
+                "translation_locale",
                 "examples",
                 "state",
                 "audio_url",
@@ -308,6 +294,7 @@ def start_cards(lesson_id):
         lesson, progress = _lesson(lesson_id)
         run = srs._run()
         version = lesson_revision(lesson, lesson.content)
+        locale = learner_word_locale(current_user.id)
         completed_practice = (
             progress is not None
             and progress.status == "completed"
@@ -329,6 +316,7 @@ def start_cards(lesson_id):
             and run.state.get("lesson_id") == lesson_id
             and run.study_day == day
             and run.state.get("revision") == version
+            and run.state.get("word_locale", BASE_LOCALE) == locale
             and (
                 (run.state.get("start_id") == body["request_id"] and run.state["complete"])
                 or (not run.state["complete"] and guard_error is None)
@@ -340,7 +328,7 @@ def start_cards(lesson_id):
         if guard_error:
             raise guard_error
         full_queue = _queue(lesson)
-        covered = _coverage(progress, version)
+        covered = _coverage(progress, version, locale)
         allowed = {card["key"] for card in full_queue}
         covered = {key: value for key, value in covered.items() if key in allowed and value in (1, 2, 3)}
         queue = _short_round(full_queue, covered)
@@ -364,6 +352,7 @@ def start_cards(lesson_id):
             "start_id": body["request_id"],
             "lesson_id": lesson_id,
             "revision": version,
+            "word_locale": locale,
             "queue": queue,
             "deck_size": len(full_queue),
             "full_keys": {card["key"]: card["word_id"] for card in full_queue},
@@ -428,6 +417,7 @@ def grade_cards(lesson_id):
             or run.session_id != body["session_id"]
             or run.study_day != day
             or run.state.get("lesson_id") != lesson_id
+            or run.state.get("word_locale", BASE_LOCALE) != learner_word_locale(current_user.id)
         ):
             raise NativeLessonError("srs_changed", 409)
         state = deepcopy(run.state)

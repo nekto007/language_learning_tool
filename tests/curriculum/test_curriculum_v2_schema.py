@@ -29,7 +29,9 @@ PR6_REVISION = '20261213_course_localizations'
 PR7_REVISION = '20261214_course_languages'
 OBSERVATION_REVISION = '20261214_course_lesson_opens'
 LEARNER_REVISION = '20261214_learner_locale_bases'
-HEAD_REVISION = OBSERVATION_REVISION
+WORD_TRANSLATIONS_REVISION = '20261214_word_translations'
+TRANSLATION_BATCH_REVISION = '20261214_translation_batch'
+HEAD_REVISION = TRANSLATION_BATCH_REVISION
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
     'course_pin_checks', 'course_lesson_completions',
@@ -221,6 +223,9 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             (1, 3, 'completed', NULL)
                     """))
 
+                with engine.begin() as conn:
+                    conn.execute(sa.text('CREATE TABLE collection_words (id INTEGER PRIMARY KEY)'))
+
                 config = Config()
                 config.set_main_option('script_location', MIGRATIONS)
                 assert ScriptDirectory.from_config(config).get_heads() == [HEAD_REVISION]
@@ -263,6 +268,7 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                                      ('pt-BR', False, None, None), ('pt-PT', False, 'pt-BR', None),
                                      ('ru', True, None, None)]
                         assert conn.scalar(sa.text('SELECT english_explanations_accepted FROM users')) is None
+                        assert inspector.has_table('word_translations')
                         assert inspector.has_table('lesson_localizations')
                         version_column = next(column for column in inspector.get_columns('lesson_localizations')
                                               if column['name'] == 'translation_version')

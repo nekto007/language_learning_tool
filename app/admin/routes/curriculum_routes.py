@@ -167,7 +167,9 @@ def course_localizations():
     return _render_course_localizations()
 
 
-def _render_course_localizations(*, source_errors: tuple | list = (), workspace: bool = False) -> str:
+def _render_course_localizations(
+    *, source_errors: tuple | list = (), workspace: bool = False, extra: dict | None = None,
+) -> str:
     from app.curriculum.explanation_settings import opening_blocker, starter_readiness
 
     modules = (Module.query.filter_by(curriculum_version=2).join(CEFRLevel)
@@ -180,7 +182,7 @@ def _render_course_localizations(*, source_errors: tuple | list = (), workspace:
     return render_template('admin/course_v2/translations.html' if workspace else 'admin/curriculum/localizations.html',
                            modules=modules, locales=locales,
                            source_errors=source_errors, readiness=readiness, workspace=workspace,
-                           workspace_step='translations')
+                           workspace_step='translations', **(extra or {}))
 
 
 @curriculum_bp.post('/curriculum/v2/localizations/bind-source')

@@ -395,6 +395,9 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
         return _curriculum_lesson_unreachable(user_id, item, db, lesson_key='final_test_lesson_id')
     if (item.get('id') or '') == 'srs:deck_quiz':
         return _deck_quiz_unreachable(user_id, db)
+    if (item.get('id') or '') == 'srs:global':
+        from app.srs.counting import localized_srs_unreachable
+        return localized_srs_unreachable(user_id, db)
     if kind == 'word_set_quiz':
         return _word_set_quiz_unreachable(item)
     return False

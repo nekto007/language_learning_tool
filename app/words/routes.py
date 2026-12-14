@@ -18,6 +18,11 @@ from app.utils.db_utils import not_blank
 from app.words.detail_service import build_word_profile, build_word_study_summary, get_related_words
 from app.words.forms import WordFilterForm, WordSearchForm
 from app.words.models import CollectionWords
+from app.words.translations import (
+    BASE_LOCALE,
+    learner_word_locale, word_locale_chain, word_translation,
+    word_translation_expression, word_translations,
+)
 from app.words.word_check import build_word_check
 from config.settings import DEFAULT_TIMEZONE
 
@@ -1390,14 +1395,20 @@ def word_list():
     from app.curriculum.routes.public import PUBLIC_CEFR_CODES
     from app.study.models import UserCardDirection, UserWord
 
-    # Получение параметров фильтра
     search = request.args.get('search', '')
-    status = request.args.get('status', '')  # Изменяем на строку для новой системы
+    status = request.args.get('status', '')
+    personal = status in ('mine', 'new', 'learning', 'review', 'mastered')
+    locale = learner_word_locale(current_user.id) if personal else BASE_LOCALE
+    level_codes = PUBLIC_CEFR_CODES if locale == BASE_LOCALE else ('A0', *PUBLIC_CEFR_CODES)
+    translation = (CollectionWords.russian_word if locale == BASE_LOCALE else
+                   word_translation_expression(CollectionWords.id, word_locale_chain(locale)))
+    dictionary_filters = [] if locale == BASE_LOCALE else [translation.is_not(None)]
+
     letter = request.args.get('letter', '')
     book_id = request.args.get('book_id', type=int)
     item_type = request.args.get('type', 'all')  # 'all', 'word', 'phrasal_verb'
     selected_level = request.args.get('level', '').strip().upper()
-    if selected_level not in PUBLIC_CEFR_CODES:
+    if selected_level not in level_codes:
         selected_level = ''
     sort = request.args.get('sort', 'recommended')
     if sort not in {'recommended', 'frequency', 'alpha', 'level', 'status', 'due'}:
@@ -1435,7 +1446,8 @@ def word_list():
         UserWord.user_id == current_user.id,
         UserWord.status == 'review',
         not_blank(CollectionWords.english_word),
-        CollectionWords.level.in_(PUBLIC_CEFR_CODES),
+        CollectionWords.level.in_(level_codes),
+        *dictionary_filters,
     ).group_by(UserWord.word_id).having(
         func.min(UserCardDirection.interval) >= UserWord.MASTERED_THRESHOLD_DAYS
     ).subquery()
@@ -1471,7 +1483,8 @@ def word_list():
         CollectionWords.id == next_review_subquery.c.word_id
     ).filter(
         not_blank(CollectionWords.english_word),
-        CollectionWords.level.in_(PUBLIC_CEFR_CODES),
+        CollectionWords.level.in_(level_codes),
+        *dictionary_filters,
     )
 
     # Применяем фильтр по типу (word/phrasal_verb)
@@ -1486,7 +1499,7 @@ def word_list():
         query = query.filter(
             or_(
                 CollectionWords.english_word.ilike(search_term),
-                CollectionWords.russian_word.ilike(search_term)
+                translation.ilike(search_term)
             )
         )
 
@@ -1555,13 +1568,13 @@ def word_list():
             # Priority 1: Exact match (case-insensitive)
             case(
                 (func.lower(CollectionWords.english_word) == search_lower, 1),
-                (func.lower(CollectionWords.russian_word) == search_lower, 1),
+                (func.lower(translation) == search_lower, 1),
                 else_=10
             ),
             # Priority 2: Starts with search term
             case(
                 (func.lower(CollectionWords.english_word).like(f'{search_lower}%'), 2),
-                (func.lower(CollectionWords.russian_word).like(f'{search_lower}%'), 2),
+                (func.lower(translation).like(f'{search_lower}%'), 2),
                 else_=10
             ),
             # Priority 3: Alphabetically by English word
@@ -1626,6 +1639,8 @@ def word_list():
 
     # Обновляем words.items
     words.items = word_list
+    translations = (word_translations(word_list, locale) if locale != BASE_LOCALE else
+                    {word.id: word.russian_word for word in word_list})
 
     # Предзагружаем book ассоциации для текущей страницы одним запросом
     # чтобы избежать N+1 при обращении к word.books в шаблоне.
@@ -1656,7 +1671,8 @@ def word_list():
         _base_filters = [
             UserWord.user_id == current_user.id,
             not_blank(CollectionWords.english_word),
-            CollectionWords.level.in_(PUBLIC_CEFR_CODES),
+            CollectionWords.level.in_(level_codes),
+            *dictionary_filters,
         ]
         status_rows = db.session.query(
             UserWord.status,
@@ -1684,7 +1700,8 @@ def word_list():
     # Получаем количество по типам — один GROUP BY запрос вместо трёх COUNT
     _base_type_filters = [
         not_blank(CollectionWords.english_word),
-        CollectionWords.level.in_(PUBLIC_CEFR_CODES),
+        CollectionWords.level.in_(level_codes),
+        *dictionary_filters,
     ]
     type_rows = db.session.query(
         CollectionWords.item_type,
@@ -1699,7 +1716,7 @@ def word_list():
 
     return render_template(
         'words/list_optimized.html',
-        words=words,
+        words=words, translations=translations, personal=personal,
         search_form=search_form,
         filter_form=filter_form,
         status_counts=status_counts,
@@ -1707,7 +1724,7 @@ def word_list():
         type_counts=type_counts,
         selected_level=selected_level,
         sort=sort,
-        levels=PUBLIC_CEFR_CODES,
+        levels=level_codes,
     )
 
 
@@ -1721,12 +1738,17 @@ def word_detail(word_id):
     from app.words.models import word_book_link
 
     word = CollectionWords.query.get_or_404(word_id)
-
     # Получаем статус пользователя для этого слова
     user_word = UserWord.query.filter_by(
         user_id=current_user.id,
         word_id=word_id
     ).first()
+
+    personal = request.args.get('view') == 'personal' and user_word is not None
+    locale = learner_word_locale(current_user.id) if personal else BASE_LOCALE
+    translation = word.russian_word if locale == BASE_LOCALE else word_translation(word, locale)
+    if locale != BASE_LOCALE and translation is None:
+        abort(404)
 
     # Status и is_mastered для шаблона
     # Note: 'mastered' больше не статус, а порог внутри 'review'
@@ -1763,9 +1785,14 @@ def word_detail(word_id):
         logger.exception('get_related_words failed for word_id=%s', word_id)
         related_words = []
 
+    if locale != BASE_LOCALE:
+        # Legacy profile facts, related-word glosses and examples can contain Russian.
+        word_profile = {}
+        related_words = []
+
     return render_template(
         'words/details_optimized.html',
-        word=word,
+        word=word, translation=translation, localized_word=locale != BASE_LOCALE,
         word_profile=word_profile,
         word_profile_public=False,
         study_summary=study_summary,

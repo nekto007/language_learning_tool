@@ -910,23 +910,40 @@ class FlashcardSession {
         }
 
         const englishPrompt = card.direction === 'eng-rus';
-        const direction = englishPrompt ? 'EN → RU' : 'RU → EN';
+        const glossLocale = card.translation_locale || 'ru';
+        const glossLanguage = glossLocale.split('-')[0];
+        const glossLabel = glossLanguage.toUpperCase();
+        const dict = window.I18N || {};
+        const direction = (dict.flashcard_direction || '{from} → {to}')
+            .replace('{from}', englishPrompt ? 'EN' : glossLabel)
+            .replace('{to}', englishPrompt ? glossLabel : 'EN');
         for (const label of [this.els.frontDirection, this.els.backDirection]) {
             if (label) label.textContent = direction;
         }
         if (this.els.frontInstruction) {
-            this.els.frontInstruction.textContent = englishPrompt
-                ? (globalThis.window?.I18N?.flashcard_session_recall_the_translation || "Вспомните перевод на русский.") : (globalThis.window?.I18N?.flashcard_session_recall_how_to_say_it_in || "Вспомните, как это сказать по-английски.");
+            if (!englishPrompt) {
+                this.els.frontInstruction.textContent = dict.flashcard_recall_english || 'Вспомните, как это сказать по-английски.';
+            } else if (glossLanguage === 'ru') {
+                this.els.frontInstruction.textContent = dict.flashcard_recall_russian || 'Вспомните перевод на русский.';
+            } else {
+                const fallback = 'Вспомните перевод на {language}.';
+                const instruction = dict.flashcard_recall_translation || fallback;
+                const labelLocale = instruction === fallback ? 'ru' : document.documentElement.lang || 'ru';
+                const language = typeof Intl.DisplayNames === 'function'
+                    ? new Intl.DisplayNames([labelLocale, 'ru'], { type: 'language' }).of(glossLanguage)
+                    : glossLabel;
+                this.els.frontInstruction.textContent = instruction.replace('{language}', language);
+            }
         }
         for (const prompt of [this.els.frontWord, this.els.backWord]) {
             if (prompt) {
                 prompt.textContent = card.word;
-                prompt.lang = englishPrompt ? 'en' : 'ru';
+                prompt.lang = englishPrompt ? 'en' : glossLocale;
             }
         }
         if (this.els.translationText) {
             this.els.translationText.textContent = card.translation;
-            this.els.translationText.lang = englishPrompt ? 'ru' : 'en';
+            this.els.translationText.lang = englishPrompt ? glossLocale : 'en';
         }
 
         const variants = this._answerVariants(card.translation);
@@ -956,7 +973,10 @@ class FlashcardSession {
         const example = (this.config.showExamples || card.is_recovery) ? this._extractExampleParts(card) : null;
         if (example && (example.en || example.ru)) {
             this._showExampleText(example.en, englishPrompt ? card.word : card.translation);
-            if (this.els.exampleTranslation) this.els.exampleTranslation.textContent = example.ru;
+            if (this.els.exampleTranslation) {
+                this.els.exampleTranslation.textContent = example.ru;
+                this.els.exampleTranslation.lang = glossLocale;
+            }
             if (this.els.examplesContainer) this.els.examplesContainer.style.display = 'block';
         } else {
             if (this.els.examplesContainer) this.els.examplesContainer.style.display = 'none';

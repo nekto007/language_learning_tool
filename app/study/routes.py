@@ -412,10 +412,11 @@ def _reset_flashcard_attempts_for_new_session(user_id: int, word_ids=None) -> No
         )
 
 
-def _next_card_review_label(user_id: int, word_ids: list[int] | None) -> str | None:
+def _next_card_review_label(user_id: int, word_ids: list[int] | None, *, scope: dict[str, str]) -> str | None:
+    from app.study.web_card_round import round_word_locale
     from app.utils.time_utils import _get_user_timezone
 
-    next_at = next_card_review_at(user_id, db, word_ids=word_ids)
+    next_at = next_card_review_at(user_id, db, word_ids=word_ids, word_locale=round_word_locale(user_id, scope))
     if next_at is None:
         return None
     local_zone = _get_user_timezone(user_id, db)
@@ -444,7 +445,7 @@ def cards():
     if source == 'custom_list' and list_id_arg:
         deck_word_ids = _get_custom_list_word_ids(list_id_arg, current_user.id)
     elif source == 'daily_plan_mix':
-        deck_word_ids = get_daily_plan_mix_word_ids(current_user.id)
+        deck_word_ids = get_daily_plan_mix_word_ids(current_user.id, servable=True)
     elif source == 'word_detail' and word_id_arg:
         deck_word_ids = [word_id_arg]
     else:
@@ -506,7 +507,7 @@ def cards():
         fc_plan_srs=plan_srs,
         fc_plan_srs_completed=plan_completed,
         fc_plan_srs_next_url=plan_next_url,
-        fc_next_review_time=(_next_card_review_label(current_user.id, deck_word_ids)
+        fc_next_review_time=(_next_card_review_label(current_user.id, deck_word_ids, scope=fetch_cards_params)
                              if counts['nothing_to_study'] else None),
         nothing_to_study=counts['nothing_to_study'],
         limit_reached=counts['limit_reached'],
@@ -603,7 +604,7 @@ def cards_deck(deck_id):
         fc_show_examples=settings.include_examples if settings else True,
         fc_show_audio=settings.include_audio if settings else True,
         fc_show_book_context=False,
-        fc_next_review_time=(_next_card_review_label(current_user.id, deck_word_ids)
+        fc_next_review_time=(_next_card_review_label(current_user.id, deck_word_ids, scope=deck_scope)
                              if counts['nothing_to_study'] else None),
         fc_nothing_to_study=counts['nothing_to_study'],
         fc_limit_reached=counts['limit_reached'],

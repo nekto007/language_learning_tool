@@ -265,4 +265,9 @@ def save_batch_metrics(batch_id: int) -> Response:
 @course_v2_bp.get('/translations')
 @admin_required
 def translations() -> str:
-    return curriculum._render_course_localizations(workspace=True)
+    return curriculum._render_course_localizations(
+        workspace=True, extra=course_word_translations.word_translation_context(),
+    )
+
+
+from app.admin.routes import course_word_translations  # noqa: E402

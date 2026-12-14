@@ -485,7 +485,7 @@
 {% if fc_require_completion_receipt or fc_mark_complete_url or (fc_complete_url|default('', true)).startswith('/curriculum/') %}
 {% include 'components/_lesson_save.html' %}
 {% endif %}
-<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261214-deck-return') }}"></script>
+<script src="{{ url_for('static', filename='js/flashcard-session.js', v='20261214-i18n-sprint') }}"></script>
 <script nonce="{{ csp_nonce }}">
     (function() {
         var url = new URL(window.location.href);

@@ -306,3 +306,17 @@ class TestPullChapterVocabOnce:
         # Second pull the same day is a no-op even with a real slice.
         assert pull_chapter_vocab_once(test_user.id, chapter.id, 0.0, 1.0, db) == 0
         assert self._vocab_events(db_session, test_user.id) == 1
+
+
+def test_chapter_pull_keeps_legacy_top_three_for_french_reader(db_session, test_user, chapter, word_factory):
+    from app.books.vocab_pull import pull_chapter_vocab_once
+    from app.curriculum.models import ExplanationLocale
+    from app.study.models import UserWord
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    words = [word_factory(term, frequency_rank=rank) for rank, term in enumerate(
+        ('complicated', 'vocabulary', 'practice', 'understanding'), start=1,
+    )]
+    test_user.explanation_locale = 'fr-FR'
+    assert pull_chapter_vocab_once(test_user.id, chapter.id, 0.0, 1.0, db) == 6
+    assert {row.word_id for row in UserWord.query.filter_by(user_id=test_user.id)} == {w.id for w in words[:3]}

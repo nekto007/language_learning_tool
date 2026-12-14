@@ -3,6 +3,44 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 
+test('flashcards label both directions and the text with the displayed gloss locale', () => {
+    const window = { I18N: {} };
+    const document = { documentElement: { lang: 'ru' } };
+    const proto = vm.runInNewContext(
+        readFileSync('app/static/js/flashcard-session.js', 'utf8') + '\nFlashcardSession.prototype', { window, document }
+    );
+    const session = Object.create(proto);
+    session.config = {};
+    session.els = { frontDirection: {}, backDirection: {}, frontInstruction: {},
+        frontWord: {}, backWord: {}, translationText: {} };
+    session._updateQueueProgress = () => {};
+    session._updateStateDisplay = () => {};
+    session._setCardAudio = () => {};
+    session.formatHint = () => '';
+
+    for (const [direction, locale, label, instruction, frontLang, backLang] of [
+        ['eng-rus', 'fr-FR', 'EN → FR', 'Вспомните перевод на французский.', 'en', 'fr-FR'],
+        ['rus-eng', 'es-419', 'ES → EN', 'Вспомните, как это сказать по-английски.', 'es-419', 'en'],
+        ['eng-rus', undefined, 'EN → RU', 'Вспомните перевод на русский.', 'en', 'ru'],
+    ]) {
+        session.cards = [{ direction, word: 'prompt', translation: 'answer', translation_locale: locale }];
+        session.showCard(0);
+        assert.equal(session.els.frontDirection.textContent, label);
+        assert.equal(session.els.backDirection.textContent, label);
+        assert.equal(session.els.frontInstruction.textContent, instruction);
+        assert.equal(session.els.frontWord.lang, frontLang);
+        assert.equal(session.els.backWord.lang, frontLang);
+        assert.equal(session.els.translationText.lang, backLang);
+    }
+
+    document.documentElement.lang = 'en';
+    window.I18N = { flashcard_direction: '{from} to {to}', flashcard_recall_translation: 'Recall the {language} gloss.' };
+    session.cards = [{ direction: 'eng-rus', word: 'book', translation: 'livre', translation_locale: 'fr-FR' }];
+    session.showCard(0);
+    assert.equal(session.els.frontDirection.textContent, 'EN to FR');
+    assert.equal(session.els.frontInstruction.textContent, 'Recall the French gloss.');
+});
+
 function setupAudio(card) {
     const document = { hidden: false };
     const proto = vm.runInNewContext(

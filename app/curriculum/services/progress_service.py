@@ -68,7 +68,7 @@ def _lock_progress_writer(user_id: int) -> None:
             fields = [
                 name for name in (
                     'course_entry_module_id', 'course_entry_is_pin', 'onboarding_level',
-                    'placement_pending_level', 'placement_pending_on',
+                    'placement_pending_level', 'placement_pending_on', 'explanation_locale',
                 ) if name in columns
             ]
             if fields:
