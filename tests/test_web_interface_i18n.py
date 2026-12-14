@@ -7,7 +7,8 @@ import shutil
 import subprocess
 import sys
 from collections import Counter
-from datetime import datetime
+from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,6 +18,7 @@ from bs4 import BeautifulSoup
 from flask import render_template_string, url_for
 from flask_babel import Domain, force_locale
 
+from app.auth.account_deletion import AccountDeletionRequest
 from app.auth.models import User
 from app.curriculum.models import ExplanationLocale, Lessons
 from app.landing.previews import PREVIEWS
@@ -228,7 +230,7 @@ def test_guest_browser_can_negotiate_each_supported_language(client, preferred: 
 
 
 @pytest.mark.parametrize('path', ['/', '/register', '/login', '/reset_password', '/privacy', '/support/mobile', '/placement'])
-def test_french_public_pages(client, path: str) -> None:
+def test_french_public_pages(client, db_session, path: str) -> None:
     document = assert_french(route(client, path))
     assert document.select_one('meta[property="og:locale"]')['content'] == 'fr_FR'
     if path != '/placement':
@@ -236,6 +238,20 @@ def test_french_public_pages(client, path: str) -> None:
         assert set(alternates) == {'ru', 'en', 'fr-FR', 'es-ES', 'es-419', 'pt-BR', 'pt-PT', 'x-default'}
         assert alternates['fr-FR'].endswith('?lang=fr')
         assert document.select_one('link[rel=canonical]')['href'] == alternates['fr-FR']
+
+
+def test_french_placement_bridge_contains_all_skill_labels(client, db_session) -> None:
+    response = route(client, '/placement')
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, 'html.parser')
+    script = page.find('script', string=re.compile(r'placement_skill_labels'))
+    assert script is not None
+    labels = re.search(r'^\s*placement_skill_labels: (\{[^\n]+\}),$', script.string, re.MULTILINE)
+    assert labels is not None
+    assert json.loads(labels[1]) == {
+        'grammar': 'Grammaire', 'vocabulary': 'Vocabulaire', 'reading': 'Lecture',
+        'listening': 'Compréhension orale', 'writing': 'Expression écrite',
+    }
 
 
 def test_french_authentication_errors(client) -> None:
@@ -297,6 +313,42 @@ def test_cabinet_switch_uses_the_account_setting(french_learner, test_user, db_s
     with french_learner.application.app_context():
         redirected = french_learner.get(changed.location, headers=headers)
     assert_french(redirected, exclude=('.acct-select [value=ru]',))
+
+
+def test_language_settings_link_follows_pending_deletion(authenticated_client, test_user, db_session) -> None:
+    app = authenticated_client.application
+
+    def page(path: str) -> BeautifulSoup:
+        with app.app_context():
+            response = authenticated_client.get(path)
+        assert response.status_code == 200
+        return BeautifulSoup(response.data, 'html.parser')
+
+    selector = '[data-web-language-settings]'
+    for path in ('/account-deletion', '/privacy'):
+        assert page(path).select_one(selector)
+
+    requested_at = datetime(2026, 12, 14)
+    deletion = AccountDeletionRequest(
+        user_id=test_user.id,
+        requested_at=requested_at,
+        earliest_deletion_at=requested_at + timedelta(days=7),
+        latest_deletion_at=requested_at + timedelta(days=30),
+    )
+    db_session.add(deletion)
+    db_session.flush()
+    with app.app_context():
+        blocked = authenticated_client.get('/study/settings')
+    assert blocked.status_code == 302
+    assert urlsplit(blocked.location).path == '/account-deletion'
+    for path in ('/account-deletion', '/privacy'):
+        document = page(path)
+        assert not document.select('[data-web-language-settings], [data-web-language-switch]')
+
+    deletion.status = 'cancelled'
+    db_session.flush()
+    assert page('/account-deletion').select_one(selector)
+    assert page('/study/settings').select_one(selector)
 
 
 def test_english_exam_lockout_displays_failed_attempts(authenticated_client, vocabulary_lesson) -> None:
@@ -381,66 +433,120 @@ def test_lesson_players_localize_draft_archive_and_deck_return(
     assert labels['deckReturn'] == {'href': '/study/', 'label': back}
 
 
-@pytest.mark.parametrize(('locale', 'label'), [
-    ('en', 'Passing score'),
-    ('es', 'Puntuación para aprobar'),
-])
-def test_final_exam_identifies_passing_score_on_both_screens(
-    authenticated_client, vocabulary_lesson, locale: str, label: str,
-) -> None:
+@pytest.fixture
+def render_final_exam(authenticated_client, vocabulary_lesson) -> Callable[[str, str], str]:
     node = shutil.which('node')
     if node is None:
         pytest.skip('Node is needed to exercise the exam player.')
-    with authenticated_client.application.app_context(), force_locale(locale):
-        response = authenticated_client.get(f'/learn/{vocabulary_lesson.id}/')
-    assert response.status_code == 200
-    page = BeautifulSoup(response.data, 'html.parser')
-    bridge = page.find('script', string=re.compile(r'final_exam_attempts_locked_until'))
-    assert bridge is not None
     runner = """
         const fs = require('node:fs');
         const node = (tag, text, css) => ({
             tag, text, css, children: [], dataset: {}, classList: {add() {}},
             append(...items) { this.children.push(...items); },
             replaceChildren(...items) { this.children = items; },
-            setAttribute() {}, addEventListener() {}, after() {}, querySelector() { return null; },
+            setAttribute() {}, addEventListener() {},
+            after(...items) { this.following = items; },
+            querySelector() { return null; },
         });
         const document = {documentElement: {lang: process.argv[1]}, createTextNode: text => node('#text', text)};
         const window = {addEventListener() {}, LessonCompletion: {presentScore() {}, showReceipt() {}}};
         eval(fs.readFileSync(0, 'utf8'));
         eval(fs.readFileSync(process.argv[2], 'utf8'));
 
-        const panel = node('section');
-        const summary = node('div');
-        summary.querySelector = () => node('p');
-        panel.querySelector = selector => ({
-            'h2': node('h2'), '[data-result-summary]': summary, '[data-result-review]': node('div'),
-            '[data-result-xp]': node('div'),
-        })[selector];
-        const root = {dataset: {}, querySelector: () => ({content: {firstElementChild: {cloneNode: () => panel}}})};
+        function clonePanel() {
+            const panel = node('section');
+            const summary = node('div');
+            summary.querySelector = () => node('p');
+            const sections = {
+                'h2': node('h2'), '[data-result-summary]': summary,
+                '[data-result-review]': node('div'), '[data-result-xp]': node('div'),
+            };
+            panel.querySelector = selector => sections[selector];
+            return panel;
+        }
+        const root = {dataset: {}, querySelector: () => ({content: {firstElementChild: {cloneNode: clonePanel}}})};
         const screen = node('main');
         const exam = window.LLTFinalExam({
             root, screen, node, button: label => node('button', label),
             controls: () => node('div'), presentActions() {},
         });
+        const receipt = {passed: true, score: 100, correct_count: 5, total_count: 5,
+            passing_score: 80, xp_awarded: 5, feedback: []};
+    """
+
+    def run(locale: str, scenario: str) -> str:
+        with authenticated_client.application.app_context(), force_locale(locale):
+            response = authenticated_client.get(f'/learn/{vocabulary_lesson.id}/')
+        assert response.status_code == 200
+        page = BeautifulSoup(response.data, 'html.parser')
+        bridge = page.find('script', string=re.compile(r'final_exam_attempts_locked_until'))
+        assert bridge is not None
+        completed = subprocess.run(
+            [node, '-e', runner + scenario, page.html['lang'], str(TRANSLATIONS.parent / 'static/js/final-exam.js')],
+            input=bridge.string, text=True, capture_output=True, check=True,
+        )
+        return completed.stdout
+
+    return run
+
+
+@pytest.mark.parametrize(('locale', 'label'), [
+    ('en', 'Passing score'),
+    ('es', 'Puntuación para aprobar'),
+])
+def test_final_exam_identifies_passing_score_on_both_screens(render_final_exam, locale: str, label: str) -> None:
+    scenario = """
         exam.intro({exam: {question_count: 5, passing_score: 80}}, {});
         const meters = screen.children[0].children.find(el => el.css === 'exam-meters');
-        exam.result({passed: true, score: 100, correct_count: 5, total_count: 5,
-            passing_score: 80, xp_awarded: 5, feedback: []});
+        exam.result(receipt);
+        const summary = screen.children[1].querySelector('[data-result-summary]');
         console.log(JSON.stringify({
             intro: meters.children[1].children.map(el => el.text),
             threshold: summary.children.find(el => el.css === 'exam-muted').text,
         }));
     """
-    completed = subprocess.run(
-        [node, '-e', runner, page.html['lang'], str(TRANSLATIONS.parent / 'static/js/final-exam.js')],
-        input=bridge.string, text=True, capture_output=True, check=True,
-    )
-    screen_copy = json.loads(completed.stdout)
+    screen_copy = json.loads(render_final_exam(locale, scenario))
     percent, intro_label = screen_copy['intro']
     assert intro_label == label
     assert re.fullmatch(r'80\s*%', percent)
     assert re.fullmatch(re.escape(label) + r': 80\s*%\.', screen_copy['threshold'])
+
+
+@pytest.mark.parametrize(('locale', 'passed', 'failed'), [
+    ('en', 'Passed', 'Not passed yet'),
+    ('fr', 'Réussi', 'Pas encore réussi'),
+])
+def test_final_exam_history_localizes_each_outcome(render_final_exam, locale: str, passed: str, failed: str) -> None:
+    scenario = """
+        exam.history({best_score: 100, last_score: 20, attempts: [
+            {attempt_number: 1, passed: true, score: 100, correct_count: 5, total_count: 5},
+            {attempt_number: 2, passed: false, score: 20, correct_count: 1, total_count: 5},
+        ]});
+        const rows = screen.children[0].children.filter(element => element.tag === 'article');
+        console.log(JSON.stringify(rows.map(row => row.children[1].text)));
+    """
+    passed_row, failed_row = json.loads(render_final_exam(locale, scenario))
+    assert passed_row.endswith(' · ' + passed)
+    assert failed_row.endswith(' · ' + failed)
+
+
+def test_final_exam_localizes_level_and_course_completion(render_final_exam) -> None:
+    scenario = """
+        for (const [kind, level] of [['level', 'A2'], ['course', 'C1'], ['module', 'B1']]) {
+            exam.result({...receipt, navigation: {
+                kind, level, title: 'Русский заголовок', description: 'Русское описание',
+            }});
+        }
+        console.log(JSON.stringify(screen.children.map(panel => {
+            const title = panel.querySelector('h2');
+            return [title.textContent, title.following[0].text, panel.dataset.examMilestone ?? null];
+        })));
+    """
+    assert json.loads(render_final_exam('en', scenario)) == [
+        ['Level A2 completed!', 'You finished all the lessons in level A2.', 'level'],
+        ['LLT course completed!', 'You finished all the lessons in the LLT English course.', 'course'],
+        ['Final test passed!', 'You reached the required score.', None],
+    ]
 
 
 @pytest.mark.parametrize('path', ['/dashboard', '/profile', '/study/settings', '/change-password', '/feedback'])

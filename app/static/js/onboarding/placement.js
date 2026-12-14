@@ -24,6 +24,7 @@
   var dialog = document.getElementById('placement-change-dialog');
   var current = null, latest = null, active = null, pending = read('pending');
   var busy = false, sequence = 0, draftTimer = null, nextMode = null, draftDurable = true;
+  var skillLabels = new Map(Object.entries(window.I18N?.placement_skill_labels || {}));
   var messages = {
     bank_unavailable: (window.I18N?.placement_the_test_is_still_prepared_you || "Тест пока готовится. Можно начать обучение с выбранного вручную уровня."),
     bank_incomplete: (window.I18N?.placement_some_of_the_tasks_are_temporarily || "Часть заданий временно недоступна. Попробуй продолжить позже."),
@@ -163,7 +164,7 @@
       var list = document.getElementById('placement-domains'); list.replaceChildren();
       info.domains.forEach(function (domain) {
         var li = document.createElement('li'), strong = document.createElement('strong');
-        strong.textContent = domain.title; li.appendChild(strong);
+        strong.textContent = skillLabels.get(domain.id) || domain.title; li.appendChild(strong);
         li.appendChild(document.createTextNode(domain.total ? domain.correct + " " + (window.I18N?.placement_of || "из") + " " + domain.total + " " + (window.I18N?.placement_exercises || "заданий") : (window.I18N?.placement_this_option_was_not_checked || "В этом варианте не проверялось")));
         list.appendChild(li);
       });
@@ -191,7 +192,7 @@
     var question = attempt.question, total = attempt.question_count || attempt.max_questions;
     submit.hidden = simpleQuiz;
     document.getElementById('placement-counter').textContent = simpleQuiz ? (attempt.answered + 1) + " " + (window.I18N?.placement_of || "из") + " " + total : (window.I18N?.placement_the_task || "Задание") + " " + (attempt.answered + 1) + " " + (window.I18N?.placement_to || "· до") + " " + total;
-    document.getElementById('placement-skill').textContent = question.skill_title;
+    document.getElementById('placement-skill').textContent = skillLabels.get(question.skill) || question.skill_title;
     var progress = root.querySelector('.placement-progress');
     progress.setAttribute('aria-valuemax', total); progress.setAttribute('aria-valuenow', attempt.answered);
     document.getElementById('placement-progress-fill').style.width = (attempt.answered / total * 100) + '%';

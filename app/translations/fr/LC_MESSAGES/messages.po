@@ -11229,3 +11229,38 @@ msgstr "Corrigé au 2e essai"
 
 msgid "Исправлено с {rank}-й попытки"
 msgstr "Corrigé à l’essai nº {rank}"
+
+#: app/templates/components/_lesson_ui_i18n.html:449
+#, python-brace-format
+msgid "Уровень {level} завершён!"
+msgstr "Niveau {level} terminé !"
+
+#: app/templates/components/_lesson_ui_i18n.html:450
+#, python-brace-format
+msgid "Вы прошли все уроки уровня {level}."
+msgstr "Tu as terminé toutes les leçons du niveau {level}."
+
+#: app/templates/components/_lesson_ui_i18n.html:451
+msgid "Программа LLT завершена!"
+msgstr "Programme LLT terminé !"
+
+#: app/templates/components/_lesson_ui_i18n.html:452
+msgid "Вы прошли все уроки учебной программы LLT English."
+msgstr "Tu as terminé toutes les leçons du programme LLT English."
+
+#: app/templates/components/_lesson_ui_i18n.html:464
+msgid "Зачтено"
+msgstr "Réussi"
+
+#: app/templates/components/_lesson_ui_i18n.html:465
+msgid "Пока не зачтено"
+msgstr "Pas encore réussi"
+
+#: app/templates/components/_public_ui_i18n.html:14
+msgid "Письменные задания"
+msgstr "Expression écrite"
+
+#: app/templates/components/_public_ui_i18n.html:11
+msgctxt "placement skill"
+msgid "Словарь"
+msgstr "Vocabulaire"

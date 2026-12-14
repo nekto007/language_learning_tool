@@ -46,10 +46,13 @@ def local_number(value: int) -> str:
 
 
 def init_web_i18n(app: Flask) -> None:
+    from app.auth.deletion_access import learning_suspended
+
     app.jinja_env.globals.update(
         web_locale=get_locale,
         web_languages=WEB_LANGUAGES,
         language_switch_url=language_switch_url,
+        learning_suspended=learning_suspended,
     )
     app.jinja_env.filters.update(
         local_date=local_date,

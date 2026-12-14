@@ -53,10 +53,8 @@ class TestGetLocale:
 
     def test_get_locale_default(self, app):
         """Тест языка по умолчанию"""
-        with app.test_request_context('/'):
-            locale = get_locale()
-            # Should return one of supported languages or None
-            assert locale in ['en', 'ru', None]
+        with app.test_request_context('/login'):
+            assert get_locale() == 'ru'
 
 
 class TestInitBabel:

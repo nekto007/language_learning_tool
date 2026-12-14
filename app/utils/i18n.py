@@ -38,11 +38,7 @@ def get_locale() -> str | None:
         session['lang'] = code
         return CATALOGS[code]
     code = language_code(session.get('lang') or '') or browser_language()
-    if code:
-        return CATALOGS[code]
-    if request.endpoint == 'landing.index':
-        return 'ru'  # The unqualified homepage is the published Russian edition.
-    return None
+    return CATALOGS[code] if code else 'ru'
 
 
 def has_message_catalogue(code: str) -> bool:

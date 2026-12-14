@@ -453,9 +453,20 @@
       const milestone = receipt.passed && ['level', 'course'].includes(receipt.navigation?.kind)
         ? receipt.navigation : null;
       if (milestone) panel.dataset.examMilestone = milestone.kind;
-      title.textContent = milestone?.title || (receipt.passed ? (window.I18N?.final_exam_the_final_test_is_passed || "Итоговый тест пройден!") : (window.I18N?.final_exam_fixing_the_material || "Закрепим материал"));
-      title.after(node('p', milestone?.description || (receipt.passed ? (window.I18N?.final_exam_you_got_the_necessary_score || "Вы набрали необходимый балл.")
-        : (window.I18N?.final_exam_understand_the_answers_and_go_back || "Разберите ответы и вернитесь к тесту, когда будете готовы.")), 'lesson-result__description'));
+      const copy = window.I18N || {};
+      let headline = receipt.passed ? copy.final_exam_the_final_test_is_passed || 'Итоговый тест пройден!'
+        : copy.final_exam_fixing_the_material || 'Закрепим материал';
+      let description = receipt.passed ? copy.final_exam_you_got_the_necessary_score || 'Вы набрали необходимый балл.'
+        : copy.final_exam_understand_the_answers_and_go_back || 'Разберите ответы и вернитесь к тесту, когда будете готовы.';
+      if (milestone?.kind === 'course') {
+        headline = copy.final_exam_course_completed || 'Программа LLT завершена!';
+        description = copy.final_exam_course_completed_description || 'Вы прошли все уроки учебной программы LLT English.';
+      } else if (milestone?.level) {
+        headline = (copy.final_exam_level_completed || 'Уровень {level} завершён!').replace('{level}', () => milestone.level);
+        description = (copy.final_exam_level_completed_description || 'Вы прошли все уроки уровня {level}.').replace('{level}', () => milestone.level);
+      }
+      title.textContent = headline;
+      title.after(node('p', description, 'lesson-result__description'));
       const summary = panel.querySelector('[data-result-summary]');
       window.LessonCompletion.presentScore(summary, receipt.score, (window.I18N?.result_score || "Итоговый результат"), score);
       summary.querySelector('.lesson-result__score p').replaceChildren(
@@ -511,8 +522,10 @@
       if (value.retry_after) shell.append(node('p', limitMessage(value.retry_after), 'exam-limit'));
       for (const item of value.attempts) {
         const row = node('article', null, 'exam-submission-row');
+        const status = item.passed ? window.I18N?.final_exam_attempt_passed || 'Зачтено'
+          : window.I18N?.final_exam_attempt_not_passed || 'Пока не зачтено';
         row.append(node('h3', (((window.I18N?.final_exam_number_of_the_number || "Попытка №{attempt_number}")).replace("{attempt_number}", () => item.attempt_number))),
-          node('p', (((window.I18N?.final_exam_of_3 || "{value1} · {correct_count} из {total_count} · {value4}")).replace(/\{(\w+)\}/g, (_, name) => ({value1: score(item.score), correct_count: item.correct_count, total_count: item.total_count, value4: item.passed ? 'Зачтено' : 'Пока не зачтено'})[name] ?? _))));
+          node('p', (((window.I18N?.final_exam_of_3 || "{value1} · {correct_count} из {total_count} · {value4}")).replace(/\{(\w+)\}/g, (_, name) => ({value1: score(item.score), correct_count: item.correct_count, total_count: item.total_count, value4: status})[name] ?? _))));
         if (item.review_available) row.append(buttonLink((window.I18N?.final_exam_identification_of_attempts || "Разбор попытки"), () => onReceipt(item.attempt_id)));
         else row.append(node('p', (window.I18N?.final_exam_the_reasoning_of_this_attempt_did || "Разбор этой попытки не сохранился."), 'exam-muted'));
         shell.append(row);

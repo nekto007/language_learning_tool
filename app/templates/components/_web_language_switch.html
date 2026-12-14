@@ -1,7 +1,9 @@
 {% if current_user.is_authenticated %}
+    {% if not learning_suspended(current_user.id) %}
     <a data-web-language-settings href="{{ url_for('study.settings', _anchor='account-explanation-language') }}">
         {{ _('Язык интерфейса') }}
     </a>
+    {% endif %}
 {% else %}
     <details data-web-language-switch>
         <summary>{{ _('Язык интерфейса') }} · <span lang="{{ html_lang }}">{{ active_language }}</span></summary>

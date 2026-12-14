@@ -11210,3 +11210,38 @@ msgstr "Исправлено со 2-й попытки"
 
 msgid "Исправлено с {rank}-й попытки"
 msgstr "Исправлено с {rank}-й попытки"
+
+#: app/templates/components/_lesson_ui_i18n.html:449
+#, python-brace-format
+msgid "Уровень {level} завершён!"
+msgstr "Уровень {level} завершён!"
+
+#: app/templates/components/_lesson_ui_i18n.html:450
+#, python-brace-format
+msgid "Вы прошли все уроки уровня {level}."
+msgstr "Вы прошли все уроки уровня {level}."
+
+#: app/templates/components/_lesson_ui_i18n.html:451
+msgid "Программа LLT завершена!"
+msgstr "Программа LLT завершена!"
+
+#: app/templates/components/_lesson_ui_i18n.html:452
+msgid "Вы прошли все уроки учебной программы LLT English."
+msgstr "Вы прошли все уроки учебной программы LLT English."
+
+#: app/templates/components/_lesson_ui_i18n.html:464
+msgid "Зачтено"
+msgstr "Зачтено"
+
+#: app/templates/components/_lesson_ui_i18n.html:465
+msgid "Пока не зачтено"
+msgstr "Пока не зачтено"
+
+#: app/templates/components/_public_ui_i18n.html:14
+msgid "Письменные задания"
+msgstr "Письменные задания"
+
+#: app/templates/components/_public_ui_i18n.html:11
+msgctxt "placement skill"
+msgid "Словарь"
+msgstr "Словарь"

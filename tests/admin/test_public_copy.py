@@ -148,6 +148,18 @@ def test_default_home_keeps_published_russian_copy_with_production_babel_default
     assert headline in page.h1.get_text()
     assert _rendered_faq(page) == [[question, answer]]
     assert explanation in response.get_data(as_text=True)
+    login_url = page.select_one('a[href^="/login"]')['href']
+    with app.app_context():
+        login = guest.get(login_url, headers=headers)
+    assert login.status_code == 200
+    login_page = _page(login)
+    assert login_page.html['lang'] == 'ru'
+    assert login_page.select_one('h1').get_text(strip=True) == 'Вход'
+    register_url = login_page.select_one('a.auth-link[href^="/register"]')['href']
+    with app.app_context():
+        register = guest.get(register_url, headers=headers)
+    assert register.status_code == 200
+    assert _page(register).html['lang'] == 'ru'
     with app.app_context():
         english = _page(guest.get('/', headers={**headers, 'Accept-Language': 'en'}))
     assert english.html['lang'] == 'en'
