@@ -1,0 +1,7 @@
+{% extends 'admin/course_v2/layout.html' %}
+{% block title %}Переводы уроков v2{% endblock %}
+{% block workspace_content %}
+<h2 class="h4">Переводы</h2>
+<p>Выберите язык и модуль, чтобы выгрузить тексты для перевода, загрузить перевод или проверить его перед публикацией.</p>
+<a class="btn btn-primary" href="{{ url_for('admin_curriculum.course_localizations') }}">Открыть переводы уроков v2</a>
+{% endblock %}

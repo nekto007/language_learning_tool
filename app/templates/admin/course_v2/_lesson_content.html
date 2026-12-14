@@ -1,0 +1,50 @@
+{% set field_labels = {
+    'heading': 'Заголовок', 'title': 'Заголовок', 'subtitle': 'Подзаголовок', 'label': 'Подпись',
+    'description': 'Описание', 'instruction': 'Инструкция', 'text': 'Текст', 'content': 'Содержимое',
+    'context': 'Ситуация', 'question': 'Вопрос', 'prompt': 'Задание', 'prompt_ru': 'Задание по-русски',
+    'prompt_after': 'Продолжение фразы', 'sentence': 'Предложение', 'phrase': 'Фраза', 'word': 'Слово',
+    'english': 'По-английски', 'russian': 'По-русски', 'translation': 'Перевод', 'audio_translation': 'Перевод записи',
+    'front': 'Лицевая сторона', 'back': 'Обратная сторона', 'vocabulary': 'Словарь', 'cards': 'Карточки',
+    'exercise': 'Упражнение', 'exercises': 'Упражнения', 'items': 'Задания', 'sections': 'Разделы',
+    'test_sections': 'Разделы теста', 'questions': 'Вопросы', 'comprehension_questions': 'Вопросы по тексту',
+    'options': 'Варианты ответа', 'choices': 'Варианты ответа', 'variants': 'Варианты',
+    'answer': 'Правильный ответ', 'correct': 'Правильный ответ', 'correct_answer': 'Правильный ответ',
+    'correct_answers': 'Правильные ответы', 'correct_index': 'Правильный вариант',
+    'acceptable_answers': 'Допустимые ответы', 'alternative_answers': 'Другие допустимые ответы',
+    'example_response': 'Пример ответа', 'possible_response': 'Возможный ответ', 'explanation': 'Пояснение',
+    'hint': 'Подсказка', 'pronunciation_hint': 'Подсказка по произношению', 'example': 'Пример',
+    'examples': 'Примеры', 'example_translation': 'Перевод примера', 'rule': 'Правило', 'rules': 'Правила',
+    'lines': 'Реплики', 'paragraphs': 'Абзацы', 'dialogue': 'Диалог', 'speaker': 'Говорящий',
+    'role': 'Роль', 'starter': 'Разминка', 'goal': 'Цель', 'table': 'Таблица', 'self_check': 'Самопроверка',
+    'recall': 'Повторение', 'checklist': 'Что проверить', 'important_notes': 'Важно', 'feedback': 'Обратная связь',
+    'sample': 'Образец', 'transcript': 'Расшифровка', 'audio_text': 'Текст записи', 'recording_note': 'Указания к записи',
+    'audio_note': 'Примечание к аудио', 'duration_seconds': 'Длительность, с', 'passing_score': 'Проходной балл',
+    'total_points': 'Всего баллов', 'points': 'Баллы', 'time_limit': 'Лимит времени', 'total_questions': 'Всего вопросов',
+    'min_sentences': 'Минимум предложений', 'type': 'Тип', 'pairs': 'Пары', 'form': 'Форма', 'value': 'Значение'
+} %}
+{% set answer_fields = ['answer', 'correct', 'correct_answer', 'correct_answers', 'correct_index', 'acceptable_answers', 'alternative_answers'] %}
+{% set metadata = ['id', 'content_key', 'external_key', 'correct_option_key', 'dictionary_id', 'word_id', 'audio', 'audio_url', 'audio_clip_url', 'review_audio_url'] %}
+
+{% macro content(value, field='') %}
+    {% if value is mapping %}
+        {% if value.title is string and value.title %}<p class="course-v2-content-heading">{{ value.title }}</p>{% endif %}
+        <dl class="course-v2-fields">
+            {% for key, child in value.items() if key != 'title' and key not in metadata and child is not none and child != '' and child != [] and child != {} %}
+                <dt>{{ field_labels.get(key, key|replace('_', ' ')|capitalize) }}</dt>
+                <dd{% if key in answer_fields %} class="course-v2-answer"{% endif %}>
+                    {% if key == 'correct_index' and child is integer %}№ {{ child + 1 }}{% else %}{{ content(child, key) }}{% endif %}
+                </dd>
+            {% endfor %}
+        </dl>
+    {% elif value is sequence and value is not string %}
+        <ol class="course-v2-content-list">
+            {% for item in value %}<li>{{ content(item, field) }}</li>{% endfor %}
+        </ol>
+    {% elif value is boolean %}
+        {{ 'Да' if value else 'Нет' }}
+    {% elif field == 'type' and value is string %}
+        {{ lesson_type_label(value) }}
+    {% else %}
+        <span class="course-v2-preserve-lines">{{ value }}</span>
+    {% endif %}
+{% endmacro %}

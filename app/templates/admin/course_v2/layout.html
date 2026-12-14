@@ -1,0 +1,13 @@
+{% extends 'admin/base.html' %}
+{% block title %}Курс v2{% endblock %}
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/course-v2.css', v='1') }}">
+{% endblock %}
+{% block content %}
+<div class="course-v2">
+    <h1 class="mb-3">Курс v2</h1>
+    {% include 'admin/course_v2/_steps.html' %}
+    {% block workspace_content %}{% endblock %}
+</div>
+{% endblock %}

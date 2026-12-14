@@ -1,0 +1,19 @@
+{% extends 'admin/course_v2/layout.html' %}
+{% set module_code = module.level.code ~ '.' ~ '%02d'|format(module.number) %}
+{% block title %}{{ module_code }} · {{ module.title }}{% endblock %}
+{% block workspace_content %}
+<p class="mb-2"><a href="{{ url_for('course_v2_admin.import_v2_modules', level=module.level.code, _anchor='module-list') }}">← Модули {{ module.level.code }}</a></p>
+<p class="text-muted mb-1">{{ 'Опубликован' if module.is_published else 'Черновик' }}</p>
+<h2 class="h4 mb-3">{{ module_code }} · {{ module.title }}</h2>
+<nav class="course-v2-module-tabs mb-4" aria-label="Карточка модуля">
+    {% for tab_key, label, status in [
+        ('lessons', 'Уроки', lessons|length), ('audio', 'Аудио', row.audio_ready ~ ' из ' ~ row.audio_total ~ ' мест'),
+        ('readiness', 'Готовность', row.check.blockers|length ~ ' блок.')
+    ] %}
+    <a href="{{ url_for('course_v2_admin.module_detail', module_id=module.id, tab=tab_key) }}"{% if tab == tab_key %} aria-current="page"{% endif %}>
+        {{ label }} <span>{{ status }}</span>
+    </a>
+    {% endfor %}
+</nav>
+{% block module_content %}{% endblock %}
+{% endblock %}

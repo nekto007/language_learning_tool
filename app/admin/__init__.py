@@ -41,6 +41,9 @@ def register_admin_routes(flask_app):
     from app.admin.routes.curriculum_routes import curriculum_bp
     flask_app.register_blueprint(curriculum_bp, url_prefix='/admin')
 
+    from app.admin.routes.course_v2 import course_v2_bp
+    flask_app.register_blueprint(course_v2_bp)
+
     from app.admin.routes.content_packages import content_packages_bp
     flask_app.register_blueprint(content_packages_bp, url_prefix='/admin')
 

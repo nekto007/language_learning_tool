@@ -1,8 +1,8 @@
-{% extends 'admin/base.html' %}
+{% extends 'admin/course_v2/transfer_shell.html' %}
 {% from 'admin/components.html' import page_header %}
 {% block title %}Партия {{ batch.level_code }}{% endblock %}
-{% block content %}
-<p><a href="{{ url_for('admin_curriculum.transfer_index') }}">← Перенос на v2</a></p>
+{% block transfer_content %}
+<p><a href="{{ url_for('.transfer_index') }}">← {{ 'Публикация и перенос' if in_workspace else 'Перенос на v2' }}</a></p>
 {{ page_header('Партия ' ~ batch.level_code ~ ' №' ~ batch.id) }}
 
 {% for error in errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
@@ -17,7 +17,13 @@
 <p>До переноса с {{ metrics.before_start.strftime('%d.%m.%Y %H:%M') }} UTC.
     После переноса до {{ metrics.after_end.strftime('%d.%m.%Y %H:%M') }} UTC.
     {% if not metrics.after_complete %}После переноса ещё не прошло семь суток.{% endif %}</p>
-<div class="table-responsive mb-4">
+{% if in_workspace and metrics.snapshots_pending %}
+<form class="mb-3" method="post" action="{{ url_for('.save_batch_metrics', batch_id=batch.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-primary" type="submit">Зафиксировать показатели партии</button>
+</form>
+{% endif %}
+<div class="table-responsive mb-4"{% if in_workspace %} tabindex="0" role="region" aria-label="Активность партии"{% endif %}>
     <table class="table table-hover align-middle">
         <thead>
         <tr><th rowspan="2" scope="col">Логин</th><th rowspan="2" scope="col">Позиция v1 → точка входа v2</th>
@@ -48,7 +54,7 @@
 </div>
 
 {% if not batch.rolled_back_at and batch.level_id %}
-<form method="post" action="{{ url_for('admin_curriculum.transfer_rollback', batch_id=batch.id) }}">
+<form method="post" action="{{ url_for('.transfer_rollback', batch_id=batch.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-check mb-3">
         <input class="form-check-input" id="confirm" type="checkbox" name="confirm" value="yes" required>

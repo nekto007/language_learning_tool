@@ -1,0 +1,34 @@
+{% extends 'admin/course_v2/layout.html' %}
+{% block workspace_content %}
+<div class="course-v2-callout mb-4">
+    <h2 class="h5">Что делать сейчас</h2>
+    <a href="{{ suggestion[0] }}">{{ suggestion[1] }}</a>
+</div>
+<h2 class="h4 mb-3">Обзор уровней</h2>
+<div class="table-responsive">
+    <table class="table align-middle course-v2-stacked" role="table">
+        <thead role="rowgroup">
+            <tr role="row"><th scope="col">Уровень</th><th scope="col">Опубликовано</th>
+                <th scope="col">Черновики v2</th><th scope="col">Готовность черновиков</th>
+                <th scope="col">Перенос</th><th scope="col"><span class="visually-hidden">Действие</span></th></tr>
+        </thead>
+        <tbody role="rowgroup">
+        {% for level in levels %}
+        <tr role="row" data-level="{{ level.code }}">
+            <th scope="row" role="rowheader">{{ level.code }}</th>
+            <td role="cell" data-label="Опубликовано">{{ level.versions or 'Нет' }}</td>
+            <td role="cell" data-label="Черновики v2">{{ level.drafts|length }}</td>
+            <td role="cell" data-label="Готовность">{{ level.ready_drafts }} из {{ level.drafts|length }} готово</td>
+            <td role="cell" data-label="Перенос">
+                {% if level.batch %}Уровень переведён · {{ level.batch.applied_at.strftime('%d.%m.%Y') }}
+                {% elif pins_count and not needs_pins %}Позиции закреплены
+                {% else %}Не начат{% endif %}
+            </td>
+            <td role="cell"><a class="btn btn-sm btn-outline-primary" href="{{ actions[level.code][0] }}"
+                   aria-label="{{ level.code }} — следующий шаг. {{ actions[level.code][1] }}">Следующий шаг</a></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

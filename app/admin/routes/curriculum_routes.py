@@ -14,7 +14,9 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import contains_eager, load_only, selectinload
 
 from app.admin.audit import CoursePublicationAudit, log_admin_action
-from app.admin.services.curriculum_audio import change_audio_binding, course_audio_report, stage_audio_batch
+from app.admin.services.curriculum_audio import (
+    change_audio_binding, check_published_audio_change, course_audio_report, load_audio_script, stage_audio_batch,
+)
 from app.admin.services.curriculum_import_service import CurriculumImportService
 from app.admin.services.curriculum_localizations import (
     module_translation, prepare_translation_upload, save_translation_drafts, set_translation_status,
@@ -153,6 +155,9 @@ def import_v2_modules():
                     'final_test_blocker': final_test_blocker,
                 })
 
+    if request.blueprint == 'course_v2_admin':
+        from app.admin.routes.course_v2 import render_modules
+        return render_modules(results=results, errors=errors)
     return render_template('admin/curriculum/import_v2.html', results=results, errors=errors)
 
 
@@ -327,28 +332,20 @@ def module_v2_audio(module_id):
                     module, request.form.get('slot', type=int), request.form.get('place', ''),
                     request.form.get('reason', ''),
                 )
-                _check_published_audio_change(module, previous_blockers)
+                check_published_audio_change(module, previous_blockers)
                 log_admin_action(
                     current_user.id, 'curriculum.v2.bind_audio', 'module', module_id, required=True,
                 )
                 db.session.commit()
                 flash('Привязка аудио сохранена.', 'success')
                 return redirect(url_for('admin_curriculum.module_v2_audio', module_id=module_id))
-            script = None
-            script_file = request.files.get('tts_script')
-            if script_file and script_file.filename:
-                valid, error = validate_text_file_upload(script_file, allowed_extensions={'json'}, max_size_mb=1)
-                if not valid:
-                    raise ValueError(f'TTS-сценарий: {error}')
-                script = json.load(script_file)
-                if not isinstance(script, dict):
-                    raise ValueError('TTS-сценарий должен быть объектом JSON.')
             with stage_audio_batch(
                 module, request.files.getlist('file'),
                 source=request.form.get('source', ''), license_name=request.form.get('license', ''),
-                source_url=request.form.get('source_url', ''), admin_id=current_user.id, script=script,
+                source_url=request.form.get('source_url', ''), admin_id=current_user.id,
+                script=load_audio_script(request.files.get('tts_script')),
             ) as slots:
-                _check_published_audio_change(module, previous_blockers)
+                check_published_audio_change(module, previous_blockers)
                 log_admin_action(
                     current_user.id, 'curriculum.v2.upload_audio', 'module', module_id, required=True,
                 )
@@ -368,13 +365,6 @@ def module_v2_audio(module_id):
         audio=course_audio_report(module, include_choices=True), errors=errors,
         final_test_blocker=final_test_publication_blocker(module),
     ), 400 if errors else 200
-
-
-def _check_published_audio_change(module, previous_blockers):
-    if module.is_published:
-        new_blockers = [problem for problem in course_audio_report(module).blockers if problem not in previous_blockers]
-        if new_blockers:
-            raise ValueError('Изменение нарушит воспроизведение опубликованного урока. ' + ' '.join(new_blockers))
 
 
 @curriculum_bp.post('/curriculum/modules/<int:module_id>/publish-v2')
@@ -449,7 +439,7 @@ def transfer_pin_check():
                                errors=['Не удалось проверить позиции.']), 500
     if checked:
         flash(f'Проверено позиций в этой порции — {checked}.', 'success')
-    return redirect(url_for('admin_curriculum.transfer_pins', retry_after=retry_after))
+    return redirect(url_for('.transfer_pins', retry_after=retry_after))
 
 
 @curriculum_bp.post('/curriculum/transfer/pins')
@@ -474,7 +464,7 @@ def transfer_pin_apply():
     if pinned:
         CurriculumCacheService.invalidate_course_cache()
     flash(f'Закреплено позиций — {pinned}.', 'success')
-    return redirect(url_for('admin_curriculum.transfer_pins'))
+    return redirect(url_for('.transfer_pins'))
 
 
 def _render_transfer_preview(level, *, errors=(), overrides=None):
@@ -490,7 +480,7 @@ def _render_transfer_error(level, errors, status=409):
 @admin_required
 def transfer_preview(level_id):
     if batch := active_transfer(level_id):
-        return redirect(url_for('admin_curriculum.transfer_batch', batch_id=batch.id))
+        return redirect(url_for('.transfer_batch', batch_id=batch.id))
     return _render_transfer_preview(CEFRLevel.query.get_or_404(level_id))
 
 
@@ -529,14 +519,15 @@ def transfer_apply(level_id):
         logger.exception('Could not transfer course level %s', level_id)
         return _render_transfer_error(level, ['Не удалось применить перенос.'], 500)
     CurriculumCacheService.invalidate_course_cache()
-    return redirect(url_for('admin_curriculum.transfer_batch', batch_id=batch.id))
+    return redirect(url_for('.transfer_batch', batch_id=batch.id))
 
 
 def _render_transfer_batch(batch_id, *, errors=()):
     batch = CourseTransferBatch.query.options(
         selectinload(CourseTransferBatch.learners).selectinload(CourseTransferLearner.user),
     ).get_or_404(batch_id)
-    metrics = transfer_metrics(batch)
+    metrics = (transfer_metrics(batch, save_snapshots=False) if request.blueprint == 'course_v2_admin'
+               else transfer_metrics(batch))
     if metrics['snapshots_changed']:
         db.session.commit()
     modules = {
@@ -573,7 +564,7 @@ def transfer_rollback(batch_id):
         logger.exception('Could not roll back course transfer %s', batch_id)
         return _render_transfer_batch(batch_id, errors=['Не удалось откатить партию.']), 500
     CurriculumCacheService.invalidate_course_cache()
-    return redirect(url_for('admin_curriculum.transfer_batch', batch_id=batch_id))
+    return redirect(url_for('.transfer_batch', batch_id=batch_id))
 
 
 def render_module_list(level_id=None, *, errors=()) -> str:

@@ -1,0 +1,25 @@
+{% extends 'admin/course_v2/module_layout.html' %}
+{% from 'admin/course_v2/_lesson_content.html' import content with context %}
+{% block module_content %}
+<h3 class="h5">Уроки</h3>
+{% for lesson in lessons %}
+<article class="card card-body course-v2-lesson mb-3" id="lesson-{{ lesson.number }}">
+    <div class="course-v2-title-actions">
+        <div>
+            <p class="text-muted mb-1">Урок {{ lesson.number }} · {{ lesson_type_label(lesson.type) }}</p>
+            <h4 class="h5 mb-0">{{ lesson.title }}</h4>
+        </div>
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('learn.lesson_by_id', lesson_id=lesson.id, preview=1) }}"
+           target="_blank" rel="noopener">Открыть как ученик <span class="visually-hidden">в новой вкладке</span></a>
+    </div>
+    <details class="mt-3">
+        <summary>Содержимое</summary>
+        <div class="course-v2-readable mt-3">{{ content(lesson.content or {}) }}</div>
+        <details>
+            <summary>Сырой JSON</summary>
+            <pre class="course-v2-raw mt-2">{{ lesson.content|tojson(indent=2) }}</pre>
+        </details>
+    </details>
+</article>
+{% else %}<p>В этом модуле пока нет уроков.</p>{% endfor %}
+{% endblock %}

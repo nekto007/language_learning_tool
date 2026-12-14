@@ -1,0 +1,34 @@
+{% extends 'admin/course_v2/module_layout.html' %}
+{% block module_content %}
+{% set audio = row.check.audio %}
+{% set audio_page = url_for('course_v2_admin.module_detail', module_id=module.id, tab='audio') %}
+<h3 class="h5">Готовность к публикации</h3>
+{% if row.check.blockers %}
+<ul class="course-v2-blockers">
+    {% for index in audio.missing_slots %}
+        <li>Нет файла <strong>{{ '%02d_%s.mp3'|format(index, audio.slots[index].kind) }}</strong>.
+            <a href="{{ audio_page }}#upload-audio">Загрузить файл</a></li>
+    {% endfor %}
+    {% for index in audio.unbound_slots %}
+        <li>Файл <strong>{{ '%02d_%s.mp3'|format(index, audio.slots[index].kind) }}</strong> не привязан к уроку.
+            <a href="{{ audio_page }}#recording-{{ index }}">Разобрать запись</a></li>
+    {% endfor %}
+    {% for place in audio.required_places %}
+        <li>В уроке {{ place.lesson_number }} отсутствует обязательная запись.
+            <a href="{{ audio_page }}#audio-lesson-{{ place.lesson_number }}">Открыть аудио урока</a></li>
+    {% endfor %}
+    {% for link in audio.broken_links %}
+        <li>Не удаётся открыть файл <strong>{{ link.rsplit('(', 1)[-1]|trim(')') }}</strong>.
+            <a href="{{ audio_page }}#upload-audio">Открыть аудио модуля</a>
+            или <a href="{{ url_for('course_v2_admin.import_v2_modules', level=module.level.code, _anchor='upload-json') }}">загрузить исправленный JSON</a>.</li>
+    {% endfor %}
+    {% if row.check.final_test %}
+        <li>{{ row.check.final_test }}
+            <a href="{{ url_for('course_v2_admin.import_v2_modules', level=module.level.code, _anchor='upload-json') }}">Загрузить исправленный JSON</a></li>
+    {% endif %}
+</ul>
+{% else %}
+<p class="alert alert-success">✓ Модуль готов к публикации.</p>
+<a class="btn btn-outline-primary" href="{{ url_for('course_v2_admin.transfer_index') }}">Публикация и перенос</a>
+{% endif %}
+{% endblock %}

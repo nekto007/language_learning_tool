@@ -22,11 +22,11 @@ from app.admin.services.curriculum_audio_matching import (
     normalize_transcript, tts_transcripts,
 )
 from app.curriculum.constants import COURSE_AUDIO_PREFIX
-from app.curriculum.models import CourseAudioAsset
+from app.curriculum.models import CourseAudioAsset, Module
 from app.curriculum.mp3_duration import mp3_duration_ms
 from app.utils.audio import parse_audio_filename
 from app.utils.db import db
-from app.utils.file_security import check_audio_mime_type, validate_audio_file_upload
+from app.utils.file_security import check_audio_mime_type, validate_audio_file_upload, validate_text_file_upload
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,7 @@ MAX_FILE_MB = 16
 MAX_BATCH_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 256
 _SLOT_FILENAME = re.compile(r'(\d{2,})_([a-z]+)\.mp3', re.IGNORECASE)
+_ARCHIVE_MODULE = re.compile(r'^([ABC][0-2])\.(\d{2,})(?:$|[ _.\-])', re.IGNORECASE)
 
 
 def _signature(slot):
@@ -42,6 +43,17 @@ def _signature(slot):
         str(bool(slot.get('native_speaker'))),
     )
     return sha256('\n'.join(fields).encode()).hexdigest()
+
+
+def _binding_identity(slot: dict) -> dict:
+    return {'signature': _signature(slot), 'text': slot['text']}
+
+
+def _unused_override(slot: dict, reason: str) -> dict:
+    reason = reason.strip()
+    if not 0 < len(reason) <= 500:
+        raise ValueError('Укажите причину, почему запись не используется (до 500 символов).')
+    return {**_binding_identity(slot), 'reason': reason}
 
 
 def _module_prefix(module_id):
@@ -71,7 +83,7 @@ def _audio_path(url):
     return resolved if resolved.is_relative_to(root) else None
 
 
-def _file_exists(url, *, size=None):
+def course_audio_file_exists(url: str | None, *, size: int | None = None) -> bool:
     try:
         path = _audio_path(url)
         if path is None or not path.is_file():
@@ -104,6 +116,8 @@ class AudioReport:
     required_places: list
     broken_links: list
     choices: dict
+    places: list
+    projected_contents: dict
 
     @property
     def blockers(self):
@@ -153,8 +167,9 @@ def _required_without_audio(missing, places, lesson_types):
     return required
 
 
-def course_audio_report(module, *, bind=False, include_choices=False):
-    """Report readiness and optionally bind current files to authored positions."""
+def course_audio_report(module: Module, *, bind: bool = False, project: bool = False,
+                        include_choices: bool = False) -> AudioReport:
+    """Inspect current media or evaluate the same bindings publication will stage."""
     slots = audio_slots(module.raw_content)
     matching_assets = {
         asset.slot: asset for asset in module.audio_assets
@@ -162,18 +177,23 @@ def course_audio_report(module, *, bind=False, include_choices=False):
     }
     assets = {
         index: asset for index, asset in matching_assets.items()
-        if _file_exists(asset.url, size=asset.size_bytes)
+        if course_audio_file_exists(asset.url, size=asset.size_bytes)
     }
     prefix = _module_prefix(module.id)
     lessons = sorted(module.lessons, key=lambda lesson: (lesson.number, lesson.id))
     contents = {
-        lesson.number: deepcopy(lesson.content) if bind else lesson.content for lesson in lessons
+        lesson.number: deepcopy(lesson.content) if bind or project else lesson.content for lesson in lessons
     }
     places = [
         place for lesson in lessons for place in audio_places(lesson.number, lesson.type, contents[lesson.number])
     ]
     transcripts = {index: asset.spoken_text for index, asset in matching_assets.items() if asset.spoken_text}
     manual, unused, occupied = _manual_decisions(module, slots, places, transcripts)
+    unused.update({
+        index: reason.strip() for index, slot in slots.items()
+        if index not in manual and index not in unused
+        and isinstance(reason := slot.get('unused_reason'), str) and reason.strip()
+    })
     auto = match_audio_places(
         {i: slot for i, slot in slots.items() if i not in manual and i not in unused},
         [place for place in places if place.key not in occupied],
@@ -181,7 +201,7 @@ def course_audio_report(module, *, bind=False, include_choices=False):
     )
     matched = {**auto.matched, **manual}
 
-    if bind:
+    if bind or project:
         for content in contents.values():
             for _, node in content_nodes(content):
                 for field in URL_FIELDS:
@@ -191,15 +211,17 @@ def course_audio_report(module, *, bind=False, include_choices=False):
             if asset := assets.get(index):
                 for place in positions:
                     place.node[place.field] = asset.url
-        for lesson in lessons:
-            content = contents[lesson.number]
-            if content != lesson.content:
-                lesson.content = content
+        if bind:
+            for lesson in lessons:
+                content = contents[lesson.number]
+                if content != lesson.content:
+                    lesson.content = content
 
     loaded_urls = {asset.url for asset in assets.values()}
 
     def playable(url):
-        return url in loaded_urls if isinstance(url, str) and url.startswith(prefix) else _file_exists(url)
+        return (url in loaded_urls if isinstance(url, str) and url.startswith(prefix)
+                else course_audio_file_exists(url))
 
     missing = [place for place in places if not playable(place.url)]
     unbound = sorted(
@@ -232,33 +254,60 @@ def course_audio_report(module, *, bind=False, include_choices=False):
 
     return AudioReport(
         slots, assets, matched, auto.fuzzy, auto.ambiguous, set(manual), unused,
-        sorted(slots.keys() - assets.keys()), unbound, missing,
+        sorted(slots.keys() - assets.keys() - unused.keys()), unbound, missing,
         _required_without_audio(missing, places, {lesson.number: lesson.type for lesson in lessons}),
-        broken_links, choices,
+        broken_links, choices, places, contents if project else {},
     )
 
 
 def change_audio_binding(module, index, choice, reason):
     report = course_audio_report(module, include_choices=True)
     if index not in report.choices:
-        raise ValueError('Этот слот недоступен для ручной привязки.')
+        raise ValueError('Эта запись недоступна для ручной привязки.')
     overrides = dict(module.course_audio_overrides or {})
     key = str(index)
     slot = report.slots[index]
-    identity = {'signature': _signature(slot), 'text': slot['text']}
     if choice == 'auto':
         overrides.pop(key, None)
     elif choice == 'unused':
-        reason = reason.strip()
-        if not 0 < len(reason) <= 500:
-            raise ValueError('Укажите причину, почему запись не используется (до 500 символов).')
-        overrides[key] = {**identity, 'reason': reason}
+        overrides[key] = _unused_override(slot, reason)
     elif choice in report.choices[index]:
-        overrides[key] = {**identity, 'place': choice}
+        overrides[key] = {**_binding_identity(slot), 'place': choice}
     else:
         raise ValueError('Место уже занято или изменилось. Обновите список.')
     module.course_audio_overrides = overrides
     course_audio_report(module, bind=True)
+
+
+def mark_unbound_audio_unused(module: Module, reason: str) -> int:
+    report = course_audio_report(module)
+    if not report.unbound_slots:
+        raise ValueError('В модуле больше нет файлов без привязки.')
+    module.course_audio_overrides = {
+        **(module.course_audio_overrides or {}),
+        **{str(index): _unused_override(report.slots[index], reason) for index in report.unbound_slots},
+    }
+    course_audio_report(module, bind=True)
+    return len(report.unbound_slots)
+
+
+def check_published_audio_change(module: Module, previous_blockers: set[str]) -> None:
+    if module.is_published:
+        new_blockers = [problem for problem in course_audio_report(module).blockers if problem not in previous_blockers]
+        if new_blockers:
+            raise ValueError('Изменение нарушит воспроизведение опубликованного урока. ' + ' '.join(new_blockers))
+
+
+def load_audio_script(file: FileStorage | None) -> dict | None:
+    if not file or not file.filename:
+        return None
+    valid, error = validate_text_file_upload(file, allowed_extensions={'json'}, max_size_mb=1)
+    if not valid:
+        raise ValueError(f'TTS-сценарий: {error}')
+    script = json.load(file)
+    if not isinstance(script, dict):
+        raise ValueError('TTS-сценарий должен быть объектом JSON.')
+    return script
 
 
 def _sources(source, license_name, source_url):
@@ -272,9 +321,18 @@ def _sources(source, license_name, source_url):
     return source, license_name, source_url or None
 
 
-def _unpack(files, stack, staging):
+def _check_archive_module(name: str, module_code: str) -> None:
+    match = _ARCHIVE_MODULE.match(name)
+    if match:
+        declared = f'{match[1].upper()}.{int(match[2]):02d}'
+        if declared != module_code:
+            raise ValueError(f'Архив подписан {declared}, а сейчас открыт модуль {module_code}. Выберите его архив.')
+
+
+def _unpack(files, stack, staging, module_code: str):
     if len(files) != 1 or not files[0].filename.lower().endswith('.zip'):
         return files
+    _check_archive_module(PurePosixPath(files[0].filename).name, module_code)
     archive = stack.enter_context(ZipFile(files[0].stream))
     entries = archive.infolist()
     if len(entries) > MAX_ARCHIVE_ENTRIES or sum(entry.file_size for entry in entries) > MAX_BATCH_BYTES:
@@ -286,6 +344,8 @@ def _unpack(files, stack, staging):
             raise ValueError(f'Некорректный путь в ZIP: {entry.filename}')
         if entry.is_dir() or '__MACOSX' in name.parts or name.name == '.DS_Store':
             continue
+        if len(name.parts) > 1:
+            _check_archive_module(name.parts[0], module_code)
         if entry.file_size > MAX_FILE_MB * 1024 * 1024 or not _SLOT_FILENAME.fullmatch(name.name):
             raise ValueError(f'{name.name}: ожидается NN_kind.mp3 размером до {MAX_FILE_MB} МБ.')
         target = staging / f'{len(files)}.entry'
@@ -295,7 +355,7 @@ def _unpack(files, stack, staging):
     return files
 
 
-def _stage_files(files, staging, slots):
+def _stage_files(files, staging, slots, module_code):
     seen = set()
     for file in files:
         parsed = _SLOT_FILENAME.fullmatch(file.filename)
@@ -304,9 +364,12 @@ def _stage_files(files, staging, slots):
         index = int(parsed[1])
         slot = slots.get(index)
         if not slot or slot.get('kind') != parsed[2].lower():
-            raise ValueError(f'{file.filename}: нет подходящего слота. Для kind=word используется словарь.')
+            raise ValueError(
+                f'Файл {file.filename} не входит в список записей модуля: в {module_code} '
+                f'нет записи №{index:02d} типа {parsed[2].lower()}. Возможно, выбран архив другого модуля.'
+            )
         if index in seen:
-            raise ValueError(f'Слот №{index:02d} указан в пачке несколько раз.')
+            raise ValueError(f'Запись №{index:02d} указана в загрузке несколько раз.')
         seen.add(index)
         valid, error = validate_audio_file_upload(file, max_size_mb=MAX_FILE_MB)
         if not valid:
@@ -337,20 +400,22 @@ def stage_audio_batch(module, files, *, source, license_name, source_url, admin_
         raise ValueError('Выберите MP3-файлы или один ZIP-архив.')
     source, license_name, source_url = _sources(source, license_name, source_url)
     slots = audio_slots(module.raw_content)
-    transcripts = tts_transcripts(script, f'{module.level.code}.{module.number:02d}', slots) if script is not None else {}
-    root = _media_root() / 'curriculum-v2' / str(module.id)
-    root.mkdir(parents=True, exist_ok=True)
+    module_code = f'{module.level.code}.{module.number:02d}'
+    transcripts = tts_transcripts(script, module_code, slots) if script is not None else {}
+    media_root = _media_root()
+    root = media_root / 'curriculum-v2' / str(module.id)
     created = []
     try:
-        with TemporaryDirectory(dir=root) as directory, ExitStack() as stack:
+        with TemporaryDirectory(dir=media_root) as directory, ExitStack() as stack:
             staging = Path(directory)
             try:
-                uploads = _unpack(files, stack, staging)
+                uploads = _unpack(files, stack, staging, module_code)
             except (BadZipFile, NotImplementedError, RuntimeError) as error:
                 raise ValueError('Не удалось прочитать ZIP-архив.') from error
-            staged = list(_stage_files(uploads, staging, slots))
+            staged = list(_stage_files(uploads, staging, slots, module_code))
             if not staged:
                 raise ValueError('Пачка не содержит MP3-файлов.')
+            root.mkdir(parents=True, exist_ok=True)
             by_slot = {asset.slot: asset for asset in module.audio_assets}
             for index, slot, temporary, duration in staged:
                 # Saved exam editions and attempt reviews can still reference earlier files.
