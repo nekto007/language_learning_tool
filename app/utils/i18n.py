@@ -90,9 +90,13 @@ class RegionalDomain(Domain):
         if key not in self.cache:
             # Load the exact catalogues. gettext's generic pt fallback must
             # not take priority over pt-BR when pt-PT lacks a string.
+            messages = self._catalogue(base)
             regional = self._catalogue(locale)
-            regional.add_fallback(self._catalogue(base))
-            self.cache[key] = regional
+            # The two variants share form indices. Select the form using the
+            # regional rule even when its wording comes from the base catalog.
+            messages.merge(regional)
+            messages.plural = regional.plural
+            self.cache[key] = messages
         return self.cache[key]
 
 

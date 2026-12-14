@@ -393,13 +393,14 @@ function renderWritingVolume(state) {
 // может потом снять галку вручную, если решит, что она неверная.
 function _autoCheckChecklist(text) {
   const t = text.toLowerCase();
+  // Match the checklist values stored with the lesson.
   const rules = [
-    {keys: ['greeting', {{ _("приветствие")|tojson }}], re: /\b(hello|hi|hey|good (morning|afternoon|evening))\b/},
-    {keys: ['name', {{ _("имя")|tojson }}], re: /\b(my name is|i am [a-z]+\b|i'm [a-z]+\b)/},
-    {keys: ['age', {{ _("возраст")|tojson }}, 'years old'], re: /\b\d{1,3}\s*(years?\s*old)\b/},
-    {keys: ['country', 'city', {{ _("страна")|tojson }}, {{ _("город")|tojson }}, 'where'], re: /\b(from|live in)\s+[a-z]+/i},
-    {keys: ['like', {{ _("нравится")|tojson }}], re: /\b(i like|i love|i enjoy)\b/},
-    {keys: ['4 sentences', 'sentences', {{ _("предложений")|tojson }}], re: null, sentenceMin: 4},
+    {keys: ['greeting', 'приветствие'], re: /\b(hello|hi|hey|good (morning|afternoon|evening))\b/},
+    {keys: ['name', 'имя'], re: /\b(my name is|i am [a-z]+\b|i'm [a-z]+\b)/},
+    {keys: ['age', 'возраст', 'years old'], re: /\b\d{1,3}\s*(years?\s*old)\b/},
+    {keys: ['country', 'city', 'стран', 'город', 'where'], re: /\b(from|live in)\s+[a-z]+/i},
+    {keys: ['like', 'нравится'], re: /\b(i like|i love|i enjoy)\b/},
+    {keys: ['4 sentences', 'sentences', 'предложений'], re: null, sentenceMin: 4},
   ];
   const checkboxes = Array.from(document.querySelectorAll('.writing-prompt-checkbox'));
   checkboxes.forEach((cb) => {

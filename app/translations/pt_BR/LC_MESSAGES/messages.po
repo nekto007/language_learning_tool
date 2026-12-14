@@ -4331,7 +4331,7 @@ msgstr "Ditado corrigido. Você pode conferir suas respostas."
 
 #: app/templates/components/_lesson_ui_i18n.html:388
 msgid "Для зачёта"
-msgstr "Para passar"
+msgstr "Nota para passar"
 
 #: app/templates/components/_lesson_ui_i18n.html:299
 #, python-brace-format, python-format
@@ -4359,7 +4359,7 @@ msgstr ""
 #: app/templates/components/_lesson_ui_i18n.html:459
 #, python-brace-format
 msgid "Для зачёта — {value1}."
-msgstr "Para passar: {value1}."
+msgstr "Nota para passar: {value1}."
 
 #: app/curriculum/routes/guided_practice.py:236
 msgid "Для краткого ответа:"
@@ -11190,3 +11190,9 @@ msgstr "Exercício {current} de {total}"
 msgid "Вопрос {current} из {total}"
 msgstr "Pergunta {current} de {total}"
 
+
+msgid "Исправлено со 2-й попытки"
+msgstr "Corrigido na segunda tentativa"
+
+msgid "Исправлено с {rank}-й попытки"
+msgstr "Corrigido na tentativa {rank}"

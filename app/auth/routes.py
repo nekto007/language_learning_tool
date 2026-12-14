@@ -3,7 +3,9 @@ import secrets
 from datetime import datetime, timezone
 
 from flask_babel import gettext
-from flask import Blueprint, Response, current_app, flash, make_response, redirect, render_template, request, url_for
+from flask import (
+    Blueprint, Response, current_app, flash, make_response, redirect, render_template, request, session, url_for,
+)
 from flask_babel import lazy_gettext as _l
 from flask_login import current_user, login_required, login_user, logout_user
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -339,13 +341,18 @@ def register():
         return redirect(next_url or url_for(_default_fallback()))
 
     from app.curriculum.explanation_settings import locale_choices, lock_locale
-    from app.utils.i18n import browser_language
+    from app.utils.i18n import browser_language, language_code
 
     languages = locale_choices()
     suggested_locale = browser_language()
     selected_locale = request.form.get('explanation_locale') or 'ru'
-    if request.method == 'GET' and suggested_locale in dict(languages):
-        selected_locale = suggested_locale
+    if request.method == 'GET':
+        available = dict(languages)
+        preferred_locale = language_code(session.get('lang') or '')
+        if preferred_locale in available:
+            selected_locale = preferred_locale
+        elif suggested_locale in available:
+            selected_locale = suggested_locale
     language_context = dict(explanation_locales=languages, selected_locale=selected_locale,
                             suggested_locale=suggested_locale)
 

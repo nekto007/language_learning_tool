@@ -4,7 +4,7 @@ const {webcrypto} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = ['answer-diff.js', 'practice-question-view.js', 'guided-practice.js']
+const source = ['answer-diff.js', 'answer-review.js', 'practice-question-view.js', 'translation-feedback.js', 'guided-practice.js']
   .map(file => fs.readFileSync(path.join(__dirname, '../../app/static/js', file), 'utf8')).join('\n');
 const flush = () => new Promise(resolve=>setImmediate(resolve));
 
@@ -36,8 +36,17 @@ async function editor(options={}) {
   if (options.activity) Object.assign(root.dataset, {
     endpoint: '/learn/error-review', startId: 'error_review:global', requestId: options.activity.requestId,
   });
-  if (options.round) root.dataset.quizFamily = 'true';
+  if (options.round || options.quiz) root.dataset.quizFamily = 'true';
+  if (options.translation) root.dataset.translationLayout = 'true';
   const refs={'#practice-screen':screen,'#practice-error':error,'#practice-storage-warning':warning,'#practice-draft-note':note,'#practice-goal':goal};
+  if (options.completion) {
+    const panel = new Element('section');
+    const summary = new Element('div');
+    const xp = new Element('div');
+    panel.append(summary, xp);
+    panel.querySelector = selector => ({'[data-result-summary]': summary, '[data-result-xp]': xp})[selector] || null;
+    refs['template[data-practice-result]'] = {content: {firstElementChild: {cloneNode: () => panel}}};
+  }
   if (options.dictation) {
     root.dataset.dictationLayout = 'true';
     const audio = new Element('div');
@@ -118,11 +127,13 @@ async function editor(options={}) {
     requests.push({url,init,body:JSON.parse(init.body)});
     return options.send ? options.send(requests.at(-1),requests.length) : {ok:true,status:200,json:async()=>({success:true})};
   };
-  vm.runInNewContext(source,{document,window:{history,I18N:options.i18n,crypto:options.crypto,sessionStorage:storage,addEventListener(k,fn){events[k]=fn;},removeEventListener(){}},fetch,AbortController,setTimeout:fn=>{timers.push(fn);return fn;},clearTimeout:fn=>{const i=timers.indexOf(fn);if(i>=0)timers.splice(i,1);}});
+  const window = {history,I18N:options.i18n,crypto:options.crypto,sessionStorage:storage,addEventListener(k,fn){events[k]=fn;},removeEventListener(){}};
+  if (options.completion) window.LessonCompletion = {showReceipt() {}};
+  vm.runInNewContext(source,{document,window,fetch,AbortController,setTimeout:fn=>{timers.push(fn);return fn;},clearTimeout:fn=>{const i=timers.indexOf(fn);if(i>=0)timers.splice(i,1);}});
   await flush();await flush();
   const buttons=()=>root.querySelectorAll('button');
   const click=async label=>{const el=buttons().find(x=>x.textContent===label);assert(el,'Missing button '+label);const result=el.listeners.click();await result;await flush();return el;};
-  return {root,screen,error,warning,rows,requests,timers,buttons,click,draft,planRequests,events,history,writes,identities,roundRequests};
+  return {root,screen,error,warning,rows,requests,timers,buttons,click,draft,planRequests,events,history,writes,identities,roundRequests,answerReview:window.AnswerReview};
 }
 
 test('dictation excludes both API placeholders and shows authored hints in a French interface', async () => {
@@ -145,6 +156,72 @@ test('dictation excludes both API placeholders and shows authored hints in a Fre
   await authored.click('Afficher les indices');
   assert.deepEqual(authored.screen.querySelectorAll('input').map(field => field.placeholder),
     ['…', '…', 'A domestic animal…']);
+});
+
+test('reading review localizes raw grader labels and renders complete correction captions', async () => {
+  const i18n = {
+    guided_practice_my_answer: 'My answer:',
+    guided_practice_the_first_answer: 'First answer:',
+    guided_practice_the_correct_answer: 'Correct answer:',
+    guided_practice_true: 'True',
+    guided_practice_wrongly: 'False',
+    guided_practice_the_truth: 'The truth',
+    guided_practice_the_lie: 'The lie',
+    corrected_on_second_attempt: 'Corrected on attempt 2',
+    corrected_on_attempt: 'Corrected on attempt {rank}',
+  };
+  const options = [{value: 'true', label: 'Верно / True'}, {value: 'false', label: 'Неверно / False'}];
+  const practice = await editor({
+    reading: true, review: true, type: 'reading', i18n,
+    lesson: {explanation_locale: 'ru', questions: [{id: '0', input: 'choice', prompt: 'A statement', options}]},
+    result: {score: 0, feedback: [
+      {id: '0', answer: 'Ложь', expected: 'Правда'},
+      {id: '0', answer: 'Правда', web_resolution: {rank: 2, answer: 'Ложь'}},
+      {id: '0', answer: 'Ложь', web_resolution: {rank: 3, answer: 'Верно / True'}},
+    ]},
+  });
+  await practice.click('Сохранить результат');
+  const paragraphs = practice.screen.querySelectorAll('p').map(el => el.textContent);
+  for (const text of ['My answer: False', 'First answer: True', 'Correct answer: True', 'Correct answer: False',
+    'Corrected on attempt 2', 'Corrected on attempt 3']) {
+    assert(paragraphs.includes(text), text);
+  }
+  assert.doesNotMatch(paragraphs.join(' '), /Правда|Ложь|Верно \/ True/);
+});
+
+test('translation and audio reviews use complete localized attempt messages', async () => {
+  const i18n = {
+    corrected_on_second_attempt: 'Corregido en el segundo intento',
+    corrected_on_attempt: 'Corregido en el intento {rank}',
+  };
+  const practice = await editor({
+    translation: true, review: true, type: 'translation', i18n,
+    result: {score: 90, feedback: [
+      {id: '0', answer: 'I seen it.', web_resolution: {rank: 2, answer: 'I saw it.'}},
+      {id: '0', answer: 'They go yesterday.', web_resolution: {rank: 3, answer: 'They went yesterday.'}},
+    ]},
+  });
+  await practice.click('Сохранить результат');
+  const translations = practice.screen.querySelectorAll('p').map(el => el.textContent);
+  assert(translations.includes('Corregido en el segundo intento.'));
+  assert(translations.includes('Corregido en el intento 3.'));
+  const audio = practice.answerReview.render([2, 3].map(rank => ({rank, parts: [{text: 'Example answer'}]})));
+  const audioLabels = audio.querySelectorAll('p').map(el => el.textContent);
+  assert(audioLabels.includes('Corregido en el segundo intento'));
+  assert(audioLabels.includes('Corregido en el intento 3'));
+});
+
+test('lesson XP breakdown recognizes listening by its reward value', async () => {
+  const i18n = {guided_practice_course: 'XP', guided_practice_listening: 'XP'};
+  for (const [xp_breakdown, showBreakdown] of [[{course: 5}, false], [{listening: 5}, true]]) {
+    const practice = await editor({
+      quiz: true, review: true, completion: true, i18n,
+      result: {completed: true, score: 100, xp_breakdown},
+    });
+    await practice.click('Сохранить результат');
+    assert.match(practice.screen.textContent, /\+5 XP/);
+    assert.equal(Boolean(practice.screen.querySelector('small')), showBreakdown);
+  }
 });
 
 for (const [options, key, translated, expected] of [

@@ -493,10 +493,15 @@
     (q.input == null && Array.isArray(q.options) && q.options.length > 0);
   const readingBoolean = question => question?.options?.length === 2
     && question.options.every(option => ['true', 'false'].includes(option.value));
+  const readingBooleanValue = answer => {
+    if (['true', 'True', 'Правда', 'Верно / True'].includes(answer)) return 'true';
+    if (['false', 'False', 'Ложь', 'Неверно / False'].includes(answer)) return 'false';
+  };
   const readingAnswerLabel = (question, answer) => {
     if (!readingBoolean(question)) return answer;
-    if (['true', (window.I18N?.guided_practice_the_truth || "Правда"), (window.I18N?.guided_practice_true_true || "Верно / True")].includes(answer)) return (window.I18N?.guided_practice_true || "Верно");
-    if (['false', (window.I18N?.guided_practice_the_lie || "Ложь"), (window.I18N?.guided_practice_false_false || "Неверно / False")].includes(answer)) return (window.I18N?.guided_practice_wrongly || "Неверно");
+    const value = readingBooleanValue(answer);
+    if (value === 'true') return window.I18N?.guided_practice_true || 'Верно';
+    if (value === 'false') return window.I18N?.guided_practice_wrongly || 'Неверно';
     return answer;
   };
   const correctReadingOption = (question, answer, feedback) => {
@@ -508,12 +513,12 @@
     if (matches.length === 1) return matches[0].value;
     // The shared true/false grader reports «Правда» or «Ложь», while the
     // two authored answer controls have stable wire IDs and bilingual labels.
-    if (readingBoolean(question)) {
-      if (expected === 'Правда') return 'true';
-      if (expected === 'Ложь') return 'false';
-    }
+    if (readingBoolean(question)) return readingBooleanValue(expected);
     return undefined;
   };
+  const correctedAttemptLabel = rank => rank === 2
+    ? window.I18N?.corrected_on_second_attempt || 'Исправлено со 2-й попытки'
+    : (window.I18N?.corrected_on_attempt || 'Исправлено с {rank}-й попытки').replace('{rank}', () => rank);
   const appendReadingFeedback = (parent, question, feedback, {title, reference} = {}) => {
     const inlineReading = title == null && reference && reference === readingPassage;
     const box = inlineReading
@@ -538,8 +543,7 @@
       }
       if (answer) box.append(node('p', (resolution ? (window.I18N?.guided_practice_the_first_answer || "Первый ответ:") + " " : inlineReading ? (window.I18N?.guided_practice_your_choice || "Ваш выбор:") + " " : (window.I18N?.guided_practice_my_answer || "Мой ответ:") + " ") + readingAnswerLabel(question, answer)));
       if (resolution?.rank > 1) {
-        const of = resolution.rank === 2 ? (window.I18N?.guided_practice_with || "со") : (window.I18N?.guided_practice_c || "с");
-        box.append(node('p', (((window.I18N?.guided_practice_corrected_attempts || "Исправлено {of} {rank}-й попытки")).replace(/\{(\w+)\}/g, (_, name) => ({of: of, rank: resolution.rank})[name] ?? _)), 'fw-semibold'),
+        box.append(node('p', correctedAttemptLabel(resolution.rank), 'fw-semibold'),
           node('p', (window.I18N?.guided_practice_the_correct_answer || "Верный ответ:") + " " + readingAnswerLabel(question, resolution.answer)));
       } else if (expected && !feedback.correct && !resolution) {
         box.append(node('p', (inlineReading ? (window.I18N?.guided_practice_the_right_option || "Правильный вариант:") + " " : (window.I18N?.guided_practice_the_correct_answer || "Верный ответ:") + " ") + readingAnswerLabel(question, expected)));
@@ -1463,7 +1467,8 @@
     xp.classList.add('quiz-family__xp');
     const totalXp = rewards.reduce((sum, [, value]) => sum + value, 0);
     xp.replaceChildren(grammarIcon('bolt'), node('span', (window.I18N?.lesson_completion_received_for_lesson || "Получено за урок")), node('strong', `+${totalXp} XP`));
-    if (rewards.length > 1 || rewards[0][0] === (window.I18N?.guided_practice_listening || 'Аудирование')) {
+    const listeningXp = result.xp_breakdown?.listening;
+    if (Number.isFinite(listeningXp) && listeningXp > 0) {
       xp.append(node('small', rewards.map(([label, value]) => `${label} +${value}`).join(' · ')));
     }
   };
@@ -2195,7 +2200,7 @@
             correct: f.correct,
             issue: !f.correct && question && isChoiceQuestion(question) ? 'choice' : null,
             reference,
-            followup: corrected ? (((window.I18N?.guided_practice_fixed_s_attempt || "Исправлено {value1} {rank}-й попытки.")).replace(/\{(\w+)\}/g, (_, name) => ({value1: resolution.rank === 2 ? 'со' : 'с', rank: resolution.rank})[name] ?? _)) : null,
+            followup: corrected ? correctedAttemptLabel(resolution.rank) + '.' : null,
           }));
           review.append(card);
           return;

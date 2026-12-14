@@ -229,12 +229,12 @@
 <script src="{{ url_for('static', filename='js/translation-feedback.js', v='20261203-translation-final') }}" defer></script>
 {% endif %}
 {% if lesson.type == 'audio_fill_blank' %}
-<script src="{{ url_for('static', filename='js/answer-review.js', v='20261203-audio-blank') }}" defer></script>
+<script src="{{ url_for('static', filename='js/answer-review.js', v='20261214-localized-attempts') }}" defer></script>
 {% endif %}
 {% if lesson.type == 'final_test' %}
 <script src="{{ url_for('static', filename='js/matching-pairs.js', v='20261203-matching-pairs') }}" defer></script>
-<script src="{{ url_for('static', filename='js/final-exam.js', v='20261214-exam-draft-labels') }}" defer></script>
+<script src="{{ url_for('static', filename='js/final-exam.js', v='20261214-exam-passing-score') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261214-practice-progress') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261214-practice-localized-review') }}" defer></script>
 {% endif %}
 {% endblock %}

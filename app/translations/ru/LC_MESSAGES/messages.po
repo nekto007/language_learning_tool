@@ -11204,3 +11204,9 @@ msgstr "Задание {current} из {total}"
 #: app/templates/components/_lesson_ui_i18n.html
 msgid "Вопрос {current} из {total}"
 msgstr "Вопрос {current} из {total}"
+
+msgid "Исправлено со 2-й попытки"
+msgstr "Исправлено со 2-й попытки"
+
+msgid "Исправлено с {rank}-й попытки"
+msgstr "Исправлено с {rank}-й попытки"

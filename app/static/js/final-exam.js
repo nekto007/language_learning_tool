@@ -72,7 +72,7 @@
       shell.append(header);
 
       const metrics = node('div', null, 'exam-meters');
-      metrics.append(meter((window.I18N?.final_exam_tasks || "Заданий"), exam.question_count), meter((window.I18N?.final_exam_for_the_counting || "Для зачёта"), score(exam.passing_score)));
+      metrics.append(meter((window.I18N?.final_exam_tasks || "Заданий"), exam.question_count), meter((window.I18N?.final_exam_passing_score || "Для зачёта"), score(exam.passing_score)));
       shell.append(metrics);
       if (exam.retry_after) {
         const limit = node('p', limitMessage(exam.retry_after), 'exam-intro__context');
@@ -464,7 +464,8 @@
         node('small', receipt.passed ? (window.I18N?.final_exam_the_test_is_recorded || "Тест зачтён") : (window.I18N?.final_exam_the_test_has_not_yet_been || "Тест пока не зачтён")));
       const metrics = node('div', null, 'exam-meters');
       metrics.append(meter((window.I18N?.final_exam_fidel_responses || "Верных ответов"), receipt.correct_count), meter((window.I18N?.final_exam_it_is_worth_repeating || "Стоит повторить"), receipt.total_count - receipt.correct_count));
-      summary.append(metrics, node('p', (((window.I18N?.final_exam_the_number_is || "Для зачёта — {value1}.")).replace("{value1}", () => score(receipt.passing_score))), 'exam-muted'));
+      const passingScore = window.I18N?.final_exam_passing_score_value || 'Для зачёта — {value1}.';
+      summary.append(metrics, node('p', passingScore.replace('{value1}', () => score(receipt.passing_score)), 'exam-muted'));
       const wrap = panel.querySelector('[data-result-review]');
       const breakdown = review(receipt.feedback);
       if (!receipt.passed) {

@@ -4320,7 +4320,7 @@ msgstr "Dictation checked. You can review your answers."
 
 #: app/templates/components/_lesson_ui_i18n.html:388
 msgid "Для зачёта"
-msgstr "To pass"
+msgstr "Passing score"
 
 #: app/templates/components/_lesson_ui_i18n.html:299
 #, python-brace-format, python-format
@@ -4348,7 +4348,7 @@ msgstr ""
 #: app/templates/components/_lesson_ui_i18n.html:459
 #, python-brace-format
 msgid "Для зачёта — {value1}."
-msgstr "To pass: {value1}."
+msgstr "Passing score: {value1}."
 
 #: app/curriculum/routes/guided_practice.py:236
 msgid "Для краткого ответа:"
@@ -11159,3 +11159,9 @@ msgstr "Task {current} of {total}"
 msgid "Вопрос {current} из {total}"
 msgstr "Question {current} of {total}"
 
+
+msgid "Исправлено со 2-й попытки"
+msgstr "Corrected on attempt 2"
+
+msgid "Исправлено с {rank}-й попытки"
+msgstr "Corrected on attempt {rank}"

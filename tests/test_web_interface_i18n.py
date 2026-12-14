@@ -14,9 +14,10 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from babel.messages.pofile import read_po
 from bs4 import BeautifulSoup
-from flask import url_for
+from flask import render_template_string, url_for
 from flask_babel import Domain, force_locale
 
+from app.auth.models import User
 from app.curriculum.models import ExplanationLocale, Lessons
 from app.landing.previews import PREVIEWS
 from tests.books.test_routes import published_book  # noqa: F401
@@ -136,6 +137,15 @@ def test_http_regional_locale_inherits_base_catalog(client, regional: str, base:
     assert message(regional, 'Забыли пароль?') != message(base, 'Забыли пароль?')
 
 
+@pytest.mark.parametrize(('language', 'zero'), [('pt-PT', 'palavras'), ('pt-BR', 'palavra')])
+def test_portuguese_inherited_plural_uses_the_selected_regions_rule(app, language: str, zero: str) -> None:
+    with app.app_context(), app.test_request_context('/login', query_string={'lang': language}):
+        rendered = render_template_string(
+            '{% for number in [0, 1, 2] %}{{ ngettext("слово", "слов", number) }} {% endfor %}'
+        )
+    assert rendered.split() == [zero, 'palavra', 'palavras']
+
+
 def test_public_switcher_preserves_the_login_destination(client) -> None:
     with client.application.app_context():
         response = client.get('/login', query_string={'lang': 'ru', 'next': '/learn/?from=course'})
@@ -161,6 +171,48 @@ def test_browser_locale_and_switch_override_persist_without_query(client) -> Non
     with client.application.app_context():
         persisted = BeautifulSoup(client.get('/login', headers=headers).data, 'html.parser')
     assert persisted.html['lang'] == 'es-ES'
+
+
+@pytest.mark.parametrize(('available', 'override', 'account_locale'), [
+    (True, None, 'fr-FR'),
+    (True, 'ru', 'ru'),
+    (False, None, 'ru'),
+])
+def test_signup_prefers_guest_language_when_available(
+    app, db_session, monkeypatch, available: bool, override: str | None, account_locale: str,
+) -> None:
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    monkeypatch.setattr('app.curriculum.explanation_settings.starter_readiness', lambda code: (24, available))
+    client = app.test_client()
+    headers = {'Accept-Language': 'ru'}
+    with app.app_context():
+        login = BeautifulSoup(client.get('/login', headers=headers).data, 'html.parser')
+    switch = login.select_one('[data-web-language-switch] a[hreflang=fr-FR]')['href']
+    with app.app_context():
+        assert client.get(switch, headers=headers).status_code == 200
+    with app.app_context():
+        response = client.get('/register', headers=headers)
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, 'html.parser')
+    assert page.html['lang'] == 'fr-FR'
+    selected = page.select_one('select[name=explanation_locale] option[selected]')
+    assert (selected['value'] if selected else 'ru') == ('fr-FR' if available else 'ru')
+
+    data = {
+        'username': 'locale_learner', 'email': 'new-locale-learner@example.com',
+        'password': 'Vivid-8-writer', 'password2': 'Vivid-8-writer',
+    }
+    if selected or override:
+        data['explanation_locale'] = override or selected['value']
+    with app.app_context():
+        registered = client.post('/register', data=data, headers=headers)
+    assert registered.status_code == 302
+    assert User.query.filter_by(email=data['email']).one().explanation_locale == account_locale
+    with app.app_context():
+        profile = client.get('/profile', headers=headers)
+    assert profile.status_code == 200
+    assert BeautifulSoup(profile.data, 'html.parser').html['lang'] == account_locale
 
 
 @pytest.mark.parametrize(('preferred', 'html_lang'), [
@@ -329,6 +381,68 @@ def test_lesson_players_localize_draft_archive_and_deck_return(
     assert labels['deckReturn'] == {'href': '/study/', 'label': back}
 
 
+@pytest.mark.parametrize(('locale', 'label'), [
+    ('en', 'Passing score'),
+    ('es', 'Puntuación para aprobar'),
+])
+def test_final_exam_identifies_passing_score_on_both_screens(
+    authenticated_client, vocabulary_lesson, locale: str, label: str,
+) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node is needed to exercise the exam player.')
+    with authenticated_client.application.app_context(), force_locale(locale):
+        response = authenticated_client.get(f'/learn/{vocabulary_lesson.id}/')
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, 'html.parser')
+    bridge = page.find('script', string=re.compile(r'final_exam_attempts_locked_until'))
+    assert bridge is not None
+    runner = """
+        const fs = require('node:fs');
+        const node = (tag, text, css) => ({
+            tag, text, css, children: [], dataset: {}, classList: {add() {}},
+            append(...items) { this.children.push(...items); },
+            replaceChildren(...items) { this.children = items; },
+            setAttribute() {}, addEventListener() {}, after() {}, querySelector() { return null; },
+        });
+        const document = {documentElement: {lang: process.argv[1]}, createTextNode: text => node('#text', text)};
+        const window = {addEventListener() {}, LessonCompletion: {presentScore() {}, showReceipt() {}}};
+        eval(fs.readFileSync(0, 'utf8'));
+        eval(fs.readFileSync(process.argv[2], 'utf8'));
+
+        const panel = node('section');
+        const summary = node('div');
+        summary.querySelector = () => node('p');
+        panel.querySelector = selector => ({
+            'h2': node('h2'), '[data-result-summary]': summary, '[data-result-review]': node('div'),
+            '[data-result-xp]': node('div'),
+        })[selector];
+        const root = {dataset: {}, querySelector: () => ({content: {firstElementChild: {cloneNode: () => panel}}})};
+        const screen = node('main');
+        const exam = window.LLTFinalExam({
+            root, screen, node, button: label => node('button', label),
+            controls: () => node('div'), presentActions() {},
+        });
+        exam.intro({exam: {question_count: 5, passing_score: 80}}, {});
+        const meters = screen.children[0].children.find(el => el.css === 'exam-meters');
+        exam.result({passed: true, score: 100, correct_count: 5, total_count: 5,
+            passing_score: 80, xp_awarded: 5, feedback: []});
+        console.log(JSON.stringify({
+            intro: meters.children[1].children.map(el => el.text),
+            threshold: summary.children.find(el => el.css === 'exam-muted').text,
+        }));
+    """
+    completed = subprocess.run(
+        [node, '-e', runner, page.html['lang'], str(TRANSLATIONS.parent / 'static/js/final-exam.js')],
+        input=bridge.string, text=True, capture_output=True, check=True,
+    )
+    screen_copy = json.loads(completed.stdout)
+    percent, intro_label = screen_copy['intro']
+    assert intro_label == label
+    assert re.fullmatch(r'80\s*%', percent)
+    assert re.fullmatch(re.escape(label) + r': 80\s*%\.', screen_copy['threshold'])
+
+
 @pytest.mark.parametrize('path', ['/dashboard', '/profile', '/study/settings', '/change-password', '/feedback'])
 def test_french_cabinet_pages(french_learner, words_module_access, vocabulary_lesson, path: str) -> None:
     assert_french(route(french_learner, path), exclude=(
@@ -393,6 +507,62 @@ def test_french_a0_lesson_shell(authenticated_client, level_and_module, db_sessi
         response = authenticated_client.get(path)
     assert_french(response)
     assert 'First steps' in response.get_data(as_text=True)
+
+
+def test_english_writing_checks_russian_fallback_items(authenticated_client, test_user, level_and_module, db_session) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node is needed to exercise the writing checklist.')
+    _, module = level_and_module
+    checklist = [
+        'Есть приветствие (Hello / Hi)',
+        'Указано имя (My name is …)',
+        'Указан возраст (I am … years old)',
+        'Указана страна или город (I am from …)',
+        'Указано, что вам нравится (I like …)',
+    ]
+    lesson = Lessons(title='Writing exercise', type='writing_prompt', number=1, module_id=module.id,
+                     content={'prompt': 'Introduce yourself.', 'mode': 'free', 'checklist': checklist})
+    db_session.add(lesson)
+    if db_session.get(ExplanationLocale, 'en') is None:
+        db_session.add(ExplanationLocale(code='en', name='English', enabled=True))
+    db_session.flush()
+    test_user.explanation_locale = 'en'
+    db_session.commit()
+    with authenticated_client.application.app_context():
+        response = authenticated_client.get(f'/learn/{lesson.id}/')
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, 'html.parser')
+    assert page.html['lang'] == 'en'
+    assert 'I said hello' in page.select_one('#checklist').get_text()
+    assert [el['value'] for el in page.select('.writing-prompt-checkbox')] == checklist
+    script = page.find('script', string=re.compile(r'function _autoCheckChecklist'))
+    assert script is not None
+    auto_check = script.string.split('function _autoCheckChecklist', 1)[1]
+    auto_check = 'function _autoCheckChecklist' + auto_check.split('function updateWritingProgress', 1)[0]
+    runner = """
+        const fields = JSON.parse(process.argv[1]).map((value, i) => ({
+            value, checked: false, dataset: {}, getAttribute: () => i,
+        }));
+        const badges = fields.map(() => ({hidden: true}));
+        const document = {
+            querySelectorAll: () => fields,
+            querySelector: selector => badges[Number(selector.match(/"([0-9]+)"/)[1])],
+        };
+        eval(require('node:fs').readFileSync(0, 'utf8') + `
+            _autoCheckChecklist('Hello!');
+            console.log(JSON.stringify(fields.map(field => field.checked)));
+            _autoCheckChecklist('My name is Ada. 30 years old. From Paris. I like chess.');
+            console.log(JSON.stringify(fields.map(field => field.checked)));
+        `);
+    """
+    completed = subprocess.run(
+        [node, '-e', runner, json.dumps(checklist)], input=auto_check,
+        text=True, capture_output=True, check=True,
+    )
+    assert [json.loads(line) for line in completed.stdout.splitlines()] == [
+        [True, False, False, False, False], [False, True, True, True, True],
+    ]
 
 
 # Russian catalog entries already maintained by the project now ship in Docker.

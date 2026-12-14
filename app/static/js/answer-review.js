@@ -113,8 +113,14 @@
         history.append(node('p', 'answer-review__history-label', row.wrong.length === 1 ? (window.I18N?.answer_review_the_first_answer || "Первый ответ") : (window.I18N?.answer_review_history_of_answers || "История ответов")), answers);
         item.append(history);
       }
-      const status = row.rank === 1 ? (window.I18N?.guided_practice_true_from_the_first_time || "Верно с первого раза")
-        : row.rank > 1 ? (((window.I18N?.answer_review_corrected_attempts || "Исправлено {value1} {rank}-й попытки")).replace(/\{(\w+)\}/g, (_, name) => ({value1: row.rank === 2 ? 'со' : 'с', rank: row.rank})[name] ?? _)) : row.status;
+      let status = row.status;
+      if (row.rank === 1) {
+        status = window.I18N?.guided_practice_true_from_the_first_time || 'Верно с первого раза';
+      } else if (row.rank > 1) {
+        status = row.rank === 2
+          ? window.I18N?.corrected_on_second_attempt || 'Исправлено со 2-й попытки'
+          : (window.I18N?.corrected_on_attempt || 'Исправлено с {rank}-й попытки').replace('{rank}', () => row.rank);
+      }
       if (status) {
         const verdict = node('p', row.rank ? 'answer-review__success' : 'answer-review__status');
         if (row.rank) verdict.append(icon('check-circle'));

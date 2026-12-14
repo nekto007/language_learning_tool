@@ -4343,7 +4343,7 @@ msgstr "Dictée corrigée. Tu peux revoir tes réponses."
 
 #: app/templates/components/_lesson_ui_i18n.html:388
 msgid "Для зачёта"
-msgstr "Pour réussir"
+msgstr "Score requis"
 
 #: app/templates/components/_lesson_ui_i18n.html:299
 #, python-brace-format, python-format
@@ -4371,7 +4371,7 @@ msgstr ""
 #: app/templates/components/_lesson_ui_i18n.html:459
 #, python-brace-format
 msgid "Для зачёта — {value1}."
-msgstr "Pour réussir : {value1}."
+msgstr "Score requis : {value1}."
 
 #: app/curriculum/routes/guided_practice.py:236
 msgid "Для краткого ответа:"
@@ -11223,3 +11223,9 @@ msgstr "Exercice {current} sur {total}"
 msgid "Вопрос {current} из {total}"
 msgstr "Question {current} sur {total}"
 
+
+msgid "Исправлено со 2-й попытки"
+msgstr "Corrigé au 2e essai"
+
+msgid "Исправлено с {rank}-й попытки"
+msgstr "Corrigé à l’essai nº {rank}"
