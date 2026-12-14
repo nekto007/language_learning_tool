@@ -20,6 +20,7 @@ from app.api.native_lessons import (
 )
 from app.api.native_content import media_url, _plain
 from app.api import native_srs as srs
+from app.curriculum.explanation_settings import learner_locale, lesson_available
 from app.curriculum.localizations import FALLBACK_NOTICE, learner_lesson, pinned_lesson, presentation_claims
 from app.curriculum.services.progress_service import _lock_progress_writer
 from app.utils.db import db
@@ -37,7 +38,7 @@ def _lesson(lesson_id):
     lesson, progress = _lesson_and_progress(lesson_id)
     if lesson.type not in TYPES:
         raise NativeLessonError("unsupported_lesson", 422)
-    return learner_lesson(lesson), progress
+    return lesson, progress
 
 
 def _queue(lesson):
@@ -292,9 +293,21 @@ def start_cards(lesson_id):
         day = srs._day()
         _lock_progress_writer(current_user.id)
         lesson, progress = _lesson(lesson_id)
+        locale = learner_word_locale(current_user.id)
+        if request.args.get("card_locale") == "profile":
+            # A client that can display the profile language opts in. Require
+            # the same availability as the web course for new localized rounds.
+            if not lesson_available(lesson, locale):
+                raise NativeLessonError("lesson_locked", 403)
+            lesson = learner_lesson(lesson, locale)
+        else:
+            legacy_locale = learner_locale(current_user)
+            lesson = learner_lesson(lesson, legacy_locale, fallback=legacy_locale != locale)
+        if lesson is None:
+            raise NativeLessonError("lesson_locked", 403)
+        presentation = presentation_claims(lesson)
         run = srs._run()
         version = lesson_revision(lesson, lesson.content)
-        locale = learner_word_locale(current_user.id)
         completed_practice = (
             progress is not None
             and progress.status == "completed"
@@ -317,6 +330,7 @@ def start_cards(lesson_id):
             and run.study_day == day
             and run.state.get("revision") == version
             and run.state.get("word_locale", BASE_LOCALE) == locale
+            and bool(run.state.get("explanation_fallback")) == bool(presentation.get("explanation_fallback"))
             and (
                 (run.state.get("start_id") == body["request_id"] and run.state["complete"])
                 or (not run.state["complete"] and guard_error is None)
@@ -367,7 +381,7 @@ def start_cards(lesson_id):
             "xp_earned": 0,
             "seen": covered,
             "started_at": datetime.now(UTC).isoformat(),
-            **presentation_claims(lesson),
+            **presentation,
             **srs._round_metadata(queue),
         }
         if not queue:

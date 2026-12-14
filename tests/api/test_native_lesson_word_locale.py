@@ -21,8 +21,8 @@ def native_lesson(app, authenticated_client, db_session, test_user, monkeypatch)
     db_session.add(ExplanationLocale(code='ru', name='Русский', enabled=True))
     db_session.flush()
     db_session.add_all([
-        ExplanationLocale(code=code, name=code, enabled=True, fallback_locale='ru')
-        for code in ('fr-FR', 'en')
+        ExplanationLocale(code='fr-FR', name='Français', enabled=True),
+        ExplanationLocale(code='en', name='English', enabled=True, fallback_locale='ru'),
     ])
     level = CEFRLevel(code=unique_level_code(), name='Card tests', order=10)
     db_session.add(level)
@@ -38,8 +38,9 @@ def native_lesson(app, authenticated_client, db_session, test_user, monkeypatch)
     return lesson, authenticated_client, {'Authorization': f'Bearer {token}'}
 
 
-def _start(lesson, client, headers):
-    return client.post(f'/api/native/lessons/{lesson.id}/cards/session', headers=headers,
+def _start(lesson, client, headers, *, localized: bool = False):
+    query = '?card_locale=profile' if localized else ''
+    return client.post(f'/api/native/lessons/{lesson.id}/cards/session{query}', headers=headers,
                        json={'request_id': str(uuid4())})
 
 
@@ -76,6 +77,7 @@ def test_course_card_gloss_and_srs_eligibility_follow_different_rules(
     lesson, client, headers = native_lesson
     test_user.is_admin = True
     test_user.onboarding_completed = True
+    test_user.explanation_locale = 'fr-FR' if localized else 'en'
     word = CollectionWords(english_word='account', russian_word='словарное значение')
     db_session.add(word)
     db_session.flush()
@@ -93,7 +95,8 @@ def test_course_card_gloss_and_srs_eligibility_follow_different_rules(
     if localized:
         _publish_french_lesson(lesson, db_session)
     if published:
-        db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published', translation='sens du dictionnaire'))
+        db_session.add(WordTranslation(word_id=word.id, locale=test_user.explanation_locale, status='published',
+                                       translation='sens du dictionnaire' if localized else 'dictionary meaning'))
     db_session.commit()
 
     expected_locale = 'fr-FR' if localized and (source == 'authored' or published) else 'ru'
@@ -126,9 +129,13 @@ def test_course_card_gloss_and_srs_eligibility_follow_different_rules(
         completed = client.post(f'/curriculum/lessons/{lesson.id}/complete-srs', json={'session_id': session.id})
         assert completed.status_code == 200 and completed.json['lesson_completed'], completed.json
     else:
-        started = _start(lesson, client, headers)
+        started = _start(lesson, client, headers, localized=True)
         assert started.status_code == 200, started.json
         state = started.json
+        if localized:
+            assert state['explanation_locale'] == 'fr-FR'
+        else:
+            assert state['explanation_fallback'] is True
         for _ in expected_directions:
             card = state['card']
             direction = card['direction']
@@ -162,6 +169,8 @@ def test_native_russian_fallback_authored_cards_are_completable_practice(native_
         card.update(front='spell', back='назвать по буквам')
     lesson.content = {'cards': [card]}
     db_session.commit()
+    unavailable = _start(lesson, client, headers, localized=True)
+    assert unavailable.status_code == 403 and unavailable.json['error'] == 'lesson_locked'
     started = _start(lesson, client, headers)
     assert started.status_code == 200, started.json
     assert started.json['explanation_fallback'] is True
@@ -182,7 +191,7 @@ def test_native_id_only_card_can_use_localized_gloss_without_russian(native_less
     _publish_french_lesson(lesson, db_session)
     db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', translation='librairie', status='published'))
     db_session.commit()
-    response = _start(lesson, client, headers)
+    response = _start(lesson, client, headers, localized=True)
     assert response.status_code == 200, response.json
     assert response.json['card']['back'] == 'librairie'
     assert response.json['card']['translation_locale'] == 'fr-FR'
@@ -236,6 +245,7 @@ def test_native_lesson_rebuilds_after_locale_switch_with_same_presentation(nativ
     db_session.add(word)
     db_session.flush()
     lesson.content = {'cards': [{'word_id': word.id}]}
+    _publish_french_lesson(lesson, db_session)
     db_session.add_all([
         WordTranslation(word_id=word.id, locale='fr-FR', translation='librairie', status='published'),
         WordTranslation(word_id=word.id, locale='en', translation='a shop selling books', status='published'),
@@ -243,6 +253,7 @@ def test_native_lesson_rebuilds_after_locale_switch_with_same_presentation(nativ
     db_session.commit()
     first = _start(lesson, client, headers)
     assert first.status_code == 200 and first.json['explanation_fallback']
+    assert first.json['explanation_locale'] == 'ru'
     revision = NativeSRSState.query.filter_by(user_id=test_user.id).one().state['revision']
 
     test_user.explanation_locale = 'en'

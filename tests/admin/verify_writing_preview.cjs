@@ -36,6 +36,7 @@ function openEditor(script) {
   const elements = new Map();
   const events = {};
   const document = {
+    documentElement: {lang: 'ru'},
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, element());
       return elements.get(id);

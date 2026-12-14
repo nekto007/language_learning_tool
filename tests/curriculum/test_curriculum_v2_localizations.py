@@ -1711,7 +1711,7 @@ def test_publication_rejects_equivalent_option_labels(admin_client, admin_user, 
     url = f'/admin/curriculum/v2/localizations/{lesson.module_id}/fr-FR'
     response = _locale_review(admin_client, url, admin_client.get(url + '?download=1').json, 'published')
     assert response.status_code == 400
-    assert 'совпадают варианты ответа' in response.text
+    assert 'Варианты ответа совпадают в задании' in response.text
     assert translation.status == 'reviewed'
 
 

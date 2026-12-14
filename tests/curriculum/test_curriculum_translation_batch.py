@@ -78,7 +78,8 @@ def _cyrillic_paths(value, path=()):
 @pytest.fixture
 def a0_files(admin_client, db_session):
     level = CEFRLevel(code='A0', name='Pre-A1', order=-1)
-    other_module = Module(level=level, number=99, title='Different DB module')
+    other_module = Module(level=level, number=99, title='Different DB module',
+                          publication_status=Module.PUBLICATION_STATUS_DRAFT)
     db_session.add(Lessons(module=other_module, number=1, title='Different DB lesson', type='quiz'))
     for code, base in LOCALES.items():
         db_session.add(ExplanationLocale(code=code, name=code, base_locale=base))
@@ -129,8 +130,18 @@ def test_publish_a0_package_and_repeat_without_changing_versions(admin_client, a
     }
     assert 'Машинный перевод' in admin_client.get('/admin/audit-log').text
 
-    for code in LOCALES:
-        assert admin_client.post(EDITOR + '/locales', data={'action': 'enable', 'code': code}).status_code == 302
+    modules = Module.query.filter_by(curriculum_version=2).all()
+    enable_url = EDITOR + '/locales'
+    assert admin_client.post(enable_url, data={'action': 'enable', 'code': 'es-ES'}).status_code == 409
+    for module in modules:
+        module.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+    db_session.flush()
+    for code, base in LOCALES.items():
+        if base:
+            assert admin_client.post(enable_url, data={'action': 'enable', 'code': code}).status_code == 409
+    for code in sorted(LOCALES, key=lambda code: LOCALES[code] is not None):
+        response = admin_client.post(enable_url, data={'action': 'enable', 'code': code})
+        assert response.status_code == 302, (code, response.text)
     lessons = Lessons.query.join(Module).filter_by(curriculum_version=2).all()
     assert len(lessons) == 24
     for lesson in lessons:

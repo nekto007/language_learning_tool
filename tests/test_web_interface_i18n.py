@@ -592,7 +592,9 @@ def test_french_feedback_thread(french_learner, test_user, db_session) -> None:
     feedback = Feedback(user_id=test_user.id, category='question', message='Can I repeat a lesson?')
     db_session.add(feedback)
     db_session.flush()
-    assert_french(route(french_learner, f'/feedback/{feedback.id}'))
+    page = assert_french(route(french_learner, f'/feedback/{feedback.id}'))
+    assert page.select_one('.acct-card h2').get_text(strip=True) == 'Question'
+    assert page.select_one('.acct-card .acct-badge').get_text(strip=True) == 'Nouveau'
 
 
 def test_french_feedback_api_error_preserves_code(french_learner) -> None:

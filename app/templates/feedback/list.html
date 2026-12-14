@@ -1,5 +1,5 @@
 {% extends 'account/_layout.html' %}
-{% from 'feedback/_account_labels.html' import category_labels, status_labels %}
+{% from 'feedback/_account_labels.html' import category_labels, status_labels with context %}
 {% set account_section = 'feedback' %}
 
 {% block account_action %}

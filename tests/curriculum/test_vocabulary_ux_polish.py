@@ -404,14 +404,38 @@ def test_vocabulary_only_offers_existing_recordings(app, db_session, test_user, 
 
 
 def test_localized_vocabulary_result_links_to_playable_review(app, db_session, test_user, client) -> None:
-    from app.curriculum.models import ExplanationLocale
+    from app.curriculum.content_fields import read_authored_lesson
+    from app.curriculum.localizations import lesson_document, set_source_bindings, source_rows
+    from app.curriculum.models import ExplanationLocale, LessonLocalization
     from app.words.models import WordTranslation
+    from scripts.add_curriculum_v2_keys import add_keys
 
     term = _unique('syllable')
-    lesson = _lesson(db_session, 'A0', [_word_item(term, '')])
+    level = _level(db_session, 'A0')
     word = CollectionWords(english_word=term, level='A0')
     db_session.add_all([ExplanationLocale(code='fr-FR', name='Français', enabled=True), word])
+    lessons = []
+    for module_number in range(1, 5):
+        module = Module(level=level, number=module_number, title=f'A0.{module_number:02}')
+        for number in range(1, 7):
+            entry = Lessons(module=module, number=number, type='vocabulary', title='Слова',
+                            content={'vocabulary': [_word_item(term, '')]})
+            source = {'type': entry.type, **lesson_document(entry)}
+            add_keys(source)
+            authored = read_authored_lesson(source)
+            entry.content = authored.content
+            set_source_bindings(entry, authored)
+            lessons.append(entry)
+        db_session.add(module)
     db_session.flush()
+    lesson = lessons[0]
+    for entry in lessons:
+        translations = {}
+        for row in source_rows(entry):
+            value = {'Слова': 'Vocabulaire', 'перевод': 'syllabe', 'Я говорю.': 'Je parle.'}[row['source']]
+            translations.setdefault(row['key'], {})[row['field']] = value
+        db_session.add(LessonLocalization(lesson_id=entry.id, locale='fr-FR', status='published',
+                                         source_revision=entry.source_revision, translations=translations))
     test_user.explanation_locale = 'fr-FR'
     db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published', translation='syllabe'))
     db_session.commit()

@@ -29,13 +29,19 @@ def test_web_page_uses_shared_document_and_csrf_protected_feedback(course):
     page = client.get(f"/learn/{lesson.id}/")
     assert page.status_code == 200, page.location
     assert b"guided-practice.js" in page.data
-    assert b"correct_answer" not in page.data
+    # Translation IDs can contain this phrase, but the page and the public
+    # document must not include the answer key or the actual text answer.
+    answer_key = rb"""(?<![\w-])["']?correct_answer["']?\s*:"""
+    assert re.search(answer_key, page.data) is None
+    assert b"She goes to school." not in page.data
     csrf = re.search(r'<meta name="csrf-token" content="([^"]+)"', page.text).group(1)
     endpoint = f"/curriculum/api/lesson/{lesson.id}/practice"
     response = client.get(endpoint)
     assert response.status_code == 200, response.json
     assert response.headers["Cache-Control"] == "private, no-store"
     doc = response.json["lesson"]
+    assert re.search(answer_key, response.data) is None
+    assert b"She goes to school." not in response.data
     assert response.json["account_id"] == str(course[0].id)
     assert doc["quiz_phase"] == "first"
     assert [question["input"] for question in doc["questions"]] == ["text", "choice"]
