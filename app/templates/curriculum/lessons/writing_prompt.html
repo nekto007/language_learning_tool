@@ -11,8 +11,8 @@
 {% block completion_facts %}
 <div class="writing-receipt" id="writing-receipt">
   <div class="writing-receipt__metrics" id="writing-receipt-metrics" hidden>
-    <div><strong id="writing-saved-words"></strong><span>{{ lesson_text(lesson, _('Слов'), 'Words') }}</span></div>
-    <div><strong id="writing-saved-sentences"></strong><span>{{ lesson_text(lesson, _('Предложений'), 'Sentences') }}</span></div>
+    <div><strong id="writing-saved-words"></strong><span>{{ _("Слов") }}</span></div>
+    <div><strong id="writing-saved-sentences"></strong><span>{{ _("Предложений") }}</span></div>
   </div>
   <div class="writing-receipt__xp" id="writing-receipt-xp" hidden>
     <i class="fas fa-bolt" aria-hidden="true"></i>
@@ -63,7 +63,7 @@
         <p lang="en">{{ prompt }}</p>
       </details>
     {% endif %}
-    <p class="writing-editor__note">{{ lesson_text(lesson, _('Можно использовать вымышленные личные данные.'), 'You can use made-up personal details.') }}</p>
+    <p class="writing-editor__note">{{ _("Можно использовать вымышленные личные данные.") }}</p>
   </header>
 
   <p id="writing-context-warning" class="writing-editor__notice" role="alert" hidden>
@@ -74,15 +74,15 @@
   <div class="writing-editor__input">
     <label for="writing-response">{{ _('Ваш ответ') }}</label>
     <textarea class="writing-prompt-textarea" id="writing-response" maxlength="20000" lang="en" rows="8"
-              placeholder="{{ lesson_text(lesson, _('Напишите ответ на английском…'), 'Write your answer in English…') }}"
+              placeholder="{{ _("Напишите ответ на английском…")|forceescape }}"
               aria-describedby="wp-count-display wp-volume-status"></textarea>
     <div class="writing-editor__counts" id="wp-count-display">
-      <span>{{ lesson_text(lesson, _('Слов'), 'Words') }} <strong id="wp-word-count">0</strong>{% if min_words %} / {{ min_words }}{% endif %}</span>
-      <span>{{ lesson_text(lesson, _('Предложений'), 'Sentences') }} <strong id="wp-sentence-count">0</strong>{% if min_sentences %} / {{ min_sentences }}{% endif %}</span>
+      <span>{{ _("Слов") }} <strong id="wp-word-count">0</strong>{% if min_words %} / {{ min_words }}{% endif %}</span>
+      <span>{{ _("Предложений") }} <strong id="wp-sentence-count">0</strong>{% if min_sentences %} / {{ min_sentences }}{% endif %}</span>
     </div>
     {% if min_words or min_sentences %}
     <progress class="writing-editor__progress" max="{{ min_words or min_sentences }}" value="0" id="wp-progress-bar"
-              aria-label="{{ _('Объём письменной работы') }}"></progress>
+              aria-label="{{ _('Объём письменной работы')|forceescape }}"></progress>
     {% endif %}
     <p id="wp-volume-status" class="writing-editor__note" hidden>
       <i class="fas fa-check-circle" aria-hidden="true" hidden></i><span></span>
@@ -96,7 +96,7 @@
   <div class="writing-editor__helpers">
     {% if hint_words %}
     <details class="writing-prompt-helper">
-      <summary><i class="fas fa-lightbulb" aria-hidden="true"></i> {{ lesson_text(lesson, _('Подсказки'), 'Hints') }}</summary>
+      <summary><i class="fas fa-lightbulb" aria-hidden="true"></i> {{ _("Подсказки") }}</summary>
       <div class="writing-editor__chips">
         {% for word in hint_words %}
         <button type="button" class="wp-hint-chip" data-word="{{ word }}">{{ word }}</button>
@@ -106,9 +106,9 @@
     {% endif %}
     {% if template_text %}
     <details class="writing-prompt-helper">
-      <summary><i class="fas fa-file-alt" aria-hidden="true"></i> {{ lesson_text(lesson, _('Шаблон'), 'Template') }}</summary>
+      <summary><i class="fas fa-file-alt" aria-hidden="true"></i> {{ _("Шаблон") }}</summary>
       <pre class="writing-prompt-helper__body" lang="en" id="writing-template">{{ template_text }}</pre>
-      <button type="button" class="writing-prompt-helper__insert writing-editor__link">{{ lesson_text(lesson, _('Вставить шаблон в поле'), 'Insert template') }}</button>
+      <button type="button" class="writing-prompt-helper__insert writing-editor__link">{{ _("Вставить шаблон в поле") }}</button>
     </details>
     {% endif %}
     {% if example_response %}
@@ -121,10 +121,10 @@
   {% endif %}
 
   <section class="writing-prompt-checklist-section" id="checklist-section" aria-labelledby="wp-checklist-title">
-    <h2 id="wp-checklist-title">{{ lesson_text(lesson, _('Самопроверка'), 'Self-check') }}</h2>
+    <h2 id="wp-checklist-title">{{ _("Самопроверка") }}</h2>
     <p class="writing-editor__note">
-      {{ lesson_text(lesson, _('Проверьте, что выразили эти мысли подходящими английскими выражениями.'), 'Check that you used suitable English phrases for these ideas.') if introduction_actions
-         else lesson_text(lesson, _('Отметки помогут проверить текст перед сохранением.'), 'Use the checklist to review your text before saving it.') }}
+      {{ _("Проверьте, что выразили эти мысли подходящими английскими выражениями.") if introduction_actions
+         else _("Отметки помогут проверить текст перед сохранением.") }}
     </p>
     <div class="writing-prompt-checklist" id="checklist">
       {% for item in checklist %}
@@ -132,7 +132,7 @@
         <input class="writing-prompt-checkbox" id="check-{{ loop.index0 }}" type="checkbox"
                value="{{ item | e }}" data-index="{{ loop.index0 }}"
                onchange="this.dataset.manual = 'true'; updateWritingProgress()">
-        <span>{{ introduction_checklist[item] if introduction_actions else item }}</span>
+        <span>{{ introduction_checklist[item] if introduction_actions else _(item) }}</span>
         <small class="writing-prompt-checklist-auto" data-auto-for="{{ loop.index0 }}" hidden>{{ _('авто') }}</small>
       </label>
       {% endfor %}
@@ -140,7 +140,7 @@
   </section>
 
   <div class="writing-prompt-readiness writing-editor__notice" id="wp-readiness" hidden>
-    <h2 id="wp-readiness-title">{{ lesson_text(lesson, _('Чтобы завершить работу'), 'Before you finish') }}</h2>
+    <h2 id="wp-readiness-title">{{ _("Чтобы завершить работу") }}</h2>
     <ul class="writing-prompt-readiness__list" id="wp-readiness-list"></ul>
   </div>
   <div id="writing-pending-panel" class="writing-editor__notice" hidden>
@@ -362,9 +362,9 @@ if (writingViewport) {
   updateWritingViewport();
 }
 
-const writingPluralRules = new Intl.PluralRules({{ lesson_text(lesson, 'ru', 'en')|tojson }});
+const writingPluralRules = new Intl.PluralRules(document.documentElement.lang || 'ru');
 function writingQuantity(count, forms) {
-  return count + ' ' + forms[writingPluralRules.select(count)];
+  return count + ' ' + (forms[writingPluralRules.select(count)] || forms.other);
 }
 
 function renderWritingVolume(state) {
@@ -374,15 +374,15 @@ function renderWritingVolume(state) {
   const words = state.empty ? minWords : state.words;
   const sentences = state.empty ? minSentences : state.sentences;
   const amounts = [];
-  if (words) amounts.push(writingQuantity(words, {{ lesson_text(lesson, {'one': 'слово', 'few': 'слова', 'many': 'слов'}, {'one': 'word', 'other': 'words'})|tojson }}));
-  if (sentences) amounts.push(writingQuantity(sentences, {{ lesson_text(lesson, {'one': 'предложение', 'few': 'предложения', 'many': 'предложений'}, {'one': 'sentence', 'other': 'sentences'})|tojson }}));
+  if (words) amounts.push(writingQuantity(words, {one: {{ ngettext("слово", "слов", 1)|tojson }}, few: {{ ngettext("слово", "слов", 2)|tojson }}, other: {{ ngettext("слово", "слов", 5)|tojson }}}));
+  if (sentences) amounts.push(writingQuantity(sentences, {one: {{ ngettext("предложение", "предложений", 1)|tojson }}, few: {{ ngettext("предложение", "предложений", 2)|tojson }}, other: {{ ngettext("предложение", "предложений", 5)|tojson }}}));
   const reached = !state.empty && !amounts.length;
   status.classList.toggle('writing-editor__volume-reached', reached);
   status.querySelector('i').hidden = !reached;
-  const amount = amounts.join({{ lesson_text(lesson, ' и ', ' and ')|tojson }});
-  status.querySelector('span').textContent = state.empty ? {{ lesson_text(lesson, 'Минимум — ', 'Minimum: ')|tojson }} + amount + '.'
-    : amounts.length ? {{ lesson_text(lesson, 'Осталось добавить ', 'Still to add: ')|tojson }} + amount + '.'
-    : {{ lesson_text(lesson, 'Минимальный объём достигнут.', 'You reached the minimum length.')|tojson }};
+  const amount = amounts.join({{ _(" и ")|tojson }});
+  status.querySelector('span').textContent = state.empty ? {{ _("Минимум — ")|tojson }} + amount + '.'
+    : amounts.length ? {{ _("Осталось добавить ")|tojson }} + amount + '.'
+    : {{ _("Минимальный объём достигнут.")|tojson }};
 }
 
 // Auto-check checklist items based on phrase detection.
@@ -394,12 +394,12 @@ function renderWritingVolume(state) {
 function _autoCheckChecklist(text) {
   const t = text.toLowerCase();
   const rules = [
-    {keys: ['greeting', 'приветствие'], re: /\b(hello|hi|hey|good (morning|afternoon|evening))\b/},
-    {keys: ['name', 'имя'], re: /\b(my name is|i am [a-z]+\b|i'm [a-z]+\b)/},
-    {keys: ['age', 'возраст', 'years old'], re: /\b\d{1,3}\s*(years?\s*old)\b/},
-    {keys: ['country', 'city', 'страна', 'город', 'where'], re: /\b(from|live in)\s+[a-z]+/i},
-    {keys: ['like', 'нравится'], re: /\b(i like|i love|i enjoy)\b/},
-    {keys: ['4 sentences', 'sentences', 'предложений'], re: null, sentenceMin: 4},
+    {keys: ['greeting', {{ _("приветствие")|tojson }}], re: /\b(hello|hi|hey|good (morning|afternoon|evening))\b/},
+    {keys: ['name', {{ _("имя")|tojson }}], re: /\b(my name is|i am [a-z]+\b|i'm [a-z]+\b)/},
+    {keys: ['age', {{ _("возраст")|tojson }}, 'years old'], re: /\b\d{1,3}\s*(years?\s*old)\b/},
+    {keys: ['country', 'city', {{ _("страна")|tojson }}, {{ _("город")|tojson }}, 'where'], re: /\b(from|live in)\s+[a-z]+/i},
+    {keys: ['like', {{ _("нравится")|tojson }}], re: /\b(i like|i love|i enjoy)\b/},
+    {keys: ['4 sentences', 'sentences', {{ _("предложений")|tojson }}], re: null, sentenceMin: 4},
   ];
   const checkboxes = Array.from(document.querySelectorAll('.writing-prompt-checkbox'));
   checkboxes.forEach((cb) => {
@@ -464,18 +464,18 @@ function _writingReadiness(text) {
 
 function writingMessages(state) {
   const messages = [];
-  if (state.empty) messages.push({{ lesson_text(lesson, 'Напишите ответ на английском.', 'Write your answer in English.')|tojson }});
-  const remaining = {{ lesson_text(lesson, '. Осталось добавить: ', '. Still to add: ')|tojson }};
-  if (state.words) messages.push({{ lesson_text(lesson, 'Слов минимум: ', 'Minimum words: ')|tojson }} + minWords + remaining + state.words + '.');
-  if (state.sentences) messages.push({{ lesson_text(lesson, 'Предложений минимум: ', 'Minimum sentences: ')|tojson }} + minSentences + remaining + state.sentences + '.');
+  if (state.empty) messages.push({{ _("Напишите ответ на английском.")|tojson }});
+  const remaining = {{ _(". Осталось добавить: ")|tojson }};
+  if (state.words) messages.push({{ _("Слов минимум: ")|tojson }} + minWords + remaining + state.words + '.');
+  if (state.sentences) messages.push({{ _("Предложений минимум: ")|tojson }} + minSentences + remaining + state.sentences + '.');
   return messages.concat(writingContentMessages(state));
 }
 
 function writingContentMessages(state) {
   if (state.empty) return [];
   const messages = [];
-  if (state.template) messages.push({{ lesson_text(lesson, 'Заполните оставшиеся поля шаблона.', 'Fill in the remaining blanks in the template.')|tojson }});
-  if (state.constructions.length) messages.push({{ lesson_text(lesson, 'Добавьте конструкции: ', 'Add these phrases: ')|tojson }} + state.constructions.join(', ') + '.');
+  if (state.template) messages.push({{ _("Заполните оставшиеся поля шаблона.")|tojson }});
+  if (state.constructions.length) messages.push({{ _("Добавьте конструкции: ")|tojson }} + state.constructions.join(', ') + '.');
   return messages;
 }
 
@@ -604,11 +604,11 @@ async function sendWritingSubmission(submission) {
         template: data.template_unfinished,
         constructions: data.missing_constructions || [],
       });
-      writingStatus(feedback.join(' ') || 'Проверьте условия задания.');
+      writingStatus(feedback.join(' ') || {{ _("Проверьте условия задания.")|tojson }});
     }
   } catch (err) {
     console.error('Writing prompt submit error:', err);
-    writingStatus('Не удалось подтвердить сохранение. Ваш текст остался в редакторе.');
+    writingStatus({{ _("Не удалось подтвердить сохранение. Ваш текст остался в редакторе.")|tojson }});
   } finally {
     writingBusy = false;
     lockWritingInputs();

@@ -4,6 +4,7 @@ import logging
 from datetime import UTC, datetime
 from urllib.parse import urlencode, urlsplit
 
+from flask_babel import gettext
 from flask import Blueprint, Response, abort, flash, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
@@ -122,7 +123,7 @@ def learn_index():
         levels_data = CurriculumCacheService.get_levels_with_progress(current_user.id)
 
         if not levels_data:
-            flash('Учебные материалы еще не загружены. Обратитесь к администратору.', 'info')
+            flash(gettext('Учебные материалы еще не загружены. Обратитесь к администратору.'), 'info')
             return render_template('curriculum/index.html',
                                  levels_data=[],
                                  recent_activity=[],
@@ -153,7 +154,7 @@ def learn_index():
 
     except Exception as e:
         logger.error(f"Ошибка загрузки curriculum: {str(e)}")
-        flash('Произошла ошибка при загрузке учебной программы.', 'error')
+        flash(gettext('Произошла ошибка при загрузке учебной программы.'), 'error')
         return render_template('curriculum/index.html',
                              levels_data=[],
                              recent_activity=[],
@@ -357,7 +358,7 @@ def learn_by_level(level_code):
     # Валидация и нормализация кода уровня
     level_code_upper = level_code.upper()
     if level_code_upper not in PUBLIC_COURSE_CODES:
-        flash('Уровень не найден', 'error')
+        flash(gettext('Уровень не найден'), 'error')
         return redirect(url_for('learn.learn_index'))
     levels = visible_modules(CEFRLevel.query.join(Module), current_user)
     level = levels.filter(CEFRLevel.code == level_code_upper).first_or_404()
@@ -370,7 +371,7 @@ def learn_by_level(level_code):
         level_data = next((ld for ld in levels_data if ld['level'].code == level_code_upper), None)
 
         if not level_data:
-            flash('Данные уровня не найдены', 'error')
+            flash(gettext('Данные уровня не найдены'), 'error')
             return redirect(url_for('learn.learn_index'))
 
         # Преобразуем данные в формат для шаблона level_modules.html
@@ -412,7 +413,7 @@ def learn_by_level(level_code):
 
     except Exception as e:
         logger.error(f"Ошибка загрузки уровня {level_code}: {str(e)}")
-        flash('Произошла ошибка при загрузке уровня.', 'error')
+        flash(gettext('Произошла ошибка при загрузке уровня.'), 'error')
         return redirect(url_for('learn.learn_index'))
 
 
@@ -436,7 +437,7 @@ def learn_by_module(level_code, module_number):
     sorted_lessons = sorted(module.lessons, key=lambda row: (row.number, row.id))
 
     if not sorted_lessons:
-        flash('В модуле нет уроков', 'info')
+        flash(gettext('В модуле нет уроков'), 'info')
         return redirect(url_for('learn.learn_by_level', level_code=level_code))
 
     # Получаем прогресс пользователя по урокам этого модуля
@@ -752,7 +753,7 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
             except Exception as e:
                 logger.error(f"Error creating lesson progress: {str(e)}")
                 db.session.rollback()
-                flash('Ошибка при создании прогресса урока', 'error')
+                flash(gettext('Ошибка при создании прогресса урока'), 'error')
                 return redirect('/learn/')
         else:
             if progress.status != 'completed':

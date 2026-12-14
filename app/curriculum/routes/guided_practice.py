@@ -3,10 +3,12 @@
 from functools import wraps
 import re
 from typing import Any
+from flask_babel import gettext
 from flask import Response, jsonify, make_response, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import limiter
+from app.api.errors import api_error
 from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.models import Lessons, LessonProgress
@@ -103,13 +105,24 @@ def uses_legacy_practice(lesson):
 def course_errors(view):
     @wraps(view)
     def wrapped(lesson_id, *args, **kwargs):
-        from app.api.native_lessons import NativeLessonError, native_error, visible_native_lesson
+        from app.api.native_lessons import NativeLessonError, visible_native_lesson
 
         try:
             visible_native_lesson(lesson_id)
             response = view(lesson_id, *args, **kwargs)
         except NativeLessonError as error:
-            response = native_error(error)
+            messages = {
+                'access_denied': gettext('Аккаунт изменился. Открой страницу снова.'),
+                'invalid_input': gettext('Проверьте ответ и попробуйте ещё раз.'),
+                'lesson_changed': gettext('Урок изменился. Откройте его заново.'),
+                'lesson_locked': gettext('Сначала завершите предыдущее задание'),
+                'not_found': gettext('Урок не найден.'),
+                'plan_paused': gettext('План на паузе'),
+                'rate_limit_exceeded': gettext('Слишком много попыток. Попробуйте позже.'),
+                'unsupported_lesson': gettext('Содержимое урока недоступно'),
+            }
+            message = messages.get(error.code) or gettext('Не удалось сохранить ответ. Попробуйте ещё раз.')
+            response = api_error(error.code, message, error.status)
         response = make_response(response)
         response.headers["Cache-Control"] = "private, no-store"
         return response
@@ -213,25 +226,23 @@ def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
         remainder = ''
         if projected != authored and question['instruction'].startswith(projected):
             remainder = question['instruction'][len(projected):]
-            question['web_instruction'] = (authored or lesson_text(lesson, 'Заполните пропуск.', 'Fill in the blank.')) + remainder
+            question['web_instruction'] = (authored or gettext("Заполните пропуск.")) + remainder
         if row.get('exact_answer') is True or not completed_blank_answers(row, key):
             continue
         if question.get('web_grammar_forms') and question['prompt'] == 'I ___ a student.':
-            question['web_instruction'] = lesson_text(lesson, 'Заполните пропуск правильной формой be.',
-                                                      'Fill in the blank with the correct form of be.') + remainder
+            question['web_instruction'] = gettext("Заполните пропуск правильной формой be.") + remainder
         elif has_blank_format_conflict(row):
             short_instruction = question.get('web_instruction', question['instruction'])
-            prefix = lesson_text(lesson, 'Для краткого ответа:', 'For a short answer:')
+            prefix = gettext("Для краткого ответа:")
             if not short_instruction.casefold().startswith(prefix.casefold()):
                 question['web_instruction'] = prefix + ' ' + short_instruction
         word = question.get('web_answer_size') == 'word' and isinstance(key, str) and (
             len(normalize_completed_blank(key).split()) == 1
         )
         question['web_answer_format'] = (
-            lesson_text(lesson, 'Введите одно слово или предложение целиком.', 'Enter one word or the full sentence.')
+            gettext("Введите одно слово или предложение целиком.")
             if word else
-            lesson_text(lesson, 'Можно ввести пропущенную часть или предложение целиком.',
-                        'Enter the missing part or the full sentence.')
+            gettext("Можно ввести пропущенную часть или предложение целиком.")
         )
 
 
@@ -347,8 +358,8 @@ def practice_document(lesson_id):
         lesson = learner_lesson(Lessons.query.get(lesson_id))
         rows = help_rows(lesson)
         help_prefixes = (
-            lesson_text(lesson, 'Слова для перевода: ', 'Word bank: '),
-            lesson_text(lesson, 'Подсказка: ', 'Hint: '),
+            gettext("Слова для перевода: "),
+            gettext("Подсказка: "),
         )
         for question in value["lesson"]["questions"]:
             row = rows[int(question["id"])]

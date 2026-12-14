@@ -1,6 +1,7 @@
 """Authenticated web fallback for the same verified deletion flow as iOS."""
 
 from flask import abort, flash, make_response, redirect, render_template, request, session, url_for
+from flask_babel import gettext
 from flask_login import current_user, login_required
 
 from app import limiter
@@ -44,19 +45,19 @@ def register_account_deletion_web(blueprint):
                     )
                     session.pop(key, None)
                     flash(
-                        "Заявка подтверждена. Администратор продолжит обработку; исходные сроки сохраняются.", "success"
+                        gettext("Заявка подтверждена. Администратор продолжит обработку; исходные сроки сохраняются."), "success"
                     )
                     return redirect(url_for("auth.account_deletion"))
                 elif action == "cancel":
                     cancel_request(user, request.form.get("request_id"))
                     session.pop(key, None)
-                    flash("Заявка отменена. Аккаунт сохранён.", "success")
+                    flash(gettext("Заявка отменена. Аккаунт сохранён."), "success")
                     return redirect(url_for("auth.account_deletion"))
                 else:
-                    raise AuthProblem("invalid_input", "Выбери действие для заявки.")
+                    raise AuthProblem("invalid_input", gettext("Выбери действие для заявки."))
             except AuthProblem as problem:
                 db.session.rollback()
-                error, status = problem.message, problem.status
+                error, status = gettext(problem.message), problem.status
                 if problem.code == "challenge_expired":
                     session.pop(key, None)
                     challenge = None

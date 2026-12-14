@@ -4,7 +4,7 @@
 
 {% block account_action %}
 <button type="button" class="acct-button acct-button--primary" id="feedback-fab-mirror">
-    <i class="fas fa-plus" aria-hidden="true"></i> Новое
+    <i class="fas fa-plus" aria-hidden="true"></i> {{ _("Новое") }}
 </button>
 {% endblock %}
 
@@ -17,14 +17,14 @@
     </div>
     <p class="acct-wrap">{{ fb.message[:160] }}{% if fb.message|length > 160 %}…{% endif %}</p>
     <div class="acct-row acct-spread">
-        <small>{{ fb.updated_at.strftime('%d.%m.%Y %H:%M') }}</small>
-        {% if fb.replies %}<small>Ответы: {{ fb.replies|length }}</small>{% endif %}
+        <small>{{ fb.updated_at|local_datetime }}</small>
+        {% if fb.replies %}<small>{{ _("Ответы:") }} {{ fb.replies|length }}</small>{% endif %}
     </div>
 </section>
 {% else %}
 <section class="acct-card">
-    <h2>Вы ещё не отправляли обращений</h2>
-    <p>Нажмите «Новое», чтобы сообщить об ошибке, поделиться идеей или задать вопрос.</p>
+    <h2>{{ _("Вы ещё не отправляли обращений") }}</h2>
+    <p>{{ _("Нажмите «Новое», чтобы сообщить об ошибке, поделиться идеей или задать вопрос.") }}</p>
 </section>
 {% endfor %}
 <script nonce="{{ csp_nonce }}">

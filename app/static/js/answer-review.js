@@ -54,7 +54,7 @@
             media.addEventListener('error', () => {
               if (active !== playback) return;
               stop();
-              status.textContent = 'Не удалось воспроизвести запись.';
+              status.textContent = (window.I18N?.answer_review_i_could_not_reproduce_the_record || "Не удалось воспроизвести запись.");
             }, {once: true});
             return;
           } catch (error) {
@@ -63,7 +63,7 @@
           }
         }
         stop();
-        status.textContent = 'Не удалось воспроизвести запись. Попробуйте ещё раз.';
+        status.textContent = (window.I18N?.answer_review_i_could_not_play_the_record || "Не удалось воспроизвести запись. Попробуйте ещё раз.");
       });
     }
     return {bind, stop};
@@ -73,7 +73,7 @@
     if (!rows.length) return null;
     const details = node('details', 'answer-review');
     const summary = node('summary', 'answer-review__heading');
-    summary.append(icon('clipboard-list'), node('span', null, 'Разбор ответов'), icon('chevron-down'));
+    summary.append(icon('clipboard-list'), node('span', null, (window.I18N?.guided_practice_understanding_of_answers || "Разбор ответов")), icon('chevron-down'));
     details.append(summary);
     const counts = rows.filter(row => row.rank > 1).length;
     const filters = node('div', 'answer-review__filters');
@@ -91,7 +91,7 @@
       header.append(sentence);
       if (row.audio?.some(Boolean)) {
         const sound = node('button', 'answer-review__audio');
-        const label = 'Прослушать запись к заданию ' + (list.childElementCount + 1);
+        const label = (window.I18N?.answer_review_listening_to_the_task_record || "Прослушать запись к заданию") + " " + (list.childElementCount + 1);
         sound.setAttribute('aria-label', label);
         sound.setAttribute('aria-pressed', 'false');
         sound.type = 'button';
@@ -110,11 +110,11 @@
           answers.append(node('s', null, value));
         });
         if (row.accepted) answers.append(' → ', node('strong', null, row.accepted));
-        history.append(node('p', 'answer-review__history-label', row.wrong.length === 1 ? 'Первый ответ' : 'История ответов'), answers);
+        history.append(node('p', 'answer-review__history-label', row.wrong.length === 1 ? (window.I18N?.answer_review_the_first_answer || "Первый ответ") : (window.I18N?.answer_review_history_of_answers || "История ответов")), answers);
         item.append(history);
       }
-      const status = row.rank === 1 ? 'Верно с первого раза'
-        : row.rank > 1 ? `Исправлено ${row.rank === 2 ? 'со' : 'с'} ${row.rank}-й попытки` : row.status;
+      const status = row.rank === 1 ? (window.I18N?.guided_practice_true_from_the_first_time || "Верно с первого раза")
+        : row.rank > 1 ? (((window.I18N?.answer_review_corrected_attempts || "Исправлено {value1} {rank}-й попытки")).replace(/\{(\w+)\}/g, (_, name) => ({value1: row.rank === 2 ? 'со' : 'с', rank: row.rank})[name] ?? _)) : row.status;
       if (status) {
         const verdict = node('p', row.rank ? 'answer-review__success' : 'answer-review__status');
         if (row.rank) verdict.append(icon('check-circle'));
@@ -123,9 +123,9 @@
       }
       list.append(item);
     }
-    const empty = node('p', 'answer-review__empty', 'Исправленных заданий нет.');
+    const empty = node('p', 'answer-review__empty', (window.I18N?.answer_review_no_fixed_tasks || "Исправленных заданий нет."));
     empty.hidden = true;
-    for (const [label, count, corrected] of [['Все', rows.length, false], ['Исправленные', counts, true]]) {
+    for (const [label, count, corrected] of [[(window.I18N?.answer_review_all || "Все"), rows.length, false], [(window.I18N?.answer_review_corrected || "Исправленные"), counts, true]]) {
       const filter = node('button', 'answer-review__filter', `${label} · ${count}`);
       filter.type = 'button';
       filter.setAttribute('aria-pressed', String(!corrected));

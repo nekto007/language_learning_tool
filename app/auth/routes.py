@@ -2,6 +2,7 @@ import logging
 import secrets
 from datetime import datetime, timezone
 
+from flask_babel import gettext
 from flask import Blueprint, Response, current_app, flash, make_response, redirect, render_template, request, url_for
 from flask_babel import lazy_gettext as _l
 from flask_login import current_user, login_required, login_user, logout_user
@@ -227,8 +228,8 @@ def reset_request():
                 logger.warning('Password reset email submission failed user_id=%s', user.id)
 
         # Keep the public response identical even when SMTP rejects submission.
-        flash('Если этот email зарегистрирован, ищите инструкцию по сбросу пароля в почте. '
-              'Если письма нет, проверьте «Спам» или повторите запрос позже.', 'info')
+        flash(gettext('Если этот email зарегистрирован, ищите инструкцию по сбросу пароля в почте. '
+              'Если письма нет, проверьте «Спам» или повторите запрос позже.'), 'info')
 
         return redirect(url_for('auth.login', **auth_context))
 
@@ -244,12 +245,12 @@ def reset_password(token):
 
     user_id = verify_reset_token(token)
     if user_id is None:
-        flash('Недействительная или истекшая ссылка для сброса пароля', 'warning')
+        flash(gettext('Недействительная или истекшая ссылка для сброса пароля'), 'warning')
         return redirect(url_for('auth.reset_request', **auth_context))
 
     user = User.query.get(user_id)
     if not user:
-        flash('Пользователь не найден', 'danger')
+        flash(gettext('Пользователь не найден'), 'danger')
         return redirect(url_for('auth.reset_request', **auth_context))
 
     form = ResetPasswordForm()
@@ -262,7 +263,7 @@ def reset_password(token):
             token_hash=token_hash, used_at=None
         ).update({'used_at': datetime.now(timezone.utc)})
         if rows_updated == 0:
-            flash('Недействительная или истекшая ссылка для сброса пароля', 'warning')
+            flash(gettext('Недействительная или истекшая ссылка для сброса пароля'), 'warning')
             return redirect(url_for('auth.reset_request', **auth_context))
 
         # Generate a new salt
@@ -272,7 +273,7 @@ def reset_password(token):
         db.session.commit()
         # Drop stale browser/remember state; password reset never signs in.
         logout_user()
-        flash('Ваш пароль был обновлен! Теперь вы можете войти с новым паролем.', 'success')
+        flash(gettext('Ваш пароль был обновлен! Теперь вы можете войти с новым паролем.'), 'success')
         return redirect(url_for('auth.login', **auth_context))
 
     return render_template('auth/reset_password.html', form=form, auth_context=auth_context)
@@ -297,7 +298,7 @@ def login():
 
         if user and user.check_password(form.password.data):
             if not user.is_active:
-                flash('Ваша учетная запись неактивна. Пожалуйста, обратитесь к администратору.', 'danger')
+                flash(gettext('Ваша учетная запись неактивна. Пожалуйста, обратитесь к администратору.'), 'danger')
                 return render_template('auth/login.html', form=form, auth_context=auth_context, next_url=next_url)
 
             login_user(user, remember=form.remember_me.data)
@@ -458,7 +459,7 @@ def register():
                 },
             )
 
-            flash('Добро пожаловать! Ваш аккаунт создан.', 'success')
+            flash(gettext('Добро пожаловать! Ваш аккаунт создан.'), 'success')
             resp = redirect(url_for('onboarding.wizard', next=next_url) if next_url else url_for('onboarding.wizard'))
             resp.delete_cookie('ref')
             return resp
@@ -473,7 +474,7 @@ def register():
             if constraint == 'users_email_key':
                 record_signup_failure('web', ['email_taken'])
                 learner_count = User.query.filter_by(active=True).count()
-                flash('Этот email уже зарегистрирован. Попробуйте войти.', 'danger')
+                flash(gettext('Этот email уже зарегистрирован. Попробуйте войти.'), 'danger')
                 return render_template('auth/register.html', form=form,
                                        learner_count=learner_count,
                                        level_param=level_param,
@@ -481,12 +482,12 @@ def register():
                                        ref_param=ref_param, auth_context=auth_context, next_url=next_url), 400
             record_signup_failure('web', ['username_taken' if constraint == 'users_username_key' else 'other'])
             logger.error("Registration IntegrityError")
-            flash('Регистрация не удалась. Попробуйте позже.', 'danger')
+            flash(gettext('Регистрация не удалась. Попробуйте позже.'), 'danger')
         except SQLAlchemyError:
             db.session.rollback()
             record_signup_failure('web', ['other'])
             logger.error("Registration failed")
-            flash('Регистрация не удалась. Попробуйте позже.', 'danger')
+            flash(gettext('Регистрация не удалась. Попробуйте позже.'), 'danger')
     elif request.method == 'POST':
         record_signup_failure('web', form.signup_failure_codes())
 
@@ -504,7 +505,7 @@ def register():
 @login_required
 def logout():
     logout_user()
-    flash('Вы вышли из системы.', 'info')
+    flash(gettext('Вы вышли из системы.'), 'info')
     return redirect(url_for('auth.login'))
 
 
@@ -618,11 +619,11 @@ def profile_update():
 
     try:
         db.session.commit()
-        flash('Настройки сохранены.', 'success')
+        flash(gettext('Настройки сохранены.'), 'success')
     except SQLAlchemyError:
         logger.exception("Failed to save profile settings for user %s", current_user.id)
         db.session.rollback()
-        flash('Ошибка при сохранении настроек.', 'danger')
+        flash(gettext('Ошибка при сохранении настроек.'), 'danger')
 
     if section in {'settings', 'notifications'} and request.form.get('return_to') == 'settings':
         return redirect(url_for('study.settings'))
@@ -649,11 +650,11 @@ def change_password() -> str | Response:
         # POST without the field (JS off, direct request) would raise TypeError
         # and 500 instead of reporting a wrong password.
         if not current_user.check_password(current_password or ''):
-            password_errors['current_password'] = ['Текущий пароль неверен.']
+            password_errors['current_password'] = [gettext('Текущий пароль неверен.')]
         elif new_password != confirm_password:
-            password_errors['confirm_password'] = ['Новые пароли не совпадают.']
+            password_errors['confirm_password'] = [gettext('Новые пароли не совпадают.')]
         elif not is_strong:
-            password_errors['new_password'] = strength_errors
+            password_errors['new_password'] = [gettext(message) for message in strength_errors]
         else:
             current_user.set_password(new_password)
             try:
@@ -663,12 +664,12 @@ def change_password() -> str | Response:
                 user = current_user._get_current_object()
                 logout_user()
                 login_user(user, remember=False, fresh=True)
-                flash('Пароль изменен успешно.', 'success')
+                flash(gettext('Пароль изменен успешно.'), 'success')
                 return redirect(url_for('auth.profile'))
             except SQLAlchemyError:
                 logger.exception("Failed to change password for user %s", current_user.id)
                 db.session.rollback()
-                flash('Ошибка при изменении пароля.', 'danger')
+                flash(gettext('Ошибка при изменении пароля.'), 'danger')
 
     return render_template('auth/change_password.html', password_errors=password_errors)
 

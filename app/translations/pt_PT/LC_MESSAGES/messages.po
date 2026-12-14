@@ -1,0 +1,1593 @@
+# Portuguese (Portugal) translations for LLT English.
+# Copyright (C) 2025 LLT English
+# This file is distributed under the same license as the LLT English
+# project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2025.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: LLT English VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2025-04-11 14:03+0300\n"
+"PO-Revision-Date: 2025-05-12 16:59+0300\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: pt_PT\n"
+"Language-Team: pt_PT <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.17.0\n"
+
+#: app/templates/landing/index.html:321
+msgid ""
+".\n"
+"            По вопросам о приложении доступна"
+msgstr "Aplicaçãos disponíveis"
+
+#: app/templates/auth/account_deletion.html:35
+msgid ". Введи шесть цифр из письма."
+msgstr "Introduz seis dígitos da carta."
+
+#: app/templates/components/_cabinet_ui_i18n.html:35
+msgid ": введите целое число"
+msgstr "Introduz o número inteiro"
+
+msgid "Active Users"
+msgstr "Utilizadors ativos"
+
+msgid "Ban User"
+msgstr "Proibido utilizador"
+
+msgid "Browse Files"
+msgstr "Browse ficheiros"
+
+msgid "Choose..."
+msgstr "Escolhe..."
+
+#: app/auth/forms.py:86
+msgid "Confirm New Password"
+msgstr "Confirmando a nova palavra-passe"
+
+#: app/auth/forms.py:23
+msgid "Confirm Password"
+msgstr "Confirmar palavra-passe"
+
+#: app/curriculum/routes/lessons.py:3528
+msgid "Could not save feedback."
+msgstr "Não consigo guardar feedback."
+
+msgid "Delete User"
+msgstr "Eliminar utilizador"
+
+msgid "Drag and drop your file here or click to select"
+msgstr "Desligue e desligue o seu ficheiro aqui ou clique para selecionar"
+
+msgid "Edit User"
+msgstr "Edit utilizador"
+
+#: app/templates/books/edit_info.html:6
+#: app/templates/books/edit_info_with_cover.html:6
+#: app/templates/books/words.html:8
+msgid "English Learning App"
+msgstr "Aplicação de Aprendizagem Inglês"
+
+msgid "Enter a name for this bookmark"
+msgstr "Introduz um nome para este livro"
+
+#: app/templates/books/edit_info.html:48
+#: app/templates/books/edit_info_with_cover.html:51
+msgid "Enter book title"
+msgstr "Introduz o título do livro"
+
+msgid ""
+"Enter your email address and we will send you a link to reset your "
+"password."
+msgstr ""
+"Entre seu endereço de e-mail e nós lhe enviaremos um link para resetar "
+"sua palavra-passe."
+
+msgid "Failed to save your rating. Please try again."
+msgstr "Não conseguiu guardar a sua classificação, por favor tente novamente."
+
+msgid "Forgot password?"
+msgstr "Esqueceu a palavra-passe?"
+
+#: app/auth/routes.py:326
+msgid "Invalid email or password"
+msgstr "E-mail ou palavra-passe falha"
+
+msgid "Listen"
+msgstr "Ouve"
+
+msgid "Listen and Choose"
+msgstr "Ouve e escolha"
+
+msgid "Listen and Type"
+msgstr "Ouve e Tipo"
+
+#: app/auth/forms.py:82
+msgid "New Password"
+msgstr "Nova palavra-passe"
+
+msgid "New Users This Week"
+msgstr "Novos utilizadors nesta semana"
+
+msgid "No words studied yet. Start browsing the word list to begin learning!"
+msgstr ""
+"Não há palavras estudadas ainda. Começa a navegar na lista de palavras "
+"para começar a aprender!"
+
+#: app/auth/forms.py:13 app/auth/forms.py:21
+msgid "Password"
+msgstr "Palavra-passe"
+
+msgid ""
+"Paste the book content here. If you upload a file, this field will be "
+"filled with its content."
+msgstr ""
+"Se você carregar um ficheiro, este campo será preenchido com o seu "
+"conteúdo."
+
+msgid "Please enter and confirm your new password."
+msgstr "Por favor, entre e confirme a sua nova palavra-passe."
+
+msgid "Preserve the original formatting from the source file."
+msgstr "Preserve o formato original do ficheiro fonte."
+
+#: app/templates/books/details.html:403
+msgid "Recommended size is 400x600 pixels. Max file size: 5MB."
+msgstr "O tamanho recomendado é 400x600 pixels. tamanho máximo do ficheiro: 5MB."
+
+#: app/auth/forms.py:14
+msgid "Remember Me"
+msgstr "Lembrar-me"
+
+msgid "Remember your password?"
+msgstr "Lembra-se da sua palavra-passe?"
+
+msgid "Save Bookmark"
+msgstr "Guarda o Bookmark"
+
+msgid "Save Changes"
+msgstr "Guarda as mudanças"
+
+msgid "Search by username or email"
+msgstr "Pesquisa por nome de utilizador ou email"
+
+msgid "Select All"
+msgstr "Escolhe tudo"
+
+#: app/templates/books/details.html:401
+msgid "Select Image File"
+msgstr "Seleciona ficheiro de imagem"
+
+msgid "Select the language level of this book (CEFR scale)"
+msgstr "Seleciona o nível de língua deste livro ( CEFR escala)"
+
+#: app/templates/books/edit_info.html:89
+#: app/templates/books/edit_info_with_cover.html:86
+msgid "Select the language level of this book according to the CEFR scale."
+msgstr "Seleciona o nível de língua deste livro de acordo com a escala CEFR."
+
+msgid "Select..."
+msgstr "Escolhe..."
+
+msgid "Set New Password"
+msgstr "Crie uma nova palavra-passe"
+
+msgid "Start Learning"
+msgstr "Começa a Aprender"
+
+msgid ""
+"Start adding words to your study collection to see personalized "
+"recommendations."
+msgstr ""
+"Começa a adicionar palavras à sua coleção de estudos para ver "
+"recomendações personalizadas."
+
+msgid "Take Another Quiz"
+msgstr "Faz mais um quiz"
+
+msgid "Take Quiz"
+msgstr "Faz o Quiz"
+
+msgid ""
+"This app uses an enhanced SM-2 spaced repetition algorithm (similar to "
+"Anki) to help you efficiently memorize vocabulary. The system adjusts the"
+" interval between reviews based on how well you know each word."
+msgstr ""
+"Este aplicação usa um algoritmo de repetição de SM-2 espaçado (similar a "
+"Anki ) para ajudá-lo a memorizar eficientemente o vocabulário."
+
+msgid ""
+"This application uses a spaced repetition system (SRS) similar to Anki to"
+" help you learn vocabulary efficiently."
+msgstr ""
+"Este aplicação usa um sistema de repetição espacial ( SRS ) semelhante ao"
+" Anki para ajudá-lo a aprender vocabulário de forma eficiente."
+
+msgid ""
+"Today's study limit has been reached. There are still new cards, but the "
+"daily limit is exhausted. You can increase the limit in the settings, but"
+" please keep in mind that the more new cards you see, the more you'll "
+"need to review in the near future."
+msgstr ""
+"Podes aumentar o limite nas configurações, mas por favor tenha em mente "
+"que quanto mais novos cartões você vê, mais você precisará revisar no "
+"futuro próximo."
+
+msgid "Try again!"
+msgstr "Tenta novamente!"
+
+msgid "Type your answer here..."
+msgstr "Faz a sua resposta aqui..."
+
+msgid "Unban User"
+msgstr "Utilizador Infinito"
+
+#: app/books/forms.py:32
+msgid "Upload Book File"
+msgstr "Carregar ficheiro de livro"
+
+msgid ""
+"Upload a text file with the book content. The file will overwrite any "
+"existing content."
+msgstr ""
+"Carregar um ficheiro de texto com o conteúdo do livro.O ficheiro irá "
+"escrever qualquer conteúdo existente."
+
+msgid "User"
+msgstr "Utilizador"
+
+msgid "User Details"
+msgstr "Detalhes do utilizador"
+
+msgid "User Progress"
+msgstr "Progresso do utilizador"
+
+#: app/auth/forms.py:19
+msgid "Username"
+msgstr "Nome de utilizador"
+
+#: app/auth/forms.py:49
+msgid "Username already in use."
+msgstr "Nome de utilizador já em uso."
+
+msgid "Username already taken"
+msgstr "Nome de utilizador já tomado"
+
+#: app/auth/forms.py:12
+msgid "Username or Email"
+msgstr "Nome de utilizador ou e-mail"
+
+msgid "Users Management"
+msgstr "Gestão de Utilizadors"
+
+msgid ""
+"You have not completed any study sessions yet. Start studying to see your"
+" progress!"
+msgstr ""
+"Você ainda não completou sessões de estudo. começa a estudar para ver o "
+"teu progresso!"
+
+msgid ""
+"You're making good progress! Continue regular reviews and gradually add "
+"new words to your collection."
+msgstr ""
+"Continua com revisões regulares e gradualmente adicione novas palavras à "
+"sua coleção."
+
+#: app/feedback/routes.py:384
+msgid "could not save dismissal"
+msgstr "não podia guardar a demissão"
+
+#: app/feedback/routes.py:264
+msgid "could not save feedback"
+msgstr "não consegue guardar feedback"
+
+#: app/feedback/routes.py:419
+msgid "could not save reply"
+msgstr "não consegui guardar resposta"
+
+#: app/feedback/routes.py:355
+msgid "could not save survey"
+msgstr "não conseguiu guardar a pesquisa"
+
+#: app/study/api_routes.py:942 app/study/api_routes.py:966
+msgid "word is not in the user SRS"
+msgstr "a palavra não está no utilizador SRS"
+
+#: app/utils/password_validator.py:57
+msgid "Адрес email и пароль должны различаться"
+msgstr "O endereço de e-mail e a palavra-passe devem ser diferentes"
+
+#: app/templates/components/_lesson_ui_i18n.html:141
+msgid "Аккаунт изменился. Открой план заново."
+msgstr "A tua conta mudou, abra o plano novamente."
+
+#: app/curriculum/routes/guided_practice.py:115
+#: app/templates/components/_public_ui_i18n.html:18
+msgid "Аккаунт изменился. Открой страницу снова."
+msgstr "A tua conta mudou, abra a página novamente."
+
+#: app/templates/curriculum/lessons/quiz.html:1718
+msgid "Аудиофайл не найден. Убедитесь, что файл существует в /static/audio/"
+msgstr "Verifica se o ficheiro está em /static/audio/"
+
+#: app/templates/landing/index.html:320
+msgid ""
+"В приложении можно по желанию войти через Google, чтобы создать или "
+"открыть свой учебный аккаунт.\n"
+"            Для входа используются идентификатор Google-аккаунта и "
+"подтверждённый адрес почты.\n"
+"            Администратор сайта может отдельно подключить Google Search "
+"Console только для чтения статистики\n"
+"            поиска и улучшения учебных страниц. Учащимся этот доступ "
+"предоставлять не требуется."
+msgstr ""
+"O aplicação pode entrar através do Google para criar ou abrir tua conta "
+"de aprendizagem. Para entrar, o ID de conta Google e o endereço de "
+"correio confirmado são usados. O administrador do site pode conectar "
+"separadamente o Google Search Console apenas para ler as estatísticas de "
+"pesquisa e melhorar as páginas de aprendizagem."
+
+#: app/auth/routes.py:276
+msgid "Ваш пароль был обновлен! Теперь вы можете войти с новым паролем."
+msgstr ""
+"Sua palavra-passe foi atualizada! Agora podes entrar com uma nova "
+"palavra-passe."
+
+#: app/templates/components/_lesson_ui_i18n.html:435
+msgid ""
+"Ваши ответы остались в предыдущем черновике. Вы можете посмотреть их "
+"перед началом нового теста."
+msgstr ""
+"As respostas permaneceram na faixa anterior. podes assistir antes de "
+"começar um novo teste."
+
+#: app/templates/auth/reset_request.html:36
+msgid "Введите email для получения ссылки"
+msgstr "Escreve um e-mail para receber um link"
+
+#: app/templates/auth/reset_request.html:53
+msgid "Введите email."
+msgstr "Introduz o email."
+
+#: app/templates/curriculum/lessons/final_test.html:228
+#: app/templates/curriculum/lessons/quiz.html:380
+#: app/templates/curriculum/lessons/text.html:466
+msgid "Введите ваш ответ..."
+msgstr "Escreve a sua resposta..."
+
+#: app/templates/auth/reset_password.html:36
+msgid "Введите и подтвердите новый пароль"
+msgstr "Escreve e confirme a nova palavra-passe"
+
+#: app/templates/auth/login.html:55
+msgid "Введите имя пользователя или email"
+msgstr "Escreve o nome de utilizador ou email"
+
+#: app/templates/auth/reset_request.html:54
+msgid "Введите корректный email."
+msgstr "Escreve o email correto."
+
+#: app/study/routes.py:1323
+msgid "Введите название списка"
+msgstr "Escreve o nome da lista"
+
+#: app/templates/auth/reset_password.html:61
+msgid "Введите новый пароль."
+msgstr "Escreve uma nova palavra-passe."
+
+#: app/curriculum/routes/guided_practice.py:243
+msgid "Введите одно слово или предложение целиком."
+msgstr "Escreve uma palavra ou uma proposta inteira."
+
+#: app/templates/components/_lesson_ui_i18n.html:188
+msgid "Введите ответ"
+msgstr "Escreve a resposta"
+
+#: app/templates/curriculum/lessons/final_test.html:267
+#: app/templates/curriculum/lessons/quiz.html:479
+msgid "Введите преобразованное предложение..."
+msgstr "Faz uma proposta transformada..."
+
+#: app/templates/components/_flashcard_session.html:132
+msgid "Вернитесь завтра, чтобы повторить изученные слова."
+msgstr "Volta amanhã para repetir as palavras aprendidas."
+
+#: app/templates/curriculum/lessons/text.html:20
+msgid ""
+"Внимательно прочитайте текст. Вы можете использовать встроенный словарь "
+"для незнакомых слов."
+msgstr ""
+"Leia atentamente o texto. Podes usar um dicionário incorporado para "
+"palavras desconhecidas."
+
+#: app/templates/components/_lesson_ui_i18n.html:394
+msgid "Возвращайтесь к заданиям до отправки теста."
+msgstr "Volta às tarefas antes de enviar o teste."
+
+#: app/templates/curriculum/lessons/text.html:319
+msgid "Воспроизвести фразу"
+msgstr "Repete a frase"
+
+#: app/templates/auth/reset_request.html:8
+#: app/templates/auth/reset_request.html:14
+msgid ""
+"Восстановите доступ к LLT English: укажите email, и мы отправим ссылку "
+"для сброса пароля."
+msgstr ""
+"Recuperar o acesso ao LLT English : indicar um e-mail e nós enviaremos um"
+" link para remover a palavra-passe."
+
+#: app/templates/auth/reset_request.html:69
+msgid "Вспомнили пароль?"
+msgstr "Lembra a palavra-passe?"
+
+#: app/templates/components/_lesson_ui_i18n.html:77
+msgid "Вспомните перевод на русский."
+msgstr "Tenta lembrar da tradução."
+
+#: app/templates/components/_lesson_ui_i18n.html:78
+msgid "Вспомните, как это сказать по-английски."
+msgstr "Tenta lembrar de como se diz em inglês."
+
+#: app/templates/curriculum/lessons/writing_prompt.html:111
+msgid "Вставить шаблон в поле"
+msgstr "Introduz um modelo no campo"
+
+#: app/templates/partials/unified_daily_plan.html:625
+msgid "Вы занимаетесь уже две недели. Ответите на три коротких вопроса?"
+msgstr "Já está trabalhando há duas semanas. responde a três perguntas curtas?"
+
+#: app/templates/auth/profile.html:89
+msgid "Вы можете подать заявку на удаление аккаунта и данных."
+msgstr "Podes solicitar a remoção da conta e dos dados."
+
+#: app/templates/curriculum/lessons/vocabulary.html:191
+msgid "Вы уже знали это выражение?"
+msgstr "Já conheceu essa expressão?"
+
+#: app/templates/curriculum/lessons/vocabulary.html:191
+msgid "Вы уже знали это слово?"
+msgstr "Já conhecia essa palavra?"
+
+#: app/templates/components/_flashcard_session.html:108
+msgid "Вы уже изучили"
+msgstr "Já estudou"
+
+#: app/auth/account_deletion_web.py:57
+msgid "Выбери действие для заявки."
+msgstr "Seleciona uma ação para o pedido."
+
+#: app/templates/components/_today_header.html:9
+msgid "Выбери доступное занятие ниже."
+msgstr "Escolhe o curso disponível abaixo."
+
+#: app/onboarding/placement_routes.py:45
+#: app/templates/components/_public_ui_i18n.html:20
+msgid "Выбери один из предложенных вариантов."
+msgstr "Escolhe uma das opções propostas."
+
+#: app/templates/onboarding/placement.html:38
+msgid "Выбери один ответ"
+msgstr "Escolhe uma resposta"
+
+#: app/templates/components/_lesson_ui_i18n.html:351
+msgid "Выбери ответ"
+msgstr "Escolhe a resposta"
+
+#: app/templates/components/_lesson_ui_i18n.html:218
+msgid "Выбери пару"
+msgstr "Escolhe um par"
+
+#: app/templates/onboarding/placement.html:13
+msgid "Выбери удобный вариант. Здесь можно ошибаться и отвечать «Не знаю»."
+msgstr "Aqui podes errar e responder \"Não sei\"."
+
+msgid "Выберите верный вариант"
+msgstr "Escolhe a opção certa"
+
+#: app/templates/components/_cabinet_ui_i18n.html:16
+msgid "Выберите категорию."
+msgstr "Escolhe uma categoria."
+
+#: app/templates/components/_lesson_ui_i18n.html:187
+msgid "Выберите ответ"
+msgstr "Escolhe a resposta"
+
+#: app/templates/components/_lesson_ui_i18n.html:199
+msgid "Выберите реплику ниже"
+msgstr "Escolhe a resposta abaixo"
+
+#: app/templates/curriculum/public_catalog.html:51
+msgid ""
+"Выберите свой уровень и начните обучение по структурированной программе "
+"от начального до продвинутого"
+msgstr ""
+"Escolhe o seu nível e comece a estudar em um programa estruturado, desde "
+"o inicial até o avançado"
+
+msgid "Выберите слова для изучения"
+msgstr "Escolhe as palavras para estudar"
+
+#: app/templates/landing/index.html:240
+msgid ""
+"Выберите удобный темп. Задача на старте — освоиться и вернуться к "
+"следующему занятию."
+msgstr ""
+"Escolhe um ritmo conveniente.A tarefa no início é conquistar e voltar "
+"para a próxima tarefa."
+
+#: app/templates/landing/index.html:201
+msgid "Выберите уровень"
+msgstr "Escolhe o nível"
+
+#: app/templates/onboarding/wizard.html:60
+msgid "Выберите уровень, чтобы сохранить его и продолжить обучение."
+msgstr "Escolhe um nível para mantê-lo e continuar a sua formação."
+
+#: app/templates/curriculum/lessons/quiz.html:442
+#: app/templates/curriculum/lessons/quiz.html:1473
+msgid "Выберите →"
+msgstr "Escolhe →"
+
+msgid "Выберите, как вы хотите изучать свои слова"
+msgstr "Escolhe como você quer aprender suas palavras"
+
+#: app/templates/onboarding/placement.html:22
+msgid "Выбрать быстрый тест"
+msgstr "Escolhe um teste rápido"
+
+#: app/templates/components/_lesson_i18n.html:46
+msgid "Выбрать в план"
+msgstr "Escolhe no plano"
+
+#: app/templates/partials/unified_daily_plan.html:597
+msgid "Выбрать дополнительное занятие"
+msgstr "Escolhe uma tarefa adicional"
+
+#: app/templates/components/_public_ui_i18n.html:31
+#: app/templates/onboarding/placement.html:64
+msgid "Выбрать другой вариант"
+msgstr "Escolhe outra opção"
+
+#: app/templates/onboarding/placement.html:51
+msgid "Выбрать другой тест"
+msgstr "Escolhe outro teste"
+
+#: app/templates/partials/unified_daily_plan.html:232
+msgid "Выбрать книгу"
+msgstr "Escolhe o livro"
+
+#: app/templates/words/dashboard_unified.html:35
+msgid "Выбрать книгу для чтения"
+msgstr "Escolhe um livro para ler"
+
+#: app/templates/onboarding/placement.html:26
+msgid "Выбрать подробный тест"
+msgstr "Escolhe um teste detalhado"
+
+#: app/templates/components/_public_ui_i18n.html:41
+msgid "Выбрать уровень"
+msgstr "Escolhe o nível"
+
+#: app/templates/onboarding/placement.html:64
+msgid "Выбрать уровень самостоятельно"
+msgstr "Escolhe o nível sozinho"
+
+#: app/templates/onboarding/placement.html:51
+msgid "Выбрать этот уровень"
+msgstr "Escolhe esse nível"
+
+#: app/templates/components/_lesson_ui_i18n.html:390
+msgid "Выполняйте задания в комфортном темпе."
+msgstr "Faz tarefas em um ritmo confortável."
+
+msgid "Выучите 5 новых слов"
+msgstr "Aprende 5 novas palavras"
+
+#: app/templates/landing/index.html:40 app/templates/landing/index.html:270
+msgid ""
+"Да, платформа адаптирована для мобильных устройств. Также есть "
+"Telegram-бот для повторения слов и отслеживания прогресса."
+msgstr ""
+"Sim, o site funciona em dispositivos móveis. Você também pode usar o bot "
+"do Telegram para revisar palavras e acompanhar o teu progresso."
+
+#: app/templates/landing/index.html:244
+msgid "Дальше — в своём темпе"
+msgstr "Continua no seu ritmo"
+
+#: app/templates/components/_lesson_ui_i18n.html:275
+msgid "Диктант проверен. Можете просмотреть свои ответы."
+msgstr "O ditador foi verificado. podes ver suas respostas."
+
+#: app/templates/components/_lesson_ui_i18n.html:332
+#, python-brace-format, python-format
+msgid ""
+"Для зачёта — {passing_score}%%. Ответь на все вопросы. После проверки "
+"каждого ответа можно идти дальше. Результат — по первым ответам."
+msgstr ""
+"Para a conta - {passing_score}%%. responder a todas as perguntas. Após a "
+"verificação de cada resposta, podes continuar."
+
+#: app/auth/routes.py:462
+msgid "Добро пожаловать! Ваш аккаунт создан."
+msgstr "Bem-vindo! a tua conta foi criada."
+
+#: app/auth/routes.py:231
+msgid ""
+"Если этот email зарегистрирован, ищите инструкцию по сбросу пароля в "
+"почте. Если письма нет, проверьте «Спам» или повторите запрос позже."
+msgstr ""
+"Se este e-mail for registado, procure as instruções de remoção de "
+"palavra-passe no e-mail. Se o e-mail não for enviado, verifique o spam ou"
+" repita a solicitação mais tarde."
+
+#: app/templates/auth/login.html:85
+msgid "Забыли пароль?"
+msgstr "Esqueceu a palavra-passe?"
+
+#: app/templates/partials/unified_daily_plan.html:604
+msgid "Завершите настройку ниже, чтобы получить план дня."
+msgstr "Faz a configuração abaixo para obter um plano de dia."
+
+#: app/templates/curriculum/lessons/text.html:505
+msgid "Завершите чекпоинты выше, чтобы отметить урок как завершённый"
+msgstr "Completa os pontos acima para marcar a lição como concluída"
+
+#: app/templates/curriculum/lessons/writing_prompt.html:274
+msgid "Задание обновилось. Начат новый черновик; предыдущий текст доступен ниже."
+msgstr ""
+"A tarefa foi atualizada. Começa um novo bloco; o texto anterior está "
+"disponível abaixo."
+
+#: app/templates/components/_lesson_ui_i18n.html:425
+msgid "Заполните оставшиеся ответы перед отправкой теста."
+msgstr "Preenche as respostas restantes antes de enviar o teste."
+
+#: app/templates/curriculum/lessons/writing_prompt.html:477
+msgid "Заполните оставшиеся поля шаблона."
+msgstr "Preenche os campos restantes do modelo."
+
+#: app/curriculum/routes/guided_practice.py:233
+msgid "Заполните пропуск правильной формой be."
+msgstr "Preenche o passaporte com a forma correta."
+
+#: app/curriculum/routes/guided_practice.py:229
+msgid "Заполните пропуск."
+msgstr "Preenche o passaporte."
+
+#: app/templates/partials/unified_daily_plan.html:970
+msgid "Заполните хотя бы одно поле."
+msgstr "Preenche pelo menos um campo."
+
+#: app/templates/curriculum/lessons/text.html:496
+msgid ""
+"Запустите плеер и прослушайте не меньше половины диалога — после этого "
+"чекбокс станет доступен."
+msgstr ""
+"Começa o jogador e ouça pelo menos a metade do diálogo - depois o "
+"checkbox estará disponível."
+
+#: app/templates/auth/register.html:118 app/templates/landing/index.html:83
+msgid "Зарегистрироваться"
+msgstr "Registar-se"
+
+#: app/templates/auth/login.html:94
+msgid "Зарегистрируйтесь"
+msgstr "Regista-te"
+
+#: app/templates/auth/account_deletion.html:9
+msgid ""
+"Заявка относится к одному аккаунту на сайте и в приложении. Администратор"
+" удалит его с 7-го по 14-й день после подтверждённой заявки. До "
+"фактического удаления её можно отменить."
+msgstr ""
+"A solicitação se refere a uma única conta no site e no aplicação. o "
+"administrador a removerá do dia 7 ao dia 14 após a solicitação "
+"confirmada. até a remoção efetiva pode ser cancelada."
+
+#: app/templates/auth/change_password.html:3 app/templates/auth/profile.html:85
+msgid "Изменить пароль"
+msgstr "Mude a palavra-passe"
+
+#: app/templates/auth/profile.html:8
+msgid "Имя пользователя"
+msgstr "Nome de utilizador"
+
+msgid "Используйте интервальное повторение для достижения лучших результатов"
+msgstr "Usa a repetição intervalo para obter melhores resultados"
+
+#: app/templates/components/_lesson_ui_i18n.html:352
+msgid "Используйте конструкцию:"
+msgstr "Usa a estrutura:"
+
+#: app/templates/landing/index.html:43 app/templates/landing/index.html:273
+msgid "Как отслеживать свой прогресс?"
+msgstr "Como acompanhar o teu progresso?"
+
+#: app/templates/components/_flashcard_session.html:457
+msgid ""
+"Карточки покажутся снова с начала. Лучший результат урока и ваш прогресс "
+"по словам в SRS сохранятся."
+msgstr ""
+"O melhor resultado da lição e o teu progresso, segundo as palavras, em "
+"SRS permanecerá."
+
+#: app/templates/curriculum/lessons/final_test.html:346
+msgid "Кликайте на слова для составления предложения"
+msgstr "Clica nas palavras para fazer uma proposta"
+
+#: app/templates/components/_lesson_ui_i18n.html:140
+msgid ""
+"Материал пока недоступен. Вернись к плану дня или попробуй открыть "
+"задание позже."
+msgstr ""
+"O material ainda não está disponível. Volta ao plano do dia ou tente "
+"abrir a tarefa mais tarde."
+
+#: app/templates/base.html:434
+msgid "Мобильная навигация"
+msgstr "Navegação no telemóvel"
+
+#: app/curriculum/routes/guided_practice.py:245
+msgid "Можно ввести пропущенную часть или предложение целиком."
+msgstr "Podes inserir uma parte perdida ou uma oferta inteira."
+
+#: app/templates/onboarding/wizard.html:107
+msgid "Можно выбрать несколько направлений"
+msgstr "Podes escolher várias direções"
+
+#: app/templates/components/_today_header.html:7
+msgid "Можно отдохнуть или продолжить по желанию."
+msgstr "Podes descansar ou continuar a desejar."
+
+#: app/templates/auth/profile.html:21
+msgid ""
+"Можно пройти быстрый подбор старта или подробную проверку знаний. "
+"Пройденные уроки сохранятся."
+msgstr ""
+"Podes passar por uma seleção rápida de início ou um exame detalhado de "
+"conhecimento. as lições passadas serão mantidas."
+
+#: app/templates/partials/unified_daily_plan.html:809
+msgid "Можно пропустить — день закроется и без этого."
+msgstr "Podes perder - o dia vai fechar sem isso."
+
+#: app/templates/landing/index.html:43 app/templates/landing/index.html:273
+msgid ""
+"На дашборде видна вся статистика: пройденные уроки, изученные слова, "
+"стрик дней, достижения и рейтинг."
+msgstr ""
+"No Dashboard, podes ver todas as estatísticas: as lições passadas, as "
+"palavras estudadas, os dias, as realizações e a classificação."
+
+#: app/templates/curriculum/lessons/text.html:255
+#: app/templates/curriculum/lessons/text.html:291
+msgid ""
+"Нажимайте на незнакомые слова для перевода. Постарайтесь понять "
+"содержание из контекста."
+msgstr ""
+"Clica em palavras desconhecidas para traduzir. tente entender o conteúdo "
+"do contexto."
+
+#: app/templates/components/_lesson_ui_i18n.html:480
+msgid "Нажимайте на слова в правильном порядке."
+msgstr "Carrega as palavras em ordem correta."
+
+#: app/templates/feedback/list.html:27
+msgid ""
+"Нажмите «Новое», чтобы сообщить об ошибке, поделиться идеей или задать "
+"вопрос."
+msgstr ""
+"Clica em \"Novo\" para notificar um erro, compartilhar uma ideia ou fazer"
+" uma pergunta."
+
+#: app/templates/partials/unified_daily_plan.html:516
+#: app/templates/partials/unified_daily_plan.html:777
+msgid "Начать"
+msgstr "Começa"
+
+#: app/templates/curriculum/public_catalog.html:78
+#: app/templates/landing/index.html:342
+msgid "Начать бесплатно"
+msgstr "Começa Grátis"
+
+#: app/templates/curriculum/lessons/quiz.html:263
+msgid "Начать викторину"
+msgstr "Começa a Vitória"
+
+#: app/templates/onboarding/placement.html:65
+msgid "Начать другой вариант"
+msgstr "Começa outra opção"
+
+#: app/templates/onboarding/placement.html:65
+msgid "Начать другой вариант?"
+msgstr "Começa outra opção?"
+
+#: app/templates/components/_flashcard_session.html:464
+#: app/templates/curriculum/lessons/quiz.html:243
+msgid "Начать заново"
+msgstr "Começa de novo"
+
+#: app/templates/components/_public_ui_i18n.html:30
+msgid "Начать короткую проверку"
+msgstr "Começa uma breve verificação"
+
+#: app/templates/components/_lesson_ui_i18n.html:399
+msgid "Начать новую попытку"
+msgstr "Começa uma nova tentativa"
+
+#: app/templates/components/_lesson_ui_i18n.html:470
+msgid "Начать новый тест"
+msgstr "Começa um novo teste"
+
+#: app/templates/base.html:296
+msgid "Начать повторение"
+msgstr "Começa a repetição"
+
+#: app/onboarding/study_start.py:97
+msgid "Начать следующее занятие"
+msgstr "Começa o próximo curso"
+
+#: app/templates/components/_lesson_ui_i18n.html:287
+msgid "Начать следующий модуль"
+msgstr "Começa o seguinte módulo"
+
+#: app/templates/components/_lesson_ui_i18n.html:339
+msgid "Начать сначала"
+msgstr "Começa primeiro"
+
+#: app/templates/components/_lesson_ui_i18n.html:333
+#: app/templates/curriculum/lessons/final_test.html:65
+msgid "Начать тест"
+msgstr "Começa o teste"
+
+msgid "Начните занятия"
+msgstr "Começa as aulas"
+
+msgid "Начните обучение, чтобы увидеть свой прогресс!"
+msgstr "Começa a estudar para ver o teu progresso!"
+
+#: app/templates/components/_study_start.html:14
+msgid "Начните с одного занятия. Остальной план можно посмотреть ниже."
+msgstr "Começa com uma aula. o resto pode ser visto abaixo."
+
+#: app/templates/landing/index.html:89
+msgid "Начните с одной фразы"
+msgstr "Começa com uma frase"
+
+#: app/templates/landing/index.html:7
+msgid ""
+"Начните с простых фраз и объяснений на русском. Попробуйте задание без "
+"регистрации, затем переходите к урокам A1–C1."
+msgstr ""
+"Começa com frases simples e explicações. Experimente um exercício sem se "
+"cadastrar e depois passe para as lições de A1 a C1."
+
+#: app/onboarding/routes.py:79
+msgid "Начните тест, чтобы отправить ответ."
+msgstr "Começa o teste para enviar uma resposta."
+
+#: app/templates/landing/index.html:328
+msgid "Начните учить английский прямо сейчас"
+msgstr "Começa a aprender inglês agora mesmo"
+
+#: app/templates/onboarding/placement.html:12
+msgid "Начнём с подходящего места"
+msgstr "Começa no lugar certo"
+
+#: app/templates/components/_public_ui_i18n.html:65
+msgid "Не получилось загрузить аудио. Повтори загрузку или продолжи тест позже."
+msgstr ""
+"Não conseguiu baixar o áudio. Repete o download ou continue o teste mais "
+"tarde."
+
+#: app/templates/onboarding/wizard.html:94
+msgid "Не уверен в уровне? Выбрать быстрый или подробный тест"
+msgstr "Escolhe um teste rápido ou completo"
+
+#: app/templates/components/_lesson_ui_i18n.html:294
+msgid ""
+"Не удалось записать архив. Прежние ответы остаются доступны на этом "
+"экране."
+msgstr ""
+"Não foi possível gravar o ficheiro. respostas anteriores permanecem "
+"disponíveis nesta ecrã."
+
+#: app/templates/components/_lesson_ui_i18n.html:129
+msgid "Не удалось открыть сохранённую версию. Повторите загрузку теста."
+msgstr "Não conseguiu abrir a versão salvida. Repete o teste."
+
+#: app/templates/curriculum/lessons/pronunciation.html:304
+msgid "Не удалось отправить. Проверь соединение и попробуй ещё раз."
+msgstr "Não conseguiu enviar. Verifica a conexão e tente novamente."
+
+#: app/templates/components/_public_ui_i18n.html:23
+msgid ""
+"Не удалось получить подтверждение от сервера. Проверь соединение и "
+"повтори запрос."
+msgstr ""
+"Não conseguiu obter confirmação do servidor. Verifica a conexão e repita "
+"a solicitação."
+
+#: app/templates/components/_public_ui_i18n.html:64
+msgid "Не удалось сохранить ответ на сервере. Попробуй ещё раз перед выходом."
+msgstr ""
+"Não conseguiu guardar a resposta no servidor. tente novamente antes de "
+"sair."
+
+#: app/templates/curriculum/lessons/vocabulary.html:219
+msgid "Не удалось сохранить результат. Нажмите «Завершить» ещё раз."
+msgstr "Não conseguiu guardar o resultado. pressione “Finalizar” novamente."
+
+#: app/templates/curriculum/lessons/final_test.html:1002
+msgid "Не удалось сохранить результат. Проверьте соединение и попробуйте ещё раз."
+msgstr "Não conseguiu guardar o resultado. Verifica a ligação e tente novamente."
+
+#: app/auth/routes.py:248 app/auth/routes.py:266
+msgid "Недействительная или истекшая ссылка для сброса пароля"
+msgstr "Links inexistentes ou expirados para apagar a palavra-passe"
+
+#: app/study/routes.py:1391
+msgid "Ничего не добавлено — проверьте формат"
+msgstr "Nada adicionado - Verifica o formato"
+
+#: app/auth/routes.py:655
+msgid "Новые пароли не совпадают."
+msgstr "As novas palavra-passes não coincidem."
+
+#: app/templates/auth/change_password.html:24
+#: app/templates/auth/reset_password.html:35
+#: app/templates/auth/reset_password.html:47
+msgid "Новый пароль"
+msgstr "Nova palavra-passe"
+
+#: app/landing/previews.py:35
+msgid "Нужно сказать: «Я умею плавать». Выберите форму глагола."
+msgstr "Você tem que dizer: “Eu sei nadar.” Escolhe a forma do vocabulário."
+
+#: app/templates/legal/privacy.html:3 app/templates/legal/privacy.html:6
+msgid "Обработка данных на сайте и в приложении LLT English."
+msgstr "Como a LLT English trata os dados no site e no aplicação."
+
+#: app/templates/landing/index.html:321
+msgid ""
+"Ознакомиться с описанием платформы и попробовать пример задания на этой "
+"странице можно без входа.\n"
+"            Подробнее об использовании, хранении и удалении данных Google"
+" —\n"
+"            в"
+msgstr ""
+"Podes ler a descrição da plataforma e tentar um exemplo de tarefa nesta "
+"página sem entrar. Mais informações sobre o uso, armazenamento e remoção "
+"de dados Google - em"
+
+#: app/templates/curriculum/lessons/final_test.html:28
+msgid "Ответьте на все вопросы внимательно."
+msgstr "Responde a todas as perguntas com cuidado."
+
+#: app/templates/curriculum/lessons/final_test.html:4
+msgid ""
+"Ответьте на все вопросы, чтобы завершить модуль. Необходимо набрать "
+"минимум "
+msgstr "Responde a todas as perguntas para completar o módulo "
+
+#: app/curriculum/routes/vocabulary_lessons.py:553
+#: app/curriculum/routes/vocabulary_lessons.py:1020
+#: app/templates/curriculum/lessons/text.html:1190
+msgid "Ответьте на все вопросы, чтобы завершить урок."
+msgstr "Responde a todas as perguntas para concluir a aula."
+
+#: app/templates/curriculum/lessons/quiz.html:260
+msgid "Отвечайте внимательно и получайте мгновенную обратную связь."
+msgstr "Responde com atenção e obtenha um feedback imediato."
+
+#: app/templates/curriculum/lessons/quiz.html:6
+msgid "Отвечайте на вопросы по одному. После каждого ответа вы увидите результат."
+msgstr "Responde a cada pergunta e depois de cada resposta você verá o resultado."
+
+#: app/templates/errors/account_changed.html:6
+msgid ""
+"Открой актуальный план, чтобы продолжить. Сохранённые черновики останутся"
+" у своего аккаунта."
+msgstr ""
+"Abra o plano atual para continuar. Os cravings preservados ficarão na tua"
+" conta."
+
+#: app/templates/curriculum/lessons/writing_prompt.html:127
+msgid "Отметки помогут проверить текст перед сохранением."
+msgstr "As notas ajudarão a verificar o texto antes de ser guardado."
+
+#: app/templates/components/_public_ui_i18n.html:25
+msgid ""
+"Отправляемый ответ хранится только в этой вкладке. Повтори отправку; "
+"после обновления страницы сверим состояние с сервером."
+msgstr ""
+"A resposta enviada só é armazenada nesta tabela. Repete a mensagem; após "
+"a atualização da página, nós ajustamos o estado com o servidor."
+
+#: app/templates/components/_lesson_i18n.html:44
+msgid "Отрывок недоступен. Вернитесь к выбору книги."
+msgstr "Não está disponível. Volta para a seleção do livro."
+
+#: app/auth/routes.py:672
+msgid "Ошибка при изменении пароля."
+msgstr "Erro na alteração da palavra-passe."
+
+#: app/templates/curriculum/lessons/final_test.html:1020
+msgid "Ошибка сети. Проверьте соединение и попробуйте ещё раз."
+msgstr "Erro de rede. Verifica a conexão e tente novamente."
+
+#: app/templates/auth/reset_password.html:84
+msgid "Пароли не совпадают."
+msgstr "As palavra-passes não coincidem."
+
+#: app/utils/password_validator.py:55
+msgid "Пароль должен отличаться от имени пользователя"
+msgstr "A palavra-passe deve ser diferente do nome do utilizador"
+
+#: app/utils/password_validator.py:36
+msgid "Пароль должен содержать минимум 8 символов"
+msgstr "A palavra-passe deve conter pelo menos 8 caracteres"
+
+#: app/utils/password_validator.py:44
+msgid "Пароль должен содержать хотя бы одну букву"
+msgstr "A palavra-passe deve conter pelo menos uma letra"
+
+#: app/utils/password_validator.py:46
+msgid "Пароль должен содержать хотя бы одну заглавную букву"
+msgstr "A palavra-passe deve conter pelo menos uma letra de título"
+
+#: app/utils/password_validator.py:48
+msgid "Пароль должен содержать хотя бы одну строчную букву"
+msgstr "A palavra-passe deve conter pelo menos uma letra"
+
+#: app/utils/password_validator.py:42
+msgid "Пароль должен содержать хотя бы одну цифру"
+msgstr "A palavra-passe deve conter pelo menos um número"
+
+#: app/auth/routes.py:667
+msgid "Пароль изменен успешно."
+msgstr "A palavra-passe foi alterada com sucesso."
+
+#: app/utils/password_validator.py:38
+msgid "Пароль не должен превышать 128 символов"
+msgstr "A palavra-passe não deve exceder 128 caracteres"
+
+#: app/utils/password_validator.py:62
+msgid "Пароль не должен содержать более 3 повторяющихся символов подряд"
+msgstr ""
+"A palavra-passe não deve conter mais de 3 caracteres repetidos "
+"consecutivos"
+
+#: app/utils/password_validator.py:60
+msgid "Пароль не должен содержать последовательности символов (abc, 123)"
+msgstr "A palavra-passe não deve conter sequências de símbolos (abc, 123)"
+
+#: app/templates/components/_lesson_ui_i18n.html:139
+msgid "План на паузе. Вернись к плану дня, чтобы продолжить."
+msgstr "Plano de pausa. Volta ao plano do dia para continuar."
+
+#: app/templates/components/_lesson_ui_i18n.html:147
+msgid "План на сегодня выполнен. Можно отдохнуть."
+msgstr "O plano para o dia de hoje é feito, podes descansar."
+
+#: app/templates/landing/index.html:22
+msgid ""
+"Платформа для изучения английского языка: грамматика, курсы, карточки, "
+"книги."
+msgstr "Aprende inglês com cursos, gramática, cartões e livros."
+
+#: app/templates/partials/unified_daily_plan.html:63
+msgid "Повтор фраз"
+msgstr "Repete a frase"
+
+#: app/templates/components/_lesson_ui_i18n.html:326
+msgid "Повторим правило перед исправлениями"
+msgstr "Repete a regra antes da correção"
+
+#: app/templates/auth/reset_password.html:71
+msgid "Повторите новый пароль"
+msgstr "Repete a nova palavra-passe"
+
+#: app/templates/auth/reset_password.html:83
+msgid "Повторите новый пароль."
+msgstr "Repete a nova palavra-passe."
+
+#: app/onboarding/study_start.py:35
+msgid "Повторите правило на практических примерах."
+msgstr "Repete a regra em exemplos práticos."
+
+#: app/templates/landing/index.html:243
+msgid ""
+"Повторите слова предыдущего занятия и откройте следующий урок. "
+"Продолжайте в удобном темпе."
+msgstr "Repete as palavras da aula anterior e abra a próxima lição."
+
+#: app/templates/components/_audio_player.html:87
+#: app/templates/components/_lesson_ui_i18n.html:379
+msgid "Повторить загрузку"
+msgstr "Repete a carga"
+
+#: app/templates/components/_lesson_ui_i18n.html:154
+msgid "Повторить запрос"
+msgstr "Repete a solicitação"
+
+#: app/templates/components/_lesson_ui_i18n.html:433
+#: app/templates/onboarding/placement.html:64
+msgid "Повторить отправку"
+msgstr "Repete o envio"
+
+#: app/templates/curriculum/lessons/quiz.html:216
+msgid "Повторить ошибки"
+msgstr "Repete os erros"
+
+#: app/templates/curriculum/lessons/writing_prompt.html:149
+msgid "Повторить прежнюю отправку"
+msgstr "Repete o envio anterior"
+
+#: app/templates/components/_lesson_result_shell.html:44
+msgid "Повторить речевую практику"
+msgstr "Repete a prática linguística"
+
+#: app/templates/components/_flashcard_session.html:419
+#: app/templates/components/_lesson_ui_i18n.html:328
+msgid "Повторить сохранение"
+msgstr "Repete a conservação"
+
+#: app/templates/components/_lesson_ui_i18n.html:315
+msgid "Повторить тест"
+msgstr "Repete o teste"
+
+#: app/templates/components/_lesson_ui_i18n.html:316
+msgid "Повторить урок"
+msgstr "Repete a lição"
+
+#: app/templates/curriculum/lessons/final_test_results.html:168
+msgid "Повторить:"
+msgstr "Repete o:"
+
+#: app/templates/landing/index.html:211
+msgid "Повторяйте слова"
+msgstr "Repete as palavras"
+
+#: app/templates/components/_lesson_ui_i18n.html:184
+msgid "Подберите пары"
+msgstr "Escolhe um casal"
+
+#: app/templates/components/_lesson_ui_i18n.html:183
+msgid "Подберите соответствия"
+msgstr "Escolhe a conformidade"
+
+#: app/templates/onboarding/placement.html:12
+msgid "Подберём твой уровень"
+msgstr "Escolhe o seu nível"
+
+#: app/templates/components/_public_ui_i18n.html:34
+msgid "Подберём уроки под твой результат."
+msgstr "Faz as lições abaixo do seu resultado."
+
+#: app/study/routes.py:630
+msgid "Подбор пар"
+msgstr "Escolhe de um casal"
+
+#: app/templates/legal/mobile_support.html:2
+#: app/templates/legal/mobile_support.html:5
+msgid "Поддержка приложения | LLT English"
+msgstr "Suporte para aplicação de aplicação LLT English"
+
+#: app/templates/onboarding/placement.html:2
+msgid "Подобрать уровень английского · LLT English"
+msgstr "Escolhe o nível de inglês · LLT English"
+
+#: app/templates/auth/change_password.html:39
+msgid "Подтвердите новый пароль"
+msgstr "Confirmar a nova palavra-passe"
+
+#: app/templates/auth/login.html:70 app/templates/auth/login.html:107
+#: app/templates/auth/register.html:86 app/templates/auth/register.html:106
+#: app/templates/auth/register.html:137
+#: app/templates/auth/reset_password.html:53
+#: app/templates/auth/reset_password.html:76
+#: app/templates/auth/reset_password.html:105
+msgid "Показать пароль"
+msgstr "Mostrar palavra-passe"
+
+#: app/auth/routes.py:253
+msgid "Пользователь не найден"
+msgstr "Utilizador não foi encontrado"
+
+#: app/templates/curriculum/lessons/final_test_results.html:336
+msgid "Попробовать еще раз"
+msgstr "Tenta novamente"
+
+#: app/templates/curriculum/lessons/pronunciation.html:262
+#: app/templates/curriculum/lessons/pronunciation.html:311
+msgid "Попробовать снова"
+msgstr "Tenta novamente"
+
+#: app/templates/curriculum/lessons/pronunciation.html:297
+msgid "Попробуй ещё раз или отметь самопроверку ниже."
+msgstr "Tenta mais uma vez ou note a auto-exame abaixo."
+
+#: app/templates/components/_lesson_ui_i18n.html:121
+msgid "Попробуй ещё раз."
+msgstr "Tenta mais uma vez."
+
+#: app/templates/components/_flashcard_session.html:136
+msgid ""
+"Попробуйте добавить новые слова в колоду или изучите другие режимы "
+"обучения."
+msgstr ""
+"Tenta adicionar novas palavras à barra ou estudar outros modos de "
+"aprendizagem."
+
+#: app/templates/curriculum/lessons/final_test_results.html:26
+msgid "Попробуйте еще раз"
+msgstr "Tenta novamente"
+
+#: app/templates/curriculum/lessons/final_test.html:61
+msgid ""
+"После каждого ответа вы увидите, верен ли он. Правильные ответы и "
+"объяснения — на экране результатов."
+msgstr ""
+"Depois de cada resposta, você verá se ele é verdadeiro. Respostas e "
+"explicações certas estão na ecrã dos resultados."
+
+#: app/onboarding/study_start.py:25
+msgid "Послушайте разговор и разберитесь в знакомых фразах."
+msgstr "Ouve a conversa e compreenda as frases conhecidas."
+
+#: app/templates/components/_flashcard_session.html:162
+#: app/templates/components/_flashcard_session.html:184
+#: app/templates/components/_lesson_ui_i18n.html:500
+#: app/templates/curriculum/lessons/pronunciation.html:44
+#: app/templates/curriculum/lessons/pronunciation.html:46
+#: app/templates/landing/index.html:305
+msgid "Послушать"
+msgstr "Ouve"
+
+#: app/templates/curriculum/lessons/final_test.html:886
+msgid "Правильный ответ и объяснение — на экране результатов."
+msgstr "A resposta e a explicação estão na ecrã dos resultados."
+
+#: app/templates/components/_public_ui_i18n.html:21
+msgid "Превышено время ожидания. Проверь соединение и повтори запрос."
+msgstr "Excedido o tempo de espera. Verifica a conexão e repita a solicitação."
+
+#: app/templates/landing/index.html:90
+msgid ""
+"Пример задания для начинающих. Выберите слово — и сразу увидите "
+"объяснение."
+msgstr ""
+"Um exemplo de exercício para iniciantes. Escolhe uma palavra para ver a "
+"explicação na hora."
+
+#: app/templates/components/_lesson_ui_i18n.html:155
+msgid "Проверить мой вариант"
+msgstr "Verifica a minha opção"
+
+#: app/templates/components/_lesson_ui_i18n.html:340
+msgid "Проверь ответы перед отправкой"
+msgstr "Verifica as respostas antes de enviar"
+
+#: app/templates/components/_lesson_ui_i18n.html:132
+msgid "Проверь, что ответ заполнен полностью."
+msgstr "Verifica se a resposta está completa."
+
+#: app/curriculum/routes/guided_practice.py:116
+#: app/onboarding/placement_routes.py:41 app/onboarding/routes.py:72
+#: app/onboarding/routes.py:75
+msgid "Проверьте ответ и попробуйте ещё раз."
+msgstr "Verifica a resposta e tente novamente."
+
+#: app/templates/curriculum/lessons/quiz.html:7
+msgid "Проверьте свои знания с помощью интерактивной викторины"
+msgstr "Verifica seus conhecimentos com uma vitória interativa"
+
+#: app/templates/curriculum/lessons/writing_prompt.html:607
+msgid "Проверьте условия задания."
+msgstr "Verifica as condições da tarefa."
+
+#: app/templates/curriculum/lessons/writing_prompt.html:126
+msgid "Проверьте, что выразили эти мысли подходящими английскими выражениями."
+msgstr ""
+"Verifica o que esses pensamentos expressam com as expressões inglês "
+"apropriadas."
+
+#: app/templates/onboarding/placement.html:15
+msgid "Проверяем доступность теста…"
+msgstr "Verifica a disponibilidade do teste…"
+
+#: app/templates/components/_public_ui_i18n.html:56
+msgid "Проверяем отправленный ответ. Повторная отправка сохранит тот же ответ."
+msgstr "Verifica a resposta enviada.A reenvio manterá a mesma resposta."
+
+#: app/templates/components/_lesson_ui_i18n.html:44
+#: app/templates/lesson_base_template.html:67
+msgid "Прогресс сохранён"
+msgstr "Progresso guardado"
+
+#: app/templates/components/_lesson_ui_i18n.html:381
+msgid ""
+"Продолжи там или закрой ту вкладку, затем нажми «Продолжить здесь». Это "
+"защищает ответы от перезаписи."
+msgstr "Continua lá ou feche a pasta e, em seguida, clique em \"Continuar aqui\"."
+
+#: app/templates/components/_public_ui_i18n.html:53
+msgid "Продолжим с того же задания. Можно выбрать короткую проверку вместо этой."
+msgstr ""
+"Vamos continuar com a mesma tarefa. podes escolher um teste curto em vez "
+"disso."
+
+#: app/curriculum/routes/lessons.py:319
+msgid "Продолжите работу над ошибками в приложении."
+msgstr "Continua trabalhando com erros na aplicação."
+
+#: app/onboarding/study_start.py:31
+msgid "Продолжите чтение и разберитесь в следующем фрагменте."
+msgstr "Continua lendo e descubra no próximo parágrafo."
+
+#: app/templates/components/_lesson_ui_i18n.html:48
+#, python-brace-format
+msgid ""
+"Пройдено: {directions} из {required_directions} обязательных карточек. "
+"Можно продолжить с того же места."
+msgstr ""
+"Passado: {directions} de {required_directions} cartões obrigatórios. "
+"Podes continuar do mesmo lugar."
+
+#: app/templates/partials/unified_daily_plan.html:439
+msgid "Пропущено — можно вернуться в любой момент"
+msgstr "Perdido, podes voltar a qualquer momento"
+
+#: app/templates/curriculum/lessons/text.html:80
+msgid "Прослушайте диалог"
+msgstr "Ouve o diálogo"
+
+#: app/templates/curriculum/lessons/text.html:293
+msgid ""
+"Прослушайте диалог и постарайтесь понять содержание. При необходимости "
+"можете обратиться к тексту."
+msgstr ""
+"Ouve o diálogo e tente entender o conteúdo.Se necessário, podes consultar"
+" o texto."
+
+#: app/templates/components/_lesson_ui_i18n.html:260
+msgid "Прослушайте запись и запишите услышанное."
+msgstr "Ouve a gravação e escreva o que ouve."
+
+#: app/templates/components/_lesson_ui_i18n.html:261
+msgid "Прослушайте запись и заполните пропуски."
+msgstr "Ouve o registro e preencha as lacunas."
+
+#: app/templates/components/_lesson_ui_i18n.html:196
+msgid "Прослушайте запись полностью, чтобы отправить ответ."
+msgstr "Ouve a gravação completa para responder."
+
+#: app/templates/components/_lesson_ui_i18n.html:276
+msgid "Прослушайте запись полностью, чтобы проверить диктант."
+msgstr "Ouve o registro completo para verificar o ditador."
+
+#: app/templates/components/_lesson_ui_i18n.html:374
+msgid "Прослушайте запись полностью, чтобы проверить ответ."
+msgstr "Ouve a gravação completa para verificar a resposta."
+
+#: app/templates/components/_lesson_ui_i18n.html:136
+msgid "Прослушайте запись целиком и проверьте ответ ещё раз."
+msgstr "Ouve o texto e verifique a resposta novamente."
+
+#: app/templates/curriculum/lessons/text.html:95
+msgid "Прослушайте несколько раз для лучшего запоминания"
+msgstr "Ouve várias vezes para melhor lembrança"
+
+#: app/templates/components/_lesson_ui_i18n.html:353
+msgid "Прослушайте фразу и выберите пропущенное слово."
+msgstr "Ouve a frase e escolha a palavra perdida."
+
+#: app/templates/components/_lesson_ui_i18n.html:354
+msgid "Прослушайте фразу и напишите пропущенное слово."
+msgstr "Ouve a frase e escreva a palavra perdida."
+
+#: app/templates/curriculum/lessons/_grammar_theory.html:5
+#: app/templates/curriculum/lessons/quiz.html:289
+msgid "Прослушать"
+msgstr "Ouve"
+
+#: app/templates/curriculum/lessons/text.html:759
+#: app/templates/curriculum/lessons/text.html:773
+#: app/templates/curriculum/lessons/text.html:779
+msgid "Прослушать диалог"
+msgstr "Ouve o diálogo"
+
+#: app/templates/curriculum/lessons/quiz.html:1709
+#: app/templates/curriculum/lessons/quiz.html:1715
+#: app/templates/curriculum/lessons/quiz.html:1723
+msgid "Прослушать еще раз"
+msgstr "Ouve novamente"
+
+#: app/templates/components/_lesson_ui_i18n.html:194
+msgid "Прослушать ещё раз"
+msgstr "Ouve novamente"
+
+#: app/templates/curriculum/lessons/guided_practice.html:196
+#: app/templates/curriculum/lessons/pronunciation.html:97
+msgid "Прослушать запись"
+msgstr "Ouve o registro"
+
+#: app/templates/components/_lesson_ui_i18n.html:473
+msgid "Прослушать запись к заданию"
+msgstr "Ouve a gravação da tarefa"
+
+#: app/templates/components/_audio_player.html:75
+msgid "Прослушать медленнее"
+msgstr "Ouve mais lentamente"
+
+#: app/templates/curriculum/lessons/_reading_passage.html:30
+msgid "Прослушать отрывок"
+msgstr "Ouve as interrupções"
+
+#: app/templates/curriculum/lessons/quiz.html:1328
+msgid "Прослушать полный диалог"
+msgstr "Ouve o diálogo completo"
+
+#: app/templates/curriculum/lessons/vocabulary.html:38
+msgid "Прослушать пример"
+msgstr "Ouve o exemplo"
+
+#: app/templates/curriculum/lessons/_grammar_theory.html:79
+msgid "Прослушать примеры"
+msgstr "Ouve os exemplos"
+
+#: app/templates/curriculum/lessons/vocabulary.html:34
+msgid "Прослушать реплику"
+msgstr "Ouve a resposta"
+
+#: app/templates/curriculum/lessons/vocabulary.html:30
+msgid "Прослушать сцену"
+msgstr "Ouve a cena"
+
+#: app/templates/curriculum/lessons/_reading_passage.html:16
+#: app/templates/curriculum/lessons/text.html:38
+msgid "Прослушать текст"
+msgstr "Ouve o texto"
+
+#: app/templates/curriculum/lessons/_reading_passage.html:34
+msgid "Прослушать фрагмент"
+msgstr "Ouve um fragmento"
+
+#: app/templates/landing/index.html:206
+msgid "Проходите уроки"
+msgstr "Faz lições"
+
+#: app/templates/auth/register.html:37 app/templates/base.html:317
+#: app/templates/components/_public_nav_panel.html:14
+msgid "Регистрация"
+msgstr "Registo"
+
+msgid "Регулярно занимайтесь, чтобы повысить успеваемость"
+msgstr "Faz exercícios regulares para aumentar o seu sucesso"
+
+#: app/templates/auth/reset_request.html:35
+msgid "Сброс пароля"
+msgstr "Descarregar a palavra-passe"
+
+#: app/templates/auth/reset_request.html:6
+#: app/templates/auth/reset_request.html:13
+msgid "Сброс пароля | LLT English"
+msgstr "Descarregar a palavra-passe de LLT English"
+
+#: app/templates/components/_cabinet_ui_i18n.html:15
+msgid "Скриншот больше 5 МБ. Сожмите или сделайте меньшую область."
+msgstr "Uma ecrã de mais de 5 MB. Combine ou faça uma área menor."
+
+#: app/templates/components/_cabinet_ui_i18n.html:19
+msgid "Скриншот не приложился. Проверьте формат или размер файла."
+msgstr "A ecrã não foi aplicada. Verifica o formato ou o tamanho do ficheiro."
+
+#: app/templates/auth/login.html:107 app/templates/auth/register.html:137
+#: app/templates/auth/reset_password.html:105
+msgid "Скрыть пароль"
+msgstr "Ocultar palavra-passe"
+
+#: app/curriculum/routes/guided_practice.py:121
+msgid "Слишком много попыток. Попробуйте позже."
+msgstr "Tenta muito, tente mais tarde."
+
+#: app/templates/landing/index.html:244
+msgid ""
+"Слушайте, читайте и практикуйтесь. Смотрите объяснения ошибок и пробуйте "
+"снова. Прогресс сохранится в аккаунте."
+msgstr ""
+"Ouve, leia e pratica. Veja as explicações de erros e tente novamente. O "
+"progresso será mantido na tua conta."
+
+#: app/curriculum/routes/guided_practice.py:118
+#: app/templates/components/_lesson_i18n.html:35
+msgid "Сначала завершите предыдущее задание"
+msgstr "Começa com a tarefa anterior"
+
+#: app/onboarding/study_start.py:34
+msgid "Составьте короткий ответ на английском."
+msgstr "Faz uma breve resposta em inglês."
+
+#: app/templates/curriculum/lessons/quiz.html:398
+msgid "Составьте правильное предложение из слов"
+msgstr "Faz a proposta correta das palavras"
+
+#: app/templates/auth/change_password.html:49
+#: app/templates/auth/reset_password.html:92
+msgid "Сохранить пароль"
+msgstr "Guarde a palavra-passe"
+
+#: app/templates/components/_public_ui_i18n.html:9
+msgid "Тест пока готовится. Можно начать обучение с выбранного вручную уровня."
+msgstr ""
+"O teste ainda está em fase de preparação. Podes começar o treinamento com"
+" o nível escolhido manualmente."
+
+msgid "Тренируйтесь использовать слова в контексте"
+msgstr "Aprende a usar palavras no contexto"
+
+#: app/templates/auth/account_deletion.html:38
+msgid "У аккаунта нет почты. Подтверди его пароль."
+msgstr "Não tem e-mail, confirme sua palavra-passe."
+
+#: app/templates/components/_public_ui_i18n.html:11
+msgid "У тебя уже есть начатый тест. Продолжи его или выбери другой вариант."
+msgstr "Já tem um teste iniciado, continue ou escolha outra opção."
+
+#: app/templates/auth/register.html:124
+msgid "Уже есть аккаунт?"
+msgstr "Já tens uma conta?"
+
+#: app/templates/onboarding/placement.html:58
+msgid "Уже есть аккаунт? Войти"
+msgstr "Já tem uma conta?Entre"
+
+#: app/templates/onboarding/placement.html:58
+msgid "Уже есть аккаунт? Войти и сохранить результат"
+msgstr "Já tem uma conta? entrar e guardar o resultado"
+
+#: app/study/routes.py:1355
+msgid "Укажите слово и перевод"
+msgstr "Escreve a palavra e a tradução"
+
+#: app/templates/components/_public_ui_i18n.html:47
+msgid "Уровень выбран. Можно перейти к обучению."
+msgstr "Nível escolhido. podes passar para o ensino."
+
+#: app/templates/auth/reset_password.html:8
+#: app/templates/auth/reset_password.html:16
+msgid ""
+"Установите новый пароль для входа в LLT English — платформу для изучения "
+"английского языка."
+msgstr ""
+"Configure uma nova palavra-passe para entrar em LLT English - uma "
+"plataforma de aprendizagem de inglês."
+
+#: app/templates/components/_lesson_ui_i18n.html:115
+msgid ""
+"Черновик сохраняется в этом браузере. Можно закрыть вкладку и продолжить "
+"через план дня."
+msgstr ""
+"O Blackjack é guardado neste navegador. Podes fechar a pasta e continuar "
+"através do plano do dia."
+
+#: app/utils/password_validator.py:51
+msgid "Этот пароль слишком распространен и небезопасен"
+msgstr "Esta palavra-passe é muito comum e inseguro"
+
+#: app/templates/components/_lesson_ui_i18n.html:130
+msgid ""
+"Этот урок пока недоступен. Проверь предыдущие уроки и условия доступа в "
+"модуле."
+msgstr ""
+"Esta lição ainda não está disponível. Verifica as lições anteriores e as "
+"condições de acesso no módulo."
+

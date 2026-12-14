@@ -13,6 +13,7 @@ from flask_wtf.csrf import CSRFProtect
 
 from app.utils.db import db
 from app.utils.i18n import init_babel
+from app.web_i18n import init_web_i18n
 from app.utils.rate_limit_helpers import get_remote_address_key
 from config.settings import Config
 
@@ -125,6 +126,7 @@ def create_app(config_class=Config):
         )
     jwt.init_app(app)
     init_babel(app)
+    init_web_i18n(app)
 
     app.config.setdefault('COMPRESS_MIMETYPES', [
         'text/html', 'text/css', 'text/xml', 'text/javascript',

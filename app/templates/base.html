@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-{% set html_lang = g.locale|default('ru', true)|replace('_', '-') %}
+{% set html_lang = web_locale()|string|replace('_', '-') %}
 <html lang="{{ html_lang }}">
 <head>
     <meta charset="UTF-8">
@@ -9,6 +9,12 @@
     {% block meta_description %}{% if site_settings.site_description %}<meta name="description" content="{{ site_settings.site_description }}">{% endif %}{% endblock %}
     {% if site_settings.meta_keywords %}<meta name="keywords" content="{{ site_settings.meta_keywords }}">{% endif %}
     {% block robots %}<meta name="robots" content="index, follow">{% endblock %}
+    {% include 'components/_cabinet_ui_i18n.html' %}
+    {% include 'components/_public_ui_i18n.html' %}
+    {% if request.blueprint in ('learn', 'curriculum', 'curriculum_lessons', 'onboarding', 'study')
+          or request.endpoint == 'words.dashboard' %}
+    {% include 'components/_lesson_ui_i18n.html' %}
+    {% endif %}
     {% block canonical %}{% endblock %}
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
@@ -49,8 +55,8 @@
     </script>
     <!-- OG defaults (override og_tags block in child templates) -->
     {% block og_tags %}
-    <meta property="og:title" content="{{ site_settings.site_title or 'LLT English — Платформа для изучения английского языка' }}">
-    <meta property="og:description" content="{{ site_settings.site_description or 'Грамматика, курсы, карточки, книги — всё для изучения английского в одном месте.' }}">
+    <meta property="og:title" content="{{ site_settings.site_title or _("LLT English — Платформа для изучения английского языка") }}">
+    <meta property="og:description" content="{{ site_settings.site_description or _("Грамматика, курсы, карточки, книги — всё для изучения английского в одном месте.") }}">
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ request.url }}">
     {% endblock %}
@@ -116,7 +122,7 @@
                 </a>
             {% endif %}
 
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Открыть навигацию">
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="{{ _("Открыть навигацию")|forceescape }}">
                 <span class="navbar-toggler-icon"></span>
             </button>
 
@@ -128,18 +134,18 @@
                     {% if has_module('words') or has_module('study') %}
                     <li class="nav-item dropdown">
                         {% set _words_due = get_words_due_count() %}
-                        <a class="nav-link dropdown-toggle {% if request.endpoint and (request.endpoint == 'words.word_list' or request.endpoint.startswith('study.collections') or request.endpoint.startswith('study.topics') or request.endpoint.startswith('study.word_set')) %}active{% endif %}" href="#" id="wordsDropdown" role="button" data-bs-toggle="dropdown" aria-label="Слова">
-                            <i class="fas fa-spell-check"></i><span class="cabinet-nav__label">Слова</span>{% if _words_due %} <span class="badge bg-primary rounded-pill ms-1 cabinet-nav__count">{{ _words_due if _words_due < 100 else '99+' }}</span>{% endif %}
+                        <a class="nav-link dropdown-toggle {% if request.endpoint and (request.endpoint == 'words.word_list' or request.endpoint.startswith('study.collections') or request.endpoint.startswith('study.topics') or request.endpoint.startswith('study.word_set')) %}active{% endif %}" href="#" id="wordsDropdown" role="button" data-bs-toggle="dropdown" aria-label="{{ _("Слова")|forceescape }}">
+                            <i class="fas fa-spell-check"></i><span class="cabinet-nav__label">{{ _("Слова") }}</span>{% if _words_due %} <span class="badge bg-primary rounded-pill ms-1 cabinet-nav__count">{{ _words_due if _words_due < 100 else '99+' }}</span>{% endif %}
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="wordsDropdown">
                             {% if has_module('words') %}
-                            <li><a class="dropdown-item" href="{{ url_for('words.word_list') }}"><i class="fas fa-list me-2"></i>Все слова</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('words.word_list') }}"><i class="fas fa-list me-2"></i>{{ _("Все слова") }}</a></li>
                             <li><hr class="dropdown-divider"></li>
                             {% endif %}
                             {% if has_module('study') %}
-                            <li><a class="dropdown-item" href="{{ url_for('reader_words.collection') }}"><i class="fas fa-book-open me-2"></i>Слова из книг</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('study.collections') }}"><i class="fas fa-layer-group me-2"></i>Коллекции</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('study.word_sets') }}"><i class="fas fa-tags me-2"></i>Наборы слов</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('reader_words.collection') }}"><i class="fas fa-book-open me-2"></i>{{ _("Слова из книг") }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('study.collections') }}"><i class="fas fa-layer-group me-2"></i>{{ _("Коллекции") }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('study.word_sets') }}"><i class="fas fa-tags me-2"></i>{{ _("Наборы слов") }}</a></li>
                             {% endif %}
                         </ul>
                     </li>
@@ -148,8 +154,8 @@
                     <!-- Карточки (Study) -->
                     {% if has_module('study') %}
                     <li class="nav-item">
-                        <a class="nav-link {% if request.endpoint == 'study.index' %}active{% endif %}" href="{{ url_for('study.index') }}" aria-label="Карточки">
-                            <i class="fas fa-clone"></i><span class="cabinet-nav__label">Карточки</span>
+                        <a class="nav-link {% if request.endpoint == 'study.index' %}active{% endif %}" href="{{ url_for('study.index') }}" aria-label="{{ _("Карточки")|forceescape }}">
+                            <i class="fas fa-clone"></i><span class="cabinet-nav__label">{{ _("Карточки") }}</span>
                         </a>
                     </li>
                     {% endif %}
@@ -157,13 +163,13 @@
                     <!-- Курсы -->
                     {% if has_module('curriculum') %}
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle {% if request.endpoint and (request.endpoint.startswith('curriculum.') or request.endpoint.startswith('learn.') or request.endpoint.startswith('book_courses.')) %}active{% endif %}" href="#" id="coursesDropdown" role="button" data-bs-toggle="dropdown" aria-label="Курсы">
-                            <i class="fas fa-book-open"></i><span class="cabinet-nav__label">Курсы</span>
+                        <a class="nav-link dropdown-toggle {% if request.endpoint and (request.endpoint.startswith('curriculum.') or request.endpoint.startswith('learn.') or request.endpoint.startswith('book_courses.')) %}active{% endif %}" href="#" id="coursesDropdown" role="button" data-bs-toggle="dropdown" aria-label="{{ _("Курсы")|forceescape }}">
+                            <i class="fas fa-book-open"></i><span class="cabinet-nav__label">{{ _("Курсы") }}</span>
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="coursesDropdown">
                             {% set active_cl = get_active_curriculum_lesson() %}
                             {% if active_cl %}
-                            <li><a class="dropdown-item text-success fw-semibold" href="{{ active_cl.url }}"><i class="fas fa-play-circle me-2"></i>Продолжить: {{ active_cl.level.code }}</a></li>
+                            <li><a class="dropdown-item text-success fw-semibold" href="{{ active_cl.url }}"><i class="fas fa-play-circle me-2"></i>{{ _("Продолжить:") }} {{ active_cl.level.code }}</a></li>
                             {% endif %}
                             {% set active_bc = get_active_book_course() %}
                             {% if active_bc %}
@@ -172,8 +178,8 @@
                             {% if active_cl or active_bc %}
                             <li><hr class="dropdown-divider"></li>
                             {% endif %}
-                            <li><a class="dropdown-item" href="/learn/"><i class="fas fa-list me-2"></i>Все курсы</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('book_courses.list_book_courses') }}"><i class="fas fa-book me-2"></i>Книжные курсы</a></li>
+                            <li><a class="dropdown-item" href="/learn/"><i class="fas fa-list me-2"></i>{{ _("Все курсы") }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('book_courses.list_book_courses') }}"><i class="fas fa-book me-2"></i>{{ _("Книжные курсы") }}</a></li>
                             {% if get_cefr_levels() %}
                             <li><hr class="dropdown-divider"></li>
                             {% for level in get_cefr_levels() %}
@@ -187,16 +193,16 @@
                     <!-- Книги -->
                     {% if books_nav_visible() %}
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle {% if request.endpoint and request.endpoint.startswith('books.') %}active{% endif %}" href="#" id="booksDropdown" role="button" data-bs-toggle="dropdown" aria-label="Книги">
-                            <i class="fas fa-book"></i><span class="cabinet-nav__label">Книги</span>
+                        <a class="nav-link dropdown-toggle {% if request.endpoint and request.endpoint.startswith('books.') %}active{% endif %}" href="#" id="booksDropdown" role="button" data-bs-toggle="dropdown" aria-label="{{ _("Книги")|forceescape }}">
+                            <i class="fas fa-book"></i><span class="cabinet-nav__label">{{ _("Книги") }}</span>
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="booksDropdown">
                             {% set last_chapter = current_user.chapter_progress | sort(attribute='updated_at', reverse=true) | first %}
                             {% if last_chapter %}
-                            <li><a class="dropdown-item" href="{{ url_for('books.read_book_chapters', book_id=last_chapter.chapter.book_id) }}?chapter={{ last_chapter.chapter.chap_num }}"><i class="fas fa-bookmark me-2"></i>Продолжить чтение</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('books.read_book_chapters', book_id=last_chapter.chapter.book_id) }}?chapter={{ last_chapter.chapter.chap_num }}"><i class="fas fa-bookmark me-2"></i>{{ _("Продолжить чтение") }}</a></li>
                             <li><hr class="dropdown-divider"></li>
                             {% endif %}
-                            <li><a class="dropdown-item" href="{{ url_for('books.book_list') }}"><i class="fas fa-search me-2"></i>Все книги</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('books.book_list') }}"><i class="fas fa-search me-2"></i>{{ _("Все книги") }}</a></li>
                         </ul>
                     </li>
                     {% endif %}
@@ -206,15 +212,15 @@
 
                     <!-- Курсы (→ login) -->
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('auth.login') }}" aria-label="Курсы">
-                            <i class="fas fa-book-open"></i><span class="cabinet-nav__label">Курсы</span>
+                        <a class="nav-link" href="{{ url_for('auth.login') }}" aria-label="{{ _("Курсы")|forceescape }}">
+                            <i class="fas fa-book-open"></i><span class="cabinet-nav__label">{{ _("Курсы") }}</span>
                         </a>
                     </li>
 
                     <!-- Карточки (→ login) -->
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('auth.login') }}" aria-label="Карточки">
-                            <i class="fas fa-clone"></i><span class="cabinet-nav__label">Карточки</span>
+                        <a class="nav-link" href="{{ url_for('auth.login') }}" aria-label="{{ _("Карточки")|forceescape }}">
+                            <i class="fas fa-clone"></i><span class="cabinet-nav__label">{{ _("Карточки") }}</span>
                         </a>
                     </li>
 
@@ -225,23 +231,23 @@
                         {% if current_user.is_authenticated %}
                         {% set _grammar_due = get_grammar_due_count() %}
                         {% endif %}
-                        <a class="nav-link dropdown-toggle {% if request.endpoint and request.endpoint.startswith('grammar_lab.') %}active{% endif %}" href="#" id="grammarDropdown" role="button" data-bs-toggle="dropdown" aria-label="Грамматика">
-                            <i class="fas fa-flask"></i><span class="cabinet-nav__label">Грамматика</span>{% if current_user.is_authenticated and _grammar_due %} <span class="badge bg-success rounded-pill ms-1 cabinet-nav__count">{{ _grammar_due if _grammar_due < 100 else '99+' }}</span>{% endif %}
+                        <a class="nav-link dropdown-toggle {% if request.endpoint and request.endpoint.startswith('grammar_lab.') %}active{% endif %}" href="#" id="grammarDropdown" role="button" data-bs-toggle="dropdown" aria-label="{{ _("Грамматика")|forceescape }}">
+                            <i class="fas fa-flask"></i><span class="cabinet-nav__label">{{ _("Грамматика") }}</span>{% if current_user.is_authenticated and _grammar_due %} <span class="badge bg-success rounded-pill ms-1 cabinet-nav__count">{{ _grammar_due if _grammar_due < 100 else '99+' }}</span>{% endif %}
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="grammarDropdown">
                             {% if current_user.is_authenticated %}
                             {% set active_gt = get_active_grammar_topic() %}
                             {% if active_gt %}
-                            <li><a class="dropdown-item text-success fw-semibold" href="{{ url_for('grammar_lab.topic_detail', slug=active_gt.slug) }}"><i class="fas fa-play-circle me-2"></i>Продолжить: {{ active_gt.title }}</a></li>
+                            <li><a class="dropdown-item text-success fw-semibold" href="{{ url_for('grammar_lab.topic_detail', slug=active_gt.slug) }}"><i class="fas fa-play-circle me-2"></i>{{ _("Продолжить:") }} {{ active_gt.title }}</a></li>
                             <li><hr class="dropdown-divider"></li>
                             {% endif %}
                             {% endif %}
                             <li><a class="dropdown-item" href="{{ url_for('grammar_lab.index') }}"><i class="fas fa-home me-2"></i>Grammar Lab</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.topics') }}"><i class="fas fa-list me-2"></i>Все темы</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.topics') }}"><i class="fas fa-list me-2"></i>{{ _("Все темы") }}</a></li>
                             {% if current_user.is_authenticated %}
-                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.practice') }}"><i class="fas fa-dumbbell me-2"></i>Практика</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.practice') }}"><i class="fas fa-dumbbell me-2"></i>{{ _("Практика") }}</a></li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.stats') }}"><i class="fas fa-chart-bar me-2"></i>Статистика</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.stats') }}"><i class="fas fa-chart-bar me-2"></i>{{ _("Статистика") }}</a></li>
                             {% endif %}
                         </ul>
                     </li>
@@ -251,7 +257,7 @@
                     {% if current_user.is_authenticated %}
                     <!-- Notification Bell -->
                     <li class="nav-item cabinet-notif-anchor">
-                        <a class="nav-link" href="#" id="notif-bell" aria-label="Уведомления" title="Уведомления">
+                        <a class="nav-link" href="#" id="notif-bell" aria-label="{{ _("Уведомления")|forceescape }}" title="{{ _("Уведомления")|forceescape }}">
                             {# Wrap icon in a relatively-positioned span so the badge
                                anchors to the bell itself, not to the full-width
                                <a> (in the mobile hamburger sidebar the link spans
@@ -261,7 +267,7 @@
                                 <i class="fas fa-bell"></i>
                                 <span id="notif-badge" class="cabinet-notif-badge" style="display:none;">0</span>
                             </span>
-                            <span class="cabinet-nav__label">Уведомления</span>
+                            <span class="cabinet-nav__label">{{ _("Уведомления") }}</span>
                         </a>
                         {# Notification dropdown.
                            ``max-width: calc(100vw - 1.5rem)`` keeps the panel
@@ -272,28 +278,28 @@
                            dashboard cards (which sit on z-index 1000 default). #}
                         <div id="notif-panel" class="cabinet-notif-panel" style="display:none;">
                             <div class="cabinet-notif-panel__head">
-                                <span>Уведомления</span>
-                                <a href="#" id="notif-mark-all-read">Прочитать все</a>
+                                <span>{{ _("Уведомления") }}</span>
+                                <a href="#" id="notif-mark-all-read">{{ _("Прочитать все") }}</a>
                             </div>
                             <div id="notif-list" class="cabinet-notif-panel__list">
-                                <div class="cabinet-notif-panel__empty">Загрузка...</div>
+                                <div class="cabinet-notif-panel__empty">{{ _("Загрузка...") }}</div>
                             </div>
                         </div>
                     </li>
                     <!-- Quick Actions -->
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="quickActionsDropdown" role="button" data-bs-toggle="dropdown" title="Быстрые действия" aria-label="Быстрые действия">
-                            <i class="fas fa-bolt"></i><span class="cabinet-nav__label">Быстрые действия</span>
+                        <a class="nav-link dropdown-toggle" href="#" id="quickActionsDropdown" role="button" data-bs-toggle="dropdown" title="{{ pgettext("web", "Быстрые действия")|forceescape }}" aria-label="{{ pgettext("web", "Быстрые действия")|forceescape }}">
+                            <i class="fas fa-bolt"></i><span class="cabinet-nav__label">{{ pgettext("web", "Быстрые действия") }}</span>
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="quickActionsDropdown">
                             {% if has_module('study') %}
-                            <li><a class="dropdown-item" href="{{ url_for('study.index') }}"><i class="fas fa-redo me-2 text-primary"></i>Начать повторение</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('study.index') }}"><i class="fas fa-redo me-2 text-primary"></i>{{ _("Начать повторение") }}</a></li>
                             {% endif %}
                             {% set _continue_lesson = get_active_curriculum_lesson() %}
                             {% if _continue_lesson %}
-                            <li><a class="dropdown-item" href="{{ _continue_lesson.url }}"><i class="fas fa-play-circle me-2 text-success"></i>Продолжить урок</a></li>
+                            <li><a class="dropdown-item" href="{{ _continue_lesson.url }}"><i class="fas fa-play-circle me-2 text-success"></i>{{ _("Продолжить урок") }}</a></li>
                             {% endif %}
-                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.practice') }}"><i class="fas fa-dumbbell me-2 text-warning"></i>Практика грамматики</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.practice') }}"><i class="fas fa-dumbbell me-2 text-warning"></i>{{ _("Практика грамматики") }}</a></li>
                         </ul>
                     </li>
                     <!-- User Menu -->
@@ -305,10 +311,10 @@
                     </li>
                     {% else %}
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('auth.login') }}">Вход</a>
+                        <a class="nav-link" href="{{ url_for('auth.login') }}">{{ _("Вход") }}</a>
                     </li>
                     <li class="nav-item">
-                        <a class="btn btn-primary btn-sm ms-2" href="{{ url_for('auth.register') }}">Регистрация</a>
+                        <a class="btn btn-primary btn-sm ms-2" href="{{ url_for('auth.register') }}">{{ _("Регистрация") }}</a>
                     </li>
                     {% endif %}
                 </ul>
@@ -321,12 +327,12 @@
     {% set progress_pct = ((user_xp % 1000) / 1000 * 100) | int %}
     <div class="container">
         <div class="xp-bar">
-            <span class="xp-bar__level">⚡ Уровень {{ user_level }}</span>
+            <span class="xp-bar__level">{{ _("⚡ Уровень") }} {{ user_level }}</span>
             <div class="xp-bar__track">
                 <div class="xp-bar__fill" style="width: {{ progress_pct }}%;"></div>
             </div>
             <span class="xp-bar__text">
-                <span class="xp-bar__text-full">{{ user_xp }} XP · {{ xp_to_next_level }} до уровня {{ user_level + 1 }}</span>
+                <span class="xp-bar__text-full">{{ user_xp }} XP · {{ xp_to_next_level }} {{ _("до уровня") }} {{ user_level + 1 }}</span>
                 <span class="xp-bar__text-short">{{ user_xp }} XP</span>
             </span>
         </div>
@@ -344,7 +350,7 @@
         {% endif %}
         {% endwith %}
 
-        {% if russian_explanation_fallback|default(false) or (lesson is defined and lesson.explanation_fallback|default(false)) %}<p role="status" class="alert alert-info">Этот урок пока на русском.</p>{% endif %}{% block content %}{% endblock %}
+        {% if russian_explanation_fallback|default(false) or (lesson is defined and lesson.explanation_fallback|default(false)) %}<p role="status" class="alert alert-info">{{ _("Этот урок пока на русском.") }}</p>{% endif %}{% block content %}{% endblock %}
     </main>
 
     {% if current_user.is_authenticated %}
@@ -355,22 +361,22 @@
     <footer class="cabinet-footer mt-auto" role="contentinfo">
         <div class="cabinet-footer__grid">
             <section class="cabinet-footer__col" aria-labelledby="cabinet-footer-product-heading">
-                <h2 id="cabinet-footer-product-heading" class="cabinet-footer__heading">Продукт</h2>
+                <h2 id="cabinet-footer-product-heading" class="cabinet-footer__heading">{{ _("Продукт") }}</h2>
                 <ul class="cabinet-footer__list">
                     {% if current_user.is_authenticated and has_module('curriculum') %}
-                    <li><a class="cabinet-footer__link" href="{{ url_for('learn.learn_index') }}">Курсы</a></li>
+                    <li><a class="cabinet-footer__link" href="{{ url_for('learn.learn_index') }}">{{ _("Курсы") }}</a></li>
                     {% else %}
-                    <li><a class="cabinet-footer__link" href="{{ url_for('courses.catalog') }}">Курсы</a></li>
+                    <li><a class="cabinet-footer__link" href="{{ url_for('courses.catalog') }}">{{ _("Курсы") }}</a></li>
                     {% endif %}
-                    <li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.index') }}">Грамматика</a></li>
+                    <li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.index') }}">{{ _("Грамматика") }}</a></li>
                     {% if current_user.is_authenticated and has_module('study') %}
-                    <li><a class="cabinet-footer__link" href="{{ url_for('study.index') }}">Карточки</a></li>
+                    <li><a class="cabinet-footer__link" href="{{ url_for('study.index') }}">{{ _("Карточки") }}</a></li>
                     {% endif %}
                 </ul>
             </section>
             {% if site_settings.support_email or site_settings.support_phone %}
             <section class="cabinet-footer__col" aria-labelledby="cabinet-footer-contact-heading">
-                <h2 id="cabinet-footer-contact-heading" class="cabinet-footer__heading">Полезное</h2>
+                <h2 id="cabinet-footer-contact-heading" class="cabinet-footer__heading">{{ _("Полезное") }}</h2>
                 <ul class="cabinet-footer__list">
                     {% if site_settings.support_email %}
                     <li><a class="cabinet-footer__link" href="mailto:{{ site_settings.support_email }}">{{ site_settings.support_email }}</a></li>
@@ -383,18 +389,18 @@
             {% endif %}
             {% if current_user.is_authenticated %}
             <section class="cabinet-footer__col" aria-labelledby="cabinet-footer-actions-heading">
-                <h2 id="cabinet-footer-actions-heading" class="cabinet-footer__heading">Быстрые действия</h2>
+                <h2 id="cabinet-footer-actions-heading" class="cabinet-footer__heading">{{ pgettext("web", "Быстрые действия") }}</h2>
                 <ul class="cabinet-footer__list">
-                    <li><a class="cabinet-footer__link js-open-notifications" href="#">Уведомления</a></li>
-                    <li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.practice') }}">Практика грамматики</a></li>
+                    <li><a class="cabinet-footer__link js-open-notifications" href="#">{{ _("Уведомления") }}</a></li>
+                    <li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.practice') }}">{{ _("Практика грамматики") }}</a></li>
                     <li><a class="cabinet-footer__link" href="{{ url_for('feedback.my_feedback_list') }}">{{ _('Обращения') }}</a></li>
                 </ul>
             </section>
             {% endif %}
             <section class="cabinet-footer__col" aria-labelledby="cabinet-footer-legal-heading">
-                <h2 id="cabinet-footer-legal-heading" class="cabinet-footer__heading">Юридическое</h2>
+                <h2 id="cabinet-footer-legal-heading" class="cabinet-footer__heading">{{ _("Юридическое") }}</h2>
                 <ul class="cabinet-footer__list">
-                    <li><a class="cabinet-footer__link" href="{{ url_for('legal.privacy') }}">Политика конфиденциальности</a></li>
+                    <li><a class="cabinet-footer__link" href="{{ url_for('legal.privacy') }}">{{ _("Политика конфиденциальности") }}</a></li>
                 </ul>
             </section>
         </div>
@@ -425,33 +431,33 @@
 
     {% if current_user.is_authenticated %}
     <!-- Mobile Bottom Navigation -->
-    <nav class="bottom-nav" aria-label="Мобильная навигация">
+    <nav class="bottom-nav" aria-label="{{ _("Мобильная навигация")|forceescape }}">
         {% if has_module('words') %}
         <a href="{{ url_for('words.dashboard') }}" class="bottom-nav__item {% if request.endpoint == 'words.dashboard' %}bottom-nav__item--active{% endif %}">
             <span class="bottom-nav__icon"><i class="fas fa-home"></i></span>
-            <span class="bottom-nav__label">Главная</span>
+            <span class="bottom-nav__label">{{ _("Главная") }}</span>
         </a>
         {% else %}
         <a href="{{ url_for('landing.index') }}" class="bottom-nav__item">
             <span class="bottom-nav__icon"><i class="fas fa-home"></i></span>
-            <span class="bottom-nav__label">Главная</span>
+            <span class="bottom-nav__label">{{ _("Главная") }}</span>
         </a>
         {% endif %}
         {% if has_module('curriculum') %}
         <a href="/learn/" class="bottom-nav__item {% if request.endpoint and (request.endpoint.startswith('curriculum.') or request.endpoint.startswith('learn.') or request.endpoint.startswith('book_courses.')) %}bottom-nav__item--active{% endif %}">
             <span class="bottom-nav__icon"><i class="fas fa-book-open"></i></span>
-            <span class="bottom-nav__label">Курсы</span>
+            <span class="bottom-nav__label">{{ _("Курсы") }}</span>
         </a>
         {% endif %}
         {% if has_module('study') %}
         <a href="{{ url_for('study.index') }}" class="bottom-nav__item {% if request.endpoint == 'study.index' %}bottom-nav__item--active{% endif %}">
             <span class="bottom-nav__icon"><i class="fas fa-clone"></i></span>
-            <span class="bottom-nav__label">Карточки</span>
+            <span class="bottom-nav__label">{{ _("Карточки") }}</span>
         </a>
         {% endif %}
         <a href="{{ url_for('grammar_lab.index') }}" class="bottom-nav__item {% if request.endpoint and request.endpoint.startswith('grammar_lab.') %}bottom-nav__item--active{% endif %}">
             <span class="bottom-nav__icon"><i class="fas fa-flask"></i></span>
-            <span class="bottom-nav__label">Грамматика</span>
+            <span class="bottom-nav__label">{{ _("Грамматика") }}</span>
         </a>
         {# The trigger is a real <button> and the menu is its sibling, not its
            child: links nested inside a role="button" are not reliably exposed
@@ -460,29 +466,29 @@
         <div class="bottom-nav__item bottom-nav__more">
             <button type="button" class="bottom-nav__more-trigger" id="bottom-nav-more"
                     aria-haspopup="true" aria-expanded="false"
-                    aria-controls="bottom-nav-dropdown" aria-label="Ещё">
+                    aria-controls="bottom-nav-dropdown" aria-label="{{ _("Ещё")|forceescape }}">
                 <span class="bottom-nav__icon"><i class="fas fa-ellipsis-h"></i></span>
-                <span class="bottom-nav__label">Ещё</span>
+                <span class="bottom-nav__label">{{ _("Ещё") }}</span>
             </button>
             <div class="bottom-nav__dropdown" id="bottom-nav-dropdown">
                 {% if books_nav_visible() %}
                 <a href="{{ url_for('books.book_list') }}" class="bottom-nav__dropdown-item">
-                    <i class="fas fa-book"></i> Книги
+                    <i class="fas fa-book"></i> {{ _("Книги") }}
                 </a>
                 {% endif %}
                 {% if has_module('words') %}
                 <a href="{{ url_for('words.word_list') }}" class="bottom-nav__dropdown-item">
-                    <i class="fas fa-spell-check"></i> Слова
+                    <i class="fas fa-spell-check"></i> {{ _("Слова") }}
                 </a>
                 {% endif %}
                 {% if has_module('study') %}
-                <a href="{{ url_for('reader_words.collection') }}" class="bottom-nav__dropdown-item"><i class="fas fa-book-open"></i> Слова из книг</a>
+                <a href="{{ url_for('reader_words.collection') }}" class="bottom-nav__dropdown-item"><i class="fas fa-book-open"></i> {{ _("Слова из книг") }}</a>
                 <a href="{{ url_for('study.stats') }}" class="bottom-nav__dropdown-item">
-                    <i class="fas fa-chart-bar"></i> Статистика
+                    <i class="fas fa-chart-bar"></i> {{ _("Статистика") }}
                 </a>
                 {% endif %}
                 <a href="{{ url_for('study.settings') }}" class="bottom-nav__dropdown-item">
-                    <i class="fas fa-cog"></i> Настройки
+                    <i class="fas fa-cog"></i> {{ _("Настройки") }}
                 </a>
             </div>
         </div>
@@ -588,7 +594,7 @@ function loadNotifications() {
                 list.textContent = '';
                 var emptyMsg = document.createElement('div');
                 emptyMsg.className = 'cabinet-notif-panel__empty';
-                emptyMsg.textContent = 'Нет уведомлений';
+                emptyMsg.textContent = {{ _("Нет уведомлений")|tojson }};
                 list.appendChild(emptyMsg);
                 return;
             }
@@ -665,12 +671,12 @@ document.addEventListener('click', function(e) {
      role="dialog" aria-modal="true" aria-labelledby="levelup-title" aria-describedby="levelup-desc" aria-hidden="true">
   <div class="cabinet-celebration__panel">
     <div id="levelup-icon" class="cabinet-celebration__icon">🎉</div>
-    <h2 id="levelup-title" class="cabinet-celebration__title">Новый уровень!</h2>
+    <h2 id="levelup-title" class="cabinet-celebration__title">{{ _("Новый уровень!") }}</h2>
     <p id="levelup-desc" class="cabinet-celebration__description"></p>
     <div class="cabinet-celebration__actions">
-      <button type="button" id="levelup-modal-close" class="btn btn-primary">Отлично!</button>
-      <a href="#" id="levelup-modal-share" class="btn btn-outline-secondary" data-share-url="{{ url_for('landing.index', _external=True) }}">Поделиться</a>
-      <a id="answer-review-open" class="btn btn-outline-primary" hidden>К заданию</a>
+      <button type="button" id="levelup-modal-close" class="btn btn-primary">{{ _("Отлично!") }}</button>
+      <a href="#" id="levelup-modal-share" class="btn btn-outline-secondary" data-share-url="{{ url_for('landing.index', _external=True) }}">{{ _("Поделиться") }}</a>
+      <a id="answer-review-open" class="btn btn-outline-primary" hidden>{{ _("К заданию") }}</a>
     </div>
   </div>
 </div>
@@ -702,9 +708,9 @@ document.addEventListener('click', function(e) {
                 if (!data || !data.notification) return;
                 var notification = data.notification;
                 document.getElementById('levelup-icon').textContent = '💬';
-                document.getElementById('levelup-title').textContent = 'Есть ответ по вашему спору';
+                document.getElementById('levelup-title').textContent = {{ _("Есть ответ по вашему спору")|tojson }};
                 document.getElementById('levelup-desc').textContent = notification.message || notification.title;
-                document.getElementById('levelup-modal-close').textContent = 'Понятно';
+                document.getElementById('levelup-modal-close').textContent = {{ _("Понятно")|tojson }};
                 document.getElementById('levelup-modal-share').hidden = true;
                 var link = document.getElementById('answer-review-open');
                 if (typeof notification.link === 'string' && /^\/(?![\/\\])/.test(notification.link)) {
@@ -780,8 +786,8 @@ document.addEventListener('click', function(e) {
                 // Level up detected
                 if (lastLevel > 0 && currentLevel > lastLevel) {
                     document.getElementById('levelup-icon').textContent = '🎉';
-                    document.getElementById('levelup-title').textContent = 'Уровень ' + currentLevel + '!';
-                    document.getElementById('levelup-desc').textContent = 'Поздравляем! Вы достигли уровня ' + currentLevel + '. Так держать!';
+                    document.getElementById('levelup-title').textContent = {{ _("Уровень")|tojson }} + " " + currentLevel + '!';
+                    document.getElementById('levelup-desc').textContent = {{ _("Поздравляем! Вы достигли уровня")|tojson }} + " " + currentLevel + {{ _(". Так держать!")|tojson }};
                     openLevelupModal();
                     if (typeof showConfetti === 'function') showConfetti();
                     shown = true;

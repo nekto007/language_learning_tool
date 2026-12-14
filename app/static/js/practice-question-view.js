@@ -18,7 +18,7 @@
     if (mode === 'inline') parent.append(node('p', question.translation, 'text-secondary'));
     if (mode === 'toggle') {
       const details = node('details', null, 'my-2');
-      details.append(node('summary', 'Показать перевод'), node('p', question.translation));
+      details.append(node('summary', (window.I18N?.guided_practice_show_translation || "Показать перевод")), node('p', question.translation));
       parent.append(details);
     }
   }
@@ -41,9 +41,9 @@
   function feedbackBox(feedback, showExpected) {
     const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');
     box.setAttribute('role', 'status');
-    box.append(node('h3', feedback.correct ? 'Верно' : 'Разберём ответ', 'h5'));
+    box.append(node('h3', feedback.correct ? (window.I18N?.guided_practice_true || "Верно") : (window.I18N?.guided_practice_we_understand_the_answer || "Разберём ответ"), 'h5'));
     if (!feedback.correct) {
-      if (showExpected) box.append(node('p', 'Образец: ' + feedback.expected));
+      if (showExpected) box.append(node('p', (window.I18N?.guided_practice_the_sample || "Образец:") + " " + feedback.expected));
       box.append(node('p', feedback.explanation));
     }
     return box;

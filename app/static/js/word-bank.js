@@ -37,19 +37,19 @@
     let reordering = false, picked = null;
     root.classList.add('word-bank');
 
-    const instruction = element('p', 'Нажимайте на слова в правильном порядке.', 'word-bank__hint');
+    const instruction = element('p', (window.I18N?.word_bank_press_the_words_in_the_right || "Нажимайте на слова в правильном порядке."), 'word-bank__hint');
     const area = element('div', null, 'word-bank__answer');
     const heading = element('div', null, 'word-bank__heading');
     const count = element('span', null, 'word-bank__count');
     count.setAttribute('role', 'status');
-    heading.append(element('strong', 'Ваше предложение'), count);
+    heading.append(element('strong', (window.I18N?.word_bank_your_proposal || "Ваше предложение")), count);
     const sentence = element('div', null, 'word-bank__tiles');
     sentence.setAttribute('role', 'group');
-    sentence.setAttribute('aria-label', 'Ваше предложение');
+    sentence.setAttribute('aria-label', (window.I18N?.word_bank_your_proposal || "Ваше предложение"));
     const tools = element('div', null, 'word-bank__tools');
     const pool = element('div', null, 'word-bank__tiles');
     pool.setAttribute('role', 'group');
-    pool.setAttribute('aria-label', 'Доступные слова');
+    pool.setAttribute('aria-label', (window.I18N?.word_bank_available_words || "Доступные слова"));
 
     const bank = new Map(options.map(({value, label}, index) => {
       const pick = button(label, 'word-bank__tile', () => {
@@ -93,28 +93,28 @@
       focusSelected(value);
     }
 
-    const undo = button('Отменить', 'word-bank__tool', () => remove(additionOrder.at(-1)));
-    const clear = button('Очистить', 'word-bank__tool', () => {
+    const undo = button((window.I18N?.word_bank_cancelled || "Отменить"), 'word-bank__tool', () => remove(additionOrder.at(-1)));
+    const clear = button((window.I18N?.word_bank_cleaning || "Очистить"), 'word-bank__tool', () => {
       additionOrder = [];
       picked = null;
       update([]);
       focusTile(bank.values().next().value);
     });
-    const reorder = button('Переставить', 'word-bank__tool', () => {
+    const reorder = button((window.I18N?.word_bank_transfer_to || "Переставить"), 'word-bank__tool', () => {
       reordering = !reordering;
       picked = reordering ? values[0] : null;
       render();
       if (picked !== null) focusSelected(picked);
     });
-    const earlier = button('← Раньше', 'word-bank__tool', () => move(picked, -1));
-    const later = button('Позже →', 'word-bank__tool', () => move(picked, 1));
+    const earlier = button((window.I18N?.word_bank_earlier || "← Раньше"), 'word-bank__tool', () => move(picked, -1));
+    const later = button((window.I18N?.word_bank_later || "Позже →"), 'word-bank__tool', () => move(picked, 1));
     tools.append(reorder, earlier, later, undo, clear);
     area.append(heading, sentence, tools);
-    root.replaceChildren(instruction, area, element('strong', 'Доступные слова', 'word-bank__pool-heading'), pool);
+    root.replaceChildren(instruction, area, element('strong', (window.I18N?.word_bank_available_words || "Доступные слова"), 'word-bank__pool-heading'), pool);
 
     function render() {
       if (values.length < 2) reordering = false;
-      count.textContent = savedText ? '' : values.length + ' из ' + options.length;
+      count.textContent = savedText ? '' : values.length + " " + (window.I18N?.placement_of || "из") + " " + options.length;
       count.hidden = !!savedText;
       const selection = values.map(value => {
         const label = labels.get(value);
@@ -126,7 +126,7 @@
           focusSelected(value);
         });
         chip.dataset.selectedWord = value;
-        chip.setAttribute('aria-label', (reordering ? 'Переставить «' : 'Убрать «') + label + '»');
+        chip.setAttribute('aria-label', (reordering ? (window.I18N?.word_bank_transfer_to_2 || "Переставить «") : (window.I18N?.word_bank_remove || "Убрать «")) + label + '»');
         if (reordering) chip.setAttribute('aria-pressed', String(picked === value));
         chip.addEventListener('keydown', event => {
           if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
@@ -139,7 +139,7 @@
         return chip;
       });
       if (savedText) selection.push(element('span', savedText, 'word-bank__saved'));
-      if (!selection.length) selection.push(element('p', 'Выбранные слова появятся здесь.', 'word-bank__hint'));
+      if (!selection.length) selection.push(element('p', (window.I18N?.word_bank_the_chosen_words_will_appear_here || "Выбранные слова появятся здесь."), 'word-bank__hint'));
       if (terminal && values.length && values.length === options.length) {
         const ending = element('span', null, 'word-bank__ending');
         ending.append(selection.pop(), element('span', terminal, 'word-bank__terminal'));

@@ -1,7 +1,7 @@
 {% extends "lesson_base_template.html" %}
 {% from 'components/_word_bank.html' import assets as word_bank_assets, legacy_bank %}
 
-{% set instruction_text = lesson_text(lesson, _('Ответьте на все вопросы, чтобы завершить модуль. Необходимо набрать минимум '), 'Answer all questions to complete the module. You need at least ') ~ passing_score ~ lesson_text(lesson, _('%% для успешного прохождения.'), '% to pass.') %}
+{% set instruction_text = _("Ответьте на все вопросы, чтобы завершить модуль. Необходимо набрать минимум ") ~ passing_score ~ _("%% для успешного прохождения.") %}
 {% set block_description = _('Финальная проверка знаний по всему модулю') %}
 {% set show_score = true %}
 {% set level_code = lesson.module.level.code if lesson.module and lesson.module.level else '' %}
@@ -25,7 +25,7 @@
       <h2>{{ _('Финальный тест') }}</h2>
       <p class="text-muted mb-4">
         {{ _('Финальная проверка знаний по модулю.') }}<br>
-        {{ lesson_text(lesson, _('Ответьте на все вопросы внимательно.'), 'Answer every question carefully.') }}
+        {{ _("Ответьте на все вопросы внимательно.") }}
       </p>
 
       <!-- Информация о тесте -->
@@ -58,7 +58,7 @@
       <!-- Предупреждение -->
       <div class="checkpoint-warning">
         <i class="fas fa-exclamation-triangle"></i>
-        <p>{{ lesson_text(lesson, _('После каждого ответа вы увидите, верен ли он. Правильные ответы и объяснения — на экране результатов.'), 'After each answer you will see whether it is correct. The results page shows the correct answers and explanations.') }}</p>
+        <p>{{ _("После каждого ответа вы увидите, верен ли он. Правильные ответы и объяснения — на экране результатов.") }}</p>
       </div>
 
       <button type="button" id="start-final-test-btn"{% if not exercises or exercises|length == 0 %} disabled aria-disabled="true"{% endif %}>
@@ -85,8 +85,8 @@
     {% if not exercises or exercises|length == 0 %}
     <div class="lesson-empty-state" role="status" style="text-align:center;padding:3rem 1.5rem;">
       <div style="font-size:3rem;margin-bottom:1rem;" aria-hidden="true">&#128221;</div>
-      <h3>Тест пока недоступен</h3>
-      <p class="final-test-empty">Содержимое теста ещё не загружено. Попробуйте позже.</p>
+      <h3>{{ _("Тест пока недоступен") }}</h3>
+      <p class="final-test-empty">{{ _("Содержимое теста ещё не загружено. Попробуйте позже.") }}</p>
     </div>
     {% else %}
     <div class="questions-container">
@@ -125,7 +125,7 @@
             {# Show instruction for translation questions #}
             {% if question.type == 'translation' %}
               <h3 class="final-test-translation-header">
-                {{ lesson_text(lesson, _('Переведите на английский:'), 'Translate into English:') }}
+                {{ _("Переведите на английский:") }}
               </h3>
               <p class="quiz-sentence-prompt">
                 {{ full_question }}
@@ -225,7 +225,7 @@
                 <input type="text"
                        class="form-control"
                        id="text-answer-{{ question_index }}"
-                       placeholder="{{ lesson_text(lesson, _('Введите ваш ответ...'), 'Enter your answer...') }}">
+                       placeholder="{{ _("Введите ваш ответ...")|forceescape }}">
                 <button type="button"
                         class="btn btn-primary text-submit-btn"
                         data-question="{{ question_index }}">
@@ -264,7 +264,7 @@
               <input type="text"
                      class="form-control"
                      id="text-answer-{{ question_index }}"
-                     placeholder="{{ lesson_text(lesson, _('Введите преобразованное предложение...'), 'Enter the transformed sentence...') }}">
+                     placeholder="{{ _("Введите преобразованное предложение...")|forceescape }}">
               <button type="button"
                       class="btn btn-primary mt-3 text-submit-btn"
                       data-question="{{ question_index }}">
@@ -281,7 +281,7 @@
               {% endif %}
 
               <p class="final-test-matching-hint">
-                {{ lesson_text(lesson, _('Соберите все пары. В итоговом тесте ответ фиксируется с первого выбора.'), 'Match all the pairs. The final test records your first choice.') }}
+                {{ _("Соберите все пары. В итоговом тесте ответ фиксируется с первого выбора.") }}
               </p>
 
               <div class="final-test-matching-game">
@@ -343,7 +343,7 @@
                 </p>
               {% else %}
                 <p class="instruction-text">
-                  🔤 {{ lesson_text(lesson, _('Кликайте на слова для составления предложения'), 'Select words to build a sentence') }}
+                  🔤 {{ _("Кликайте на слова для составления предложения") }}
                 </p>
               {% endif %}
               {{ legacy_bank(question.words, question_index, shuffle=true) }}
@@ -541,7 +541,7 @@ function submitMatchingAnswer(questionIndex) {
 
   FinalTestApp.state.answers[questionIndex] = {
     value: pairsText || 'completed',
-    text: pairsText || 'Соответствия найдены',
+    text: pairsText || {{ _("Соответствия найдены")|tojson }},
     correct: isCorrect,
     pairs: pairs
   };
@@ -879,7 +879,7 @@ window.FinalTestApp = {
       iconEl.innerHTML = '<i class="fas fa-times-circle"></i>';
       const hideUserAnswer = ['reorder', 'ordering', 'matching'].includes(question.type);
       const userText = userAnswer ? userAnswer.text : '';
-      textEl.innerHTML = '<strong>{{ _("Неправильно") }}</strong>';
+      textEl.innerHTML = '<strong>{{ pgettext("web", "Неправильно") }}</strong>';
       if (userText && !hideUserAnswer) {
         textEl.innerHTML += `<br>{{ _("Ваш ответ:") }} <strong>${esc(userText)}</strong>`;
       }

@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 from flask import Blueprint, Response, jsonify, make_response, render_template, request, redirect, url_for
+from flask_babel import gettext
 from flask_login import current_user, login_required
 
 from app import csrf, limiter
+from app.api.errors import api_error
 from app.api.decorators import api_bearer_required
 from app.onboarding import onboarding_bp
 from app.onboarding import placement_engine as engine
@@ -32,7 +34,19 @@ def error_response(error: engine.PlacementError) -> tuple[Response, int]:
 
 
 api_native_placement.register_error_handler(engine.PlacementError, error_response)
-onboarding_bp.register_error_handler(engine.PlacementError, error_response)
+@onboarding_bp.errorhandler(engine.PlacementError)
+def web_placement_error(error: engine.PlacementError) -> tuple[Response, int]:
+    db.session.rollback()
+    messages = {
+        'invalid_input': gettext('Проверьте ответ и попробуйте ещё раз.'),
+        'bank_unavailable': gettext('Тест пока недоступен.'),
+        'empty_answer': gettext('Введи ответ или нажми «Не знаю».'),
+        'not_found': gettext('Попытка недоступна для этого аккаунта.'),
+        'invalid_option': gettext('Выбери один из предложенных вариантов.'),
+    }
+    message = messages.get(error.code) or gettext('Не удалось сохранить ответ. Попробуйте ещё раз.')
+    response, status = api_error(error.code, message, error.status)
+    return private_response(response), status
 
 
 def _body(required: set[str], optional: set[str] | None = None) -> dict:

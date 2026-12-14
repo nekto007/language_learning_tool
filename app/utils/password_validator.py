@@ -3,6 +3,8 @@
 """
 import re
 
+from app.web_i18n import N_
+
 # Список наиболее распространенных слабых паролей
 COMMON_PASSWORDS = {
     'password', 'password123', '12345678', 'qwerty', 'abc123',
@@ -31,33 +33,33 @@ class PasswordStrengthValidator:
         """Return stable failure codes with their display messages."""
         issues = []
         if len(password) < 8:
-            issues.append(('password_too_short', 'Пароль должен содержать минимум 8 символов'))
+            issues.append(('password_too_short', N_('Пароль должен содержать минимум 8 символов')))
         if len(password) > 128:
-            issues.append(('password_too_long', 'Пароль не должен превышать 128 символов'))
+            issues.append(('password_too_long', N_('Пароль не должен превышать 128 символов')))
 
         letters = [char for char in password if char.isalpha()]
         if not re.search(r'\d', password):
-            issues.append(('password_no_digit', 'Пароль должен содержать хотя бы одну цифру'))
+            issues.append(('password_no_digit', N_('Пароль должен содержать хотя бы одну цифру')))
         if not letters:
-            issues.append(('password_no_letter', 'Пароль должен содержать хотя бы одну букву'))
+            issues.append(('password_no_letter', N_('Пароль должен содержать хотя бы одну букву')))
         if not any(char.isupper() for char in letters):
-            issues.append(('password_no_upper', 'Пароль должен содержать хотя бы одну заглавную букву'))
+            issues.append(('password_no_upper', N_('Пароль должен содержать хотя бы одну заглавную букву')))
         if not any(char.islower() for char in letters):
-            issues.append(('password_no_lower', 'Пароль должен содержать хотя бы одну строчную букву'))
+            issues.append(('password_no_lower', N_('Пароль должен содержать хотя бы одну строчную букву')))
 
         if password.lower() in COMMON_PASSWORDS:
-            issues.append(('password_common', 'Этот пароль слишком распространен и небезопасен'))
+            issues.append(('password_common', N_('Этот пароль слишком распространен и небезопасен')))
 
         folded = password.lower()
         if username and folded == username.lower():
-            issues.append(('password_matches_identity', 'Пароль должен отличаться от имени пользователя'))
+            issues.append(('password_matches_identity', N_('Пароль должен отличаться от имени пользователя')))
         if email and folded in (email.lower(), email.partition('@')[0].lower()):
-            issues.append(('password_matches_identity', 'Адрес email и пароль должны различаться'))
+            issues.append(('password_matches_identity', N_('Адрес email и пароль должны различаться')))
 
         if PasswordStrengthValidator._has_sequential_chars(password):
-            issues.append(('password_trivial', 'Пароль не должен содержать последовательности символов (abc, 123)'))
+            issues.append(('password_trivial', N_('Пароль не должен содержать последовательности символов (abc, 123)')))
         if PasswordStrengthValidator._has_repeated_chars(password):
-            issues.append(('password_trivial', 'Пароль не должен содержать более 3 повторяющихся символов подряд'))
+            issues.append(('password_trivial', N_('Пароль не должен содержать более 3 повторяющихся символов подряд')))
         return issues
 
     @staticmethod

@@ -1,3 +1,4 @@
+from flask_babel import gettext
 from flask_babel import lazy_gettext as _l
 from flask_wtf import FlaskForm
 from wtforms import BooleanField, PasswordField, StringField, SubmitField
@@ -59,7 +60,7 @@ class RegistrationForm(FlaskForm):
         )
         if issues:
             self.password_failure_codes = {code for code, _ in issues}
-            raise ValidationError(' '.join(message for _, message in issues))
+            raise ValidationError(' '.join(gettext(message) for _, message in issues))
 
 
 class RequestResetForm(FlaskForm):
@@ -96,4 +97,4 @@ class ResetPasswordForm(FlaskForm):
             password.data, account.username if account else None, account.email if account else None,
         )
         if not is_valid:
-            raise ValidationError(' '.join(errors))
+            raise ValidationError(' '.join(gettext(message) for message in errors))

@@ -27,41 +27,41 @@
 
 {# Human-readable lesson-kind labels for curriculum subtitle + locked hints. #}
 {% set lesson_kind_labels = {
-    'vocabulary': 'Урок курса',
-    'card': 'Закрепление',
-    'flashcards': 'Закрепление',
-    'grammar': 'Грамматика',
-    'quiz': 'Квиз',
-    'reading': 'Чтение в уроке',
-    'listening_quiz': 'Аудиоквиз',
-    'listening_immersion': 'Аудирование',
-    'listening_immersion_quiz': 'Аудиоквиз',
-    'dialogue_completion_quiz': 'Диалог',
-    'ordering_quiz': 'Порядок слов',
-    'translation_quiz': 'Перевод',
-    'translation': 'Перевод',
-    'sentence_completion': 'Завершение фраз',
-    'sentence_correction': 'Исправление',
-    'pronunciation': 'Произношение',
-    'shadow_reading': 'Чтение вслух',
-    'writing_prompt': 'Письмо',
-    'audio_fill_blank': 'Аудиозапись',
-    'dictation': 'Диктант',
-    'idiom': 'Идиома',
-    'collocation_matching': 'Сочетания',
-    'final_test': 'Итоговый тест',
+    'vocabulary': _("Урок курса"),
+    'card': _("Закрепление"),
+    'flashcards': _("Закрепление"),
+    'grammar': _("Грамматика"),
+    'quiz': _("Квиз"),
+    'reading': _("Чтение в уроке"),
+    'listening_quiz': _("Аудиоквиз"),
+    'listening_immersion': _("Аудирование"),
+    'listening_immersion_quiz': _("Аудиоквиз"),
+    'dialogue_completion_quiz': _("Диалог"),
+    'ordering_quiz': _("Порядок слов"),
+    'translation_quiz': _("Перевод"),
+    'translation': _("Перевод"),
+    'sentence_completion': _("Завершение фраз"),
+    'sentence_correction': _("Исправление"),
+    'pronunciation': _("Произношение"),
+    'shadow_reading': _("Чтение вслух"),
+    'writing_prompt': _("Письмо"),
+    'audio_fill_blank': _("Аудиозапись"),
+    'dictation': _("Диктант"),
+    'idiom': _("Идиома"),
+    'collocation_matching': _("Сочетания"),
+    'final_test': _("Итоговый тест"),
 } %}
 {# Kind-level labels (independent of lesson_type) for skill / reading items. #}
 {% set kind_section_labels = {
-    'reading': 'Чтение книги',
-    'listening': 'Аудирование',
-    'speaking': 'Произношение',
-    'writing': 'Письмо',
-    'error_review': 'Разбор ошибок',
-    'srs': 'Повторение слов',
-    'grammar_review': 'Грамматика',
-    'phrase_review': 'Повтор фраз',
-    'word_set_quiz': 'Тематический квиз',
+    'reading': _("Чтение книги"),
+    'listening': _("Аудирование"),
+    'speaking': _("Произношение"),
+    'writing': _("Письмо"),
+    'error_review': _("Разбор ошибок"),
+    'srs': _("Повторение слов"),
+    'grammar_review': _("Грамматика"),
+    'phrase_review': _("Повтор фраз"),
+    'word_set_quiz': _("Тематический квиз"),
 } %}
 {# Glyph per kind shown before the eyebrow label — speeds up the
    "что сегодня" scan by giving each activity a visual anchor. #}
@@ -146,14 +146,14 @@
       {% if _module_url %}
         <a class="daily-plan__position daily-plan__position--link" href="{{ _module_url }}">
           {% if _lvl %}{{ _lvl }}{% endif %}
-          {% if _mod is not none %} · Модуль {{ _mod }}{% endif %}
-          {% if _les is not none %} · Урок {{ _les }}{% endif %}
+          {% if _mod is not none %} {{ _("· Модуль") }} {{ _mod }}{% endif %}
+          {% if _les is not none %} {{ _("· Урок") }} {{ _les }}{% endif %}
         </a>
       {% else %}
         <span class="daily-plan__position">
           {% if _lvl %}{{ _lvl }}{% endif %}
-          {% if _mod is not none %} · Модуль {{ _mod }}{% endif %}
-          {% if _les is not none %} · Урок {{ _les }}{% endif %}
+          {% if _mod is not none %} {{ _("· Модуль") }} {{ _mod }}{% endif %}
+          {% if _les is not none %} {{ _("· Урок") }} {{ _les }}{% endif %}
         </span>
       {% endif %}
       {% if u_module.get('module_title') %}
@@ -169,14 +169,14 @@
             <div class="daily-plan__level-bar__fill" style="width: {{ _pct }}%"></div>
           </div>
           <span class="daily-plan__level-caption">
-            {% if _current_les %}Урок {{ _current_les }} из {{ _total }}{% else %}{{ _done }} из {{ _total }} уроков{% endif %}
+            {% if _current_les %}{{ _("Урок") }} {{ _current_les }} {{ _("из") }} {{ _total }}{% else %}{{ _done }} {{ _("из") }} {{ _total }} {{ _("уроков") }}{% endif %}
             <span class="daily-plan__level-caption-pct">· {{ _pct }}%</span>
           </span>
         </div>
       {% endif %}
     {% else %}
-      <span class="daily-plan__position daily-plan__position--no-content" title="Подбираем материал под твой уровень">
-        Подбираем материал
+      <span class="daily-plan__position daily-plan__position--no-content" title="{{ _("Подбираем материал под твой уровень")|forceescape }}">
+        {{ _("Подбираем материал") }}
       </span>
     {% endif %}
 
@@ -184,15 +184,13 @@
        Считаем из уже готового module_progress, без отдельного velocity-расчёта. #}
     {% if u_module.get('lessons_remaining') %}
       {% set _rem = u_module.get('lessons_remaining') %}
-      {% set _word = 'урок' if (_rem % 10 == 1 and _rem % 100 != 11)
-                     else ('урока' if (_rem % 10 in [2, 3, 4] and _rem % 100 not in [12, 13, 14])
-                           else 'уроков') %}
+      {% set _word = ngettext("урок", "уроков", _rem) %}
       <p class="daily-plan__forecast">
         <span class="daily-plan__forecast-icon" aria-hidden="true">📈</span>
         {% if _rem == 1 %}
-          Остался последний урок модуля — финишная прямая!
+          {{ _("Остался последний урок модуля — финишная прямая!") }}
         {% else %}
-          Ещё <strong>{{ _rem }}</strong> {{ _word }} до конца модуля
+          {{ _("Ещё") }} <strong>{{ _rem }}</strong> {{ _word }} {{ _("до конца модуля") }}
         {% endif %}
       </p>
     {% endif %}
@@ -202,24 +200,24 @@
        просто списка карточек. #}
     {% if u_required %}
       {% set goal_chip_labels = {
-          'srs': 'Слова',
-          'curriculum': 'Урок',
-          'reading': 'Чтение',
-          'listening': 'Аудирование',
-          'speaking': 'Речь',
-          'writing': 'Письмо',
-          'error_review': 'Ошибки',
-          'grammar_review': 'Грамматика',
-          'challenge': 'Челлендж',
+          'srs': _("Слова"),
+          'curriculum': _("Урок"),
+          'reading': _("Чтение"),
+          'listening': _("Аудирование"),
+          'speaking': _("Речь"),
+          'writing': _("Письмо"),
+          'error_review': _("Ошибки"),
+          'grammar_review': _("Грамматика"),
+          'challenge': _("Челлендж"),
       } %}
-      <ul class="daily-plan__goals" aria-label="Сегодня в плане">
+      <ul class="daily-plan__goals" aria-label="{{ _("Сегодня в плане")|forceescape }}">
         {% for item in u_required %}
           {% set _gc_done = item.get('completed', false) or (plan_completion and plan_completion.get(item.get('id'), false)) %}
           {% set _gc_kind = item.get('kind', '') %}
           <li class="goal-chip{% if _gc_done %} goal-chip--done{% elif item.get('skipped', false) %} goal-chip--skipped{% endif %}">
             {% if kind_icons.get(_gc_kind) %}<span class="goal-chip__icon" aria-hidden="true">{{ kind_icons[_gc_kind] }}</span>{% endif %}
             <span class="goal-chip__label">{{ goal_chip_labels.get(_gc_kind) or item.get('title') }}</span>
-            {% if _gc_done %}<span class="goal-chip__check" aria-hidden="true">&#10003;</span><span class="visually-hidden">— выполнено</span>{% endif %}
+            {% if _gc_done %}<span class="goal-chip__check" aria-hidden="true">&#10003;</span><span class="visually-hidden">{{ _("— выполнено") }}</span>{% endif %}
           </li>
         {% endfor %}
       </ul>
@@ -231,8 +229,8 @@
   {% if u_setup_prominent %}
     <div class="daily-plan__section daily-plan__section--setup daily-plan__section--setup-prominent" data-section="setup-prominent">
       <div class="daily-plan__section-header">
-        <h3 class="daily-plan__section-title">Выбрать книгу</h3>
-        <p class="daily-plan__section-hint">После выбора чтение появится в дневном плане.</p>
+        <h3 class="daily-plan__section-title">{{ _("Выбрать книгу") }}</h3>
+        <p class="daily-plan__section-hint">{{ _("После выбора чтение появится в дневном плане.") }}</p>
       </div>
       <ul class="daily-plan__list daily-plan__list--setup">
         {% for item in u_setup if item.get('kind') == 'setup_book' %}
@@ -255,9 +253,9 @@
 
   {% if u_blocked_module %}
     <section class="daily-plan__empty-state" aria-labelledby="blocked-module-heading" data-blocked-plan>
-      <h2 class="h4" id="blocked-module-heading">Следующие уроки пока недоступны</h2>
+      <h2 class="h4" id="blocked-module-heading">{{ _("Следующие уроки пока недоступны") }}</h2>
       <p class="daily-plan__empty">
-        Модуль «{{ u_blocked_module.get('module_title') }}»{% if u_blocked_module.get('level_code') %} ({{ u_blocked_module.get('level_code') }}){% endif %}.
+        {{ _("Модуль «") }}{{ u_blocked_module.get('module_title') }}»{% if u_blocked_module.get('level_code') %} ({{ u_blocked_module.get('level_code') }}){% endif %}.
       </p>
       {% if u_blocked_module.get('reasons') %}
       <ul class="daily-plan__empty-reasons">
@@ -277,9 +275,9 @@
         {% if blocked_url.startswith('/grammar-lab/practice/topic/') %}
           {% set blocked_url = url_for('grammar_lab.practice', topic_id=blocked_next.item.get('data', {}).get('topic_id'), return_url=url_for('words.dashboard')) %}
         {% endif %}
-        <a class="btn btn-primary" data-blocked-plan-next href="{{ blocked_url }}">Открыть «{{ blocked_next.item.get('title') }}»</a>
+        <a class="btn btn-primary" data-blocked-plan-next href="{{ blocked_url }}">{{ _("Открыть «") }}{{ blocked_next.item.get('title') }}»</a>
       {% else %}
-        <a class="btn btn-outline-primary" href="{{ url_for('courses.catalog') }}">Открыть каталог курсов</a>
+        <a class="btn btn-outline-primary" href="{{ url_for('courses.catalog') }}">{{ _("Открыть каталог курсов") }}</a>
       {% endif %}
     </section>
   {% endif %}
@@ -289,29 +287,29 @@
     {% if not dashboard_today %}
     <div class="daily-plan__section-header">
       <h3 class="daily-plan__section-title">
-        Обязательно сегодня
+        {{ _("Обязательно сегодня") }}
         {% if u_required_total > 0 %}
           <span class="daily-plan__counter">· {{ u_required_done }}/{{ u_required_total }}</span>
         {% endif %}
         {% if u_eta_left > 0 and not u_day_secured %}
-          <span class="daily-plan__eta">· ~{{ u_eta_left }} мин</span>
+          <span class="daily-plan__eta">· ~{{ u_eta_left }} {{ pgettext("web", "мин") }}</span>
         {% endif %}
       </h3>
       {% if u_pace.get('lessons_per_day') %}
         {% set _pace_n = u_pace.get('lessons_per_day')|int %}
-        {% set _pace_word = 'урок' if _pace_n == 1 else 'урока' %}
+        {% set _pace_word = ngettext("урок", "уроков", _pace_n) %}
         <div class="daily-plan__pace">
           {% if u_pace.get('review_adjusted') %}
-            В плане есть короткое закрепление темы по результату теста.
+            {{ _("В плане есть короткое закрепление темы по результату теста.") }}
           {% elif u_pace.get('recommended') %}
-            Темп: {{ _pace_n }} {{ _pace_word }} в день · вы держите его {{ u_pace.get('days_hit') }} дней из 7 —
-            <a href="{{ url_for('study.settings') }}">попробовать {{ u_pace.get('recommended') }}?</a>
+            {{ _("Темп:") }} {{ _pace_n }} {{ _pace_word }} {{ _("в день · вы держите его") }} {{ u_pace.get('days_hit') }} {{ _("дней из 7 —") }}
+            <a href="{{ url_for('study.settings') }}">{{ _("попробовать") }} {{ u_pace.get('recommended') }}?</a>
           {% elif u_pace.get('behind') %}
             {% set _hit = u_pace.get('days_hit')|int %}
-            Темп: {{ _pace_n }} {{ _pace_word }} в день ·
-            {% if _hit == 0 %}на этой неделе план ещё не выполнялся — начнём сегодня?{% else %}на этой неделе {{ _hit }} {{ 'день' if _hit == 1 else 'дня' }} из 7 по плану — давайте закроем сегодня{% endif %}
+            {{ _("Темп:") }} {{ _pace_n }} {{ _pace_word }} {{ _("в день ·") }}
+            {% if _hit == 0 %}{{ _("на этой неделе план ещё не выполнялся — начнём сегодня?") }}{% else %}{{ _("на этой неделе") }} {{ _hit }} {{ ngettext("день", "дней", _hit) }} {{ _("из 7 по плану — давайте закроем сегодня") }}{% endif %}
           {% else %}
-            Темп: {{ _pace_n }} {{ _pace_word }} в день · <a href="{{ url_for('study.settings') }}">изменить</a>
+            {{ _("Темп:") }} {{ _pace_n }} {{ _pace_word }} {{ _("в день ·") }} <a href="{{ url_for('study.settings') }}">{{ _("изменить") }}</a>
           {% endif %}
         </div>
       {% endif %}
@@ -347,16 +345,16 @@
              curriculum, where module.title is the human-readable «theme of the day»). #}
           {% set _item_data = item.get('data') or {} %}
           {% set _overdue_reviews = _item_data.get('overdue_reviews', 0)|int %}
-          {% set _debt_card_word = 'карточка' if _overdue_reviews % 10 == 1 and _overdue_reviews % 100 != 11 else ('карточки' if 2 <= _overdue_reviews % 10 <= 4 and not 12 <= _overdue_reviews % 100 <= 14 else 'карточек') %}
+          {% set _debt_card_word = ngettext("карточка", "карточек", _overdue_reviews) %}
           {% set _label = '' %}
           {% set _display_title = item.get('title') %}
           {% if _kind == 'curriculum' %}
-              {% set _label = lesson_kind_labels.get(item.get('lesson_type'), 'Урок курса') %}
+              {% set _label = lesson_kind_labels.get(item.get('lesson_type'), _("Урок курса")) %}
               {% if not dashboard_today and _item_data.get('module_title') %}{% set _display_title = _item_data.get('module_title') %}{% endif %}
           {% elif _kind in kind_section_labels %}
               {% set _label = kind_section_labels[_kind] %}
           {% endif %}
-          {% if dashboard_today and not _label %}{% set _label = 'Задание' %}{% endif %}
+          {% if dashboard_today and not _label %}{% set _label = _("Задание") %}{% endif %}
           {# Disambiguate duplicate kinds in required: "(1/2)", "(2/2)". #}
           {% set _kind_total = kind_totals.get(_kind, 0) %}
           {% set _kind_seen = ns_kinds.counts.get(_kind, 0) + 1 %}
@@ -399,16 +397,16 @@
                 {% set _prev_label = '' %}
                 {% if _prev %}
                   {% if _prev.get('kind') == 'curriculum' %}
-                    {% set _prev_label = lesson_kind_labels.get(_prev.get('lesson_type'), 'Урок курса') %}
+                    {% set _prev_label = lesson_kind_labels.get(_prev.get('lesson_type'), _("Урок курса")) %}
                   {% elif _prev.get('kind') in kind_section_labels %}
                     {% set _prev_label = kind_section_labels[_prev.get('kind')] %}
                   {% else %}
                     {% set _prev_label = _prev.get('title') or '' %}
                   {% endif %}
                 {% endif %}
-                <span class="plan-item__lock-hint">{% if _prev_label %}Откроется после шага «{{ _prev_label }}»{% else %}Откроется после предыдущего шага{% endif %}</span>
+                <span class="plan-item__lock-hint">{% if _prev_label %}{{ _("Откроется после шага «") }}{{ _prev_label }}»{% else %}{{ _("Откроется после предыдущего шага") }}{% endif %}</span>
                 {% if not dashboard_today and _kind == 'srs' and _overdue_reviews > 0 %}
-                  <span class="plan-item__srs-debt">Долг: {{ _overdue_reviews }} {{ _debt_card_word }}{% if (_item_data.get('reviews_today') or 0) > 0 %} · повторено сегодня: {{ _item_data.get('reviews_today') }}{% endif %}</span>
+                  <span class="plan-item__srs-debt">{{ _("Долг:") }} {{ _overdue_reviews }} {{ _debt_card_word }}{% if (_item_data.get('reviews_today') or 0) > 0 %} {{ _("· повторено сегодня:") }} {{ _item_data.get('reviews_today') }}{% endif %}</span>
                 {% endif %}
               </div>
             {% elif _state == 'blocked' %}
@@ -422,9 +420,9 @@
                   </span>
                 {% endif %}
                 <span class="plan-item__title plan-item__title--locked">{{ _display_title }}</span>
-                <span class="plan-item__lock-hint">{{ _item_data.get('locked_reason') or 'Сначала завершите урок курса' }}</span>
+                <span class="plan-item__lock-hint">{{ _item_data.get('locked_reason') or _("Сначала завершите урок курса") }}</span>
                 {% if not dashboard_today and _kind == 'srs' and _overdue_reviews > 0 %}
-                  <span class="plan-item__srs-debt">Долг: {{ _overdue_reviews }} {{ _debt_card_word }}{% if (_item_data.get('reviews_today') or 0) > 0 %} · повторено сегодня: {{ _item_data.get('reviews_today') }}{% endif %}</span>
+                  <span class="plan-item__srs-debt">{{ _("Долг:") }} {{ _overdue_reviews }} {{ _debt_card_word }}{% if (_item_data.get('reviews_today') or 0) > 0 %} {{ _("· повторено сегодня:") }} {{ _item_data.get('reviews_today') }}{% endif %}</span>
                 {% endif %}
               </div>
             {% elif _state == 'skipped' %}
@@ -438,11 +436,11 @@
                   </span>
                 {% endif %}
                 <span class="plan-item__title">{{ _display_title }}</span>
-                <span class="plan-item__skipped-hint">Пропущено — можно вернуться в любой момент</span>
+                <span class="plan-item__skipped-hint">{{ _("Пропущено — можно вернуться в любой момент") }}</span>
               </div>
               {% if item.get('url') %}
                 <a class="plan-item__cta plan-item__cta--button plan-item__cta--secondary" href="{{ item.get('url') }}">
-                  Вернуться <span aria-hidden="true">→</span>
+                  {{ _("Вернуться") }} <span aria-hidden="true">→</span>
                 </a>
               {% endif %}
             {% else %}
@@ -462,27 +460,27 @@
                     <span class="plan-item__subtitle">{{ item.get('subtitle') }}</span>
                   {% endif %}
                   {% if item.get('eta_minutes') %}
-                    <span class="plan-item__subtitle">~{{ item.get('eta_minutes') }} мин</span>
+                    <span class="plan-item__subtitle">~{{ item.get('eta_minutes') }} {{ pgettext("web", "мин") }}</span>
                   {% endif %}
                 </a>
                 {% if dashboard_today and _kind == 'srs' %}
-                  <p class="today-review-note">Небольшое повторение, чтобы знакомые слова запоминались надолго.</p>
+                  <p class="today-review-note">{{ _("Небольшое повторение, чтобы знакомые слова запоминались надолго.") }}</p>
                   {% if _overdue_reviews or _item_data.get('reason_hint') %}
                   <details class="today-review-details">
-                    <summary>О повторении</summary>
-                    {% if _overdue_reviews %}<p>Всего ждут повторения: {{ _overdue_reviews }} {{ _debt_card_word }}. Сегодня занимаемся только выбранной порцией.</p>{% endif %}
+                    <summary>{{ _("О повторении") }}</summary>
+                    {% if _overdue_reviews %}<p>{{ _("Всего ждут повторения:") }} {{ _overdue_reviews }} {{ _debt_card_word }}{{ _(". Сегодня занимаемся только выбранной порцией.") }}</p>{% endif %}
                     {% if _item_data.get('reason_hint') %}<p>{{ _item_data.get('reason_hint') }}</p>{% endif %}
-                    <a href="{{ url_for('study.settings') }}">Настроить нагрузку</a>
+                    <a href="{{ url_for('study.settings') }}">{{ _("Настроить нагрузку") }}</a>
                   </details>
                   {% endif %}
                 {% else %}
                 {% if not dashboard_today and _kind == 'srs' and _overdue_reviews > 0 %}
-                  <span class="plan-item__srs-debt">Долг: {{ _overdue_reviews }} {{ _debt_card_word }}{% if (_item_data.get('reviews_today') or 0) > 0 %} · повторено сегодня: {{ _item_data.get('reviews_today') }}{% endif %}</span>
+                  <span class="plan-item__srs-debt">{{ _("Долг:") }} {{ _overdue_reviews }} {{ _debt_card_word }}{% if (_item_data.get('reviews_today') or 0) > 0 %} {{ _("· повторено сегодня:") }} {{ _item_data.get('reviews_today') }}{% endif %}</span>
                 {% endif %}
                 {% if _item_data.get('minimum_filler') %}
-                  <span class="plan-item__hint" tabindex="0" title="Короткое задание, чтобы день не закрывался одним уроком">
+                  <span class="plan-item__hint" tabindex="0" title="{{ _("Короткое задание, чтобы день не закрывался одним уроком")|forceescape }}">
                     <span class="plan-item__hint-icon" aria-hidden="true">ⓘ</span>
-                    <span class="plan-item__hint-text">Короткое задание для дневного минимума</span>
+                    <span class="plan-item__hint-text">{{ _("Короткое задание для дневного минимума") }}</span>
                   </span>
                 {% endif %}
                 {% if _kind == 'srs' and _item_data.get('reason_hint') %}
@@ -506,40 +504,40 @@
                     {% set _srs_pct = ((_srs_done_capped / _srs_goal) * 100)|round|int %}
                     <span class="plan-item__slot-progress" role="progressbar"
                           aria-valuemin="0" aria-valuemax="{{ _srs_goal }}" aria-valuenow="{{ _srs_done_capped }}"
-                          aria-label="Карточек повторено">
+                          aria-label="{{ _("Карточек повторено")|forceescape }}">
                       <span class="plan-item__slot-progress-fill" style="width: {{ _srs_pct }}%"></span>
                     </span>
-                    <span class="plan-item__slot-progress-caption">{{ _srs_done_capped }} из {{ _srs_goal }} карточек</span>
+                    <span class="plan-item__slot-progress-caption">{{ _srs_done_capped }} {{ _("из") }} {{ _srs_goal }} {{ _("карточек") }}</span>
                   {% endif %}
                 {% endif %}
               </div>
               <div class="plan-item__actions">
                 <a class="plan-item__cta plan-item__cta--button" href="{{ _url }}">
-                  {{ 'Продолжить' if dashboard_today and u_required_done else 'Начать' }} <span aria-hidden="true">→</span>
+                  {{ _("Продолжить") if dashboard_today and u_required_done else _("Начать") }} <span aria-hidden="true">→</span>
                 </a>
                 {% if _item_data.get('slot_skip_allowed') %}
                   <button type="button"
                           class="plan-item__skip-btn"
                           data-skip-kind="{{ _kind }}"
-                          aria-label="Пропустить задание">
-                    Пропустить
+                          aria-label="{{ _("Пропустить задание")|forceescape }}">
+                    {{ _("Пропустить") }}
                   </button>
-                  <span class="plan-item__skip-hint">доступен {{ _item_data.get('slot_skips_remaining', 0) }} пропуск сегодня</span>
+                  <span class="plan-item__skip-hint">{{ _("доступен") }} {{ _item_data.get('slot_skips_remaining', 0) }} {{ _("пропуск сегодня") }}</span>
                   <div class="plan-item__skip-reasons" hidden data-skip-reasons="{{ _kind }}">
-                    <div class="plan-item__skip-reasons-label">Почему пропускаешь?</div>
+                    <div class="plan-item__skip-reasons-label">{{ _("Почему пропускаешь?") }}</div>
                     <div class="plan-item__skip-reasons-btns">
-                      <button type="button" class="plan-item__skip-reason-btn" data-reason="no_time">Нет времени</button>
-                      <button type="button" class="plan-item__skip-reason-btn" data-reason="too_hard">Слишком сложно</button>
-                      <button type="button" class="plan-item__skip-reason-btn" data-reason="not_today">Не сейчас</button>
+                      <button type="button" class="plan-item__skip-reason-btn" data-reason="no_time">{{ _("Нет времени") }}</button>
+                      <button type="button" class="plan-item__skip-reason-btn" data-reason="too_hard">{{ _("Слишком сложно") }}</button>
+                      <button type="button" class="plan-item__skip-reason-btn" data-reason="not_today">{{ _("Не сейчас") }}</button>
                     </div>
                   </div>
                 {% elif _item_data.get('slot_skips_remaining') is not none %}
                   <button type="button"
                           class="plan-item__skip-btn"
                           disabled
-                          title="Лимит пропусков исчерпан"
-                          aria-label="Лимит пропусков исчерпан">
-                    Пропустить
+                          title="{{ _("Лимит пропусков исчерпан")|forceescape }}"
+                          aria-label="{{ _("Лимит пропусков исчерпан")|forceescape }}">
+                    {{ _("Пропустить") }}
                   </button>
                 {% endif %}
               </div>
@@ -548,14 +546,14 @@
         {% endfor %}
       </ol>
       {% if dashboard_today %}
-        {% if not u_day_secured %}<p class="today-plan-note">Этих шагов достаточно на сегодня. Можно заниматься в своём темпе.</p>{% endif %}
+        {% if not u_day_secured %}<p class="today-plan-note">{{ _("Этих шагов достаточно на сегодня. Можно заниматься в своём темпе.") }}</p>{% endif %}
       {% elif not u_day_secured and u_required_left > 0 %}
         <p class="daily-plan__close-hint">
           <span class="daily-plan__close-hint-icon" aria-hidden="true">⏱</span>
           {% if u_required_left == 1 %}
-            Остался 1 шаг{% if u_eta_left %} · ~{{ u_eta_left }} мин{% endif %} — и день закрыт.
+            {{ _("Остался 1 шаг") }}{% if u_eta_left %} · ~{{ u_eta_left }} {{ pgettext("web", "мин") }}{% endif %} {{ _("— и день закрыт.") }}
           {% else %}
-            До зачёта дня: {{ u_required_left }} {% if u_required_left % 10 in (2, 3, 4) and u_required_left % 100 not in (12, 13, 14) %}шага{% else %}шагов{% endif %}{% if u_eta_left %} · ~{{ u_eta_left }} мин{% endif %}.
+            {{ _("До зачёта дня:") }} {{ u_required_left }} {{ ngettext("шаг", "шагов", u_required_left) }}{% if u_eta_left %} · ~{{ u_eta_left }} {{ pgettext("web", "мин") }}{% endif %}.
           {% endif %}
         </p>
       {% else %}
@@ -565,9 +563,9 @@
         <div class="daily-plan__celebration" role="status" aria-live="polite">
           <span class="daily-plan__celebration-icon" aria-hidden="true">🎉</span>
           <div class="daily-plan__celebration-body">
-            <p class="daily-plan__celebration-title">День закрыт</p>
+            <p class="daily-plan__celebration-title">{{ _("День закрыт") }}</p>
             <p class="daily-plan__celebration-subtitle">
-              {{ u_required_done }} {% if u_required_total %}из {{ u_required_total }}{% endif %} обязательных заданий — отличная работа.
+              {{ u_required_done }} {% if u_required_total %}{{ _("из") }} {{ u_required_total }}{% endif %} {{ _("обязательных заданий — отличная работа.") }}
             </p>
           </div>
         </div>
@@ -576,16 +574,16 @@
       <div class="daily-plan__empty-state" role="status" aria-live="polite">
         <span class="daily-plan__empty-icon" aria-hidden="true">&#128203;</span>
         {% if u_show_plan_status %}
-          {% set status_title = 'План на паузе' if u_paused else 'Курс завершён' %}
+          {% set status_title = _("План на паузе") if u_paused else _("Курс завершён") %}
           {% if dashboard_today %}<h1 class="h4">{{ status_title }}</h1>
           {% else %}<h3>{{ status_title }}</h3>{% endif %}
           {% if u_paused %}
             {% set pause_day = unified_plan.get('paused_until') %}
             {% if pause_day %}
-              <p class="daily-plan__empty">План возобновится <time datetime="{{ pause_day }}">{{ pause_day[8:10] }}.{{ pause_day[5:7] }}.{{ pause_day[:4] }}</time>.</p>
+              <p class="daily-plan__empty">{{ _("План возобновится") }} <time datetime="{{ pause_day }}">{{ pause_day[8:10] }}.{{ pause_day[5:7] }}.{{ pause_day[:4] }}</time>.</p>
             {% endif %}
           {% else %}
-            <p class="daily-plan__empty">Обязательных уроков больше нет.</p>
+            <p class="daily-plan__empty">{{ _("Обязательных уроков больше нет.") }}</p>
           {% endif %}
           {# The optional section only opens its first unfinished item. #}
           {% set next_extra = namespace(item=none) %}
@@ -596,14 +594,14 @@
           {% endfor %}
           <p class="daily-plan__empty">
             {% if next_extra.item and next_extra.item.get('url') and not (next_extra.item.get('blocked') or next_extra.item.get('skipped')) %}
-              <a href="#daily-plan-optional-list">Выбрать дополнительное занятие</a>
+              <a href="#daily-plan-optional-list">{{ _("Выбрать дополнительное занятие") }}</a>
             {% else %}
-              <a href="{{ url_for('courses.catalog') }}">Открыть каталог курсов</a>
+              <a href="{{ url_for('courses.catalog') }}">{{ _("Открыть каталог курсов") }}</a>
             {% endif %}
           </p>
         {% else %}
         <p class="daily-plan__empty">
-          Завершите настройку ниже, чтобы получить план дня.
+          {{ _("Завершите настройку ниже, чтобы получить план дня.") }}
         </p>
         {% endif %}
       </div>
@@ -624,11 +622,11 @@
   <div class="daily-plan__survey" id="daily-plan-survey" data-survey-root="true">
     <div class="daily-plan__survey-invite" data-survey-invite="true">
       <p class="daily-plan__survey-text">
-        Вы занимаетесь уже две недели. Ответите на три коротких вопроса?
+        {{ _("Вы занимаетесь уже две недели. Ответите на три коротких вопроса?") }}
       </p>
       <div class="daily-plan__survey-actions">
-        <button type="button" class="daily-plan__survey-open" data-survey-open="true">Ответить</button>
-        <button type="button" class="daily-plan__survey-dismiss" data-survey-dismiss="true">Скрыть</button>
+        <button type="button" class="daily-plan__survey-open" data-survey-open="true">{{ _("Ответить") }}</button>
+        <button type="button" class="daily-plan__survey-dismiss" data-survey-dismiss="true">{{ _("Скрыть") }}</button>
       </div>
     </div>
     <form class="daily-plan__survey-form" data-survey-form="true" hidden>
@@ -638,14 +636,14 @@
          sees as a permanent «не удалось отправить». #}
       {% for _key, _question in (survey_questions or []) %}
       <label class="daily-plan__survey-field">
-        <span class="daily-plan__survey-label">{{ _question }}</span>
+        <span class="daily-plan__survey-label">{{ _(_question) }}</span>
         <textarea name="{{ _key }}" rows="2" maxlength="1000"
                   class="daily-plan__survey-input"></textarea>
       </label>
       {% endfor %}
       <div class="daily-plan__survey-actions">
-        <button type="submit" class="daily-plan__survey-submit">Отправить</button>
-        <button type="button" class="daily-plan__survey-dismiss" data-survey-dismiss="true">Скрыть</button>
+        <button type="submit" class="daily-plan__survey-submit">{{ _("Отправить") }}</button>
+        <button type="button" class="daily-plan__survey-dismiss" data-survey-dismiss="true">{{ _("Скрыть") }}</button>
       </div>
       <p class="daily-plan__survey-status" data-survey-status="true" aria-live="polite"></p>
     </form>
@@ -684,14 +682,14 @@
     {% set u_optional_current_idx = opt_ns.current_idx %}
     {% if dashboard_today %}
     <details class="today-extra"{% if u_day_secured or u_required_total == 0 %} open{% endif %}>
-      <summary>Хочешь ещё? <span>Задания сверх плана</span></summary>
+      <summary>{{ _("Хочешь ещё?") }} <span>{{ _("Задания сверх плана") }}</span></summary>
     {% endif %}
     <div class="daily-plan__section daily-plan__section--optional{% if u_optional_locked %} daily-plan__section--optional-locked{% endif %}"
          data-section="optional">
       <div class="daily-plan__section-header">
-        <h3 class="daily-plan__section-title">{{ 'Можно продолжить' if dashboard_today else 'Дальше по курсу' }}</h3>
+        <h3 class="daily-plan__section-title">{{ _("Можно продолжить") if dashboard_today else _("Дальше по курсу") }}</h3>
         {% if u_optional_locked %}
-          <p class="daily-plan__section-hint">{{ 'Будет доступно после сегодняшних шагов. Это необязательная часть.' if dashboard_today else 'Откроется после дневного минимума' }}</p>
+          <p class="daily-plan__section-hint">{{ _("Будет доступно после сегодняшних шагов. Это необязательная часть.") if dashboard_today else _("Откроется после дневного минимума") }}</p>
         {% endif %}
       </div>
       <ol id="daily-plan-optional-list" class="daily-plan__list{% if u_optional_locked %} daily-plan__list--optional-preview{% endif %}">
@@ -711,7 +709,7 @@
              leaking the type inline in the title. #}
           {% set _label = '' %}
           {% if _kind == 'curriculum' %}
-              {% set _label = lesson_kind_labels.get(item.get('lesson_type'), 'Урок курса') %}
+              {% set _label = lesson_kind_labels.get(item.get('lesson_type'), _("Урок курса")) %}
           {% elif _kind in kind_section_labels %}
               {% set _label = kind_section_labels[_kind] %}
           {% endif %}
@@ -729,11 +727,11 @@
               {% if _is_challenge %}data-challenge="true"{% endif %}>
             {% set _queue_pos = _data.get('queue_position') %}
             <span class="plan-item__badge plan-item__badge--{{ _kind }}">
-              {% if _completed %}&#10003;{% elif _is_challenge and _bonus %}+{{ _bonus }} XP{% elif _kind == 'curriculum' %}<span class="plan-item__badge-icon" aria-hidden="true">📚</span>{% if _queue_pos %}<span class="plan-item__badge-step">{{ _queue_pos }}</span>{% endif %}{% else %}Бонус{% endif %}
+              {% if _completed %}&#10003;{% elif _is_challenge and _bonus %}+{{ _bonus }} XP{% elif _kind == 'curriculum' %}<span class="plan-item__badge-icon" aria-hidden="true">📚</span>{% if _queue_pos %}<span class="plan-item__badge-step">{{ _queue_pos }}</span>{% endif %}{% else %}{{ _("Бонус") }}{% endif %}
             </span>
             <div class="plan-item__body">
               {% if dashboard_today and _data.get('module_title') and _data.get('module_title') != u_module.get('module_title') %}
-                <span class="today-module-label">{% if _data.get('module_number') %}Модуль {{ _data.get('module_number') }} · {% endif %}{{ _data.get('module_title') }}</span>
+                <span class="today-module-label">{% if _data.get('module_number') %}{{ _("Модуль") }} {{ _data.get('module_number') }} · {% endif %}{{ _data.get('module_title') }}</span>
               {% endif %}
               {% if _label %}
                 <span class="plan-item__kind-label">{{ _label }}</span>
@@ -745,14 +743,14 @@
                   {% set _prev_opt_label = '' %}
                   {% if _prev_opt %}
                     {% if _prev_opt.get('kind') == 'curriculum' %}
-                      {% set _prev_opt_label = lesson_kind_labels.get(_prev_opt.get('lesson_type'), 'Урок курса') %}
+                      {% set _prev_opt_label = lesson_kind_labels.get(_prev_opt.get('lesson_type'), _("Урок курса")) %}
                     {% elif _prev_opt.get('kind') in kind_section_labels %}
                       {% set _prev_opt_label = kind_section_labels[_prev_opt.get('kind')] %}
                     {% else %}
                       {% set _prev_opt_label = _prev_opt.get('title') or '' %}
                     {% endif %}
                   {% endif %}
-                  <span class="plan-item__lock-hint">{% if _prev_opt_label %}Откроется после шага «{{ _prev_opt_label }}»{% else %}Откроется после предыдущего шага{% endif %}</span>
+                  <span class="plan-item__lock-hint">{% if _prev_opt_label %}{{ _("Откроется после шага «") }}{{ _prev_opt_label }}»{% else %}{{ _("Откроется после предыдущего шага") }}{% endif %}</span>
                 {% endif %}
               {% elif _completed %}
                 {# Static span — completed item, see required-list rationale. #}
@@ -770,13 +768,13 @@
                 <span class="plan-item__subtitle">
                   {% if _subtitle %}{{ _subtitle }}{% endif %}
                   {% if _subtitle and _eta %} · {% endif %}
-                  {% if _eta %}~{{ _eta }} мин{% endif %}
+                  {% if _eta %}~{{ _eta }} {{ pgettext("web", "мин") }}{% endif %}
                 </span>
               {% endif %}
             </div>
             {% if _is_current and not _completed %}
               <a class="plan-item__cta plan-item__cta--button plan-item__cta--secondary" href="{{ _url }}">
-                Начать <span aria-hidden="true">→</span>
+                {{ _("Начать") }} <span aria-hidden="true">→</span>
               </a>
             {% endif %}
           </li>
@@ -784,19 +782,19 @@
       </ol>
       {% if u_has_hidden_optional %}
         {% set _hc = u_optional_hidden_count %}
-        {% set _hc_word = 'задание' if _hc % 10 == 1 and _hc % 100 != 11 else ('задания' if 2 <= _hc % 10 <= 4 and not 12 <= _hc % 100 <= 14 else 'заданий') %}
+        {% set _hc_word = ngettext("задание", "заданий", _hc) %}
         <button type="button"
                 class="daily-plan__load-more{% if u_day_secured %} daily-plan__load-more--primary{% endif %}"
                 data-action="expand-optional"
                 aria-expanded="false"
                 aria-controls="daily-plan-optional-list">
-          Показать ещё {{ _hc }} {{ _hc_word }}
+          {{ _("Показать ещё") }} {{ _hc }} {{ _hc_word }}
         </button>
       {% elif u_has_more %}
         {# The server capped the list; there is no page two to fetch — the
            queue advances on its own as lessons get completed. Say so instead
            of offering a button that reloads the same list. #}
-        <p class="daily-plan__section-hint daily-plan__section-hint--more">Следующие уроки появятся после выполнения текущих</p>
+        <p class="daily-plan__section-hint daily-plan__section-hint--more">{{ _("Следующие уроки появятся после выполнения текущих") }}</p>
       {% endif %}
     </div>
     {% if dashboard_today %}</details>{% endif %}
@@ -807,8 +805,8 @@
   {% if u_setup_footer %}
     <div class="daily-plan__section daily-plan__section--setup" data-section="setup">
       <div class="daily-plan__section-header">
-        <h3 class="daily-plan__section-title">Настройка</h3>
-        <p class="daily-plan__section-hint">Можно пропустить — день закроется и без этого.</p>
+        <h3 class="daily-plan__section-title">{{ _("Настройка") }}</h3>
+        <p class="daily-plan__section-hint">{{ _("Можно пропустить — день закроется и без этого.") }}</p>
       </div>
       <ul class="daily-plan__list daily-plan__list--setup">
         {% for item in u_setup_footer %}
@@ -969,12 +967,12 @@
             payload[area.name] = area.value;
         });
         if (!Object.keys(payload).some(function(k) { return payload[k].trim(); })) {
-            status.textContent = 'Заполните хотя бы одно поле.';
+            status.textContent = {{ _("Заполните хотя бы одно поле.")|tojson }};
             return;
         }
         var submit = form.querySelector('[type="submit"]');
         submit.disabled = true;
-        status.textContent = 'Отправляем…';
+        status.textContent = {{ _("Отправляем…")|tojson }};
         fetch('/api/feedback/survey', {
             method: 'POST',
             credentials: 'same-origin',
@@ -985,14 +983,14 @@
             // answered it, or the offer ran out). Retrying can never succeed,
             // so end the exchange instead of inviting another attempt.
             if (resp.status === 409) {
-                replaceWithNote('Опрос уже закрыт — спасибо!');
+                replaceWithNote({{ _("Опрос уже закрыт — спасибо!")|tojson }});
                 return;
             }
             if (!resp.ok) throw new Error('save failed');
-            replaceWithNote('Спасибо — прочитаю и отвечу.');
+            replaceWithNote({{ _("Спасибо — прочитаю и отвечу.")|tojson }});
         }).catch(function() {
             submit.disabled = false;
-            status.textContent = 'Не удалось отправить. Попробуйте позже.';
+            status.textContent = {{ _("Не удалось отправить. Попробуйте позже.")|tojson }};
         });
     });
 })();

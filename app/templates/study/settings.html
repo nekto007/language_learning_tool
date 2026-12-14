@@ -57,11 +57,11 @@
 {% endif %}
 
 <section class="acct-card" aria-labelledby="account-explanation-language">
-    <h2 id="account-explanation-language">Язык объяснений</h2>
+    <h2 id="account-explanation-language">{{ _("Язык объяснений") }}</h2>
     <form class="acct-form" method="post" action="{{ url_for('study.settings') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="acct-field">
-            <label for="explanation_locale">Язык уроков</label>
+            <label for="explanation_locale">{{ _("Язык уроков") }}</label>
             <select class="acct-select" name="explanation_locale" id="explanation_locale">
                 {% for code, name in explanation_locales %}
                 <option value="{{ code }}"{% if current_user.explanation_locale == code %} selected{% endif %}>{{ name }}</option>
@@ -92,7 +92,7 @@
         <button class="acct-button acct-button--primary" type="submit">{{ _('Сохранить') }}</button>
     </form>
     <div class="acct-rule acct-card__stack" id="telegram-section">
-        <h3><i class="fab fa-telegram fa-fw" aria-hidden="true"></i> Telegram-бот</h3>
+        <h3><i class="fab fa-telegram fa-fw" aria-hidden="true"></i> {{ _("Telegram-бот") }}</h3>
         <p>{{ _('Бот напоминает о занятиях, присылает сводку дня и защищает стрик.') }}</p>
         <p id="telegram-loading" class="acct-muted" role="status">{{ _('Загрузка…') }}</p>
         <div id="telegram-linked" class="acct-card__stack" hidden>
@@ -112,7 +112,7 @@
                 <small>{{ _('Действителен') }} <span id="telegram-code-ttl"></span> {{ _('минут') }}</small>
             </div>
             <button type="button" class="acct-button" id="btn-generate-code"
-                    data-retry-text="{{ _('Получить новый код') }}">{{ _('Получить код привязки') }}</button>
+                    data-retry-text="{{ _('Получить новый код')|forceescape }}">{{ _('Получить код привязки') }}</button>
         </div>
     </div>
 </section>

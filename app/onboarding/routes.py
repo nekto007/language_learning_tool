@@ -1,7 +1,9 @@
+from flask_babel import gettext
 from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy.exc import SQLAlchemyError
 from flask_login import current_user, login_required
 
+from app.api.errors import api_error
 from app.auth.routes import get_safe_redirect_url
 from app.onboarding import onboarding_bp
 from app.utils.db import db
@@ -53,7 +55,7 @@ def placement_start():
 
     payload = start_placement(session)
     if payload is None:
-        return jsonify({'success': False, 'error': 'no_content'}), 409
+        return api_error('no_content', gettext('Тест пока недоступен.'), 409)
     return jsonify({'success': True, **payload})
 
 
@@ -67,14 +69,14 @@ def placement_answer():
     try:
         exercise_id = int(data.get('exercise_id'))
     except (TypeError, ValueError):
-        return jsonify({'success': False, 'error': 'invalid_input'}), 400
+        return api_error('invalid_input', gettext('Проверьте ответ и попробуйте ещё раз.'), 400)
     answer = data.get('answer')
     if not isinstance(answer, str) or len(answer) > 200:
-        return jsonify({'success': False, 'error': 'invalid_input'}), 400
+        return api_error('invalid_input', gettext('Проверьте ответ и попробуйте ещё раз.'), 400)
 
     result = submit_placement_answer(session, exercise_id, answer)
     if result is None:
-        return jsonify({'success': False, 'error': 'no_active_test'}), 409
+        return api_error('no_active_test', gettext('Начните тест, чтобы отправить ответ.'), 409)
     return jsonify({'success': True, **result})
 
 

@@ -7,6 +7,7 @@ import re
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
+from flask_babel import gettext
 from flask import Response, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
@@ -490,10 +491,10 @@ def render_grammar_lesson(lesson):
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({
                     'success': False,
-                    'error': 'Ошибка при обработке ответов.'
+                    'error': gettext('Ошибка при обработке ответов.')
                 }), 500
             else:
-                flash('Ошибка при обработке ответов', 'error')
+                flash(gettext('Ошибка при обработке ответов'), 'error')
                 return redirect(f'/learn/{lesson.id}/')
 
         try:
@@ -781,12 +782,12 @@ def render_quiz_lesson(lesson):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid quiz content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid quiz content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if request.method == 'POST':
@@ -907,12 +908,12 @@ def render_final_test_lesson(lesson):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid final test content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом финального теста', 'error')
+        flash(gettext('Ошибка в содержимом финального теста'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid final test content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом финального теста', 'error')
+        flash(gettext('Ошибка в содержимом финального теста'), 'error')
         return redirect('/learn/')
 
     questions_to_sanitize = []
@@ -963,7 +964,7 @@ def render_final_test_lesson(lesson):
         if rate_limit is not None:
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({'success': False, **rate_limit}), 429
-            flash('Достигнут лимит попыток финального теста. Попробуйте позже.', 'error')
+            flash(gettext('Достигнут лимит попыток финального теста. Попробуйте позже.'), 'error')
             return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id))
 
         answers, pairs_by_idx = _collect_final_test_form(request.form)
@@ -1211,10 +1212,10 @@ def grammar_lesson(lesson_id):
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({
                     'success': False,
-                    'error': 'Ошибка при обработке ответов. Пожалуйста, попробуйте снова.'
+                    'error': gettext('Ошибка при обработке ответов. Пожалуйста, попробуйте снова.')
                 }), 500
             else:
-                flash('Ошибка при обработке ответов', 'error')
+                flash(gettext('Ошибка при обработке ответов'), 'error')
                 return redirect(url_for('learn.lesson_by_id', lesson_id=lesson_id))
 
         try:
@@ -1327,12 +1328,12 @@ def quiz_lesson(lesson_id):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid quiz content for lesson {lesson_id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid quiz content for lesson {lesson_id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if request.method == 'POST':
@@ -1461,7 +1462,7 @@ def render_final_test_results(lesson: Lessons) -> Response | str:
     ).first()
 
     if not progress or not isinstance(progress.data, dict) or not progress.data.get('feedback'):
-        flash('Результаты теста не найдены', 'error')
+        flash(gettext('Результаты теста не найдены'), 'error')
         return redirect(lesson_url)
 
     try:
@@ -1469,11 +1470,11 @@ def render_final_test_results(lesson: Lessons) -> Response | str:
             'final_test', lesson.content
         )
     except ValidationError:
-        flash('Ошибка в содержимом теста', 'error')
+        flash(gettext('Ошибка в содержимом теста'), 'error')
         return redirect(lesson_url)
 
     if not is_valid:
-        flash('Ошибка в содержимом теста', 'error')
+        flash(gettext('Ошибка в содержимом теста'), 'error')
         return redirect(lesson_url)
 
     sections_list = cleaned_content.get('test_sections') or cleaned_content.get('sections') or []

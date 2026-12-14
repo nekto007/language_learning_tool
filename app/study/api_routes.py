@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from math import ceil
 from urllib.parse import parse_qs, urlsplit
 
+from flask_babel import gettext
 from flask import Response, jsonify, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import and_, func, or_
@@ -125,13 +126,13 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         if deck and (deck.user_id == current_user.id or deck.is_public):
             deck_word_ids = [dw.word_id for dw in deck.words.all() if dw.word_id]
         else:
-            return api_error('deck_not_found', 'Deck not found or access denied', 404)
+            return api_error('deck_not_found', gettext('Deck not found or access denied'), 404)
     elif word_source == 'daily_plan_mix':
         deck_word_ids = get_daily_plan_mix_word_ids(current_user.id)
     elif word_source == 'word_detail':
         word_id_param = request.args.get('word_id', type=int)
         if not word_id_param:
-            return api_error('invalid_input', 'word_id is required for word_detail study', 400)
+            return api_error('invalid_input', gettext('word_id is required for word_detail study'), 400)
         deck_word_ids = [word_id_param]
     elif word_source == 'custom_list':
         list_id_param = request.args.get('list_id', type=int)
@@ -204,7 +205,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             and reviews_limit_reached):
         return jsonify({
             'status': 'daily_limit_reached',
-            'message': 'Daily limits reached',
+            'message': gettext('Daily limits reached'),
             'stats': {
                 'new_cards_today': new_cards_today,
                 'reviews_today': reviews_today,
@@ -614,7 +615,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                     key: request.args[key] for key in ('source', 'deck_id', 'word_id', 'list_id', 'extra_study', 'from', 'slot')
                     if key in request.args
                 }):
-            return api_error('wrong_round', 'Этот проход карточек недоступен.', 409)
+            return api_error('wrong_round', gettext('Этот проход карточек недоступен.'), 409)
         issued = {
             phrase_card_key(item['phrase_id'], item['direction']) if item.get('phrase_id')
             else card_key(item['word_id'], item['direction']) for item in result_items
@@ -663,14 +664,14 @@ def update_study_item():
         return jsonify({'success': False, 'error': 'Content-Type must be application/json'}), 415
     data = request.json
     if not isinstance(data, dict):
-        return api_error('invalid_input', 'Invalid card grade', 400)
+        return api_error('invalid_input', gettext('Invalid card grade'), 400)
     word_id = data.get('word_id')
     phrase_id = data.get('phrase_id')
     direction_str = data.get('direction', 'eng-rus')
     try:
         quality = int(data.get('quality', 0))
     except (ValueError, TypeError):
-        return api_error('invalid_input', 'Invalid quality value', 400)
+        return api_error('invalid_input', gettext('Invalid quality value'), 400)
     session_id = data.get('session_id')
     grade_id = data.get('grade_id')
     deck_id = data.get('deck_id')
@@ -680,7 +681,7 @@ def update_study_item():
     if phrase_id is not None and (
         grade_id is None or word_id is not None or not _is_valid_word_id(phrase_id) or deck_id is not None
     ):
-        return api_error('invalid_input', 'Invalid reader phrase grade', 400)
+        return api_error('invalid_input', gettext('Invalid reader phrase grade'), 400)
     if grade_id is not None:
         from app.curriculum.services.progress_service import _lock_progress_writer
 
@@ -688,54 +689,54 @@ def update_study_item():
                 or type(data.get('quality')) is not int or quality not in (1, 2, 3)
                 or (word_id is not None and not _is_valid_word_id(word_id))
                 or direction_str not in ('eng-rus', 'rus-eng')):
-            return _reject_grade('invalid_input', 'Invalid card grade', 400, word=word_id, session=session_id)
+            return _reject_grade('invalid_input', gettext('Invalid card grade'), 400, word=word_id, session=session_id)
         _lock_progress_writer(current_user.id)
     session = owned_round(current_user.id, session_id, lock=True)
     modern = bool(session and session.card_round is not None)
     course_round = modern and session.session_type == COURSE_CARD_SESSION
     if modern != (grade_id is not None):
-        return _reject_grade('card_round_required', 'Откройте актуальный проход карточек.', 409,
+        return _reject_grade('card_round_required', gettext('Откройте актуальный проход карточек.'), 409,
                              word=word_id, session=session_id, has_grade_id=grade_id is not None)
 
     key = None
     if modern:
         if course_round:
             if phrase_id is not None:
-                return api_error('invalid_input', 'Invalid reader phrase grade', 400)
+                return api_error('invalid_input', gettext('Invalid reader phrase grade'), 400)
             from app.curriculum.security import require_fresh_lesson_access
 
             require_fresh_lesson_access(session.course_lesson_id)
             key = data.get('round_card_key')
             required = session.card_round['required']
             if not isinstance(key, str) or key not in required or required[key][:2] != [word_id, direction_str]:
-                return _reject_grade('wrong_card', 'Карточка не принадлежит этому уроку.', 409,
+                return _reject_grade('wrong_card', gettext('Карточка не принадлежит этому уроку.'), 409,
                                      word=word_id, direction=direction_str, session=session_id)
         elif phrase_id is not None or _is_valid_word_id(word_id):
             key = phrase_card_key(phrase_id, direction_str) if phrase_id else card_key(word_id, direction_str)
             if key not in session.card_round.get('issued', []):
-                return _reject_grade('wrong_card', 'Карточка не принадлежит этому повторению.', 409,
+                return _reject_grade('wrong_card', gettext('Карточка не принадлежит этому повторению.'), 409,
                                      word=word_id, direction=direction_str, session=session_id)
         else:
-            return api_error('invalid_input', 'word_id is required', 400)
+            return api_error('invalid_input', gettext('word_id is required'), 400)
         earlier = session.card_round['grades'].get(grade_id)
         if earlier:
             if earlier['key'] != key or earlier['rating'] != quality:
-                return _reject_grade('grade_changed', 'Эта оценка уже сохранена.', 409,
+                return _reject_grade('grade_changed', gettext('Эта оценка уже сохранена.'), 409,
                                      word=word_id, session=session_id)
             return jsonify(earlier['response'])
         if session.end_time is not None:
-            return _reject_grade('session_completed', 'Это повторение уже завершено.', 409,
+            return _reject_grade('session_completed', gettext('Это повторение уже завершено.'), 409,
                                  word=word_id, session=session_id)
         lesson_mode = course_round
     elif session and session.session_type == PLAN_SRS_SESSION_TYPE and session.end_time is not None:
-        return _reject_grade('session_completed', 'Это повторение уже завершено.', 409,
+        return _reject_grade('session_completed', gettext('Это повторение уже завершено.'), 409,
                              word=word_id, session=session_id)
 
     if phrase_id is not None:
         phrase = ReaderPhrase.query.filter_by(id=phrase_id, user_id=current_user.id, srs_excluded=False).first()
         direction = phrase.directions.filter_by(direction=direction_str).with_for_update().first() if phrase else None
         if direction is None:
-            return api_error('phrase_excluded', 'Фраза больше не доступна для повторения.', 409)
+            return api_error('phrase_excluded', gettext('Фраза больше не доступна для повторения.'), 409)
         user_word = None
     else:
         if not word_id and not course_round:
@@ -743,7 +744,7 @@ def update_study_item():
         user_word = UserWord.get_or_create(current_user.id, word_id) if word_id else None
         if user_word is None or user_word.srs_excluded:
             if not course_round:
-                return _reject_grade('word_excluded', 'This word is excluded from SRS', 409, word=word_id)
+                return _reject_grade('word_excluded', gettext('This word is excluded from SRS'), 409, word=word_id)
             # The course still requires this answer, independently of personal SRS.
             response = {'success': True, 'rating': quality}
             store_grade(session, grade_id, key, word_id, quality, response)
@@ -793,7 +794,7 @@ def update_study_item():
             return jsonify({
                 'success': False,
                 'error': 'daily_limit_exceeded',
-                'message': 'Daily limit for new cards has been reached',
+                'message': gettext('Daily limit for new cards has been reached'),
                 'deck_id': deck_id
             }), 429
 
@@ -916,7 +917,7 @@ def exclude_word_from_srs():
     data = request.get_json(silent=True)
     word_id = data.get('word_id') if isinstance(data, dict) else None
     if not _is_valid_word_id(word_id):
-        return api_error('invalid_input', 'word_id is required', 400)
+        return api_error('invalid_input', gettext('word_id is required'), 400)
     session = None
     if 'session_id' in data:
         from app.curriculum.services.progress_service import _lock_progress_writer
@@ -925,10 +926,10 @@ def exclude_word_from_srs():
         session = owned_round(current_user.id, data['session_id'], lock=True)
         if (not session or session.session_type not in ('cards', PLAN_SRS_SESSION_TYPE)
                 or not session.card_round or session.end_time is not None):
-            return api_error('exclusion_unavailable', 'Это действие доступно в личном повторении.', 409)
+            return api_error('exclusion_unavailable', gettext('Это действие доступно в личном повторении.'), 409)
         if not any(card_key(word_id, direction) in session.card_round.get('issued', [])
                    for direction in ('eng-rus', 'rus-eng')):
-            return api_error('wrong_card', 'Карточка не принадлежит этому повторению.', 409)
+            return api_error('wrong_card', gettext('Карточка не принадлежит этому повторению.'), 409)
     user_word = (
         UserWord.query
         .filter_by(user_id=current_user.id, word_id=word_id)
@@ -938,7 +939,7 @@ def exclude_word_from_srs():
     if user_word is None and session:
         user_word = UserWord.get_or_create(current_user.id, word_id)
     if not user_word:
-        return api_error('not_found', 'word is not in the user SRS', 404)
+        return api_error('not_found', gettext('word is not in the user SRS'), 404)
 
     user_word.srs_excluded = True
     user_word.srs_excluded_at = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -953,7 +954,7 @@ def include_word_in_srs():
     data = request.get_json(silent=True)
     word_id = data.get('word_id') if isinstance(data, dict) else None
     if not _is_valid_word_id(word_id):
-        return api_error('invalid_input', 'word_id is required', 400)
+        return api_error('invalid_input', gettext('word_id is required'), 400)
 
     user_word = (
         UserWord.query
@@ -962,7 +963,7 @@ def include_word_in_srs():
         .first()
     )
     if not user_word:
-        return api_error('not_found', 'word is not in the user SRS', 404)
+        return api_error('not_found', gettext('word is not in the user SRS'), 404)
 
     user_word.srs_excluded = False
     user_word.srs_excluded_at = None
@@ -1066,7 +1067,7 @@ def complete_session():
         return jsonify({'error': 'Content-Type must be application/json'}), 415
     data = request.json
     if not isinstance(data, dict):
-        return api_error('invalid_input', 'Invalid card session', 400)
+        return api_error('invalid_input', gettext('Invalid card session'), 400)
     from app.curriculum.services.progress_service import _lock_progress_writer
 
     session_id = data.get('session_id')
@@ -1074,10 +1075,10 @@ def complete_session():
     session = owned_round(current_user.id, session_id, lock=True)
     if data.get('plan_empty') is True:
         if not session or session.session_type != PLAN_SRS_SESSION_TYPE or session.card_round is None:
-            return api_error('wrong_round', 'Этот проход карточек недоступен.', 409)
+            return api_error('wrong_round', gettext('Этот проход карточек недоступен.'), 409)
         return _complete_empty_plan_round(session)
     if session and session.session_type == COURSE_CARD_SESSION:
-        return api_error('wrong_round', 'Завершите карточки через урок.', 409)
+        return api_error('wrong_round', gettext('Завершите карточки через урок.'), 409)
     if session:
         modern = session.card_round is not None
         if modern and (receipt := session.card_round.get('receipt')):
@@ -1193,7 +1194,7 @@ def complete_session():
         db.session.commit()
         return jsonify(result)
 
-    return jsonify({'success': False, 'message': 'Invalid session'})
+    return jsonify({'success': False, 'message': gettext('Invalid session')})
 
 
 @study.route('/api/srs-stats')
@@ -1308,17 +1309,17 @@ def add_word_to_custom_list(list_id: int):
 
     word_list = CustomWordList.query.get_or_404(list_id)
     if word_list.user_id != current_user.id:
-        return api_error('forbidden', 'Access denied', 403)
+        return api_error('forbidden', gettext('Access denied'), 403)
 
     data = request.get_json(silent=True) or {}
     word = data.get('word', '').strip()
     translation = data.get('translation', '').strip()
 
     if not word or not translation:
-        return api_error('invalid_input', 'word and translation are required', 400)
+        return api_error('invalid_input', gettext('word and translation are required'), 400)
 
     if len(word) > 200 or len(translation) > 500:
-        return api_error('invalid_input', 'word or translation too long', 400)
+        return api_error('invalid_input', gettext('word or translation too long'), 400)
 
     existing = CustomWordListEntry.query.filter_by(list_id=list_id, word=word).first()
     if existing:
@@ -1341,7 +1342,7 @@ def api_difficult_words_complete():
     data = request.get_json(silent=True) or {}
     raw_ids = data.get('correct_word_ids', [])
     if not isinstance(raw_ids, list):
-        return api_error('invalid_input', 'correct_word_ids must be a list', 400)
+        return api_error('invalid_input', gettext('correct_word_ids must be a list'), 400)
     word_ids = [i for i in raw_ids if isinstance(i, int)][:100]
 
     try:
@@ -1352,6 +1353,6 @@ def api_difficult_words_complete():
         logger.exception(
             "difficult-words complete failed for user %s", current_user.id
         )
-        return api_error('internal_error', 'failed to update cards', 500)
+        return api_error('internal_error', gettext('failed to update cards'), 500)
 
     return jsonify({'success': True, 'unburied': unburied})

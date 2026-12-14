@@ -22,6 +22,7 @@ from app.notifications.models import Notification
 from app.notifications.services import create_notification
 from app.telegram.models import TelegramUser
 from app.utils.db import db
+from app.web_i18n import N_
 
 logger = logging.getLogger(__name__)
 USER_DAILY_LIMIT = 2
@@ -268,7 +269,7 @@ def decide(review_id: int, actor: User, revision: int, action: str,
         if action == 'approve':
             job.published = job.draft
             job.status, job.decided_at = 'approved', _now()
-            job.notification = create_notification(attempt.user_id, 'writing_review', 'Разбор письменной работы готов',
+            job.notification = create_notification(attempt.user_id, 'writing_review', N_('Разбор письменной работы готов'),
                                                    link=f'/study/writing/reviews/{job.id}')
     else:
         raise WritingReviewError('invalid_action', 400)

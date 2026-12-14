@@ -2,6 +2,8 @@
 
 import json
 import logging
+
+from flask_babel import get_locale
 from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -45,7 +47,9 @@ def published_copy(page: str, defaults: dict) -> tuple[dict, str]:
 
 
 def copy_for_public_view(page: str, original: str) -> str:
-    """Serve the original HTML on the fast path, including a failed settings read."""
+    """Apply the Russian publication to its source edition."""
+    if str(get_locale()) != 'ru':
+        return original
     try:
         raw = _read_override(page)
     except SQLAlchemyError:

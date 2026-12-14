@@ -136,15 +136,15 @@
         return d.innerHTML;
     }
 
-    var CATEGORY_BADGE = {bug: '🐞 Баг', idea: '💡 Идея', question: '❓ Вопрос'};
-    var STATUS_LABEL = {new: 'Новое', seen: 'Просмотрено', in_progress: 'В работе', resolved: 'Закрыто', reopened: 'Переоткрыто'};
+    var CATEGORY_BADGE = {bug: (window.I18N?.feedback_widget_the_bag || "🐞 Баг"), idea: (window.I18N?.feedback_widget_the_idea || "💡 Идея"), question: (window.I18N?.feedback_widget_this_question || "❓ Вопрос")};
+    var STATUS_LABEL = {new: (window.I18N?.feedback_widget_the_new || "Новое"), seen: (window.I18N?.feedback_widget_viewed || "Просмотрено"), in_progress: (window.I18N?.feedback_widget_in_work || "В работе"), resolved: (window.I18N?.feedback_widget_closed || "Закрыто"), reopened: (window.I18N?.feedback_widget_reopened || "Переоткрыто")};
 
     function renderThreads(threads) {
         popupList.textContent = '';
         if (!threads || !threads.length) {
             var empty = document.createElement('div');
             empty.className = 'feedback-popup__empty';
-            empty.textContent = 'У вас пока нет обращений.';
+            empty.textContent = (window.I18N?.feedback_widget_you_have_no_calls_yet || "У вас пока нет обращений.");
             popupList.appendChild(empty);
             return;
         }
@@ -159,12 +159,12 @@
                 '<span class="feedback-popup__item-cat">' + escapeHtml(CATEGORY_BADGE[t.category] || t.category) + '</span>' +
                 '<span class="feedback-popup__item-status">' + escapeHtml(STATUS_LABEL[t.status] || t.status) + '</span>';
             if (t.unread) {
-                head.innerHTML += '<span class="feedback-popup__item-unread" aria-label="Непрочитано">' + escapeHtml(t.unread) + '</span>';
+                head.innerHTML += ("<span class" + "=\"feedback-popup__item-unread\"" + " aria-label" + "=\"" + (window.I18N?.feedback_widget_unreaded || "Непрочитано") + "\"" + ">") + escapeHtml(t.unread) + '</span>';
             }
             a.appendChild(head);
             var body = document.createElement('div');
             body.className = 'feedback-popup__item-body';
-            var prefix = t.last_is_admin ? '<span class="feedback-popup__item-prefix">Команда:</span> ' : '';
+            var prefix = t.last_is_admin ? ("<span class=\"feedback-popup__item-prefix\">" + ((window.I18N?.feedback_widget_the_team || "Команда:")) + "</span>" + " ") : '';
             body.innerHTML = prefix + escapeHtml(t.preview || '');
             a.appendChild(body);
             popupList.appendChild(a);
@@ -243,7 +243,7 @@
         errorBox.hidden = true;
         errorBox.textContent = '';
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Отправить';
+        submitBtn.textContent = (window.I18N?.feedback_widget_send || "Отправить");
         preview.hidden = true;
         previewImg.removeAttribute('src');
         if (successLink) successLink.removeAttribute('href');
@@ -283,7 +283,7 @@
                 return;
             }
             if (file.size > MAX_BYTES) {
-                errorBox.textContent = 'Скриншот больше 5 МБ. Сожмите или сделайте меньшую область.';
+                errorBox.textContent = (window.I18N?.feedback_widget_screenshot_more_than_5_mb_compress || "Скриншот больше 5 МБ. Сожмите или сделайте меньшую область.");
                 errorBox.hidden = false;
                 screenshotInput.value = '';
                 preview.hidden = true;
@@ -310,7 +310,7 @@
     function attachScreenshot(file) {
         if (!file || !screenshotInput) return;
         if (file.size > MAX_BYTES) {
-            errorBox.textContent = 'Скриншот больше 5 МБ. Сожмите или сделайте меньшую область.';
+            errorBox.textContent = (window.I18N?.feedback_widget_screenshot_more_than_5_mb_compress || "Скриншот больше 5 МБ. Сожмите или сделайте меньшую область.");
             errorBox.hidden = false;
             return;
         }
@@ -493,19 +493,19 @@
         var category = (form.querySelector('input[name="category"]:checked') || {}).value;
         var message = (form.querySelector('#feedback-message').value || '').trim();
         if (!category) {
-            errorBox.textContent = 'Выберите категорию.';
+            errorBox.textContent = (window.I18N?.feedback_widget_choose_a_category || "Выберите категорию.");
             errorBox.hidden = false;
             return;
         }
         if (!message) {
-            errorBox.textContent = 'Опишите, что хотите сообщить.';
+            errorBox.textContent = (window.I18N?.feedback_widget_describe_what_you_want_to_report || "Опишите, что хотите сообщить.");
             errorBox.hidden = false;
             return;
         }
 
         inFlight = true;
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Отправляю…';
+        submitBtn.textContent = (window.I18N?.feedback_widget_i_send || "Отправляю…");
 
         var metaTag = document.querySelector('meta[name="csrf-token"]');
         var csrf = metaTag ? metaTag.getAttribute('content') : '';
@@ -559,7 +559,7 @@
                     successBox.hidden = false;
                     if (successNote) {
                         if (body.screenshot_status === 'rejected') {
-                            successNote.textContent = body.screenshot_message || 'Скриншот не приложился. Проверьте формат или размер файла.';
+                            successNote.textContent = body.screenshot_message || (window.I18N?.feedback_widget_screenshot_is_not_applied_check_the || "Скриншот не приложился. Проверьте формат или размер файла.");
                             successNote.hidden = false;
                         } else {
                             successNote.hidden = true;
@@ -576,20 +576,20 @@
             }
             return r.json().catch(function() { return {}; }).then(function(body) {
                 var msg = (body && body.message) ? body.message :
-                          (r.status === 429 ? 'Слишком много отправок. Попробуйте позже.' :
-                          'Не удалось отправить. Попробуйте позже.');
+                          (r.status === 429 ? (window.I18N?.feedback_widget_too_many_ships_try_it_later || "Слишком много отправок. Попробуйте позже.") :
+                          (window.I18N?.feedback_widget_i_could_not_send_it_try || "Не удалось отправить. Попробуйте позже."));
                 errorBox.textContent = msg;
                 errorBox.hidden = false;
                 inFlight = false;
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Отправить';
+                submitBtn.textContent = (window.I18N?.feedback_widget_send || "Отправить");
             });
         }).catch(function() {
-            errorBox.textContent = 'Сеть недоступна. Проверьте подключение.';
+            errorBox.textContent = (window.I18N?.feedback_widget_the_network_is_not_available_check || "Сеть недоступна. Проверьте подключение.");
             errorBox.hidden = false;
             inFlight = false;
             submitBtn.disabled = false;
-            submitBtn.textContent = 'Отправить';
+            submitBtn.textContent = (window.I18N?.feedback_widget_send || "Отправить");
         });
     }
 

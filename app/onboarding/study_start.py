@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.curriculum.models import LessonProgress, Lessons
 from app.daily_plan.action_selection import next_unified_item
+from app.web_i18n import N_
 
 
 def get_first_study_url(user):
@@ -16,23 +17,23 @@ def get_first_study_url(user):
     return card['url'] if card else None
 
 _OUTCOMES = {
-    'vocabulary': 'Познакомьтесь со словами и фразами и послушайте, как они звучат.',  # noqa: RUF001
-    'flashcards': 'Вспомните значения знакомых слов и закрепите их на карточках.',
-    'card': 'Вспомните значения знакомых слов и закрепите их на карточках.',
-    'grammar': 'Разберите правило и посмотрите, как оно работает в примерах.',
-    'reading': 'Прочитайте текст и разберитесь в его смысле.',  # noqa: RUF001
-    'listening_immersion': 'Послушайте разговор и разберитесь в знакомых фразах.',
-    'collocation_matching': 'Соедините части выражений и закрепите полезные сочетания.',
-    'sentence_completion': 'Примените знакомые слова и правило в предложениях.',
+    'vocabulary': N_('Познакомьтесь со словами и фразами и послушайте, как они звучат.'),  # noqa: RUF001
+    'flashcards': N_('Вспомните значения знакомых слов и закрепите их на карточках.'),
+    'card': N_('Вспомните значения знакомых слов и закрепите их на карточках.'),
+    'grammar': N_('Разберите правило и посмотрите, как оно работает в примерах.'),
+    'reading': N_('Прочитайте текст и разберитесь в его смысле.'),  # noqa: RUF001
+    'listening_immersion': N_('Послушайте разговор и разберитесь в знакомых фразах.'),
+    'collocation_matching': N_('Соедините части выражений и закрепите полезные сочетания.'),
+    'sentence_completion': N_('Примените знакомые слова и правило в предложениях.'),
 }
 _KIND_OUTCOMES = {
-    'srs': 'Вспомните знакомые слова с помощью короткого повторения.',  # noqa: RUF001
-    'reading': 'Продолжите чтение и разберитесь в следующем фрагменте.',
-    'listening': 'Потренируйтесь понимать английскую речь на слух.',
-    'speaking': 'Произнесите знакомые слова и фразы вслух.',
-    'writing': 'Составьте короткий ответ на английском.',
-    'grammar_review': 'Повторите правило на практических примерах.',
-    'error_review': 'Разберите прошлые ошибки и попробуйте ещё раз.',
+    'srs': N_('Вспомните знакомые слова с помощью короткого повторения.'),  # noqa: RUF001
+    'reading': N_('Продолжите чтение и разберитесь в следующем фрагменте.'),
+    'listening': N_('Потренируйтесь понимать английскую речь на слух.'),
+    'speaking': N_('Произнесите знакомые слова и фразы вслух.'),
+    'writing': N_('Составьте короткий ответ на английском.'),
+    'grammar_review': N_('Повторите правило на практических примерах.'),
+    'error_review': N_('Разберите прошлые ошибки и попробуйте ещё раз.'),
 }
 
 
@@ -91,11 +92,11 @@ def build_study_start_card(user_id, db, plan, completion):
     except (TypeError, ValueError):
         minutes = 0
     return {
-        'title': item.get('title') or 'Занятие по английскому',
-        'eyebrow': 'Продолжим занятие' if resumed else ('Ваше первое занятие' if first else 'Следующее занятие'),
-        'cta': 'Продолжить занятие' if resumed else ('Начать первое занятие' if first else 'Начать следующее занятие'),
+        'title': item.get('title') or N_('Занятие по английскому'),
+        'eyebrow': N_('Продолжим занятие') if resumed else (N_('Ваше первое занятие') if first else N_('Следующее занятие')),
+        'cta': N_('Продолжить занятие') if resumed else (N_('Начать первое занятие') if first else N_('Начать следующее занятие')),
         'outcome': _OUTCOMES.get(lesson_type) or _KIND_OUTCOMES.get(item.get('kind'))
-                   or 'Примените изученное в короткой практике.',
+                   or N_('Примените изученное в короткой практике.'),
         'url': item['url'], 'minutes': minutes, 'level': level, 'topic': topic,
         'resumed': resumed, 'lesson_type': lesson_type or item.get('kind'),
         'lesson_id': data.get('lesson_id') if item.get('kind') == 'curriculum' else None,

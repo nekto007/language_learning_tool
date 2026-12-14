@@ -6,13 +6,13 @@
                 <i class="fab fa-telegram"></i>
             </div>
             <div class="flex-grow-1">
-                <div class="fw-bold">Telegram-бот</div>
-                <small class="text-muted">Напоминания, вечерняя сводка и защита стрика</small>
+                <div class="fw-bold">{{ _("Telegram-бот") }}</div>
+                <small class="text-muted">{{ _("Напоминания, вечерняя сводка и защита стрика") }}</small>
             </div>
             <a href="{{ url_for('study.settings') }}#telegram-section" class="btn btn-primary btn-sm">
-                Подключить <i class="fas fa-arrow-right ms-1"></i>
+                {{ _("Подключить") }} <i class="fas fa-arrow-right ms-1"></i>
             </a>
-            <button type="button" class="btn-close" aria-label="Закрыть" id="tg-banner-dismiss"></button>
+            <button type="button" class="btn-close" aria-label="{{ _("Закрыть")|forceescape }}" id="tg-banner-dismiss"></button>
         </div>
     </div>
 </div>

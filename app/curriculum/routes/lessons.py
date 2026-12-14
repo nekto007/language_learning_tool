@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from types import SimpleNamespace
 from datetime import UTC, datetime
 
+from flask_babel import gettext
 from flask import (
     Blueprint, Response, flash, has_request_context, jsonify, redirect, render_template,
     request, session, url_for,
@@ -315,7 +316,7 @@ def update_lesson_progress(lesson_id):
         if (lesson_for_check and lesson_for_check.type != 'final_test'
                 and is_pending_correction(progress)):
             return jsonify({'success': False, 'error': 'correction_required',
-                            'message': 'Продолжите работу над ошибками в приложении.'}), 409
+                            'message': gettext('Продолжите работу над ошибками в приложении.')}), 409
 
         if not progress:
             progress = LessonProgress(
@@ -685,7 +686,7 @@ def _guided_grammar_revision_error(lesson, payload):
         return jsonify({
             'success': False,
             'error': 'lesson_changed',
-            'message': 'Материал урока изменился. Откройте урок заново перед новой попыткой.',
+            'message': gettext('Материал урока изменился. Откройте урок заново перед новой попыткой.'),
         }), 409
     return None
 
@@ -771,7 +772,7 @@ def _submit_identified_writing(lesson_id: int, user_id: int, data: dict) -> Resp
     if snapshot is None:
         return jsonify(success=False, error='lesson_changed'), 409
     if _count_writing_attempts_today(user_id) >= WRITING_DAILY_LIMIT:
-        return api_error('rate_limit_exceeded', 'Daily writing attempt limit reached.', 429)
+        return api_error('rate_limit_exceeded', gettext('Daily writing attempt limit reached.'), 429)
     result = _process_writing_prompt_submission(
         lesson, user_id, data, prompt_snapshot=snapshot, web_submission_id=submission_id,
     )
@@ -852,11 +853,11 @@ def submit_lesson(lesson_id):
                 _, day_end = get_user_local_day_bounds(current_user.id, _db)
                 retry_after = int(calendar.timegm(day_end.timetuple()))
                 return jsonify({'success': False, 'error': 'rate_limit_exceeded',
-                                'message': 'Daily pronunciation attempt limit reached.',
+                                'message': gettext('Daily pronunciation attempt limit reached.'),
                                 'retry_after': retry_after}), 429
         elif lesson.type in ('writing_prompt', 'translation', 'sentence_correction'):
             if _count_writing_attempts_today(current_user.id) >= WRITING_DAILY_LIMIT:
-                return _api_error('rate_limit_exceeded', 'Daily writing attempt limit reached.', 429)
+                return _api_error('rate_limit_exceeded', gettext('Daily writing attempt limit reached.'), 429)
 
         if lesson.type == 'quiz':
             _content = keyed_content(lesson)
@@ -916,7 +917,7 @@ def submit_lesson(lesson_id):
                 return jsonify({
                     'success': False,
                     'error': 'grading_failed',
-                    'message': 'Не удалось сохранить результат теста. Попробуйте ещё раз.',
+                    'message': gettext('Не удалось сохранить результат теста. Попробуйте ещё раз.'),
                 }), 500
         elif lesson.type in READING_LESSON_TYPES:
             result = _process_reading_submission(lesson, current_user.id, data)
@@ -1222,7 +1223,7 @@ def dictation_lesson(lesson_id: int):
     """Display a dictation lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'dictation':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -1682,7 +1683,7 @@ def audio_fill_blank_lesson(lesson_id: int):
     """Display an audio fill-in-blank lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'audio_fill_blank':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = keyed_content(lesson)
@@ -1908,7 +1909,7 @@ def translation_lesson(lesson_id: int):
     """Display a standalone translation lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'translation':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -2078,7 +2079,7 @@ def sentence_correction_lesson(lesson_id: int):
     """Display a sentence correction lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'sentence_correction':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -2241,7 +2242,7 @@ def writing_prompt_lesson(lesson_id: int):
     """Display a writing prompt lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'writing_prompt':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     progress = LessonProgress.query.filter_by(
@@ -2498,7 +2499,7 @@ def sentence_completion_lesson(lesson_id: int):
     """Display a sentence completion lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'sentence_completion':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -2637,7 +2638,7 @@ def collocation_matching_lesson(lesson_id: int):
     """Display a collocation matching lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'collocation_matching':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -2966,7 +2967,7 @@ def shadow_reading_lesson(lesson_id: int):
     """Display a shadow reading lesson — listen then read aloud (honor system)."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'shadow_reading':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -3219,7 +3220,7 @@ def pronunciation_lesson(lesson_id: int):
     """Display a pronunciation practice lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'pronunciation':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -3410,7 +3411,7 @@ def idiom_lesson(lesson_id: int):
     """Display an idiom lesson — present phrase, animated meaning reveal, self-assess."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'idiom':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -3512,7 +3513,7 @@ def lesson_feedback(lesson_id):
 
     rating = data.get('rating')
     if rating is None or not isinstance(rating, int) or rating < 1 or rating > 5:
-        return api_error('invalid_rating', 'Rating must be an integer between 1 and 5.', 400)
+        return api_error('invalid_rating', gettext('Rating must be an integer between 1 and 5.'), 400)
 
     comment = data.get('comment')
     if comment is not None:
@@ -3524,7 +3525,7 @@ def lesson_feedback(lesson_id):
     except Exception as exc:
         logger.exception(f"Error saving lesson feedback for lesson {lesson_id}: {exc}")
         db.session.rollback()
-        return api_error('server_error', 'Could not save feedback.', 500)
+        return api_error('server_error', gettext('Could not save feedback.'), 500)
 
     return jsonify({'success': True, 'lesson_id': lesson_id, 'rating': rating})
 

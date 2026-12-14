@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import List, Optional
 
+from app.web_i18n import N_
+
 logger = logging.getLogger(__name__)
 
 
@@ -48,13 +50,13 @@ RANK_ICONS: dict[str, str] = {
 }
 
 RANK_RU_NAMES: dict[str, str] = {
-    'novice': 'Новичок',
-    'explorer': 'Исследователь',
-    'student': 'Ученик',
-    'expert': 'Эксперт',
-    'master': 'Мастер',
-    'legend': 'Легенда',
-    'grandmaster': 'Грандмастер',
+    'novice': N_('Новичок'),
+    'explorer': N_('Исследователь'),
+    'student': N_('Ученик'),
+    'expert': N_('Эксперт'),
+    'master': N_('Мастер'),
+    'legend': N_('Легенда'),
+    'grandmaster': N_('Грандмастер'),
 }
 
 
