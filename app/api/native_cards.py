@@ -2,7 +2,6 @@
 
 from copy import deepcopy
 from datetime import datetime, UTC
-from types import SimpleNamespace
 from uuid import UUID
 
 from flask import Blueprint, request, jsonify, current_app
@@ -21,11 +20,11 @@ from app.api.native_lessons import (
 )
 from app.api.native_content import media_url, _plain
 from app.api import native_srs as srs
-from app.curriculum.localizations import FALLBACK_NOTICE, learner_lesson, lesson_locale, pinned_lesson, presentation_claims
+from app.curriculum.localizations import FALLBACK_NOTICE, learner_lesson, pinned_lesson, presentation_claims
 from app.curriculum.services.progress_service import _lock_progress_writer
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
-from app.words.translations import BASE_LOCALE, learner_word_locale, word_translation_rows
+from app.words.translations import BASE_LOCALE, learner_word_locale
 
 api_native_cards = Blueprint("api_native_cards", __name__)
 api_native_cards.after_request(private_response)
@@ -42,42 +41,12 @@ def _lesson(lesson_id):
 
 
 def _queue(lesson):
-    from app.curriculum.routes.card_lessons import _resolve_lesson_deck, _build_cards_for_words
-    from app.curriculum.card_service import apply_lesson_card_context
+    from app.curriculum.routes.card_lessons import _build_lesson_cards
     from app.srs.counting import get_new_card_budget, is_unseen_card
     from app.study.models import UserCardDirection
 
-    content = lesson.content
-    if isinstance(content, list):
-        content = {"words": content}
-    if isinstance(content, str):
-        import json
-
-        content = json.loads(content)
-    if not isinstance(content, dict):
-        raise NativeLessonError("unsupported_lesson", 422)
-    if lesson.type in ("vocabulary", "flashcards") and "cards" not in content:
-        content = {
-            **content,
-            "cards": content.get("words") or content.get("items") or content.get("vocabulary") or [],
-        }
-    proxy = SimpleNamespace(
-        content=content,
-        collection_id=lesson.collection_id,
-        module_id=lesson.module_id,
-        number=lesson.number,
-        id=lesson.id,
-        module=getattr(lesson, "module", None),
-        explanation_locale=lesson_locale(lesson),
-    )
-    locale = learner_word_locale(current_user.id)
-    words, missing, _ = _resolve_lesson_deck(proxy, locale=locale)
-    translations = word_translation_rows((word.id for word in words), locale)
     budget, _ = get_new_card_budget(current_user.id, db)
-    cards = _build_cards_for_words(words, current_user.id, activate_srs=budget > 0, locale=locale)
-    if lesson_locale(lesson) == locale:
-        cards = apply_lesson_card_context(cards, content)
-    cards.extend(missing)
+    cards, _ = _build_lesson_cards(lesson, current_user.id, activate_srs=budget > 0)
     if not cards or len(cards) > 1000:
         raise NativeLessonError("unsupported_lesson", 422)
     queue = []
@@ -88,7 +57,6 @@ def _queue(lesson):
         if not front or not back:
             raise NativeLessonError("unsupported_lesson", 422)
         word_id = item.get("word_id")
-        translation = translations.get(word_id)
         direction = item.get("direction") or "eng-rus"
         # Dictionary coverage can reorder the queue without changing the lesson revision.
         key = f"{word_id}:{direction}" if word_id else f"display:authored:{item['english'].strip().casefold()}"
@@ -110,7 +78,8 @@ def _queue(lesson):
         queue.append(
             {
                 "word_id": word_id or 1000000000 + i,
-                **({"translation": _plain(translation.translation), "translation_locale": translation.locale} if translation else {}),
+                "translation": back if direction == "eng-rus" else front,
+                "translation_locale": item["translation_locale"],
                 "direction": direction,
                 "front": front,
                 "back": back,

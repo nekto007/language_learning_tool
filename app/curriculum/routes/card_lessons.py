@@ -9,8 +9,8 @@ from flask_login import current_user, login_required
 from sqlalchemy import tuple_
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.curriculum.localizations import BASE_LOCALE, learner_lesson, lesson_locale
-from app.curriculum.card_service import get_audio_filename
+from app.curriculum.localizations import BASE_LOCALE, canonical_lesson, learner_lesson, lesson_locale
+from app.curriculum.card_service import apply_lesson_card_context, get_audio_filename
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.routes.lessons import (
     clear_lesson_retry,
@@ -83,6 +83,7 @@ def _build_display_cards_from_content(content: dict) -> list[dict]:
             'back': back,
             'word': front,
             'translation': back,
+            'translation_locale': card.get('translation_locale', BASE_LOCALE),
             'english': card.get('english') or front,
             'russian': card.get('russian') or back,
             'example': card.get('example') or '',
@@ -137,12 +138,11 @@ def _build_cards_for_words(
     plan's card lesson when ``srs_budget_remaining == 0`` so curriculum
     vocabulary can still be shown without consuming tomorrow's budget.
     """
-    translation_rows = word_translation_rows((word.id for word in word_objects), locale)
-    if locale != BASE_LOCALE:
-        word_objects = [word for word in word_objects if word.id in translation_rows]
     if not word_objects:
         return []
 
+    # The caller supplies only schedulable words. This locale controls display.
+    translation_rows = word_translation_rows((word.id for word in word_objects), locale)
     word_ids = [w.id for w in word_objects]
 
     user_words = UserWord.query.filter(
@@ -295,6 +295,8 @@ def _build_cards_for_words(
 def _card_content(value) -> dict:
     try:
         parsed = json.loads(value) if isinstance(value, str) else value
+        if isinstance(parsed, list):
+            return {'words': parsed}
         return parsed if isinstance(parsed, dict) else {}
     except (TypeError, ValueError):
         logger.warning('Invalid authored card content')
@@ -311,6 +313,19 @@ def _positive_word_id(value) -> int | None:
     return None
 
 
+def _lesson_card_content(lesson: Lessons) -> dict:
+    content = _card_content(lesson.content)
+    if lesson.type in ('vocabulary', 'flashcards') and 'cards' not in content:
+        for field in ('words', 'items', 'vocabulary'):
+            if content.get(field):
+                return {**content, 'cards': content[field]}
+    return content
+
+
+def _authored_gloss(card: dict) -> str:
+    return (card.get('back') or card.get('russian') or card.get('translation') or '').strip()
+
+
 def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, list[dict], dict]:
     """Resolve the authored deck without widening it to a module collection.
 
@@ -320,10 +335,9 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
     they never cause unrelated collection words to enter the lesson or SRS.
     Legacy lessons without an authored cards list retain collection fallback.
     """
-    from sqlalchemy import func, or_
     from app.words.models import CollectionWordLink
 
-    content = _card_content(lesson.content)
+    content = _lesson_card_content(lesson)
     authored = content.get('cards')
     has_authored_deck = isinstance(authored, list)
     previous = []
@@ -349,16 +363,70 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
                         word_id = _positive_word_id(card.get('word_id'))
                         if word_id is not None:
                             word_ids.add(word_id)
-        words = (CollectionWords.query.filter(CollectionWords.id.in_(word_ids))
-                 .order_by(CollectionWords.id).all()) if word_ids else []
-        return words, [], content
+        candidates = (CollectionWords.query.filter(CollectionWords.id.in_(word_ids))
+                      .order_by(CollectionWords.id).all()) if word_ids else []
+        roster = [(word, {}, {}) for word in candidates]
+    else:
+        candidates, roster = _resolve_authored_cards(lesson, authored, linked_ids)
 
-    cards = [card for card in authored if isinstance(card, dict)]
+    presentation_locale = lesson_locale(lesson)
+    word_ids = [word.id for word in candidates]
+    available = word_translation_rows(word_ids, locale)
+    displayed = available if presentation_locale == locale else word_translation_rows(word_ids, presentation_locale)
+    words, practice, contexts, seen_words, seen_practice = [], [], [], set(), set()
+    for word, card, russian_card in roster:
+        english = (card.get('front') or card.get('english') or card.get('word')
+                   or (word.english_word if word is not None else '')).strip()
+        authored_gloss = _authored_gloss(card)
+        row = displayed.get(word.id) if word is not None else None
+        dictionary_gloss = row.translation if row else (
+            word.russian_word if word is not None and presentation_locale == BASE_LOCALE else None
+        )
+        if word is not None and (locale == BASE_LOCALE or word.id in available) and (
+            authored_gloss or (dictionary_gloss or '').strip()
+        ):
+            if word.id not in seen_words:
+                words.append(word)
+                seen_words.add(word.id)
+                if authored_gloss:
+                    contexts.append({**card, 'front': english, 'russian': authored_gloss})
+            continue
+
+        name = english.casefold()
+        if not name or name in seen_practice:
+            continue
+        gloss = authored_gloss or (dictionary_gloss or '').strip()
+        gloss_locale = row.locale if row and not authored_gloss else presentation_locale
+        if not gloss:
+            card = russian_card
+            russian_word = word.russian_word if word is not None else None
+            gloss = _authored_gloss(card) or (russian_word or '').strip()
+            gloss_locale = BASE_LOCALE
+        if not gloss:
+            continue
+        if word is not None:
+            english_example, russian_example = _extract_word_example(word)
+            gloss_example = russian_example if gloss_locale == BASE_LOCALE else (row.example_translation if row else '')
+            if not card.get('example'):
+                card = {**card, 'example': english_example, 'example_translation': gloss_example}
+            if not (card.get('audio') or card.get('audio_url')):
+                card = {**card, 'audio': get_audio_filename(word)}
+        practice.append({**card, 'front': english, 'back': gloss, 'translation_locale': gloss_locale})
+        seen_practice.add(name)
+
+    return words, _build_display_cards_from_content({'cards': practice}), {'cards': contexts}
+
+
+def _resolve_authored_cards(lesson: Lessons, authored: list, linked_ids: set[int]) -> tuple[list, list]:
+    from sqlalchemy import func, or_
+
+    russian_cards = _lesson_card_content(canonical_lesson(lesson)).get('cards') or []
+    cards = [(index, card) for index, card in enumerate(authored) if isinstance(card, dict)]
     v2 = getattr(getattr(lesson, 'module', None), 'curriculum_version', None) == 2
-    explicit_ids = {_positive_word_id(card.get('word_id') or card.get('dictionary_id')) for card in cards}
+    explicit_ids = {_positive_word_id(card.get('word_id') or card.get('dictionary_id')) for _, card in cards}
     explicit_ids.discard(None)
     names = {(card.get('english') or card.get('front') or card.get('word') or '').strip().casefold()
-             for card in cards if v2 or _positive_word_id(card.get('word_id') or card.get('dictionary_id')) is None}
+             for _, card in cards if v2 or _positive_word_id(card.get('word_id') or card.get('dictionary_id')) is None}
     names.discard('')
     conditions = []
     if explicit_ids:
@@ -366,38 +434,33 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
     if names:
         conditions.append(func.lower(func.trim(CollectionWords.english_word)).in_(names))
     candidates = CollectionWords.query.filter(or_(*conditions)).all() if conditions else []
-    available = word_translation_rows((word.id for word in candidates), locale)
     by_id = {word.id: word for word in candidates}
     by_name = {}
     for word in sorted(candidates, key=lambda word: (word.id not in linked_ids, word.id)):
         by_name.setdefault(word.english_word.strip().casefold(), word)
-    words, missing, seen_words, seen_missing = [], [], set(), set()
-    for card in cards:
+    roster = []
+    for index, card in cards:
         word_id = _positive_word_id(card.get('word_id') or card.get('dictionary_id'))
         name = (card.get('english') or card.get('front') or card.get('word') or '').strip().casefold()
         word = by_id.get(word_id) if word_id is not None else by_name.get(name)
         if v2 and name and (word is None or word.english_word.strip().casefold() != name):
             word = by_name.get(name)
-        # A word introduced by a localized CSV has no Russian dictionary side.
-        # Its authored Russian card keeps the original display-only behavior.
-        if v2 and locale == BASE_LOCALE and word is not None and word.russian_word is None and name:
-            word = None
-        if word is not None and (locale == BASE_LOCALE or word.id in available):
-            if word.id not in seen_words:
-                words.append(word)
-                seen_words.add(word.id)
-        else:
-            display_name = name or (word.english_word.casefold() if word is not None else '')
-            if display_name and display_name not in seen_missing:
-                if not name:
-                    card = {**card, 'front': word.english_word}
-                    if lesson_locale(lesson) == BASE_LOCALE and not any(
-                        card.get(key) for key in ('back', 'russian', 'translation')
-                    ):
-                        card['back'] = word.russian_word
-                missing.append(card)
-                seen_missing.add(display_name)
-    return words, _build_display_cards_from_content({'cards': missing}), content
+        russian_card = russian_cards[index] if index < len(russian_cards) else None
+        roster.append((word, card, russian_card if isinstance(russian_card, dict) else {}))
+    return candidates, roster
+
+
+def _build_lesson_cards(
+    lesson: Lessons, user_id: int, *, activate_srs: bool = True, reset_attempts: bool = False,
+) -> tuple[list[dict], list[int]]:
+    words, practice, contexts = _resolve_lesson_deck(lesson, locale=learner_word_locale(user_id))
+    word_ids = [word.id for word in words]
+    if reset_attempts:
+        _reset_lesson_session_attempts(user_id, word_ids)
+    display_locale = lesson_locale(lesson)
+    cards = _build_cards_for_words(words, user_id, activate_srs=activate_srs, locale=display_locale)
+    cards = apply_lesson_card_context(cards, contexts, translation_locale=display_locale)
+    return cards + practice, word_ids
 
 
 def _card_next_lesson(lesson: Lessons) -> dict | None:
@@ -461,20 +524,11 @@ def render_card_lesson(lesson):
 
     next_lesson = get_next_lesson(lesson.id)
 
-    locale = learner_word_locale(current_user.id)
-    word_objects, display_cards, content = _resolve_lesson_deck(lesson, locale=locale)
-    word_ids = [word.id for word in word_objects]
-    cards_list = []
-    if word_objects:
-        # A browser with a saved course queue is reopening the same session.
-        if request.args.get('card_resume') != '1' and not (
-            progress and progress.status == 'completed' and request.args.get('retry') != 'true'
-        ):
-            _reset_lesson_session_attempts(current_user.id, word_ids)
-        cards_list = _build_cards_for_words(
-            word_objects, current_user.id, activate_srs=True, locale=locale,
-        )
-    cards_list.extend(display_cards)
+    # A browser with a saved course queue is reopening the same session.
+    reset_attempts = request.args.get('card_resume') != '1' and not (
+        progress and progress.status == 'completed' and request.args.get('retry') != 'true'
+    )
+    cards_list, word_ids = _build_lesson_cards(lesson, current_user.id, reset_attempts=reset_attempts)
 
     next_review_time = None
     if len(cards_list) == 0:
@@ -503,9 +557,6 @@ def render_card_lesson(lesson):
                     days = int(hours / 24)
                     next_review_time = f"{days} д"
 
-    from app.curriculum.card_service import apply_lesson_card_context
-    if lesson_locale(lesson) == locale:
-        cards_list = apply_lesson_card_context(cards_list, content, translation_locale=locale)
     cards_data = {
         'cards': cards_list,
         'srs_settings': {
@@ -605,20 +656,10 @@ def card_lesson(lesson_id):
 
     next_lesson = get_next_lesson(lesson.id)
 
-    locale = learner_word_locale(current_user.id)
-    word_objects, display_cards, content = _resolve_lesson_deck(lesson, locale=locale)
-    word_ids = [word.id for word in word_objects]
-    cards_list = []
-    if word_objects:
-        # A browser with a saved course queue is reopening the same session.
-        if request.args.get('card_resume') != '1' and not (
-            progress and progress.status == 'completed' and request.args.get('retry') != 'true'
-        ):
-            _reset_lesson_session_attempts(current_user.id, word_ids)
-        cards_list = _build_cards_for_words(
-            word_objects, current_user.id, activate_srs=True, locale=locale,
-        )
-    cards_list.extend(display_cards)
+    reset_attempts = request.args.get('card_resume') != '1' and not (
+        progress and progress.status == 'completed' and request.args.get('retry') != 'true'
+    )
+    cards_list, word_ids = _build_lesson_cards(lesson, current_user.id, reset_attempts=reset_attempts)
 
     next_review_time = None
     if len(cards_list) == 0:
@@ -647,9 +688,6 @@ def card_lesson(lesson_id):
                     days = int(hours / 24)
                     next_review_time = f"{days} д"
 
-    from app.curriculum.card_service import apply_lesson_card_context
-    if lesson_locale(lesson) == locale:
-        cards_list = apply_lesson_card_context(cards_list, content, translation_locale=locale)
     cards_data = {
         'cards': cards_list,
         'srs_settings': {

@@ -1,12 +1,15 @@
-"""Native lesson queues follow the word locale even for the same fallback lesson."""
+"""Course cards use the lesson presentation and the learner's SRS eligibility."""
+import json
+import re
+from copy import deepcopy
 from uuid import uuid4
 
 import pytest
 
-from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonProgress, Lessons, Module
-from app.study.models import NativeSRSState, UserWord
+from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonLocalization, LessonProgress, Lessons, Module
+from app.study.models import NativeSRSState, StudySession, UserCardDirection, UserWord
 from app.utils.jwt_auth import create_tokens_for_user
-from app.words.models import CollectionWords, WordTranslation
+from app.words.models import Collection, CollectionWordLink, CollectionWords, WordTranslation
 from tests.conftest import unique_level_code
 
 
@@ -45,6 +48,109 @@ def _grade(lesson, client, headers, state):
                        json={'session_id': state['session_id'], 'step': state['step'], 'rating': 3})
 
 
+def _publish_french_lesson(lesson: Lessons, db_session) -> None:
+    from app.curriculum.content_fields import read_authored_lesson
+    from app.curriculum.localizations import lesson_document, set_source_bindings, source_rows
+    from scripts.add_curriculum_v2_keys import add_keys
+
+    source = {'type': lesson.type, **deepcopy(lesson_document(lesson))}
+    add_keys(source)
+    authored = read_authored_lesson(source)
+    lesson.content = authored.content
+    set_source_bindings(lesson, authored)
+    translations = {}
+    for row in source_rows(lesson):
+        localized = 'sens du cours' if row['source'] == 'авторское значение' else 'Les cartes'
+        translations.setdefault(row['key'], {})[row['field']] = localized
+    db_session.add(LessonLocalization(lesson_id=lesson.id, locale='fr-FR', status='published',
+                                     source_revision=lesson.source_revision, translations=translations))
+
+
+@pytest.mark.parametrize('surface', ['web', 'native'])
+@pytest.mark.parametrize('source', ['authored', 'id_only', 'collection'])
+@pytest.mark.parametrize('localized', [False, True], ids=['russian_fallback', 'french_lesson'])
+@pytest.mark.parametrize('published', [False, True], ids=['no_word_translation', 'published_word_translation'])
+def test_course_card_gloss_and_srs_eligibility_follow_different_rules(
+    native_lesson, db_session, test_user, surface: str, source: str, localized: bool, published: bool,
+) -> None:
+    lesson, client, headers = native_lesson
+    test_user.is_admin = True
+    test_user.onboarding_completed = True
+    word = CollectionWords(english_word='account', russian_word='словарное значение')
+    db_session.add(word)
+    db_session.flush()
+    if source == 'collection':
+        collection = Collection(name=f'Course cards {uuid4().hex}')
+        db_session.add(collection)
+        db_session.flush()
+        lesson.collection_id = collection.id
+        db_session.add(CollectionWordLink(collection_id=collection.id, word_id=word.id))
+    else:
+        card = {'word_id': word.id}
+        if source == 'authored':
+            card.update(front='account', back='авторское значение')
+        lesson.content = {'cards': [card]}
+    if localized:
+        _publish_french_lesson(lesson, db_session)
+    if published:
+        db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published', translation='sens du dictionnaire'))
+    db_session.commit()
+
+    expected_locale = 'fr-FR' if localized and (source == 'authored' or published) else 'ru'
+    if source == 'authored':
+        gloss = 'sens du cours' if localized else 'авторское значение'
+    else:
+        gloss = 'sens du dictionnaire' if expected_locale == 'fr-FR' else 'словарное значение'
+    expected_directions = {'eng-rus', 'rus-eng'} if published else {'eng-rus'}
+    directions = set()
+
+    if surface == 'web':
+        page = client.get(f'/learn/{lesson.id}/')
+        assert page.status_code == 200
+        match = re.search(r'^\s*cards: (.*),$', page.text, re.MULTILINE)
+        assert match is not None
+        cards = json.loads(match[1])
+        assert cards
+        session = StudySession.query.filter_by(user_id=test_user.id, course_lesson_id=lesson.id).one()
+        for card in cards:
+            direction = card['direction']
+            assert card['back' if direction == 'eng-rus' else 'front'] == gloss
+            assert card['translation_locale'] == expected_locale
+            assert card['word_id'] == (word.id if published else None)
+            directions.add(direction)
+            grade = client.post('/study/api/update-study-item', json={
+                'session_id': session.id, 'round_card_key': card['round_card_key'], 'word_id': card['word_id'],
+                'direction': direction, 'quality': 3, 'grade_id': uuid4().hex,
+            })
+            assert grade.status_code == 200, grade.json
+        completed = client.post(f'/curriculum/lessons/{lesson.id}/complete-srs', json={'session_id': session.id})
+        assert completed.status_code == 200 and completed.json['lesson_completed'], completed.json
+    else:
+        started = _start(lesson, client, headers)
+        assert started.status_code == 200, started.json
+        state = started.json
+        for _ in expected_directions:
+            card = state['card']
+            direction = card['direction']
+            assert card['back' if direction == 'eng-rus' else 'front'] == gloss
+            assert card.get('translation') == gloss
+            assert card.get('translation_locale') == expected_locale
+            assert card['practice_only'] is not published
+            directions.add(direction)
+            graded = _grade(lesson, client, headers, state)
+            assert graded.status_code == 200, graded.json
+            state = graded.json
+        assert state['lesson_complete'], state
+
+    assert directions == expected_directions
+    progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+    assert progress.status == 'completed'
+    enrollments = UserWord.query.filter_by(user_id=test_user.id).all()
+    assert {row.word_id for row in enrollments} == ({word.id} if published else set())
+    if published:
+        assert UserCardDirection.query.filter_by(user_word_id=enrollments[0].id).count() == 2
+
+
 @pytest.mark.parametrize('id_only', [False, True], ids=['authored', 'id_only'])
 def test_native_russian_fallback_authored_cards_are_completable_practice(native_lesson, db_session, test_user, id_only):
     lesson, client, headers = native_lesson
@@ -73,6 +179,7 @@ def test_native_id_only_card_can_use_localized_gloss_without_russian(native_less
     db_session.add(word)
     db_session.flush()
     lesson.content = {'cards': [{'word_id': word.id}]}
+    _publish_french_lesson(lesson, db_session)
     db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', translation='librairie', status='published'))
     db_session.commit()
     response = _start(lesson, client, headers)
@@ -105,7 +212,8 @@ def test_native_lesson_rebuilds_after_locale_switch_with_same_presentation(nativ
     latest = _start(lesson, client, headers)
     assert latest.status_code == 200 and latest.json['explanation_fallback']
     assert latest.json['session_id'] != first.json['session_id']
-    assert latest.json['card']['back'] == 'a shop selling books'
+    assert latest.json['card']['back'] == first.json['card']['back'] == 'книжный магазин'
+    assert latest.json['card']['translation_locale'] == 'ru'
     state = NativeSRSState.query.filter_by(user_id=test_user.id).one().state
     assert state['revision'] == revision and state['word_locale'] == 'en'
 
