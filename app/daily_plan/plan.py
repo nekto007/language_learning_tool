@@ -622,6 +622,8 @@ def get_daily_plan(
         graduated=graduated or spine_blocked or required_self_healed,
     )
     setup = build_setup(user_id, session)
+    if locale_gap:
+        setup = [item for item in setup if item.kind != 'setup_level']
 
     # Assembly-time day_secured is always False — required items start
     # uncompleted. API layer recomputes from actual activity.

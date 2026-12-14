@@ -4050,9 +4050,9 @@ msgstr "Entretanto, podes rever o vocabulário."
 msgid "Сообщить, когда будет готов"
 msgstr "Avisa-me quando estiver pronto"
 
-#: app/templates/partials/unified_daily_plan.html:261
-msgid "Мы напишем тебе на почту."
-msgstr "Enviamos-te um e-mail quando estiver pronto."
+#: app/templates/partials/unified_daily_plan.html:260
+msgid "Записали! Как только уровень будет готов, он появится здесь, в плане."
+msgstr "Já registámos! Assim que o nível estiver pronto, vai aparecer aqui no teu plano."
 
 #: app/templates/partials/unified_daily_plan.html:275
 msgid "Вернуть русские объяснения"

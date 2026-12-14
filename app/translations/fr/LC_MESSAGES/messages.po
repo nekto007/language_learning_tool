@@ -11334,9 +11334,9 @@ msgstr "En attendant, tu peux réviser ton vocabulaire."
 msgid "Сообщить, когда будет готов"
 msgstr "Préviens-moi quand ce sera prêt"
 
-#: app/templates/partials/unified_daily_plan.html:261
-msgid "Мы напишем тебе на почту."
-msgstr "On t’enverra un e-mail."
+#: app/templates/partials/unified_daily_plan.html:260
+msgid "Записали! Как только уровень будет готов, он появится здесь, в плане."
+msgstr "C’est noté ! Dès que le niveau sera prêt, il apparaîtra ici, dans ton programme."
 
 #: app/templates/partials/unified_daily_plan.html:275
 msgid "Вернуть русские объяснения"

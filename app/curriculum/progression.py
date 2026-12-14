@@ -137,16 +137,20 @@ class CourseProgression:
         )
 
     def blockers(self, module: Module) -> list[str]:
+        return [reason for _, reason in self.prerequisite_blockers(module)]
+
+    def prerequisite_blockers(self, module: Module) -> list[tuple[Module, str]]:
         # A course entry grants review access to the modules the learner was placed past.
         if self.floor.entry is not None and self.floor.skips(module):
             return []
         preceding = self.first_unfinished_v2
         if preceding is not None and module_position(preceding) < module_position(module):
-            return [
+            return [(
+                preceding,
                 f'Пройдите не менее 80% уроков модуля «{preceding.title}» '
-                'и сдайте его итоговый тест.'
-            ]
-        return module.check_prerequisites(self.user_id, course_floor=self.floor)[1]
+                'и сдайте его итоговый тест.',
+            )]
+        return module.prerequisite_blockers(self.user_id, course_floor=self.floor)
 
     def allows(self, module: Module | None) -> bool:
         if module is None or not module.is_published or self.blockers(module):

@@ -6,7 +6,6 @@
 {% set u_required = unified_plan.get('required') or [] %}
 {% set u_optional = unified_plan.get('optional') or [] %}
 {% set u_setup = unified_plan.get('setup') or [] %}
-{% if locale_gap %}{% set u_setup = u_setup | rejectattr('kind', 'equalto', 'setup_level') | list %}{% endif %}
 {% set u_has_more = unified_plan.get('has_more_optional', false) %}
 {% set u_day_secured = unified_plan.get('day_secured', false) %}
 {% set u_blocked_module = unified_plan.get('blocked_module') or {} %}
@@ -258,7 +257,7 @@
       <h2 class="h4" id="locale-gap-heading">{{ gap_message(locale_gap, gap_language) }}</h2>
       <p>{{ _('Пока можешь повторять слова.') }}</p>
       {% if gap_subscribed %}
-        <p role="status">{{ _('Мы напишем тебе на почту.') }}</p>
+        <p role="status">{{ _('Записали! Как только уровень будет готов, он появится здесь, в плане.') }}</p>
       {% else %}
         <form class="d-inline-block mb-2" method="post" action="{{ url_for('study.level_gap_interest') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

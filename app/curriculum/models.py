@@ -2,6 +2,7 @@
 
 import logging
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     JSON,
@@ -31,6 +32,9 @@ from sqlalchemy.ext.hybrid import hybrid_property
 
 from app.utils.db import db
 from config.settings import PASSING_SCORE_PERCENT
+
+if TYPE_CHECKING:
+    from app.curriculum.progression import CourseFloor
 
 logger = logging.getLogger(__name__)
 
@@ -161,11 +165,18 @@ class Module(db.Model):
         Returns:
             tuple: (is_accessible, reasons_blocked)
         """
-        reasons = []
+        blockers = self.prerequisite_blockers(user_id, min_level_order, course_floor=course_floor)
+        return not blockers, [reason for _, reason in blockers]
+
+    def prerequisite_blockers(
+        self, user_id: int, min_level_order: int | None = None, *, course_floor: 'CourseFloor | None' = None,
+    ) -> list[tuple['Module', str]]:
+        """Return each unmet prerequisite with the module where it can be resolved."""
+        blockers: list[tuple[Module, str]] = []
 
         # No prerequisites mean always accessible
         if not self.prerequisites:
-            return True, []
+            return blockers
 
         # Collect all prerequisite module IDs and batch load them
         module_prereqs = [
@@ -175,7 +186,7 @@ class Module(db.Model):
         prereq_ids = [p['id'] for p in module_prereqs]
 
         if not prereq_ids:
-            return True, []
+            return blockers
 
         # Eager-load CEFRLevel so the optional min_level_order filter
         # doesn't fan out into N extra queries.
@@ -230,15 +241,19 @@ class Module(db.Model):
             # learner who finished every lesson but averaged below `min_score`
             # must not be told to «finish» a module they already completed.
             if progress['progress_percent'] < min_progress:
-                reasons.append(
+                blockers.append((
+                    prereq_module,
                     f"Пройдите модуль «{prereq_module.title}» "
-                    f"минимум на {min_progress}% (сейчас: {progress['progress_percent']:.0f}%)")
+                    f"минимум на {min_progress}% (сейчас: {progress['progress_percent']:.0f}%)",
+                ))
             elif progress['avg_score'] < min_score:
-                reasons.append(
+                blockers.append((
+                    prereq_module,
                     f"Наберите {min_score}% в модуле «{prereq_module.title}» "
-                    f"(сейчас: {progress['avg_score']:.0f}%)")
+                    f"(сейчас: {progress['avg_score']:.0f}%)",
+                ))
 
-        return len(reasons) == 0, reasons
+        return blockers
 
     def _get_module_completion(self, user_id: int, module_id: int) -> dict:
         """Get module completion stats for user."""

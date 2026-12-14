@@ -3,9 +3,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from bs4 import BeautifulSoup
+from flask_babel import force_locale, gettext
 
-from app.curriculum.models import ExplanationLocale, LessonAttempt, LessonProgress, LevelTranslationInterest, Module
-from app.daily_plan.linear.progression import find_locale_gap
+from app.curriculum.models import (
+    ExplanationLocale, LessonAttempt, LessonLocalization, LessonProgress, LevelTranslationInterest, Module,
+)
+from app.daily_plan.items.setup import build_setup_book_item, build_setup_level_item
+from app.daily_plan.linear.progression import find_locale_gap, find_next_lesson_state
 from app.study.models import StudySession
 from app.utils.db import db
 from app.utils.jwt_auth import create_tokens_for_user
@@ -77,7 +81,8 @@ def test_french_graduate_can_subscribe_and_close_the_day(
     stamp = LevelTranslationInterest.query.one().created_at
     assert authenticated_client.post(interest, data=data).status_code == 303
     assert LevelTranslationInterest.query.one().created_at == stamp
-    assert 'On t’enverra un e-mail.' in _dashboard(authenticated_client).select_one('[data-locale-gap]').text
+    status = _dashboard(authenticated_client).select_one('[data-locale-gap] [role="status"]')
+    assert status.get_text(strip=True) == 'C’est noté ! Dès que le niveau sera prêt, il apparaîtra ici, dans ton programme.'
 
     headers = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
     native = app.test_client()
@@ -91,7 +96,10 @@ def test_french_graduate_can_subscribe_and_close_the_day(
     assert native.get('/api/daily-plan', headers=headers).json['day_secured']
 
 
-@pytest.mark.parametrize(('locale', 'history'), [('fr-FR', 'attempt'), ('fr-FR', 'progress'), ('pt-BR', None)])
+@pytest.mark.parametrize(('locale', 'history'), [
+    ('fr-FR', 'attempt'), ('fr-FR', 'progress'), ('fr-FR', 'draft'), ('fr-FR', 'reviewed'),
+    ('fr-FR', 'published'), ('pt-BR', None),
+])
 @pytest.mark.usefixtures('words_module_access')
 def test_pinned_learner_sees_gap_and_return_uses_russian_history(
     authenticated_client, test_user, db_session, course, locale: str, history: str | None,
@@ -103,20 +111,26 @@ def test_pinned_learner_sees_gap_and_return_uses_russian_history(
     if history == 'attempt':
         db_session.add(LessonAttempt(user_id=test_user.id, lesson_id=following.lessons[0].id,
                                      attempt_number=1, explanation_locale='ru'))
-    if history == 'progress':
+    if history in ('progress', 'draft', 'reviewed', 'published'):
         db_session.add(LessonProgress(user_id=test_user.id, lesson_id=following.lessons[0].id, status='in_progress'))
+    if history in ('draft', 'reviewed', 'published'):
+        translated_locale = 'pt-BR' if history == 'published' else locale
+        translation = _complete_translation(following.lessons[0], translated_locale, {'Первый': '1', 'Второй': '2'})
+        translation.status = history
+        db_session.add(translation)
     db_session.commit()
 
+    can_return = history in ('attempt', 'progress', 'draft', 'reviewed')
     document = _dashboard(authenticated_client)
     card = document.select_one('[data-locale-gap]')
-    assert ('Ton niveau A1 n’est pas encore disponible' if history else 'Seu nível A1 ainda não está disponível') in card.h2.text
+    assert ('Ton niveau A1 n’est pas encore disponible' if locale == 'fr-FR' else 'Seu nível A1 ainda não está disponível') in card.h2.text
     journey = document.select_one('[data-course-locale-gap]')
     assert 'A1' in journey.h2.text and 'A0' not in journey.text and not journey.select('a')
-    assert bool(card.select('form[action$="/russian"]')) == bool(history)
+    assert bool(card.select('form[action$="/russian"]')) == can_return
     response = authenticated_client.post('/study/level-gap/russian', data={'locale': locale, 'level': 'A1'})
     assert response.status_code == 303
-    assert test_user.explanation_locale == ('ru' if history else locale)
-    assert bool(_dashboard(authenticated_client).select('[data-locale-gap]')) == (not history)
+    assert test_user.explanation_locale == ('ru' if can_return else locale)
+    assert bool(_dashboard(authenticated_client).select('[data-locale-gap]')) == (not can_return)
 
 
 @pytest.mark.parametrize('locale', ['ru', 'fr-FR'])
@@ -187,3 +201,77 @@ def test_ordinary_prerequisite_is_not_a_translation_gap(app, test_user, db_sessi
     db_session.flush()
     with app.app_context():
         assert find_locale_gap(test_user.id, db) is None
+
+
+@pytest.mark.parametrize(('prerequisite', 'translated', 'following_state'), [
+    ('final', True, 'untranslated'), ('score', True, 'untranslated'),
+    ('final', False, 'untranslated'), ('score', False, 'untranslated'),
+    ('final', False, 'draft'), ('score', False, 'translated'),
+])
+def test_translation_gap_beats_a_prerequisite_the_learner_cannot_retry(
+    app, test_user, db_session, course, prerequisite: str, translated: bool, following_state: str,
+) -> None:
+    starter, following = course
+    blocked = starter[-1]
+    test_user.onboarding_level = 'A0'
+    test_user.explanation_locale = 'fr-FR'
+    if prerequisite == 'score':
+        following.prerequisites = [{'type': 'module', 'id': blocked.id, 'min_score': 99}]
+    if following_state == 'draft':
+        following.publication_status = Module.PUBLICATION_STATUS_DRAFT
+    elif following_state == 'translated':
+        db_session.add(_complete_translation(following.lessons[0], 'fr-FR', {'Первый': '1', 'Второй': '2'}))
+    for module in starter:
+        for lesson in module.lessons:
+            low_score = module == blocked and (lesson.type == 'final_test') == (prerequisite == 'final')
+            db_session.add(LessonProgress(user_id=test_user.id, lesson_id=lesson.id, status='completed',
+                                          score=0 if low_score else 100))
+            if low_score and not translated:
+                db_session.get(LessonLocalization, (lesson.id, 'fr-FR')).status = 'draft'
+    db_session.commit()
+
+    auth = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
+    with app.app_context():
+        expected = blocked.id if not translated or prerequisite == 'final' else following.id
+        assert find_next_lesson_state(test_user.id, db) == (None, expected)
+        plan = app.test_client().get('/api/daily-plan', headers=auth).json
+        assert plan['blocked_module']['module_id'] == expected
+        if translated:
+            assert 'locale_gap' not in plan
+            assert plan['blocked_module']['reasons']
+        else:
+            assert plan['locale_gap']['level'] == 'A0'
+            assert plan['blocked_module']['locale_message']
+
+
+def test_native_gap_removes_only_the_unavailable_course_setup(app, test_user, db_session, course, monkeypatch) -> None:
+    _, following = course
+    test_user.explanation_locale = 'fr-FR'
+    test_user.course_entry_module_id = following.id
+    test_user.course_entry_is_pin = True
+    db_session.commit()
+    auth = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
+    client = app.test_client()
+    plan = client.get('/api/daily-plan', headers=auth).json
+    assert plan['locale_gap']['level'] == 'A1'
+    assert not plan['setup']
+
+    # Guard the shared payload even if setup builders supply a course action.
+    monkeypatch.setattr('app.daily_plan.plan.build_setup', lambda *_: [build_setup_book_item(), build_setup_level_item()])
+    with app.app_context():
+        plan = client.get('/api/daily-plan', headers=auth).json
+    assert [item['kind'] for item in plan['setup']] == ['setup_book']
+
+
+@pytest.mark.parametrize(('locale', 'expected'), [
+    ('ru', 'Записали! Как только уровень будет готов, он появится здесь, в плане.'),
+    ('en', 'Got it! The level will appear here in your plan as soon as it’s ready.'),
+    ('fr', 'C’est noté ! Dès que le niveau sera prêt, il apparaîtra ici, dans ton programme.'),
+    ('es', '¡Anotado! En cuanto el nivel esté listo, aparecerá aquí, en tu plan.'),
+    ('es_419', '¡Anotado! En cuanto el nivel esté listo, aparecerá aquí, en tu plan.'),
+    ('pt_BR', 'Anotado! Assim que o nível estiver pronto, ele vai aparecer aqui no seu plano.'),
+    ('pt_PT', 'Já registámos! Assim que o nível estiver pronto, vai aparecer aqui no teu plano.'),
+])
+def test_interest_confirmation_in_learner_catalogues(app, locale: str, expected: str) -> None:
+    with app.test_request_context(), force_locale(locale):
+        assert gettext('Записали! Как только уровень будет готов, он появится здесь, в плане.') == expected

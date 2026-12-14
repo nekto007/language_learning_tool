@@ -172,14 +172,19 @@ def _find_next_lesson(
         if not spine_lesson_available(lesson, locale):
             # An incomplete translation is a boundary on the course spine.
             # Skipping to another CEFR level would jump over required lessons.
-            if blocking_module_id is None:
+            blocked = db.session.get(Module, blocking_module_id) if blocking_module_id is not None else module
+            prerequisites = route.prerequisite_blockers(blocked)
+            untranslated = _first_untranslated_module([required for required, _ in prerequisites], locale)
+            if untranslated is not None:
+                result = (None, untranslated.id, untranslated)
+            elif blocking_module_id is not None or prerequisites:
                 preceding = route.first_unfinished_v2
-                if preceding is not None and module_position(preceding) < module_position(module):
+                if (blocking_module_id is None and preceding is not None
+                        and module_position(preceding) < module_position(module)):
                     blocking_module_id = preceding.id
-                elif route.blockers(module):
-                    blocking_module_id = module_id
-            result = ((None, module_id, module) if blocking_module_id is None
-                      else (None, blocking_module_id, None))
+                result = (None, blocking_module_id if blocking_module_id is not None else module_id, None)
+            else:
+                result = (None, module_id, module)
             if cache is not None and cache_key is not None:
                 cache[cache_key] = result
             return result
@@ -216,7 +221,14 @@ def _find_next_lesson(
         return lesson, None, None
     if blocking_module_id is None and route.first_unfinished_v2 is not None:
         blocking_module_id = route.first_unfinished_v2.id
+    translation_block = None
     if blocking_module_id is not None:
+        if locale != BASE_LOCALE:
+            blocked = db.session.get(Module, blocking_module_id)
+            retries = [required for required, _ in route.prerequisite_blockers(blocked)] or [blocked]
+            translation_block = _first_untranslated_module(retries, locale)
+            if translation_block is not None:
+                blocking_module_id = translation_block.id
         logger.info(
             "linear_progression user=%s spine_blocked_by_module=%s min_order=%s",
             user_id, blocking_module_id, route.floor.level_order,
@@ -225,9 +237,17 @@ def _find_next_lesson(
         logger.debug(
             "linear_progression user=%s no_eligible_lesson min_order=%s", user_id, route.floor.level_order,
         )
+    result = (None, blocking_module_id, translation_block)
     if cache is not None and cache_key is not None:
-        cache[cache_key] = (None, blocking_module_id, None)
-    return None, blocking_module_id, None
+        cache[cache_key] = result
+    return result
+
+
+def _first_untranslated_module(modules: list[Module], locale: str) -> Module | None:
+    # A translated prerequisite can still take priority over a later gap.
+    # When the prerequisite itself is unavailable, name that module instead.
+    return next((module for module in modules
+                 if any(not spine_lesson_available(lesson, locale) for lesson in module.lessons)), None)
 
 
 def find_locale_gap(user_id: int, db: Any) -> LocaleGap | None:
@@ -286,12 +306,14 @@ def _has_russian_history(user_id: int, db: Any, module: Module) -> bool:
         return True
     # Ungraded legacy lessons may only have a progress row. Use that evidence
     # beyond the translated course where there is no record of localized work.
+    # A translation that never left the draft or review stage cannot explain this progress.
     return db.session.query(LessonProgress.id).join(Lessons).join(Module).join(CEFRLevel).filter(
         LessonProgress.user_id == user_id,
         LessonProgress.status.in_(('in_progress', 'completed')),
         func.coalesce(CEFRLevel.order, 0) >= (module.level.order or 0),
         ~db.session.query(LessonLocalization.lesson_id).filter(
             LessonLocalization.lesson_id == Lessons.id,
+            LessonLocalization.status == 'published',
         ).exists(),
         ~attempts.filter(LessonAttempt.lesson_id == Lessons.id).exists(),
     ).first() is not None
