@@ -122,6 +122,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const itemCount = {{ items | length }};
 const MAX_ATTEMPTS = 3;
 const PAGE_SIZE = {{ sc_page_size }};
@@ -403,7 +404,7 @@ async function checkItem(idx) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({index: idx, answer: value, final: isFinalTry}),
     });
     resp = r.ok ? await r.json() : null;
@@ -692,7 +693,7 @@ function submitCompletion() {
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
   window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
     method: 'POST',
-    headers: {
+    headers: {'X-Lesson-Presentation': lessonPresentation,
       'Content-Type': 'application/json',
       'X-CSRFToken': csrfToken,
     },

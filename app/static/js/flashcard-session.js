@@ -300,7 +300,7 @@ class FlashcardSession {
             const secured = receipt.xp_breakdown?.perfect_day > 0;
             destination = {href: this.config.backUrl + (secured ? '?day_secured=1' : ''), label: (globalThis.window?.I18N?.back_to_daily_plan || "К плану дня")};
         } else if (this.config.onCompleteUrl !== this.config.backUrl) {
-            back = {href: this.config.backUrl, label: (globalThis.window?.I18N?.flashcard_session_to_the_list_of_collars || "К списку колод")};
+            back = {href: this.config.backUrl, label: globalThis.window?.I18N?.flashcard_session_back_to_decks || 'К списку колод'};
         }
         window.LessonCompletion.setActions(this.cardResult, destination, back, {allowRetry: !partial});
     }

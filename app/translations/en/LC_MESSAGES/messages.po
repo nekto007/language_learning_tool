@@ -5054,7 +5054,7 @@ msgstr "Correction · remains {roundRemaining}"
 #: app/templates/components/_lesson_ui_i18n.html:348
 #, python-brace-format
 msgid "Исправление · осталось заданий: {roundRemaining}"
-msgstr "Correction · remaining tasks: {roundRemaining}"
+msgstr "Correction · tasks remaining: {roundRemaining}"
 
 #: app/templates/components/_lesson_ui_i18n.html:479
 msgid "Исправленные"
@@ -5257,7 +5257,7 @@ msgstr "Unfortunately, you haven’t got a passing score"
 
 #: app/templates/components/_lesson_ui_i18n.html:59
 msgid "К списку колод"
-msgstr "To the list of collars"
+msgstr "Back to decks"
 
 #: app/templates/components/_lesson_completion_actions.html:66
 #: app/templates/components/_lesson_ui_i18n.html:55
@@ -10393,7 +10393,7 @@ msgstr "Chelange completed: %(value)s"
 #: app/templates/components/_lesson_ui_i18n.html:402
 #, python-brace-format
 msgid "Черновик {value1}"
-msgstr "The Chernobyl {value1}"
+msgstr "Draft {value1}"
 
 #: app/templates/curriculum/lessons/writing_prompt.html:265
 msgid "Черновик восстановлен в этой вкладке."
@@ -10435,7 +10435,7 @@ msgstr "The blacklist of this course is saved in this browser."
 
 #: app/templates/components/_lesson_ui_i18n.html:401
 msgid "Черновики предыдущих версий"
-msgstr "Black of previous versions"
+msgstr "Drafts from previous versions"
 
 #: app/templates/landing/index.html:216
 msgid "Читайте книги"
@@ -10608,7 +10608,7 @@ msgstr ""
 
 #: app/templates/base.html:353
 msgid "Этот урок пока на русском."
-msgstr "This lesson is."
+msgstr "This lesson is currently only available in Russian."
 
 #: app/templates/components/_lesson_ui_i18n.html:130
 msgid ""
@@ -11180,3 +11180,15 @@ msgstr "The second attempt ("
 #: app/templates/components/_web_language_switch.html:3 app/templates/components/_web_language_switch.html:7
 msgid "Язык интерфейса"
 msgstr "Interface language"
+
+#: app/templates/components/_lesson_ui_i18n.html
+msgid "Исправление {current} из {total}"
+msgstr "Correction {current} of {total}"
+
+#: app/templates/components/_lesson_ui_i18n.html
+msgid "Задание {current} из {total}"
+msgstr "Task {current} of {total}"
+
+#: app/templates/components/_lesson_ui_i18n.html
+msgid "Вопрос {current} из {total}"
+msgstr "Question {current} of {total}"

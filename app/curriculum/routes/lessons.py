@@ -485,6 +485,26 @@ def legacy_gap_check_token(lesson: 'Lessons') -> str:
                             'revision': lesson_revision(lesson, content_for(lesson)), **presentation_claims(lesson)})
 
 
+@lessons_bp.app_template_global()
+def legacy_page_token(lesson: 'Lessons') -> str:
+    return legacy_gap_check_token(lesson)
+
+
+def _legacy_page_lesson(source: 'Lessons') -> 'Lessons':
+    from flask import abort, make_response
+    from app.api.native_content import content_for
+    from app.api.native_lessons import lesson_revision
+    from app.curriculum.security import legacy_presentation_claims
+
+    claims = legacy_presentation_claims(source.id)
+    if claims is None and not request.headers.get('X-Lesson-Presentation'):
+        return learner_lesson(source)
+    lesson = pinned_lesson(source, claims) if claims else None
+    if lesson is None or claims['revision'] != lesson_revision(lesson, content_for(lesson)):
+        abort(make_response(jsonify(success=False, error='lesson_changed'), 409))
+    return lesson
+
+
 @lessons_bp.post('/api/lesson/<int:lesson_id>/legacy-gap')
 @login_required
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
@@ -535,7 +555,7 @@ def check_sentence_completion_item(lesson_id):
     ``answer`` field still follows the solved or give-up contract.
     Rate-limited to blunt brute-force extraction via crafted requests.
     """
-    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
+    lesson = _legacy_page_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type in READING_LESSON_TYPES:
         return _check_reading_item(lesson, request.get_json(silent=True) or {})
     if lesson.type not in ('sentence_completion', 'audio_fill_blank',
@@ -807,7 +827,7 @@ def submit_lesson(lesson_id):
             return jsonify(success=False, error='invalid_input'), 400
         if 'writing_submission_id' in data:
             return _submit_identified_writing(lesson_id, current_user.id, data)
-        lesson = learner_lesson(_lock_lesson_progress_writer(current_user.id, lesson_id))
+        lesson = _legacy_page_lesson(_lock_lesson_progress_writer(current_user.id, lesson_id))
         prompt_snapshot = None
         if 'writing_context' in data:
             from app.curriculum.writing_context import resolve_web_context
@@ -836,7 +856,8 @@ def submit_lesson(lesson_id):
                 raise ValueError('correction_required')
             _require_versioned_objective_write(lesson, stored)
         if lesson.type == 'grammar':
-            lesson = _locked_grammar_submission_lesson(lesson)
+            if not request.headers.get('X-Lesson-Presentation'):
+                lesson = _locked_grammar_submission_lesson(lesson)
             revision_error = _guided_grammar_revision_error(lesson, data)
             if revision_error:
                 return revision_error
@@ -2482,7 +2503,7 @@ def _sentence_completion_instruction(items: list, authored: object, *, locale: s
         dominant, dominant_count = max(counts.items(), key=lambda kv: kv[1])
         if dominant_count * 2 > total:
             mode = dominant
-    if locale == 'en':
+    if locale != 'ru':
         return {
             'vocab': 'Complete the sentence with the missing word or phrase.',
             'collocation': 'Choose the word that goes with the highlighted word.',

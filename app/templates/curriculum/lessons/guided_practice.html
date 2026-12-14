@@ -233,8 +233,8 @@
 {% endif %}
 {% if lesson.type == 'final_test' %}
 <script src="{{ url_for('static', filename='js/matching-pairs.js', v='20261203-matching-pairs') }}" defer></script>
-<script src="{{ url_for('static', filename='js/final-exam.js', v='20261214-lockout-copy') }}" defer></script>
+<script src="{{ url_for('static', filename='js/final-exam.js', v='20261214-exam-draft-labels') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261214-course-lesson-copy') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261214-practice-progress') }}" defer></script>
 {% endif %}
 {% endblock %}

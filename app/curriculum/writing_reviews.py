@@ -118,9 +118,10 @@ def status_payload(attempt: UserWritingAttempt, job: WritingReview | None, *, ac
         reason = 'attempt_ineligible' if not valid else 'feature_disabled' if not active else 'daily_limit' if not seats else None
     status = job.status if job else 'not_requested'
     snapshot = attempt.prompt_snapshot
-    failure = {'failure_message': 'Feedback is temporarily unavailable.'} if (
-        status == 'failed' and isinstance(snapshot, dict) and snapshot.get('explanation_locale') == 'en'
-    ) else {}
+    from app.curriculum.learner_messages import review_unavailable
+
+    locale = snapshot.get('explanation_locale', 'ru') if isinstance(snapshot, dict) else 'ru'
+    failure = {'failure_message': review_unavailable(locale)} if status == 'failed' and locale != 'ru' else {}
     return {'enabled': active, 'can_request': job is None and reason is None,
             'status': 'in_review' if status == INPUT_REVIEW else status, 'attempt_id': attempt.id,
             'review_id': job.id if job else None, 'reason': reason,
@@ -326,14 +327,15 @@ def process_ai() -> bool:
         return False
     review_id, token = job.id, uuid4().hex
     original_answer = attempt.response_text
-    locale = {'locale': 'en'} if attempt.prompt_snapshot.get('explanation_locale') == 'en' else {}
+    locale = attempt.prompt_snapshot.get('explanation_locale', 'ru')
     job.status, job.lease_token, job.lease_until = 'processing', token, now + LEASE
     job.model_attempts += 1
     db.session.commit()
     db.session.remove()
     try:
         result = draft_review(payload['prompt'], payload['answer'], key=current_app.config['OPENAI_API_KEY'],
-                              model=current_app.config['WRITING_REVIEW_OPENAI_MODEL'], **locale)
+                              model=current_app.config['WRITING_REVIEW_OPENAI_MODEL'],
+                              **({'locale': locale} if locale != 'ru' else {}))
     except WritingReviewProviderError:
         result = None
         logger.warning('Writing review provider failed: review_id=%s', review_id)

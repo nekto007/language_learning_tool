@@ -173,6 +173,26 @@ def set_translation_status(lesson, locale, revision, translation_version, status
         raise ValueError('Проверить можно только черновик.')
     if status == 'published' and item.status != 'reviewed':
         raise ValueError('Перед публикацией отметьте перевод проверенным.')
+    if status == 'published':
+        from html import unescape
+        from unicodedata import normalize
+
+        from bleach import clean
+
+        from app.curriculum.localizations import _at, assemble_presentation
+        from app.utils.normalization import normalize_quiz_answer
+
+        document = assemble_presentation(
+            lesson, rows, base.translations if language.base_locale else item.translations,
+            item.translations if language.base_locale else {},
+        )
+        for choice in lesson.content_keys['choices']:
+            options = _at(document.content, choice['path'])['options']
+            labels = [normalize('NFKC', unescape(clean(label, tags=[], strip=True))).strip().casefold()
+                      for label in options]
+            keys = [normalize_quiz_answer(label) or label for label in labels]
+            if len(set(keys)) != len(options):
+                raise ValueError(f'В задании {choice["key"]} совпадают варианты ответа. Различите их перед публикацией.')
     now = datetime.now(UTC)
     item.status = status
     item.updated_by, item.updated_at = admin_id, now

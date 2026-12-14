@@ -1664,7 +1664,8 @@
       if (!full) {
         field.placeholder = '…';
         const hint = / · (?:подсказка|hint): (.+)$/.exec(q.prompt)?.[1];
-        if (allowHints && hint && ![(window.I18N?.guided_practice_the_missed_word || "Пропущенное слово"), 'Missing word'].includes(hint)) hints.set(field, hint);
+        // Compare the raw placeholders emitted by the API.
+        if (allowHints && hint && !['Пропущенное слово', 'Missing word'].includes(hint)) hints.set(field, hint);
       }
       field.value = readOnly ? (answer?.answer ?? state.answers[q.id] ?? '') : (state.answers[q.id] ?? answer?.answer ?? '');
       field.readOnly = readOnly;
@@ -2299,9 +2300,20 @@
       questionCard.append(control);
       return control;
     };
-    const position = node('p', state.roundPhase === 'correction'
-      ? (((window.I18N?.guided_practice_correction_remaining_tasks || "Исправление · осталось заданий: {roundRemaining}")).replace("{roundRemaining}", () => state.roundRemaining))
-      : (((window.I18N?.guided_practice_of_5 || "{value1} {value2} из {length}")).replace(/\{(\w+)\}/g, (_, name) => ({value1: isCorrection() ? 'Исправление' : readingPassage ? 'Задание' : 'Вопрос', value2: state.index + 1, length: lesson.questions.length})[name] ?? _)), 'text-secondary');
+    let progress;
+    if (state.roundPhase === 'correction') {
+      progress = (window.I18N?.guided_practice_correction_remaining_tasks || 'Исправление · осталось заданий: {roundRemaining}')
+        .replace('{roundRemaining}', () => state.roundRemaining);
+    } else {
+      const translations = window.I18N || {};
+      const message = isCorrection()
+        ? translations.guided_practice_correction_progress || 'Исправление {current} из {total}'
+        : readingPassage
+          ? translations.guided_practice_task_progress || 'Задание {current} из {total}'
+          : translations.guided_practice_question_progress || 'Вопрос {current} из {total}';
+      progress = message.replace('{current}', () => state.index + 1).replace('{total}', () => lesson.questions.length);
+    }
+    const position = node('p', progress, 'text-secondary');
     if (exam) {
       screen.classList.add('exam-question');
       refreshExamProgress = exam.navigator(lesson.questions, state.index, examAnswerStatus, state.examEdit);

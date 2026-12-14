@@ -61,7 +61,7 @@
     <form class="acct-form" method="post" action="{{ url_for('study.settings') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="acct-field">
-            <label for="explanation_locale">{{ _("Язык уроков") }}</label>
+            <label for="explanation_locale">{{ _('Язык объяснений') }}</label>
             <select class="acct-select" name="explanation_locale" id="explanation_locale">
                 {% for code, name in explanation_locales %}
                 <option value="{{ code }}"{% if current_user.explanation_locale == code %} selected{% endif %}>{{ name }}</option>

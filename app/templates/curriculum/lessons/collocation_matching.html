@@ -114,6 +114,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const totalPairs = {{ pairs | length }};
 
 // Set by the server when LessonProgress.status == 'completed' — the page
@@ -207,7 +208,7 @@ async function _serverCheckPair(phraseIdx, translationText) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: phraseIdx, answer: translationText }),
     });
     return r.ok ? await r.json() : null;
@@ -523,7 +524,7 @@ async function finalizeLesson() {
   try {
     const resp = await window.LessonSave.request('/curriculum/api/lesson/' + lessonId + '/submit', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ user_pairs: userPairs, lesson_type: 'collocation_matching' }),
     });
     data = await resp.json().catch(() => ({}));

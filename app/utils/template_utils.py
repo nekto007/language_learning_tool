@@ -111,9 +111,13 @@ def init_template_utils(app):
         """Инжектирует данные о курсах в шаблоны"""
 
         def get_cefr_levels():
+            from flask_login import current_user
+            from app.curriculum.explanation_settings import learner_locale, level_available
             from app.curriculum.routes.public import public_course_levels
 
-            return public_course_levels().all()
+            levels = public_course_levels().all()
+            locale = learner_locale(current_user)
+            return [level for level in levels if level_available(level, locale)]
 
         def get_user_lessons():
             from flask_login import current_user
@@ -248,6 +252,7 @@ def init_template_utils(app):
                 return None
             try:
                 from app.curriculum.models import LessonProgress, Lessons, Module
+                from app.curriculum.explanation_settings import learner_locale, lesson_available
                 from app.curriculum.security import visible_modules
 
                 progress = visible_modules(LessonProgress.query.join(Lessons).join(Module), current_user).filter(
@@ -255,7 +260,7 @@ def init_template_utils(app):
                 ).order_by(LessonProgress.last_activity.desc()).first()
                 if progress:
                     lesson = Lessons.query.get(progress.lesson_id)
-                    if lesson and lesson.module:
+                    if lesson and lesson.module and lesson_available(lesson, learner_locale(current_user)):
                         return {
                             'lesson': lesson,
                             'module': lesson.module,

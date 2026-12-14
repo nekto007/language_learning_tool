@@ -151,7 +151,7 @@ def validate_lesson_content(lesson_type: str, content: Dict) -> tuple[bool, Opti
     return True, None
 
 
-def check_lesson_access(lesson_id: int) -> bool:
+def check_lesson_access(lesson_id: int, *, locale: str | None = None) -> bool:
     """
     Check if current user has access to a lesson.
     
@@ -172,6 +172,11 @@ def check_lesson_access(lesson_id: int) -> bool:
     # Get the lesson
     lesson = Lessons.query.get(lesson_id)
     if not lesson_is_visible(lesson, current_user):
+        return False
+
+    from app.curriculum.explanation_settings import learner_locale, lesson_available
+
+    if not lesson_available(lesson, locale or learner_locale(current_user)):
         return False
 
     # Module-level prerequisites must always be satisfied — even if the user
@@ -269,14 +274,34 @@ def reload_lesson(lesson_id):
     return Lessons.query.options(joinedload(Lessons.module)).populate_existing().filter_by(id=lesson_id).one_or_none()
 
 
-def require_fresh_lesson_access(lesson_id):
+def unavailable_lesson_response() -> tuple:
+    from flask import render_template
+    from app.api.errors import api_error
+    from app.curriculum.explanation_settings import learner_locale, locale_choices
+    from app.curriculum.learner_messages import lesson_unavailable_message, switch_language_message
+
+    locale = learner_locale(current_user)
+    message = lesson_unavailable_message(locale)
+    if _is_api_request():
+        return api_error('lesson_locale_unavailable', message, 404)
+    alternatives = [(code, name) for code, name in locale_choices() if code in {'ru', 'en'}]
+    return render_template('curriculum/lesson_locale_unavailable.html',
+                           message=message, alternatives=alternatives,
+                           switch_message=switch_language_message(locale)), 404
+
+
+def require_fresh_lesson_access(lesson_id: int, *, locale: str | None = None) -> Lessons:
     lesson = reload_lesson(lesson_id)
     if not lesson_is_visible(lesson, current_user):
         if _is_api_request():
             abort(make_response(jsonify(success=False, error='lesson_unavailable',
                                         message='Урок больше недоступен. Откройте актуальный курс.'), 404))
         abort(404)
-    if not check_lesson_access(lesson_id):
+    if locale is None and request.endpoint == 'curriculum_lessons.submit_lesson':
+        if issued := legacy_presentation_claims(lesson_id):
+            locale = issued.get('explanation_locale', 'ru')
+    accessible = check_lesson_access(lesson_id) if locale is None else check_lesson_access(lesson_id, locale=locale)
+    if not accessible:
         if _is_api_request():
             abort(make_response(jsonify(success=False, error='lesson_locked', message='Урок недоступен.'), 403))
         abort(403)
@@ -303,6 +328,23 @@ def _is_api_request() -> bool:
         return True
     best = request.accept_mimetypes.best_match(['application/json', 'text/html'])
     return best == 'application/json'
+
+
+def legacy_presentation_claims(lesson_id: int) -> dict | None:
+    from itsdangerous import BadSignature
+    from app.api.native_lessons import _signer
+
+    token = request.headers.get('X-Lesson-Presentation')
+    if not token:
+        return None
+    try:
+        scope = _signer().loads(token, max_age=21600)
+    except BadSignature:
+        return None
+    if (isinstance(scope, dict) and scope.get('legacy_gap') == lesson_id
+            and scope.get('user') == current_user.id):
+        return scope
+    return None
 
 
 def require_lesson_access(f):
@@ -353,7 +395,15 @@ def require_lesson_access(f):
             flash('План на паузе', 'info')
             return redirect(url_for('words.dashboard'))
 
-        if check_lesson_access(lesson_id):
+        from app.curriculum.explanation_settings import learner_locale, lesson_available
+
+        issued = legacy_presentation_claims(lesson_id) if request.endpoint in {
+            'curriculum_lessons.check_sentence_completion_item', 'curriculum_lessons.submit_lesson',
+        } else None
+        locale = issued.get('explanation_locale', 'ru') if issued else learner_locale(current_user)
+        if not issued and not lesson_available(lesson, locale):
+            return unavailable_lesson_response()
+        if check_lesson_access(lesson_id, **({'locale': locale} if issued else {})):
             return f(*args, **kwargs)
 
         if _is_api_request():

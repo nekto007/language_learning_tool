@@ -83,11 +83,13 @@ def _lock_progress_writer(user_id: int) -> None:
     session.info['curriculum_progress_locks'] = (transaction, locked_users)
 
 
-def _lock_lesson_progress_writer(user_id: int, lesson_id: int) -> Lessons:
+def _lock_lesson_progress_writer(user_id: int, lesson_id: int, *, locale: str | None = None) -> Lessons:
     from app.curriculum.security import require_fresh_lesson_access
 
     _lock_progress_writer(user_id)
     if has_request_context() and current_user.is_authenticated and current_user.id == user_id:
+        if locale is not None:
+            return require_fresh_lesson_access(lesson_id, locale=locale)
         return require_fresh_lesson_access(lesson_id)
     return db.session.get(Lessons, lesson_id)
 
@@ -263,7 +265,9 @@ class ProgressService:
             lesson_id: int,
             status: str = 'in_progress',
             score: Optional[float] = None,
-            data: Optional[Dict] = None
+            data: Optional[Dict] = None,
+            *,
+            access_locale: str | None = None,
     ) -> LessonProgress:
         """
         Create or update lesson progress
@@ -279,7 +283,7 @@ class ProgressService:
             LessonProgress instance
         """
         try:
-            lesson = _lock_lesson_progress_writer(user_id, lesson_id)
+            lesson = _lock_lesson_progress_writer(user_id, lesson_id, locale=access_locale)
             progress = LessonProgress.query.filter_by(
                 user_id=user_id,
                 lesson_id=lesson_id
@@ -340,6 +344,8 @@ class ProgressService:
             xp_score: object = _XP_SCORE_FROM_RESULT,
             submission_nonce: str | None = None,
             submission_mistakes: list[dict] | None = None,
+            *,
+            access_locale: str | None = None,
     ) -> tuple['LessonProgress', Optional[Dict]]:
         """
         Update lesson progress with score grading and achievements
@@ -359,7 +365,7 @@ class ProgressService:
         from app.curriculum.localizations import lesson_locale
 
         explanation_locale = lesson_locale(lesson)
-        lesson = _lock_lesson_progress_writer(user_id, lesson.id)
+        lesson = _lock_lesson_progress_writer(user_id, lesson.id, locale=access_locale)
         atomic_final = getattr(lesson, 'type', '') == 'final_test'
         if is_objective_practice(lesson) or atomic_final:
             passing_score = get_lesson_passing_score(lesson)

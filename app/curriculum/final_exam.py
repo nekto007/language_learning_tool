@@ -548,6 +548,9 @@ def store_submission(lesson: Lessons, progress: Any, sealed: dict, questions: li
         review=_review(lesson, questions, answers, feedback, edition),
     )
     db.session.add(receipt)
+    from app.utils.request_cache import clear_request_cache
+
+    clear_request_cache()
     payload = receipt_payload(receipt)
     # Older result readers look at the latest compatibility marker. V1 itself
     # always reads the immutable attempt identity and its independent receipt.

@@ -210,7 +210,7 @@ def published_translation(lesson, locale, rows):
     return None
 
 
-def localized_lesson_content(lesson, locale):
+def localized_lesson_content(lesson, locale, *, require_enabled: bool = True):
     """Return one complete presentation, or None when a locale is unavailable."""
     if locale == BASE_LOCALE:
         return LessonPresentation(lesson.title, lesson.description, lesson.content)
@@ -221,7 +221,7 @@ def localized_lesson_content(lesson, locale):
     if not lesson.content_keys or not locale:
         return None
     language = db.session.get(ExplanationLocale, locale)
-    if language is None or not language.enabled:
+    if language is None or (require_enabled and not language.enabled):
         return None
     rows = source_rows(lesson)
     if rows is None or not lesson.source_revision or lesson.source_revision != source_revision(lesson, rows=rows):
@@ -238,10 +238,14 @@ def localized_lesson_content(lesson, locale):
                 and regional.base_translation_version == base.translation_version
                 and translations_match(rows, regional.translations, complete=False)):
             overrides = regional.translations
+    return assemble_presentation(lesson, rows, base.translations, overrides)
+
+
+def assemble_presentation(lesson, rows: list[dict], translations: dict, overrides: dict) -> LessonPresentation:
     document = deepcopy(lesson_document(lesson))
     for row in rows:
         path = row['path']
-        translation = overrides.get(row['key'], {}).get(row['field'], base.translations[row['key']][row['field']])
+        translation = overrides.get(row['key'], {}).get(row['field'], translations[row['key']][row['field']])
         _at(document, path[:-1])[path[-1]] = row.get('prefix', '') + translation
 
     # Rebuild legacy mirrors of a selected option from the same durable key.
@@ -257,6 +261,21 @@ def localized_lesson_content(lesson, locale):
                     projected[name] = projected['options'][index]
             if original.get('correct_sentence') == original['options'][index]:
                 projected['correct_sentence'] = projected['options'][index]
+    if lesson.type == 'translation':
+        from app.curriculum.translation_variants import get_translation_variants, translation_reference
+
+        source_items = lesson.content.get('items') or [lesson.content]
+        projected_items = document['content'].get('items') or [document['content']]
+        for original, projected in zip(source_items, projected_items, strict=True):
+            english, russian = original.get('english'), original.get('russian')
+            if not isinstance(english, str) or not isinstance(russian, str):
+                continue
+            projected['english'] = translation_reference(english, russian)[0]
+            alternatives = [translation_reference(value, russian)[0]
+                            for value in (original.get('alternatives') or []) if isinstance(value, str)]
+            projected['alternatives'] = list(dict.fromkeys([
+                *alternatives, *get_translation_variants(english, russian),
+            ]))
     return LessonPresentation(**document)
 
 
@@ -266,8 +285,7 @@ FALLBACK_NOTICE = 'Этот урок пока на русском.'
 def learner_lesson(lesson, locale=None, *, pinned=False, fallback=False):
     """Resolve the current preference or re-open a server-pinned presentation."""
     from flask_login import current_user
-    from app.curriculum.models import ExplanationLocale
-    from app.utils.db import db
+    from app.curriculum.explanation_settings import learner_locale, russian_fallback_allowed
 
     if lesson is None:
         return None
@@ -275,20 +293,18 @@ def learner_lesson(lesson, locale=None, *, pinned=False, fallback=False):
         if locale is None:
             return lesson
         lesson = lesson._lesson
+    admin_preview = locale is None and getattr(current_user, 'is_admin', False)
     if locale is None:
-        locale = getattr(current_user, 'explanation_locale', BASE_LOCALE)
+        locale = learner_locale(current_user)
     if locale == BASE_LOCALE and not fallback:
         return lesson
-    if not pinned:
-        language = db.session.get(ExplanationLocale, locale)
-        if language is None or language.fallback_locale != BASE_LOCALE:
-            return lesson
-    presentation = localized_lesson_content(lesson, locale)
+    presentation = localized_lesson_content(lesson, locale, require_enabled=not pinned)
     if presentation is not None:
         return LearnerLesson(lesson, presentation, locale, fallback)
-    if pinned:
-        return None
-    return LearnerLesson(lesson, localized_lesson_content(lesson, BASE_LOCALE), BASE_LOCALE, True)
+    level = getattr(getattr(lesson, 'module', None), 'level', None)
+    if not pinned and russian_fallback_allowed(level, locale):
+        return LearnerLesson(lesson, localized_lesson_content(lesson, BASE_LOCALE), BASE_LOCALE, True)
+    return lesson if admin_preview else None
 
 
 def lesson_locale(lesson):
@@ -300,7 +316,17 @@ def canonical_lesson(lesson):
 
 
 def lesson_text(lesson, russian, english):
-    return english if lesson_locale(lesson) == 'en' else russian
+    locale = lesson_locale(lesson)
+    if locale == BASE_LOCALE:
+        return russian
+    if not isinstance(russian, str):
+        return english
+    from flask_babel import force_locale, gettext
+    from app.utils.i18n import CATALOGS
+
+    with force_locale(CATALOGS.get(locale, 'en')):
+        translated = gettext(russian)
+    return translated if translated != russian else english
 
 
 def presentation_claims(lesson):

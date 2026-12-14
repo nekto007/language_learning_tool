@@ -10,6 +10,7 @@ import pytest
 from bs4 import BeautifulSoup
 from flask import Flask, g
 from flask.testing import FlaskClient
+from flask_babel import get_babel
 from itsdangerous import TimestampSigner
 from sqlalchemy import event
 from sqlalchemy.engine import Connection, ExecutionContext
@@ -19,13 +20,15 @@ from werkzeug.datastructures import MultiDict
 
 from app import public_copy
 from app.admin.audit import AdminAuditLog
-from app.admin.site_settings import SiteSettings
+from app.admin.site_settings import SiteSettings, set_site_setting
 from app.auth.models import User
 from app.landing.analytics import LandingVisit
 from app.landing.routes import render_landing
+from app.landing.previews import PREVIEWS
 from app.public_copy_markup import digest, editable_defaults
 from app.utils.db import db
 from app.words.models import CollectionWords
+from config.settings import Config
 from tests.admin.test_materials import _page
 from tests.api.test_grammar_lab_disputes import browser
 
@@ -116,6 +119,40 @@ def test_home_add_remove_and_publish_uses_the_same_faq_and_preserves_links(
     assert live.select_one('meta[property="og:url"]')['content'] == baseline.select_one('meta[property="og:url"]')['content']
     assert _layout(live, '.land-page') == links
     assert AdminAuditLog.query.filter_by(action='public_copy.publish.home').count() == 1
+
+
+@pytest.mark.parametrize('language_header', [None, 'ja-JP'])
+def test_default_home_keeps_published_russian_copy_with_production_babel_default(
+    app: Flask, db_session: scoped_session, monkeypatch: pytest.MonkeyPatch, language_header: str | None,
+) -> None:
+    assert Config.BABEL_DEFAULT_LOCALE == 'en'
+    monkeypatch.setattr(get_babel(), 'default_locale', Config.BABEL_DEFAULT_LOCALE)
+    preview = PREVIEWS[0]
+    monkeypatch.setattr('app.landing.routes.pick_preview', lambda: preview)
+    headline = 'Опубликованный заголовок'
+    question, answer = 'Опубликованный вопрос?', 'Опубликованный ответ.'
+    explanation = 'Опубликованное объяснение примера.'
+    set_site_setting('public_copy.home', json.dumps({'text': {'1.1': headline}, 'faq': [[question, answer]]}))
+    set_site_setting(f'landing_demo.{preview["id"]}', json.dumps({**preview, 'explanation': explanation}))
+    db_session.flush()
+
+    guest = app.test_client()
+    headers = {'User-Agent': 'Googlebot'}
+    if language_header:
+        headers['Accept-Language'] = language_header
+    with app.app_context():
+        response = guest.get('/', headers=headers)
+    assert response.status_code == 200
+    page = _page(response)
+    assert page.html['lang'] == 'ru'
+    assert headline in page.h1.get_text()
+    assert _rendered_faq(page) == [[question, answer]]
+    assert explanation in response.get_data(as_text=True)
+    with app.app_context():
+        english = _page(guest.get('/', headers={**headers, 'Accept-Language': 'en'}))
+    assert english.html['lang'] == 'en'
+    assert headline not in english.h1.get_text()
+    assert explanation not in str(english)
 
 
 @pytest.mark.parametrize(('page', 'url'), [('support', '/support/mobile'), ('privacy', '/privacy')])

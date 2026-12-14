@@ -134,7 +134,7 @@ class WritingPolicy:
         return cls(
             min_words=word_floor,
             min_sentences=sentences,
-            checklist=_strings(content.get('checklist')) or (_ENGLISH_CHECKLIST if locale == 'en' else DEFAULT_CHECKLIST),
+            checklist=_strings(content.get('checklist')) or (_ENGLISH_CHECKLIST if locale != 'ru' else DEFAULT_CHECKLIST),
             template_patterns=_template_patterns(content.get('template')),
             constructions=_construction_groups(content),
             targets=_strings(content.get('target_phrases')),

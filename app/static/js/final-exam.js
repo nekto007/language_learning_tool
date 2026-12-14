@@ -119,8 +119,9 @@
       shell.append(start, links);
       if (archives.length) {
         const archive = node('details', null, 'exam-answer-preview exam-draft-archive');
-        archive.append(node('summary', (window.I18N?.final_exam_black_of_previous_versions || "Черновики предыдущих версий")));
-        archives.forEach((rows, index) => archive.append(savedAnswers((((window.I18N?.final_exam_the_chernobyl || "Черновик {value1}")).replace("{value1}", () => index + 1)), rows)));
+        archive.append(node('summary', window.I18N?.final_exam_archived_drafts || 'Черновики предыдущих версий'));
+        const draftLabel = window.I18N?.final_exam_numbered_draft || 'Черновик {value1}';
+        archives.forEach((rows, index) => archive.append(savedAnswers(draftLabel.replace('{value1}', () => index + 1), rows)));
         shell.append(archive);
       }
       screen.append(shell);

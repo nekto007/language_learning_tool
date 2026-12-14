@@ -64,6 +64,10 @@ def claim_after_login(sender: object, user: object, **extra: object) -> None:
     key = guest_actor(create=False)
     if not expected or expected != key or not getattr(user, "id", None):
         return
+    if getattr(user, 'explanation_locale', 'ru') != 'ru':
+        session.pop("placement_handoff", None)
+        session.pop("placement_apply_after_login", None)
+        return
     try:
         from app.onboarding.placement_engine import _owner
 

@@ -183,7 +183,8 @@ def process_one(*, key: str, model: str) -> bool:
         else:
             job.attempts += 1
             try:
-                result = ai.classify(payload, key=key, model=model)
+                locale = case.evidence.get('explanation_locale', 'ru')
+                result = ai.classify(payload, key=key, model=model, **({'locale': locale} if locale != 'ru' else {}))
             except ai.ReviewServiceError:
                 result = None
             if _job_source(job, lock=True) is None:

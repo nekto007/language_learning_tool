@@ -46,6 +46,20 @@
     <div class="auth-card__body">
       <form method="POST" action="{{ url_for('auth.register', level=level_param or '', ref=ref_param or '', entry=entry_param or '', **({'next': next_url} if next_url else {})) }}">
         {{ form.hidden_tag() }}
+        {% if explanation_locales|length > 1 %}
+          <div class="auth-field">
+            <label class="auth-field__label" for="explanation_locale">{{ _('Язык объяснений') }}</label>
+            <select class="auth-field__input" id="explanation_locale" name="explanation_locale">
+              {% for code, name in explanation_locales %}
+                <option value="{{ code }}"{% if code == selected_locale %} selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+            {% if suggested_locale in dict(explanation_locales) %}
+              <small>{{ _('Подсказка по языку браузера') }} · {{ dict(explanation_locales)[suggested_locale] }}</small>
+            {% endif %}
+          </div>
+        {% endif %}
+        {% if locale_error %}<p role="alert">{{ locale_error }}</p>{% endif %}
         {% set first_invalid = form.errors|first %}
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         {% if ref_param %}<input type="hidden" name="ref" value="{{ ref_param }}">{% endif %}

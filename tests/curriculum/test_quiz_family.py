@@ -240,7 +240,6 @@ def test_native_weighted_quiz_also_ignores_late_draft(
         'type': 'translation', 'question': 'Она дома.', 'correct': 'She is at home.',
     }])
     monkeypatch.setattr('app.api.native_lessons._guard_plan', lambda _: 'curriculum')
-    monkeypatch.setattr('app.curriculum.web_practice_round._guard_plan', lambda _: 'curriculum')
     token = create_access_token(identity=str(test_user.id), additional_claims={'auth_version': test_user.auth_version()})
     auth = {'Authorization': f'Bearer {token}'}
     url = f'/api/native/lessons/{lesson.id}'

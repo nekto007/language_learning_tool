@@ -33,6 +33,13 @@ def wizard():
     if safe_next == _get_dashboard_url():
         safe_next = ''
 
+    if current_user.explanation_locale != 'ru':
+        from app.curriculum.learner_messages import starter_action, starter_message
+
+        return render_template('onboarding/localized_start.html',
+                               message=starter_message(current_user.explanation_locale),
+                               start_label=starter_action(current_user.explanation_locale))
+
     from app.onboarding.placement import placement_available
     initial_level = current_user.onboarding_level or ''
     if initial_level not in {'A1', 'A2', 'B1', 'B2', 'C1'}:
@@ -51,6 +58,10 @@ def wizard():
 @login_required
 def placement_start():
     """Начать placement-тест: первый вопрос адаптивной лесенки."""
+    if current_user.explanation_locale != 'ru':
+        from app.curriculum.learner_messages import starter_message
+
+        return api_error('placement_locale_unavailable', starter_message(current_user.explanation_locale), 409)
     from app.onboarding.placement import start_placement
 
     payload = start_placement(session)
@@ -63,6 +74,10 @@ def placement_start():
 @login_required
 def placement_answer():
     """Принять ответ; вернуть следующий вопрос или рекомендацию уровня."""
+    if current_user.explanation_locale != 'ru':
+        from app.curriculum.learner_messages import starter_message
+
+        return api_error('placement_locale_unavailable', starter_message(current_user.explanation_locale), 409)
     from app.onboarding.placement import submit_placement_answer
 
     data = request.get_json(silent=True) or {}
@@ -93,6 +108,9 @@ def complete():
     focus = request.form.get('focus', '').strip()
     valid_levels = {'A1', 'A2', 'B1', 'B2', 'C1'}
     valid_focuses = {'grammar', 'vocabulary', 'reading', 'all'}
+    if current_user.explanation_locale != 'ru':
+        current_user.onboarding_level = 'A0'
+        level, focus = '', ''
     if level and level in valid_levels:
         current_user.onboarding_level = level
     if focus:
@@ -116,7 +134,7 @@ def complete():
         )
 
     # Redirect to originally requested page or dashboard
-    next_url = request.form.get('next', '')
+    next_url = request.form.get('next', '') if current_user.explanation_locale == 'ru' else ''
     dashboard_url = _get_dashboard_url()
     if next_url:
         safe_url = get_safe_redirect_url(next_url)

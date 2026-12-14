@@ -27,6 +27,7 @@ from app.daily_plan.items.curriculum import (
     get_curriculum_lessons_completed_today,
     has_completed_history,
 )
+from app.curriculum.explanation_settings import spine_lesson_available, user_locale
 from app.daily_plan.items.error_review import build_optional_error_review_item
 from app.daily_plan.items.grammar_review import build_grammar_review_item
 from app.daily_plan.items.phrase_review import build_phrase_review_item
@@ -244,6 +245,8 @@ def build_optional(
         if lid is not None:
             seen_lesson_ids.add(lid)
 
+    russian = user_locale(user_id, db) == 'ru'
+
     # Extract the required curriculum lesson id so the optional builder skips
     # it and offers the NEXT lesson on the spine instead.
     required_curriculum_lesson_id: Optional[int] = None
@@ -305,19 +308,21 @@ def build_optional(
     # 1. Short items: phrase review first so this brief retrieval exercise
     #    stays visible instead of being buried behind the queue.
     short_items: list[PlanItem] = []
-    _accept_into(short_items, _build_optional_candidate(
-        user_id, db, 'phrase_review', focus,
-        exclude_curriculum_ids=exclude_curriculum_ids,
-        graduated=graduated,
-    ))
+    error_review_item = None
+    if russian:
+        _accept_into(short_items, _build_optional_candidate(
+            user_id, db, 'phrase_review', focus,
+            exclude_curriculum_ids=exclude_curriculum_ids,
+            graduated=graduated,
+        ))
 
-    # Error review is built once here so the acute tier can jump ahead of the
-    # continuation queue (DP-037). ``determine_section`` escalates at 15+
-    # unresolved errors or three failed attempts in a row; that tier means
-    # «more urgent», so burying it behind a dozen upcoming lessons — or, as
-    # before, dropping it from the plan altogether — inverts the signal. The
-    # calm tier keeps its place in ``_OPTIONAL_PRIORITY`` below.
-    error_review_item = build_optional_error_review_item(user_id, db)
+        # Error review is built once here so the acute tier can jump ahead of the
+        # continuation queue (DP-037). ``determine_section`` escalates at 15+
+        # unresolved errors or three failed attempts in a row; that tier means
+        # «more urgent», so burying it behind a dozen upcoming lessons — or, as
+        # before, dropping it from the plan altogether — inverts the signal. The
+        # calm tier keeps its place in ``_OPTIONAL_PRIORITY`` below.
+        error_review_item = build_optional_error_review_item(user_id, db)
     if error_review_item is not None and (error_review_item.data or {}).get('urgent'):
         _accept_into(short_items, error_review_item)
 
@@ -328,6 +333,8 @@ def build_optional(
     # 2. Practice sources — each contributes at most one optional item.
     practice_items: list[PlanItem] = []
     for kind in _OPTIONAL_PRIORITY:
+        if not russian and kind not in {'srs', 'challenge'}:
+            continue
         if kind == 'error_review':
             # Built once above so the acute tier can be hoisted; ``_accept_into``
             # no-ops when it already was. ``_build_optional_candidate`` has no
@@ -488,6 +495,8 @@ def build_setup(user_id: int, db: Any) -> list[PlanItem]:
     sees both, in this stable order.
     """
     items: list[PlanItem] = []
+    if user_locale(user_id, db) != 'ru':
+        return items
 
     from app.daily_plan.learning_journey import is_a1_learner
 
@@ -524,6 +533,8 @@ def get_daily_plan(
 
     logger.info("unified_plan_assemble user=%s start", user_id)
 
+    locale = user_locale(user_id, session)
+    russian = locale == 'ru'
     next_lesson, blocking_module_id = find_next_lesson_state(user_id, session)
     level_progress = get_user_level_progress(user_id, session, next_lesson=next_lesson)
     focus = _get_user_focus(user_id, session)
@@ -619,9 +630,14 @@ def get_daily_plan(
         )
 
     optional_dicts = [it.to_dict() for it in optional]
-    from app.daily_plan.items.srs import add_last_session_result
+    from app.daily_plan.items.srs import add_last_session_result, localize_plan_copy
 
-    add_last_session_result(user_id, required_dicts + optional_dicts, session)
+    all_items = required_dicts + optional_dicts
+    if russian:
+        add_last_session_result(user_id, all_items, session)
+    else:
+        for item in all_items:
+            localize_plan_copy(item, locale)
 
     from app.daily_plan.quiz_corrections import reconcile_quiz_corrections
 
@@ -662,15 +678,15 @@ def get_daily_plan(
         }
 
     from app.onboarding.placement_reviews import pace_adjusted
-    if pace_adjusted(user_id):
+    if russian and pace_adjusted(user_id):
         pace_info.update(review_adjusted=True, behind=False, recommended=None)
 
     from app.daily_plan.learning_journey import build_journey
     from app.utils.time_utils import get_user_local_date
 
-    journey = build_journey(user_id, session, next_lesson, required_dicts, optional_dicts)
+    journey = build_journey(user_id, session, next_lesson, required_dicts, optional_dicts) if russian else None
     from app.onboarding.placement_home import invitation
-    placement_invitation = invitation(user_id)
+    placement_invitation = invitation(user_id) if russian else None
     return {
         'mode': 'unified',
         'learning_journey': journey,
@@ -715,6 +731,17 @@ def _describe_blocking_module(
     module = db.session.get(Module, module_id)
     if module is None:
         return None
+
+    locale = user_locale(user_id, db)
+    if locale != 'ru' and module.level is not None and any(
+        not spine_lesson_available(lesson, locale) for lesson in module.lessons
+    ):
+        from app.curriculum.learner_messages import level_unavailable_message
+
+        return {
+            'module_id': module.id, 'module_number': module.number, 'level_code': module.level.code,
+            'locale_message': level_unavailable_message(locale),
+        }
 
     try:
         route = CourseProgression(user_id, db)
@@ -768,7 +795,9 @@ def _compute_module_progress(user_id: int, db: Any, next_lesson: Any) -> Optiona
     return {
         'module_id': module.id,
         'module_number': module.number,
-        'module_title': module.title,
+        'module_title': module.title if user_locale(user_id, db) == 'ru' else (
+            f'{module.level.code}.{module.number:02d}' if module.level is not None else str(module.number)
+        ),
         'lessons_total': total,
         'lessons_completed': completed,
         'lessons_remaining': remaining,

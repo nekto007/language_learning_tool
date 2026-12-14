@@ -694,7 +694,7 @@ msgid "Дата"
 msgstr "Date"
 
 msgid "Тип"
-msgstr "Type"
+msgstr "Тип"
 
 msgid "Слова"
 msgstr "Слова"
@@ -706,10 +706,10 @@ msgid "Оценка"
 msgstr "Score"
 
 msgid "Время"
-msgstr "Time"
+msgstr "Время"
 
 msgid "мин"
-msgstr "min"
+msgstr "мин"
 
 msgid "Вы еще не завершили ни одной учебной сессии."
 msgstr "You have not completed any study sessions yet."
@@ -876,7 +876,7 @@ msgid "Время выполнения:"
 msgstr "Completion time:"
 
 msgid "минут"
-msgstr "minutes"
+msgstr "минут"
 
 msgid "Вы достигли нового уровня!"
 msgstr "You've reached a new level!"
@@ -891,7 +891,7 @@ msgid "Ещё упражнение"
 msgstr "Another exercise"
 
 msgid "Что вы услышали?"
-msgstr "What did you hear?"
+msgstr "Что вы услышали?"
 
 msgid "НЕ МОГУ СЛУШАТЬ"
 msgstr "CAN'T LISTEN"
@@ -915,7 +915,7 @@ msgid "Correct!"
 msgstr "Правильно!"
 
 msgid "Неправильно"
-msgstr "Incorrect"
+msgstr "Неправильно"
 
 msgid "Correct answer:"
 msgstr "Правильный ответ:"
@@ -11192,3 +11192,15 @@ msgstr "🔄 Исправлено со 2-й попытки ("
 #: app/templates/components/_web_language_switch.html:3 app/templates/components/_web_language_switch.html:7
 msgid "Язык интерфейса"
 msgstr "Язык интерфейса"
+
+#: app/templates/components/_lesson_ui_i18n.html
+msgid "Исправление {current} из {total}"
+msgstr "Исправление {current} из {total}"
+
+#: app/templates/components/_lesson_ui_i18n.html
+msgid "Задание {current} из {total}"
+msgstr "Задание {current} из {total}"
+
+#: app/templates/components/_lesson_ui_i18n.html
+msgid "Вопрос {current} из {total}"
+msgstr "Вопрос {current} из {total}"

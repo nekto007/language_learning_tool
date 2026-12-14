@@ -175,8 +175,12 @@ def _build_fresh_snapshot(
 
     tier = compute_user_tier(user_id, db)
     items = build_required_snapshot(user_id, tier, db)
-    from app.onboarding.placement_reviews import replace_slot
-    items = replace_slot(user_id, items)
+    from app.curriculum.explanation_settings import user_locale
+
+    if user_locale(user_id, db) == 'ru':
+        from app.onboarding.placement_reviews import replace_slot
+
+        items = replace_slot(user_id, items)
     logger.info(
         "daily_plan_snapshot user=%s date=%s tier=%s items=%d fresh",
         user_id, today_local, tier, len(items),
@@ -291,6 +295,11 @@ def overlay_completion(
     02:00. An item already completed before it became unreachable is kept: it
     blocks nothing, and dropping it would revoke earned credit.
     """
+    from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+    from app.curriculum.localizations import learner_lesson
+    from app.curriculum.models import Lessons
+
+    locale = user_locale(user_id, db)
     items_out: list[dict[str, Any]] = []
     for item in snapshot.get('items') or []:
         merged = dict(item)
@@ -301,6 +310,24 @@ def overlay_completion(
             completed = srs_completed
         else:
             completed = _is_item_completed(user_id, merged, db)
+        if locale != 'ru':
+            if merged['kind'] == 'curriculum':
+                data = merged.get('data') or {}
+                try:
+                    lesson_id = int(data['lesson_id'])
+                except (KeyError, TypeError, ValueError):
+                    lesson_id = None
+                lesson = db.session.get(Lessons, lesson_id) if lesson_id is not None else None
+                display = learner_lesson(lesson, locale) if lesson and spine_lesson_available(lesson, locale) else None
+                if display is not None:
+                    merged['title'] = display.title
+                    merged['subtitle'] = display.description
+                    merged['data'] = {key: value for key, value in data.items()
+                                      if key != 'module_title' and not key.startswith('weak_topic_')}
+                elif not completed:
+                    continue
+            elif not completed and (merged['kind'] != 'srs' or merged['id'] == 'srs:deck_quiz'):
+                continue
         if not completed and _is_finished_reading_book(user_id, merged, db):
             continue
         # Reachability is checked AFTER completion: the point of the drop is to

@@ -338,6 +338,17 @@ def register():
     if current_user.is_authenticated:
         return redirect(next_url or url_for(_default_fallback()))
 
+    from app.curriculum.explanation_settings import locale_choices, lock_locale
+    from app.utils.i18n import browser_language
+
+    languages = locale_choices()
+    suggested_locale = browser_language()
+    selected_locale = request.form.get('explanation_locale') or 'ru'
+    if request.method == 'GET' and suggested_locale in dict(languages):
+        selected_locale = suggested_locale
+    language_context = dict(explanation_locales=languages, selected_locale=selected_locale,
+                            suggested_locale=suggested_locale)
+
     level_param = request.args.get('level', '').strip().upper()
     if level_param not in {'A1', 'A2', 'B1', 'B2', 'C1'}:
         level_param = ''
@@ -355,7 +366,7 @@ def register():
             level_param=level_param,
             entry_param=entry_param,
             ref_param=ref_code,
-            auth_context=auth_context, next_url=next_url,
+            auth_context=auth_context, next_url=next_url, **language_context,
         ))
         resp.set_cookie('ref', ref_code, max_age=86400 * 30, httponly=True,
                        samesite='Lax', secure=not current_app.debug)
@@ -366,6 +377,14 @@ def register():
     ref_param = request.args.get('ref', '')
 
     if form.validate_on_submit():
+        try:
+            lock_locale(selected_locale)
+        except ValueError as error:
+            db.session.rollback()
+            return render_template('auth/register.html', form=form, level_param=level_param,
+                                   entry_param=entry_param, ref_param=ref_param,
+                                   auth_context=auth_context, next_url=next_url, locale_error=str(error),
+                                   **language_context), 400
         # Pull captured first-touch attribution from session before any commits;
         # consume() clears the session entry so it doesn't leak into a second
         # signup from the same browser.
@@ -377,13 +396,16 @@ def register():
         user = User(
             username=form.username.data,
             email=form.email.data,
-            active=True  # Set user as active by default
+            active=True,
+            explanation_locale=selected_locale,
         )
         user.set_password(form.password.data)
         user.acquisition_meta = acq_meta
 
         # Pre-fill onboarding level from param (validated against canonical CEFR codes)
-        if level_param:
+        if selected_locale != 'ru':
+            user.onboarding_level = 'A0'
+        elif level_param:
             normalized_level = level_param.upper()
             if normalized_level in ('A1', 'A2', 'B1', 'B2', 'C1'):
                 user.onboarding_level = normalized_level
@@ -459,7 +481,8 @@ def register():
                 },
             )
 
-            flash(gettext('Добро пожаловать! Ваш аккаунт создан.'), 'success')
+            if selected_locale == 'ru':
+                flash(gettext('Добро пожаловать! Ваш аккаунт создан.'), 'success')
             resp = redirect(url_for('onboarding.wizard', next=next_url) if next_url else url_for('onboarding.wizard'))
             resp.delete_cookie('ref')
             return resp
@@ -479,7 +502,7 @@ def register():
                                        learner_count=learner_count,
                                        level_param=level_param,
                                        entry_param=entry_param,
-                                       ref_param=ref_param, auth_context=auth_context, next_url=next_url), 400
+                                       ref_param=ref_param, auth_context=auth_context, next_url=next_url, **language_context), 400
             record_signup_failure('web', ['username_taken' if constraint == 'users_username_key' else 'other'])
             logger.error("Registration IntegrityError")
             flash(gettext('Регистрация не удалась. Попробуйте позже.'), 'danger')
@@ -498,7 +521,7 @@ def register():
                            learner_count=learner_count,
                            level_param=level_param,
                            entry_param=entry_param,
-                           ref_param=ref_param, auth_context=auth_context, next_url=next_url)
+                           ref_param=ref_param, auth_context=auth_context, next_url=next_url, **language_context)
 
 
 @auth.post('/logout')
