@@ -26,12 +26,14 @@ from app.feedback.models import (
 )
 from app.utils.db import db
 
+from app.web_i18n import N_
+
 # (payload key, question shown to the learner). Order is the display order and
 # the order answers appear in the stored message.
 SURVEY_QUESTIONS: Sequence[tuple[str, str]] = (
-    ('works', 'Что работает хорошо?'),
-    ('annoys', 'Что раздражает или мешает?'),
-    ('missing', 'Чего не хватает?'),
+    ('works', N_('Что работает хорошо?')),
+    ('annoys', N_('Что раздражает или мешает?')),
+    ('missing', N_('Чего не хватает?')),
 )
 
 

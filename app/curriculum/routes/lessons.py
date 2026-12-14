@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from types import SimpleNamespace
 from datetime import UTC, datetime
 
+from flask_babel import gettext
 from flask import (
     Blueprint, Response, flash, has_request_context, jsonify, redirect, render_template,
     request, session, url_for,
@@ -24,6 +25,7 @@ from app.curriculum.constants import (
     PASSING_SCORE_DICTATION,
     get_lesson_passing_score,
 )
+from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.lesson_urls import canonical_lesson_url
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.security import lesson_or_404, require_lesson_access
@@ -81,6 +83,12 @@ def _count_writing_attempts_today(user_id: int) -> int:
 
 
 _RETRY_SESSION_KEY_PREFIX = 'curriculum_lesson_retry_'
+
+
+def learner_page_progress(lesson_id: int) -> LessonProgress | None:
+    if is_admin_lesson_preview():
+        return None
+    return LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
 
 
 def _retry_session_key(lesson_id: int) -> str:
@@ -315,7 +323,7 @@ def update_lesson_progress(lesson_id):
         if (lesson_for_check and lesson_for_check.type != 'final_test'
                 and is_pending_correction(progress)):
             return jsonify({'success': False, 'error': 'correction_required',
-                            'message': 'Продолжите работу над ошибками в приложении.'}), 409
+                            'message': gettext('Продолжите работу над ошибками в приложении.')}), 409
 
         if not progress:
             progress = LessonProgress(
@@ -484,6 +492,26 @@ def legacy_gap_check_token(lesson: 'Lessons') -> str:
                             'revision': lesson_revision(lesson, content_for(lesson)), **presentation_claims(lesson)})
 
 
+@lessons_bp.app_template_global()
+def legacy_page_token(lesson: 'Lessons') -> str:
+    return legacy_gap_check_token(lesson)
+
+
+def _legacy_page_lesson(source: 'Lessons') -> 'Lessons':
+    from flask import abort, make_response
+    from app.api.native_content import content_for
+    from app.api.native_lessons import lesson_revision
+    from app.curriculum.security import legacy_presentation_claims
+
+    claims = legacy_presentation_claims(source.id)
+    if claims is None and not request.headers.get('X-Lesson-Presentation'):
+        return learner_lesson(source)
+    lesson = pinned_lesson(source, claims) if claims else None
+    if lesson is None or claims['revision'] != lesson_revision(lesson, content_for(lesson)):
+        abort(make_response(jsonify(success=False, error='lesson_changed'), 409))
+    return lesson
+
+
 @lessons_bp.post('/api/lesson/<int:lesson_id>/legacy-gap')
 @login_required
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
@@ -534,7 +562,7 @@ def check_sentence_completion_item(lesson_id):
     ``answer`` field still follows the solved or give-up contract.
     Rate-limited to blunt brute-force extraction via crafted requests.
     """
-    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
+    lesson = _legacy_page_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type in READING_LESSON_TYPES:
         return _check_reading_item(lesson, request.get_json(silent=True) or {})
     if lesson.type not in ('sentence_completion', 'audio_fill_blank',
@@ -685,7 +713,7 @@ def _guided_grammar_revision_error(lesson, payload):
         return jsonify({
             'success': False,
             'error': 'lesson_changed',
-            'message': 'Материал урока изменился. Откройте урок заново перед новой попыткой.',
+            'message': gettext('Материал урока изменился. Откройте урок заново перед новой попыткой.'),
         }), 409
     return None
 
@@ -771,7 +799,7 @@ def _submit_identified_writing(lesson_id: int, user_id: int, data: dict) -> Resp
     if snapshot is None:
         return jsonify(success=False, error='lesson_changed'), 409
     if _count_writing_attempts_today(user_id) >= WRITING_DAILY_LIMIT:
-        return api_error('rate_limit_exceeded', 'Daily writing attempt limit reached.', 429)
+        return api_error('rate_limit_exceeded', gettext('Daily writing attempt limit reached.'), 429)
     result = _process_writing_prompt_submission(
         lesson, user_id, data, prompt_snapshot=snapshot, web_submission_id=submission_id,
     )
@@ -806,7 +834,7 @@ def submit_lesson(lesson_id):
             return jsonify(success=False, error='invalid_input'), 400
         if 'writing_submission_id' in data:
             return _submit_identified_writing(lesson_id, current_user.id, data)
-        lesson = learner_lesson(_lock_lesson_progress_writer(current_user.id, lesson_id))
+        lesson = _legacy_page_lesson(_lock_lesson_progress_writer(current_user.id, lesson_id))
         prompt_snapshot = None
         if 'writing_context' in data:
             from app.curriculum.writing_context import resolve_web_context
@@ -835,7 +863,8 @@ def submit_lesson(lesson_id):
                 raise ValueError('correction_required')
             _require_versioned_objective_write(lesson, stored)
         if lesson.type == 'grammar':
-            lesson = _locked_grammar_submission_lesson(lesson)
+            if not request.headers.get('X-Lesson-Presentation'):
+                lesson = _locked_grammar_submission_lesson(lesson)
             revision_error = _guided_grammar_revision_error(lesson, data)
             if revision_error:
                 return revision_error
@@ -852,11 +881,11 @@ def submit_lesson(lesson_id):
                 _, day_end = get_user_local_day_bounds(current_user.id, _db)
                 retry_after = int(calendar.timegm(day_end.timetuple()))
                 return jsonify({'success': False, 'error': 'rate_limit_exceeded',
-                                'message': 'Daily pronunciation attempt limit reached.',
+                                'message': gettext('Daily pronunciation attempt limit reached.'),
                                 'retry_after': retry_after}), 429
         elif lesson.type in ('writing_prompt', 'translation', 'sentence_correction'):
             if _count_writing_attempts_today(current_user.id) >= WRITING_DAILY_LIMIT:
-                return _api_error('rate_limit_exceeded', 'Daily writing attempt limit reached.', 429)
+                return _api_error('rate_limit_exceeded', gettext('Daily writing attempt limit reached.'), 429)
 
         if lesson.type == 'quiz':
             _content = keyed_content(lesson)
@@ -916,7 +945,7 @@ def submit_lesson(lesson_id):
                 return jsonify({
                     'success': False,
                     'error': 'grading_failed',
-                    'message': 'Не удалось сохранить результат теста. Попробуйте ещё раз.',
+                    'message': gettext('Не удалось сохранить результат теста. Попробуйте ещё раз.'),
                 }), 500
         elif lesson.type in READING_LESSON_TYPES:
             result = _process_reading_submission(lesson, current_user.id, data)
@@ -1222,7 +1251,7 @@ def dictation_lesson(lesson_id: int):
     """Display a dictation lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'dictation':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -1236,15 +1265,12 @@ def dictation_lesson(lesson_id: int):
     level_code = _dictation_level_code(lesson)
     hint_budget = _dictation_hint_budget(level_code, len(word_items), hint_chars)
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
     completed_result = None
     completed_gap_values = []
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -1258,7 +1284,7 @@ def dictation_lesson(lesson_id: int):
         except Exception as e:
             logger.error(f"Error creating dictation progress: {e}")
             db.session.rollback()
-    elif progress.status == 'completed' and isinstance(progress.data, dict):
+    elif progress and progress.status == 'completed' and isinstance(progress.data, dict):
         completed_result = dict(progress.data)
         completed_result.setdefault('passed', True)
         completed_result.setdefault('score', progress.score or 100)
@@ -1269,7 +1295,7 @@ def dictation_lesson(lesson_id: int):
         if next_lesson:
             completed_result['next_lesson_url'] = _lesson_completion_url(next_lesson)
         completed_gap_values = [item.get("display", "") for item in word_items]
-    elif isinstance(progress.data, dict):
+    elif progress and isinstance(progress.data, dict):
         # Reset stale state on page reload for an in-progress lesson. Two
         # families to drop:
         #   • per-word counters (``dictation_attempts``, ``dictation_failed_indices``)
@@ -1682,20 +1708,17 @@ def audio_fill_blank_lesson(lesson_id: int):
     """Display an audio fill-in-blank lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'audio_fill_blank':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = keyed_content(lesson)
     audio_url = content.get('audio_url', '')
     items = _afb_display_items(content.get('items', []))
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -1908,7 +1931,7 @@ def translation_lesson(lesson_id: int):
     """Display a standalone translation lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'translation':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -1918,10 +1941,7 @@ def translation_lesson(lesson_id: int):
     for index, item in enumerate(items):
         item['help_label'] = translation_help(lesson, item, index).get('label')
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     # ?retry=true открывает чистую попытку урока-тренировки (после
     # partial-score 2/3, например), не стирая завершение и лучший score.
@@ -1931,7 +1951,7 @@ def translation_lesson(lesson_id: int):
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
 
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2078,7 +2098,7 @@ def sentence_correction_lesson(lesson_id: int):
     """Display a sentence correction lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'sentence_correction':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -2093,15 +2113,12 @@ def sentence_correction_lesson(lesson_id: int):
     explanation = content.get('explanation', '')
     options = content.get('options') or []
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
 
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2241,17 +2258,14 @@ def writing_prompt_lesson(lesson_id: int):
     """Display a writing prompt lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'writing_prompt':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     maybe_reset_lesson_progress(progress)
 
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2481,7 +2495,7 @@ def _sentence_completion_instruction(items: list, authored: object, *, locale: s
         dominant, dominant_count = max(counts.items(), key=lambda kv: kv[1])
         if dominant_count * 2 > total:
             mode = dominant
-    if locale == 'en':
+    if locale != 'ru':
         return {
             'vocab': 'Complete the sentence with the missing word or phrase.',
             'collocation': 'Choose the word that goes with the highlighted word.',
@@ -2498,7 +2512,7 @@ def sentence_completion_lesson(lesson_id: int):
     """Display a sentence completion lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'sentence_completion':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -2510,13 +2524,10 @@ def sentence_completion_lesson(lesson_id: int):
         item['has_hint'] = bool(_sentence_hint(item))
         item.pop('hint', None)
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2637,7 +2648,7 @@ def collocation_matching_lesson(lesson_id: int):
     """Display a collocation matching lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'collocation_matching':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -2661,13 +2672,10 @@ def collocation_matching_lesson(lesson_id: int):
             shuffled_pairs.append(pairs[global_idx])
             round_of_translation.append(round_idx)
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -2966,7 +2974,7 @@ def shadow_reading_lesson(lesson_id: int):
     """Display a shadow reading lesson — listen then read aloud (honor system)."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'shadow_reading':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
@@ -2975,13 +2983,10 @@ def shadow_reading_lesson(lesson_id: int):
     translation = content.get('translation', '')
     words = content.get('words', [])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -3219,19 +3224,16 @@ def pronunciation_lesson(lesson_id: int):
     """Display a pronunciation practice lesson."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'pronunciation':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
     items = content.get('items', [])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
     display_progress = retry_display_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -3410,18 +3412,15 @@ def idiom_lesson(lesson_id: int):
     """Display an idiom lesson — present phrase, animated meaning reveal, self-assess."""
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type != 'idiom':
-        flash('Неверный тип урока', 'error')
+        flash(gettext('Неверный тип урока'), 'error')
         return redirect('/learn/')
 
     content = lesson.content or {}
     items = content.get('items', [])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             progress = LessonProgress(
                 user_id=current_user.id,
@@ -3512,7 +3511,7 @@ def lesson_feedback(lesson_id):
 
     rating = data.get('rating')
     if rating is None or not isinstance(rating, int) or rating < 1 or rating > 5:
-        return api_error('invalid_rating', 'Rating must be an integer between 1 and 5.', 400)
+        return api_error('invalid_rating', gettext('Rating must be an integer between 1 and 5.'), 400)
 
     comment = data.get('comment')
     if comment is not None:
@@ -3524,7 +3523,7 @@ def lesson_feedback(lesson_id):
     except Exception as exc:
         logger.exception(f"Error saving lesson feedback for lesson {lesson_id}: {exc}")
         db.session.rollback()
-        return api_error('server_error', 'Could not save feedback.', 500)
+        return api_error('server_error', gettext('Could not save feedback.'), 500)
 
     return jsonify({'success': True, 'lesson_id': lesson_id, 'rating': rating})
 

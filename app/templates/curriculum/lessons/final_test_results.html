@@ -138,17 +138,17 @@
       {% endif %}
     </ul>
     {% set _topic_map = {
-      'fill_blank': 'Глагол BE и грамматические формы',
-      'fill_in_blank': 'Глагол BE и грамматические формы',
-      'multiple_choice': 'Грамматика и базовая лексика',
-      'translation': 'Перевод фраз модуля',
-      'transformation': 'Преобразование предложений',
-      'matching': 'Словарь',
-      'reorder': 'Порядок слов',
-      'ordering': 'Порядок слов',
-      'true_false': 'Понимание утверждений',
-      'listening_choice': 'Аудирование',
-      'dialogue_completion': 'Ответы в диалоге',
+      'fill_blank': _("Глагол BE и грамматические формы"),
+      'fill_in_blank': _("Глагол BE и грамматические формы"),
+      'multiple_choice': _("Грамматика и базовая лексика"),
+      'translation': _("Перевод фраз модуля"),
+      'transformation': _("Преобразование предложений"),
+      'matching': _("Словарь"),
+      'reorder': _("Порядок слов"),
+      'ordering': _("Порядок слов"),
+      'true_false': _("Понимание утверждений"),
+      'listening_choice': _("Аудирование"),
+      'dialogue_completion': _("Ответы в диалоге"),
     } %}
     {# Соберём пары (qtype, label) для кликабельных чипов: ссылка ведёт
        на список уроков модуля, где пользователь может перепройти
@@ -169,7 +169,7 @@
       {% for qtype, label in _topics_for_review %}
       <a href="{{ _module_overview_url }}#type-{{ qtype }}"
          class="test-errors-summary__topic-chip"
-         title="{{ _('К практическим урокам по теме') }}">
+         title="{{ _('К практическим урокам по теме')|forceescape }}">
         {{ label }} →
       </a>
       {% endfor %}
@@ -186,7 +186,7 @@
     </summary>
     <div style="margin-top: 0.6rem; text-align: center;">
       {% set share_url = url_for('landing.index', _external=True) %}
-      {% set share_text = 'Я прошёл финальный тест с результатом ' ~ results.score|int ~ '%! LLT English' %}
+      {% set share_text = _("Я прошёл финальный тест с результатом ") ~ results.score|int ~ '%! LLT English' %}
       {% set variant = 'compact' %}
       {% include 'components/share_buttons.html' %}
     </div>
@@ -402,12 +402,12 @@ document.addEventListener('DOMContentLoaded', function() {
       planNext.setAttribute('data-plan-cta', 'next-slot');
       planNext.href = data.next.url;
       var title = data.next.title;
-      planNext.textContent = title ? '\u0421\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u0441\u043b\u043e\u0442 \u043f\u043b\u0430\u043d\u0430 \u00b7 ' + title : '\u0421\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u0441\u043b\u043e\u0442 \u043f\u043b\u0430\u043d\u0430';
+      planNext.textContent = title ? {{ _("Следующий слот плана ·")|tojson }} + " " + title : {{ _("Следующий слот плана")|tojson }};
       var planDash = document.createElement('a');
       planDash.className = 'action-btn secondary';
       planDash.setAttribute('data-plan-cta', 'dashboard');
       planDash.href = '/dashboard';
-      planDash.textContent = '\u041d\u0430 \u0434\u0430\u0448\u0431\u043e\u0440\u0434';
+      planDash.textContent = {{ _("На дашборд")|tojson }};
       var actions = document.querySelector('.result-actions');
       actions.insertBefore(planNext, primaryBtn);
       primaryBtn.after(planDash);

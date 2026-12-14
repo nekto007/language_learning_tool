@@ -260,3 +260,80 @@ def test_single_authored_card_finishes_below_legacy_threshold(
     assert receipt['stats']['ratings']['presentations'] == 1
     assert receipt['xp_breakdown']['slot'] == 0
     assert UserWord.query.filter_by(user_id=user_id).count() == 0
+
+
+@pytest.mark.parametrize('presentation', ['localized', 'russian_fallback', 'russian_fallback_id_only'])
+@pytest.mark.parametrize('entry', ['learn', 'legacy_handler'])
+def test_localized_authored_cards_complete_without_dictionary_coverage(
+    app, client, admin_user, db_session, entry, presentation,
+):
+    from app.admin.services.curriculum_v2_import import import_v2_draft
+    from app.curriculum.localizations import source_rows
+    from app.curriculum.models import ExplanationLocale, LessonLocalization
+    from scripts.add_curriculum_v2_keys import add_keys
+
+    word = CollectionWords(english_word='spell', russian_word='назвать по буквам')
+    db_session.add_all([word, ExplanationLocale(code='ru', name='Русский', enabled=True)])
+    db_session.flush()
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True, fallback_locale='ru'))
+    db_session.flush()
+    admin_user.explanation_locale = 'fr-FR'
+    admin_user.onboarding_completed = True
+    cards = [{'word_id': word.id}] if presentation == 'russian_fallback_id_only' else [
+        {'word_id': word.id, 'front': 'spell', 'back': 'назвать по буквам'},
+        {'front': 'spell it again', 'back': 'повторить по буквам'},
+    ]
+    authored = {
+        'number': 1, 'type': 'card', 'title': 'Буквы', 'description': 'Назовите по буквам',
+        'content': {'cards': cards},
+    }
+    add_keys(authored)
+    module = import_v2_draft({'module': {
+        'level': 'A0', 'number': 1, 'title': 'Буквы', 'curriculum_version': 2, 'lessons': [authored],
+    }}, admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    lesson = module.lessons[0]
+    localized = {}
+    for row in source_rows(lesson):
+        localized.setdefault(row['key'], {})[row['field']] = {
+            'назвать по буквам': 'épeler', 'повторить по буквам': 'épeler de nouveau',
+        }.get(row['source'], 'Les lettres')
+    if presentation == 'localized':
+        db_session.add(LessonLocalization(
+            lesson_id=lesson.id, locale='fr-FR', status='published',
+            source_revision=lesson.source_revision, translations=localized,
+        ))
+    db_session.commit()
+
+    if entry == 'learn':
+        page = client.get(f'/learn/{lesson.id}/')
+        assert page.status_code == 200
+        page_text = page.text
+    else:
+        from app.curriculum.routes.card_lessons import card_lesson
+
+        # The public legacy URL redirects. Exercise the handler as well.
+        with app.test_request_context(f'/curriculum/lesson/{lesson.id}/card'):
+            login_user(admin_user)
+            page_text = card_lesson(lesson_id=lesson.id)
+    if presentation == 'localized':
+        assert 'peler de nouveau' in page_text
+        assert '"translation_locale": "fr-FR"' in page_text
+    else:
+        russian = 'назвать по буквам' if presentation == 'russian_fallback_id_only' else 'повторить по буквам'
+        escaped = json.dumps(russian)[1:-1]
+        assert escaped in page_text
+        assert '"translation_locale": "ru"' in page_text
+    session = StudySession.query.filter_by(user_id=admin_user.id, course_lesson_id=lesson.id).one()
+    required = session.card_round['required']
+    assert len(required) == len(cards) and all(word_id is None for word_id, _, _ in required.values())
+    for key, (_, direction, _) in required.items():
+        graded = client.post('/study/api/update-study-item', json={
+            'session_id': session.id, 'round_card_key': key, 'word_id': None,
+            'direction': direction, 'quality': 3, 'grade_id': uuid.uuid4().hex,
+        })
+        assert graded.status_code == 200, graded.json
+    completed = client.post(f'/curriculum/lessons/{lesson.id}/complete-srs', json={'session_id': session.id})
+    assert completed.status_code == 200
+    assert LessonProgress.query.filter_by(user_id=admin_user.id, lesson_id=lesson.id).one().status == 'completed'
+    assert not UserWord.query.filter_by(user_id=admin_user.id).count()

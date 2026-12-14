@@ -367,14 +367,19 @@
       icon.className = 'fas fa-bolt';
       icon.setAttribute('aria-hidden', 'true');
       const label = document.createElement('span');
-      label.textContent = 'Получено за урок';
+      label.textContent = (window.I18N?.lesson_completion_received_for_lesson || "Получено за урок");
       const total = document.createElement('strong');
       total.textContent = '+' + rewards.reduce((sum, [, value]) => sum + value, 0) + ' XP';
       xp.classList.add('lesson-result__xp--summary');
       xp.replaceChildren(icon, label, total);
       if (rewards.length > 1 || rewards[0][0] === 'Аудирование') {
         const detail = document.createElement('small');
-        detail.textContent = rewards.map(([name, value]) => name + ' +' + value).join(' · ');
+        const names = {
+          'Аудирование': _t('reward_listening', 'Аудирование'),
+          'Урок': _t('reward_lesson', 'Урок'),
+          'План дня': _t('reward_daily_plan', 'План дня'),
+        };
+        detail.textContent = rewards.map(([name, value]) => (names[name] || name) + ' +' + value).join(' · ');
         xp.append(detail);
       }
     } else if (!xp.hidden) xp.textContent = '+' + receipt.xp_awarded + ' XP';

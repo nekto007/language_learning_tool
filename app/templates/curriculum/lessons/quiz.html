@@ -3,7 +3,7 @@
 {% from "components/_lesson_result_shell.html" import score_ring with context %}
 {% from "components/_lesson_next.html" import next_card %}
 
-{% set instruction_text = lesson_instruction or lesson_text(lesson, _('Отвечайте на вопросы по одному. После каждого ответа вы увидите результат.'), 'Answer one question at a time. You will see the result after each answer.') %}
+{% set instruction_text = lesson_instruction or _("Отвечайте на вопросы по одному. После каждого ответа вы увидите результат.") %}
 {% set block_description = _('Проверьте свои знания с помощью интерактивной викторины') %}
 {% set show_score = true %}
 {% set question_support_mode = question_support_mode|default('off') %}
@@ -59,9 +59,9 @@
   {% elif question.type == 'true_false' %}
     {# Преобразуем true/false в русский #}
     {% if answer == 'true' or answer == true %}
-      Правда
+      {{ _("Правда") }}
     {% elif answer == 'false' or answer == false %}
-      Ложь
+      {{ _("Ложь") }}
     {% else %}
       {{ answer }}
     {% endif %}
@@ -100,8 +100,8 @@
         {% if previous_data.get('time_spent') %}
         <div class="stat-card time">
           <div class="stat-icon">⏱️</div>
-          <div class="stat-value">{{ previous_data.get('time_spent', 0) }}с</div>
-          <div class="stat-label">время</div>
+          <div class="stat-value">{{ previous_data.get('time_spent', 0) }}{{ _("с") }}</div>
+          <div class="stat-label">{{ _("время") }}</div>
         </div>
         {% endif %}
       </div>
@@ -121,7 +121,7 @@
 
       {% if errors|length > 0 %}
       <div class="errors-section">
-        <h3 class="section-title">❌ Ошибки ({{ errors|length }})</h3>
+        <h3 class="section-title">{{ _("❌ Ошибки (") }}{{ errors|length }})</h3>
         {% for idx, question, feedback in errors %}
           <div class="error-item">
             <div class="error-header">
@@ -152,7 +152,7 @@
 
       {% if retries|length > 0 %}
       <div class="retries-section">
-        <h3 class="section-title">🔄 Исправлено со 2-й попытки ({{ retries|length }})</h3>
+        <h3 class="section-title">{{ _("🔄 Исправлено со 2-й попытки (") }}{{ retries|length }})</h3>
         {% for idx, question, feedback in retries %}
           <div class="retry-item">
             <div class="error-header">
@@ -169,13 +169,13 @@
 
       {% if stored_score == 100 and questions and previous_feedback|length == questions|length
             and errors|length == 0 and retries|length == 0 %}
-        <div class="perfect-score">🎉 Отлично! Все ответы правильные!</div>
+        <div class="perfect-score">{{ _("🎉 Отлично! Все ответы правильные!") }}</div>
       {% endif %}
 
       <!-- Опция показать все ответы -->
       {% if previous_feedback %}
       <details class="all-answers-toggle">
-        <summary>Показать все ответы ({{ previous_feedback|length }})</summary>
+        <summary>{{ _("Показать все ответы (") }}{{ previous_feedback|length }})</summary>
         <div class="all-answers">
           {% for question in questions %}
             {% set q_idx = loop.index0|string %}
@@ -195,7 +195,7 @@
 
       {% set planned = daily_plan_ctx and daily_plan_ctx.is_daily_plan %}
       {% set retry_context = {'from': 'linear_plan', 'slot': request.args.get('slot')} if planned else {} %}
-      <nav class="lesson-result__actions" aria-label="{{ _('После урока') }}">
+      <nav class="lesson-result__actions" aria-label="{{ _('После урока')|forceescape }}">
         {% if planned %}
           {% if daily_plan_ctx.next_slot_url %}
             {% call next_card(daily_plan_ctx.next_slot_title, _('Следующее задание по плану')) %}
@@ -335,7 +335,7 @@
                   {% if question.get('instruction') %}
                     {{ question.get('instruction') }}
                   {% else %}
-                    {{ lesson_text(lesson, _('Переведите на английский:'), 'Translate into English:') }}
+                    {{ _("Переведите на английский:") }}
                   {% endif %}
                 </h3>
               {% elif question.get('instruction') %}
@@ -377,7 +377,7 @@
                   <input type="text"
                          class="form-control"
                          id="text-answer-{{ question_index }}"
-                         placeholder="{{ lesson_text(lesson, _('Введите ваш ответ...'), 'Enter your answer...') }}">
+                         placeholder="{{ _("Введите ваш ответ...")|forceescape }}">
                   <button type="button"
                           class="btn btn-primary mt-3 text-submit-btn{% if plain_quiz %} grammar-lesson-card__action{% endif %}"
                           data-question="{{ question_index }}">
@@ -395,7 +395,7 @@
             {% elif question.type in ['reorder', 'ordering'] %}
               <div class="reorder-answer">
                 {% set main_text = question.get('text') or question.get('question') or question.get('prompt') or '' %}
-                {% set instruction_text = question.get('instruction') or lesson_text(lesson, 'Составьте правильное предложение из слов', 'Put the words in order to make a sentence') %}
+                {% set instruction_text = question.get('instruction') or _("Составьте правильное предложение из слов") %}
                 {% if main_text and main_text != instruction_text %}
                   {# Show main question text if it's different from instruction #}
                   <p class="quiz-question-text-lg">
@@ -439,7 +439,7 @@
                       <div class="matching-item left">{{ pair.left }}</div>
                       <div class="match-connector"></div>
                       <div class="matching-item right empty" data-slot="{{ loop.index0 }}">
-                        <span class="quiz-matching-placeholder">{{ lesson_text(lesson, _('Выберите →'), 'Choose →') }}</span>
+                        <span class="quiz-matching-placeholder">{{ _("Выберите →") }}</span>
                       </div>
                     </div>
                   {% endfor %}
@@ -476,7 +476,7 @@
                 <input type="text"
                        class="form-control"
                        id="transformation-answer-{{ question_index }}"
-                       placeholder="{{ lesson_text(lesson, _('Введите преобразованное предложение...'), 'Enter the transformed sentence...') }}">
+                       placeholder="{{ _("Введите преобразованное предложение...")|forceescape }}">
                 <button type="button"
                         class="btn btn-primary mt-3 transformation-submit-btn{% if plain_quiz %} grammar-lesson-card__action{% endif %}"
                         data-question="{{ question_index }}"
@@ -834,7 +834,7 @@ function selectRightOption(questionIndex, value, element) {
   }
 
   if (!targetRow) {
-    alert('Все слоты уже заполнены!');
+    alert({{ _("Все слоты уже заполнены!")|tojson }});
     return;
   }
 
@@ -859,7 +859,7 @@ function submitMatchingAnswer(questionIndex) {
   const state = matchingState[questionIndex];
 
   if (!state) {
-    alert('Сопоставьте слова перед отправкой!');
+    alert({{ _("Сопоставьте слова перед отправкой!")|tojson }});
     return;
   }
 
@@ -867,7 +867,7 @@ function submitMatchingAnswer(questionIndex) {
   const matchedCount = Object.keys(state.matches).length;
 
   if (matchedCount < question.pairs.length) {
-    alert('Сопоставьте все слова перед отправкой!');
+    alert({{ _("Сопоставьте все слова перед отправкой!")|tojson }});
     return;
   }
 
@@ -1301,7 +1301,7 @@ window.QuizApp = {
         }
       }
 
-      textEl.innerHTML = `<strong>{{ _("Неправильно") }}</strong><br>`;
+      textEl.innerHTML = `<strong>{{ pgettext("web", "Неправильно") }}</strong><br>`;
 
       // Don't show user answer for matching, reorder, transformation - it's already visually shown
       const hideUserAnswer = ['matching', 'reorder', 'ordering', 'transformation'].includes(question.type);
@@ -1470,7 +1470,7 @@ window.QuizApp = {
               if (rightSlot) {
                 rightSlot.classList.remove('matched', 'correct', 'incorrect');
                 rightSlot.classList.add('empty');
-                rightSlot.innerHTML = '<span class="quiz-matching-placeholder">{{ lesson_text(lesson, _("Выберите →"), 'Choose →') }}</span>';
+                rightSlot.innerHTML = '<span class="quiz-matching-placeholder">{{ _("Выберите →") }}</span>';
                 delete rightSlot.dataset.value;
               }
               row.classList.remove('matched');
@@ -1698,7 +1698,7 @@ function playQuestionAudio(audioFile, button) {
   }
 
   const originalHTML = button.innerHTML;
-  button.innerHTML = '<i class="fas fa-volume-up"></i> Воспроизведение...';
+  button.innerHTML = ("<i class=\"fas fa-volume-up\">" + "</i>" + (" " + {{ _("Воспроизведение...")|tojson }}));
   button.disabled = true;
 
   // Extract filename from [sound:...] format if needed
@@ -1706,21 +1706,21 @@ function playQuestionAudio(audioFile, button) {
   const audio = new Audio(audioFile);
 
   audio.onended = () => {
-    button.innerHTML = '<i class="fas fa-redo"></i> Прослушать еще раз';
+    button.innerHTML = ("<i class=\"fas fa-redo\">" + "</i>" + (" " + {{ _("Прослушать еще раз")|tojson }}));
     button.disabled = false;
   };
 
   audio.onerror = () => {
     console.error('Error playing audio:', audioFile);
-    button.innerHTML = '<i class="fas fa-redo"></i> Прослушать еще раз';
+    button.innerHTML = ("<i class=\"fas fa-redo\">" + "</i>" + (" " + {{ _("Прослушать еще раз")|tojson }}));
     button.disabled = false;
     // Fallback to simulation if audio file not found
-    alert('Аудиофайл не найден. Убедитесь, что файл существует в /static/audio/');
+    alert({{ _("Аудиофайл не найден. Убедитесь, что файл существует в /static/audio/")|tojson }});
   };
 
   audio.play().catch(err => {
     console.error('Error starting audio playback:', err);
-    button.innerHTML = '<i class="fas fa-redo"></i> Прослушать еще раз';
+    button.innerHTML = ("<i class=\"fas fa-redo\">" + "</i>" + (" " + {{ _("Прослушать еще раз")|tojson }}));
     button.disabled = false;
   });
 }

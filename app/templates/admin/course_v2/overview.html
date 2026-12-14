@@ -16,7 +16,15 @@
         {% for level in levels %}
         <tr role="row" data-level="{{ level.code }}">
             <th scope="row" role="rowheader">{{ level.code }}</th>
-            <td role="cell" data-label="Опубликовано">{{ level.versions or 'Нет' }}</td>
+            <td role="cell" data-label="Опубликовано">
+                {{ level.versions or 'Нет' }}
+                {% if level.level_id in monitoring %}
+                    {% set registered, passed = monitoring[level.level_id] %}
+                    <a class="d-block small" href="{{ url_for('course_v2_admin.observation', level=level.code, period='7') }}">
+                        За 7 дней: {{ registered }} новичков, {{ passed }} прошли первый урок
+                    </a>
+                {% endif %}
+            </td>
             <td role="cell" data-label="Черновики v2">{{ level.drafts|length }}</td>
             <td role="cell" data-label="Готовность">{{ level.ready_drafts }} из {{ level.drafts|length }} готово</td>
             <td role="cell" data-label="Перенос">

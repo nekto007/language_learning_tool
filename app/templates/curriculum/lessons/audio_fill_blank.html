@@ -56,12 +56,12 @@
              data-index="{{ item_idx }}"
              data-mode="{{ 'options' if item.options else 'input' }}">
       <header class="afb-item__header">
-        <p>{{ lesson_text(lesson, _('Прослушайте фразу и выберите пропущенное слово.'), 'Listen to the phrase and choose the missing word.') if item.options else lesson_text(lesson, _('Прослушайте фразу и напишите пропущенное слово.'), 'Listen to the phrase and write the missing word.') }}</p>
+        <p>{{ lesson_text(lesson, 'Прослушайте фразу и выберите пропущенное слово.', 'Listen to the phrase and choose the missing word.') if item.options else lesson_text(lesson, 'Прослушайте фразу и напишите пропущенное слово.', 'Listen to the phrase and write the missing word.') }}</p>
       </header>
       {% if item.audio_clip_url %}
         {% call audio_player(none, _('Прослушать запись'), compact=true, source=item.audio_clip_url, player_id='clip-audio-' ~ item_idx) %}{% endcall %}
       {% endif %}
-      <p class="afb-item__gap-text" lang="en">{% if '___' in (item.text_with_gap or '') %}{% set parts = item.text_with_gap.split('___', 1) %}{{ parts[0] }}<span class="afb-gap" data-afb-gap aria-label="{{ lesson_text(lesson, _('Пропуск'), 'Blank') }}"></span>{{ parts[1] }}{% else %}{{ item.text_with_gap }}{% endif %}</p>
+      <p class="afb-item__gap-text" lang="en">{% if '___' in (item.text_with_gap or '') %}{% set parts = item.text_with_gap.split('___', 1) %}{{ parts[0] }}<span class="afb-gap" data-afb-gap aria-label="{{ lesson_text(lesson, 'Пропуск', 'Blank') }}"></span>{{ parts[1] }}{% else %}{{ item.text_with_gap }}{% endif %}</p>
 
       {% if item.options %}
       <div class="afb-item__options" id="afb-options-{{ item_idx }}" role="group"
@@ -88,7 +88,7 @@
         enterkeyhint="done"
         id="afb-answer-{{ item_idx }}"
         type="text"
-        placeholder="{{ lesson_text(lesson, _('Введите ответ...'), 'Enter your answer...') }}"
+        placeholder="{{ lesson_text(lesson, 'Введите ответ...', 'Enter your answer...') }}"
         autocomplete="off"
         data-index="{{ item_idx }}"
       >
@@ -96,7 +96,7 @@
 
       <div class="afb-item__feedback" id="afb-feedback-{{ item_idx }}" role="status"></div>
       <div class="afb-item__reveal" id="afb-reveal-{{ item_idx }}" role="note"></div>
-      <p class="practice-audio__instruction" data-afb-listen-note>{{ lesson_text(lesson, _('Прослушайте запись полностью, чтобы проверить ответ.'), 'Listen to the entire recording before checking your answer.') if item.audio_clip_url or audio_url else _('Запись временно недоступна.') }}</p>
+      <p class="practice-audio__instruction" data-afb-listen-note>{{ lesson_text(lesson, 'Прослушайте запись полностью, чтобы проверить ответ.', 'Listen to the entire recording before checking your answer.') if item.audio_clip_url or audio_url else _('Запись временно недоступна.') }}</p>
       <button class="lsn-btn lsn-btn--primary afb-item__check" type="button" disabled
               data-afb-check="{{ item_idx }}">{{ _('Проверить ответ') }}</button>
     </article>
@@ -135,6 +135,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const totalItems = {{ items | length }};
 const MAX_ATTEMPTS = 3;
 const PAGE_SIZE = {{ afb_page_size }};
@@ -356,7 +357,7 @@ async function _serverCheck(idx, value, isFinalTry) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: idx, answer: value, final: isFinalTry }),
     });
     return r.ok ? await r.json() : null;
@@ -467,7 +468,7 @@ async function _submitFinal() {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const resp = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ answers: answers, lesson_type: 'audio_fill_blank', replay_count: replayCount }),
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);

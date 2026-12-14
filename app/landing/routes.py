@@ -1,11 +1,12 @@
 from typing import Any, Callable
 from flask import Response, current_app, make_response, redirect, render_template, request, url_for
 from flask_login import AnonymousUserMixin, current_user
+from flask_babel import get_locale
 
 from app.landing import landing_bp
 from app.landing.analytics import get_or_create_visit, is_probable_bot
 from app.landing.demo_publication import demo_for_landing
-from app.landing.previews import pick_preview
+from app.landing.previews import localized_preview, pick_preview
 from app.public_copy import copy_for_public_view
 from app.utils.db import db
 
@@ -29,8 +30,10 @@ def render_landing(*, editorial_preview: bool = False, guest_view: bool = True) 
     from sqlalchemy import func
 
     from app.auth.models import User
+    from app.curriculum.learner_messages import starter_action, starter_message
     from app.curriculum.models import LessonProgress
     from app.grammar_lab.models import GrammarTopic
+    from app.onboarding.placement_routes import placement_language_supported
     from app.words.models import CollectionWords
 
     stats = {
@@ -69,7 +72,21 @@ def render_landing(*, editorial_preview: bool = False, guest_view: bool = True) 
     visit = None
     if not editorial_preview and not current_user.is_authenticated and not is_probable_bot(request):
         visit = get_or_create_visit(preview['id'])
-    preview = demo_for_landing(visit.preview_id if visit else preview['id'])
+    preview_id = visit.preview_id if visit else preview['id']
+    localized = not editorial_preview and str(get_locale()) != 'ru'
+    if not localized:
+        preview = demo_for_landing(preview_id)
+    else:
+        preview = localized_preview(preview_id)
+    show_placement = editorial_preview or placement_language_supported()
+    starter = {}
+    if not show_placement:
+        code = current_user.explanation_locale
+        starter = {
+            'message': starter_message(code), 'label': starter_action(code),
+            'url': (url_for('learn.learn_by_level', level_code='a0') if current_user.onboarding_completed
+                    else url_for('onboarding.wizard')),
+        }
     recorded_events = ','.join(name for name, timestamp in (
         ('preview_started', visit.started_at if visit else None),
         ('preview_answered', visit.answered_at if visit else None),
@@ -77,6 +94,8 @@ def render_landing(*, editorial_preview: bool = False, guest_view: bool = True) 
     ) if timestamp is not None)
     return render_template(
         'landing/index.html', stats=stats, word_of_day=word_of_day,
+        public_translation_endpoint='landing.index',
+        localized=localized, show_placement=show_placement, starter=starter,
         preview=preview, preview_event_url=url_for('landing.preview_event') if visit else '',
         preview_recorded_events=recorded_events,
         **({'current_user': AnonymousUserMixin()} if editorial_preview and guest_view else {}),

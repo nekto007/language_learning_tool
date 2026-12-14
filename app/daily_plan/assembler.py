@@ -166,7 +166,7 @@ def _count_srs_due(user_id: int) -> int:
     """
     from app.srs.counting import count_due_cards
 
-    mix_word_ids = get_daily_plan_mix_word_ids(user_id)
+    mix_word_ids = get_daily_plan_mix_word_ids(user_id, servable=True)
     if not mix_word_ids:
         return 0
     return count_due_cards(user_id, db, word_ids=mix_word_ids)
@@ -229,7 +229,7 @@ def _has_guided_recall_content(user_id: int) -> bool:
     from app.srs.counting import count_due_cards, get_new_card_budget
     from app.study.models import UserCardDirection, UserWord
 
-    mix_word_ids = get_daily_plan_mix_word_ids(user_id)
+    mix_word_ids = get_daily_plan_mix_word_ids(user_id, servable=True)
     if not mix_word_ids:
         return False
 

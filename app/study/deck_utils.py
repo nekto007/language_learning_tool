@@ -13,25 +13,29 @@ logger = logging.getLogger(__name__)
 LEGACY_READER_DECKS = ('Слова из чтения', 'Слова из книг')
 
 
-def get_daily_plan_mix_word_ids(user_id: int) -> list[int]:
+def get_daily_plan_mix_word_ids(user_id: int, *, servable: bool = False) -> list[int]:
     """Return a mixed pool of word IDs from all of the user's decks.
 
     The daily plan uses this to build a shared review/practice block across
     multiple decks instead of binding itself to a single default deck.
+    Pass servable=True when allocating or serving cards for this pool.
     """
     from app.study.models import QuizDeck, QuizDeckWord
 
-    rows = (
+    query = (
         db.session.query(QuizDeckWord.word_id)
         .join(QuizDeck, QuizDeck.id == QuizDeckWord.deck_id)
         .filter(
             QuizDeck.user_id == user_id,
             QuizDeckWord.word_id.isnot(None),
         )
-        .distinct()
-        .all()
     )
-    return [word_id for (word_id,) in rows]
+    if servable:
+        from app.words.translations import dictionary_word_filter, learner_word_locale, word_locale_chain
+
+        locales = word_locale_chain(learner_word_locale(user_id))
+        query = query.filter(dictionary_word_filter(QuizDeckWord.word_id, locales))
+    return [word_id for (word_id,) in query.distinct()]
 
 
 def _word_already_in_a_deck(user_id: int, word_id: int) -> bool:

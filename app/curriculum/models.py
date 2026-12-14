@@ -430,6 +430,7 @@ class LessonLocalization(db.Model):
     translation_version = Column(Integer, nullable=False, server_default='1')
     status = Column(String(12), nullable=False, default='draft', server_default='draft')
     translations = Column(JSON, nullable=False)
+    translation_source = Column(String(24))
     base_locale = Column(String(24), ForeignKey('explanation_locales.code'))
     base_translation_version = Column(Integer)
     created_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
@@ -530,6 +531,17 @@ def _initialize_lesson_progress_scores(mapper, connection, target):
         target.best_score = legacy_score
     if target.last_score is None and target.score is not None:
         target.last_score = target.score
+
+
+class CourseLessonOpen(db.Model):
+    """A successful opening of a published v2 lesson."""
+
+    __tablename__ = 'course_lesson_opens'
+    __table_args__ = (Index('idx_course_lesson_opens_user', 'user_id'),)
+
+    lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), primary_key=True)
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    opened_at = Column(DateTime, primary_key=True)
 
 
 class CourseLessonCompletion(db.Model):

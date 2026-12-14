@@ -228,3 +228,15 @@ class TestDifficultWordsRoutes:
             json={'correct_word_ids': 'nope'},
         )
         assert resp.status_code == 400
+
+
+def test_difficult_words_keeps_legacy_gloss_for_french_user(db_session, test_user, test_words_list):
+    from app.curriculum.models import ExplanationLocale
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    word = test_words_list[0]
+    _make_card(db_session, test_user.id, word, lapses=DIFFICULT_LAPSES_THRESHOLD)
+    [item] = get_difficult_words(test_user.id)
+    assert item['russian_word'] == word.russian_word

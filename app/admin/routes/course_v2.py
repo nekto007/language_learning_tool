@@ -1,14 +1,20 @@
 """Admin workspace for importing, preparing and publishing the v2 course."""
 
 # ruff: noqa: RUF001
+import json
+from collections import Counter
+from dataclasses import asdict
+from hashlib import sha256
 from typing import Any
 
-from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
-from flask_login import current_user
+from flask import Blueprint, Response, abort, current_app, flash, make_response, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy.orm import selectinload
 
 from app.admin.audit import log_admin_action
 from app.admin.routes import curriculum_routes as curriculum
+from app.admin.services.course_v2_observation import PERIODS, observe_level, overview_counts, published_levels
 from app.admin.services.course_v2_workspace import (
     LEVEL_CODES, ROLLOUT_ORDER, LevelRow, audio_places_by_lesson, expected_filename, lesson_type_label,
     module_rows, place_label, workspace_levels,
@@ -21,6 +27,8 @@ from app.admin.services.curriculum_pins import preview_course_pins
 from app.admin.services.curriculum_publication import level_sequence_blocker, module_publication_check
 from app.admin.services.curriculum_transfer import TransferPreview
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
+from app.admin.services.curriculum_translation_archive import MAX_UPLOAD, read_translation_package
+from app.admin.services.curriculum_translation_batch import apply_translation_batch, plan_translation_batch
 from app.admin.services.curriculum_v2_import import lock_curriculum_level
 from app.admin.utils.decorators import admin_required
 from app.curriculum.localizations import BASE_LOCALE
@@ -55,7 +63,9 @@ def _next_action(row: LevelRow, *, needs_pins: bool) -> tuple[str, str]:
             return (url_for('.module_detail', module_id=module_row.module.id, tab='readiness'),
                     f'Снимите блокеры в {row.code}.{module_row.module.number:02d}.')
     if row.can_publish and (row.code == 'A0' or row.versions == 'v1'):
-        if needs_pins:
+        # A0's preview recognizes returning learners after a rollback and owns
+        # the entry checks, including any pins still required.
+        if needs_pins and not row.a0_rollback:
             return url_for('.transfer_pins'), 'Проверьте и закрепите позиции учеников.'
         return (url_for('.transfer_preview', level_id=row.level_id),
                 'Проверьте публикацию A0.' if row.code == 'A0' else f'Откройте предпросмотр переноса {row.code}.')
@@ -84,15 +94,41 @@ def overview() -> str:
     needs_pins = any(not row.existing for row in pins)
     actions = {row.code: _next_action(row, needs_pins=needs_pins) for row in levels}
     by_code = {row.code: row for row in levels}
+    monitoring = overview_counts([row.level_id for row in levels if 'v2' in row.versions])
     next_row = next((by_code[code] for code in ROLLOUT_ORDER if by_code[code].versions != 'v2'), None)
-    if needs_pins:
+    if needs_pins and not (next_row and next_row.a0_rollback and next_row.can_publish):
         suggestion = (url_for('.transfer_pins'), 'Проверьте и закрепите позиции учеников перед публикацией.')
     elif next_row:
         suggestion = actions[next_row.code]
     else:
         suggestion = (url_for('.transfer_index'), 'Откройте историю публикаций и переноса.')
     return render_template('admin/course_v2/overview.html', levels=levels, needs_pins=needs_pins,
-                           pins_count=len(pins), actions=actions, suggestion=suggestion, workspace_step='overview')
+                           pins_count=len(pins), actions=actions, suggestion=suggestion,
+                           monitoring=monitoring, workspace_step='overview')
+
+
+@course_v2_bp.get('/observation')
+@admin_required(forbidden=True)
+def observation() -> Response:
+    levels = published_levels()
+    level_code = request.args.get('level')
+    level = next((level for level in levels if level.code == level_code), None) if level_code else next(iter(levels), None)
+    if level_code and level is None:
+        abort(404)
+    period = request.args.get('period', '30')
+    locales = {row.code: row.name for row in ExplanationLocale.query.order_by(ExplanationLocale.code)}
+    locales = {BASE_LOCALE: locales.get(BASE_LOCALE, 'Русский'), **locales}
+    locale = request.args.get('locale') or None
+    if period not in PERIODS or (locale and locale not in locales):
+        abort(400)
+    report = observe_level(level.id, period, locale) if level else None
+    response = make_response(render_template(
+        'admin/course_v2/observation.html', levels=levels, level=level, periods=PERIODS, period=period,
+        locales=locales, locale=locale, report=report, workspace_step='observation',
+    ))
+    response.cache_control.private = True
+    response.cache_control.no_store = True
+    return response
 
 
 def render_modules(*, results: list, errors: list) -> str:
@@ -236,4 +272,79 @@ def save_batch_metrics(batch_id: int) -> Response:
 @course_v2_bp.get('/translations')
 @admin_required
 def translations() -> str:
-    return render_template('admin/course_v2/translations.html', workspace_step='translations')
+    return curriculum._render_course_localizations(
+        workspace=True, extra=course_word_translations.word_translation_context(),
+    )
+
+
+@course_v2_bp.post('/translations/import')
+@login_required
+def import_translations() -> Response:
+    if not current_user.is_admin:
+        abort(403)
+    fragment = request.headers.get('X-Translation-Preview') == '1'
+    template = ('admin/course_v2/_translation_batch.html' if fragment else 'admin/course_v2/translations.html')
+
+    def render(status: int = 200, **context: Any) -> Response:
+        if fragment:
+            body = render_template(template, workspace_step='translations', **context)
+        else:
+            body = curriculum._render_course_localizations(
+                workspace=True, extra={**course_word_translations.word_translation_context(), **context},
+            )
+        response = current_app.make_response((body, status))
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    action, mode = request.form.get('action'), request.form.get('mode')
+    if action not in {'preview', 'apply'} or mode not in {'publish', 'draft'}:
+        abort(400)
+    upload = request.files.get('file')
+    if upload is None or not upload.filename:
+        return render(400, batch_error='Выберите ZIP-архив или модульный JSON.')
+    content = upload.stream.read(MAX_UPLOAD + 1)
+    try:
+        modules = read_translation_package(content, upload.filename)
+    except ValueError as error:
+        return render(400, batch_error=str(error))
+
+    publish = mode == 'publish'
+    digest = sha256(content).hexdigest()
+    signer = URLSafeTimedSerializer(current_app.secret_key, salt='course-v2-translation-batch')
+    identity = {'admin': current_user.id, 'file': digest, 'mode': mode, 'name': upload.filename}
+    confirmed = None
+    status = 200
+    notice = None
+    if action == 'apply':
+        try:
+            confirmed = signer.loads(request.form.get('confirmation', ''), max_age=1800)
+        except BadData:
+            status, notice = 409, 'Предпросмотр истёк. Проверьте таблицу и подтвердите ещё раз.'
+        if confirmed is not None and any(confirmed.get(key) != value for key, value in identity.items()):
+            return render(400, batch_error='Для применения выберите тот же файл и режим, что и в предпросмотре.')
+
+    plans = plan_translation_batch(modules, publish=publish, lock=confirmed is not None)
+    fingerprint = sha256(json.dumps([asdict(plan) for plan in plans], sort_keys=True).encode()).hexdigest()
+    identity['plan'] = fingerprint
+    applied = False
+    if confirmed == identity:
+        batch_id = log_admin_action(current_user.id, 'curriculum.localization.batch_import',
+                                    'translation_batch', required=True)
+        plans = apply_translation_batch(plans, publish=publish, admin_id=current_user.id,
+                                        digest=digest, batch_id=batch_id)
+        applied = True
+    elif confirmed is not None:
+        db.session.rollback()
+        status, notice = 409, 'Переводы или исходники изменились. Проверьте обновлённую таблицу и подтвердите ещё раз.'
+    totals = {}
+    for plan in plans:
+        counts = totals.setdefault(plan.locale, Counter())
+        counts[plan.status] += 1
+        if plan.saved_as:
+            counts[plan.saved_as] += 1
+    return render(status, batch_plans=plans, batch_totals=totals, batch_applied=applied,
+                  batch_confirmation=None if applied else signer.dumps(identity), batch_notice=notice,
+                  batch_mode=mode, batch_filename=upload.filename)
+
+
+from app.admin.routes import course_word_translations  # noqa: E402

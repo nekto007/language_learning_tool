@@ -10,6 +10,7 @@ import pytest
 from bs4 import BeautifulSoup
 from flask import Flask, g
 from flask.testing import FlaskClient
+from flask_babel import get_babel
 from itsdangerous import TimestampSigner
 from sqlalchemy import event
 from sqlalchemy.engine import Connection, ExecutionContext
@@ -19,13 +20,15 @@ from werkzeug.datastructures import MultiDict
 
 from app import public_copy
 from app.admin.audit import AdminAuditLog
-from app.admin.site_settings import SiteSettings
+from app.admin.site_settings import SiteSettings, set_site_setting
 from app.auth.models import User
 from app.landing.analytics import LandingVisit
 from app.landing.routes import render_landing
+from app.landing.previews import PREVIEWS
 from app.public_copy_markup import digest, editable_defaults
 from app.utils.db import db
 from app.words.models import CollectionWords
+from config.settings import Config
 from tests.admin.test_materials import _page
 from tests.api.test_grammar_lab_disputes import browser
 
@@ -118,6 +121,52 @@ def test_home_add_remove_and_publish_uses_the_same_faq_and_preserves_links(
     assert AdminAuditLog.query.filter_by(action='public_copy.publish.home').count() == 1
 
 
+@pytest.mark.parametrize('language_header', [None, 'ja-JP'])
+def test_default_home_keeps_published_russian_copy_with_production_babel_default(
+    app: Flask, db_session: scoped_session, monkeypatch: pytest.MonkeyPatch, language_header: str | None,
+) -> None:
+    assert Config.BABEL_DEFAULT_LOCALE == 'en'
+    monkeypatch.setattr(get_babel(), 'default_locale', Config.BABEL_DEFAULT_LOCALE)
+    preview = PREVIEWS[0]
+    monkeypatch.setattr('app.landing.routes.pick_preview', lambda: preview)
+    headline = 'Опубликованный заголовок'
+    question, answer = 'Опубликованный вопрос?', 'Опубликованный ответ.'
+    explanation = 'Опубликованное объяснение примера.'
+    set_site_setting('public_copy.home', json.dumps({'text': {'1.1': headline}, 'faq': [[question, answer]]}))
+    set_site_setting(f'landing_demo.{preview["id"]}', json.dumps({**preview, 'explanation': explanation}))
+    db_session.flush()
+
+    guest = app.test_client()
+    headers = {'User-Agent': 'Googlebot'}
+    if language_header:
+        headers['Accept-Language'] = language_header
+    with app.app_context():
+        response = guest.get('/', headers=headers)
+    assert response.status_code == 200
+    page = _page(response)
+    assert page.html['lang'] == 'ru'
+    assert headline in page.h1.get_text()
+    assert _rendered_faq(page) == [[question, answer]]
+    assert explanation in response.get_data(as_text=True)
+    login_url = page.select_one('a[href^="/login"]')['href']
+    with app.app_context():
+        login = guest.get(login_url, headers=headers)
+    assert login.status_code == 200
+    login_page = _page(login)
+    assert login_page.html['lang'] == 'ru'
+    assert login_page.select_one('h1').get_text(strip=True) == 'Вход'
+    register_url = login_page.select_one('a.auth-link[href^="/register"]')['href']
+    with app.app_context():
+        register = guest.get(register_url, headers=headers)
+    assert register.status_code == 200
+    assert _page(register).html['lang'] == 'ru'
+    with app.app_context():
+        english = _page(guest.get('/', headers={**headers, 'Accept-Language': 'en'}))
+    assert english.html['lang'] == 'en'
+    assert headline not in english.h1.get_text()
+    assert explanation not in str(english)
+
+
 @pytest.mark.parametrize(('page', 'url'), [('support', '/support/mobile'), ('privacy', '/privacy')])
 def test_legal_copy_retains_inline_links_and_allows_a_second_publication(
     page: str, url: str, app: Flask, admin_client: FlaskClient,
@@ -148,6 +197,42 @@ def test_legal_copy_retains_inline_links_and_allows_a_second_publication(
         moved = guest.get('/privacy/')
         assert moved.status_code == 301 and moved.location == '/privacy'
         assert baseline.select_one('#google-data') is not None
+
+
+@pytest.mark.parametrize(('page', 'url'), [('support', '/support/mobile'), ('privacy', '/privacy')])
+def test_published_legal_body_updates_in_every_interface_language(
+    page: str, url: str, app: Flask, admin_client: FlaskClient,
+) -> None:
+    guest = app.test_client()
+
+    def public(language: str) -> BeautifulSoup:
+        with app.app_context():
+            return _as_guest(guest, f'{url}?lang={language}')
+
+    before = {language: public(language) for language in ('ru', 'fr', 'en')}
+    editor = f'{PAGES}/{page}'
+    g.pop('_login_user', None)
+    data = _form(_page(admin_client.get(editor)))
+    body = 'Проверенная поправка к опубликованному документу.'
+    data['text.1.1'] = 'Новый русский заголовок'
+    data['text.1.2'] = body
+    data['text.seo.title'] = 'Новый русский SEO-заголовок'
+    data['action'] = 'preview'
+    preview = admin_client.post(editor, data=data)
+    assert preview.status_code == 200
+    publish = _form(_page(preview))
+    publish['action'] = 'publish'
+    assert admin_client.post(editor, data=publish).status_code == 303
+
+    for language, baseline in before.items():
+        article = public(language)
+        assert body in article.select_one('.legal-page > p').get_text()
+        assert _layout(article, '.legal-page') == _layout(baseline, '.legal-page')
+        if language != 'ru':
+            for selector in ('title', '.legal-page > h1', '.legal-page > h2'):
+                assert article.select_one(selector).get_text() == baseline.select_one(selector).get_text()
+            for selector in ('meta[name=description]', 'meta[property="og:title"]', 'meta[property="og:description"]'):
+                assert article.select_one(selector)['content'] == baseline.select_one(selector)['content']
 
 
 def test_permission_and_expired_or_modified_previews(

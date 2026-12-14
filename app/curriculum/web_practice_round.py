@@ -11,8 +11,8 @@ from flask_login import current_user
 from itsdangerous import BadData, SignatureExpired
 
 from app.api.native_lessons import (
-    NativeLessonError, _content, _guard_plan, _lesson_and_progress, _signer, _version,
-    lesson_revision, project_questions, session_lesson,
+    NativeLessonError, _content, _signer, _version, guard_session_plan,
+    lesson_revision, project_questions, session_lesson, session_lesson_and_progress,
 )
 from app.curriculum.constants import get_lesson_passing_score, is_objective_practice
 from app.curriculum.models import LessonAttempt, LessonProgress, Lessons
@@ -42,6 +42,10 @@ class WebPracticeRound(db.Model):
     __table_args__ = (
         db.Index('ix_web_practice_round_resume', 'user_id', 'lesson_id', 'web_course', 'completed'),
     )
+
+    def record_activity(self, state: dict) -> None:
+        """Store learner activity with its saved round, leaving replays and moderation alone."""
+        self.state = {**state, 'last_activity_at': datetime.now(UTC).isoformat()}
 
 
 def _find_round(round_id: str, lesson_id: int) -> WebPracticeRound | None:
@@ -162,13 +166,16 @@ def attach_round(value: dict, lesson_id: int) -> None:
     if not lesson.get('immediate_feedback') or not lesson.get('questions') or lesson.get('quiz_phase') != 'first':
         return
     sealed = _signer().loads(lesson['session_token'])
-    if not sealed.get('web_course') and _guard_plan(lesson_id) == 'challenge':
+    if not sealed.get('web_course') and guard_session_plan(lesson_id, sealed) == 'challenge':
         return
     requested = request.args.get('round')
-    retry = request.args.get('retry') == 'true' or request.args.get('reset') == 'true'
+    retry = not sealed.get('correction_attempt') and (
+        request.args.get('retry') == 'true' or request.args.get('reset') == 'true'
+    )
     audio_blank = lesson['type'] == 'audio_fill_blank'
     retryable = lesson.get('quiz_family') or audio_blank
-    retry_started = request.args.get('resume_retry') == '1' and bool(requested) and retryable
+    retry_started = (not sealed.get('correction_attempt') and request.args.get('resume_retry') == '1'
+                     and bool(requested) and retryable)
     row = _find_round(requested, lesson_id) if requested and len(requested) == 32 else None
     if row and (row.revision != sealed['revision'] or row.web_course != bool(sealed.get('web_course'))
                 or (not row.completed and row.progress_version != sealed['version'])):
@@ -328,7 +335,7 @@ def _open_quiz_cursor(
     if not isinstance(body['question_id'], str) or type(body['step']) is not int:
         raise NativeLessonError('invalid_input')
     sealed, expired = read_token(body['session_token'], lesson_id)
-    lesson, progress = _lesson_and_progress(lesson_id)
+    lesson, progress = session_lesson_and_progress(lesson_id, sealed)
     lesson = session_lesson(lesson, sealed)
     if native and sealed.get('web_course'):
         raise NativeLessonError('access_denied', 403)
@@ -348,7 +355,7 @@ def _open_quiz_cursor(
     )
     if not finished_draft and (expired or sealed['version'] != _version(progress)):
         raise NativeLessonError('lesson_changed', 409)
-    if not sealed.get('web_course') and _guard_plan(lesson_id) == 'challenge':
+    if not sealed.get('web_course') and guard_session_plan(lesson_id, sealed) == 'challenge':
         raise NativeLessonError('access_denied', 403)
     if finished_draft:
         return None
@@ -374,7 +381,7 @@ def open_translation_help(lesson_id: int, body: object) -> dict:
     Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).first()
     _lock_progress_writer(current_user.id)
     sealed, question, row, state = _open_quiz_cursor(lesson_id, body, translation=True)
-    lesson, _ = _lesson_and_progress(lesson_id)
+    lesson, _ = session_lesson_and_progress(lesson_id, sealed)
     lesson = session_lesson(lesson, sealed)
     qid = question['id']
     index = int(qid)
@@ -392,7 +399,7 @@ def open_translation_help(lesson_id: int, body: object) -> dict:
         db.session.add(row)
     if 'translation_hints' in state and qid not in state['first'] and qid not in state['translation_hints']:
         state['translation_hints'].append(qid)
-    row.state = state
+    row.record_activity(state)
     db.session.commit()
     return hint
 
@@ -441,7 +448,7 @@ def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> bo
         next_state['started_at'] = sealed['started_at']
         if sealed.get('translation_help') is True and not native and not state['first']:
             next_state['translation_hints'] = []
-    row.state = next_state
+    row.record_activity(next_state)
     db.session.commit()
     return True
 
@@ -460,7 +467,7 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
     # Content moderation locks the lesson before reconciling the learner.
     Lessons.query.filter_by(id=lesson_id).with_for_update(read=True).first()
     _lock_progress_writer(current_user.id)
-    lesson, progress = _lesson_and_progress(lesson_id)
+    lesson, progress = session_lesson_and_progress(lesson_id, sealed)
     if native:
         from app.curriculum.constants import QUIZ_FAMILY
 
@@ -495,7 +502,7 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
             or (row.revision if row else sealed['revision']) != lesson_revision(lesson)
             or sealed['version'] != _version(progress)):
         raise NativeLessonError('lesson_changed', 409)
-    if not sealed.get('web_course') and _guard_plan(lesson_id) == 'challenge':
+    if not sealed.get('web_course') and guard_session_plan(lesson_id, sealed) == 'challenge':
         raise NativeLessonError('access_denied', 403)
     questions = project_questions(lesson)
     by_id = {q['id']: q for q in questions}
@@ -543,7 +550,7 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
         sealed.update(started_at=state['started_at'], revision=row.revision)
         state['result'] = _finish(lesson, progress, sealed, questions, state)
         row.completed = True
-    row.state = state
+    row.record_activity(state)
     db.session.commit()
     if row.completed:
         _invalidate_user_progress_cache(row.user_id)
@@ -561,10 +568,10 @@ def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, st
     from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES, course_answer_hash
 
     sealed, expired = read_token(body.get('session_token'), lesson_id)
-    lesson, _ = _lesson_and_progress(lesson_id)
+    lesson, _ = session_lesson_and_progress(lesson_id, sealed)
     lesson = session_lesson(lesson, sealed)
     if not sealed.get('web_course'):
-        _guard_plan(lesson_id)
+        guard_session_plan(lesson_id, sealed)
     guided_translation = lesson.type == 'translation' and sealed.get('translation_dispute') is True
     if expired or (lesson.type not in DISPUTABLE_LESSON_TYPES and not guided_translation):
         raise NativeLessonError('not_found', 404)

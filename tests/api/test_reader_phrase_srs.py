@@ -237,3 +237,44 @@ def test_new_browser_round_resets_phrase_attempts_but_word_scope_stays_word_only
     unified_srs_service.reset_session_attempts(user.id)
     assert (word_card.session_attempts, phrases[user.id].session_attempts) == (0, 0)
     assert phrases[other.id].session_attempts == 3  # another learner's phrase is untouched
+
+
+def test_reader_keeps_custom_translation_and_reviews_phrase_in_french_locale(app, db_session, enabled, monkeypatch):
+    from app.curriculum.models import ExplanationLocale
+
+    user, bearer = learner(app)
+    db.session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    book = Book(title='Synthetic French phrase QA', author='Fixture', chapters_cnt=1,
+                rights_status='public_domain', is_published=True)
+    db.session.add(book)
+    db.session.flush()
+    user.explanation_locale = 'fr-FR'
+    chapter = Chapter(book_id=book.id, chap_num=1, title='Fixture', words=7,
+                      text_raw='We set the table before dinner plans.')
+    db.session.add(chapter)
+    db.session.commit()
+    browser, csrf = cookie_client(app, user)
+
+    saved = browser.post(f'/words/reading-vocabulary/selection/{book.id}/1', headers=csrf, json={
+        **selection(chapter, 0, 'dinner plans'), 'translation': 'projets de dîner',
+    })
+    assert saved.status_code == 200 and saved.json['review_url']
+    phrase = ReaderPhrase.query.filter_by(user_id=user.id).one()
+    assert phrase.directions.count() == count_pending_new(user.id, db) == 2
+    assert plan_srs_workload(user.id, db)[0] == 2
+    response = browser.get('/study/api/get-study-items?source=linear_plan&from=linear_plan&slot=srs')
+    by_direction = {item['direction']: item for item in response.json['items']}
+    assert by_direction['eng-rus']['phrase_id'] == phrase.id
+    assert by_direction['eng-rus']['translation'] == 'projets de dîner'
+    assert by_direction['rus-eng']['word'] == 'projets de dîner'
+
+
+    from app.api import native_srs
+
+    monkeypatch.setattr(native_srs, '_guard', lambda: None)
+    g.pop('_login_user', None)
+    native = app.test_client().post('/api/native/srs/session', headers=bearer, json={
+        'request_id': str(uuid4()), 'capabilities': ['reader_phrases_v1'],
+    })
+    assert native.status_code == 200 and native.json['card']['phrase_id'] == phrase.id
+    assert native.json['card']['back'] == 'projets de dîner'

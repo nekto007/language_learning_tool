@@ -7,7 +7,7 @@
 {% block title %}{{ account_page_title|default(account_title) }} | LLT English{% endblock %}
 {% block content %}
 <div class="acct-shell">
-    <nav class="acct-nav" aria-label="{{ _('Аккаунт') }}">
+    <nav class="acct-nav" aria-label="{{ _('Аккаунт')|forceescape }}">
         {{ links(account_section) }}
     </nav>
     <div class="acct-main">

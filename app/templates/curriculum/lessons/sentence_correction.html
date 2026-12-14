@@ -1,6 +1,6 @@
 {% extends "lesson_base_template.html" %}
 
-{% set instruction_text = lesson_text(lesson, _('Найдите и исправьте ошибку в предложении.'), 'Find and correct the mistake in the sentence.') %}
+{% set instruction_text = lesson_text(lesson, 'Найдите и исправьте ошибку в предложении.', 'Find and correct the mistake in the sentence.') %}
 {% set block_description = _('Практика грамматических исправлений') %}
 
 {% block extra_css %}
@@ -64,7 +64,7 @@
 
           <div class="sentence-correction-options-label" style="margin-top:0.75rem;">
             <i class="fas fa-list-ul"></i>
-            {{ lesson_text(lesson, _('Выберите правильный вариант:'), 'Choose the correct option:') }}
+            {{ lesson_text(lesson, 'Выберите правильный вариант:', 'Choose the correct option:') }}
           </div>
           {# A6: correct_sentence + explanation are NOT shipped to the DOM.
              Each pick is graded by POST /api/lesson/<id>/check-item, which
@@ -75,7 +75,7 @@
              "1 of 4 selected". #}
           <div class="sentence-correction-options"
                id="sc-options-{{ _i }}" data-index="{{ _i }}"
-               role="radiogroup" aria-label="{{ lesson_text(lesson, _('Выберите правильный вариант:'), 'Choose the correct option:') }}">
+               role="radiogroup" aria-label="{{ lesson_text(lesson, 'Выберите правильный вариант:', 'Choose the correct option:') }}">
             {% for opt in (item.options or []) %}
               <button type="button"
                       class="option-btn sentence-correction-option-btn"
@@ -115,10 +115,10 @@
       <div class="lesson-shell__card sentence-correction-options-section">
         <div class="sentence-correction-options-label">
           <i class="fas fa-list-ul"></i>
-          {{ lesson_text(lesson, _('Выберите правильный вариант:'), 'Choose the correct option:') }}
+          {{ lesson_text(lesson, 'Выберите правильный вариант:', 'Choose the correct option:') }}
         </div>
         <div class="sentence-correction-options" id="correction-options"
-             role="radiogroup" aria-label="{{ lesson_text(lesson, _('Выберите правильный вариант:'), 'Choose the correct option:') }}">
+             role="radiogroup" aria-label="{{ lesson_text(lesson, 'Выберите правильный вариант:', 'Choose the correct option:') }}">
           {% for opt in options %}
           <button
             class="option-btn sentence-correction-option-btn"
@@ -145,7 +145,7 @@
           class="sentence-correction-input"
           id="correction-answer"
           rows="3"
-          placeholder="{{ lesson_text(lesson, _('Напишите исправленное предложение...'), 'Write the corrected sentence...') }}"
+          placeholder="{{ lesson_text(lesson, 'Напишите исправленное предложение...', 'Write the corrected sentence...') }}"
           autocomplete="off"
           autocorrect="off"
           spellcheck="false"
@@ -191,6 +191,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const hasItems = {{ 'true' if items else 'false' }};
 const hasOptions = {{ 'true' if options else 'false' }};
 let selectedOption = null;
@@ -271,7 +272,7 @@ async function submitCorrection() {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const resp = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
-      headers: {
+      headers: {'X-Lesson-Presentation': lessonPresentation,
         'Content-Type': 'application/json',
         'X-CSRFToken': csrfToken,
       },
@@ -418,7 +419,7 @@ async function _serverCheck(idx, value, isFinalTry) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({index: idx, answer: value, final: isFinalTry}),
     });
     return r.ok ? await r.json() : null;
@@ -651,7 +652,7 @@ async function _scSubmit() {
   try {
     const resp = await window.LessonSave.request('/curriculum/api/lesson/' + lessonId + '/submit', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({answers: answers, lesson_type: 'sentence_correction'}),
     });
     if (resp.ok) data = await resp.json();

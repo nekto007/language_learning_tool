@@ -13,6 +13,7 @@ from flask_wtf.csrf import CSRFProtect
 
 from app.utils.db import db
 from app.utils.i18n import init_babel
+from app.web_i18n import init_web_i18n
 from app.utils.rate_limit_helpers import get_remote_address_key
 from config.settings import Config
 
@@ -125,6 +126,7 @@ def create_app(config_class=Config):
         )
     jwt.init_app(app)
     init_babel(app)
+    init_web_i18n(app)
 
     app.config.setdefault('COMPRESS_MIMETYPES', [
         'text/html', 'text/css', 'text/xml', 'text/javascript',
@@ -498,12 +500,15 @@ def create_app(config_class=Config):
     @app.before_request
     def update_last_active():
         """Update user's last_login every 12 hours on activity"""
-        from datetime import datetime, timedelta, timezone
+        from datetime import UTC, datetime, timedelta
 
         from flask import redirect, request, url_for
         from flask_login import current_user
 
-        if request.endpoint in {'refresh_csrf_token', 'landing.school_a1_pilot', 'landing.starter_phonics_pilot'}:
+        if request.endpoint in {
+            'refresh_csrf_token', 'landing.school_a1_pilot', 'landing.starter_phonics_pilot',
+            'course_v2_admin.observation',
+        }:
             return None
 
         try:
@@ -512,20 +517,20 @@ def create_app(config_class=Config):
             is_auth = False
 
         if is_auth:
-            now = datetime.now(timezone.utc)
+            from app.curriculum.lesson_preview import is_admin_lesson_preview
+
+            if is_admin_lesson_preview():
+                return None
+            now = datetime.now(UTC)
             # Update if last_login is None or older than 12 hours
-            if current_user.last_login is None or \
-               (now - current_user.last_login.replace(tzinfo=timezone.utc)) > timedelta(hours=12):
+            if (current_user.last_login is None
+                    or now - current_user.last_login.replace(tzinfo=UTC) > timedelta(hours=12)):
                 current_user.last_login = now
                 db.session.commit()
 
             # Redirect to onboarding if not completed (e.g. remember-me cookie login)
             # Skip AJAX/API requests and public/auth endpoints
-            admin_lesson_preview = (
-                current_user.is_admin and request.endpoint == 'learn.lesson_by_id'
-                and request.method in ('GET', 'HEAD') and request.args.get('preview') == '1'
-            )
-            if not current_user.onboarding_completed and request.endpoint and not admin_lesson_preview \
+            if not current_user.onboarding_completed and request.endpoint \
                and not any(request.endpoint.startswith(p) for p in _ONBOARDING_SKIP_PREFIXES) \
                and request.headers.get('X-Requested-With') != 'XMLHttpRequest' \
                and 'application/json' not in request.headers.get('Accept', ''):
@@ -569,6 +574,11 @@ def create_app(config_class=Config):
         endpoint = request.endpoint or ''
         if not any(endpoint.startswith(prefix) for prefix in _LESSON_ENDPOINT_PREFIXES):
             return {}
+
+        from app.curriculum.lesson_preview import is_admin_lesson_preview
+
+        if is_admin_lesson_preview():
+            return {'admin_lesson_preview': True}
 
         # Skip non-page endpoints inside lesson blueprints (e.g. API JSON helpers).
         if endpoint.endswith('_json') or '.api_' in endpoint:

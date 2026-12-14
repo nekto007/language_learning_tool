@@ -82,17 +82,21 @@ def supports_grouped_page(lesson: Lessons, web_course: bool) -> bool:
     return True
 
 
-def _init(pairs: list[dict]) -> dict:
+def _groups(total: int) -> list[dict]:
     groups = []
     start = 0
-    for size in group_sizes(len(pairs)):
+    for size in group_sizes(total):
         members = list(range(start, start + size))
         options = [(uuid4().hex, index) for index in members]
         _rng.shuffle(options)
         groups.append({'members': members, 'right': dict(options), 'order': [key for key, _ in options]})
         start += size
+    return groups
+
+
+def _init(pairs: list[dict]) -> dict:
     return {
-        'flow': FLOW, 'started_at': datetime.now(UTC).isoformat(), 'groups': groups,
+        'flow': FLOW, 'started_at': datetime.now(UTC).isoformat(), 'groups': _groups(len(pairs)),
         'events': [], 'counts': {}, 'solved': {}, 'index': 0,
     }
 
@@ -118,6 +122,24 @@ def _audio_for(phrases: list[str]) -> dict[str, str]:
     return by_phrase
 
 
+def _group_tiles(group: dict, pairs: list[dict], audio: dict[str, str]) -> dict:
+    members = group['members']
+    phrases = [pairs[index]['phrase'] for index in members]
+    return {
+        'left': [{'id': str(index), 'label': phrase, 'audio': audio.get(_phrase_key(phrase))}
+                 for index, phrase in zip(members, phrases, strict=True)],
+        'right': [{'id': key, 'label': pairs[group['right'][key]]['translation']} for key in group['order']],
+    }
+
+
+def preview_groups(lesson: Lessons) -> list[dict]:
+    pairs = _pairs(lesson)
+    if not pairs:
+        return []
+    audio = _audio_for([pair['phrase'] for pair in pairs])
+    return [_group_tiles(group, pairs, audio) for group in _groups(len(pairs))]
+
+
 def _view(row: WebPracticeRound, pairs: list[dict]) -> dict:
     state = row.state
     view = {'id': row.id, 'step': len(state['events']), 'total': len(pairs),
@@ -132,10 +154,7 @@ def _view(row: WebPracticeRound, pairs: list[dict]) -> dict:
     last = state['events'][-1] if state['events'] else None
     view = {
         **view, 'group': state['index'] + 1, 'locked': locked,
-        'left': [{'id': str(index), 'label': phrase, 'audio': audio.get(_phrase_key(phrase))}
-                 for index, phrase in zip(group['members'], phrases, strict=True)],
-        'right': [{'id': key, 'label': pairs[group['right'][key]]['translation']}
-                  for key in group['order']],
+        **_group_tiles(group, pairs, audio),
         'verdicts': last['verdicts'] if last and last['group'] == state['index'] else {},
     }
     if last and last['group'] < state['index']:
@@ -319,7 +338,7 @@ def check_round(lesson_id: int, payload: object, web_course: bool) -> dict:
         row.completed = True
     elif complete_group:
         state['index'] += 1
-    row.state = state
+    row.record_activity(state)
     db.session.commit()
     if row.completed:
         _invalidate_user_progress_cache(row.user_id)

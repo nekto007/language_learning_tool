@@ -997,3 +997,43 @@ class TestPhrasalVerbList:
         resp = authenticated_client.get('/phrasal-verbs')
         assert resp.status_code == 302
         assert 'type=phrasal_verb' in resp.location
+
+
+def test_localized_display_is_limited_to_personal_word_views(
+    authenticated_client, words_module, db_session, test_user,
+) -> None:
+    from bs4 import BeautifulSoup
+
+    from app.curriculum.models import ExplanationLocale
+    from app.study.models import UserWord
+    from app.words.models import CollectionWords, WordTranslation
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    word = CollectionWords(english_word='alphabet lesson', russian_word='урок алфавита', level='A1')
+    db_session.add(word)
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    db_session.add_all([
+        UserWord(user_id=test_user.id, word_id=word.id),
+        WordTranslation(word_id=word.id, locale='fr-FR', translation='leçon sur les lettres', status='published'),
+    ])
+    db_session.commit()
+    listing = authenticated_client.get('/words?search=alphabet+lesson')
+    personal = authenticated_client.get('/words?status=mine&search=alphabet+lesson')
+    assert listing.status_code == personal.status_code == 200
+    assert 'урок алфавита' in listing.text
+    assert 'leçon sur les lettres' in personal.text
+
+    def detail_link(response) -> str:
+        return BeautifulSoup(response.text, 'html.parser').select_one('a.vocab-table__english')['href']
+
+    dictionary_url, personal_url = detail_link(listing), detail_link(personal)
+    assert 'урок алфавита' in authenticated_client.get(dictionary_url).text
+    assert 'leçon sur les lettres' in authenticated_client.get(personal_url).text
+
+    db_session.delete(db_session.get(WordTranslation, (word.id, 'fr-FR')))
+    db_session.commit()
+    assert detail_link(authenticated_client.get('/words?search=alphabet+lesson')) == dictionary_url
+    dictionary = authenticated_client.get(dictionary_url)
+    assert dictionary.status_code == 200 and 'урок алфавита' in dictionary.text
+    assert authenticated_client.get(personal_url).status_code == 404

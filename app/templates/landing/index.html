@@ -1,29 +1,27 @@
 {% extends 'public_base.html' %}
 
-{% block title %}Английский для начинающих бесплатно — LLT English{% endblock %}
+{% block title %}{{ _("Английский для начинающих бесплатно — LLT English") }}{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="Английский для начинающих бесплатно — LLT English">
-<meta property="og:description" content="Начните с простых фраз и объяснений на русском. Попробуйте задание без регистрации, затем переходите к урокам A1–C1.">
+<meta property="og:title" content="{{ _("Английский для начинающих бесплатно — LLT English")|forceescape }}">
+<meta property="og:description" content="{{ _("Начните с простых фраз и объяснений на русском. Попробуйте задание без регистрации, затем переходите к урокам A1–C1.")|forceescape }}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="{{ request.base_url }}">
+<meta property="og:url" content="{{ canonical_url }}">
 {% endblock %}
 {% block og_image %}{{ url_for('static', filename='img/landing_OG.png', _external=True) }}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="Бесплатный английский для начинающих: простые фразы, объяснения на русском, задания со звуком и повторение слов. Попробуйте задание без регистрации. Курсы A1–C1.">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Бесплатный английский для начинающих: простые фразы, объяснения на русском, задания со звуком и повторение слов. Попробуйте задание без регистрации. Курсы A1–C1.")|forceescape }}">{% endblock %}
 
 {% block head_extra %}
-<meta http-equiv="content-language" content="ru">
-<link rel="canonical" href="https://llt-english.com/">
-<link rel="alternate" hreflang="ru" href="https://llt-english.com/">
+<meta http-equiv="content-language" content="{{ html_lang }}">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "LLT English",
-  "description": "Платформа для изучения английского языка: грамматика, курсы, карточки, книги.",
+  "description": {{ _("Платформа для изучения английского языка: грамматика, курсы, карточки, книги.")|tojson }},
   "url": "https://llt-english.com/",
-  "inLanguage": ["en", "ru"],
+  "inLanguage": {{ (['en', html_lang] if html_lang != 'en' else ['en'])|tojson }},
   "publisher": {
     "@type": "Organization",
     "name": "LLT English"
@@ -35,14 +33,14 @@
   "@context": "https://schema.org",
   "@type": "FAQPage",
   "mainEntity": [
-    {"@type": "Question", "name": "Платформа бесплатная?", "acceptedAnswer": {"@type": "Answer", "text": "Да, LLT English полностью бесплатна. Все уроки, карточки, книги и грамматика доступны без ограничений."}},
-    {"@type": "Question", "name": "Какой уровень английского нужен для начала?", "acceptedAnswer": {"@type": "Answer", "text": "Начать можно с уровня A1. Программа проведёт вас от базовой грамматики и первых фраз к уверенному владению английским."}},
-    {"@type": "Question", "name": "Сколько времени нужно заниматься в день?", "acceptedAnswer": {"@type": "Answer", "text": "Рекомендуем 15-20 минут в день. Система сама подберёт план: урок, повторение слов и грамматику."}},
-    {"@type": "Question", "name": "Как работает система повторения слов?", "acceptedAnswer": {"@type": "Answer", "text": "Мы используем алгоритм SM-2 (как в Anki). Система рассчитывает оптимальный момент для повторения каждого слова, чтобы оно запомнилось надолго."}},
-    {"@type": "Question", "name": "Можно ли учиться с телефона?", "acceptedAnswer": {"@type": "Answer", "text": "Да, платформа адаптирована для мобильных устройств. Также есть Telegram-бот для повторения слов и отслеживания прогресса."}},
-    {"@type": "Question", "name": "Есть ли грамматика?", "acceptedAnswer": {"@type": "Answer", "text": "Да, Grammar Lab включает теорию и упражнения по всем темам от A1 до C1. Каждая тема — с примерами, правилами и практикой."}},
-    {"@type": "Question", "name": "Что такое уровни CEFR?", "acceptedAnswer": {"@type": "Answer", "text": "CEFR — это международная шкала владения языком: A1-A2 (начальный), B1-B2 (средний), C1 (продвинутый). Программа построена по этой шкале."}},
-    {"@type": "Question", "name": "Как отслеживать свой прогресс?", "acceptedAnswer": {"@type": "Answer", "text": "На дашборде видна вся статистика: пройденные уроки, изученные слова, стрик дней, достижения и рейтинг."}}
+    {"@type": "Question", "name": {{ _("Платформа бесплатная?")|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ _("Да, LLT English полностью бесплатна. Все уроки, карточки, книги и грамматика доступны без ограничений.")|tojson }}}},
+    {"@type": "Question", "name": {{ _("Какой уровень английского нужен для начала?")|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ _("Начать можно с уровня A1. Программа проведёт вас от базовой грамматики и первых фраз к уверенному владению английским.")|tojson }}}},
+    {"@type": "Question", "name": {{ _("Сколько времени нужно заниматься в день?")|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ _("Рекомендуем 15-20 минут в день. Система сама подберёт план: урок, повторение слов и грамматику.")|tojson }}}},
+    {"@type": "Question", "name": {{ _("Как работает система повторения слов?")|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ _("Мы используем алгоритм SM-2 (как в Anki). Система рассчитывает оптимальный момент для повторения каждого слова, чтобы оно запомнилось надолго.")|tojson }}}},
+    {"@type": "Question", "name": {{ _("Можно ли учиться с телефона?")|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ _("Да, платформа адаптирована для мобильных устройств. Также есть Telegram-бот для повторения слов и отслеживания прогресса.")|tojson }}}},
+    {"@type": "Question", "name": {{ _("Есть ли грамматика?")|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ _("Да, Grammar Lab включает теорию и упражнения по всем темам от A1 до C1. Каждая тема — с примерами, правилами и практикой.")|tojson }}}},
+    {"@type": "Question", "name": {{ _("Что такое уровни CEFR?")|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ _("CEFR — это международная шкала владения языком: A1-A2 (начальный), B1-B2 (средний), C1 (продвинутый). Программа построена по этой шкале.")|tojson }}}},
+    {"@type": "Question", "name": {{ _("Как отслеживать свой прогресс?")|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ _("На дашборде видна вся статистика: пройденные уроки, изученные слова, стрик дней, достижения и рейтинг.")|tojson }}}}
   ]
 }
 </script>
@@ -64,32 +62,38 @@
         <div class="land-hero__circle land-hero__circle--3"></div>
 
         <h1 class="land-hero__title land-anim land-anim--d1">
-            Английский с первых фраз.<br>С объяснениями на русском.
+            {{ _("Английский с первых фраз.") }}<br>{{ _("С объяснениями на русском.") }}
         </h1>
         <p class="land-hero__desc land-anim land-anim--d2">
-            Подберём бесплатный урок под ваш уровень.
+            {{ _("Подберём бесплатный урок под ваш уровень.") if show_placement else starter.message }}
         </p>
-        <p class="land-hero__facts land-anim land-anim--d2" id="placement-conditions">10 вопросов · около 2 минут · результат сразу · без регистрации</p>
+        {% if show_placement %}
+        <p class="land-hero__facts land-anim land-anim--d2" id="placement-conditions">{{ _("10 вопросов · около 2 минут · результат сразу · без регистрации") }}</p>
+        {% endif %}
         <div class="land-hero__actions land-anim land-anim--d3">
-            <a href="{{ url_for('onboarding.placement_page', start=1) }}" class="land-btn land-btn--primary" aria-describedby="placement-conditions">Проверить уровень</a>
-            <a href="#try-english" class="land-btn land-btn--secondary">Попробовать одно задание</a>
+            {% if show_placement %}
+            <a href="{{ url_for('onboarding.placement_page', start=1) }}" class="land-btn land-btn--primary" aria-describedby="placement-conditions">{{ _("Проверить уровень") }}</a>
+            {% else %}
+            <a href="{{ starter.url }}" class="land-btn land-btn--primary">{{ starter.label }}</a>
+            {% endif %}
+            <a href="#try-english" class="land-btn land-btn--secondary">{{ _("Попробовать одно задание") }}</a>
         </div>
         <p class="land-hero__direct land-anim land-anim--d3">
             {% if current_user.is_authenticated %}
             {% if has_module('words') %}
-            <a href="{{ url_for('words.dashboard') }}">Перейти к своему плану</a>
+            <a href="{{ url_for('words.dashboard') }}">{{ _("Перейти к своему плану") }}</a>
             {% else %}
-            <a href="{{ url_for('auth.profile') }}">Открыть кабинет</a>
+            <a href="{{ url_for('auth.profile') }}">{{ _("Открыть кабинет") }}</a>
             {% endif %}
             {% else %}
-            Уже знаете свой уровень? <a rel="nofollow" href="{{ url_for('auth.register') }}">Зарегистрироваться</a>
+            {{ _("Уже знаете свой уровень?") }} <a rel="nofollow" href="{{ url_for('auth.register') }}">{{ _("Зарегистрироваться") }}</a>
             {% endif %}
         </p>
     </section>
 
     <section id="try-english" class="land-preview" aria-labelledby="preview-title">
-        <h2 id="preview-title" class="land-section__title">Начните с одной фразы</h2>
-        <p class="land-section__subtitle">Пример задания для начинающих. Выберите слово — и сразу увидите объяснение.</p>
+        <h2 id="preview-title" class="land-section__title">{{ _("Начните с одной фразы") }}</h2>
+        <p class="land-section__subtitle">{{ _("Пример задания для начинающих. Выберите слово — и сразу увидите объяснение.") }}</p>
         <div class="land-preview__card" id="landing-preview" data-preview-id="{{ preview.id }}"
              data-correct="{{ preview.correct }}" data-explanation="{{ preview.explanation }}"
              data-event-url="{{ preview_event_url }}" data-recorded-events="{{ preview_recorded_events }}">
@@ -103,11 +107,17 @@
                 </div>
             </fieldset>
             <div id="preview-feedback" class="land-preview__feedback" role="status" aria-live="polite" hidden></div>
-            <button id="preview-reset" class="land-preview__reset" type="button" hidden>Попробовать ещё раз</button>
-            <noscript><p>Ответ: <strong lang="en">{{ preview.correct }}</strong>. {{ preview.explanation }}</p></noscript>
-            <p class="land-preview__next">В курсе A1 начнёте с приветствий и знакомства. После регистрации предложим сразу перейти к первому занятию. Уровень можно изменить.</p>
-            <a class="land-btn land-btn--accent" id="preview-register" rel="nofollow" href="{{ url_for('auth.register', level='A1', entry='preview') }}">Начать курс A1</a>
-            <p class="land-preview__note">Пример на этой странице не сохраняется в учебный прогресс.</p>
+            <button id="preview-reset" class="land-preview__reset" type="button" hidden>{{ _("Попробовать ещё раз") }}</button>
+            <noscript><p>{{ _("Ответ:") }} <strong lang="en">{{ preview.correct }}</strong>. {{ preview.explanation }}</p></noscript>
+            <p class="land-preview__next">
+                {% if localized %}
+                {{ _("После регистрации предложим первое занятие. Начальный уровень зависит от языка объяснений.") }}
+                {% else %}
+                {{ _("В курсе A1 начнёте с приветствий и знакомства. После регистрации предложим сразу перейти к первому занятию. Уровень можно изменить.") }}
+                {% endif %}
+            </p>
+            <a class="land-btn land-btn--accent" id="preview-register" rel="nofollow" href="{{ url_for('auth.register', level='A1', entry='preview') }}">{{ _("Начать обучение") if localized else _("Начать курс A1") }}</a>
+            <p class="land-preview__note">{{ _("Пример на этой странице не сохраняется в учебный прогресс.") }}</p>
         </div>
     </section>
 
@@ -117,7 +127,7 @@
             <svg class="land-stats__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
             </svg>
-            {{ stats.words }}+ слов
+            {{ stats.words|local_number }}{{ _("+ слов") }}
         </span>
         <span class="land-stats__dot"></span>
         <span class="land-stats__item">
@@ -125,21 +135,21 @@
                 <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
                 <polyline points="22 4 12 14.01 9 11.01"/>
             </svg>
-            {{ stats.levels }} уровней CEFR
+            {{ stats.levels|local_number }} {{ _("уровней CEFR") }}
         </span>
         <span class="land-stats__dot"></span>
         <span class="land-stats__item">
             <svg class="land-stats__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
             </svg>
-            Бесплатно
+            {{ _("Бесплатно") }}
         </span>
     </div>
 
     <!-- Features -->
     <section class="land-features land-anim land-anim--d4">
-        <h2 class="land-section__title">Всё для эффективного обучения</h2>
-        <p class="land-section__subtitle">Комплексный подход к изучению языка: от грамматики и лексики до чтения и практики</p>
+        <h2 class="land-section__title">{{ _("Всё для эффективного обучения") }}</h2>
+        <p class="land-section__subtitle">{{ _("Комплексный подход к изучению языка: от грамматики и лексики до чтения и практики") }}</p>
 
         <div class="land-features__grid">
             <div class="land-feature">
@@ -149,8 +159,8 @@
                     </svg>
                 </div>
                 <div class="land-feature__body">
-                    <span class="land-feature__title">Программа CEFR</span>
-                    <span class="land-feature__desc">Последовательные уроки от уровня A1 до C1. Грамматика, лексика и практика в каждом модуле. Вы всегда знаете, что учить дальше.</span>
+                    <span class="land-feature__title">{{ _("Программа CEFR") }}</span>
+                    <span class="land-feature__desc">{{ _("Последовательные уроки от уровня A1 до C1. Грамматика, лексика и практика в каждом модуле. Вы всегда знаете, что учить дальше.") }}</span>
                 </div>
             </div>
 
@@ -161,8 +171,8 @@
                     </svg>
                 </div>
                 <div class="land-feature__body">
-                    <span class="land-feature__title">Интервальное повторение</span>
-                    <span class="land-feature__desc">Алгоритм SM-2 рассчитывает оптимальное время для повторения каждого слова. Вы повторяете именно тогда, когда вот-вот забудете.</span>
+                    <span class="land-feature__title">{{ _("Интервальное повторение") }}</span>
+                    <span class="land-feature__desc">{{ _("Алгоритм SM-2 рассчитывает оптимальное время для повторения каждого слова. Вы повторяете именно тогда, когда вот-вот забудете.") }}</span>
                 </div>
             </div>
 
@@ -173,8 +183,8 @@
                     </svg>
                 </div>
                 <div class="land-feature__body">
-                    <span class="land-feature__title">Чтение книг</span>
-                    <span class="land-feature__desc">Библиотека адаптированных книг с мгновенным переводом. Кликните на слово — увидите перевод и добавите его в словарь для изучения.</span>
+                    <span class="land-feature__title">{{ _("Чтение книг") }}</span>
+                    <span class="land-feature__desc">{{ _("Библиотека адаптированных книг с мгновенным переводом. Кликните на слово — увидите перевод и добавите его в словарь для изучения.") }}</span>
                 </div>
             </div>
 
@@ -185,8 +195,8 @@
                     </svg>
                 </div>
                 <div class="land-feature__body">
-                    <span class="land-feature__title">Геймификация</span>
-                    <span class="land-feature__desc">Очки опыта за каждое действие, система достижений и таблица лидеров. Отслеживайте прогресс и соревнуйтесь с другими.</span>
+                    <span class="land-feature__title">{{ _("Геймификация") }}</span>
+                    <span class="land-feature__desc">{{ _("Очки опыта за каждое действие, система достижений и таблица лидеров. Отслеживайте прогресс и соревнуйтесь с другими.") }}</span>
                 </div>
             </div>
         </div>
@@ -194,39 +204,38 @@
 
     <!-- How it works -->
     <section class="land-how land-anim land-anim--d5">
-        <h2 class="land-section__title">Как это работает</h2>
-        <p class="land-section__subtitle">Программа под ваши знания, от A1 до C1</p>
+        <h2 class="land-section__title">{{ _("Как это работает") }}</h2>
+        <p class="land-section__subtitle">{{ _("Программа под ваши знания, от A1 до C1") }}</p>
 
         <div class="land-how__grid">
             <div class="land-step">
                 <span class="land-step__num">1</span>
-                <span class="land-step__title">Выберите уровень</span>
-                <span class="land-step__desc">Пройдите тест или выберите уровень самостоятельно. Система подберёт программу под ваши знания.</span>
+                <span class="land-step__title">{{ _("Выберите уровень") }}</span>
+                <span class="land-step__desc">{{ _("Пройдите тест или выберите уровень самостоятельно. Система подберёт программу под ваши знания.") }}</span>
             </div>
             <div class="land-step">
                 <span class="land-step__num">2</span>
-                <span class="land-step__title">Проходите уроки</span>
-                <span class="land-step__desc">Ежедневные занятия по 15-20 минут. Грамматика, новые слова, упражнения на закрепление.</span>
+                <span class="land-step__title">{{ _("Проходите уроки") }}</span>
+                <span class="land-step__desc">{{ _("Ежедневные занятия по 15-20 минут. Грамматика, новые слова, упражнения на закрепление.") }}</span>
             </div>
             <div class="land-step">
                 <span class="land-step__num">3</span>
-                <span class="land-step__title">Повторяйте слова</span>
-                <span class="land-step__desc">Система сама напомнит, когда пора повторить изученное. Карточки, тесты, игры на сопоставление.</span>
+                <span class="land-step__title">{{ _("Повторяйте слова") }}</span>
+                <span class="land-step__desc">{{ _("Система сама напомнит, когда пора повторить изученное. Карточки, тесты, игры на сопоставление.") }}</span>
             </div>
             <div class="land-step">
                 <span class="land-step__num">4</span>
-                <span class="land-step__title">Читайте книги</span>
-                <span class="land-step__desc">Закрепляйте знания на практике. Читайте тексты своего уровня и расширяйте словарный запас.</span>
+                <span class="land-step__title">{{ _("Читайте книги") }}</span>
+                <span class="land-step__desc">{{ _("Закрепляйте знания на практике. Читайте тексты своего уровня и расширяйте словарный запас.") }}</span>
             </div>
         </div>
     </section>
 
     <!-- Levels -->
     <section class="land-levels land-anim land-anim--d6">
-        <h2 class="land-section__title">Уровни обучения</h2>
+        <h2 class="land-section__title">{{ _("Уровни обучения") }}</h2>
         <p class="land-section__subtitle">
-            Программа охватывает уровни CEFR от A1 до C1.
-            Каждый уровень включает грамматику, лексику, чтение и практические упражнения.
+            {{ _("Программа охватывает уровни CEFR от A1 до C1.\n            Каждый уровень включает грамматику, лексику, чтение и практические упражнения.") }}
         </p>
 
         <div class="land-levels__grid">
@@ -239,41 +248,41 @@
     </section>
 
     <section class="land-start" aria-labelledby="start-title">
-        <h2 id="start-title" class="land-section__title">Как провести первую неделю</h2>
-        <p class="land-section__subtitle">Выберите удобный темп. Задача на старте — освоиться и вернуться к следующему занятию.</p>
+        <h2 id="start-title" class="land-section__title">{{ _("Как провести первую неделю") }}</h2>
+        <p class="land-section__subtitle">{{ _("Выберите удобный темп. Задача на старте — освоиться и вернуться к следующему занятию.") }}</p>
         <div class="land-start__grid">
-            <div class="land-step"><span class="land-step__num">1</span><h3 class="land-step__title">Первое занятие</h3><p class="land-step__desc">После проверки начните с рекомендованного уровня. Если знаете свой уровень, выберите его при регистрации и откройте первый урок.</p></div>
-            <div class="land-step"><span class="land-step__num">2</span><h3 class="land-step__title">Следующий день</h3><p class="land-step__desc">Повторите слова предыдущего занятия и откройте следующий урок. Продолжайте в удобном темпе.</p></div>
-            <div class="land-step"><span class="land-step__num">3</span><h3 class="land-step__title">Дальше — в своём темпе</h3><p class="land-step__desc">Слушайте, читайте и практикуйтесь. Смотрите объяснения ошибок и пробуйте снова. Прогресс сохранится в аккаунте.</p></div>
+            <div class="land-step"><span class="land-step__num">1</span><h3 class="land-step__title">{{ _("Первое занятие") }}</h3><p class="land-step__desc">{{ _("После проверки начните с рекомендованного уровня. Если знаете свой уровень, выберите его при регистрации и откройте первый урок.") }}</p></div>
+            <div class="land-step"><span class="land-step__num">2</span><h3 class="land-step__title">{{ _("Следующий день") }}</h3><p class="land-step__desc">{{ _("Повторите слова предыдущего занятия и откройте следующий урок. Продолжайте в удобном темпе.") }}</p></div>
+            <div class="land-step"><span class="land-step__num">3</span><h3 class="land-step__title">{{ _("Дальше — в своём темпе") }}</h3><p class="land-step__desc">{{ _("Слушайте, читайте и практикуйтесь. Смотрите объяснения ошибок и пробуйте снова. Прогресс сохранится в аккаунте.") }}</p></div>
         </div>
     </section>
 
     <section class="land-share" aria-labelledby="share-title">
-        <h2 id="share-title" class="land-section__title">Учиться вместе проще начать</h2>
-        <p class="land-section__subtitle">Знаете человека, который тоже хочет вернуться к английскому? Поделитесь бесплатными уроками.</p>
-        <label for="landing-share-url">Ссылка для друга</label>
+        <h2 id="share-title" class="land-section__title">{{ _("Учиться вместе проще начать") }}</h2>
+        <p class="land-section__subtitle">{{ _("Знаете человека, который тоже хочет вернуться к английскому? Поделитесь бесплатными уроками.") }}</p>
+        <label for="landing-share-url">{{ _("Ссылка для друга") }}</label>
         <div class="land-share__actions">
             <input id="landing-share-url" type="url" readonly value="https://llt-english.com/?utm_source=friend&amp;utm_medium=share&amp;utm_campaign=first_learners" spellcheck="false">
-            <button id="landing-share-copy" class="land-btn land-btn--accent" type="button">Скопировать ссылку</button>
+            <button id="landing-share-copy" class="land-btn land-btn--accent" type="button">{{ _("Скопировать ссылку") }}</button>
         </div>
-        <p id="landing-share-status" class="land-preview__note" role="status" aria-live="polite">Можно также выделить ссылку и скопировать её вручную.</p>
+        <p id="landing-share-status" class="land-preview__note" role="status" aria-live="polite">{{ _("Можно также выделить ссылку и скопировать её вручную.") }}</p>
     </section>
 
     <!-- FAQ -->
     <section class="land-faq land-anim land-anim--d7" style="margin-bottom: 3rem;">
-        <h2 class="land-section__title">Частые вопросы</h2>
-        <p class="land-section__subtitle">Ответы на самые популярные вопросы о платформе</p>
+        <h2 class="land-section__title">{{ _("Частые вопросы") }}</h2>
+        <p class="land-section__subtitle">{{ _("Ответы на самые популярные вопросы о платформе") }}</p>
 
         <div class="land-faq__list" style="max-width: 700px; margin: 0 auto;">
             {% set faq_items = [
-                ("Платформа бесплатная?", "Да, LLT English полностью бесплатна. Все уроки, карточки, книги и грамматика доступны без ограничений."),
-                ("Какой уровень английского нужен для начала?", "Начать можно с уровня A1. Программа проведёт вас от базовой грамматики и первых фраз к уверенному владению английским."),
-                ("Сколько времени нужно заниматься в день?", "Рекомендуем 15-20 минут в день. Система сама подберёт план: урок, повторение слов и грамматику."),
-                ("Как работает система повторения слов?", "Мы используем алгоритм SM-2 (как в Anki). Система рассчитывает оптимальный момент для повторения каждого слова, чтобы оно запомнилось надолго."),
-                ("Можно ли учиться с телефона?", "Да, платформа адаптирована для мобильных устройств. Также есть Telegram-бот для повторения слов и отслеживания прогресса."),
-                ("Есть ли грамматика?", "Да, Grammar Lab включает теорию и упражнения по всем темам от A1 до C1. Каждая тема — с примерами, правилами и практикой."),
-                ("Что такое уровни CEFR?", "CEFR — это международная шкала владения языком: A1-A2 (начальный), B1-B2 (средний), C1 (продвинутый). Программа построена по этой шкале."),
-                ("Как отслеживать свой прогресс?", "На дашборде видна вся статистика: пройденные уроки, изученные слова, стрик дней, достижения и рейтинг.")
+                (_("Платформа бесплатная?"), _("Да, LLT English полностью бесплатна. Все уроки, карточки, книги и грамматика доступны без ограничений.")),
+                (_("Какой уровень английского нужен для начала?"), _("Начать можно с уровня A1. Программа проведёт вас от базовой грамматики и первых фраз к уверенному владению английским.")),
+                (_("Сколько времени нужно заниматься в день?"), _("Рекомендуем 15-20 минут в день. Система сама подберёт план: урок, повторение слов и грамматику.")),
+                (_("Как работает система повторения слов?"), _("Мы используем алгоритм SM-2 (как в Anki). Система рассчитывает оптимальный момент для повторения каждого слова, чтобы оно запомнилось надолго.")),
+                (_("Можно ли учиться с телефона?"), _("Да, платформа адаптирована для мобильных устройств. Также есть Telegram-бот для повторения слов и отслеживания прогресса.")),
+                (_("Есть ли грамматика?"), _("Да, Grammar Lab включает теорию и упражнения по всем темам от A1 до C1. Каждая тема — с примерами, правилами и практикой.")),
+                (_("Что такое уровни CEFR?"), _("CEFR — это международная шкала владения языком: A1-A2 (начальный), B1-B2 (средний), C1 (продвинутый). Программа построена по этой шкале.")),
+                (_("Как отслеживать свой прогресс?"), _("На дашборде видна вся статистика: пройденные уроки, изученные слова, стрик дней, достижения и рейтинг."))
             ] %}
 
             {% for question, answer in faq_items %}
@@ -293,7 +302,7 @@
     <!-- Word of the Day -->
     {% if word_of_day %}
     <section class="land-wotd land-anim land-anim--d7" style="margin-bottom: 3rem;">
-        <h2 class="land-section__title">Слово дня</h2>
+        <h2 class="land-section__title">{{ _("Слово дня") }}</h2>
         <div class="land-wod" >
             <div class="land-wod__term" >{{ word_of_day.english_word }}</div>
             {% if word_of_day.russian_word %}<div class="land-wod__translation" >{{ word_of_day.russian_word }}</div>{% endif %}
@@ -305,12 +314,12 @@
             {% if word_of_day.get_download and word_of_day.listening %}
             <button class="land-audio-btn" data-audio-url="{{ url_for('static', filename='audio/' + word_of_day.listening|audio_filename) }}"  >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 010 7.07"/></svg>
-                Послушать
+                {{ _("Послушать") }}
             </button>
             {% endif %}
             <div>
                 <a rel="nofollow" href="{{ url_for('auth.register') }}" class="land-wod-cta"  >
-                    Учить больше слов
+                    {{ _("Учить больше слов") }}
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                 </a>
             </div>
@@ -319,36 +328,30 @@
     {% endif %}
 
     <section id="google-integration" class="land-google" aria-labelledby="google-integration-title">
-        <h2 id="google-integration-title" class="land-section__title">LLT English и сервисы Google</h2>
-        <p>В приложении можно по желанию войти через Google, чтобы создать или открыть свой учебный аккаунт.
-            Для входа используются идентификатор Google-аккаунта и подтверждённый адрес почты.
-            Администратор сайта может отдельно подключить Google Search Console только для чтения статистики
-            поиска и улучшения учебных страниц. Учащимся этот доступ предоставлять не требуется.</p>
-        <p>Ознакомиться с описанием платформы и попробовать пример задания на этой странице можно без входа.
-            Подробнее об использовании, хранении и удалении данных Google —
-            в <a href="{{ url_for('legal.privacy', _anchor='google-data') }}">политике конфиденциальности LLT English</a>.
-            По вопросам о приложении доступна <a href="{{ url_for('legal.mobile_support') }}">поддержка</a>.</p>
+        <h2 id="google-integration-title" class="land-section__title">{{ _("LLT English и сервисы Google") }}</h2>
+        <p>{{ _("В приложении можно по желанию войти через Google, чтобы создать или открыть свой учебный аккаунт.\n            Для входа используются идентификатор Google-аккаунта и подтверждённый адрес почты.\n            Администратор сайта может отдельно подключить Google Search Console только для чтения статистики\n            поиска и улучшения учебных страниц. Учащимся этот доступ предоставлять не требуется.") }}</p>
+        <p>{{ _("Ознакомиться с описанием платформы и попробовать пример задания на этой странице можно без входа.\n            Подробнее об использовании, хранении и удалении данных Google —\n            в") }} <a href="{{ url_for('legal.privacy', _anchor='google-data') }}">{{ _("политике конфиденциальности LLT English") }}</a>{{ _(".\n            По вопросам о приложении доступна") }} <a href="{{ url_for('legal.mobile_support') }}">{{ _("поддержка") }}</a>.</p>
     </section>
 
     <!-- Bottom CTA -->
     <section class="land-cta land-anim land-anim--d7">
         <div class="land-cta__circle land-cta__circle--1"></div>
         <div class="land-cta__circle land-cta__circle--2"></div>
-        <h2 class="land-cta__title">Начните учить английский прямо сейчас</h2>
-        <p class="land-cta__desc">Бесплатная регистрация. Без ограничений по времени.</p>
+        <h2 class="land-cta__title">{{ _("Начните учить английский прямо сейчас") }}</h2>
+        <p class="land-cta__desc">{{ _("Бесплатная регистрация. Без ограничений по времени.") }}</p>
         {% if current_user.is_authenticated %}
         <a href="{{ url_for('grammar_lab.topics') }}" class="land-btn land-btn--primary">
             <svg class="land-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12h14M12 5l7 7-7 7"/>
             </svg>
-            Открыть Grammar Lab
+            {{ _("Открыть Grammar Lab") }}
         </a>
         {% else %}
         <a rel="nofollow" href="{{ url_for('auth.register') }}" class="land-btn land-btn--primary">
             <svg class="land-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12h14M12 5l7 7-7 7"/>
             </svg>
-            Начать бесплатно
+            {{ _("Начать бесплатно") }}
         </a>
         {% endif %}
     </section>

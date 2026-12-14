@@ -1,18 +1,18 @@
 {% extends 'account/_layout.html' %}
-{% from 'feedback/_account_labels.html' import category_labels, status_labels %}
+{% from 'feedback/_account_labels.html' import category_labels, status_labels with context %}
 {% set account_section = 'feedback' %}
-{% set account_page_title = 'Обращение #' ~ feedback.id %}
+{% set account_page_title = _("Обращение #") ~ feedback.id %}
 
 {% block account_back %}
 <a href="{{ url_for('feedback.my_feedback_list') }}" class="acct-back">
-    <i class="fas fa-arrow-left fa-fw" aria-hidden="true"></i> Все обращения
+    <i class="fas fa-arrow-left fa-fw" aria-hidden="true"></i> {{ _("Все обращения") }}
 </a>
 {% endblock %}
 {% block account_action %}
 {% if has_unread %}
 <form method="post" action="{{ url_for('feedback.thread_mark_read', feedback_id=feedback.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit" class="acct-button">Отметить прочитанным</button>
+    <button type="submit" class="acct-button">{{ _("Отметить прочитанным") }}</button>
 </form>
 {% endif %}
 {% endblock %}
@@ -23,35 +23,35 @@
         <h2>{{ category_labels.get(feedback.category, feedback.category) }}</h2>
         <span class="acct-badge">{{ status_labels.get(feedback.status, feedback.status) }}</span>
     </div>
-    <small>{{ feedback.created_at.strftime('%d.%m.%Y %H:%M') }}</small>
+    <small>{{ feedback.created_at|local_datetime }}</small>
     <p class="acct-prewrap">{{ feedback.message }}</p>
     {% if feedback.screenshot_path %}
         {% set screenshot = url_for('feedback.serve_screenshot', rel_path=feedback.screenshot_path|replace('feedback/', '')) %}
         <a href="{{ screenshot }}" target="_blank" rel="noopener">
-            <img class="acct-screenshot" src="{{ screenshot }}" alt="Скриншот">
+            <img class="acct-screenshot" src="{{ screenshot }}" alt="{{ _("Скриншот")|forceescape }}">
         </a>
     {% endif %}
 </section>
 {% for reply in replies %}
 <section class="acct-card">
     <div class="acct-row acct-spread">
-        <h2>{{ 'Команда' if reply.is_admin else 'Вы' }}</h2>
-        <small>{{ reply.created_at.strftime('%d.%m.%Y %H:%M') }}</small>
+        <h2>{{ _("Команда") if reply.is_admin else _("Вы") }}</h2>
+        <small>{{ reply.created_at|local_datetime }}</small>
     </div>
     <p class="acct-prewrap">{{ reply.body }}</p>
 </section>
 {% endfor %}
 <section class="acct-card">
-    <h2><label for="user-reply-body">Ваш ответ</label></h2>
+    <h2><label for="user-reply-body">{{ _("Ваш ответ") }}</label></h2>
     <form class="acct-form" id="user-reply-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="acct-field">
             <textarea name="body" id="user-reply-body" class="acct-input" rows="3" maxlength="4000" required
                       aria-describedby="user-reply-error"
-                      placeholder="{{ 'Если проблема осталась, напишите сюда — обращение переоткроется.' if feedback.status == 'resolved' else 'Дополнительная информация, уточнение или ответ команде…' }}"></textarea>
+                      placeholder="{{ _("Если проблема осталась, напишите сюда — обращение переоткроется.") if feedback.status == 'resolved' else _("Дополнительная информация, уточнение или ответ команде…")|forceescape }}"></textarea>
             <div id="user-reply-error" role="alert" hidden></div>
         </div>
-        <button type="submit" id="user-reply-submit" class="acct-button acct-button--primary">Отправить</button>
+        <button type="submit" id="user-reply-submit" class="acct-button acct-button--primary">{{ _("Отправить") }}</button>
     </form>
 </section>
 <script nonce="{{ csp_nonce }}">window.FEEDBACK_REPLY_URL = {{ url_for('feedback.submit_user_reply', feedback_id=feedback.id) | tojson }};</script>

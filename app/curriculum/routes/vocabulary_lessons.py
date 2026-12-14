@@ -5,12 +5,14 @@ import random
 from pathlib import Path
 
 import bleach
+from flask_babel import gettext
 from flask import Response, current_app, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
 from sqlalchemy.orm import joinedload
 
-from app.curriculum.localizations import learner_lesson
+from app.curriculum.lesson_preview import is_admin_lesson_preview
+from app.curriculum.localizations import BASE_LOCALE, learner_lesson, lesson_locale
 from app.curriculum.models import (
     LessonProgress,
     Lessons,
@@ -26,6 +28,7 @@ from app.curriculum.routes.lessons import (
     _process_reading_submission,
     clear_lesson_retry,
     is_lesson_retry_requested,
+    learner_page_progress,
     lessons_bp,
     maybe_reset_lesson_progress,
     retry_display_progress,
@@ -205,15 +208,13 @@ def render_vocabulary_lesson(lesson):
     if lesson.type not in ['vocabulary', 'flashcards']:
         abort(400, "This is not a vocabulary lesson")
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     display_progress = retry_display_progress(progress)
     if display_progress and display_progress.status == 'completed':
         return _render_completed_vocabulary(lesson, progress)
     words = []
+    russian_lesson = lesson_locale(lesson) == BASE_LOCALE
 
     try:
         is_valid, error_msg, cleaned_content = LessonContentValidator.validate(
@@ -222,12 +223,12 @@ def render_vocabulary_lesson(lesson):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid vocabulary content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid vocabulary content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if isinstance(cleaned_content, dict):
@@ -274,15 +275,15 @@ def render_vocabulary_lesson(lesson):
 
             if word:
                 user_word = user_words_dict.get(word.id)
-                collocations = collocations_by_word.get(word.id, [])
-                cultural_notes = cultural_notes_by_word.get(word.id, [])
+                collocations = collocations_by_word.get(word.id, []) if russian_lesson else []
+                cultural_notes = cultural_notes_by_word.get(word.id, []) if russian_lesson else []
                 word_dict = {
                     'id': word.id,
                     'studied': word.id in studied,
                     'term_key': english_word.strip().lower(),
                     'english': sanitize_html(word.english_word),
-                    'russian': sanitize_html(_lesson_russian(word_data, word)),
-                    'pronunciation': word_data.get('pronunciation', ''),
+                    'russian': sanitize_html(_lesson_russian(word_data, word if russian_lesson else None)),
+                    'pronunciation': word_data.get('pronunciation', '') if russian_lesson else '',
                     'ipa_transcription': word.ipa_transcription or '',
                     'example': sanitize_html(word_data.get('example', '')),
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
@@ -301,7 +302,7 @@ def render_vocabulary_lesson(lesson):
                     'synonyms': _clean_word_list(word.synonyms),
                     'antonyms': _clean_word_list(word.antonyms),
                     'frequency_band': word.frequency_band,
-                    'etymology': bleach.clean(word.etymology or '', tags=[], strip=True),
+                    'etymology': bleach.clean(word.etymology or '', tags=[], strip=True) if russian_lesson else '',
                     'annotation': annotations.get(word.id, ''),
                     'examples': [
                         {
@@ -320,7 +321,7 @@ def render_vocabulary_lesson(lesson):
                     'term_key': english_word.strip().lower(),
                     'english': sanitize_html(english_word),
                     'russian': sanitize_html(russian_word),
-                    'pronunciation': word_data.get('pronunciation', ''),
+                    'pronunciation': word_data.get('pronunciation', '') if russian_lesson else '',
                     'ipa_transcription': '',
                     'example': sanitize_html(word_data.get('example', '')),
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
@@ -401,7 +402,7 @@ def vocabulary_result(lesson_id: int) -> Response | tuple[Response, int]:
     response.cache_control.no_store = True
     return response
 
-def render_matching_lesson(lesson):
+def render_matching_lesson(lesson: Lessons) -> str | Response:
     """Рендер matching урока"""
     if lesson.type != 'matching':
         abort(400, "This is not a matching lesson")
@@ -413,31 +414,35 @@ def render_matching_lesson(lesson):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid matching content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid matching content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
-    for pair in cleaned_content['pairs']:
-        pair['left'] = sanitize_html(pair['left'])
-        pair['right'] = sanitize_html(pair['right'])
+    pairs = cleaned_content['pairs']
+    for pair in pairs:
+        pair['left'] = sanitize_html(pair.get('left') or pair['english'])
+        pair['right'] = sanitize_html(pair.get('right') or pair['russian'])
         if 'hint' in pair:
             pair['hint'] = sanitize_html(pair['hint'])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
-
+    progress = learner_page_progress(lesson.id)
     next_lesson = get_next_lesson(lesson.id)
+    preview_words = None
+    if is_admin_lesson_preview():
+        preview_words = [
+            {'id': index, 'word': pair['left'], 'translation': pair['right'], 'explanation': pair.get('hint')}
+            for index, pair in enumerate(pairs)
+        ]
 
     return render_template(
         'curriculum/lessons/matching.html',
         lesson=lesson,
-        pairs=cleaned_content['pairs'],
+        pairs=pairs,
+        preview_words=preview_words,
         settings=cleaned_content,
         progress=retry_display_progress(progress),
         next_lesson=next_lesson
@@ -500,12 +505,12 @@ def render_text_lesson(lesson):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid text content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid text content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     text_content = cleaned_content.get('content', cleaned_content.get('text', ''))
@@ -534,10 +539,7 @@ def render_text_lesson(lesson):
                     for ans in question['alternative_answers']
                 ]
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
+    progress = learner_page_progress(lesson.id)
 
     next_lesson = get_next_lesson(lesson.id)
 
@@ -549,12 +551,12 @@ def render_text_lesson(lesson):
         if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return jsonify(result), (200 if result.get('success') else 400)
         if not result.get('success'):
-            flash(result.get('message') or 'Ответьте на все вопросы, чтобы завершить урок.', 'error')
+            flash(result.get('message') or gettext('Ответьте на все вопросы, чтобы завершить урок.'), 'error')
             return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id,
                                     ui=request.args.get('ui'), slot=request.args.get('slot'),
                                     **{'from': request.args.get('from')}))
 
-        flash('Урок отмечен как прочитанный!', 'success')
+        flash(gettext('Урок отмечен как прочитанный!'), 'success')
         return redirect(f'/learn/{lesson.id}/')
 
     book = None
@@ -606,6 +608,7 @@ def vocabulary_lesson(lesson_id):
         return _render_completed_vocabulary(lesson, progress)
 
     words = []
+    russian_lesson = lesson_locale(lesson) == BASE_LOCALE
 
     try:
         is_valid, error_msg, cleaned_content = LessonContentValidator.validate(
@@ -614,12 +617,12 @@ def vocabulary_lesson(lesson_id):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid vocabulary content for lesson {lesson_id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid vocabulary content for lesson {lesson_id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     logger.info(f"Lesson {lesson_id} cleaned_content type: {type(cleaned_content)}")
@@ -681,8 +684,8 @@ def vocabulary_lesson(lesson_id):
                     'studied': word.id in studied,
                     'term_key': english_word.strip().lower(),
                     'english': sanitize_html(word.english_word),
-                    'russian': sanitize_html(_lesson_russian(word_data, word)),
-                    'pronunciation': word_data.get('pronunciation', ''),
+                    'russian': sanitize_html(_lesson_russian(word_data, word if russian_lesson else None)),
+                    'pronunciation': word_data.get('pronunciation', '') if russian_lesson else '',
                     'ipa_transcription': word.ipa_transcription or '',
                     'example': sanitize_html(word_data.get('example', '')),
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
@@ -701,7 +704,7 @@ def vocabulary_lesson(lesson_id):
                     'synonyms': _clean_word_list(word.synonyms),
                     'antonyms': _clean_word_list(word.antonyms),
                     'frequency_band': word.frequency_band,
-                    'etymology': bleach.clean(word.etymology or '', tags=[], strip=True),
+                    'etymology': bleach.clean(word.etymology or '', tags=[], strip=True) if russian_lesson else '',
                     'annotation': annotations.get(word.id, ''),
                     'examples': [
                         {
@@ -721,7 +724,7 @@ def vocabulary_lesson(lesson_id):
                     'term_key': english_word.strip().lower(),
                     'english': sanitize_html(english_word),
                     'russian': sanitize_html(russian_word),
-                    'pronunciation': word_data.get('pronunciation', ''),
+                    'pronunciation': word_data.get('pronunciation', '') if russian_lesson else '',
                     'ipa_transcription': '',
                     'example': sanitize_html(word_data.get('example', '')),
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
@@ -776,12 +779,12 @@ def matching_lesson(lesson_id):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid matching content for lesson {lesson_id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid matching content for lesson {lesson_id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     for pair in cleaned_content['pairs']:
@@ -838,12 +841,12 @@ def listening_immersion_lesson(lesson_id):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid listening_immersion content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid listening_immersion content for lesson {lesson.id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     text_content = cleaned_content.get('content', cleaned_content.get('text', ''))
@@ -866,12 +869,9 @@ def listening_immersion_lesson(lesson_id):
     if 'instruction' in cleaned_content:
         cleaned_content['instruction'] = sanitize_html(cleaned_content['instruction'])
 
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id,
-    ).first()
+    progress = learner_page_progress(lesson.id)
     maybe_reset_lesson_progress(progress)
-    if not progress:
+    if not progress and not is_admin_lesson_preview():
         try:
             from datetime import UTC, datetime
             progress = LessonProgress(
@@ -966,12 +966,12 @@ def text_lesson(lesson_id):
     except ValidationError as e:
         error_msg = str(e.messages)
         logger.error(f"Invalid text content for lesson {lesson_id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     if not is_valid:
         logger.error(f"Invalid text content for lesson {lesson_id}: {error_msg}")
-        flash('Ошибка в содержимом урока', 'error')
+        flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
     text_content = cleaned_content.get('content', cleaned_content.get('text', ''))
@@ -1016,12 +1016,12 @@ def text_lesson(lesson_id):
         if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return jsonify(result), (200 if result.get('success') else 400)
         if not result.get('success'):
-            flash(result.get('message') or 'Ответьте на все вопросы, чтобы завершить урок.', 'error')
+            flash(result.get('message') or gettext('Ответьте на все вопросы, чтобы завершить урок.'), 'error')
             return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id,
                                     ui=request.args.get('ui'), slot=request.args.get('slot'),
                                     **{'from': request.args.get('from')}))
 
-        flash('Урок отмечен как прочитанный!', 'success')
+        flash(gettext('Урок отмечен как прочитанный!'), 'success')
         return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id,
                                 ui=request.args.get('ui'), slot=request.args.get('slot'),
                                 **{'from': request.args.get('from')}))

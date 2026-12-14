@@ -19,6 +19,10 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app import csrf
 from app.api.book_policy import app_store_book_error, app_store_request, book_policy_endpoint
 from app.api.errors import api_error
+from app.words.translations import (
+    BASE_LOCALE,
+    learner_word_locale, word_examples, word_translation, word_translation_rows,
+)
 from app.books.models import Bookmark, Chapter
 from app.study.models import UserWord
 from app.utils.db import db
@@ -475,18 +479,21 @@ def api_translate():
                     CollectionWords.english_word.in_(word_variants)
                 ).first()
 
-        if word_entry and word_entry.russian_word:
+        locale = learner_word_locale(current_user.id)
+        translation = word_translation(word_entry, locale) if word_entry else None
+        if word_entry and translation:
+            row = word_translation_rows([word_entry.id], locale).get(word_entry.id)
             return jsonify({
                 'success': True,
-                'translation': word_entry.russian_word,
+                'translation': translation,
                 'word': word,
                 'word_id': word_entry.id,
-                'sentences': word_entry.sentences or ''
+                'sentences': word_examples(word_entry, locale, row) or ''
             })
         else:
             return jsonify({
                 'success': True,
-                'translation': 'Перевод не найден',
+                'translation': 'Перевод не найден' if locale == BASE_LOCALE else None,
                 'word': word,
                 'word_id': None
             })
@@ -693,6 +700,14 @@ def get_word_translation(word):
             break
 
     # Возвращаем перевод с дополнительной информацией о форме слова, если она есть
+    locale = learner_word_locale(current_user.id)
+    if locale != BASE_LOCALE and word_entry is not None:
+        translation = word_translation(word_entry, locale)
+        if translation:
+            return jsonify(word=original_word, translation=translation, in_dictionary=True, id=word_entry.id,
+                           status=current_user.get_word_status(word_entry.id),
+                           already_in_learning=_already_in_learning(word_entry.id))
+        word_entry = None
     if word_entry:
         # Получаем статус слова для пользователя
         status = current_user.get_word_status(word_entry.id)

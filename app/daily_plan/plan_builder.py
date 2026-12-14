@@ -111,12 +111,15 @@ def build_required_snapshot(
         if anchored_completed_lesson
         else curriculum_lessons[1:]
     )
-    srs_item = _srs_item_dict(user_id, db, as_deck_quiz=first_is_card)
+    from app.curriculum.explanation_settings import user_locale
+
+    russian = user_locale(user_id, db) == 'ru'
+    srs_item = _srs_item_dict(user_id, db, as_deck_quiz=first_is_card and russian)
     from app.daily_plan.learning_journey import is_a1_lesson
 
     # A1 reading is already part of the module's curriculum, not another
     # mandatory daily book/text. Existing frozen snapshots are left intact.
-    reading_item = None if is_a1_lesson(first_lesson) else _reading_item_dict(user_id, db)
+    reading_item = None if not russian or is_a1_lesson(first_lesson) else _reading_item_dict(user_id, db)
 
     final_test_candidates = (
         remaining_curriculum_lessons
@@ -146,7 +149,7 @@ def build_required_snapshot(
         if reading_item is not None:
             items.append(reading_item)
 
-        prep_item = _grammar_prep_item_dict(db, final_test_lesson)
+        prep_item = _grammar_prep_item_dict(db, final_test_lesson) if russian else None
         if prep_item is not None:
             items.append(prep_item)
 
@@ -162,7 +165,7 @@ def build_required_snapshot(
 
     for lesson in remaining_curriculum_lessons:
         if final_test_lesson is not None and lesson.id == final_test_lesson.id:
-            prep_item = _grammar_prep_item_dict(db, final_test_lesson)
+            prep_item = _grammar_prep_item_dict(db, final_test_lesson) if russian else None
             if prep_item is not None:
                 items.append(prep_item)
         items.append(_curriculum_item_dict(
@@ -207,7 +210,9 @@ def _ensure_minimum_items(user_id: int, db: Any, items: list[dict[str, Any]]) ->
         return items
     from app.daily_plan.learning_journey import is_a1_learner
 
-    if is_a1_learner(user_id, db):
+    from app.curriculum.explanation_settings import user_locale
+
+    if user_locale(user_id, db) != 'ru' or is_a1_learner(user_id, db):
         return items
     filler = _minimum_filler_item_dict(user_id, db)
     if filler is None or any(it.get('id') == filler.get('id') for it in items):

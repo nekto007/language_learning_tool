@@ -11,13 +11,13 @@
 {% endblock %}
 
 {% if text_content and text_content.is_listening_immersion %}
-  {% set instruction_text = lesson_text(lesson, _('Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё раз. Перевод откройте, только если что-то осталось непонятным.'), 'Listen to the dialogue first. Then open the transcript and listen again. Open the meaning guide if you need it.') %}
+  {% set instruction_text = _("Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё раз. Перевод откройте, только если что-то осталось непонятным.") %}
   {% set block_description = _('Развитие навыков восприятия речи на слух') %}
 {% else %}
   {% if is_advanced %}
-    {% set instruction_text = lesson_text(lesson, _('Внимательно прочитайте текст. Нажимайте на незнакомые слова для перевода.'), 'Read the text carefully. Tap unfamiliar words to look them up.') %}
+    {% set instruction_text = _("Внимательно прочитайте текст. Нажимайте на незнакомые слова для перевода.") %}
   {% else %}
-    {% set instruction_text = lesson_text(lesson, _('Внимательно прочитайте текст. Вы можете использовать встроенный словарь для незнакомых слов.'), 'Read the text carefully. Use the built-in dictionary for unfamiliar words.') %}
+    {% set instruction_text = _("Внимательно прочитайте текст. Вы можете использовать встроенный словарь для незнакомых слов.") %}
   {% endif %}
   {% set block_description = _('Развитие навыков чтения и понимания текста') %}
 {% endif %}
@@ -35,7 +35,7 @@
 <div class="text-lesson"{% if reading_passage %} data-reading-lesson{% endif %}>
   {% set source = (lesson.content.get('audio_url') or lesson.content.get('audio'))|course_audio_src if lesson.content is mapping else none %}
   {% if source and not reading_passage %}
-    <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать текст') }}"></audio>
+    <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать текст')|forceescape }}"></audio>
   {% endif %}
   <!-- Информация о тексте -->
   {% if text_content %}
@@ -77,12 +77,12 @@
   {% if text_content and text_content.audio %}
     <div class="listening-audio-player-card">
       <h3>
-        <i class="fas fa-headphones"></i> {{ text_content.title or lesson_text(lesson, _('Прослушайте диалог'), 'Listen to the dialogue') }}
+        <i class="fas fa-headphones"></i> {{ text_content.title or _("Прослушайте диалог") }}
       </h3>
       {% set audio_file = text_content.audio.replace('[sound:', '').replace(']', '') if '[sound:' in text_content.audio else text_content.audio %}
       <audio id="listening-audio" controls class="w-100 audio-player-rounded">
         <source src="{{ url_for('static', filename='audio/' + audio_file) }}" type="audio/mpeg">
-        Ваш браузер не поддерживает аудио элемент.
+        {{ _("Ваш браузер не поддерживает аудио элемент.") }}
       </audio>
       <div class="audio-speed-controls" id="audio-speed-controls">
         <span class="audio-speed-label">{{ _('Скорость:') }}</span>
@@ -92,7 +92,7 @@
         <button class="audio-speed-btn" data-speed="1.5" data-action="set-audio-speed">1.5×</button>
       </div>
       <p>
-        <i class="fas fa-info-circle"></i> Прослушайте несколько раз для лучшего запоминания
+        <i class="fas fa-info-circle"></i> {{ _("Прослушайте несколько раз для лучшего запоминания") }}
       </p>
     </div>
   {% endif %}
@@ -182,7 +182,7 @@
                           type="button"
                           data-action="toggle-line-translation"
                           aria-expanded="false"
-                          title="{{ _('Показать перевод') }}">
+                          title="{{ _('Показать перевод')|forceescape }}">
                     <i class="fas fa-language" aria-hidden="true"></i>
                     <span>{{ _('Перевод') }}</span>
                   </button>
@@ -244,7 +244,7 @@
               <!-- Русский перевод — скрыт по умолчанию, открывается отдельной кнопкой -->
               <div class="listening-content-block translation mt-4 listening-translation-block" id="listening-translation-block" hidden>
                 <h4 class="listening-section-header translation">
-                  <i class="fas fa-language"></i> Перевод
+                  <i class="fas fa-language"></i> {{ _("Перевод") }}
                 </h4>
                 <div class="listening-content-text">{{ text_content.translation }}</div>
               </div>
@@ -252,7 +252,7 @@
               <!-- Инструкция для продвинутого уровня -->
               <div class="listening-instruction-box warning">
                 <p>
-                  <i class="fas fa-star"></i> <strong>{{ level_code }}:</strong> Нажимайте на незнакомые слова для перевода. Постарайтесь понять содержание из контекста.
+                  <i class="fas fa-star"></i> <strong>{{ level_code }}:</strong> {{ _("Нажимайте на незнакомые слова для перевода. Постарайтесь понять содержание из контекста.") }}
                 </p>
               </div>
             {% endif %}
@@ -271,7 +271,7 @@
               <!-- Русский перевод — скрыт по умолчанию -->
               <div class="listening-content-block translation listening-translation-block" id="listening-translation-block" hidden>
                 <h4 class="listening-section-header translation">
-                  <i class="fas fa-language"></i> Перевод
+                  <i class="fas fa-language"></i> {{ _("Перевод") }}
                 </h4>
                 <div class="listening-content-text">{{ text_content.translation }}</div>
               </div>
@@ -288,9 +288,9 @@
               <div class="listening-instruction-box warning">
                 <p>
                   {% if is_advanced %}
-                    <i class="fas fa-star"></i> <strong>{{ level_code }}:</strong> Нажимайте на незнакомые слова для перевода. Постарайтесь понять содержание из контекста.
+                    <i class="fas fa-star"></i> <strong>{{ level_code }}:</strong> {{ _("Нажимайте на незнакомые слова для перевода. Постарайтесь понять содержание из контекста.") }}
                   {% else %}
-                    <i class="fas fa-star"></i> <strong>Продвинутый уровень:</strong> Прослушайте диалог и постарайтесь понять содержание. При необходимости можете обратиться к тексту.
+                    <i class="fas fa-star"></i> <strong>{{ _("Продвинутый уровень:") }}</strong> {{ _("Прослушайте диалог и постарайтесь понять содержание. При необходимости можете обратиться к тексту.") }}
                   {% endif %}
                 </p>
               </div>
@@ -301,7 +301,7 @@
           {% if text_content.instruction %}
             <div class="listening-instruction-box tip mt-3">
               <p>
-                <i class="fas fa-lightbulb"></i> <strong>{{ lesson_text(lesson, 'Совет:', 'Tip:') }}</strong> {{ text_content.instruction }}
+                <i class="fas fa-lightbulb"></i> <strong>{{ _("Совет:") }}</strong> {{ text_content.instruction }}
               </p>
             </div>
           {% endif %}
@@ -316,7 +316,7 @@
                 <div class="sentence-replay-item">
                   <button class="sentence-replay-btn"
                           data-action="replay-sentence" data-start-time="{{ sentence.start_time }}" data-end-time="{{ sentence.end_time }}"
-                          title="{{ _('Воспроизвести фразу') }}">
+                          title="{{ _('Воспроизвести фразу')|forceescape }}">
                     <i class="fas fa-redo-alt"></i>
                   </button>
                   <span class="sentence-replay-text">{{ sentence.text }}</span>
@@ -364,7 +364,7 @@
         <div class="vocab-search">
           <input type="text"
                  id="vocab-search"
-                 placeholder="{{ _('Поиск слова...') }}"
+                 placeholder="{{ _('Поиск слова...')|forceescape }}"
                  onkeyup="filterVocabulary()">
         </div>
         <div class="vocab-grid" id="vocab-grid">
@@ -437,7 +437,7 @@
                  answer «false» — 112 unanswerable questions (lesson audit
                  2026-09-05, B6). Click a word, then its translation. #}
               <div class="rd-match" id="rd-match-{{ question_index }}" data-total="{{ question.pairs|length }}">
-                <div class="rd-match__col" role="group" aria-label="{{ _('Слова') }}">
+                <div class="rd-match__col" role="group" aria-label="{{ _('Слова')|forceescape }}">
                   {% for pair in question.pairs %}
                     <button type="button" class="answer-option-btn rd-match__btn" aria-pressed="false"
                             data-action="match-left" data-question-index="{{ question_index }}"
@@ -446,7 +446,7 @@
                     </button>
                   {% endfor %}
                 </div>
-                <div class="rd-match__col" role="group" aria-label="{{ _('Перевод') }}">
+                <div class="rd-match__col" role="group" aria-label="{{ _('Перевод')|forceescape }}">
                   {% set _right_order = question.right_order or (range(question.pairs|length)|list) %}
                   {% for pair_id in _right_order %}
                     {% set pair = question.pairs[pair_id] %}
@@ -463,7 +463,7 @@
               <div class="answer-input-wrapper">
                 <input type="text"
                        class="answer-input"
-                       placeholder="{{ lesson_text(lesson, _('Введите ваш ответ...'), 'Enter your answer...') }}"
+                       placeholder="{{ _("Введите ваш ответ...")|forceescape }}"
                        data-question-index="{{ question_index }}">
                 <button type="button" class="check-answer-btn" data-action="check-answer" data-question-index="{{ question_index }}">
                   <i class="fas fa-check"></i>
@@ -489,11 +489,11 @@
       <div class="listening-completion-gate" id="listening-completion-gate">
         <label class="listening-attentive-check listening-attentive-check--locked" id="listening-attentive-label">
           <input type="checkbox" id="listening-attentive-checkbox" disabled>
-          <span>{{ lesson_text(lesson, _('Я прослушал(а) диалог минимум 2 раза'), 'I listened to the dialogue at least twice') }}</span>
+          <span>{{ _("Я прослушал(а) диалог минимум 2 раза") }}</span>
         </label>
         <p class="listening-gate-hint" id="listening-gate-hint">
           <i class="fas fa-lock"></i>
-          {{ lesson_text(lesson, _('Запустите плеер и прослушайте не меньше половины диалога — после этого чекбокс станет доступен.'), 'Play the recording and listen to at least half the dialogue to unlock the checkbox.') }}
+          {{ _("Запустите плеер и прослушайте не меньше половины диалога — после этого чекбокс станет доступен.") }}
         </p>
       </div>
     {% endif %}
@@ -538,7 +538,7 @@
   <div class="vocab-tooltip__inner">
     <div class="vocab-tooltip__header">
       <span class="vocab-tooltip__word" id="vocabTooltipWord"></span>
-      <button class="vocab-tooltip__close" id="vocabTooltipClose" aria-label="{{ _('Закрыть') }}">&times;</button>
+      <button class="vocab-tooltip__close" id="vocabTooltipClose" aria-label="{{ _('Закрыть')|forceescape }}">&times;</button>
     </div>
     <div class="vocab-tooltip__translation" id="vocabTooltipTranslation"></div>
   </div>
@@ -561,6 +561,7 @@ let hasScrolledToBottom = false;
 // visual state so users don't lose work.
 // =========================================================================
 const READING_LESSON_ID = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const READING_SAVED_STATE = {{ (progress.data | tojson) if (progress and progress.data) else '{}' }};
 // In-memory map: {questionIndex: {value, type, correct}}.
 const _readingAnswers = (READING_SAVED_STATE && READING_SAVED_STATE.reading_answers) || {};
@@ -791,7 +792,7 @@ async function _serverCheckReading(questionIndex, value) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + READING_LESSON_ID + '/check-item', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrf},
       body: JSON.stringify({index: questionIndex, answer: value}),
     });
     if (!r.ok) return null;
@@ -1078,7 +1079,7 @@ function initReadingProgress() {
     const hintText = document.getElementById('completion-hint-text');
     if (hintText && hasQuestions && !canComplete && !isListeningImmersion) {
       const remaining = totalQuestions - answeredQuestions;
-      hintText.textContent = 'Ответьте на оставшиеся вопросы (' + remaining + ' из ' + totalQuestions + ')';
+      hintText.textContent = {{ _("Ответьте на оставшиеся вопросы (")|tojson }} + remaining + " " + {{ _("из")|tojson }} + " " + totalQuestions + ')';
       completionHint.style.display = 'block';
     }
     if (canComplete) {
@@ -1146,7 +1147,7 @@ function initReadingProgress() {
         };
         const response = await window.LessonSave.request('/curriculum/api/lesson/' + READING_LESSON_ID + '/submit', {
           method: 'POST',
-          headers: {
+          headers: {'X-Lesson-Presentation': lessonPresentation,
             'Content-Type': 'application/json',
             'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
           },
@@ -1187,7 +1188,7 @@ function initReadingProgress() {
             if (errJson && errJson.error === 'answers_required') {
               const hint = document.getElementById('completion-hint');
               const hintText = document.getElementById('completion-hint-text');
-              if (hintText) hintText.textContent = errJson.message || 'Ответьте на все вопросы, чтобы завершить урок.';
+              if (hintText) hintText.textContent = errJson.message || {{ _("Ответьте на все вопросы, чтобы завершить урок.")|tojson }};
               if (hint) hint.style.display = 'block';
             }
           } catch (_) {}
@@ -1232,7 +1233,7 @@ function showCompletionResults() {
         <div class="stat-item">
           <i class="fas fa-clock"></i>
           <span>{{ _('Время чтения:') }}</span>
-          <strong>${minutes > 0 ? minutes + ' {{ _("мин") }} ' : ''}${seconds} {{ _("сек") }}</strong>
+          <strong>${minutes > 0 ? minutes + ' {{ pgettext("web", "мин") }} ' : ''}${seconds} {{ _("сек") }}</strong>
         </div>
     `;
   }
@@ -1327,7 +1328,7 @@ function restoreSavedAnswers() {
         const feedback = questionBlock.querySelector('.answer-feedback');
         if (feedback) {
           feedback.style.display = 'block';
-          feedback.innerHTML = '<i class="fas fa-check-circle"></i> Правильно!';
+          feedback.innerHTML = ("<i class=\"fas fa-check-circle\">" + "</i>" + (" " + {{ _("Правильно!")|tojson }}));
           feedback.className = 'answer-feedback correct';
         }
       }
@@ -1403,7 +1404,7 @@ function startAutoPlay() {
   }
 
   if (autoPlayState.audioElements.length === 0) {
-    alert('Нет доступных аудио для воспроизведения');
+    alert({{ _("Нет доступных аудио для воспроизведения")|tojson }});
     return;
   }
 
@@ -1465,7 +1466,7 @@ function playNextAudio() {
     if (autoPlayState.currentIndex >= autoPlayState.audioElements.length) {
       // Show completion message
       setTimeout(() => {
-        alert('✅ Воспроизведение завершено!');
+        alert({{ _("✅ Воспроизведение завершено!")|tojson }});
         stopAutoPlay();
       }, 500);
     }
@@ -1579,7 +1580,7 @@ function toggleTranscript() {
   const btn = document.getElementById('transcript-toggle-btn');
   if (!content) return;
   const nowHidden = content.classList.toggle('transcript--hidden');
-  if (label) label.textContent = nowHidden ? 'Показать текст' : 'Скрыть текст';
+  if (label) label.textContent = nowHidden ? {{ _("Показать текст")|tojson }} : {{ _("Скрыть текст")|tojson }};
   const icon = btn ? btn.querySelector('i') : null;
   if (icon) icon.className = nowHidden ? 'fas fa-eye' : 'fas fa-eye-slash';
   // Скрытие транскрипта прячет и блок перевода — он не должен жить отдельно.
@@ -1589,7 +1590,7 @@ function toggleTranscript() {
       trBlock.setAttribute('hidden', '');
       const trLabel = document.getElementById('listening-translation-toggle-label');
       const trBtn = document.getElementById('listening-translation-toggle-btn');
-      if (trLabel) trLabel.textContent = 'Показать перевод';
+      if (trLabel) trLabel.textContent = {{ _("Показать перевод")|tojson }};
       const trIcon = trBtn ? trBtn.querySelector('i') : null;
       if (trIcon) trIcon.className = 'fas fa-language';
     }
@@ -1608,7 +1609,7 @@ function toggleListeningTranslation() {
   const wasHidden = block.hasAttribute('hidden');
   if (wasHidden) {
     block.removeAttribute('hidden');
-    if (label) label.textContent = 'Скрыть перевод';
+    if (label) label.textContent = {{ _("Скрыть перевод")|tojson }};
     const icon = btn ? btn.querySelector('i') : null;
     if (icon) icon.className = 'fas fa-eye-slash';
     // Если транскрипт скрыт — открываем его заодно, иначе перевод повис в воздухе.
@@ -1618,7 +1619,7 @@ function toggleListeningTranslation() {
     }
   } else {
     block.setAttribute('hidden', '');
-    if (label) label.textContent = 'Показать перевод';
+    if (label) label.textContent = {{ _("Показать перевод")|tojson }};
     const icon = btn ? btn.querySelector('i') : null;
     if (icon) icon.className = 'fas fa-language';
   }
@@ -1712,11 +1713,11 @@ function initTranscriptToggle() {
   const icon = btn.querySelector('i');
   if (defaultVisible) {
     content.classList.remove('transcript--hidden');
-    if (label) label.textContent = 'Скрыть текст';
+    if (label) label.textContent = {{ _("Скрыть текст")|tojson }};
     if (icon) icon.className = 'fas fa-eye-slash';
   } else {
     content.classList.add('transcript--hidden');
-    if (label) label.textContent = 'Показать текст';
+    if (label) label.textContent = {{ _("Показать текст")|tojson }};
     if (icon) icon.className = 'fas fa-eye';
   }
 }

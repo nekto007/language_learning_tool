@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import User
 from app.auth.welcome_email import WelcomeEmail
-from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonProgress, Lessons, Module
 from app.landing.previews import PREVIEWS
 from app.onboarding.study_start import get_first_study_url
 
@@ -82,6 +82,38 @@ def test_signup_subtitle_matches_the_entry(
     assert response.status_code == 200
     page = BeautifulSoup(response.data, 'html.parser')
     assert page.select_one('.auth-card__subtitle').get_text(strip=True) == expected_subtitle
+
+
+@pytest.mark.parametrize(('override', 'expected_level'), [(None, 'A0'), ('ru', 'A1')])
+def test_localized_preview_signup_describes_both_starting_levels(
+    client: FlaskClient, db_session: Session, monkeypatch: pytest.MonkeyPatch,
+    override: str | None, expected_level: str,
+) -> None:
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    monkeypatch.setattr('app.curriculum.explanation_settings.starter_readiness', lambda code: (24, True))
+    with client.application.app_context():
+        landing = client.get('/?lang=fr')
+    preview = BeautifulSoup(landing.data, 'html.parser').select_one('#landing-preview')
+    link = preview.select_one('#preview-register')
+    assert link.get_text(strip=True) == 'Commencer à apprendre'
+    assert 'dépend de la langue des explications' in preview.select_one('.land-preview__next').get_text(strip=True)
+    with client.application.app_context():
+        signup = client.get(link['href'])
+    page = BeautifulSoup(signup.data, 'html.parser')
+    subtitle = page.select_one('.auth-card__subtitle').get_text(strip=True)
+    assert 'A1 avec des explications en russe' in subtitle
+    assert 'A0 dans les autres langues disponibles' in subtitle
+    selected_locale = page.select_one('#explanation_locale option[selected]')['value']
+    assert selected_locale == 'fr-FR'
+
+    data = registration() | {'explanation_locale': override or selected_locale}
+    with client.application.app_context():
+        registered = client.post(page.select_one('form')['action'], data=data)
+    assert registered.status_code == 302
+    user = User.query.filter_by(email=data['email']).one()
+    assert user.explanation_locale == data['explanation_locale']
+    assert user.onboarding_level == expected_level
 
 
 def test_expired_form_csrf_without_referrer_returns_to_a_real_page(client, db_session, app, monkeypatch):

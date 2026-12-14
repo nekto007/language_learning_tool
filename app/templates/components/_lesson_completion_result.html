@@ -17,9 +17,9 @@
 {% if part == 'content' %}
   {% if result_kind == 'vocabulary' %}
   <dl class="lesson-result__vocabulary-metrics" data-vocabulary-stats hidden>
-    <div><dt data-vocabulary-label data-current="{{ _('В колоде') }}">{{ _('Всего слов') }}</dt><dd data-vocabulary-total></dd></div>
-    <div><dt data-vocabulary-label data-current="{{ _('На повторении') }}">{{ _('Уже знакомые') }}</dt><dd data-vocabulary-familiar></dd></div>
-    <div><dt data-vocabulary-label data-current="{{ _('В изучении') }}">{{ _('Новые') }}</dt><dd data-vocabulary-new></dd></div>
+    <div><dt data-vocabulary-label data-current="{{ _('В колоде')|forceescape }}">{{ _('Всего слов') }}</dt><dd data-vocabulary-total></dd></div>
+    <div><dt data-vocabulary-label data-current="{{ _('На повторении')|forceescape }}">{{ _('Уже знакомые') }}</dt><dd data-vocabulary-familiar></dd></div>
+    <div><dt data-vocabulary-label data-current="{{ _('В изучении')|forceescape }}">{{ _('Новые') }}</dt><dd data-vocabulary-new></dd></div>
   </dl>
   <div class="lesson-result__vocabulary-deck">
     <div>

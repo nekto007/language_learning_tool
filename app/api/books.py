@@ -617,10 +617,15 @@ def get_word_translation(word):
     original_word = word
 
     from app.books.reader_word_lookup import lookup_reader_word, reader_learning_state
+    from app.curriculum.localizations import BASE_LOCALE
+    from app.words.translations import learner_word_locale, word_translation
 
     word_entry, form_type = lookup_reader_word(word)
 
+    locale = learner_word_locale(current_user.id)
     if word_entry:
+        translation = (word_entry.russian_word if locale == BASE_LOCALE else word_translation(word_entry, locale))
+    if word_entry and (locale == BASE_LOCALE or translation):
         # Получаем статус слова для пользователя
         status = current_user.get_word_status(word_entry.id)
 
@@ -653,11 +658,13 @@ def get_word_translation(word):
             'continuous': 'длительная форма от',
             'plural': 'множественное число от',
         }.get(form_type)
+        if locale != BASE_LOCALE:
+            form_text = None
         learning_state = reader_learning_state(current_user.id, word_entry.id)
 
         response = {
             'word': original_word,
-            'translation': word_entry.russian_word,
+            'translation': translation,
             'ipa_transcription': word_entry.ipa_transcription,
             'in_dictionary': True,
             'id': word_entry.id,

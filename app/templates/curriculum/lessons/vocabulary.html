@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% set omit_current_crumb = true %}
-{% set instruction_text = lesson_text(lesson, _('Пролистай все карточки и запомни слова'), 'Go through all the cards and learn the words') %}
+{% set instruction_text = _("Пролистай все карточки и запомни слова") %}
 {% set block_description = _('Изучение новых слов') %}
 {% set starter = lesson.content.get('starter') if lesson.content is mapping else none %}
 {% set previous_data = progress.data if progress and progress.data is mapping else {} %}
@@ -27,15 +27,15 @@
     <summary>{{ starter.title }}</summary>
     <p>{{ starter.goal }}</p>
     {% set source = (starter.audio_url or starter.audio)|course_audio_src %}
-    {% if source %}<audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать сцену') }}"></audio>{% endif %}
+    {% if source %}<audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать сцену')|forceescape }}"></audio>{% endif %}
     {% for line in starter.lines %}
     <p class="vocab-starter-line"><strong lang="en">{{ line.english }}</strong><br>{{ line.russian }}</p>
     {% set source = (line.audio_url or line.audio)|course_audio_src %}
-    {% if source %}<audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать реплику') }}"></audio>{% endif %}
+    {% if source %}<audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать реплику')|forceescape }}"></audio>{% endif %}
     {% endfor %}
     {% for example in (starter.get('grammar') or {}).get('examples', []) if example.audio_url %}
     <p class="vocab-starter-line"><strong lang="en">{{ example.english }}</strong><br>{{ example.russian }}</p>
-    <audio controls preload="none" src="{{ example.audio_url|course_audio_src }}" aria-label="{{ _('Прослушать пример') }}"></audio>
+    <audio controls preload="none" src="{{ example.audio_url|course_audio_src }}" aria-label="{{ _('Прослушать пример')|forceescape }}"></audio>
     {% endfor %}
     {% if starter.builder %}
     <form id="vocab-starter-form">
@@ -49,7 +49,7 @@
     <div id="vocab-starter-result" hidden role="status" aria-live="polite">
       <h3>{{ starter.builder.result_title }}</h3>
       <p lang="en" id="vocab-starter-speech"></p>
-      <p>{{ lesson_text(lesson, _('Произнесите вслух. Затем изучите слова ниже, чтобы увереннее знакомиться.'), 'Say it aloud. Then study the words below to introduce yourself with confidence.') }}</p>
+      <p>{{ _("Произнесите вслух. Затем изучите слова ниже, чтобы увереннее знакомиться.") }}</p>
     </div>
     {% endif %}
   </details>
@@ -65,7 +65,7 @@
     <button type="button" class="vocab-autoplay-toggle" id="btn-autoplay"
             aria-pressed="{{ 'true' if autoplay_default else 'false' }}"
             data-default="{{ '1' if autoplay_default else '0' }}"
-            title="{{ _('Озвучивать слово при показе карточки') }}">
+            title="{{ _('Озвучивать слово при показе карточки')|forceescape }}">
       <i class="fas fa-volume-up" aria-hidden="true"></i>
       <span>{{ _('Автоозвучка') }}</span>
     </button>
@@ -77,7 +77,7 @@
     {% set is_expression = (word.english or '').split()|length > 1 %}
     <div class="vocabulary-card" {% if not loop.first %}hidden{% endif %} data-term="{{ word.term_key }}" data-word-id="{{ word.id }}" data-index="{{ loop.index0 }}" data-viewed="false">
       {% if word.get('audio_url') %}
-      <button type="button" class="audio-btn-card" data-audio="{{ word.audio_url|course_audio_src }}" aria-label="{{ _('Произношение') }} — {{ word.english }}">
+      <button type="button" class="audio-btn-card" data-audio="{{ word.audio_url|course_audio_src }}" aria-label="{{ _('Произношение')|forceescape }} — {{ word.english }}">
         <i class="fas fa-volume-up" aria-hidden="true"></i>
       </button>
       {% endif %}
@@ -115,13 +115,13 @@
                 {% endfor %}
               </div>
               <div class="example-carousel__controls">
-                <button class="example-carousel__btn example-carousel__btn--prev" aria-label="{{ _('Предыдущий пример') }}">&#8249;</button>
+                <button class="example-carousel__btn example-carousel__btn--prev" aria-label="{{ _('Предыдущий пример')|forceescape }}">&#8249;</button>
                 <div class="example-carousel__dots">
                   {% for ex in word.examples %}
                   <span class="example-carousel__dot{% if loop.first %} example-carousel__dot--active{% endif %}"></span>
                   {% endfor %}
                 </div>
-                <button class="example-carousel__btn example-carousel__btn--next" aria-label="{{ _('Следующий пример') }}">&#8250;</button>
+                <button class="example-carousel__btn example-carousel__btn--next" aria-label="{{ _('Следующий пример')|forceescape }}">&#8250;</button>
               </div>
             </div>
             {% elif word.examples and word.examples|length > 0 %}
@@ -202,14 +202,14 @@
   </div>
 
   <!-- Navigation Buttons -->
-  <div class="cards-navigation" id="cards-navigation" role="navigation" aria-label="Навигация по карточкам">
-    <button type="button" class="nav-btn btn-prev" id="btn-prev" disabled aria-label="{{ _('Назад') }}">
+  <div class="cards-navigation" id="cards-navigation" role="navigation" aria-label="{{ _("Навигация по карточкам")|forceescape }}">
+    <button type="button" class="nav-btn btn-prev" id="btn-prev" disabled aria-label="{{ _('Назад')|forceescape }}">
       <i class="fas fa-chevron-left" aria-hidden="true"></i>
       <span>{{ _('Назад') }}</span>
     </button>
 
     <button type="button" class="nav-btn btn-next" id="btn-next"
-            data-label-next="{{ _('Вперёд') }}" data-label-finish="{{ _('Завершить') }}">
+            data-label-next="{{ _('Вперёд')|forceescape }}" data-label-finish="{{ _('Завершить')|forceescape }}">
       <span id="btn-next-label">{{ _('Вперёд') }}</span>
       <i class="fas fa-chevron-right" aria-hidden="true"></i>
     </button>
@@ -237,6 +237,7 @@
 <script nonce="{{ csp_nonce }}">
 // Lesson configuration
 const lessonConfig = {
+  preview: {{ admin_lesson_preview|default(false)|tojson }},
   isCompleted: {% if is_completed %}true{% else %}false{% endif %},
   totalWords: {{ words|length }},
   lessonId: {{ lesson.id }},
@@ -293,6 +294,7 @@ const draftKey = `llt:vocabulary:${lessonConfig.accountId}:${lessonConfig.lesson
 const deckTerms = JSON.stringify(Array.from(cards, card => card.dataset.term));
 
 function readBrowserDraft() {
+  if (lessonConfig.preview) return null;
   try {
     if (lessonConfig.repeatStart) {
       sessionStorage.removeItem(draftKey);
@@ -476,7 +478,7 @@ function updateUI() {
   const onLast = cardsState.currentIndex === cardsState.totalCards - 1;
   btnPrev.disabled = cardsState.currentIndex === 0 || cardsState.completing;
   document.getElementById('btn-next-label').textContent = onLast ? btnNext.dataset.labelFinish : btnNext.dataset.labelNext;
-  btnNext.disabled = cardsState.completing || (onLast && !allPresented());
+  btnNext.disabled = cardsState.completing || (onLast && (lessonConfig.preview || !allPresented()));
 }
 
 // Update progress bar
@@ -671,7 +673,7 @@ function cancelSnapshotSave() {
 }
 
 function queueSnapshotSave() {
-  if (cardsState.completing) return;
+  if (lessonConfig.preview || cardsState.completing) return;
   try {
     sessionStorage.setItem(draftKey, JSON.stringify({deckTerms, data: snapshotPayload().data}));
   } catch (_) {
@@ -717,7 +719,7 @@ function showVocabularyResult(result) {
 }
 
 async function completeLesson() {
-  if (cardsState.completing || !allPresented()) return;
+  if (lessonConfig.preview || cardsState.completing || !allPresented()) return;
   resultError.hidden = true;
   const ratings = Object.fromEntries(Array.from(cards)
     .filter(card => card.querySelector('[data-familiarity]'))

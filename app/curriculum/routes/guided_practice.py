@@ -3,10 +3,13 @@
 from functools import wraps
 import re
 from typing import Any
-from flask import Response, jsonify, make_response, render_template, request, url_for
+from flask_babel import gettext
+from flask import Response, g, jsonify, make_response, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import limiter
+from app.api.errors import api_error
+from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.models import Lessons, LessonProgress
@@ -35,29 +38,52 @@ def _saved_sentence_score(lesson: Lessons) -> float | None:
     return progress.last_score if progress.last_score is not None else progress.score
 
 
-def render_practice(lesson: Lessons) -> Response:
+def render_practice(lesson: Lessons, *, resume_correction: bool = False) -> Response:
+    from app.api.native_lessons import NativeLessonError
     from app.curriculum.path_view import LESSON_TYPE_ICONS
     from app.curriculum.service import current_course_lesson, get_next_lesson
 
-    course = request.args.get('from') != 'linear_plan'
+    preview = is_admin_lesson_preview()
+    course = preview or request.args.get('from') != 'linear_plan'
     module = lesson.module
     back = url_for('learn.learn_index')
     if course and module and module.level:
         back = url_for('learn.learn_by_module', level_code=module.level.code.lower(), module_number=module.number)
-    if lesson.type == 'collocation_matching':
+    groups = []
+    preview_document = None
+    if preview:
+        try:
+            if lesson.type == 'collocation_matching' and not resume_correction:
+                from app.curriculum.collocation_round import preview_groups
+
+                groups = preview_groups(lesson)
+            if not groups:
+                preview_document = _preview_document(lesson)
+        except NativeLessonError:
+            if module.curriculum_version == 2:
+                fix_url = url_for('course_v2_admin.module_detail', module_id=module.id,
+                                  _anchor=f'lesson-{lesson.number}')
+            else:
+                fix_url = url_for('curriculum_admin.edit_lesson', lesson_id=lesson.id)
+            return make_response(render_template(
+                'curriculum/lessons/empty_content.html', lesson=lesson, preview_fix_url=fix_url,
+            ), 422)
+    if lesson.type == 'collocation_matching' and not resume_correction:
         from app.curriculum.collocation_round import supports_grouped_page
 
-        if supports_grouped_page(lesson, course):
+        if groups or (not preview and supports_grouped_page(lesson, course)):
             response = make_response(render_template(
                 'curriculum/lessons/collocation_pairs.html', lesson=lesson, course_practice=course,
                 course_back=back if course else url_for('words.dashboard'),
+                preview_groups=groups,
             ))
             response.cache_control.private = True
             response.cache_control.no_store = True
+            g.course_lesson_open_deferred = True
             return response
-    saved_score = _saved_sentence_score(lesson)
+    saved_score = None if preview else _saved_sentence_score(lesson)
     following = None
-    if course:
+    if course and not preview:
         if saved_score is None:
             following = get_next_lesson(lesson.id)
         else:
@@ -78,11 +104,30 @@ def render_practice(lesson: Lessons) -> Response:
         grammar_explanation=guided_grammar_theory(lesson.content, authored=lesson.module.curriculum_version == 2)
         if lesson.type == 'grammar' else None,
         grammar_audio_url=grammar_audio_url,
+        preview_document=preview_document,
     ))
     if saved_score is not None:
         response.cache_control.private = True
         response.cache_control.no_store = True
+    else:
+        g.course_lesson_open_deferred = True
     return response
+
+
+def _preview_document(lesson: Lessons) -> dict:
+    from app.api.native_lessons import _content, project_course_document, project_questions
+
+    questions = project_questions(lesson)
+    payload = project_course_document(lesson, questions, _content(lesson))
+    if lesson.type == 'grammar' and questions:
+        _project_web_grammar(lesson, questions)
+    if lesson.type == 'sentence_completion':
+        _project_web_sentence(lesson, payload)
+    if lesson.type == 'final_test':
+        from app.curriculum.final_exam import web_translation_instructions
+
+        web_translation_instructions(lesson, payload['questions'])
+    return payload
 
 
 def uses_legacy_practice(lesson):
@@ -103,13 +148,24 @@ def uses_legacy_practice(lesson):
 def course_errors(view):
     @wraps(view)
     def wrapped(lesson_id, *args, **kwargs):
-        from app.api.native_lessons import NativeLessonError, native_error, visible_native_lesson
+        from app.api.native_lessons import NativeLessonError, visible_native_lesson
 
         try:
             visible_native_lesson(lesson_id)
             response = view(lesson_id, *args, **kwargs)
         except NativeLessonError as error:
-            response = native_error(error)
+            messages = {
+                'access_denied': gettext('Аккаунт изменился. Открой страницу снова.'),
+                'invalid_input': gettext('Проверьте ответ и попробуйте ещё раз.'),
+                'lesson_changed': gettext('Урок изменился. Откройте его заново.'),
+                'lesson_locked': gettext('Сначала завершите предыдущее задание'),
+                'not_found': gettext('Урок не найден.'),
+                'plan_paused': gettext('План на паузе'),
+                'rate_limit_exceeded': gettext('Слишком много попыток. Попробуйте позже.'),
+                'unsupported_lesson': gettext('Содержимое урока недоступно'),
+            }
+            message = messages.get(error.code) or gettext('Не удалось сохранить ответ. Попробуйте ещё раз.')
+            response = api_error(error.code, message, error.status)
         response = make_response(response)
         response.headers["Cache-Control"] = "private, no-store"
         return response
@@ -197,7 +253,7 @@ def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
         authored = plain(row.get('instruction'))
         instruction = authored.casefold()
         one_gap = row.get('type') in BLANK_TYPES and len(re.findall(r'_{2,}', question['prompt'])) == 1
-        english = lesson_locale(lesson) == 'en'
+        english = lesson_locale(lesson) != 'ru'
         if one_gap and re.search(r'one word|only the form' if english else r'одно слово|одним словом|только форму', instruction):
             question['web_answer_size'] = 'word'
         elif re.search(r'(?:кратк\w+|коротк\w+)\s+(?:фраз\w+|ответ\w+)', instruction) or (
@@ -213,25 +269,23 @@ def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
         remainder = ''
         if projected != authored and question['instruction'].startswith(projected):
             remainder = question['instruction'][len(projected):]
-            question['web_instruction'] = (authored or lesson_text(lesson, 'Заполните пропуск.', 'Fill in the blank.')) + remainder
+            question['web_instruction'] = (authored or gettext("Заполните пропуск.")) + remainder
         if row.get('exact_answer') is True or not completed_blank_answers(row, key):
             continue
         if question.get('web_grammar_forms') and question['prompt'] == 'I ___ a student.':
-            question['web_instruction'] = lesson_text(lesson, 'Заполните пропуск правильной формой be.',
-                                                      'Fill in the blank with the correct form of be.') + remainder
+            question['web_instruction'] = gettext("Заполните пропуск правильной формой be.") + remainder
         elif has_blank_format_conflict(row):
             short_instruction = question.get('web_instruction', question['instruction'])
-            prefix = lesson_text(lesson, 'Для краткого ответа:', 'For a short answer:')
+            prefix = gettext("Для краткого ответа:")
             if not short_instruction.casefold().startswith(prefix.casefold()):
                 question['web_instruction'] = prefix + ' ' + short_instruction
         word = question.get('web_answer_size') == 'word' and isinstance(key, str) and (
             len(normalize_completed_blank(key).split()) == 1
         )
         question['web_answer_format'] = (
-            lesson_text(lesson, 'Введите одно слово или предложение целиком.', 'Enter one word or the full sentence.')
+            gettext("Введите одно слово или предложение целиком.")
             if word else
-            lesson_text(lesson, 'Можно ввести пропущенную часть или предложение целиком.',
-                        'Enter the missing part or the full sentence.')
+            gettext("Можно ввести пропущенную часть или предложение целиком.")
         )
 
 
@@ -291,7 +345,7 @@ def _project_web_sentence(lesson: Lessons, payload: dict) -> None:
     modes = {row['mode'] if row.get('mode') in ('collocation', 'transformation') else 'vocab' for row in rows}
     instruction = ('Дополните предложение подходящим словом или выражением.'
                    if len(modes) > 1 else 'Дополните предложение.')
-    if payload.get('explanation_locale') != 'en':
+    if payload.get('explanation_locale', 'ru') == 'ru':
         for question in payload['questions']:
             question['instruction'] = instruction
 
@@ -326,7 +380,7 @@ def _practice_sentence_hint(lesson_id: int, question_id: str) -> Response:
 @limiter.limit("60 per minute", key_func=get_authenticated_user_key)
 @course_errors
 def practice_document(lesson_id):
-    from app.api.native_lessons import course_document
+    from app.api.native_lessons import _signer, course_document, session_lesson
     from app.utils.time_utils import get_user_local_date
 
     if request.args.get("result_identity") == "1":
@@ -337,18 +391,31 @@ def practice_document(lesson_id):
     value["account_id"] = str(current_user.id)
     value["lesson"]["study_day"] = get_user_local_date(current_user.id).isoformat()
     translation_hints = {}
+    claims = _signer().loads(value["lesson"]["session_token"])
+    lesson = session_lesson(Lessons.query.get(lesson_id), claims)
     if value["lesson"]["type"] == "grammar" and value["lesson"]["questions"]:
-        _project_web_grammar(learner_lesson(Lessons.query.get(lesson_id)), value["lesson"]["questions"])
+        _project_web_grammar(lesson, value["lesson"]["questions"])
+    if lesson.type == 'dictation':
+        from app.api.native_content import content_for
+        from app.api.native_lessons import plain
+        from app.curriculum.routes.lessons import _dictation_items_from_content
+
+        content = content_for(lesson)
+        if content.get('gaps'):
+            gaps = _dictation_items_from_content(content, hint_chars=0)
+            for question, gap in zip(value['lesson']['questions'], gaps, strict=True):
+                question['dictation_hint'] = plain(gap['hint']) or None
     if value["lesson"]["type"] == "sentence_completion":
-        _project_web_sentence(learner_lesson(Lessons.query.get(lesson_id)), value["lesson"])
+        _project_web_sentence(lesson, value["lesson"])
     if value["lesson"]["type"] in TRANSLATION_TYPES:
         from app.curriculum.translation_help import help_rows, translation_help
 
-        lesson = learner_lesson(Lessons.query.get(lesson_id))
         rows = help_rows(lesson)
+        # The shared question projector uses the lesson's language for these
+        # lines, independently of the website's language.
         help_prefixes = (
-            lesson_text(lesson, 'Слова для перевода: ', 'Word bank: '),
-            lesson_text(lesson, 'Подсказка: ', 'Hint: '),
+            lesson_text(lesson, "Слова для перевода: ", "Word bank: "),
+            lesson_text(lesson, "Подсказка: ", "Hint: "),
         )
         for question in value["lesson"]["questions"]:
             row = rows[int(question["id"])]
@@ -376,7 +443,19 @@ def practice_document(lesson_id):
         for question in value["lesson"]["questions"]:
             if question['id'] in translation_hints:
                 question['web_untracked_translation_help'] = translation_hints[question['id']]
-    return jsonify(value)
+    return _opened_practice_response(lesson_id, value)
+
+
+def _opened_practice_response(lesson_id: int, value: dict) -> Response:
+    from app.curriculum.lesson_observation import record_course_lesson_open
+    from app.utils.db import db
+
+    response = jsonify(value)
+    if request.method != 'HEAD':
+        lesson = db.session.get(Lessons, lesson_id)
+        if lesson is not None and record_course_lesson_open(lesson):
+            db.session.commit()
+    return response
 
 
 def _practice_result_identity(lesson_id: int) -> Any:
@@ -560,13 +639,21 @@ def practice_round_check(lesson_id: int) -> Any:
 @limiter.limit("90 per minute", key_func=get_authenticated_user_key)
 @course_errors
 def practice_translation_help(lesson_id: int) -> Response:
-    from app.api.native_lessons import _lesson_and_progress
+    from app.api.native_lessons import NativeLessonError, _lesson_and_progress
+    from app.curriculum.routes.lessons import _legacy_page_lesson
+    from app.curriculum.security import legacy_presentation_claims
     from app.curriculum.translation_help import open_legacy_help
 
     body = request.get_json(silent=True)
     if isinstance(body, dict) and set(body) == {'legacy_token', 'index'}:
-        lesson, _ = _lesson_and_progress(lesson_id)
-        lesson = learner_lesson(lesson)
+        options = {}
+        if request.headers.get('X-Lesson-Presentation'):
+            issued = legacy_presentation_claims(lesson_id)
+            if issued is None:
+                raise NativeLessonError('lesson_changed', 409)
+            options['locale'] = issued.get('explanation_locale', 'ru')
+        lesson, _ = _lesson_and_progress(lesson_id, **options)
+        lesson = _legacy_page_lesson(lesson)
         if lesson.type == 'translation':
             return jsonify(success=True, hint=open_legacy_help(lesson, body['index'], body['legacy_token']))
     return jsonify(success=True, hint=web_practice_round.open_translation_help(lesson_id, body))
@@ -579,9 +666,8 @@ def practice_translation_help(lesson_id: int) -> Response:
 def collocation_open(lesson_id: int) -> Response:
     from app.curriculum.collocation_round import open_round
 
-    return jsonify(success=True, round=open_round(
-        lesson_id, request.get_json(silent=True), request.args.get('mode') == 'course',
-    ))
+    round_view = open_round(lesson_id, request.get_json(silent=True), request.args.get('mode') == 'course')
+    return _opened_practice_response(lesson_id, {'success': True, 'round': round_view})
 
 
 @lessons_bp.post("/api/lesson/<int:lesson_id>/practice/collocation-v1/check")
@@ -676,7 +762,7 @@ def web_final_exam(lesson_id: int) -> Response:
     value['lesson']['study_day'] = get_user_local_date(current_user.id).isoformat()
     if not is_lesson_retry_requested():
         _attach_legacy_exam_answers(value, lesson_id)
-    return jsonify(value)
+    return _opened_practice_response(lesson_id, value)
 
 
 @lessons_bp.post('/api/lesson/<int:lesson_id>/practice/final-exam/v1/start', defaults={'operation': 'start'})

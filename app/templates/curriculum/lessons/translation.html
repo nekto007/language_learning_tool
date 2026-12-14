@@ -45,7 +45,7 @@
       <article class="lesson-shell__card translation-item" id="tr-item-{{ item_idx }}"
                data-index="{{ item_idx }}">
         <header class="translation-item__head">
-          <span class="translation-item__label">{{ lesson_text(lesson, _('Переведите на английский.'), 'Translate into English.') }}</span>
+          <span class="translation-item__label">{{ lesson_text(lesson, 'Переведите на английский.', 'Translate into English.') }}</span>
         </header>
         <div class="translation-source-card">
           <span class="translation-source-label">{{ _('Русский') }}</span>
@@ -73,7 +73,7 @@
             id="tr-answer-{{ item_idx }}"
             data-index="{{ item_idx }}"
             rows="2"
-            placeholder="{{ lesson_text(lesson, _('Напишите на английском…'), 'Write in English…') }}"
+            placeholder="{{ lesson_text(lesson, 'Напишите на английском…', 'Write in English…') }}"
             autocomplete="off"
             autocorrect="off"
             spellcheck="false"></textarea>
@@ -112,6 +112,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const translationHelpToken = {{ translation_help_token|default(none)|tojson }};
 const totalItems = {{ items|length }};
 const MAX_ATTEMPTS = 3;
@@ -189,7 +190,7 @@ async function toggleHints(itemIdx, button) {
       const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
       const response = await fetch('/curriculum/api/lesson/' + lessonId + '/practice/translation-help', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+        headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrf},
         body: JSON.stringify({legacy_token: translationHelpToken, index: itemIdx}),
       });
       if (!response.ok) throw new Error('help_unavailable');
@@ -259,7 +260,7 @@ async function _serverCheck(idx, value, isFinalTry, reviewToken, confirmReview) 
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: idx, answer: value, final: isFinalTry,
         review_token: reviewToken || null, confirm_review: confirmReview === true,
         translation_help_token: translationHelpToken }),
@@ -338,7 +339,7 @@ function _showReviewChoice(idx, value, res) {
   panel.append(open);
   open.addEventListener('click', () => {
     const criteria = document.createElement('p');
-    criteria.textContent = '{{ lesson_text(lesson, _("Сверьте участников и действия, числа и отрицания, время и стиль. Другая формулировка сама по себе не ошибка."), 'Check people and actions, numbers and negatives, tense and tone. Different wording can still be correct.') }}';
+    criteria.textContent = '{{ lesson_text(lesson, "Сверьте участников и действия, числа и отрицания, время и стиль. Другая формулировка сама по себе не ошибка.", 'Check people and actions, numbers and negatives, tense and tone. Different wording can still be correct.') }}';
     const confirm = document.createElement('button');
     confirm.type = 'button';
     confirm.className = 'btn translation-feedback__action';
@@ -402,7 +403,7 @@ async function _submitFinal() {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const resp = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
       body: JSON.stringify({answers: answers, review_tokens: reviewTokens, lesson_type: 'translation',
         translation_help_token: translationHelpToken}),
     });

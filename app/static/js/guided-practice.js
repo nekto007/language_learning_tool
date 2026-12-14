@@ -9,6 +9,7 @@
   const errorBox = root.querySelector('#practice-error');
   const storageWarning = root.querySelector('#practice-storage-warning');
   const endpoint = root.dataset.endpoint;
+  const previewDocument = root.querySelector('#lesson-preview-document');
   let requestId = root.dataset.requestId;
   const readingPreview = root.dataset.readingPreview === 'true';
   const errorReview = root.dataset.errorReview === 'true';
@@ -40,7 +41,7 @@
   const grammarReference = root.querySelector('[data-grammar-reference]');
   const grammarTheoryConfirm = grammarReference?.querySelector('[data-grammar-theory-confirm]');
   const grammarBar = root.querySelector('[data-grammar-practice-bar]');
-  const drafts = !readingPreview && window.LLTPracticeDrafts ? new window.LLTPracticeDrafts.Store(window, root.dataset.account, root.dataset.lesson) : null;
+  const drafts = !previewDocument && !readingPreview && window.LLTPracticeDrafts ? new window.LLTPracticeDrafts.Store(window, root.dataset.account, root.dataset.lesson) : null;
   const draftStorage = () => drafts || window.sessionStorage;
   const lessonKey = `llt:practice:${root.dataset.account}:${root.dataset.lesson}:`;
   const draftPrefix = coursePractice ? lessonKey + 'course:' : lessonKey;
@@ -108,7 +109,7 @@
       if (row.audio_url) audio(row.audio_url, section);
       if (row.translation) {
         const translation = node('details', null, 'mb-2');
-        translation.append(node('summary', 'Показать перевод'), node('p', row.translation));
+        translation.append(node('summary', (window.I18N?.guided_practice_show_translation || "Показать перевод")), node('p', row.translation));
         section.append(translation);
       }
     }
@@ -162,18 +163,18 @@
     const note = root.querySelector('#practice-draft-note');
     if (note) {
       note.hidden = Boolean(state?.result || accountInvalid || (lessonCardLayout && !screen.querySelector('.grammar-lesson-card')));
-      const durableNote = grammarLayout || completionLayout ? 'Черновик сохраняется в этом браузере.' : coursePractice
-          ? 'Черновик сохраняется в этом браузере. Чтобы продолжить, снова открой урок в модуле.'
-          : 'Черновик сохраняется в этом браузере. Можно закрыть вкладку и продолжить через план дня.';
-      note.textContent = warn ? 'Текущие изменения остаются только в этой вкладке.' : drafts?.durable ? durableNote
-        : grammarLayout || completionLayout ? 'Черновик сохраняется только в этой вкладке.'
-          : 'Черновик сохраняется только в этой вкладке. Чтобы продолжить позже, оставь её открытой.';
+      const durableNote = grammarLayout || completionLayout ? (window.I18N?.guided_practice_the_blacklist_is_stored_in_this || "Черновик сохраняется в этом браузере.") : coursePractice
+          ? (window.I18N?.guided_practice_this_is_stored_in_this_browser || "Черновик сохраняется в этом браузере. Чтобы продолжить, снова открой урок в модуле.")
+          : (window.I18N?.guided_practice_you_can_close_the_tab_and || "Черновик сохраняется в этом браузере. Можно закрыть вкладку и продолжить через план дня.");
+      note.textContent = warn ? (window.I18N?.guided_practice_current_changes_remain_only_in_this || "Текущие изменения остаются только в этой вкладке.") : drafts?.durable ? durableNote
+        : grammarLayout || completionLayout ? (window.I18N?.guided_practice_the_black_is_only_kept_in || "Черновик сохраняется только в этой вкладке.")
+          : (window.I18N?.guided_practice_the_blackjack_is_only_kept_in || "Черновик сохраняется только в этой вкладке. Чтобы продолжить позже, оставь её открытой.");
     }
     if (storageWarning) {
       storageWarning.hidden = !warn;
       storageWarning.textContent = state?.pendingSubmission
-        ? 'Результат мог сохраниться на сервере. Черновик не записан в браузере. Не закрывай вкладку; повтори отправку здесь — будет использована та же попытка.'
-        : 'Не удалось записать черновик в браузере. Ответы остаются в этой вкладке; не закрывай и не обновляй её до завершения.';
+        ? (window.I18N?.guided_practice_the_result_could_be_saved_on || "Результат мог сохраниться на сервере. Черновик не записан в браузере. Не закрывай вкладку; повтори отправку здесь — будет использована та же попытка.")
+        : (window.I18N?.guided_practice_answers_remain_in_this_folder_don || "Не удалось записать черновик в браузере. Ответы остаются в этой вкладке; не закрывай и не обновляй её до завершения.");
     }
     const dirty = warn && (state.pendingSubmission || Object.values(state.answers || {}).some(value => String(value).trim())
       || Object.values(state.previousRevision?.answers || {}).some(value => String(value).trim()));
@@ -186,7 +187,7 @@
     catch (_) { storageReadable = false; browserDraftAvailable = false; updateStorageWarning(); return null; }
   };
   const save = () => {
-    if (readingPreview) return;
+    if (previewDocument || readingPreview) return;
     try {
       const storedState = state.roundView?.result
         ? {revision: state.revision, lessonType: state.lessonType, roundId: state.roundId,
@@ -198,8 +199,8 @@
     } catch (_) { browserDraftAvailable = false; }
     updateStorageWarning();
   };
-  const retryNotice = () => !state || !Object.keys(state.answers || {}).length ? 'Попробуй ещё раз.'
-    : browserDraftAvailable ? 'Ответы сохранены — попробуй ещё раз.' : 'Ответы остались в этой вкладке. Не закрывай её и попробуй ещё раз.';
+  const retryNotice = () => !state || !Object.keys(state.answers || {}).length ? (window.I18N?.guided_practice_try_again || "Попробуй ещё раз.")
+    : browserDraftAvailable ? (window.I18N?.guided_practice_the_answers_are_preserved_try_again || "Ответы сохранены — попробуй ещё раз.") : (window.I18N?.guided_practice_the_answers_remain_in_this_folder || "Ответы остались в этой вкладке. Не закрывай её и попробуй ещё раз.");
   const cancelQuizDraft = () => {
     clearTimeout(quizDraftTimer);
     quizDraftGeneration += 1;
@@ -237,36 +238,36 @@
       method: body ? 'POST' : 'GET', credentials: 'same-origin', signal,
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content},
       body: body ? JSON.stringify(body) : undefined
-    }); } catch (_) { throw new Error('Связь прервалась. ' + retryNotice()); }
+    }); } catch (_) { throw new Error((window.I18N?.guided_practice_the_connection_was_broken || "Связь прервалась.") + " " + retryNotice()); }
     if (response.redirected || response.status === 401) {
-      const error = new Error('Сессия завершилась. Войди в аккаунт заново.');
+      const error = new Error((window.I18N?.guided_practice_the_session_is_over_enter_the || "Сессия завершилась. Войди в аккаунт заново."));
       error.code = 'authentication_required'; throw error;
     }
     let value;
     try { value = await response.json(); } catch (_) {
-      const error = new Error(response.status === 400 ? 'Сессия изменилась. Открой план заново.'
-        : 'Сервер временно недоступен. ' + retryNotice());
+      const error = new Error(response.status === 400 ? (window.I18N?.guided_practice_the_session_has_changed_open_the || "Сессия изменилась. Открой план заново.")
+        : (window.I18N?.guided_practice_the_server_is_temporarily_unavailable || "Сервер временно недоступен.") + " " + retryNotice());
       if (response.status === 400) error.code = 'authentication_required';
       throw error;
     }
     if (!response.ok || value.success === false) {
-      const messages = {lesson_changed: 'Материал или попытка изменились. Открой актуальное задание.',
-        edition_unavailable: 'Не удалось открыть сохранённую версию. Повторите загрузку теста.',
+      const messages = {lesson_changed: (window.I18N?.guided_practice_the_material_or_attempt_has_changed || "Материал или попытка изменились. Открой актуальное задание."),
+        edition_unavailable: (window.I18N?.guided_practice_i_could_not_open_the_saved || "Не удалось открыть сохранённую версию. Повторите загрузку теста."),
         lesson_locked: coursePractice
-          ? 'Этот урок пока недоступен. Проверь предыдущие уроки и условия доступа в модуле.'
-          : 'Сначала заверши предыдущий шаг плана.',
-        invalid_input: 'Проверь, что ответ заполнен полностью.',
-        attempts_exhausted: 'Достигнут лимит незачётов. История и разбор остаются доступны.',
-        exam_submission_conflict: 'Эта попытка уже отправлена с другими ответами.',
-        exam_variant_already_reported: 'Этот вариант уже отправлен на рассмотрение из другой попытки. Откройте её в истории.',
-        quiz_audio_required: 'Прослушайте запись целиком и проверьте ответ ещё раз.',
-        quiz_audio_unavailable: 'Запись временно недоступна. Попробуйте загрузить её ещё раз.',
-        round_step_changed: 'Попытка уже продвинулась. Обнови задание, чтобы продолжить.',
-        plan_paused: 'План на паузе. Вернись к плану дня, чтобы продолжить.',
-        authentication_required: 'Сессия завершилась. Войди в аккаунт заново.',
-        unsupported_lesson: 'Материал пока недоступен. Вернись к плану дня или попробуй открыть задание позже.',
-        access_denied: 'Аккаунт изменился. Открой план заново.', rate_limit_exceeded: 'Слишком много запросов. Попробуй немного позже.'};
-      const error = new Error(messages[value.error] || 'Не удалось сохранить ответ. Попробуй ещё раз.');
+          ? (window.I18N?.guided_practice_this_lesson_is_not_yet_available || "Этот урок пока недоступен. Проверь предыдущие уроки и условия доступа в модуле.")
+          : (window.I18N?.guided_practice_finalize_the_previous_step_of_the || "Сначала заверши предыдущий шаг плана."),
+        invalid_input: (window.I18N?.guided_practice_check_that_the_answer_is_full || "Проверь, что ответ заполнен полностью."),
+        attempts_exhausted: (window.I18N?.guided_practice_the_limit_of_unrecognition_will_be || "Достигнут лимит незачётов. История и разбор остаются доступны."),
+        exam_submission_conflict: (window.I18N?.guided_practice_this_attempt_has_already_been_sent || "Эта попытка уже отправлена с другими ответами."),
+        exam_variant_already_reported: (window.I18N?.guided_practice_this_option_is_already_sent_to || "Этот вариант уже отправлен на рассмотрение из другой попытки. Откройте её в истории."),
+        quiz_audio_required: (window.I18N?.guided_practice_listen_to_the_record_and_check || "Прослушайте запись целиком и проверьте ответ ещё раз."),
+        quiz_audio_unavailable: (window.I18N?.guided_practice_the_recording_is_temporarily_unavailable_try || "Запись временно недоступна. Попробуйте загрузить её ещё раз."),
+        round_step_changed: (window.I18N?.guided_practice_the_attempt_has_progressed_update_the || "Попытка уже продвинулась. Обнови задание, чтобы продолжить."),
+        plan_paused: (window.I18N?.guided_practice_return_to_the_plan_of_the || "План на паузе. Вернись к плану дня, чтобы продолжить."),
+        authentication_required: (window.I18N?.guided_practice_the_session_is_over_enter_the || "Сессия завершилась. Войди в аккаунт заново."),
+        unsupported_lesson: (window.I18N?.guided_practice_return_to_the_schedule_or_try || "Материал пока недоступен. Вернись к плану дня или попробуй открыть задание позже."),
+        access_denied: (window.I18N?.guided_practice_the_account_has_changed_open_the || "Аккаунт изменился. Открой план заново."), rate_limit_exceeded: (window.I18N?.guided_practice_too_many_requests_try_a_little || "Слишком много запросов. Попробуй немного позже.")};
+      const error = new Error(messages[value.error] || (window.I18N?.guided_practice_i_could_not_keep_the_answer || "Не удалось сохранить ответ. Попробуй ещё раз."));
       error.code = value.error; error.retryAfter = value.retry_after; throw error;
     }
     return value;
@@ -334,7 +335,7 @@
     }
     const identity = await request('?result_identity=1');
     if (String(identity.account_id) !== root.dataset.account) {
-      const error = new Error('Аккаунт изменился. Открой план заново.');
+      const error = new Error((window.I18N?.guided_practice_the_account_has_changed_open_the || "Аккаунт изменился. Открой план заново."));
       error.code = 'access_denied'; throw error;
     }
     const current = identity.lesson;
@@ -351,7 +352,7 @@
     return true;
   };
   const appendPracticeRetry = controls => {
-    const retry = node('a', dictationLayout ? 'Пройти диктант ещё раз' : 'Пройти урок ещё раз', 'lesson-result__return');
+    const retry = node('a', dictationLayout ? (window.I18N?.guided_practice_the_dictator_again || "Пройти диктант ещё раз") : (window.I18N?.retry_full_lesson || "Пройти урок ещё раз"), 'lesson-result__return');
     const url = new URL(root.dataset.practiceRetryUrl || root.dataset.grammarRetryUrl, window.location.origin);
     if (!coursePractice) {
       url.searchParams.set('from', 'linear_plan');
@@ -372,15 +373,15 @@
     if (coursePractice) {
       resultActions.replaceChildren();
       if (completedResult(state.result) && root.dataset.courseNext) {
-        const next = node('a', 'Следующий урок', brandedReceipt ? 'lesson-result__primary' : 'btn btn-primary me-2');
+        const next = node('a', (window.I18N?.next_lesson || "Следующий урок"), brandedReceipt ? 'lesson-result__primary' : 'btn btn-primary me-2');
         next.href = root.dataset.courseNext;
         resultActions.append(next);
         window.LessonCompletion?.presentNext?.(next, root.dataset.courseNextTitle, Number(root.dataset.courseNextNumber) || null,
           false, nextLessonIcon(root.dataset.courseNextIcon));
       }
       if (brandedReceipt || !compactLayout || (readingLayout && resultActions.closest('.lesson-result') && !resultActions.childElementCount)) {
-        const back = brandedReceipt ? node('a', 'К списку уроков', 'lesson-result__return')
-          : node('a', 'К урокам модуля', 'btn btn-outline-secondary');
+        const back = brandedReceipt ? node('a', (window.I18N?.back_to_lessons || "К списку уроков"), 'lesson-result__return')
+          : node('a', (window.I18N?.guided_practice_lessons_of_the_module || "К урокам модуля"), 'btn btn-outline-secondary');
         back.href = exitHref;
         resultActions.append(back);
       }
@@ -394,17 +395,17 @@
     const focused = resultActions.contains(document.activeElement);
     resultActions.replaceChildren();
     const copy = {
-      loading: 'Уточняем следующий шаг плана…',
-      secured: 'План на сегодня выполнен. Можно отдохнуть.',
-      paused: 'План на паузе. Чтобы продолжить, открой план дня.',
-      day_changed: 'Начался новый учебный день. Открой актуальный план.',
-      unavailable: 'Не удалось обновить план. Следующий шаг можно посмотреть в плане дня.'
+      loading: (window.I18N?.guided_practice_let_s_clarify_the_next_step || "Уточняем следующий шаг плана…"),
+      secured: (window.I18N?.guided_practice_the_plan_for_today_is_done || "План на сегодня выполнен. Можно отдохнуть."),
+      paused: (window.I18N?.guided_practice_planning_on_a_break_to_continue || "План на паузе. Чтобы продолжить, открой план дня."),
+      day_changed: (window.I18N?.guided_practice_start_a_new_school_day_open || "Начался новый учебный день. Открой актуальный план."),
+      unavailable: (window.I18N?.guided_practice_the_next_step_can_be_seen || "Не удалось обновить план. Следующий шаг можно посмотреть в плане дня.")
     };
     if (!showNext && copy[plan.status]) resultActions.append(node('p', copy[plan.status], 'mb-1'));
     const controls = brandedReceipt ? resultActions : node('div', null, 'd-flex flex-wrap gap-2 my-3');
     if (showNext) {
       const presentNext = window.LessonCompletion?.presentNext;
-      const next = node('a', presentNext ? 'Дальше по плану' : plan.title, brandedReceipt ? 'lesson-result__primary' : 'btn btn-primary');
+      const next = node('a', presentNext ? (window.I18N?.continue_plan || "Дальше по плану") : plan.title, brandedReceipt ? 'lesson-result__primary' : 'btn btn-primary');
       next.href = plan.url; controls.append(next);
       presentNext?.(next, plan.title, null, true, nextLessonIcon(plan.icon));
     }
@@ -412,7 +413,7 @@
       const exitStyle = brandedReceipt
         ? (showNext ? 'lesson-result__return' : 'lesson-result__primary')
         : (showNext ? 'btn btn-outline-secondary' : 'btn btn-primary');
-      const exit = node('a', 'К плану дня', exitStyle);
+      const exit = node('a', (window.I18N?.back_to_daily_plan || "К плану дня"), exitStyle);
       exit.href = exitHref; controls.append(exit);
     }
     if (!finalLayout && retryLayout && brandedReceipt && completedResult(state.result)) appendPracticeRetry(controls);
@@ -431,7 +432,7 @@
         + (audioBlankLayout ? '&lesson_icon=1' : ''));
       if (!isCurrent()) return;
       if (String(plan.account_id) !== root.dataset.account) {
-        const error = new Error('Аккаунт изменился. Открой план заново.');
+        const error = new Error((window.I18N?.guided_practice_the_account_has_changed_open_the || "Аккаунт изменился. Открой план заново."));
         error.code = 'access_denied'; throw error;
       }
       if (plan.status === 'next' && String(plan.lesson_id) === root.dataset.lesson
@@ -459,12 +460,12 @@
     if (typeof answer !== 'string' || !answer.trim()) return;
     const previous = state.disputes?.[q.id];
     const entry = previous?.answer === answer ? previous : null;
-    const status = node('p', entry?.status === 'sent' ? 'Ответ передан на проверку'
-      : entry?.status === 'pending' ? (busy ? 'Передаём ответ на проверку…' : 'Статус отправки неизвестен. Можно повторить запрос.')
+    const status = node('p', entry?.status === 'sent' ? (window.I18N?.guided_practice_answer_sent_to_check || "Ответ передан на проверку")
+      : entry?.status === 'pending' ? (busy ? (window.I18N?.guided_practice_we_send_the_answer_to_the || "Передаём ответ на проверку…") : (window.I18N?.guided_practice_the_status_of_delivery_is_unknown || "Статус отправки неизвестен. Можно повторить запрос."))
       : entry?.status === 'failed' ? entry.message : '', 'small mb-2');
     status.setAttribute('role', 'status'); status.dataset.disputeStatus = 'true'; parent.append(status);
     if (entry?.status === 'sent') return;
-    const send = button(entry ? 'Повторить запрос' : translationPractice ? 'Проверить мой вариант' : 'Мой ответ тоже верный', () => perform(async () => {
+    const send = button(entry ? (window.I18N?.guided_practice_repeat_the_request || "Повторить запрос") : translationPractice ? (window.I18N?.guided_practice_check_my_option || "Проверить мой вариант") : (window.I18N?.guided_practice_my_answer_is_also_true || "Мой ответ тоже верный"), () => perform(async () => {
       const record = {answer, status: 'pending'};
       state.disputes ||= {}; state.disputes[q.id] = record;
       save(); draw();
@@ -477,8 +478,8 @@
       } catch (error) {
         if (['access_denied', 'authentication_required', 'csrf_error'].includes(error.code)) throw error;
         record.status = 'failed';
-        record.message = error.code === 'lesson_changed' ? 'Материал изменился. Обнови задание перед повторным запросом.'
-          : 'Не удалось подтвердить отправку. Можно повторить запрос.';
+        record.message = error.code === 'lesson_changed' ? (window.I18N?.guided_practice_update_the_task_before_re_request || "Материал изменился. Обнови задание перед повторным запросом.")
+          : (window.I18N?.guided_practice_i_cannot_confirm_the_request_i || "Не удалось подтвердить отправку. Можно повторить запрос.");
         if (error.code === 'lesson_changed') {
           save();
           throw error;
@@ -493,10 +494,15 @@
     (q.input == null && Array.isArray(q.options) && q.options.length > 0);
   const readingBoolean = question => question?.options?.length === 2
     && question.options.every(option => ['true', 'false'].includes(option.value));
+  const readingBooleanValue = answer => {
+    if (['true', 'True', 'Правда', 'Верно / True'].includes(answer)) return 'true';
+    if (['false', 'False', 'Ложь', 'Неверно / False'].includes(answer)) return 'false';
+  };
   const readingAnswerLabel = (question, answer) => {
     if (!readingBoolean(question)) return answer;
-    if (['true', 'Правда', 'Верно / True'].includes(answer)) return 'Верно';
-    if (['false', 'Ложь', 'Неверно / False'].includes(answer)) return 'Неверно';
+    const value = readingBooleanValue(answer);
+    if (value === 'true') return window.I18N?.guided_practice_true || 'Верно';
+    if (value === 'false') return window.I18N?.guided_practice_wrongly || 'Неверно';
     return answer;
   };
   const correctReadingOption = (question, answer, feedback) => {
@@ -508,24 +514,24 @@
     if (matches.length === 1) return matches[0].value;
     // The shared true/false grader reports «Правда» or «Ложь», while the
     // two authored answer controls have stable wire IDs and bilingual labels.
-    if (readingBoolean(question)) {
-      if (expected === 'Правда') return 'true';
-      if (expected === 'Ложь') return 'false';
-    }
+    if (readingBoolean(question)) return readingBooleanValue(expected);
     return undefined;
   };
+  const correctedAttemptLabel = rank => rank === 2
+    ? window.I18N?.corrected_on_second_attempt || 'Исправлено со 2-й попытки'
+    : (window.I18N?.corrected_on_attempt || 'Исправлено с {rank}-й попытки').replace('{rank}', () => rank);
   const appendReadingFeedback = (parent, question, feedback, {title, reference} = {}) => {
     const inlineReading = title == null && reference && reference === readingPassage;
     const box = inlineReading
       ? answerVerdict(feedback.correct, feedback.correct
-        ? (state.roundPhase === 'correction' || isCorrection() ? 'Ошибка исправлена!' : 'Верно!') : 'Пока неверно',
+        ? (state.roundPhase === 'correction' || isCorrection() ? (window.I18N?.guided_practice_the_error_is_corrected || "Ошибка исправлена!") : (window.I18N?.guided_practice_it_is_true || "Верно!")) : (window.I18N?.guided_practice_until_wrong || "Пока неверно"),
       'practice-reading-feedback reading-answer-verdict')
       : node('section', null, 'practice-reading-feedback');
     const checkedChoice = title == null && question && isChoiceQuestion(question);
     if (title == null) box.setAttribute('role', 'status');
     const verdict = checkedChoice
-      ? (feedback.correct ? 'Твой выбор верный' : 'Твой выбор неверный')
-      : (feedback.correct ? 'Верно' : 'Разберём ответ');
+      ? (feedback.correct ? (window.I18N?.guided_practice_your_choice_is_true || "Твой выбор верный") : (window.I18N?.guided_practice_your_choice_is_wrong || "Твой выбор неверный"))
+      : (feedback.correct ? (window.I18N?.guided_practice_true || "Верно") : (window.I18N?.guided_practice_we_understand_the_answer || "Разберём ответ"));
     if (!inlineReading) box.append(node('h3', title ?? verdict, 'h5'));
     const answer = (feedback.answer_display || feedback.answer || '').trim();
     const expected = (feedback.expected || '').trim();
@@ -534,23 +540,22 @@
       const resolution = feedback.web_resolution;
       if ((listeningLayout || completionLayout || dictationLayout) && title != null && resolution) {
         box.dataset.verdict = resolution.rank > 1 ? 'corrected' : 'correct';
-        if (resolution.rank === 1) box.append(node('p', 'Верно с первой попытки', 'fw-semibold'));
+        if (resolution.rank === 1) box.append(node('p', (window.I18N?.guided_practice_true_from_the_first_attempt || "Верно с первой попытки"), 'fw-semibold'));
       }
-      if (answer) box.append(node('p', (resolution ? 'Первый ответ: ' : inlineReading ? 'Ваш выбор: ' : 'Мой ответ: ') + readingAnswerLabel(question, answer)));
+      if (answer) box.append(node('p', (resolution ? (window.I18N?.guided_practice_the_first_answer || "Первый ответ:") + " " : inlineReading ? (window.I18N?.guided_practice_your_choice || "Ваш выбор:") + " " : (window.I18N?.guided_practice_my_answer || "Мой ответ:") + " ") + readingAnswerLabel(question, answer)));
       if (resolution?.rank > 1) {
-        const of = resolution.rank === 2 ? 'со' : 'с';
-        box.append(node('p', `Исправлено ${of} ${resolution.rank}-й попытки`, 'fw-semibold'),
-          node('p', 'Верный ответ: ' + readingAnswerLabel(question, resolution.answer)));
+        box.append(node('p', correctedAttemptLabel(resolution.rank), 'fw-semibold'),
+          node('p', (window.I18N?.guided_practice_the_correct_answer || "Верный ответ:") + " " + readingAnswerLabel(question, resolution.answer)));
       } else if (expected && !feedback.correct && !resolution) {
-        box.append(node('p', (inlineReading ? 'Правильный вариант: ' : 'Верный ответ: ') + readingAnswerLabel(question, expected)));
+        box.append(node('p', (inlineReading ? (window.I18N?.guided_practice_the_right_option || "Правильный вариант:") + " " : (window.I18N?.guided_practice_the_correct_answer || "Верный ответ:") + " ") + readingAnswerLabel(question, expected)));
       }
     }
     if (explanation && explanation !== expected && explanation !== answer
-        && explanation !== lessonText('Сравни свой ответ с образцом: ', 'Compare your answer with the example: ') + expected) {
-      box.append(node('p', 'Пояснение: ' + explanation));
+        && explanation !== lessonText('Сравни свой ответ с образцом:' + " ", 'Compare your answer with the example: ') + expected) {
+      box.append(node('p', (window.I18N?.guided_practice_the_clarification || "Пояснение:") + " " + explanation));
     }
     if (!feedback.correct && reference) {
-      const link = node('a', 'Посмотреть в тексте', 'small text-decoration-underline');
+      const link = node('a', (window.I18N?.guided_practice_see_in_the_text || "Посмотреть в тексте"), 'small text-decoration-underline');
       link.href = '#' + reference.id;
       link.addEventListener('click', event => {
         event.preventDefault();
@@ -592,8 +597,8 @@
     return answer || '';
   };
   const examOptionLabel = label => {
-    if (label === 'Верно / True') return 'Верно';
-    if (label === 'Неверно / False') return 'Неверно';
+    if (label === 'Верно / True') return (window.I18N?.guided_practice_true || "Верно");
+    if (label === 'Неверно / False') return (window.I18N?.guided_practice_wrongly || "Неверно");
     return label;
   };
   const examDisplay = (q, answer) => {
@@ -601,12 +606,12 @@
     return option ? examOptionLabel(option.label) : display(q, answer);
   };
   const examInstructions = new Map(Object.entries({
-    'Подбери соответствия': 'Подберите соответствия',
-    'Подбери пары': 'Подберите пары',
-    'Собери предложение': 'Соберите предложение',
-    'Расположи слова по порядку': 'Расположите слова по порядку',
-    'Выбери ответ': 'Выберите ответ',
-    'Введи ответ': 'Введите ответ',
+    'Подбери соответствия': (window.I18N?.guided_practice_choose_the_conformity || "Подберите соответствия"),
+    'Подбери пары': (window.I18N?.guided_practice_choose_a_couple || "Подберите пары"),
+    'Собери предложение': (window.I18N?.guided_practice_gather_an_offer || "Соберите предложение"),
+    'Расположи слова по порядку': (window.I18N?.guided_practice_set_the_words_in_order || "Расположите слова по порядку"),
+    'Выбери ответ': (window.I18N?.guided_practice_choose_the_answer || "Выберите ответ"),
+    'Введи ответ': (window.I18N?.guided_practice_enter_the_answer || "Введите ответ"),
   }));
   const examInstruction = value => examInstructions.get(value) ?? value;
   const accepted = q => {
@@ -647,7 +652,7 @@
     const questions = previous.draftQuestions || previous.pendingLesson?.questions || previous.questions || [];
     return Object.entries(previous.answers || {}).filter(([, answer]) => String(answer).trim()).map(([id, answer]) => {
       const question = questions.find(q => String(q.id) === id);
-      const label = question?.prompt || (Number.isFinite(Number(id)) ? 'Задание ' + (Number(id) + 1) : 'Ответ');
+      const label = question?.prompt || (Number.isFinite(Number(id)) ? (window.I18N?.placement_the_task || "Задание") + " " + (Number(id) + 1) : (window.I18N?.guided_practice_answer || "Ответ"));
       return {prompt: label, answer: question ? display(question, answer) : answer};
     });
   };
@@ -665,19 +670,19 @@
     player.className = 'w-100 my-3';
     if (completionLayout) {
       player.hidden = true;
-      player.setAttribute('aria-label', 'Аудиозапись');
+      player.setAttribute('aria-label', (window.I18N?.guided_practice_audio_recording || "Аудиозапись"));
       player.addEventListener('loadedmetadata', () => { player.hidden = false; });
       player.addEventListener('error', () => { player.hidden = true; });
     }
     parent.append(player);
     if (listeningLayout || audioBlankLayout) {
-      player.setAttribute('aria-label', 'Аудиозапись');
+      player.setAttribute('aria-label', (window.I18N?.guided_practice_audio_recording || "Аудиозапись"));
       const failure = node('div', null, 'practice-audio-error');
-      const status = node('p', 'Не удалось загрузить аудиозапись.', 'text-secondary');
+      const status = node('p', (window.I18N?.guided_practice_i_could_not_download_the_audio || "Не удалось загрузить аудиозапись."), 'text-secondary');
       status.setAttribute('role', 'status');
       failure.append(status);
       if (audioBlankLayout) {
-        failure.append(button('Загрузить аудио ещё раз', () => {
+        failure.append(button((window.I18N?.guided_practice_download_the_audio_again || "Загрузить аудио ещё раз"), () => {
           failure.hidden = true;
           player.load();
           player.focus();
@@ -699,7 +704,7 @@
     const playerRoot = root.querySelector('[data-quiz-audio]').content.firstElementChild.cloneNode(true);
     const media = playerRoot.querySelector('audio');
     parent.append(playerRoot);
-    playerRoot.dataset.replayLabel = 'Прослушать ещё раз';
+    playerRoot.dataset.replayLabel = (window.I18N?.guided_practice_listen_again || "Прослушать ещё раз");
     if (!source) {
       playerRoot.querySelector('[data-audio-reload]').hidden = true;
       playerRoot.querySelector('[data-audio-rate-menu]').hidden = true;
@@ -737,7 +742,7 @@
       if (index % 2 === 0) phrase.append(text);
       else {
         const gap = node('span', answer && parts.length === 3 ? answer : '', 'practice-audio-phrase__gap');
-        if (!gap.textContent) gap.setAttribute('aria-label', 'Пропуск');
+        if (!gap.textContent) gap.setAttribute('aria-label', (window.I18N?.guided_practice_passing || "Пропуск"));
         phrase.append(gap);
       }
     });
@@ -791,12 +796,12 @@
       rateMenu.open = false;
       rateMenu.querySelector('summary').focus();
     });
-    const instruction = node('p', lessonText('Прослушайте запись полностью, чтобы отправить ответ.',
+    const instruction = node('p', lessonText((window.I18N?.guided_practice_listen_to_the_full_record_to || "Прослушайте запись полностью, чтобы отправить ответ."),
       'Listen to the entire recording before submitting your answer.'), 'quiz-family__audio-instruction');
     if (!feedback && !state.roundPending) instruction.setAttribute('role', 'status');
     const access = node('div', null, 'quiz-family__audio-failure');
-    const report = button('Сообщить о проблеме', () => document.getElementById('feedback-popup-new')?.click());
-    const leave = node('a', 'Продолжить позже');
+    const report = button((window.I18N?.guided_practice_reporting_the_problem || "Сообщить о проблеме"), () => document.getElementById('feedback-popup-new')?.click());
+    const leave = node('a', (window.I18N?.guided_practice_continued_later || "Продолжить позже"));
     leave.href = resultExit;
     access.append(report, leave);
     access.hidden = Boolean(q.audio_url);
@@ -804,8 +809,8 @@
     if (!feedback && !state.roundPending) parent.append(instruction);
     const playButton = playerRoot.querySelector('[data-audio-play]');
     media.addEventListener('ended', () => {
-      playbackLabel.textContent = 'Прослушать ещё раз';
-      playButton.dataset.labelPlay = 'Прослушать ещё раз';
+      playbackLabel.textContent = (window.I18N?.guided_practice_listen_again || "Прослушать ещё раз");
+      playButton.dataset.labelPlay = (window.I18N?.guided_practice_listen_again || "Прослушать ещё раз");
       playButton.setAttribute('aria-label', playButton.dataset.labelPlay);
     });
     if (!q.audio_url) {
@@ -878,7 +883,7 @@
   const showDialogueGap = (gap, answer, checked) => {
     gap.dataset.state = checked ? 'checked' : answer ? 'selected' : 'empty';
     gap.lang = answer ? 'en' : 'ru';
-    gap.textContent = answer || 'Выберите реплику ниже';
+    gap.textContent = answer || (window.I18N?.guided_practice_select_the_replica_below || "Выберите реплику ниже");
   };
 
   const quizDialogue = (question, feedback) => {
@@ -910,9 +915,9 @@
 
   const quizContext = (parent, feedback) => {
     for (const [key, label, lang] of [
-      ['transcript', 'Текст записи', 'en'],
-      ['transcript_translation', 'Перевод записи', 'ru'],
-      ['answer_translation', 'Перевод', 'ru'],
+      ['transcript', (window.I18N?.guided_practice_text_of_recording || "Текст записи"), 'en'],
+      ['transcript_translation', (window.I18N?.guided_practice_translation_of_records || "Перевод записи"), 'ru'],
+      ['answer_translation', (window.I18N?.guided_practice_translation || "Перевод"), 'ru'],
     ]) {
       if (!feedback[key]) continue;
       const line = node('p', null, 'quiz-family__context');
@@ -922,7 +927,7 @@
       parent.append(line);
     }
     if (feedback.review_audio_url) {
-      parent.append(node('p', 'Полный диалог'));
+      parent.append(node('p', (window.I18N?.guided_practice_full_dialogue || "Полный диалог")));
       audio(feedback.review_audio_url, parent);
     }
   };
@@ -951,15 +956,15 @@
       return '';
     };
     const languages = {en: language(left), ru: language(right)};
-    const names = {en: 'English', ru: 'Русский'};
+    const names = {en: 'English', ru: (window.I18N?.guided_practice_russian || "Русский")};
     const board = node('div', null, 'cp-board');
     const counter = node('span', null, 'cp-selected-count');
     counter.setAttribute('role', 'status');
-    const clear = button('Сбросить выбор', () => update({}, null, '[data-en]'));
+    const clear = button((window.I18N?.guided_practice_leave_the_choice || "Сбросить выбор"), () => update({}, null, '[data-en]'));
     clear.className = 'cp-quiet';
     const footer = node('div', null, 'cp-action-detail');
     footer.append(counter, clear);
-    const labels = {en: names[languages.en] || 'Слева', ru: names[languages.ru] || 'Справа'};
+    const labels = {en: names[languages.en] || (window.I18N?.guided_practice_left || "Слева"), ru: names[languages.ru] || (window.I18N?.guided_practice_right || "Справа")};
     box.classList.add('cp-shell', 'cp-assessment');
     box.append(board, footer);
 
@@ -983,7 +988,7 @@
     function render(active) {
       paint({left, right, selection, active, locked: {}});
       const selected = Object.keys(selection).length;
-      counter.textContent = 'Сопоставлено: ' + selected + ' из ' + left.length;
+      counter.textContent = (window.I18N?.guided_practice_compared_to || "Сопоставлено:") + " " + selected + " " + (window.I18N?.placement_of || "из") + " " + left.length;
       clear.disabled = !active && selected === 0;
       const hint = box.parentElement?.querySelector('[data-exam-match-skip]');
       if (hint) hint.hidden = selected === left.length;
@@ -1016,13 +1021,13 @@
       help.segments.forEach((segment, index) => {
         if (!segment.editable) { box.append(node('span', segment.text + ' ', 'me-1')); return; }
         const field = node('input'); field.type = 'text'; field.className = 'form-control d-inline-block my-1'; field.style.maxWidth = '12rem';
-        field.setAttribute('aria-label', 'Пропущенное слово ' + (index + 1)); field.autocomplete = 'off'; field.disabled = !!checked;
+        field.setAttribute('aria-label', (window.I18N?.guided_practice_the_missed_word || "Пропущенное слово") + " " + (index + 1)); field.autocomplete = 'off'; field.disabled = !!checked;
         field.style.minHeight = '44px';
         field.value = (state.fragments[q.id] || values)[index] || '';
         field.addEventListener('input', () => { const next = [...(state.fragments[q.id] || values)]; next[index] = field.value; state.fragments[q.id] = next; set(next.join(' ')); });
         box.append(field);
       });
-      if (help.choices?.length) box.append(node('p', 'Варианты: ' + help.choices.join(' · '), 'text-secondary mt-2'));
+      if (help.choices?.length) box.append(node('p', (window.I18N?.guided_practice_the_options || "Варианты:") + " " + help.choices.join(' · '), 'text-secondary mt-2'));
     } else if (isChoiceQuestion(q)) {
       const styledChoice = compactLayout || lessonCardLayout;
       const correctValue = styledChoice ? correctReadingOption(q, state.answers[q.id], checked) : undefined;
@@ -1037,8 +1042,8 @@
           if (checked) {
             const correct = option.value === correctValue;
             if (correct || field.checked) {
-              const status = readingPassage ? (correct ? (field.checked ? 'Ваш выбор · верно' : 'Правильный вариант') : 'Ваш выбор')
-                : correct ? (field.checked ? 'Мой ответ · верно' : 'Верный ответ') : 'Мой ответ · неверно';
+              const status = readingPassage ? (correct ? (field.checked ? (window.I18N?.guided_practice_your_choice_is_right || "Ваш выбор · верно") : (window.I18N?.guided_practice_the_right_option_2 || "Правильный вариант")) : (window.I18N?.guided_practice_your_choice_2 || "Ваш выбор"))
+                : correct ? (field.checked ? (window.I18N?.guided_practice_my_answer_is_right || "Мой ответ · верно") : (window.I18N?.guided_practice_the_true_answer || "Верный ответ")) : (window.I18N?.guided_practice_my_answer_is_wrong || "Мой ответ · неверно");
               label.dataset.verdict = correct ? 'correct' : 'incorrect';
               content.append(node('small', status));
               if (readingPassage || quizFamily) {
@@ -1075,7 +1080,7 @@
       (q.left_options || []).forEach((left, index) => {
         const label = node('label', left.label, 'd-block mb-3'); const select = node('select', null, 'form-select mt-2');
         select.style.minHeight = '44px';
-        const empty = node('option', 'Выбери пару'); empty.value = ''; select.append(empty);
+        const empty = node('option', (window.I18N?.guided_practice_choose_a_couple_2 || "Выбери пару")); empty.value = ''; select.append(empty);
         options.forEach(right => { const option = node('option', right.label); option.value = right.value; select.append(option); });
         select.value = values[left.value] || ''; select.disabled = !!checked;
         select.addEventListener('change', () => { values[left.value] = select.value; if (!select.value) delete values[left.value]; set(JSON.stringify(values)); });
@@ -1090,8 +1095,8 @@
               : verdict === false ? 'incorrect' : checked ? 'checked'
               : select.value ? 'selected' : 'empty';
             status.textContent = {
-              correct: 'Верная пара', incorrect: 'Неверная пара', checked: 'Пара проверена',
-              selected: 'Пара выбрана', empty: '',
+              correct: (window.I18N?.guided_practice_the_faithful_couple || "Верная пара"), incorrect: (window.I18N?.guided_practice_the_wrong_couple || "Неверная пара"), checked: (window.I18N?.guided_practice_the_couple_checked || "Пара проверена"),
+              selected: (window.I18N?.guided_practice_the_couple_are_chosen || "Пара выбрана"), empty: '',
             }[label.dataset.pairState];
           };
           updateStatus();
@@ -1121,13 +1126,13 @@
       }
       if (lessonCardLayout) {
         field.id = 'grammar-answer';
-        const label = node('label', translationPractice ? 'Ваш перевод' : 'Ваш ответ', 'grammar-answer-label');
+        const label = node('label', translationPractice ? (window.I18N?.guided_practice_your_translation || "Ваш перевод") : (window.I18N?.guided_practice_your_answer || "Ваш ответ"), 'grammar-answer-label');
         label.htmlFor = field.id;
         box.append(label);
-      } else field.setAttribute('aria-label', finalLayout ? 'Ваш ответ' : 'Твой ответ');
+      } else field.setAttribute('aria-label', finalLayout ? (window.I18N?.guided_practice_your_answer || "Ваш ответ") : (window.I18N?.guided_practice_your_answer_2 || "Твой ответ"));
       field.autocomplete = 'off'; field.spellcheck = false;
       if (translationPractice) {
-        field.placeholder = lessonText('Напишите на английском…', 'Write in English…');
+        field.placeholder = lessonText((window.I18N?.guided_practice_write_in_english || "Напишите на английском…"), 'Write in English…');
         field.lang = 'en';
       }
       if (completionLayout || translationPractice) {
@@ -1191,7 +1196,7 @@
     const label = node('span', null, 'grammar-question-help__label');
     const icon = root.querySelector('[data-sentence-hint-icon]');
     if (icon) label.append(icon.content.cloneNode(true));
-    label.append(node('span', lessonText('Подсказка', 'Hint')));
+    label.append(node('span', lessonText((window.I18N?.guided_practice_the_clue || "Подсказка"), 'Hint')));
     summary.append(label);
     const status = node('p', null, 'grammar-question-help__body');
     status.setAttribute('role', 'status');
@@ -1201,17 +1206,17 @@
     details.addEventListener('toggle', async () => {
       if (!details.open || loaded || loading) return;
       loading = true;
-      status.textContent = lessonText('Загружаем подсказку…', 'Loading the hint…');
+      status.textContent = lessonText((window.I18N?.guided_practice_we_download_the_clue || "Загружаем подсказку…"), 'Loading the hint…');
       const params = new URLSearchParams({hint: q.id, revision: lesson.content_revision});
       if (coursePractice) params.set('mode', 'course');
       try {
         const value = await request('?' + params);
-        if (String(value.account_id) !== root.dataset.account) throw new Error('Аккаунт изменился.');
+        if (String(value.account_id) !== root.dataset.account) throw new Error((window.I18N?.guided_practice_the_account_has_changed || "Аккаунт изменился."));
         status.textContent = value.hint;
         status.lang = 'en';
         loaded = true;
       } catch (_) {
-        status.textContent = lessonText('Не удалось открыть подсказку. Закройте и откройте её ещё раз.',
+        status.textContent = lessonText((window.I18N?.guided_practice_you_cannot_open_the_clue_closed || "Не удалось открыть подсказку. Закройте и откройте её ещё раз."),
           'The hint could not be opened. Close it and try again.');
       } finally {
         loading = false;
@@ -1219,24 +1224,24 @@
     });
     return details;
   };
-  const practiceMetrics = (parent, result, solvedLabel = 'Заданий решено') => {
+  const practiceMetrics = (parent, result, solvedLabel = (window.I18N?.guided_practice_tasks_resolved || "Заданий решено")) => {
     const round = result.web_weighted;
     const total = result.total_count;
     const first = round?.first_correct_count;
     const score = node('div', null, 'sentence-result-overview');
     const presented = window.LessonCompletion.presentScore?.(score, result.score,
-      round?.completed === true ? 'С учётом исправлений' : undefined);
+      round?.completed === true ? (window.I18N?.guided_practice_considering_the_corrections || "С учётом исправлений") : undefined);
     if (presented) parent.append(score);
     if (round?.completed !== true || !Number.isInteger(total) || total <= 0
         || !Number.isInteger(first) || first < 0 || first > total) return presented;
 
     const firstPass = node('dl', null, 'sentence-result-first');
-    firstPass.append(node('dt', 'Верно с первого раза'), node('dd', `${first} из ${total}`));
+    firstPass.append(node('dt', (window.I18N?.guided_practice_true_from_the_first_time || "Верно с первого раза")), node('dd', (((window.I18N?.guided_practice_of || "{first} из {total}")).replace(/\{(\w+)\}/g, (_, name) => ({first: first, total: total})[name] ?? _))));
     if (presented) {
       const caption = score.querySelector('.lesson-result__score p');
       const details = node('div', null, 'sentence-result-score-copy');
       caption.replaceWith(details);
-      if (audioBlankLayout) details.append(node('strong', 'Итоговый результат', 'audio-blank-result-title'));
+      if (audioBlankLayout) details.append(node('strong', (window.I18N?.result_score || "Итоговый результат"), 'audio-blank-result-title'));
       details.append(caption, firstPass);
     } else {
       score.append(firstPass);
@@ -1244,8 +1249,8 @@
     }
     // A completed weighted round has a verified resolution for every assignment.
     const tiles = node('dl', null, 'sentence-result-tiles');
-    for (const [label, value] of [[solvedLabel, `${total} из ${total}`],
-      ['Ошибок исправлено', String(total - first)]]) {
+    for (const [label, value] of [[solvedLabel, (((window.I18N?.guided_practice_of_2 || "{total} из {value2}")).replace(/\{(\w+)\}/g, (_, name) => ({total: total, value2: total})[name] ?? _))],
+      [(window.I18N?.guided_practice_error_corrected || "Ошибок исправлено"), String(total - first)]]) {
       const tile = node('div');
       tile.append(node('dt', label), node('dd', value));
       tiles.append(tile);
@@ -1314,15 +1319,15 @@
   const presentBeNegation = (body, examples) => {
     const rule = node('article', null, 'grammar-question-help__rule');
     const pattern = node('p', null, 'grammar-negation-pattern');
-    pattern.append(document.createTextNode('Подлежащее + форма be + '), node('strong', 'not'));
-    rule.append(node('h2', 'Как сказать «не»'), pattern);
+    pattern.append(document.createTextNode((window.I18N?.guided_practice_appropriate_form_be || "Подлежащее + форма be +") + " "), node('strong', 'not'));
+    rule.append(node('h2', (window.I18N?.guided_practice_how_to_say_no || "Как сказать «не»")), pattern);
     if (examples.length) {
       const list = node('ul', null, 'grammar-rule-examples');
       const highlights = new Set(['not']);
       for (const {english, translation} of examples) list.append(grammarRuleExample(english, translation, highlights));
       rule.append(list);
     }
-    rule.append(node('p', 'Сокращения: is not → isn’t, are not → aren’t. В I am not сокращается I am: I’m not.',
+    rule.append(node('p', (window.I18N?.guided_practice_i_m_not_i_m_not || "Сокращения: is not → isn’t, are not → aren’t. В I am not сокращается I am: I’m not."),
       'grammar-negation-note'));
     body.append(rule);
   };
@@ -1333,8 +1338,8 @@
       line.append(/^(?:not|isn['’ʼ]?t)$/i.test(fragment) ? node('strong', fragment, 'grammar-prompt__filled')
         : document.createTextNode(fragment));
     }
-    box.append(line, node('p', 'Он не устал.', 'grammar-verdict__translation'),
-      node('p', 'Для отрицания используем not после is либо сокращённую форму isn’t.'));
+    box.append(line, node('p', (window.I18N?.guided_practice_he_is_not_tired || "Он не устал."), 'grammar-verdict__translation'),
+      node('p', (window.I18N?.guided_practice_to_deny_we_use_not_after || "Для отрицания используем not после is либо сокращённую форму isn’t.")));
   };
   const grammarMetrics = (parent, result, steps, correction) => {
     const weighted = result.web_weighted;
@@ -1342,7 +1347,7 @@
     const first = correction ? correction.first_correct_count : weighted ? weighted.first_correct_count : result.correct_count;
     const hasCounts = Number.isInteger(total) && total > 0 && Number.isInteger(first) && first >= 0 && first <= total;
     const stats = node('section', null, 'grammar-result-stats');
-    stats.append(node('h3', 'Итоговый результат'));
+    stats.append(node('h3', (window.I18N?.result_score || "Итоговый результат")));
 
     const ratio = hasCounts ? first / total : !weighted && Number.isFinite(result.score) ? result.score / 100 : null;
     if (ratio != null) {
@@ -1350,17 +1355,17 @@
       const ring = node('div', null, 'lesson-result__ring');
       ring.style.setProperty('--known-ratio', ratio * 100 + '%');
       ring.setAttribute('role', 'img');
-      ring.setAttribute('aria-label', (hasCounts ? 'Задания без ошибок: ' : 'Итоговый результат: ') + percent);
+      ring.setAttribute('aria-label', (hasCounts ? (window.I18N?.guided_practice_task_without_errors || "Задания без ошибок:") + " " : (window.I18N?.guided_practice_the_final_result || "Итоговый результат:") + " ") + percent);
       ring.append(node('span', percent));
       const score = node('div', null, 'grammar-result-score');
       score.append(ring);
-      if (hasCounts) score.append(node('p', 'Доля заданий без ошибок'));
+      if (hasCounts) score.append(node('p', (window.I18N?.guided_practice_part_of_tasks_without_errors || "Доля заданий без ошибок")));
       stats.append(score);
     }
 
     if (hasCounts && completedResult(result)) {
       const tiles = node('dl', null, 'grammar-result-stats__tiles');
-      for (const [label, value] of [['Заданий решено', `${total} из ${total}`], ['Заданий с ошибками', String(total - first)]]) {
+      for (const [label, value] of [[(window.I18N?.guided_practice_tasks_resolved || "Заданий решено"), (((window.I18N?.guided_practice_of_2 || "{total} из {value2}")).replace(/\{(\w+)\}/g, (_, name) => ({total: total, value2: total})[name] ?? _))], [(window.I18N?.guided_practice_tasks_with_errors || "Заданий с ошибками"), String(total - first)]]) {
         const tile = node('div');
         tile.append(node('dt', label), node('dd', value));
         tiles.append(tile);
@@ -1370,7 +1375,7 @@
 
     if (weighted && Number.isFinite(result.xp_awarded) && result.xp_awarded > 0) {
       const xp = node('p', null, 'grammar-result-stats__xp');
-      xp.append(grammarIcon('bolt'), node('span', 'Получено за урок'), node('strong', `+${result.xp_awarded} XP`));
+      xp.append(grammarIcon('bolt'), node('span', (window.I18N?.lesson_completion_received_for_lesson || "Получено за урок")), node('strong', `+${result.xp_awarded} XP`));
       stats.append(xp);
     }
 
@@ -1385,7 +1390,7 @@
         item.append(grammarIcon('check'), node('span', title));
         list.append(item);
       }
-      worked.append(node('h4', 'Что вы отработали'), list);
+      worked.append(node('h4', (window.I18N?.guided_practice_what_you_worked || "Что вы отработали")), list);
       stats.append(worked);
     }
     if (stats.childElementCount > 1) parent.append(stats);
@@ -1395,9 +1400,9 @@
     const total = result.total_count;
     if (!stats || !Number.isInteger(total) || total < 1 || !Number.isFinite(result.score)) return false;
     const groups = [
-      ['Самостоятельно с первого раза', stats.independent_first],
-      ['С подсказкой с первого раза', stats.assisted_first],
-      ['После исправлений', stats.corrected],
+      [(window.I18N?.guided_practice_independent_for_the_first_time || "Самостоятельно с первого раза"), stats.independent_first],
+      [(window.I18N?.guided_practice_with_a_clue_for_the_first || "С подсказкой с первого раза"), stats.assisted_first],
+      [(window.I18N?.guided_practice_after_the_correction || "После исправлений"), stats.corrected],
     ];
     if (groups.some(([, count]) => !Number.isInteger(count) || count < 0)
         || groups.reduce((sum, [, count]) => sum + count, 0) !== total) return false;
@@ -1409,11 +1414,11 @@
     if (!caption || !score.querySelector('.lesson-result__ring')) return false;
     const summary = node('div', null, 'translation-result-stats__summary');
     score.append(summary);
-    summary.append(caption, node('span', 'С учётом исправлений'),
-      node('strong', `${stats.independent_first + stats.assisted_first} из ${total}`),
-      node('span', 'Верно с первого раза'));
+    summary.append(caption, node('span', (window.I18N?.guided_practice_considering_the_corrections || "С учётом исправлений")),
+      node('strong', (((window.I18N?.guided_practice_of_3 || "{assisted_first} из {total}")).replace(/\{(\w+)\}/g, (_, name) => ({assisted_first: stats.independent_first + stats.assisted_first, total: total})[name] ?? _))),
+      node('span', (window.I18N?.guided_practice_true_from_the_first_time || "Верно с первого раза")));
     const distribution = node('section', null, 'translation-result-stats__distribution');
-    distribution.append(node('h3', 'Как вы справились'));
+    distribution.append(node('h3', (window.I18N?.guided_practice_how_you_managed || "Как вы справились")));
     const bar = node('div', null, 'translation-result-stats__bar');
     bar.setAttribute('aria-hidden', 'true');
     const counts = node('dl', null, 'translation-result-stats__counts');
@@ -1425,7 +1430,7 @@
       item.append(node('dt', label), node('dd', String(count)));
       counts.append(item);
     }
-    const finished = node('p', `Решено: ${total} из ${total}`, 'translation-result-stats__solved');
+    const finished = node('p', (((window.I18N?.guided_practice_resolved_of || "Решено: {total} из {value2}")).replace(/\{(\w+)\}/g, (_, name) => ({total: total, value2: total})[name] ?? _)), 'translation-result-stats__solved');
     finished.prepend(grammarIcon('check-circle'));
     distribution.append(bar, counts, finished);
     section.append(distribution);
@@ -1441,9 +1446,9 @@
     if (Number.isInteger(first) && Number.isInteger(total) && total > 0) {
       const firstScore = result.web_weighted.first_score ?? 100 * first / total;
       summary.querySelector('.lesson-result__score')?.append(
-        node('p', `Верно с первого раза: ${first} из ${total} · ${firstScore.toLocaleString('ru')}%`, 'quiz-family__first'));
+        node('p', (((window.I18N?.guided_practice_true_for_the_first_time_out || "Верно с первого раза: {first} из {total} · {value3}%")).replace(/\{(\w+)\}/g, (_, name) => ({first: first, total: total, value3: firstScore.toLocaleString(document.documentElement.lang || 'ru')})[name] ?? _)), 'quiz-family__first'));
       const metrics = node('dl', null, 'quiz-family__metrics');
-      for (const [label, value] of [['Заданий решено', `${total} из ${total}`], ['Ошибки исправлены', total - first]]) {
+      for (const [label, value] of [[(window.I18N?.guided_practice_tasks_resolved || "Заданий решено"), (((window.I18N?.guided_practice_of_2 || "{total} из {value2}")).replace(/\{(\w+)\}/g, (_, name) => ({total: total, value2: total})[name] ?? _))], [(window.I18N?.guided_practice_errors_corrected || "Ошибки исправлены"), total - first]]) {
         const item = node('div');
         item.append(node('dt', label), node('dd', String(value)));
         metrics.append(item);
@@ -1452,8 +1457,8 @@
     }
   };
   const practiceRewardParts = result => [
-      ['Курс', result.xp_breakdown?.course ?? result.xp_awarded],
-      ['Аудирование', result.xp_breakdown?.listening],
+      [(window.I18N?.guided_practice_course || "Курс"), result.xp_breakdown?.course ?? result.xp_awarded],
+      [(window.I18N?.guided_practice_listening || "Аудирование"), result.xp_breakdown?.listening],
     ];
   const practiceRewards = (panel, result) => {
     const rewards = practiceRewardParts(result).filter(([, value]) => Number.isFinite(value) && value > 0);
@@ -1462,8 +1467,9 @@
     xp.hidden = false;
     xp.classList.add('quiz-family__xp');
     const totalXp = rewards.reduce((sum, [, value]) => sum + value, 0);
-    xp.replaceChildren(grammarIcon('bolt'), node('span', 'Получено за урок'), node('strong', `+${totalXp} XP`));
-    if (rewards.length > 1 || rewards[0][0] === 'Аудирование') {
+    xp.replaceChildren(grammarIcon('bolt'), node('span', (window.I18N?.lesson_completion_received_for_lesson || "Получено за урок")), node('strong', `+${totalXp} XP`));
+    const listeningXp = result.xp_breakdown?.listening;
+    if (Number.isFinite(listeningXp) && listeningXp > 0) {
       xp.append(node('small', rewards.map(([label, value]) => `${label} +${value}`).join(' · ')));
     }
   };
@@ -1611,7 +1617,7 @@
       : feedback.values().next().value?.expected);
     const section = node('section', null, 'dictation-result-text');
     if (transcript) {
-      section.append(node('h3', 'Полный текст диктанта'), node('p', transcript, 'dictation-result-text__passage'));
+      section.append(node('h3', (window.I18N?.guided_practice_the_full_text_of_the_dictator || "Полный текст диктанта")), node('p', transcript, 'dictation-result-text__passage'));
       section.lastElementChild.lang = 'en';
     }
     const recording = lesson.audio_url || lesson.questions?.[0]?.audio_url;
@@ -1628,15 +1634,16 @@
     const reviewed = Boolean(state.result);
     const card = node('section', null, 'dictation-input-section practice-dictation');
     const full = rows.length === 1 && rows[0].input === 'long_text';
-    card.append(node('p', reviewingErrors ? 'Разберите ошибки в своих ответах.'
-      : correcting ? 'Исправьте отмеченные ответы. При необходимости прослушайте запись ещё раз.'
-      : full ? 'Прослушайте запись и запишите услышанное.'
-      : 'Прослушайте запись и заполните пропуски.', 'dictation-input-label'));
+    card.append(node('p', reviewingErrors ? (window.I18N?.guided_practice_understand_the_errors_in_your_answers || "Разберите ошибки в своих ответах.")
+      : correcting ? (window.I18N?.guided_practice_please_correct_the_recorded_answers_if || "Исправьте отмеченные ответы. При необходимости прослушайте запись ещё раз.")
+      : full ? (window.I18N?.guided_practice_listen_to_the_record_and_record || "Прослушайте запись и запишите услышанное.")
+      : (window.I18N?.guided_practice_listen_to_the_record_and_fill || "Прослушайте запись и заполните пропуски."), 'dictation-input-label'));
     const recording = lesson.audio_url || rows[0]?.audio_url;
-    mountPracticeAudio(recording, card, () => refresh());
+    if (previewDocument) audio(recording, card);
+    else mountPracticeAudio(recording, card, () => refreshCheck());
     const meta = node('div', null, 'dictation-input-meta');
     const filled = node('span'); filled.setAttribute('aria-live', 'polite');
-    meta.append(node('strong', 'Текст диктанта'), filled);
+    meta.append(node('strong', (window.I18N?.guided_practice_the_dictatorship_text || "Текст диктанта")), filled);
     card.append(meta);
     const passage = node('div', null, 'practice-dictation__passage');
     passage.lang = 'en';
@@ -1644,6 +1651,12 @@
     const editable = [];
     const hints = new Map();
     const allowHints = !reviewed && !Object.keys(previous).length;
+    function refreshFilled() {
+      const count = [...fields.values()].filter(wrap => wrap.firstElementChild.value.trim()).length;
+      const solved = state.roundView?.solved_count ?? count;
+      filled.textContent = correcting || reviewed ? (((window.I18N?.guided_practice_true_out_of || "Верно: {solved} из {length}")).replace(/\{(\w+)\}/g, (_, name) => ({solved: solved, length: rows.length})[name] ?? _))
+        : (((window.I18N?.guided_practice_fulled_out_of || "Заполнено: {count} из {length}")).replace(/\{(\w+)\}/g, (_, name) => ({count: count, length: rows.length})[name] ?? _));
+    }
     rows.forEach((q, index) => {
       const answer = previous[q.id];
       const readOnly = reviewed || reviewingErrors || (correcting ? answer?.correct === true
@@ -1660,11 +1673,10 @@
       field.autocomplete = 'off';
       field.setAttribute('autocapitalize', 'none');
       field.setAttribute('autocorrect', 'off');
-      field.setAttribute('aria-label', full ? 'Ваш диктант' : 'Пропуск ' + (index + 1));
+      field.setAttribute('aria-label', full ? (window.I18N?.guided_practice_your_dictator || "Ваш диктант") : (window.I18N?.guided_practice_passing || "Пропуск") + " " + (index + 1));
       if (!full) {
         field.placeholder = '…';
-        const hint = / · (?:подсказка|hint): (.+)$/.exec(q.prompt)?.[1];
-        if (allowHints && hint && !['Пропущенное слово', 'Missing word'].includes(hint)) hints.set(field, hint);
+        if (allowHints && q.dictation_hint) hints.set(field, q.dictation_hint);
       }
       field.value = readOnly ? (answer?.answer ?? state.answers[q.id] ?? '') : (state.answers[q.id] ?? answer?.answer ?? '');
       field.readOnly = readOnly;
@@ -1683,7 +1695,7 @@
           if (!correct) field.setAttribute('aria-invalid', 'true');
           else field.removeAttribute('aria-invalid');
           mark.textContent = correct ? '✓' : '×';
-          announcement.textContent = correct ? 'Верно' : 'Пока неверно';
+          announcement.textContent = correct ? (window.I18N?.guided_practice_true || "Верно") : (window.I18N?.guided_practice_until_wrong || "Пока неверно");
         } else {
           delete field.dataset.dictationVerdict;
           field.removeAttribute('aria-invalid');
@@ -1697,7 +1709,8 @@
       field.addEventListener('input', () => {
         state.answers[q.id] = field.value;
         showVerdict();
-        refresh();
+        refreshFilled();
+        if (!previewDocument) refreshCheck();
         save();
       });
       fields.set(index, wrap);
@@ -1730,29 +1743,34 @@
       function refreshHints() {
         toggle.replaceChildren(grammarIcon('lightbulb'),
           document.createTextNode(state.dictationHintsVisible
-            ? lessonText('Скрыть подсказки', 'Hide hints') : lessonText('Показать подсказки', 'Show hints')));
+            ? lessonText((window.I18N?.guided_practice_hidden_the_suggestions || "Скрыть подсказки"), 'Hide hints') : lessonText((window.I18N?.guided_practice_showing_suggestions || "Показать подсказки"), 'Show hints')));
         toggle.setAttribute('aria-expanded', String(Boolean(state.dictationHintsVisible)));
       }
       refreshHints();
       help.append(toggle);
       card.append(help);
     }
+    refreshFilled();
+    if (previewDocument) {
+      screen.append(card);
+      return;
+    }
     const wrong = rows.map((row, index) => ({...previous[row.id], index})).filter(answer => answer.correct === false);
     if ((correcting || reviewed) && state.roundView) {
       const progress = node('progress', null, 'practice-dictation__progress');
       progress.max = rows.length;
       progress.value = state.roundView.solved_count;
-      progress.setAttribute('aria-label', 'Верно заполненные пропуски');
+      progress.setAttribute('aria-label', (window.I18N?.guided_practice_well_filled_gap || "Верно заполненные пропуски"));
       card.append(progress);
     }
     if (reviewingErrors) {
-      const verdict = answerVerdict(false, 'Работа над ошибками', 'practice-reading-feedback dictation-corrections');
-      verdict.append(node('p', `Осталось исправить: ${wrong.length} из ${rows.length}.`));
+      const verdict = answerVerdict(false, (window.I18N?.guided_practice_working_on_errors || "Работа над ошибками"), 'practice-reading-feedback dictation-corrections');
+      verdict.append(node('p', (((window.I18N?.guided_practice_it_remains_to_be_corrected_out || "Осталось исправить: {length} из {value2}.")).replace(/\{(\w+)\}/g, (_, name) => ({length: wrong.length, value2: rows.length})[name] ?? _))));
       const list = node('ul');
       for (const answer of wrong) {
         if (!answer.expected) continue;
         const row = node('li');
-        row.append(node('span', 'Пропуск ' + (answer.index + 1) + ': '),
+        row.append(node('span', (window.I18N?.guided_practice_passing || "Пропуск") + " " + (answer.index + 1) + ': '),
           node('del', answer.answer), document.createTextNode(' → '), node('strong', answer.expected));
         list.append(row);
       }
@@ -1762,36 +1780,32 @@
     }
     const note = node('p', null, 'practice-audio__instruction');
     note.setAttribute('role', 'status');
-    const check = reviewed ? button('Посмотреть результат', () => {
+    const check = reviewed ? button((window.I18N?.guided_practice_see_the_result || "Посмотреть результат"), () => {
       state.dictationReviewPending = false;
       save();
       draw();
       screen.scrollIntoView({block: 'start'});
-    }, true) : reviewingErrors ? button('К исправлениям', () => {
+    }, true) : reviewingErrors ? button((window.I18N?.guided_practice_to_correction || "К исправлениям"), () => {
       state.dictationCorrectionStep = state.roundView.step;
       save();
       draw();
       const field = screen.querySelector('.practice-dictation__field:not([readonly])');
       field?.focus();
       field?.select();
-    }, true) : button(correcting ? 'Проверить исправления' : 'Проверить диктант',
+    }, true) : button(correcting ? (window.I18N?.guided_practice_check_the_correction || "Проверить исправления") : (window.I18N?.guided_practice_check_the_dictator || "Проверить диктант"),
       () => perform(submitDictationRound), true);
     check.classList.add('practice-dictation__check');
     check.dataset.check = 'true';
-    function refresh() {
-      const count = [...fields.values()].filter(wrap => wrap.firstElementChild.value.trim()).length;
+    function refreshCheck() {
       const played = correcting || listenedRecordings.has(recording) || Boolean(state.roundPending);
-      const solved = state.roundView?.solved_count ?? count;
-      filled.textContent = correcting || reviewed ? `Верно: ${solved} из ${rows.length}`
-        : `Заполнено: ${count} из ${rows.length}`;
-      note.textContent = reviewed ? 'Диктант проверен. Можете просмотреть свои ответы.'
-        : !played ? (recording ? 'Прослушайте запись полностью, чтобы проверить диктант.'
-        : 'Запись временно недоступна.') : '';
+      note.textContent = reviewed ? (window.I18N?.guided_practice_the_dictatorship_is_checked_you_can || "Диктант проверен. Можете просмотреть свои ответы.")
+        : !played ? (recording ? (window.I18N?.guided_practice_listen_to_the_record_completely_to || "Прослушайте запись полностью, чтобы проверить диктант.")
+        : (window.I18N?.guided_practice_the_recording_is_temporarily_unavailable || "Запись временно недоступна.")) : '';
       note.hidden = !note.textContent;
       check.disabled = busy || (!reviewed && !reviewingErrors
         && (!played || !editable.length || editable.some(id => !state.answers[id]?.trim())));
     }
-    refresh();
+    refreshCheck();
     if (reviewed) note.dataset.feedbackPanel = '';
     if (reviewed || reviewingErrors) check.dataset.feedbackAction = '';
     card.append(note, check);
@@ -1856,7 +1870,7 @@
   };
   const examDocumentOwner = value => {
     if (String(value.account_id) !== root.dataset.account) {
-      const error = new Error('Аккаунт изменился. Открой план заново.');
+      const error = new Error((window.I18N?.guided_practice_the_account_has_changed_open_the || "Аккаунт изменился. Открой план заново."));
       error.code = 'access_denied';
       throw error;
     }
@@ -1877,7 +1891,7 @@
     }
     state.examEditionToken = lesson.session_token;
   };
-  const exam = finalLayout && window.LLTFinalExam?.({
+  const exam = !previewDocument && finalLayout && window.LLTFinalExam?.({
     root, screen, node, button,
     onStart: () => perform(async () => {
       await pinExamEdition();
@@ -1903,7 +1917,7 @@
     }),
     controls: mode => {
       const group = node('div', null, 'exam-result-controls');
-      const historyLink = button('История попыток', openExamHistory);
+      const historyLink = button((window.I18N?.guided_practice_history_of_attempts || "История попыток"), openExamHistory);
       historyLink.classList.add('exam-text-action');
       const progress = mode === 'result' && !coursePractice && state.result.navigation?.target;
       if (progress?.kind === 'progress') {
@@ -1912,12 +1926,12 @@
         group.append(link);
       }
       if (mode === 'result' && !state.result.retry_after) {
-        const retry = button('Пройти тест ещё раз', examRetry);
+        const retry = button((window.I18N?.guided_practice_go_the_test_again || "Пройти тест ещё раз"), examRetry);
         retry.classList.add('exam-text-action');
         group.append(retry);
       }
       if (mode !== 'result') {
-        const back = node('a', coursePractice ? 'К списку уроков' : 'К плану дня', 'lesson-result__return');
+        const back = node('a', coursePractice ? (window.I18N?.back_to_lessons || "К списку уроков") : (window.I18N?.back_to_daily_plan || "К плану дня"), 'lesson-result__return');
         back.href = resultExit;
         group.append(back);
       }
@@ -1933,15 +1947,15 @@
         form.method = 'post';
         form.action = receipt.english_explanation_offer_url;
         form.append(
-          node('h3', 'Хотите учиться на английском?', 'h5'),
-          node('p', 'Объяснения и подсказки будут на английском. Вернуть русский можно в настройках.'),
+          node('h3', (window.I18N?.guided_practice_want_to_learn_in_english || "Хотите учиться на английском?"), 'h5'),
+          node('p', (window.I18N?.guided_practice_explanations_and_suggestions_will_be_in || "Объяснения и подсказки будут на английском. Вернуть русский можно в настройках.")),
         );
         const csrf = node('input');
         csrf.type = 'hidden';
         csrf.name = 'csrf_token';
         csrf.value = document.querySelector('meta[name="csrf-token"]').content;
         form.append(csrf);
-        for (const [value, label, style] of [['yes', 'Да', 'primary'], ['no', 'Нет', 'secondary']]) {
+        for (const [value, label, style] of [['yes', (window.I18N?.guided_practice_yes || "Да"), 'primary'], ['no', (window.I18N?.guided_practice_no || "Нет"), 'secondary']]) {
           const choice = node('button', label, 'btn btn-' + style);
           choice.type = 'submit';
           choice.name = 'accepted';
@@ -1959,20 +1973,20 @@
       }
       const following = receipt.next_module;
       const target = receipt.navigation?.target || (following?.url ? {
-        kind: 'module', label: following.next_level ? 'Продолжить на следующем уровне' : 'Следующий модуль',
+        kind: 'module', label: following.next_level ? (window.I18N?.guided_practice_continue_to_the_next_level || "Продолжить на следующем уровне") : (window.I18N?.guided_practice_the_next_module || "Следующий модуль"),
         url: following.url,
       } : null);
       const continuation = receipt.navigation?.continuation;
       if (receipt.passed && continuation && target?.kind === 'module') {
         const lesson = continuation.lesson;
         if (lesson?.url) {
-          const label = continuation.started ? 'Продолжить модуль' : 'Начать следующий модуль';
+          const label = continuation.started ? (window.I18N?.guided_practice_continuing_the_module || "Продолжить модуль") : (window.I18N?.guided_practice_start_the_next_module || "Начать следующий модуль");
           const next = node('a', label, 'lesson-result__primary');
           next.href = lesson.url;
           actions.append(next);
           window.LessonCompletion.presentNext(next, lesson.title, lesson.number);
         }
-        const label = target.number == null ? 'Уроки следующего модуля' : 'К урокам модуля ' + target.number;
+        const label = target.number == null ? (window.I18N?.guided_practice_lessons_of_the_next_module || "Уроки следующего модуля") : (window.I18N?.guided_practice_lessons_of_the_module || "К урокам модуля") + " " + target.number;
         const overview = node('a', label, lesson?.url ? 'lesson-result__return' : 'lesson-result__primary');
         overview.href = target.url;
         actions.append(overview);
@@ -1983,12 +1997,12 @@
         if (receipt.passed && following && target.kind === 'module') {
           window.LessonCompletion.presentNext(next, following.title, null, false);
           const caption = actions.querySelector('.lesson-next__caption');
-          if (caption) caption.textContent = following.level + ' · Модуль ' + following.number;
+          if (caption) caption.textContent = following.level + " " + (window.I18N?.guided_practice_module || "· Модуль") + " " + following.number;
         }
       }
       const currentModule = root.dataset.finalModuleNumber;
-      const backLabel = currentModule ? 'К урокам модуля ' + currentModule :
-        (receipt.passed ? 'Уроки пройденного модуля' : 'К списку уроков');
+      const backLabel = currentModule ? (window.I18N?.guided_practice_lessons_of_the_module || "К урокам модуля") + " " + currentModule :
+        (receipt.passed ? (window.I18N?.guided_practice_lessons_of_the_module_2 || "Уроки пройденного модуля") : (window.I18N?.back_to_lessons || "К списку уроков"));
       const back = node('a', backLabel, 'lesson-result__return');
       back.href = resultExit;
       actions.append(back);
@@ -2018,7 +2032,7 @@
       if (!showGrammarTheory) grammarReference.open = false;
       screen.hidden = Boolean(showGrammarTheory);
     }
-    if (grammarTheoryConfirm) grammarTheoryConfirm.disabled = busy || !showGrammarTheory;
+    if (grammarTheoryConfirm) grammarTheoryConfirm.disabled = busy || !showGrammarTheory || Boolean(previewDocument && !q);
     if (grammarBar) {
       const total = lesson.questions?.length || 0;
       const showPractice = Boolean(!state.result && !showGrammarTheory && q
@@ -2036,9 +2050,9 @@
         const solved = state.roundView?.solved_count ?? Object.values(state.checks).filter(feedback => feedback.correct).length;
         const percent = Math.round(100 * solved / total);
         const solvedLabel = grammarBar.querySelector('[data-quiz-solved]');
-        if (solvedLabel) solvedLabel.textContent = `Решено: ${solved} из ${total}`;
+        if (solvedLabel) solvedLabel.textContent = (((window.I18N?.guided_practice_resolved_of_2 || "Решено: {solved} из {total}")).replace(/\{(\w+)\}/g, (_, name) => ({solved: solved, total: total})[name] ?? _));
         positionLabel.textContent = correcting
-          ? `Исправление · осталось ${state.roundView?.remaining ?? state.roundRemaining}` : `Задание ${position} из ${total}`;
+          ? (((window.I18N?.guided_practice_correction_remains || "Исправление · осталось {roundRemaining}")).replace("{roundRemaining}", () => state.roundView?.remaining ?? state.roundRemaining)) : (((window.I18N?.guided_practice_task_of || "Задание {position} из {total}")).replace(/\{(\w+)\}/g, (_, name) => ({position: position, total: total})[name] ?? _));
         track.setAttribute('aria-valuenow', String(percent));
         grammarBar.querySelector('#grammar-progress-fill').style.width = percent + '%';
       }
@@ -2065,7 +2079,7 @@
         try {
           archiveExamRows(rows);
         } catch (_) {
-          throw new Error('Не удалось записать архив. Прежние ответы остаются доступны на этом экране.');
+          throw new Error((window.I18N?.guided_practice_the_archive_was_not_recorded_the || "Не удалось записать архив. Прежние ответы остаются доступны на этом экране."));
         }
         examOutdatedDraft = null;
         save();
@@ -2102,46 +2116,46 @@
         if (audioBlankLayout) panel.classList.add('lesson-result--audio-blank');
         screen.append(panel);
       }
-      else screen.append(node('h2', r.correction_pending ? 'Первая попытка сохранена'
-        : completedResult(r) ? 'Занятие завершено' : finalLayout ? 'Тест не пройден' : 'Есть что повторить', 'h4'));
-      if (finalLayout && !completedResult(r)) summary.append(node('p', `Для зачёта — ${lesson.passing_score}%.`, 'text-secondary'));
+      else screen.append(node('h2', r.correction_pending ? (window.I18N?.guided_practice_the_first_attempt_was_preserved || "Первая попытка сохранена")
+        : completedResult(r) ? (window.I18N?.guided_practice_the_class_is_completed || "Занятие завершено") : finalLayout ? (window.I18N?.guided_practice_test_not_passed || "Тест не пройден") : (window.I18N?.guided_practice_there_is_something_to_repeat || "Есть что повторить"), 'h4'));
+      if (finalLayout && !completedResult(r)) summary.append(node('p', (((window.I18N?.guided_practice_for_the_count || "Для зачёта — {passing_score}%.")).replace("{passing_score}", () => lesson.passing_score)), 'text-secondary'));
       const grammarFinished = grammarLayout && completedResult(r);
       const brandedScored = Boolean(panel && retryLayout && !grammarLayout && !pairLayout);
       const translationMetrics = translationPractice && translationResult(summary, r);
       const scorePresented = translationMetrics || brandedScored && (completionLayout || dictationLayout || audioBlankLayout
-        ? practiceMetrics(summary, r, dictationLayout ? 'Пропусков заполнено' : undefined)
+        ? practiceMetrics(summary, r, dictationLayout ? (window.I18N?.guided_practice_missing_is_filled || "Пропусков заполнено") : undefined)
         : window.LessonCompletion.presentScore?.(summary, r.score));
       if (grammarFinished && !theoryFinished) {
         grammarMetrics(summary, r, r.web_weighted ? lesson.learning_steps : [], isCorrection() ? first : null);
       } else if (r.web_weighted && !brandedScored && !translationMetrics) {
-        summary.append(node('p', `Итог: ${r.score}%`, 'fs-3 fw-bold practice-reading-result'));
+        summary.append(node('p', (((window.I18N?.guided_practice_results || "Итог: {score}%")).replace("{score}", () => r.score)), 'fs-3 fw-bold practice-reading-result'));
         if (pairLayout && r.units_total != null) {
-          summary.append(node('p', `С первого раза: ${r.units_correct} из ${r.units_total} пар`));
+          summary.append(node('p', (((window.I18N?.guided_practice_for_the_first_time_out_of || "С первого раза: {units_correct} из {units_total} пар")).replace(/\{(\w+)\}/g, (_, name) => ({units_correct: r.units_correct, units_total: r.units_total})[name] ?? _))));
           const corrected = r.units_total - r.units_correct;
-          if (corrected > 0) summary.append(node('p', `Исправлено пар: ${corrected}`));
+          if (corrected > 0) summary.append(node('p', (((window.I18N?.guided_practice_corrected_by || "Исправлено пар: {corrected}")).replace("{corrected}", () => corrected))));
         } else {
-          summary.append(node('p', `С первого раза: ${r.web_weighted.first_correct_count} из ${r.total_count} · ${Math.trunc(r.web_weighted.first_score)}%`));
+          summary.append(node('p', (((window.I18N?.guided_practice_first_time_out_of || "С первого раза: {first_correct_count} из {total_count} · {value3}%")).replace(/\{(\w+)\}/g, (_, name) => ({first_correct_count: r.web_weighted.first_correct_count, total_count: r.total_count, value3: Math.trunc(r.web_weighted.first_score)})[name] ?? _))));
           const corrected = r.total_count - r.web_weighted.first_correct_count;
-          if (corrected > 0) summary.append(node('p', `Исправлено: ${corrected}`));
+          if (corrected > 0) summary.append(node('p', (((window.I18N?.guided_practice_recommended_by || "Исправлено: {corrected}")).replace("{corrected}", () => corrected))));
         }
       } else if (!brandedScored && readingLayout && !isCorrection() && r.total_count > 0) {
-        summary.append(node('p', `Верных ответов: ${r.correct_count}/${r.total_count}`, 'fs-4 fw-bold practice-reading-result'));
+        summary.append(node('p', (((window.I18N?.guided_practice_the_correct_answers || "Верных ответов: {correct_count}/{total_count}")).replace(/\{(\w+)\}/g, (_, name) => ({correct_count: r.correct_count, total_count: r.total_count})[name] ?? _)), 'fs-4 fw-bold practice-reading-result'));
       }
-      if (!grammarFinished && !scorePresented && !r.web_weighted && r.score != null) summary.append(node('p', (isFinal() ? 'Результат теста: ' : 'Результат первой попытки: ') + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
-      if (theoryFinished) summary.append(node('p', 'Теория изучена', 'fs-5'));
+      if (!grammarFinished && !scorePresented && !r.web_weighted && r.score != null) summary.append(node('p', (isFinal() ? (window.I18N?.guided_practice_results_of_the_test || "Результат теста:") + " " : (window.I18N?.guided_practice_results_of_the_first_attempt || "Результат первой попытки:") + " ") + Math.trunc(r.score) + '%', 'fs-4 fw-bold'));
+      if (theoryFinished) summary.append(node('p', (window.I18N?.guided_practice_theory_is_studied || "Теория изучена"), 'fs-5'));
       const units = isCorrection() ? {correct: first.first_units_correct, total: first.first_units_total, label: first.first_unit_label}
         : {correct: r.units_correct, total: r.units_total, label: r.unit_label};
       if (!grammarFinished && !brandedScored && units.total != null && !(pairLayout && r.web_weighted)) {
-        const label = dictationLayout && r.web_weighted ? 'Слов верно с первого раза' : units.label;
-        summary.append(node('p', `${label}: ${units.correct} из ${units.total}`));
+        const label = dictationLayout && r.web_weighted ? (window.I18N?.guided_practice_the_word_is_true_for_the || "Слов верно с первого раза") : units.label;
+        summary.append(node('p', (((window.I18N?.guided_practice_of_4 || "{label}: {correct} из {total}")).replace(/\{(\w+)\}/g, (_, name) => ({label: label, correct: units.correct, total: units.total})[name] ?? _))));
       }
-      if (isCorrection() && !grammarFinished && !brandedScored) summary.append(node('p', `Исправлено: ${r.correct_count} из ${r.total_count}. Исходный результат ${Math.trunc(first.first_score)}% сохранён.`));
-      if (r.correction_pending) summary.append(node('p', 'В первой попытке были ошибки.'));
+      if (isCorrection() && !grammarFinished && !brandedScored) summary.append(node('p', (((window.I18N?.guided_practice_corrected_out_of_the_outcome_result || "Исправлено: {correct_count} из {total_count}. Исходный результат {value3}% сохранён.")).replace(/\{(\w+)\}/g, (_, name) => ({correct_count: r.correct_count, total_count: r.total_count, value3: Math.trunc(first.first_score)})[name] ?? _))));
+      if (r.correction_pending) summary.append(node('p', (window.I18N?.guided_practice_there_were_errors_in_the_first || "В первой попытке были ошибки.")));
       const actions = panel?.querySelector('.lesson-result__actions');
       resultActions = retryLayout && actions ? actions : node('div', null, 'practice-result-actions');
       if (resultActions !== actions) (actions || screen).append(resultActions);
       if (readingLayout && r.correction_pending) {
-        screen.append(button('Перейти к исправлению ошибок', () => perform(async () => {
+        screen.append(button((window.I18N?.guided_practice_go_to_the_correction_of_errors || "Перейти к исправлению ошибок"), () => perform(async () => {
           await load();
           replaceHistoryResult(null);
         }), true));
@@ -2157,8 +2171,8 @@
         if (dictationLayout) dictationResult(summary, r);
       }
       if (!grammarLayout && !(retryLayout && panel) && (!readingLayout || !completedResult(r)) && !theoryFinished && !r.web_weighted && !r.correction_pending && !isCorrection() && root.dataset.reviewOnly !== 'true') {
-        screen.append(button(finalLayout ? 'Повторить тест' : 'Повторить урок', () => perform(async () => {
-          if (drafts && !await drafts.acquire()) throw new Error('Занятие открыто в другой вкладке.');
+        screen.append(button(finalLayout ? (window.I18N?.guided_practice_repeat_the_test || "Повторить тест") : (window.I18N?.guided_practice_repeat_the_lesson || "Повторить урок"), () => perform(async () => {
+          if (drafts && !await drafts.acquire()) throw new Error((window.I18N?.guided_practice_the_lesson_is_open_in_another || "Занятие открыто в другой вкладке."));
           replaceHistoryResult(null);
           try { draftStorage().removeItem(storageKey); } catch (_) {}
           await load(true);
@@ -2171,7 +2185,7 @@
         return;
       }
       const review = node('details', null, 'my-3');
-      review.append(node('summary', 'Разбор ответов'));
+      review.append(node('summary', (window.I18N?.guided_practice_understanding_of_answers || "Разбор ответов")));
       (panel?.querySelector('[data-result-review]') || screen).append(review);
       let previousTheme;
       r.feedback.forEach(f => {
@@ -2187,28 +2201,28 @@
           const corrected = resolution?.rank > 1 ? readingAnswerLabel(question, resolution.answer) : null;
           const reference = f.correct ? null : f.expected;
           const card = node('section', null, 'practice-reading-feedback');
-          card.append(node('h3', f.prompt || 'Ответ к заданию', 'h5'),
-            node('p', `${resolution ? 'Первый перевод' : 'Ваш перевод'}: ${answer}`));
-          if (corrected && corrected !== reference) card.append(node('p', 'Ваш исправленный перевод: ' + corrected));
+          card.append(node('h3', f.prompt || (window.I18N?.guided_practice_answer_to_the_task || "Ответ к заданию"), 'h5'),
+            node('p', `${resolution ? (window.I18N?.guided_practice_the_first_translation || "Первый перевод") : (window.I18N?.guided_practice_your_translation || "Ваш перевод")}: ${answer}`));
+          if (corrected && corrected !== reference) card.append(node('p', (window.I18N?.guided_practice_your_correct_translation || "Ваш исправленный перевод:") + " " + corrected));
           card.append(window.TranslationFeedback.render(node('div'), {
             correct: f.correct,
             issue: !f.correct && question && isChoiceQuestion(question) ? 'choice' : null,
             reference,
-            followup: corrected ? `Исправлено ${resolution.rank === 2 ? 'со' : 'с'} ${resolution.rank}-й попытки.` : null,
+            followup: corrected ? correctedAttemptLabel(resolution.rank) + '.' : null,
           }));
           review.append(card);
           return;
         }
         if (readingLayout || r.web_weighted) {
-          appendReadingFeedback(review, lesson.questions?.find(q => q.id === f.id), f, {title: f.prompt || 'Ответ к заданию'});
+          appendReadingFeedback(review, lesson.questions?.find(q => q.id === f.id), f, {title: f.prompt || (window.I18N?.guided_practice_answer_to_the_task || "Ответ к заданию")});
           if (quizFamily || f.review_audio_url) quizContext(review.lastElementChild, f);
           return;
         }
         const card = node('article', null, 'card card-body my-3');
-        const answer = node('p', 'Твой ответ: ' + (f.answer_display || f.answer)); answer.style.whiteSpace = 'pre-wrap';
-        card.append(node('h3', f.correct ? 'Верно' : 'Разберём ответ', 'h5'), node('p', f.prompt), answer);
+        const answer = node('p', (window.I18N?.guided_practice_your_answer_is || "Твой ответ:") + " " + (f.answer_display || f.answer)); answer.style.whiteSpace = 'pre-wrap';
+        card.append(node('h3', f.correct ? (window.I18N?.guided_practice_true || "Верно") : (window.I18N?.guided_practice_we_understand_the_answer || "Разберём ответ"), 'h5'), node('p', f.prompt), answer);
         if (!f.correct) {
-          const expected = node('p', 'Образец: ' + f.expected); expected.style.whiteSpace = 'pre-wrap';
+          const expected = node('p', (window.I18N?.guided_practice_the_sample || "Образец:") + " " + f.expected); expected.style.whiteSpace = 'pre-wrap';
           card.append(expected, node('p', f.explanation));
         }
         review.append(card);
@@ -2216,32 +2230,33 @@
       return;
     }
     if (correctionRule) {
-      screen.append(node('h2', readingLayout ? 'Перечитай текст перед исправлениями' : 'Повторим правило перед исправлениями', 'h4'));
+      screen.append(node('h2', readingLayout ? (window.I18N?.guided_practice_read_the_text_before_correction || "Перечитай текст перед исправлениями") : (window.I18N?.guided_practice_repeat_the_rule_before_correction || "Повторим правило перед исправлениями"), 'h4'));
       if (readingLayout) {
         if (!readingPassage) story(screen);
       } else blocks(screen, lesson.theory);
-      screen.append(button(readingLayout ? 'К исправлениям' : 'Правило повторил — к исправлениям', () => { state.theoryRead = true; save(); draw(); }, true)); return;
+      screen.append(button(readingLayout ? (window.I18N?.guided_practice_to_correction || "К исправлениям") : (window.I18N?.guided_practice_the_rule_repeated_to_correction || "Правило повторил — к исправлениям"), () => { state.theoryRead = true; save(); draw(); }, true)); return;
     }
     if (grammarLayout && !lesson.questions.length) {
       const rule = node('section', null, 'practice-grammar-rule');
       blocks(rule, lesson.theory);
-      screen.append(rule, button(state.pendingSubmission ? 'Повторить сохранение' : 'Я понял(а) правило',
+      screen.append(rule);
+      if (!previewDocument) screen.append(button(state.pendingSubmission ? (window.I18N?.guided_practice_repeat_the_preservation || "Повторить сохранение") : (window.I18N?.guided_practice_i_understand_the_rule || "Я понял(а) правило"),
         () => perform(submitCurrentAnswers), true));
       return;
     }
     if (!grammarLayout && !completionLayout && !readingPassage && state.intro) {
       screen.append(node('p', isFinal()
-        ? `Для зачёта — ${lesson.passing_score}%. Ответь на все вопросы. Ответы можно изменить до отправки. Результат и разбор появятся после завершения теста.`
-        : lesson.web_round ? 'Ответь на все вопросы, затем исправь ошибки в этом же уроке. Чем раньше дан верный ответ, тем выше итог.'
-        : `Для зачёта — ${lesson.passing_score}%. Ответь на все вопросы. После проверки каждого ответа можно идти дальше. Результат — по первым ответам.`));
+        ? (((window.I18N?.guided_practice_for_counting_answer_all_questions_answers || "Для зачёта — {passing_score}%. Ответь на все вопросы. Ответы можно изменить до отправки. Результат и разбор появятся после завершения теста.")).replace("{passing_score}", () => lesson.passing_score))
+        : lesson.web_round ? (window.I18N?.guided_practice_answer_all_questions_then_correct_the || "Ответь на все вопросы, затем исправь ошибки в этом же уроке. Чем раньше дан верный ответ, тем выше итог.")
+        : (((window.I18N?.guided_practice_for_counting_answer_all_questions_after || "Для зачёта — {passing_score}%. Ответь на все вопросы. После проверки каждого ответа можно идти дальше. Результат — по первым ответам.")).replace("{passing_score}", () => lesson.passing_score))));
       if (lesson.instruction) screen.append(node('p', lesson.instruction)); audio(lesson.audio_url);
       if (readingLayout) story(screen);
       else if (!isFinal() && !errorReview) blocks(screen, lesson.theory);
-      screen.append(button(isFinal() ? 'Начать тест' : 'К заданиям', () => { state.intro = false; save(); draw(); }, true)); return;
+      screen.append(button(isFinal() ? (window.I18N?.guided_practice_start_the_test || "Начать тест") : (window.I18N?.guided_practice_to_tasks || "К заданиям"), () => { state.intro = false; save(); draw(); }, true)); return;
     }
     if (state.roundPhase === 'ready') {
-      screen.append(node('h2', 'Все ошибки исправлены', 'h4'),
-        button('К итогу', () => perform(async () => {
+      screen.append(node('h2', (window.I18N?.guided_practice_all_errors_are_corrected || "Все ошибки исправлены"), 'h4'),
+        button((window.I18N?.guided_practice_to_the_conclusion || "К итогу"), () => perform(async () => {
           const response = await request('/round-check', {session_token: lesson.session_token,
             step: state.roundView.step, question_id: '', answer: ''});
           advanceRound(response.round); save();
@@ -2255,26 +2270,26 @@
     if (state.index >= lesson.questions.length) {
       if (readingPreview) {
         const correct = Object.values(state.checks).filter(result => result.correct).length;
-        screen.append(node('h2', 'Предпросмотр завершён', 'h4'),
-          node('p', `Верных ответов: ${correct} из ${lesson.questions.length}`),
-          button('Начать сначала', () => perform(() => load(true)), true));
+        screen.append(node('h2', (window.I18N?.guided_practice_preview_is_completed || "Предпросмотр завершён"), 'h4'),
+          node('p', (((window.I18N?.guided_practice_the_correct_answers_are_out_of || "Верных ответов: {correct} из {length}")).replace(/\{(\w+)\}/g, (_, name) => ({correct: correct, length: lesson.questions.length})[name] ?? _))),
+          button((window.I18N?.guided_practice_starting_first || "Начать сначала"), () => perform(() => load(true)), true));
         return;
       }
-      screen.append(node('h2', isFinal() ? 'Проверь ответы перед отправкой' : isCorrection() ? 'Сохраним исправления' : 'Первый круг завершён', 'h4'));
-      if (state.pendingSubmission) screen.append(node('p', 'Отправка начата. Пока результат не подтверждён, повторяем ту же попытку без изменения ответов.'));
+      screen.append(node('h2', isFinal() ? (window.I18N?.guided_practice_check_the_answers_before_shipping || "Проверь ответы перед отправкой") : isCorrection() ? (window.I18N?.guided_practice_keep_the_correction || "Сохраним исправления") : (window.I18N?.guided_practice_the_first_round_is_completed || "Первый круг завершён"), 'h4'));
+      if (state.pendingSubmission) screen.append(node('p', (window.I18N?.guided_practice_until_the_result_is_confirmed_we || "Отправка начата. Пока результат не подтверждён, повторяем ту же попытку без изменения ответов.")));
       lesson.questions.forEach((q, index) => {
         const row = node('article', null, 'card card-body my-3');
         const answer = node('p', q.prompt + '\n' + display(q, isFinal() ? state.answers[q.id] : state.first[q.id] || state.answers[q.id]));
         answer.style.whiteSpace = 'pre-wrap'; row.append(answer);
-        if (isFinal() && !state.pendingSubmission) row.append(button('Изменить ответ ' + (index + 1), () => { state.index = index; save(); draw(); }));
+        if (isFinal() && !state.pendingSubmission) row.append(button((window.I18N?.guided_practice_change_the_answer || "Изменить ответ") + " " + (index + 1), () => { state.index = index; save(); draw(); }));
         screen.append(row);
       });
-      screen.append(button('Сохранить результат', () => perform(submitCurrentAnswers), true)); return;
+      screen.append(button((window.I18N?.guided_practice_preserve_the_result || "Сохранить результат"), () => perform(submitCurrentAnswers), true)); return;
     }
     if (unreadStep) {
       screen.append(node('h2', step.title, 'h4'));
       blocks(screen, step.theory, step.title);
-      screen.append(button('Правило понятно — к практике', () => {
+      screen.append(button((window.I18N?.guided_practice_the_rule_is_clear_to_practice || "Правило понятно — к практике"), () => {
         state.readSteps.push(step.id); save(); draw();
       }, true)); return;
     }
@@ -2282,7 +2297,7 @@
       : finalLayout && exam ? node('section', null, 'exam-card')
       : lessonCardLayout ? node('section', null, 'grammar-lesson-card') : screen;
     if (completionLayout && (state.roundPhase === 'correction' || isCorrection())) {
-      questionCard.append(node('p', lessonText('Исправьте задания, в которых были ошибки.',
+      questionCard.append(node('p', lessonText((window.I18N?.guided_practice_fix_tasks_in_which_there_were || "Исправьте задания, в которых были ошибки."),
         'Correct the answers you got wrong.'), 'sentence-practice-correction'));
     }
     if (lessonCardLayout) screen.append(questionCard);
@@ -2299,9 +2314,20 @@
       questionCard.append(control);
       return control;
     };
-    const position = node('p', state.roundPhase === 'correction'
-      ? `Исправление · осталось заданий: ${state.roundRemaining}`
-      : `${isCorrection() ? 'Исправление' : readingPassage ? 'Задание' : 'Вопрос'} ${state.index + 1} из ${lesson.questions.length}`, 'text-secondary');
+    let progress;
+    if (state.roundPhase === 'correction') {
+      progress = (window.I18N?.guided_practice_correction_remaining_tasks || 'Исправление · осталось заданий: {roundRemaining}')
+        .replace('{roundRemaining}', () => state.roundRemaining);
+    } else {
+      const translations = window.I18N || {};
+      const message = isCorrection()
+        ? translations.guided_practice_correction_progress || 'Исправление {current} из {total}'
+        : readingPassage
+          ? translations.guided_practice_task_progress || 'Задание {current} из {total}'
+          : translations.guided_practice_question_progress || 'Вопрос {current} из {total}';
+      progress = message.replace('{current}', () => state.index + 1).replace('{total}', () => lesson.questions.length);
+    }
+    const position = node('p', progress, 'text-secondary');
     if (exam) {
       screen.classList.add('exam-question');
       refreshExamProgress = exam.navigator(lesson.questions, state.index, examAnswerStatus, state.examEdit);
@@ -2341,20 +2367,20 @@
       if (dialogueLayout) questionCard.append(quizDialogue(q, feedback));
       if (translationQuizLayout) {
         const source = node('div', null, 'quiz-family__source');
-        source.append(node('span', lessonText('Русский', 'Prompt')), node('p', orderPrompt));
+        source.append(node('span', lessonText((window.I18N?.guided_practice_russian || "Русский"), 'Prompt')), node('p', orderPrompt));
         questionCard.append(source);
         if (q.target_construction) questionCard.append(node('p',
-          lessonText('Используйте конструкцию: ', 'Use this construction: ') + q.target_construction, 'quiz-family__target'));
+          lessonText((window.I18N?.guided_practice_use_the_design || "Используйте конструкцию:") + " ", 'Use this construction: ') + q.target_construction, 'quiz-family__target'));
         if (!feedback) translationSupport(q, questionCard);
       }
     } else if (audioBlankLayout) {
-      const instruction = q.input === 'choice' ? 'Прослушайте фразу и выберите пропущенное слово.'
-        : 'Прослушайте фразу и напишите пропущенное слово.';
+      const instruction = q.input === 'choice' ? (window.I18N?.guided_practice_listen_to_the_phrase_and_select || "Прослушайте фразу и выберите пропущенное слово.")
+        : (window.I18N?.guided_practice_listen_to_the_phrase_and_write || "Прослушайте фразу и напишите пропущенное слово.");
       questionCard.append(node('h2', lessonText(instruction, q.instruction), 'grammar-instruction'));
     } else if (translationLayout) {
-      questionCard.append(node('h2', lessonText('Переведите на английский.', q.instruction), 'grammar-instruction'));
+      questionCard.append(node('h2', lessonText((window.I18N?.guided_practice_translate_into_english || "Переведите на английский."), q.instruction), 'grammar-instruction'));
       const source = node('div', null, 'practice-translation-source');
-      source.append(node('span', lessonText('Русский', 'Prompt')), node('p', orderPrompt));
+      source.append(node('span', lessonText((window.I18N?.guided_practice_russian || "Русский"), 'Prompt')), node('p', orderPrompt));
       questionCard.append(source);
       if (!feedback) translationSupport(q, questionCard);
     } else if (lessonCardLayout) {
@@ -2366,12 +2392,12 @@
       questionCard.append(prompt);
     } else {
       questionCard.append(node('h2', readingPassage && readingBoolean(q)
-        ? lessonText('Верно или неверно?', 'True or false?') : q.instruction, 'h5'));
+        ? lessonText((window.I18N?.guided_practice_true_or_wrong || "Верно или неверно?"), 'True or false?') : q.instruction, 'h5'));
       if (orderPrompt) questionCard.append(node('p', orderPrompt, 'fs-4 fw-bold'));
     }
     if (q.context && !audioBlankLayout) questionCard.append(node('p', q.context));
     const recording = q.audio_url || (!readingPassage && lesson.audio_url);
-    if (listeningLayout) mountQuizAudio(q, questionCard, feedback);
+    if (listeningLayout && !previewDocument) mountQuizAudio(q, questionCard, feedback);
     else if (audioBlankLayout) {
       mountPracticeAudio(recording, questionCard, () => {
         const check = questionCard.querySelector('[data-check]');
@@ -2381,7 +2407,7 @@
       });
       questionCard.append(audioBlankPrompt(q, feedback));
     } else if (recording) { if (exam) exam.audio(recording, questionCard); else audio(recording, questionCard); }
-    if (q.image_url) { const img = node('img'); img.src = q.image_url; img.alt = 'Иллюстрация к заданию'; img.className = 'img-fluid my-3'; questionCard.append(img); }
+    if (q.image_url) { const img = node('img'); img.src = q.image_url; img.alt = (window.I18N?.guided_practice_illustration_of_the_task || "Иллюстрация к заданию"); img.className = 'img-fluid my-3'; questionCard.append(img); }
     if (q.video_url || lesson.video_url) { const video = node('video'); video.controls = true; video.src = q.video_url || lesson.video_url; video.className = 'w-100 my-3'; questionCard.append(video); }
     const beNegation = grammarLayout && Array.isArray(q.web_be_negation);
     const negativeAnswer = beNegation && feedback?.correct ? (feedback.answer_display || feedback.answer || '').trim() : '';
@@ -2389,13 +2415,13 @@
       negativeAnswer.toLowerCase().replace(/ʼ|\p{P}/gu, '').replace(/\s+/g, ' '));
     if (!isFinal() && !translationPractice && !audioBlankLayout && !showNegativeAnswer && q.translation && lesson.support_mode === 'inline') questionCard.append(node('p', q.translation, 'text-secondary'));
     if (!isFinal() && !translationPractice && !audioBlankLayout && !showNegativeAnswer && q.translation && lesson.support_mode === 'toggle') {
-      const translation = node('details', null, 'my-2'); translation.append(node('summary', 'Показать перевод'), node('p', q.translation)); questionCard.append(translation);
+      const translation = node('details', null, 'my-2'); translation.append(node('summary', (window.I18N?.guided_practice_show_translation || "Показать перевод")), node('p', q.translation)); questionCard.append(translation);
     }
     let reference = readingPassage;
     if (!reference && ['reading','text','listening_immersion_quiz'].includes(lesson.type) && lesson.theory?.length) {
       reference = node('details', null, 'my-3');
       reference.id = 'practice-lesson-text';
-      reference.append(node('summary', 'Текст урока'));
+      reference.append(node('summary', (window.I18N?.guided_practice_text_of_lesson || "Текст урока")));
       if (readingLayout) story(reference);
       else blocks(reference, lesson.theory);
       screen.append(reference);
@@ -2412,19 +2438,19 @@
       const summary = node('summary');
       if (lessonCardLayout) {
         const label = node('span', null, 'grammar-question-help__label');
-        label.append(grammarIcon('book-open'), document.createTextNode('Правило к заданию'));
+        label.append(grammarIcon('book-open'), document.createTextNode((window.I18N?.guided_practice_rule_to_task || "Правило к заданию")));
         summary.append(label);
         const body = node('div', null, 'grammar-question-help__body');
         if (beNegation) {
           presentBeNegation(body, q.web_be_negation);
         } else {
           blocks(body, grammarLayout ? grammarRuleBlocks(helpBlocks, [q]) : helpBlocks,
-            'Правило к заданию', 'grammar-question-help__rule');
+            (window.I18N?.guided_practice_rule_to_task || "Правило к заданию"), 'grammar-question-help__rule');
           if (grammarLayout) presentGrammarForms(body, q.web_grammar_forms);
         }
         details.append(summary, body);
       } else {
-        summary.textContent = 'Правило к заданию';
+        summary.textContent = (window.I18N?.guided_practice_rule_to_task || "Правило к заданию");
         details.append(summary);
         blocks(details, helpBlocks);
       }
@@ -2432,27 +2458,35 @@
     }
     const help = state.help[q.id] || q.correction_help;
     if (!isFinal() && help?.hint && (!readingLayout || !state.checks[q.id])) questionCard.append(node('p', help.hint, 'text-secondary'));
-    if (completionLayout && q.web_has_hint && !feedback) questionCard.append(completionHint(q));
+    if (!previewDocument && completionLayout && q.web_has_hint && !feedback) questionCard.append(completionHint(q));
     input(q, questionCard);
+    if (previewDocument) {
+      const back = button('Предыдущее задание', () => { state.index -= 1; draw(); });
+      const next = button('Следующее задание', () => { state.index += 1; draw(); }, true);
+      back.disabled = state.index === 0;
+      next.disabled = state.index >= lesson.questions.length - 1;
+      questionCard.append(back, next);
+      return;
+    }
     if (isFinal()) {
       const actions = node('div', null, 'exam-step-actions');
       if (exam && state.examEdit) {
         actions.classList.add('exam-edit-actions');
-        actions.append(button('Отмена', () => returnToExamReadiness(false)),
-          button('Сохранить ответ', () => returnToExamReadiness(true), true));
+        actions.append(button((window.I18N?.guided_practice_cancellation || "Отмена"), () => returnToExamReadiness(false)),
+          button((window.I18N?.guided_practice_save_the_answer || "Сохранить ответ"), () => returnToExamReadiness(true), true));
         questionCard.append(actions,
-          node('p', 'После сохранения вы вернётесь к просмотру ответов.', 'exam-edit-position'));
+          node('p', (window.I18N?.guided_practice_after_saving_you_will_return_to || "После сохранения вы вернётесь к просмотру ответов."), 'exam-edit-position'));
         return;
       }
-      const back = button('Назад', () => { state.index -= 1; save(); draw(); });
+      const back = button((window.I18N?.guided_practice_back || "Назад"), () => { state.index -= 1; save(); draw(); });
       back.disabled = state.index === 0;
-      const next = button(state.index === lesson.questions.length - 1 ? 'К проверке ответов' : 'Дальше', () => {
+      const next = button(state.index === lesson.questions.length - 1 ? (window.I18N?.guided_practice_to_check_the_answers || "К проверке ответов") : (window.I18N?.guided_practice_further || "Дальше"), () => {
         state.index += 1; save(); draw(); screen.scrollIntoView({block: 'start'});
       }, true);
       actions.append(back, next);
       questionCard.append(actions);
       if (q.input === 'match') {
-        const hint = node('p', 'Можно закончить это задание позже.', 'exam-match-skip');
+        const hint = node('p', (window.I18N?.guided_practice_this_task_can_be_completed_later || "Можно закончить это задание позже."), 'exam-match-skip');
         hint.dataset.examMatchSkip = '';
         hint.hidden = accepted(q);
         questionCard.append(hint);
@@ -2473,9 +2507,9 @@
           correct: feedback.correct, issue, punctuation: detail.punctuation, answer: feedback.answer,
           reference: !feedback.correct && !(isChoiceQuestion(q)
             && correctReadingOption(q, state.answers[q.id], feedback) !== undefined) ? feedback.expected : null,
-          message: canReport ? 'Возможно, ваш перевод тоже допустим.' : null,
+          message: canReport ? (window.I18N?.guided_practice_you_may_also_accept_your_translation || "Возможно, ваш перевод тоже допустим.") : null,
           followup: !feedback.correct && state.roundPhase === 'first' && lesson.web_round
-            ? 'К этому заданию вернёмся после первого круга.' : null,
+            ? (window.I18N?.guided_practice_we_will_return_to_this_task || "К этому заданию вернёмся после первого круга.") : null,
         });
         if (canReport) dispute(box, q, feedback);
         questionCard.append(box);
@@ -2483,31 +2517,31 @@
         const correcting = state.roundPhase === 'correction' || isCorrection();
         const acceptedTypo = feedback.correct && feedback.typo;
         const box = answerVerdict(feedback.correct,
-          feedback.correct ? (correcting ? 'Ошибка исправлена!' : acceptedTypo ? 'Ответ принят!' : 'Верно!')
-            : 'Пока неверно');
+          feedback.correct ? (correcting ? (window.I18N?.guided_practice_the_error_is_corrected || "Ошибка исправлена!") : acceptedTypo ? (window.I18N?.guided_practice_the_answer_is_accepted || "Ответ принят!") : (window.I18N?.guided_practice_it_is_true || "Верно!"))
+            : (window.I18N?.guided_practice_until_wrong || "Пока неверно"));
         const hasDiff = window.AnswerDiff?.append(box, feedback);
         if (!hasDiff && !feedback.correct && feedback.expected && !dialogueLayout && !listeningLayout && !audioBlankLayout) {
           if (orderingLayout) {
-            box.append(node('p', 'Правильный порядок', 'grammar-verdict__label'),
+            box.append(node('p', (window.I18N?.guided_practice_the_right_order || "Правильный порядок"), 'grammar-verdict__label'),
               node('p', feedback.expected));
           } else if (completionLayout) {
-            box.append(node('p', 'Верный ответ: ' + feedback.expected));
+            box.append(node('p', (window.I18N?.guided_practice_the_correct_answer || "Верный ответ:") + " " + feedback.expected));
           } else if (q.prompt.split(/_{2,}/).length === 2 && !feedback.expected.includes(' / ') && /[a-z]/i.test(feedback.expected)) {
-            box.append(node('p', 'Верная фраза', 'grammar-verdict__label'),
+            box.append(node('p', (window.I18N?.guided_practice_true_phrase || "Верная фраза"), 'grammar-verdict__label'),
               grammarPrompt(q, {correct: true, answer: feedback.expected}));
-          } else box.append(node('p', 'Верный ответ: ' + (quizLayout ? readingAnswerLabel(q, feedback.expected) : feedback.expected)));
+          } else box.append(node('p', (window.I18N?.guided_practice_the_correct_answer || "Верный ответ:") + " " + (quizLayout ? readingAnswerLabel(q, feedback.expected) : feedback.expected)));
         }
         if (showNegativeAnswer) {
           showCheckedBeNegation(box, negativeAnswer);
         } else {
           if (feedback.explanation && feedback.explanation !== feedback.expected
               && (!(quizFamily || completionLayout)
-                || ![lessonText('Сравни свой ответ с образцом: ', 'Compare your answer with the example: '),
-                  lessonText('Сравни свой ответ с правильным вариантом: ', 'Compare your answer with the correct one: ')]
+                || ![lessonText('Сравни свой ответ с образцом:' + " ", 'Compare your answer with the example: '),
+                  lessonText('Сравни свой ответ с правильным вариантом:' + " ", 'Compare your answer with the correct one: ')]
                   .some(prefix => feedback.explanation === prefix + feedback.expected))) box.append(node('p', feedback.explanation));
           if (grammarLayout && q.translation && !['inline', 'toggle'].includes(lesson.support_mode)) box.append(node('p', q.translation));
         }
-        if (!feedback.correct && !correcting && lesson.web_round) box.append(node('p', 'К этому заданию вернёмся после первого круга.'));
+        if (!feedback.correct && !correcting && lesson.web_round) box.append(node('p', (window.I18N?.guided_practice_we_will_return_to_this_task || "К этому заданию вернёмся после первого круга.")));
         if (quizFamily || feedback.review_audio_url) quizContext(box, feedback);
         dispute(box, q, feedback);
         questionCard.append(box);
@@ -2516,21 +2550,21 @@
       } else {
         const box = node('div', null, feedback.correct ? 'alert alert-success' : 'alert alert-warning');
         box.setAttribute('role', 'status');
-        box.append(node('h3', feedback.correct ? 'Верно' : 'Разберём ответ', 'h5'));
+        box.append(node('h3', feedback.correct ? (window.I18N?.guided_practice_true || "Верно") : (window.I18N?.guided_practice_we_understand_the_answer || "Разберём ответ"), 'h5'));
         if (!feedback.correct) {
-          if (!isCorrection() && !Array.isArray(feedback.diff)) box.append(node('p', 'Образец: ' + feedback.expected));
+          if (!isCorrection() && !Array.isArray(feedback.diff)) box.append(node('p', (window.I18N?.guided_practice_the_sample || "Образец:") + " " + feedback.expected));
           if (feedback.explanation) box.append(node('p', feedback.explanation));
         }
         dispute(box, q, feedback);
         screen.append(box);
       }
       if (lesson.web_round) {
-        const label = state.roundView.result ? 'К итогу'
-          : state.roundPhase === 'first' && state.roundView.phase === 'correction' ? 'К исправлениям' : 'Дальше';
+        const label = state.roundView.result ? (window.I18N?.guided_practice_to_the_conclusion || "К итогу")
+          : state.roundPhase === 'first' && state.roundView.phase === 'correction' ? (window.I18N?.guided_practice_to_correction || "К исправлениям") : (window.I18N?.guided_practice_further || "Дальше");
         questionAction(label, nextRoundQuestion, true);
       } else if ((isCorrection() || root.dataset.reviewOnly === 'true') && !feedback.correct) {
-        questionAction('Попробовать ещё раз', () => { delete state.checks[q.id]; delete state.fragments[q.id]; if (help?.segments?.length) state.answers[q.id] = help.segments.map(s => s.text).join(' '); save(); draw(); });
-      } else questionAction('Дальше', () => { state.index += 1; save(); draw(); screen.scrollIntoView({block: 'start'}); }, true);
+        questionAction((window.I18N?.guided_practice_try_again_2 || "Попробовать ещё раз"), () => { delete state.checks[q.id]; delete state.fragments[q.id]; if (help?.segments?.length) state.answers[q.id] = help.segments.map(s => s.text).join(' '); save(); draw(); });
+      } else questionAction((window.I18N?.guided_practice_further || "Дальше"), () => { state.index += 1; save(); draw(); screen.scrollIntoView({block: 'start'}); }, true);
       // Keep the next action above the site's fixed mobile navigation.
       const action = questionCard.lastElementChild;
       const clearFeedbackOnMobile = (quizFamily || completionLayout || discretePractice || readingPassage) && window.innerWidth <= 768;
@@ -2540,12 +2574,12 @@
     } else {
       if (audioBlankLayout && !listenedRecordings.has(recording)) {
         const note = node('p', recording
-          ? lessonText('Прослушайте запись полностью, чтобы проверить ответ.', 'Listen to the entire recording before checking your answer.')
-          : lessonText('Запись временно недоступна.', 'The recording is temporarily unavailable.'), 'practice-audio__instruction');
+          ? lessonText((window.I18N?.guided_practice_listen_to_the_record_completely_to_2 || "Прослушайте запись полностью, чтобы проверить ответ."), 'Listen to the entire recording before checking your answer.')
+          : lessonText((window.I18N?.guided_practice_the_recording_is_temporarily_unavailable || "Запись временно недоступна."), 'The recording is temporarily unavailable.'), 'practice-audio__instruction');
         note.dataset.audioBlankNote = '';
         questionCard.append(note);
       }
-      const check = questionAction('Проверить ответ', () => perform(async () => {
+      const check = questionAction((window.I18N?.guided_practice_check_the_answer || "Проверить ответ"), () => perform(async () => {
         if (lesson.web_round) return checkRoundAnswer(q);
         const body = {session_token: lesson.session_token, question_id: q.id, answer: state.answers[q.id]};
         if (isCorrection()) body.help_level = Math.min(3, (state.levels[q.id] || 0) + 1);
@@ -2585,11 +2619,11 @@
     if (lesson && state?.previousRevision && !accountInvalid && !finalLayout) {
       const previous = state.previousRevision;
       const details = node('details', null, 'card card-body my-3');
-      details.append(node('summary', 'Предыдущие ответы к обновлённому материалу'));
-      details.append(node('p', 'Материал изменился. Эти ответы сохранены отдельно и не отправляются в новой попытке.'));
+      details.append(node('summary', (window.I18N?.guided_practice_previous_responses_to_updated_materials || "Предыдущие ответы к обновлённому материалу")));
+      details.append(node('p', (window.I18N?.guided_practice_these_answers_are_saved_separately_and || "Материал изменился. Эти ответы сохранены отдельно и не отправляются в новой попытке.")));
       Object.entries(previous.answers || {}).forEach(([id, answer]) => {
         const question = (previous.questions || []).find(q => q.id === id);
-        const text = node('p', (question?.prompt || 'Ответ ' + id) + '\n' + (question ? display(question, answer) : answer));
+        const text = node('p', (question?.prompt || (window.I18N?.guided_practice_answer || "Ответ") + " " + id) + '\n' + (question ? display(question, answer) : answer));
         text.style.whiteSpace = 'pre-wrap'; details.append(text);
       });
       screen.append(details);
@@ -2702,7 +2736,7 @@
     lesson = document.lesson;
     if (exam && examLimit) lesson.exam.retry_after ||= examLimit;
     const goal = root.querySelector('#practice-goal');
-    if (goal) { goal.textContent = lesson.learning_goal ? 'Цель: ' + lesson.learning_goal : ''; goal.hidden = !lesson.learning_goal; }
+    if (goal) { goal.textContent = lesson.learning_goal ? (window.I18N?.guided_practice_the_goal || "Цель:") + " " + lesson.learning_goal : ''; goal.hidden = !lesson.learning_goal; }
     const attempt = lesson.correction?.attempt_id || 'first';
     storageKey = draftPrefix + attempt;
     const revision = lesson.exam?.draft_revision || lesson.content_revision || JSON.stringify(lesson.questions);
@@ -2820,7 +2854,23 @@
     }
     finishRetry();
   };
-  refreshButton = button('Повторить загрузку', () => openEditor());
+  if (previewDocument) {
+    lesson = JSON.parse(previewDocument.textContent);
+    state = {index: 0, answers: {}, checks: {}, help: {}, fragments: {}, levels: {}, readSteps: [], intro: false};
+    const showPractice = event => {
+      event.preventDefault();
+      if (!lesson.questions.length) return;
+      state.grammarTheorySeen = true;
+      draw();
+    };
+    grammarReference?.querySelectorAll('[data-grammar-practice-link]').forEach(link => {
+      link.addEventListener('click', showPractice);
+    });
+    grammarTheoryConfirm?.addEventListener('click', showPractice);
+    draw();
+    return;
+  }
+  refreshButton = button((window.I18N?.guided_practice_repeat_the_load || "Повторить загрузку"), () => openEditor());
   refreshButton.hidden = true;
   root.append(refreshButton);
   grammarReference?.querySelectorAll('[data-grammar-practice-link]').forEach(link => {
@@ -2851,9 +2901,9 @@
         else if (!finalLayout && await restoreHistoryResult()) return;
         if (drafts && !await drafts.acquire()) {
           lesson = null; state = null; screen.replaceChildren();
-          screen.append(node('h2', 'Занятие открыто в другой вкладке', 'h4'));
-          screen.append(node('p', 'Продолжи там или закрой ту вкладку, затем нажми «Продолжить здесь». Это защищает ответы от перезаписи.'));
-          screen.append(button('Продолжить здесь', () => openEditor(), true));
+          screen.append(node('h2', (window.I18N?.guided_practice_the_class_is_open_in_another || "Занятие открыто в другой вкладке"), 'h4'));
+          screen.append(node('p', (window.I18N?.guided_practice_continue_there_or_close_that_tab || "Продолжи там или закрой ту вкладку, затем нажми «Продолжить здесь». Это защищает ответы от перезаписи.")));
+          screen.append(button((window.I18N?.guided_practice_continue_here || "Продолжить здесь"), () => openEditor(), true));
           keepEditorLocked = true;
           return;
         }

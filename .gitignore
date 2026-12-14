@@ -53,6 +53,7 @@ cover/
 
 # Translations
 *.mo
+!app/translations/*/LC_MESSAGES/messages.mo
 *.pot
 
 # Django stuff:

@@ -3,12 +3,12 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/public_level.css', v='20261209-brand-6') }}">
 {% endblock %}
 
-{% block title %}{{ level.code }} {{ level.name }} — Курс английского | LLT English{% endblock %}
+{% block title %}{{ level.code }} {{ level.name }} {{ _("— Курс английского | LLT English") }}{% endblock %}
 
 {% block meta_description %}<meta name="description" content="{{ meta_description | default('')}}">{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="{{ level.code }} {{ level.name }} — Курс английского | LLT English">
+<meta property="og:title" content="{{ level.code }} {{ level.name }} {{ _("— Курс английского | LLT English")|forceescape }}">
 <meta property="og:description" content="{{ meta_description | default('') }}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://llt-english.com/courses/{{ level.code }}">
@@ -22,7 +22,7 @@
   "@context": "https://schema.org",
   "@type": "Course",
   "name": {{ (level.code ~ ' — ' ~ level.name)|tojson }},
-  "description": {{ (meta_description or ('Курс английского языка уровня ' ~ level.code))|tojson }},
+  "description": {{ (meta_description or (_("Курс английского языка уровня") ~ " " ~ level.code))|tojson }},
   "provider": {"@type": "Organization", "name": "LLT English"},
   "educationalLevel": {{ (level.code or '')|tojson }},
   "inLanguage": ["en", "ru"],
@@ -43,8 +43,8 @@
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   "itemListElement": [
-    {"@type": "ListItem", "position": 1, "name": "Главная", "item": "https://llt-english.com/"},
-    {"@type": "ListItem", "position": 2, "name": "Курсы", "item": "https://llt-english.com/courses/"},
+    {"@type": "ListItem", "position": 1, "name": {{ _("Главная")|tojson }}, "item": "https://llt-english.com/"},
+    {"@type": "ListItem", "position": 2, "name": {{ _("Курсы")|tojson }}, "item": "https://llt-english.com/courses/"},
     {"@type": "ListItem", "position": 3, "name": {{ (level.code or '')|tojson }}}
   ]
 }

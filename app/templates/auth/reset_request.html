@@ -3,19 +3,17 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/reset_request.css', v='20261209-brand-7') }}">
 {% endblock %}
 
-{% block title %}Сброс пароля | LLT English{% endblock %}
+{% block title %}{{ _("Сброс пароля | LLT English") }}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="Восстановите доступ к LLT English: укажите email, и мы отправим ссылку для сброса пароля.">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Восстановите доступ к LLT English: укажите email, и мы отправим ссылку для сброса пароля.")|forceescape }}">{% endblock %}
 
 {% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
 
-{% block canonical %}<link rel="canonical" href="https://llt-english.com/reset_password">{% endblock %}
-
 {% block og_tags %}
-<meta property="og:title" content="Сброс пароля | LLT English">
-<meta property="og:description" content="Восстановите доступ к LLT English: укажите email, и мы отправим ссылку для сброса пароля.">
+<meta property="og:title" content="{{ _("Сброс пароля | LLT English")|forceescape }}">
+<meta property="og:description" content="{{ _("Восстановите доступ к LLT English: укажите email, и мы отправим ссылку для сброса пароля.")|forceescape }}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://llt-english.com/reset_password">
+<meta property="og:url" content="{{ canonical_url }}">
 {% endblock %}
 
 {% block content %}
@@ -34,8 +32,8 @@
             <path d="M7 11V7a5 5 0 0110 0v4"/>
           </svg>
         </div>
-        <h1 class="auth-card__title">Сброс пароля</h1>
-        <p class="auth-card__subtitle">Введите email для получения ссылки</p>
+        <h1 class="auth-card__title">{{ _("Сброс пароля") }}</h1>
+        <p class="auth-card__subtitle">{{ _("Введите email для получения ссылки") }}</p>
       </div>
     </div>
 
@@ -47,7 +45,7 @@
 
         <div class="auth-field">
           <label class="auth-field__label" for="{{ form.email.id }}">{{ _('Электронная почта') }}</label>
-          <input type="email" class="auth-field__input" id="{{ form.email.id }}" name="{{ form.email.name }}" placeholder="Введите ваш email" value="{{ form.email.data or '' }}"
+          <input type="email" class="auth-field__input" id="{{ form.email.id }}" name="{{ form.email.name }}" placeholder="{{ _("Введите ваш email")|forceescape }}" value="{{ form.email.data or '' }}"
                  autocomplete="email" inputmode="email" required maxlength="254"
                  {% if form.email.errors %}aria-invalid="true" aria-describedby="email-errors" autofocus{% endif %}>
           {% if form.email.errors %}
@@ -62,13 +60,13 @@
           {% endif %}
         </div>
 
-        <button type="submit" class="auth-btn">Отправить ссылку</button>
+        <button type="submit" class="auth-btn">{{ _("Отправить ссылку") }}</button>
       </form>
     </div>
 
     <!-- Footer -->
     <div class="auth-card__footer">
-      <p>Вспомнили пароль? <a rel="nofollow" href="{{ url_for('auth.login', **(auth_context or {})) }}" class="auth-link">Войти</a></p>
+      <p>{{ _("Вспомнили пароль?") }} <a rel="nofollow" href="{{ url_for('auth.login', **(auth_context or {})) }}" class="auth-link">{{ _("Войти") }}</a></p>
     </div>
   </div>
 </div>

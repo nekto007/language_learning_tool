@@ -171,7 +171,8 @@
 
       <!-- Words + Progress -->
       <div class="bklist-card__progress-area">
-        <span class="bklist-card__words">{{ book.unique_words }} {{ _('words') }}</span>
+        {% set word_count = book.unique_words or 0 %}
+        <span class="bklist-card__words">{{ word_count }} {{ ngettext('слово', 'слов', word_count) }}</span>
         {% set stats = book_stats[book.id] %}
         {% set progress = ((stats['mastered']) / stats['total'] * 100) | int if stats['total'] > 0 else 0 %}
         <div class="bklist-card__progress-bar">

@@ -188,6 +188,9 @@ def app(worker_id):
         SQLALCHEMY_DATABASE_URI = base_db_url
         WTF_CSRF_ENABLED = False
         SERVER_NAME = 'localhost'
+        # Existing copy assertions describe the base Russian learner interface.
+        # Language-specific tests pass an explicit preference or query parameter.
+        BABEL_DEFAULT_LOCALE = 'ru'
         SQLALCHEMY_TRACK_MODIFICATIONS = False
         RATELIMIT_ENABLED = False  # Disable rate limiting in tests
 

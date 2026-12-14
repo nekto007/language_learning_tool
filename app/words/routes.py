@@ -3,6 +3,8 @@ import threading
 import time
 from typing import Any
 
+from babel.dates import format_interval
+from flask_babel import format_date, get_locale, gettext
 from flask import Blueprint, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from flask_wtf import FlaskForm
@@ -16,6 +18,11 @@ from app.utils.db_utils import not_blank
 from app.words.detail_service import build_word_profile, build_word_study_summary, get_related_words
 from app.words.forms import WordFilterForm, WordSearchForm
 from app.words.models import CollectionWords
+from app.words.translations import (
+    BASE_LOCALE,
+    learner_word_locale, word_locale_chain, word_translation,
+    word_translation_expression, word_translations,
+)
 from app.words.word_check import build_word_check
 from config.settings import DEFAULT_TIMEZONE
 
@@ -665,25 +672,26 @@ def _build_rank_info(current_user_id: int) -> dict | None:
     from app.achievements.ranks import (
         RANK_COLORS,
         RANK_ICONS,
-        RANK_RU_NAMES,
         get_user_rank,
+        rank_names,
     )
 
     stats = UserStatistics.query.filter_by(user_id=current_user_id).first()
     plans_completed = int(stats.plans_completed_total) if stats and stats.plans_completed_total else 0
     info = get_user_rank(plans_completed)
+    labels = rank_names()
 
     return {
         'code': info.code,
         'name': info.name,
-        'display_name': RANK_RU_NAMES.get(info.code, info.name),
+        'display_name': labels.get(info.code, info.name),
         'icon': RANK_ICONS.get(info.code, '\U0001F3C6'),
         'color': RANK_COLORS.get(info.code, '#64748b'),
         'plans_completed': info.plans_completed,
         'threshold': info.threshold,
         'next_code': info.next_code,
         'next_name': info.next_name,
-        'next_display_name': RANK_RU_NAMES.get(info.next_code) if info.next_code else None,
+        'next_display_name': labels.get(info.next_code) if info.next_code else None,
         'next_threshold': info.next_threshold,
         'progress_percent': info.progress_percent,
         'plans_to_next': info.plans_to_next,
@@ -960,7 +968,6 @@ def _build_week_rhythm(user_id: int, tz: str) -> dict:
     except Exception:
         local_today = datetime.utcnow().date()
 
-    labels = ('Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс')
     monday = local_today - timedelta(days=local_today.weekday())
     days = []
     active_count = 0
@@ -972,18 +979,13 @@ def _build_week_rhythm(user_id: int, tz: str) -> dict:
             active_count += 1
         days.append({
             'date': d.isoformat(),
-            'label': labels[i],
+            'label': format_date(d, 'EEE').capitalize(),
             'active': is_active,
             'today': is_today,
         })
-    summary = f'{active_count} из 7 учебных дней'
+    summary = gettext('%(count)s из 7 учебных дней', count=active_count)
     return {'days': days, 'summary': summary}
 
-
-_RU_MONTHS_GEN = {
-    1: 'января', 2: 'февраля', 3: 'марта', 4: 'апреля', 5: 'мая', 6: 'июня',
-    7: 'июля', 8: 'августа', 9: 'сентября', 10: 'октября', 11: 'ноября', 12: 'декабря',
-}
 
 
 def _build_weekly_report() -> dict | None:
@@ -1025,15 +1027,13 @@ def _build_weekly_report() -> dict | None:
         # («19–25 мая» / «28 апреля – 4 мая»), легаси-шаблон рендерил пустоту.
         last_monday = _today_wr - _td_wr(days=7)
         last_sunday = _today_wr - _td_wr(days=1)
-        if last_monday.month == last_sunday.month:
-            report['week_label'] = (
-                f'{last_monday.day}–{last_sunday.day} {_RU_MONTHS_GEN[last_sunday.month]}'
-            )
+        locale = get_locale()
+        if str(locale) != 'ru':
+            report['week_label'] = format_interval(last_monday, last_sunday, 'MMMd', locale=locale)
+        elif last_monday.month == last_sunday.month:
+            report['week_label'] = f"{last_monday.day}–{format_date(last_sunday, 'd MMMM')}"
         else:
-            report['week_label'] = (
-                f'{last_monday.day} {_RU_MONTHS_GEN[last_monday.month]} – '
-                f'{last_sunday.day} {_RU_MONTHS_GEN[last_sunday.month]}'
-            )
+            report['week_label'] = f"{format_date(last_monday, 'd MMMM')} – {format_date(last_sunday, 'd MMMM')}"
         return report
     except Exception:
         logger.warning('weekly_report build failed', exc_info=True)
@@ -1289,9 +1289,9 @@ def _render_unified_dashboard(tz: str):
 
     focus = {
         'targets': [
-            {'label': 'Опыт', 'current': xp_today, 'target': _FOCUS_DEFAULT_XP_TARGET,
+            {'label': gettext('Опыт'), 'current': xp_today, 'target': _FOCUS_DEFAULT_XP_TARGET,
              'icon_key': 'sparkles', 'suffix': 'XP'},
-            {'label': 'Словарь', 'current': words_today, 'target': words_goal,
+            {'label': gettext('Словарь'), 'current': words_today, 'target': words_goal,
              'icon_key': 'book-open', 'suffix': 'слов'},
         ],
     }
@@ -1395,14 +1395,20 @@ def word_list():
     from app.curriculum.routes.public import PUBLIC_CEFR_CODES
     from app.study.models import UserCardDirection, UserWord
 
-    # Получение параметров фильтра
     search = request.args.get('search', '')
-    status = request.args.get('status', '')  # Изменяем на строку для новой системы
+    status = request.args.get('status', '')
+    personal = status in ('mine', 'new', 'learning', 'review', 'mastered')
+    locale = learner_word_locale(current_user.id) if personal else BASE_LOCALE
+    level_codes = PUBLIC_CEFR_CODES if locale == BASE_LOCALE else ('A0', *PUBLIC_CEFR_CODES)
+    translation = (CollectionWords.russian_word if locale == BASE_LOCALE else
+                   word_translation_expression(CollectionWords.id, word_locale_chain(locale)))
+    dictionary_filters = [] if locale == BASE_LOCALE else [translation.is_not(None)]
+
     letter = request.args.get('letter', '')
     book_id = request.args.get('book_id', type=int)
     item_type = request.args.get('type', 'all')  # 'all', 'word', 'phrasal_verb'
     selected_level = request.args.get('level', '').strip().upper()
-    if selected_level not in PUBLIC_CEFR_CODES:
+    if selected_level not in level_codes:
         selected_level = ''
     sort = request.args.get('sort', 'recommended')
     if sort not in {'recommended', 'frequency', 'alpha', 'level', 'status', 'due'}:
@@ -1440,7 +1446,8 @@ def word_list():
         UserWord.user_id == current_user.id,
         UserWord.status == 'review',
         not_blank(CollectionWords.english_word),
-        CollectionWords.level.in_(PUBLIC_CEFR_CODES),
+        CollectionWords.level.in_(level_codes),
+        *dictionary_filters,
     ).group_by(UserWord.word_id).having(
         func.min(UserCardDirection.interval) >= UserWord.MASTERED_THRESHOLD_DAYS
     ).subquery()
@@ -1476,7 +1483,8 @@ def word_list():
         CollectionWords.id == next_review_subquery.c.word_id
     ).filter(
         not_blank(CollectionWords.english_word),
-        CollectionWords.level.in_(PUBLIC_CEFR_CODES),
+        CollectionWords.level.in_(level_codes),
+        *dictionary_filters,
     )
 
     # Применяем фильтр по типу (word/phrasal_verb)
@@ -1491,7 +1499,7 @@ def word_list():
         query = query.filter(
             or_(
                 CollectionWords.english_word.ilike(search_term),
-                CollectionWords.russian_word.ilike(search_term)
+                translation.ilike(search_term)
             )
         )
 
@@ -1560,13 +1568,13 @@ def word_list():
             # Priority 1: Exact match (case-insensitive)
             case(
                 (func.lower(CollectionWords.english_word) == search_lower, 1),
-                (func.lower(CollectionWords.russian_word) == search_lower, 1),
+                (func.lower(translation) == search_lower, 1),
                 else_=10
             ),
             # Priority 2: Starts with search term
             case(
                 (func.lower(CollectionWords.english_word).like(f'{search_lower}%'), 2),
-                (func.lower(CollectionWords.russian_word).like(f'{search_lower}%'), 2),
+                (func.lower(translation).like(f'{search_lower}%'), 2),
                 else_=10
             ),
             # Priority 3: Alphabetically by English word
@@ -1631,6 +1639,8 @@ def word_list():
 
     # Обновляем words.items
     words.items = word_list
+    translations = (word_translations(word_list, locale) if locale != BASE_LOCALE else
+                    {word.id: word.russian_word for word in word_list})
 
     # Предзагружаем book ассоциации для текущей страницы одним запросом
     # чтобы избежать N+1 при обращении к word.books в шаблоне.
@@ -1661,7 +1671,8 @@ def word_list():
         _base_filters = [
             UserWord.user_id == current_user.id,
             not_blank(CollectionWords.english_word),
-            CollectionWords.level.in_(PUBLIC_CEFR_CODES),
+            CollectionWords.level.in_(level_codes),
+            *dictionary_filters,
         ]
         status_rows = db.session.query(
             UserWord.status,
@@ -1689,7 +1700,8 @@ def word_list():
     # Получаем количество по типам — один GROUP BY запрос вместо трёх COUNT
     _base_type_filters = [
         not_blank(CollectionWords.english_word),
-        CollectionWords.level.in_(PUBLIC_CEFR_CODES),
+        CollectionWords.level.in_(level_codes),
+        *dictionary_filters,
     ]
     type_rows = db.session.query(
         CollectionWords.item_type,
@@ -1704,7 +1716,7 @@ def word_list():
 
     return render_template(
         'words/list_optimized.html',
-        words=words,
+        words=words, translations=translations, personal=personal,
         search_form=search_form,
         filter_form=filter_form,
         status_counts=status_counts,
@@ -1712,7 +1724,7 @@ def word_list():
         type_counts=type_counts,
         selected_level=selected_level,
         sort=sort,
-        levels=PUBLIC_CEFR_CODES,
+        levels=level_codes,
     )
 
 
@@ -1726,12 +1738,17 @@ def word_detail(word_id):
     from app.words.models import word_book_link
 
     word = CollectionWords.query.get_or_404(word_id)
-
     # Получаем статус пользователя для этого слова
     user_word = UserWord.query.filter_by(
         user_id=current_user.id,
         word_id=word_id
     ).first()
+
+    personal = request.args.get('view') == 'personal' and user_word is not None
+    locale = learner_word_locale(current_user.id) if personal else BASE_LOCALE
+    translation = word.russian_word if locale == BASE_LOCALE else word_translation(word, locale)
+    if locale != BASE_LOCALE and translation is None:
+        abort(404)
 
     # Status и is_mastered для шаблона
     # Note: 'mastered' больше не статус, а порог внутри 'review'
@@ -1761,16 +1778,21 @@ def word_detail(word_id):
             'study_facts': [], 'public_facts': [],
             'base_word': None, 'phrasal_verbs': [], 'common_mistake': None,
         }
-    study_summary = build_word_study_summary(user_word)
+    study_summary = build_word_study_summary(user_word, localized=True)
     try:
         related_words = get_related_words(word, limit=6)
     except Exception:
         logger.exception('get_related_words failed for word_id=%s', word_id)
         related_words = []
 
+    if locale != BASE_LOCALE:
+        # Legacy profile facts, related-word glosses and examples can contain Russian.
+        word_profile = {}
+        related_words = []
+
     return render_template(
         'words/details_optimized.html',
-        word=word,
+        word=word, translation=translation, localized_word=locale != BASE_LOCALE,
         word_profile=word_profile,
         word_profile_public=False,
         study_summary=study_summary,

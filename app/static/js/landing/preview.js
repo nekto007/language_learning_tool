@@ -47,7 +47,7 @@
         preview.addEventListener('change', function (event) {
             if (event.target.name !== 'preview-answer') return;
             const correct = event.target.value === preview.dataset.correct;
-            feedback.textContent = (correct ? 'Правильно! ' : 'Подходит «' + preview.dataset.correct + '». ')
+            feedback.textContent = (correct ? (window.I18N?.preview_right_is || "Правильно!") + " " : (window.I18N?.preview_suitable || "Подходит «") + preview.dataset.correct + '». ')
                 + preview.dataset.explanation;
             feedback.dataset.result = correct ? 'correct' : 'review';
             feedback.hidden = false;
@@ -73,11 +73,11 @@
             const status = document.getElementById('landing-share-status');
             try {
                 await navigator.clipboard.writeText(link.value);
-                status.textContent = 'Ссылка скопирована. Её можно отправить другу.';
+                status.textContent = (window.I18N?.preview_the_message_is_copied_it_can || "Ссылка скопирована. Её можно отправить другу.");
             } catch (_) {
                 link.focus();
                 link.select();
-                status.textContent = 'Скопируйте выделенную ссылку через меню браузера или сочетанием Ctrl+C (⌘C на Mac).';
+                status.textContent = (window.I18N?.preview_copy_the_assigned_link_through_the || "Скопируйте выделенную ссылку через меню браузера или сочетанием Ctrl+C (⌘C на Mac).");
             }
         });
     }

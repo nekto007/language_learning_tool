@@ -677,6 +677,25 @@ def test_activity_is_selected_on_server_and_replayed_once(c, monkeypatch):
     )
 
 
+def test_word_set_quiz_can_replay_after_learner_changes_word_locale(c, monkeypatch) -> None:
+    _activity_setup(c, monkeypatch)
+    monkeypatch.setattr(c.user, "explanation_locale", "fr-FR", raising=False)
+    path = "/api/native/activities/word_set_quiz/start"
+    body = {"item_id": "word_set_quiz:books", "request_id": str(uuid4())}
+
+    started = c.client.post(path, headers=c.headers, json=body)
+    assert started.status_code == 200, started.json
+    options = started.json["lesson"]["questions"][0]["options"]
+    assert {option["label"] for option in options} == {"книга", "дом"}
+
+    monkeypatch.setattr(c.user, "explanation_locale", "en")
+    repeated = c.client.post(path, headers=c.headers, json=body)
+    assert repeated.status_code == 200, repeated.json
+    assert repeated.json["lesson"]["id"] == started.json["lesson"]["id"]
+    assert repeated.json["lesson"]["questions"][0]["options"] == options
+    assert c.db.query(ActivityRun).count() == 1
+
+
 def test_activity_storage_failure_rolls_back_result_and_xp(c, monkeypatch):
     _activity_setup(c, monkeypatch)
     body = {"item_id": "word_set_quiz:books", "request_id": str(uuid4())}

@@ -7,7 +7,9 @@ Covers:
 - day_secured reflected in CSS classes and template output
 - null plan payload fields handled gracefully (no template crash)
 """
+import gettext
 import os
+from pathlib import Path
 import re
 
 import pytest
@@ -25,6 +27,7 @@ def _build_env() -> Environment:
         loader=FileSystemLoader(_TEMPLATES_DIR),
         autoescape=True,
         undefined=ChainableUndefined,
+        extensions=["jinja2.ext.i18n"],
     )
 
     class _User:
@@ -42,6 +45,10 @@ def _build_env() -> Environment:
     env.globals['current_user'] = _User()
     env.globals['csrf_token'] = lambda: 'tok'
     env.globals['config'] = {}
+    translations = Path(_TEMPLATES_DIR).parent / 'translations' / 'ru' / 'LC_MESSAGES' / 'messages.mo'
+    with translations.open('rb') as catalog:
+        env.install_gettext_translations(gettext.GNUTranslations(catalog), newstyle=True)
+    env.filters['local_number'] = str
     return env
 
 

@@ -1,19 +1,28 @@
 """Exercise the v2 workspace through its normal admin and learner entry points."""
 
 # ruff: noqa: RUF001
+import json
+import shutil
+import subprocess
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
+import pytest
 from bs4 import BeautifulSoup
 
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_audio import course_audio_report
 from app.admin.services.curriculum_publication import final_test_publication_blocker
 from app.admin.services.curriculum_v2_import import import_v2_draft
-from app.curriculum.models import CourseAudioAsset, LessonProgress, Module
+from app.curriculum.models import CourseAudioAsset, CourseLessonOpen, LessonAttempt, LessonProgress, Lessons, Module
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferLearner
+from app.curriculum.web_practice_round import WebPracticeRound
+from app.study.models import StudySession, UserCardDirection, UserWord
+from app.utils.db import db
+from app.words.models import CollectionWords
 from tests.admin.test_curriculum_v2_import import authored_module, final_lesson, mp3_frames, upload_json
 from tests.admin.test_curriculum_v2_import import course_media as course_media
 
@@ -31,7 +40,7 @@ def audio_post(client, module, *names):
     })
 
 
-def test_workspace_from_four_json_drafts_to_published_a0(admin_client, admin_user, course_media):
+def test_workspace_from_four_json_drafts_to_published_a0(admin_client, admin_user, test_user, course_media):
     files = [upload_json(authored_module('A0', number, lessons=[final_lesson(1)]), f'A0.0{number}.json')
              for number in range(1, 4)]
     listening = {'number': 1, 'title': 'Встреча', 'type': 'listening_immersion',
@@ -102,10 +111,251 @@ def test_workspace_from_four_json_drafts_to_published_a0(admin_client, admin_use
     batch_page = doc(admin_client.get(published.location))
     assert batch_page.select_one('a[aria-current="step"]')['href'] == f'{ROOT}/publication'
     rollback = batch_page.select_one('form[action$="/rollback"]')['action']
+    first = Module.query.filter_by(number=1, curriculum_version=2).one().lessons[0]
+    test_user.onboarding_level = 'A0'
+    db.session.add(LessonProgress(user_id=test_user.id, lesson_id=first.id, status='completed'))
+    db.session.commit()
     assert admin_client.post(rollback, data={'confirm': 'yes'}).location == published.location
     assert not module.is_published
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.apply').count() == 1
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.rollback').count() == 1
+    publication = doc(admin_client.get(f'{ROOT}/publication'))
+    assert publication.select_one('#publish-A0 a.btn-primary')['href'] == preview_url
+    overview = doc(admin_client.get(ROOT))
+    assert overview.select_one('tr[data-level="A0"] a.btn')['href'] == preview_url
+    preview = doc(admin_client.get(preview_url))
+    assert preview.select_one(f'form[action="{preview_url}"] button[type="submit"]')
+    token = preview.select_one('input[name="preview_token"]')['value']
+    republished = admin_client.post(preview_url, data={'confirm': 'yes', 'preview_token': token})
+    assert republished.status_code == 302 and republished.location != published.location
+    assert module.is_published
+
+
+def test_published_preview_opens_selected_lesson_without_learner_records(admin_client, admin_user, course_media):
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    pronunciation = Lessons(module=module, number=2, type='pronunciation', title='Preview this pronunciation',
+                            content={'items': [{'word': 'hello'}]})
+    cards = Lessons(module=module, number=3, type='card', title='Preview these cards',
+                    content={'cards': [{'front': 'Hello', 'back': 'Привет'}]})
+    exam = Lessons(module=module, number=4, type='final_test', title='Preview this exam',
+                   content=final_lesson(4)['content'])
+    db.session.add_all([pronunciation, cards, exam])
+    db.session.commit()
+    page = doc(admin_client.get(f'{ROOT}/modules/{module.id}'))
+    admin_user.last_login = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=3)
+    db.session.commit()
+    before_login = admin_user.last_login
+    for lesson in (pronunciation, cards, exam):
+        url = page.select_one(f'#lesson-{lesson.number} a')['href']
+        response = admin_client.get(url)
+        assert response.status_code == 200 and lesson.title in response.text
+        assert 'Предпросмотр ученика' in response.text
+        assert "connect-src 'none'; form-action 'none'" in response.text
+        assert admin_client.post(url).status_code == 405
+        if lesson == exam:
+            payload = doc(response).select_one('#lesson-preview-document').string
+            assert 'Choose a greeting.' in payload and 'session_token' not in payload
+    assert not LessonProgress.query.filter_by(user_id=admin_user.id).count()
+    assert not LessonAttempt.query.filter_by(user_id=admin_user.id).count()
+    assert not CourseLessonOpen.query.filter_by(user_id=admin_user.id).count()
+    assert not StudySession.query.filter_by(user_id=admin_user.id).count()
+    assert admin_user.last_login == before_login
+
+
+def test_final_exam_preview_uses_the_web_translation_directions(admin_client, admin_user) -> None:
+    admin_user.onboarding_completed = True
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    lesson = module.lessons[0]
+    lesson.type = 'final_test'
+    lesson.content = {'questions': [
+        {'type': 'translation', 'question': 'Я дома.', 'correct_answer': 'I am at home.'},
+        {'type': 'translation', 'question': 'I live here.', 'correct_answer': 'Я живу здесь.'},
+        {'type': 'translation', 'question': 'Я здесь.', 'correct_answer': 'I am here.',
+         'instruction': 'Напишите свой перевод.'},
+    ]}
+    db.session.commit()
+
+    response = admin_client.get(f'/learn/{lesson.id}/?preview=1')
+    assert response.status_code == 200
+    payload = json.loads(doc(response).select_one('#lesson-preview-document').string)
+    web = admin_client.get(f'/curriculum/api/lesson/{lesson.id}/practice/final-exam/v1?mode=course')
+    assert web.status_code == 200
+    expected = ['Переведите на английский', 'Переведите на русский', 'Напишите свой перевод.']
+    assert [question['instruction'] for question in web.json['lesson']['questions']] == expected
+    assert [question['instruction'] for question in payload['questions']] == expected
+
+
+def test_dictionary_card_preview_shows_both_directions_without_personal_srs(admin_client, admin_user) -> None:
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    fresh = CollectionWords(english_word='greeting', russian_word='приветствие', level='A0')
+    studied = CollectionWords(english_word='farewell', russian_word='прощание', level='A0')
+    db.session.add_all([fresh, studied])
+    db.session.flush()
+    known_word = UserWord(user_id=admin_user.id, word_id=studied.id)
+    db.session.add(known_word)
+    db.session.flush()
+    existing = UserCardDirection.get_or_create(user_word_id=known_word.id, direction='rus-eng')
+    lesson = module.lessons[0]
+    lesson.type = 'card'
+    lesson.content = {'cards': [{'word_id': fresh.id}, {'word_id': studied.id}]}
+    db.session.commit()
+
+    response = admin_client.get(f'/learn/{lesson.id}/?preview=1')
+    assert response.status_code == 200
+    script = next(script.string for script in doc(response).find_all('script')
+                  if script.string and 'new FlashcardSession({' in script.string)
+    cards_line = next(line.strip() for line in script.splitlines() if line.strip().startswith('cards: '))
+    cards = json.loads(cards_line.removeprefix('cards: ').removesuffix(','))
+    assert {(card['word_id'], card['direction'], card['front'], card['back']) for card in cards} == {
+        (fresh.id, 'eng-rus', 'greeting', 'приветствие'), (fresh.id, 'rus-eng', 'приветствие', 'greeting'),
+        (studied.id, 'eng-rus', 'farewell', 'прощание'), (studied.id, 'rus-eng', 'прощание', 'farewell'),
+    }
+    assert all(card['direction_id'] is None for card in cards)
+    assert UserWord.query.filter_by(user_id=admin_user.id).all() == [known_word]
+    assert UserCardDirection.query.join(UserWord).filter(UserWord.user_id == admin_user.id).all() == [existing]
+    assert not StudySession.query.filter_by(user_id=admin_user.id).count()
+
+
+@pytest.mark.parametrize('total', [51, 100])
+def test_collocation_preview_projects_every_pair_in_read_only_groups(admin_client, admin_user, total: int) -> None:
+    admin_user.onboarding_completed = True
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    lesson = module.lessons[0]
+    lesson.type = 'collocation_matching'
+    pairs = [{'phrase': f'Phrase {i}', 'translation': f'Перевод {i}'} for i in range(total)]
+    lesson.content = {'pairs': pairs}
+    db.session.commit()
+
+    url = f'/learn/{lesson.id}/'
+    response = admin_client.get(f'{url}?preview=1')
+    assert response.status_code == 200
+    document = doc(response)
+    board = document.select_one('#collocation-pairs')
+    assert board is not None
+    assert 'data-open' not in board.attrs and 'data-check' not in board.attrs
+    groups = json.loads(board.select_one('#collocation-preview-groups').string)
+    assert all(4 <= len(group['left']) == len(group['right']) <= 6 for group in groups)
+    assert [tile['label'] for group in groups for tile in group['left']] == [pair['phrase'] for pair in pairs]
+    assert {tile['label'] for group in groups for tile in group['right']} == {pair['translation'] for pair in pairs}
+    assert not CourseLessonOpen.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    assert not WebPracticeRound.query.filter_by(lesson_id=lesson.id).count()
+
+    normal = doc(admin_client.get(url)).select_one('#collocation-pairs')
+    assert normal['data-open'].endswith('/open?mode=course')
+    assert not normal.select_one('#collocation-preview-groups')
+
+
+def test_writing_preview_keeps_learner_session_draft_untouched(admin_client, admin_user) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node.js is not installed')
+    admin_user.onboarding_completed = True
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    lesson = module.lessons[0]
+    lesson.type = 'writing_prompt'
+    lesson.content = {'prompt': 'Introduce yourself.', 'min_words': 5, 'checklist': ['Name']}
+    db.session.commit()
+
+    def script(url: str) -> str:
+        response = admin_client.get(url)
+        assert response.status_code == 200
+        return next(element.string for element in doc(response).find_all('script')
+                    if element.string and 'const WRITING_DRAFT_KEY' in element.string)
+
+    url = f'/learn/{lesson.id}/'
+    preview = script(f'{url}?preview=1')
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    harness = Path(__file__).with_name('verify_writing_preview.cjs')
+    result = subprocess.run([node, str(harness)], input=json.dumps([preview, script(url)]), text=True,
+                            capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('kind', ['vocabulary', 'flashcards'])
+def test_vocabulary_preview_does_not_restore_change_or_reset_learner_drafts(admin_client, admin_user, kind: str) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node.js is not installed')
+    admin_user.onboarding_completed = True
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    lesson = module.lessons[0]
+    lesson.type = kind
+    lesson.content = {'words': [{'english': 'hello', 'russian': 'привет'}, {'english': 'bye', 'russian': 'пока'}]}
+    db.session.commit()
+
+    url = f'/learn/{lesson.id}/'
+    pages = []
+    for suffix in ('?preview=1', '?preview=1&retry=true', ''):
+        response = admin_client.get(url + suffix)
+        assert response.status_code == 200
+        page = doc(response)
+        assert [card['data-term'] for card in page.select('.vocabulary-card')] == ['hello', 'bye']
+        pages.append(next(script.string for script in page.find_all('script')
+                          if script.string and 'function readBrowserDraft()' in script.string))
+    harness = Path(__file__).with_name('verify_vocabulary_preview.cjs')
+    result = subprocess.run([node, str(harness)], input=json.dumps(pages), text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_incomplete_exam_preview_links_to_the_lesson_content(admin_client, admin_user) -> None:
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    lesson = module.lessons[0]
+    lesson.type = 'final_test'
+    lesson.content = {'questions': []}
+    db.session.commit()
+
+    response = admin_client.get(f'/learn/{lesson.id}/?preview=1')
+    assert response.status_code == 422 and response.cache_control.no_store
+    page = doc(response)
+    guidance = page.select_one('.lesson-empty-content')
+    assert 'Проверьте содержимое урока' in guidance.get_text()
+    assert guidance.a['href'] == f'{ROOT}/modules/{module.id}#lesson-{lesson.number}'
+    assert page.select_one('#lesson-preview-document') is None
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonAttempt.query.filter_by(lesson_id=lesson.id).count()
+
+
+def test_matching_preview_builds_authored_board_without_network(admin_client, admin_user) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node.js is not installed')
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    lesson = module.lessons[0]
+    lesson.type = 'matching'
+    lesson.content = {'pairs': [{'left': 'cat', 'right': 'кот'}, {'left': 'dog', 'right': 'собака'}]}
+    db.session.commit()
+
+    response = admin_client.get(f'/learn/{lesson.id}/?preview=1')
+    assert response.status_code == 200 and response.cache_control.no_store
+    page = doc(response)
+    assert "connect-src 'none'" in page.select_one('meta[http-equiv="Content-Security-Policy"]')['content']
+    script = next(script.string for script in page.find_all('script')
+                  if script.string and 'function startGame()' in script.string)
+    harness = Path(__file__).with_name('verify_matching_preview.cjs')
+    result = subprocess.run([node, str(harness)], input=script, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not CourseLessonOpen.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonAttempt.query.filter_by(lesson_id=lesson.id).count()
+
+
+def test_audio_tab_shows_legacy_audio_without_audio_url(admin_client, admin_user, course_media):
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    recording = course_media / 'legacy-recording.mp3'
+    recording.write_bytes(mp3_frames())
+    lesson = module.lessons[0]
+    lesson.content = {'text': 'Welcome.', 'extra': {'text': 'Welcome again.', 'audio': recording.name}}
+    db.session.commit()
+    page = doc(admin_client.get(f'{ROOT}/modules/{module.id}?tab=audio'))
+    assert 'Welcome again.' in page.select_one('#audio-lesson-1').get_text(' ', strip=True)
+    source = page.select_one('#audio-lesson-1 audio')['src']
+    assert admin_client.get(source).data == mp3_frames()
+    assert '1 из 1 мест' in admin_client.get(f'{ROOT}/modules').text
 
 
 def test_foreign_zip_is_rejected_as_one_batch(admin_client, admin_user, course_media):
@@ -186,6 +436,10 @@ def test_workspace_urls_and_csrf(app, admin_client, admin_user, monkeypatch):
         ('POST', f'{ROOT}/publication/batches/1/rollback'): 'transfer_rollback',
         ('POST', f'{ROOT}/publication/batches/1/metrics'): 'save_batch_metrics',
         ('GET', f'{ROOT}/translations'): 'translations',
+        ('GET', f'{ROOT}/observation'): 'observation',
+        ('GET', f'{ROOT}/translations/words.csv'): 'download_word_translations',
+        ('POST', f'{ROOT}/translations/words'): 'upload_word_translations',
+        ('POST', f'{ROOT}/translations/import'): 'import_translations',
     }
     adapter = app.url_map.bind('localhost')
     seen = set()

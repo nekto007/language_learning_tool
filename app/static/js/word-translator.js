@@ -24,26 +24,7 @@ class WordTranslator {
     _createPopup() {
         const popup = document.createElement('div');
         popup.className = 'wt-popup';
-        popup.innerHTML = `
-            <div class="wt-popup__content">
-                <div class="wt-popup__header">
-                    <span class="wt-popup__word" id="wtPopupWord"></span>
-                    <button class="wt-popup__audio-btn" id="wtPlayAudio" aria-label="Послушать" style="display:none">
-                        <i class="fas fa-volume-up"></i>
-                    </button>
-                    <button class="wt-popup__close" id="wtClosePopup" aria-label="Закрыть перевод">&times;</button>
-                </div>
-                <div class="wt-popup__body">
-                    <div class="wt-popup__translation" id="wtTranslation"></div>
-                    <div class="wt-popup__form-info" id="wtFormInfo" style="display:none"></div>
-                </div>
-                <div class="wt-popup__actions">
-                    <button class="wt-popup__learn-btn" id="wtAddToStudy" style="display:none">
-                        <i class="fas fa-plus"></i> Изучать
-                    </button>
-                </div>
-            </div>
-        `;
+        popup.innerHTML = `${("\n            " + "<div class=\"wt-popup__content\">" + "\n                " + "<div class=\"wt-popup__header\">" + "\n                    " + "<span class=\"wt-popup__word\" id=\"wtPopupWord\">" + "</span>" + "\n                    " + "<button class" + "=\"wt-popup__audio-btn\"" + " id" + "=\"wtPlayAudio\"" + " aria-label" + "=\"" + (window.I18N?.word_translator_hearing || "Послушать") + "\"" + " style" + "=\"display:none\"" + ">" + "\n                        " + "<i class=\"fas fa-volume-up\">" + "</i>" + "\n                    " + "</button>" + "\n                    " + "<button class" + "=\"wt-popup__close\"" + " id" + "=\"wtClosePopup\"" + " aria-label" + "=\"" + (window.I18N?.word_translator_closing_the_translation || "Закрыть перевод") + "\"" + ">" + "&times;" + "</button>" + "\n                " + "</div>" + "\n                " + "<div class=\"wt-popup__body\">" + "\n                    " + "<div class=\"wt-popup__translation\" id=\"wtTranslation\">" + "</div>" + "\n                    " + "<div class=\"wt-popup__form-info\" id=\"wtFormInfo\" style=\"display:none\">" + "</div>" + "\n                " + "</div>" + "\n                " + "<div class=\"wt-popup__actions\">" + "\n                    " + "<button class=\"wt-popup__learn-btn\" id=\"wtAddToStudy\" style=\"display:none\">" + "\n                        " + "<i class=\"fas fa-plus\">" + "</i>" + (" " + (window.I18N?.word_translator_study || "Изучать") + "\n                    ") + "</button>" + "\n                " + "</div>" + "\n            " + "</div>" + "\n        ")}`;
         document.body.appendChild(popup);
         this.popup = popup;
 
@@ -140,7 +121,7 @@ class WordTranslator {
 
         // Show loading state
         this.els.word.textContent = el.getAttribute('data-word');
-        this.els.translation.textContent = 'Загрузка...';
+        this.els.translation.textContent = (window.I18N?.word_translator_loading || "Загрузка...");
         this.els.formInfo.style.display = 'none';
         this.els.audioBtn.style.display = 'none';
         this.els.learnBtn.style.display = 'none';
@@ -184,10 +165,10 @@ class WordTranslator {
                     setTimeout(() => this._playAudio(), 300);
                 }
             } else {
-                this.els.translation.textContent = 'Слово не найдено в словаре';
+                this.els.translation.textContent = (window.I18N?.word_translator_no_word_found_in_the_dictionary || "Слово не найдено в словаре");
             }
         } catch (err) {
-            this.els.translation.textContent = 'Перевод недоступен';
+            this.els.translation.textContent = (window.I18N?.word_translator_translation_is_not_available || "Перевод недоступен");
         }
     }
 
@@ -270,12 +251,12 @@ class WordTranslator {
                 var icon = document.createElement('i');
                 icon.className = 'fas fa-check';
                 this.els.learnBtn.appendChild(icon);
-                this.els.learnBtn.appendChild(document.createTextNode(' Добавлено'));
+                this.els.learnBtn.appendChild(document.createTextNode(" " + (window.I18N?.word_translator_added || "Добавлено")));
                 this.els.learnBtn.disabled = true;
                 this.els.learnBtn.classList.add('wt-popup__learn-btn--done');
             }
         } catch (err) {
-            this.els.learnBtn.textContent = 'Ошибка';
+            this.els.learnBtn.textContent = (window.I18N?.answer_diff_wrong || "Ошибка");
         }
     }
 }

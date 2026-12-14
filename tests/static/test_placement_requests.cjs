@@ -3,7 +3,7 @@ const source=fs.readFileSync(path.join(__dirname,'../../app/static/js/onboarding
 const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 const clean=value=>JSON.parse(JSON.stringify(value));
 function attempt(simple=true,answered=0){return {id:'attempt-one',mode:'quick',scope:simple?'starter':'full',status:'active',answered,
- max_questions:14,question_count:simple?10:14,question:{id:'q'+(answered+1),input:'choice',prompt:'Choose the word '+(answered+1),skill_title:'Грамматика',options:['First answer','Second answer'],draft:''}};}
+ max_questions:14,question_count:simple?10:14,question:{id:'q'+(answered+1),input:'choice',prompt:'Choose the word '+(answered+1),skill:'grammar',skill_title:'Грамматика',options:['First answer','Second answer'],draft:''}};}
 function harness(options={}){
  const nodes={},events={},calls=[],timers=new Map(),storage=options.storage||new Map();let timerId=0;
  function element(id){return {id,dataset:{},hidden:false,disabled:false,style:{},value:'',checked:false,textContent:'',children:[],listeners:{},attrs:{},
@@ -20,7 +20,7 @@ function harness(options={}){
  const context={document:{getElementById:el,createElement:element,createTextNode:text=>({textContent:text}),
   querySelector:selector=>selector.includes('csrf')?{content:'csrf-test'}:selector.includes('placement-option')?radios().find(input=>input.checked):null,
   querySelectorAll:selector=>selector==='[data-mode]'?modes:selector.includes('placement-option')?radios():[],addEventListener:(name,fn)=>events[name]=fn},
-  window:{location:{assign:url=>{context.destination=url;}},addEventListener:(name,fn)=>events[name]=fn,scrollTo(){}},
+  window:{I18N:options.i18n,location:{assign:url=>{context.destination=url;}},addEventListener:(name,fn)=>events[name]=fn,scrollTo(){}},
   location:{pathname:'/placement',search:options.compact===false?'?advanced=1':'?simple=1'},history:{replaceState(){}},URLSearchParams,AbortController,
   localStorage:{getItem:key=>{if(options.blockStorage)throw Error('Storage unavailable');return storage.get(key)||null;},
    setItem:(key,value)=>{if(options.blockStorage)throw Error('Storage unavailable');storage.set(key,value);},removeItem:key=>{if(options.blockStorage)throw Error('Storage unavailable');storage.delete(key);}},
@@ -33,6 +33,31 @@ function harness(options={}){
   async choose(){if(options.compact!==false)el('placement-options-list').children[0].click();else{const input=radios()[0];input.checked=true;input.listeners.change();el('placement-answer').click();}await flush();}};
 }
 function ok(data){return {ok:true,status:200,json:async()=>({success:true,...data})};}
+test('placement localizes skill labels by ID on the question and result', async () => {
+  const active = attempt(false);
+  const completed = {
+    ...active, status: 'completed',
+    result: {recommended_level: 'A1', total: 1, correct_count: 1, weak_topics: [], domains: [
+      {id: 'grammar', title: 'Грамматика', total: 1, correct: 1},
+      {id: 'vocabulary', title: 'Словарь', total: 0, correct: 0},
+      {id: 'future_skill', title: 'Future subject', total: 0, correct: 0},
+    ]},
+  };
+  const h = harness({
+    compact: false,
+    i18n: {placement_skill_labels: {grammar: 'Grammaire', vocabulary: 'Vocabulaire'}},
+    fetch: call => Promise.resolve(ok(call.url.endsWith('/answer')
+      ? {attempt: completed} : {available: true, active, latest: null})),
+  });
+  await flush();
+  assert.equal(h.el('placement-skill').textContent, 'Grammaire');
+  assert.equal(h.el('placement-question-title').textContent, active.question.prompt);
+  await h.choose();
+  assert.equal(h.el('placement-result').hidden, false);
+  assert.deepEqual(h.el('placement-domains').children.map(row => row.children[0].textContent),
+    ['Grammaire', 'Vocabulaire', 'Future subject']);
+});
+
 for(const compact of [true,false]){
  test(`${compact?'compact':'advanced'} hung fetch releases busy and offers opening retry`,async()=>{
   let late;const blocked=new Promise(resolve=>late=resolve);let count=0;

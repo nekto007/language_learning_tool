@@ -1,22 +1,22 @@
 {% set _week = week_rhythm or {} %}
 {% set _stats = stats_card or {} %}
-<aside class="today-sidebar" aria-label="Твой прогресс">
+<aside class="today-sidebar" aria-label="{{ _("Твой прогресс")|forceescape }}">
   <section class="today-sidebar__card today-sidebar__activity">
     <div class="today-sidebar__series">
     <div class="today-sidebar__streak">
       <span class="today-sidebar__streak-icon" aria-hidden="true">✦</span>
-      <div><h2>Твоя серия</h2>
+      <div><h2>{{ _("Твоя серия") }}</h2>
         {% set _days = _stats.get('streak_days', 0) or 0 %}
-        <p><strong>{{ _days }}</strong> {{ 'день' if _days % 10 == 1 and _days % 100 != 11 else 'дня' if _days % 10 in (2, 3, 4) and _days % 100 not in (12, 13, 14) else 'дней' }} подряд</p>
+        <p><strong>{{ _days|local_number }}</strong> {{ ngettext("день", "дней", _days) }} {{ _("подряд") }}</p>
       </div>
     </div>
-    {% if _stats.get('streak_shield') %}<p class="today-sidebar__note">Серия защищена на один день.</p>{% endif %}
+    {% if _stats.get('streak_shield') %}<p class="today-sidebar__note">{{ _("Серия защищена на один день.") }}</p>{% endif %}
     </div>
     {% if _week.get('days') %}
     <div class="today-sidebar__week">
-    <ol class="dash-rail__week" aria-label="Учебные дни недели">
+    <ol class="dash-rail__week" aria-label="{{ _("Учебные дни недели")|forceescape }}">
       {% for d in _week.days %}
-      <li class="dash-rail__week-day{% if d.active %} dash-rail__week-day--active{% endif %}{% if d.today %} dash-rail__week-day--today{% endif %}" aria-label="{{ d.label }}: {{ 'занимались' if d.active else 'пока без занятия' }}{% if d.today %}, сегодня{% endif %}" title="{{ d.date }}">
+      <li class="dash-rail__week-day{% if d.active %} dash-rail__week-day--active{% endif %}{% if d.today %} dash-rail__week-day--today{% endif %}" aria-label="{{ d.label }}: {{ _("занимались") if d.active else _("пока без занятия")|forceescape }}{% if d.today %}, {{ _("сегодня")|forceescape }}{% endif %}" title="{{ d.date }}">
         <span class="dash-rail__week-label">{{ d.label }}</span><span class="dash-rail__week-dot" aria-hidden="true"></span>
       </li>
       {% endfor %}
@@ -25,13 +25,13 @@
     </div>
     {% endif %}
   </section>
-  <nav class="today-sidebar__card today-sidebar__links" aria-label="Статистика и достижения">
-    <h2>Мои результаты</h2>
+  <nav class="today-sidebar__card today-sidebar__links" aria-label="{{ _("Статистика и достижения")|forceescape }}">
+    <h2>{{ _("Мои результаты") }}</h2>
     <div class="today-sidebar__destinations">
-    <a href="{{ url_for('study.stats') }}" aria-label="Статистика обучения"><span>Статистика</span><span aria-hidden="true">↗</span></a>
-    <a href="{{ url_for('study.achievements') }}"><span>Достижения{% if achievements_by_category and achievements_by_category.total_achievements %}<small>{{ achievements_by_category.earned_count }} из {{ achievements_by_category.total_achievements }} открыто</small>{% endif %}</span><span aria-hidden="true">↗</span></a>
-    <a href="{{ url_for('study.leaderboard') }}"><span>Рейтинг XP</span><span aria-hidden="true">↗</span></a>
+    <a href="{{ url_for('study.stats') }}" aria-label="{{ _("Статистика обучения")|forceescape }}"><span>{{ _("Статистика") }}</span><span aria-hidden="true">↗</span></a>
+    <a href="{{ url_for('study.achievements') }}"><span>{{ _("Достижения") }}{% if achievements_by_category and achievements_by_category.total_achievements %}<small>{{ achievements_by_category.earned_count }} {{ _("из") }} {{ achievements_by_category.total_achievements }} {{ _("открыто") }}</small>{% endif %}</span><span aria-hidden="true">↗</span></a>
+    <a href="{{ url_for('study.leaderboard') }}"><span>{{ _("Рейтинг XP") }}</span><span aria-hidden="true">↗</span></a>
     </div>
-    {% if rank_info %}<p class="today-sidebar__note">{{ rank_info.icon }} {{ rank_info.display_name }} · Планов выполнено: {{ rank_info.plans_completed }}</p>{% endif %}
+    {% if rank_info %}<p class="today-sidebar__note">{{ rank_info.icon }} {{ rank_info.display_name }} {{ _("· Планов выполнено:") }} {{ rank_info.plans_completed }}</p>{% endif %}
   </nav>
 </aside>

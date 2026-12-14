@@ -1,0 +1,78 @@
+<section id="translation-batch" class="mt-4" aria-labelledby="translation-batch-title">
+  <h2 id="translation-batch-title" class="h4" tabindex="-1">Загрузить пакет переводов</h2>
+  {% if batch_error %}<p role="alert" class="alert alert-danger">{{ batch_error }}</p>{% endif %}
+  {% if batch_notice %}<p role="alert" class="alert alert-warning">{{ batch_notice }}</p>{% endif %}
+  <p class="alert alert-danger" role="alert" data-batch-request-error data-persist="true" hidden></p>
+
+  {% if batch_plans %}
+    {% set status_names = {'new': 'Новый', 'update': 'Обновится', 'same': 'Без изменений', 'conflict': 'Конфликт'} %}
+    {% set saved_names = {'published': 'Опубликован', 'draft': 'Сохранён черновиком'} %}
+    <h3 class="h5">{{ 'Результат загрузки' if batch_applied else 'Предпросмотр' }} · {{ batch_filename }}</h3>
+    <p>{{ 'Опубликовать сразу (машинный перевод, без вычитки)' if batch_mode == 'publish' else 'Сохранить черновиком' }}</p>
+    <ul>
+      {% for locale, counts in batch_totals|dictsort %}
+        <li><strong>{{ locale }}</strong> ·
+          {% if batch_applied %}
+            опубликовано {{ counts.published }}, черновиков {{ counts.draft }},
+          {% else %}
+            новых {{ counts.new }}, обновится {{ counts['update'] }},
+          {% endif %}
+          без изменений {{ counts.same }}, конфликтов {{ counts.conflict }}
+        </li>
+      {% endfor %}
+    </ul>
+    <div class="table-responsive">
+      <table class="table">
+        <thead><tr><th scope="col">Язык</th><th scope="col">Модуль</th><th scope="col">Урок</th>
+          <th scope="col">{{ 'Результат' if batch_applied else 'Что произойдёт' }}</th></tr></thead>
+        <tbody>
+        {% for plan in batch_plans %}
+          <tr data-batch-status="{{ plan.status }}"{% if plan.saved_as %} data-batch-saved="{{ plan.saved_as }}"{% endif %}>
+            <td>{{ plan.locale }}</td><td>{{ plan.code }}</td><td>{{ plan.number }}. {{ plan.title }}</td>
+            <td>
+              {% if plan.status == 'conflict' or not plan.saved_as %}{{ status_names[plan.status] }}{% endif %}
+              {% if plan.saved_as %}
+                <div>{{ saved_names[plan.saved_as] }} · Машинный перевод</div>
+              {% elif plan.candidate %}
+                <div>{{ 'Будет опубликован' if plan.candidate.status == 'published' else 'Будет сохранён черновик' }}</div>
+              {% endif %}
+              {% if plan.reasons %}
+                <ul class="mb-0">{% for reason in plan.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+              {% endif %}
+              {% if plan.revision_differs %}<div class="text-muted">Ревизия отличается от текущей.</div>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('course_v2_admin.import_translations', _anchor='translation-batch') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if batch_confirmation %}
+      <input type="hidden" name="action" value="apply">
+      <input type="hidden" name="mode" value="{{ batch_mode }}">
+      <input type="hidden" name="confirmation" value="{{ batch_confirmation }}">
+      <div class="mb-3" data-batch-reselect>
+        <label for="translation-batch-file">Выберите тот же файл, чтобы применить пакет</label>
+        <input id="translation-batch-file" class="form-control" type="file" name="file" accept=".zip,.json" required>
+      </div>
+      <button class="btn btn-primary" type="submit">Применить пакет</button>
+      <a class="btn btn-link" href="{{ url_for('course_v2_admin.translations', _anchor='translation-batch') }}">Выбрать другой файл</a>
+    {% else %}
+      <input type="hidden" name="action" value="preview">
+      <p>Выберите ZIP с папками языков и JSON-файлами модулей внутри или один модульный JSON. Максимум 5 МБ.</p>
+      <div class="mb-3">
+        <label for="translation-batch-file">Файл переводов</label>
+        <input id="translation-batch-file" class="form-control" type="file" name="file" accept=".zip,.json" required>
+      </div>
+      <fieldset class="mb-3">
+        <legend class="h6">Режим загрузки</legend>
+        <div><label><input type="radio" name="mode" value="draft" checked> Сохранить черновиком</label></div>
+        <div><label><input type="radio" name="mode" value="publish"> Опубликовать сразу (машинный перевод, без вычитки)</label></div>
+      </fieldset>
+      <button class="btn btn-primary" type="submit">Предпросмотр</button>
+    {% endif %}
+  </form>
+</section>

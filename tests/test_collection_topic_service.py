@@ -395,3 +395,21 @@ class TestBulkQueryOptimization:
         # Should complete quickly (< 1 second even with many words)
         assert elapsed < 1.0
         assert isinstance(result, list)
+
+
+@pytest.mark.parametrize('kind', ['collection', 'topic'])
+def test_collection_and_topic_keep_legacy_enrollment_for_french_user(db_session, test_user, collection_and_topic, kind):
+    from app.curriculum.models import ExplanationLocale
+    from app.study.services.collection_topic_service import CollectionTopicService
+    from app.words.models import CollectionWords
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    subject = collection_and_topic[kind]
+    subject.words.append(CollectionWords(english_word='section-test-word', russian_word='слово'))
+    db_session.flush()
+    add = (CollectionTopicService.add_collection_to_study if kind == 'collection'
+           else CollectionTopicService.add_topic_to_study)
+    count, _ = add(subject.id, test_user.id)
+    assert count == len(subject.words) > 0

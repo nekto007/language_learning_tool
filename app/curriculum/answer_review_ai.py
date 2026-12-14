@@ -36,9 +36,12 @@ class ReviewServiceError(Exception):
 
 def classify(evidence: dict, *, key: str, model: str, locale: str = 'ru') -> dict[str, Any]:
     instructions = INSTRUCTIONS
-    if locale == 'en':
-        instructions = INSTRUCTIONS.replace('по-русски', 'на простом английском') + (
-            '\nWrite the reason in simple English. Quote the learner’s error verbatim '
+    if locale != 'ru':
+        from app.curriculum.learner_messages import AI_LANGUAGES
+
+        instructions = INSTRUCTIONS.replace('по-русски', AI_LANGUAGES.get(locale, AI_LANGUAGES['en'])) + (
+            ('\nWrite the reason in simple English. ' if locale == 'en'
+             else '\nWrite the reason in the requested language. ') + 'Quote the learner’s error verbatim '
             'and keep the correction in English.'
         )
     request_body = {

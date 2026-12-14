@@ -2,8 +2,14 @@
 
 {% block lesson_content %}
 <div class="lesson-empty-content" style="text-align: center; padding: 3rem 1rem;">
+    {% if preview_fix_url %}
+    <h2>Предпросмотр недоступен</h2>
+    <p>Проверьте содержимое урока. У заданий должны быть условия и ответы в поддерживаемом формате.</p>
+    <a href="{{ preview_fix_url }}" class="btn btn-primary">Открыть содержимое урока</a>
+    {% else %}
     <h2>{{ _('Урок временно недоступен') }}</h2>
     <p>{{ _('Содержимое урока недоступно. Попробуйте позже.') }}</p>
     <a href="/learn/" class="btn btn-primary" style="margin-top: 1.5rem;">{{ _('Вернуться к урокам') }}</a>
+    {% endif %}
 </div>
 {% endblock %}

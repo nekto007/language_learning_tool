@@ -2,7 +2,7 @@
   {% set src = grammar_audio_url(value) if grammar_audio_url else none %}
   {% if src %}
     <span class="grammar-clip" data-grammar-clip>
-      <button type="button" class="grammar-clip__button" aria-label="{{ _('Прослушать') }} · {{ label }}" aria-pressed="false">
+      <button type="button" class="grammar-clip__button" aria-label="{{ _('Прослушать')|forceescape }} · {{ label }}" aria-pressed="false">
         <i class="fas fa-volume-up" aria-hidden="true"></i>
       </button>
       <audio preload="none" src="{{ src }}" hidden></audio>
@@ -78,7 +78,7 @@
     {% if grammar_explanation.title %}<h3 class="section-title">{{ grammar_explanation.title }}</h3>{% endif %}
     {{ audio(grammar_explanation.audio_url, _('Прослушать примеры')) }}
     {% if grammar_explanation.tldr %}
-      <aside class="grammar-tldr" aria-label="{{ _('Главное за 20 секунд') }}">
+      <aside class="grammar-tldr" aria-label="{{ _('Главное за 20 секунд')|forceescape }}">
         {% if grammar_explanation.introduction %}
           <p class="grammar-tldr__lead">{{ grammar_explanation.introduction|grammar_theory_text }}</p>
         {% endif %}
@@ -95,7 +95,7 @@
     {% endif %}
 
     {% if grammar_theory_navigation and grammar_explanation.sections %}
-      <nav class="grammar-reference__index" aria-label="{{ _('Оглавление теории') }}">
+      <nav class="grammar-reference__index" aria-label="{{ _('Оглавление теории')|forceescape }}">
         <strong>{{ _('Оглавление') }}</strong>
         <ol>
           {% for section in grammar_explanation.sections %}

@@ -5,9 +5,15 @@ import json
 import re
 from copy import deepcopy
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from flask_babel import force_locale, lazy_gettext
 
 from app.curriculum.answer_keys import binding_matches
 from app.curriculum.content_fields import ANSWER_MIRRORS, INTERNAL, LOCALIZABLE, ROW_ANCHORS
+
+if TYPE_CHECKING:
+    from app.curriculum.models import ExplanationLocale, LessonLocalization, Lessons
 
 BASE_LOCALE = 'ru'
 LOCALE_PATTERN = re.compile(r'[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?\Z')
@@ -197,38 +203,85 @@ def translations_match(rows, translations, *, complete):
     return provided <= expected and (not complete or provided == expected)
 
 
+def _current_source_rows(lesson: 'Lessons') -> list[dict] | None:
+    rows = source_rows(lesson)
+    if rows is None or not lesson.source_revision or lesson.source_revision != source_revision(lesson, rows=rows):
+        return None
+    return rows
+
+
+def _matches_published_translation(
+    lesson: 'Lessons', item: 'LessonLocalization | None', rows: list[dict] | None,
+) -> bool:
+    return (
+        item is not None and item.status == 'published' and item.base_locale is None
+        and item.source_revision == lesson.source_revision
+        and translations_match(rows, item.translations, complete=True)
+    )
+
+
 def published_translation(lesson, locale, rows):
     """Return a complete current base translation, independent of its visibility."""
     from app.curriculum.models import LessonLocalization
     from app.utils.db import db
 
     item = db.session.get(LessonLocalization, (lesson.id, locale))
-    if (item is not None and item.status == 'published' and item.base_locale is None
-            and item.source_revision == lesson.source_revision
-            and translations_match(rows, item.translations, complete=True)):
-        return item
-    return None
+    return item if _matches_published_translation(lesson, item, rows) else None
 
 
-def localized_lesson_content(lesson, locale):
-    """Return one complete presentation, or None when a locale is unavailable."""
-    if locale == BASE_LOCALE:
-        return LessonPresentation(lesson.title, lesson.description, lesson.content)
+def count_current_translations(lessons: list['Lessons'], base_locale: str) -> int:
+    """Check published base translations in bulk, without building lesson presentations."""
+    from app.curriculum.models import LessonLocalization
 
-    from app.curriculum.models import ExplanationLocale, LessonLocalization
+    if not lessons:
+        return 0
+    translations = LessonLocalization.query.filter(
+        LessonLocalization.lesson_id.in_([lesson.id for lesson in lessons]),
+        LessonLocalization.locale == base_locale,
+        LessonLocalization.status == 'published',
+    )
+    by_lesson = {item.lesson_id: item for item in translations}
+    return sum(
+        item.source_revision == lesson.source_revision
+        and _matches_published_translation(lesson, item, _current_source_rows(lesson))
+        for lesson in lessons if (item := by_lesson.get(lesson.id)) is not None
+    )
+
+
+def _translation_source(
+    lesson: 'Lessons', locale: str, *, require_enabled: bool = True,
+) -> 'tuple[ExplanationLocale, list[dict], LessonLocalization] | None':
+    from app.curriculum.models import ExplanationLocale
     from app.utils.db import db
 
     if not lesson.content_keys or not locale:
         return None
     language = db.session.get(ExplanationLocale, locale)
-    if language is None or not language.enabled:
+    if language is None or (require_enabled and not language.enabled):
         return None
-    rows = source_rows(lesson)
-    if rows is None or not lesson.source_revision or lesson.source_revision != source_revision(lesson, rows=rows):
+    rows = _current_source_rows(lesson)
+    if rows is None:
         return None
     base = published_translation(lesson, language.base_locale or locale, rows)
-    if base is None:
+    return (language, rows, base) if base is not None else None
+
+
+def has_current_translation(lesson: 'Lessons', locale: str, *, require_enabled: bool = True) -> bool:
+    return locale == BASE_LOCALE or _translation_source(lesson, locale, require_enabled=require_enabled) is not None
+
+
+def localized_lesson_content(lesson, locale, *, require_enabled: bool = True):
+    """Return one complete presentation, or None when a locale is unavailable."""
+    if locale == BASE_LOCALE:
+        return LessonPresentation(lesson.title, lesson.description, lesson.content)
+
+    from app.curriculum.models import LessonLocalization
+    from app.utils.db import db
+
+    source = _translation_source(lesson, locale, require_enabled=require_enabled)
+    if source is None:
         return None
+    language, rows, base = source
     overrides = {}
     if language.base_locale:
         regional = db.session.get(LessonLocalization, (lesson.id, locale))
@@ -238,10 +291,14 @@ def localized_lesson_content(lesson, locale):
                 and regional.base_translation_version == base.translation_version
                 and translations_match(rows, regional.translations, complete=False)):
             overrides = regional.translations
+    return assemble_presentation(lesson, rows, base.translations, overrides)
+
+
+def assemble_presentation(lesson, rows: list[dict], translations: dict, overrides: dict) -> LessonPresentation:
     document = deepcopy(lesson_document(lesson))
     for row in rows:
         path = row['path']
-        translation = overrides.get(row['key'], {}).get(row['field'], base.translations[row['key']][row['field']])
+        translation = overrides.get(row['key'], {}).get(row['field'], translations[row['key']][row['field']])
         _at(document, path[:-1])[path[-1]] = row.get('prefix', '') + translation
 
     # Rebuild legacy mirrors of a selected option from the same durable key.
@@ -257,6 +314,21 @@ def localized_lesson_content(lesson, locale):
                     projected[name] = projected['options'][index]
             if original.get('correct_sentence') == original['options'][index]:
                 projected['correct_sentence'] = projected['options'][index]
+    if lesson.type == 'translation':
+        from app.curriculum.translation_variants import get_translation_variants, translation_reference
+
+        source_items = lesson.content.get('items') or [lesson.content]
+        projected_items = document['content'].get('items') or [document['content']]
+        for original, projected in zip(source_items, projected_items, strict=True):
+            english, russian = original.get('english'), original.get('russian')
+            if not isinstance(english, str) or not isinstance(russian, str):
+                continue
+            projected['english'] = translation_reference(english, russian)[0]
+            alternatives = [translation_reference(value, russian)[0]
+                            for value in (original.get('alternatives') or []) if isinstance(value, str)]
+            projected['alternatives'] = list(dict.fromkeys([
+                *alternatives, *get_translation_variants(english, russian),
+            ]))
     return LessonPresentation(**document)
 
 
@@ -266,8 +338,7 @@ FALLBACK_NOTICE = 'Этот урок пока на русском.'
 def learner_lesson(lesson, locale=None, *, pinned=False, fallback=False):
     """Resolve the current preference or re-open a server-pinned presentation."""
     from flask_login import current_user
-    from app.curriculum.models import ExplanationLocale
-    from app.utils.db import db
+    from app.curriculum.explanation_settings import learner_locale, russian_fallback_allowed
 
     if lesson is None:
         return None
@@ -275,20 +346,18 @@ def learner_lesson(lesson, locale=None, *, pinned=False, fallback=False):
         if locale is None:
             return lesson
         lesson = lesson._lesson
+    admin_preview = locale is None and getattr(current_user, 'is_admin', False)
     if locale is None:
-        locale = getattr(current_user, 'explanation_locale', BASE_LOCALE)
+        locale = learner_locale(current_user)
     if locale == BASE_LOCALE and not fallback:
         return lesson
-    if not pinned:
-        language = db.session.get(ExplanationLocale, locale)
-        if language is None or language.fallback_locale != BASE_LOCALE:
-            return lesson
-    presentation = localized_lesson_content(lesson, locale)
+    presentation = localized_lesson_content(lesson, locale, require_enabled=not pinned)
     if presentation is not None:
         return LearnerLesson(lesson, presentation, locale, fallback)
-    if pinned:
-        return None
-    return LearnerLesson(lesson, localized_lesson_content(lesson, BASE_LOCALE), BASE_LOCALE, True)
+    level = getattr(getattr(lesson, 'module', None), 'level', None)
+    if not pinned and russian_fallback_allowed(level, locale):
+        return LearnerLesson(lesson, localized_lesson_content(lesson, BASE_LOCALE), BASE_LOCALE, True)
+    return lesson if admin_preview else None
 
 
 def lesson_locale(lesson):
@@ -299,8 +368,57 @@ def canonical_lesson(lesson):
     return lesson._lesson if isinstance(lesson, LearnerLesson) else lesson
 
 
+# Only fixed generated prompts have catalog entries. Authored lesson material
+# is assembled separately from these labels.
+_LESSON_LABELS = {
+    'Верно / True': lazy_gettext('Верно / True'),
+    'Выбери ответ': lazy_gettext('Выбери ответ'),
+    'Напишите на английском…': lazy_gettext('Напишите на английском…'),
+    'Неверно / False': lazy_gettext('Неверно / False'),
+    'Переведите на английский.': lazy_gettext('Переведите на английский.'),
+    'Подберите соответствия': lazy_gettext('Подберите соответствия'),
+    'Подсказка': lazy_gettext('Подсказка'),
+    'Подсказка: ': lazy_gettext('Подсказка: '),
+    'Показать подсказки': lazy_gettext('Показать подсказки'),
+    'Пропуск': lazy_gettext('Пропуск'),
+    'Пропущенное слово': lazy_gettext('Пропущенное слово'),
+    'Прослушайте диалог': lazy_gettext('Прослушайте диалог'),
+    'Прослушайте запись и заполните пропуски.': lazy_gettext('Прослушайте запись и заполните пропуски.'),
+    'Прослушайте запись полностью, чтобы проверить диктант.': lazy_gettext('Прослушайте запись полностью, чтобы проверить диктант.'),
+    'Прослушайте запись полностью, чтобы проверить ответ.': lazy_gettext('Прослушайте запись полностью, чтобы проверить ответ.'),
+    'Прослушайте фразу и выберите пропущенное слово.': lazy_gettext('Прослушайте фразу и выберите пропущенное слово.'),
+    'Прослушайте фразу и напишите пропущенное слово.': lazy_gettext('Прослушайте фразу и напишите пропущенное слово.'),
+    'Самопроверка': lazy_gettext('Самопроверка'),
+    'Скрыть подсказки': lazy_gettext('Скрыть подсказки'),
+    'Слов': lazy_gettext('Слов'),
+    'Слова для перевода: ': lazy_gettext('Слова для перевода: '),
+    'Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё '
+    'раз. Перевод откройте, только если что-то осталось непонятным.': lazy_gettext(
+        'Сначала прослушайте диалог без текста. Затем откройте текст и послушайте ещё '
+        'раз. Перевод откройте, только если что-то осталось непонятным.'
+    ),
+    'Собери предложение': lazy_gettext('Собери предложение'),
+    'Текст записи': lazy_gettext('Текст записи'),
+    'Чтение': lazy_gettext('Чтение'),
+    'Что вы услышали?': lazy_gettext('Что вы услышали?'),
+    'Шаблон': lazy_gettext('Шаблон'),
+}
+
+
 def lesson_text(lesson, russian, english):
-    return english if lesson_locale(lesson) == 'en' else russian
+    locale = lesson_locale(lesson)
+    if locale == BASE_LOCALE:
+        return russian
+    if not isinstance(russian, str):
+        return english
+    label = _LESSON_LABELS.get(russian)
+    if label is None:
+        return english
+    from app.utils.i18n import CATALOGS
+
+    with force_locale(CATALOGS.get(locale, 'en')):
+        translated = str(label)
+    return translated if translated != russian else english
 
 
 def presentation_claims(lesson):

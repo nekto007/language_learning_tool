@@ -6,10 +6,14 @@ Ranks are advisory titles; they have no gating effect on features.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import List, Optional
 
+from flask_babel import gettext
+
+from app.web_i18n import N_
 logger = logging.getLogger(__name__)
 
 
@@ -47,15 +51,19 @@ RANK_ICONS: dict[str, str] = {
     'grandmaster': '\U0001F451',
 }
 
-RANK_RU_NAMES: dict[str, str] = {
-    'novice': 'Новичок',
-    'explorer': 'Исследователь',
-    'student': 'Ученик',
-    'expert': 'Эксперт',
-    'master': 'Мастер',
-    'legend': 'Легенда',
-    'grandmaster': 'Грандмастер',
-}
+def rank_names(_: Callable[[str], str] = gettext) -> dict[str, str]:
+    return {
+        'novice': _('Новичок'),
+        'explorer': _('Исследователь'),
+        'student': _('Ученик'),
+        'expert': _('Эксперт'),
+        'master': _('Мастер'),
+        'legend': _('Легенда'),
+        'grandmaster': _('Грандмастер'),
+    }
+
+
+RANK_RU_NAMES = rank_names(N_)
 
 
 @dataclass(frozen=True)

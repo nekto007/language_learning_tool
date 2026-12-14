@@ -5,11 +5,14 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from app.web_i18n import N_
+
+
 DEFAULT_CHECKLIST = (
-    'Использовал(а) новые слова',
-    'Структура предложений правильная',
-    'Нет пропущенных артиклей',
-    'Нет ошибок во временах',
+    N_('Использовал(а) новые слова'),
+    N_('Структура предложений правильная'),
+    N_('Нет пропущенных артиклей'),
+    N_('Нет ошибок во временах'),
 )
 _ENGLISH_CHECKLIST = (
     'I used new words',
@@ -131,7 +134,7 @@ class WritingPolicy:
         return cls(
             min_words=word_floor,
             min_sentences=sentences,
-            checklist=_strings(content.get('checklist')) or (_ENGLISH_CHECKLIST if locale == 'en' else DEFAULT_CHECKLIST),
+            checklist=_strings(content.get('checklist')) or (_ENGLISH_CHECKLIST if locale != 'ru' else DEFAULT_CHECKLIST),
             template_patterns=_template_patterns(content.get('template')),
             constructions=_construction_groups(content),
             targets=_strings(content.get('target_phrases')),

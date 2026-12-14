@@ -4,6 +4,7 @@ from datetime import datetime
 
 from app.notifications.models import Notification
 from app.utils.db import db
+from app.web_i18n import N_
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ def notify_level_up(user_id: int, new_level: int) -> Notification | None:
     return create_notification(
         user_id, 'level_up',
         title=title,
-        message='Поздравляем с новым уровнем!',
+        message=N_('Поздравляем с новым уровнем!'),
         icon='🎉',
         link='/dashboard',
     )
@@ -99,7 +100,7 @@ def notify_rank_up(user_id: int, rank_name: str) -> Notification | None:
     return create_notification(
         user_id, 'rank_up',
         title=f'Новый титул: {rank_name}!',
-        message='Ты поднялся на новый уровень ежедневного плана',
+        message=N_('Ты поднялся на новый уровень ежедневного плана'),
         icon='🎖️',
         link='/dashboard',
     )
@@ -119,7 +120,7 @@ def notify_plan_streak_milestone(user_id: int, streak: int) -> Notification | No
     return create_notification(
         user_id, 'plan_streak_milestone',
         title=f'Серия {streak} дней!',
-        message='День завершён — серия продолжается',
+        message=N_('День завершён — серия продолжается'),
         icon='🔥',
         link='/dashboard',
     )
@@ -166,7 +167,7 @@ def notify_weekly_challenge(user_id: int, challenge_title: str, icon: str = '�
     return create_notification(
         user_id, 'weekly_challenge',
         title=f'Челлендж выполнен: {challenge_title}',
-        message='Отличная работа! Новый челлендж в понедельник.',
+        message=N_('Отличная работа! Новый челлендж в понедельник.'),
         icon=icon,
         link='/dashboard',
     )

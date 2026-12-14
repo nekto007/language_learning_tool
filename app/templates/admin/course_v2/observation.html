@@ -1,0 +1,141 @@
+{% extends 'admin/course_v2/layout.html' %}
+{% block title %}Наблюдение · Курс v2{% endblock %}
+
+{% macro ratio(part, total) -%}
+    {{ ('%.0f'|format(100 * part / total)) ~ ' %' if total else '—' }}
+{%- endmacro %}
+{% macro date_time(value) -%}
+    {{ value.strftime('%d.%m.%Y %H:%M') if value else '—' }}
+{%- endmacro %}
+
+{% block workspace_content %}
+<h2 class="h4 mb-3">Наблюдение</h2>
+{% if not level %}
+    <p>Данные появятся после публикации первого уровня v2.</p>
+{% else %}
+<form method="get" class="row g-2 align-items-end mb-4">
+    <div class="col-sm">
+        <label class="form-label" for="level">Уровень</label>
+        <select class="form-select" name="level" id="level">
+            {% for option in levels %}<option value="{{ option.code }}"{{ ' selected' if level.id == option.id }}>{{ option.code }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-sm">
+        <label class="form-label" for="period">Период</label>
+        <select class="form-select" name="period" id="period">
+            {% for code, label in periods.items() %}<option value="{{ code }}"{{ ' selected' if code == period }}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-sm">
+        <label class="form-label" for="locale">Язык объяснений</label>
+        <select class="form-select" name="locale" id="locale">
+            <option value="">Все</option>
+            {% for code, label in locales.items() %}<option value="{{ code }}"{{ ' selected' if code == locale }}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-sm-auto"><button class="btn btn-primary" type="submit">Показать</button></div>
+</form>
+
+<section class="mb-4" aria-labelledby="funnel-title">
+    <h3 class="h5" id="funnel-title">Воронка новичков</h3>
+    <p class="small text-muted">Когорта по дате регистрации. Каждый шаг считается среди учеников, дошедших до предыдущего. Онбординг учитывается по текущей отметке в профиле.</p>
+    <ol class="row g-2 list-unstyled">
+        {% for label, count, previous in report.funnel %}
+        <li class="col-sm-6 col-lg-4 col-xl-2"><div class="card card-body h-100">
+            <div class="small">{{ label }}</div>
+            <strong class="fs-4">{{ count }}</strong>
+            <small class="text-muted">{% if previous is not none %}{{ ratio(count, previous) }} от предыдущего шага{% else %}Начальный шаг{% endif %}</small>
+        </div></li>
+        {% endfor %}
+    </ol>
+</section>
+
+<section class="mb-4" aria-labelledby="lessons-title">
+    <h3 class="h5" id="lessons-title">Уроки {{ level.code }}</h3>
+    <p class="small text-muted">В строке — ученики с активностью в этом уроке за выбранный период. Застряли — урок ещё не пройден и в нём больше трёх дней нет активности.</p>
+    <details class="small mb-2">
+        <summary>Как посчитаны время, баллы и переходы</summary>
+        <p class="mt-2">Медиана показывает время от первого зафиксированного открытия до первого зачёта, включая паузы. В скобках указано число замеров. Средний балл и попытки считаются по отправленным работам за период. Доля сдавших — среди тех, кто отправил хотя бы одну попытку итогового теста.</p>
+        <p>Подсвечен урок с наибольшей долей тех, кто прошёл предыдущий урок, был активен в нём за выбранный период и ещё не начал следующий.</p>
+    </details>
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr>
+                <th scope="col">Модуль</th><th scope="col">Урок</th><th scope="col">Начали</th><th scope="col">Прошли</th>
+                <th scope="col">Застряли</th><th scope="col">Медиана, мин</th><th scope="col">Средний балл</th>
+                <th scope="col">Итоговый тест</th>
+            </tr></thead>
+            <tbody>
+            {% for row in report.lesson_rows %}
+            <tr data-lesson="{{ row.lesson.id }}"{% if row.dropoff %} class="table-warning"{% endif %}>
+                <td title="{{ row.module_title }}">{{ level.code }}.{{ '%02d'|format(row.module_number) }}</td>
+                <th scope="row">
+                    <a href="{{ url_for('course_v2_admin.module_detail', module_id=row.lesson.module_id, _anchor='lesson-' ~ row.lesson.number) }}">{{ row.lesson.number }} · {{ row.lesson.title }}</a>
+                    <small class="d-block fw-normal text-muted">{{ lesson_type_label(row.lesson.type) }}</small>
+                    {% if row.dropoff %}<small class="d-block fw-normal">Самый большой отвал — {{ row.dropoff.lost }} из {{ row.dropoff.learners }} ({{ ratio(row.dropoff.lost, row.dropoff.learners) }})</small>{% endif %}
+                </th>
+                <td>{{ row.counts.started if row.counts else 0 }}</td>
+                <td>{{ row.counts.passed if row.counts else 0 }}</td>
+                <td>{{ row.counts.stuck if row.counts else 0 }}</td>
+                <td>{{ '%.1f'|format(row.counts.seconds / 60) ~ ' (' ~ row.counts.samples ~ ')' if row.counts and row.counts.samples else '—' }}</td>
+                <td>{{ '%.1f'|format(row.grade.average) ~ ' %' if row.grade else '—' }}</td>
+                <td>{% if row.lesson.type == 'final_test' %}
+                    {% if row.grade %}{{ row.grade.attempts }} попыток<br>Сдали {{ row.grade.passed }} из {{ row.grade.learners }} ({{ ratio(row.grade.passed, row.grade.learners) }})
+                    {% else %}0 попыток{% endif %}
+                    {% else %}—{% endif %}
+                </td>
+            </tr>
+            {% else %}<tr><td colspan="8">На уровне пока нет уроков.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="mb-4" aria-labelledby="learners-title">
+    <h3 class="h5" id="learners-title">Последние ученики</h3>
+    <p class="small text-muted">До 50 учеников по последней активности на уровне. Текущий урок — первый незавершённый с учётом точки входа в курс. Время в UTC.</p>
+    <div class="table-responsive">
+        <table class="table">
+            <thead><tr><th scope="col">Логин</th><th scope="col">Регистрация</th><th scope="col">Язык</th>
+                <th scope="col">Текущий урок</th><th scope="col">Пройдено</th><th scope="col">Последняя активность</th></tr></thead>
+            <tbody>
+                {% for row in report.learners %}
+                <tr>
+                    <th scope="row"><a href="{{ url_for('user_admin.user_detail', user_id=row.user.id) }}">{{ row.user.username }}</a></th>
+                    <td>{{ date_time(row.user.created_at) }}</td>
+                    <td>{{ locales.get(row.user.explanation_locale, row.user.explanation_locale) }}</td>
+                    <td>{% if row.current %}{{ level.code }}.{{ '%02d'|format(row.current[1]) }} · {{ row.current[0].number }} · {{ row.current[0].title }}
+                        {% elif row.level_skipped %}Уроки уровня пропущены по точке входа
+                        {% else %}Уровень пройден{% endif %}</td>
+                    <td>{{ row.passed }} / {{ report.lesson_rows|length }}</td>
+                    <td>{{ date_time(row.user.active_at) }}</td>
+                </tr>
+                {% else %}<tr><td colspan="6">Пока нет активности за выбранный период.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section aria-labelledby="feedback-title">
+    <h3 class="h5" id="feedback-title">Обращения</h3>
+    <p><a href="{{ url_for('feedback_admin.feedback_index') }}">Обратная связь</a> — {{ report.feedback_counts.get('ticket', 0) }}.
+        Оценки уроков — {{ report.feedback_counts.get('rating', 0) }}.</p>
+    {% if report.feedback %}
+    <details>
+        <summary>Последние записи (до 50)</summary>
+        <ul class="mt-2">
+            {% for entry in report.feedback %}
+            {% set lesson = report.lesson_details[entry.lesson_id] %}
+            <li class="mb-1">{{ date_time(entry.created_at) }} ·
+                {% if entry.kind == 'ticket' %}<a href="{{ url_for('feedback_admin.feedback_detail', feedback_id=entry.id) }}">Обращение №{{ entry.id }}</a> · {{ lesson.title }}
+                {% else %}<a href="{{ url_for('course_v2_admin.module_detail', module_id=lesson.module_id, _anchor='lesson-' ~ lesson.number) }}">{{ lesson.title }}</a> · оценка {{ entry.rating }} из 5
+                    {% if entry.comment %}<p class="mb-0">{{ entry.comment }}</p>{% endif %}
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

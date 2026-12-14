@@ -1,6 +1,6 @@
 {% extends "lesson_base_template.html" %}
 
-{% set instruction_text = lesson_text(lesson, _('Соедини английскую фразу с переводом. Такие готовые сочетания помогают говорить естественнее.'), 'Match each English phrase with its meaning. These expressions help you speak more naturally.') %}
+{% set instruction_text = lesson_text(lesson, 'Соедини английскую фразу с переводом. Такие готовые сочетания помогают говорить естественнее.', 'Match each English phrase with its meaning. These expressions help you speak more naturally.') %}
 {% set block_description = _('Практика устойчивых словосочетаний') %}
 
 {% block extra_css %}
@@ -27,7 +27,7 @@
 
   <div class="lesson-shell__instruction" role="note">
     <i class="fas fa-link" aria-hidden="true"></i>
-    {{ lesson_text(lesson, _('Нажми на фразу и её перевод — пара проверится сразу. Иконка 🔊 проиграет фразу.'), 'Tap a phrase and its meaning to check the match. Tap 🔊 to hear the phrase.') }}
+    {{ lesson_text(lesson, 'Нажми на фразу и её перевод — пара проверится сразу. Иконка 🔊 проиграет фразу.', 'Tap a phrase and its meaning to check the match. Tap 🔊 to hear the phrase.') }}
   </div>
 
   <div class="cm-completed-banner" id="cm-completed-banner" hidden>
@@ -114,6 +114,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const totalPairs = {{ pairs | length }};
 
 // Set by the server when LessonProgress.status == 'completed' — the page
@@ -207,7 +208,7 @@ async function _serverCheckPair(phraseIdx, translationText) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: phraseIdx, answer: translationText }),
     });
     return r.ok ? await r.json() : null;
@@ -523,7 +524,7 @@ async function finalizeLesson() {
   try {
     const resp = await window.LessonSave.request('/curriculum/api/lesson/' + lessonId + '/submit', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ user_pairs: userPairs, lesson_type: 'collocation_matching' }),
     });
     data = await resp.json().catch(() => ({}));

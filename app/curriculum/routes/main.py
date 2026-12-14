@@ -4,12 +4,15 @@ import logging
 from datetime import UTC, datetime
 from urllib.parse import urlencode, urlsplit
 
-from flask import Blueprint, Response, abort, flash, jsonify, make_response, redirect, render_template, request, session, url_for
+from flask_babel import gettext
+from flask import Blueprint, Response, abort, flash, g, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app.curriculum.localizations import learner_lesson
+from app.curriculum.lesson_observation import record_course_lesson_open
+from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.lesson_urls import canonical_plan_url
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.security import lesson_or_404, require_lesson_access, visible_modules
@@ -120,9 +123,18 @@ def learn_index():
 
         # Используем оптимизированный сервис - 3 запроса вместо 1000+
         levels_data = CurriculumCacheService.get_levels_with_progress(current_user.id)
+        from app.curriculum.explanation_settings import learner_locale, level_available
+
+        locale = learner_locale(current_user)
+        if locale != 'ru' and not current_user.is_admin:
+            levels_data = [item for item in levels_data if level_available(item['level'], locale)]
+            if not levels_data:
+                from app.curriculum.security import unavailable_lesson_response
+
+                return unavailable_lesson_response()
 
         if not levels_data:
-            flash('Учебные материалы еще не загружены. Обратитесь к администратору.', 'info')
+            flash(gettext('Учебные материалы еще не загружены. Обратитесь к администратору.'), 'info')
             return render_template('curriculum/index.html',
                                  levels_data=[],
                                  recent_activity=[],
@@ -153,7 +165,7 @@ def learn_index():
 
     except Exception as e:
         logger.error(f"Ошибка загрузки curriculum: {str(e)}")
-        flash('Произошла ошибка при загрузке учебной программы.', 'error')
+        flash(gettext('Произошла ошибка при загрузке учебной программы.'), 'error')
         return render_template('curriculum/index.html',
                              levels_data=[],
                              recent_activity=[],
@@ -357,10 +369,15 @@ def learn_by_level(level_code):
     # Валидация и нормализация кода уровня
     level_code_upper = level_code.upper()
     if level_code_upper not in PUBLIC_COURSE_CODES:
-        flash('Уровень не найден', 'error')
+        flash(gettext('Уровень не найден'), 'error')
         return redirect(url_for('learn.learn_index'))
     levels = visible_modules(CEFRLevel.query.join(Module), current_user)
     level = levels.filter(CEFRLevel.code == level_code_upper).first_or_404()
+    from app.curriculum.explanation_settings import learner_locale, level_available
+    from app.curriculum.security import unavailable_lesson_response
+
+    if not current_user.is_admin and not level_available(level, learner_locale(current_user)):
+        return unavailable_lesson_response()
     if not request.path.endswith('/'):
         return _learn_slash_redirect()
 
@@ -370,7 +387,7 @@ def learn_by_level(level_code):
         level_data = next((ld for ld in levels_data if ld['level'].code == level_code_upper), None)
 
         if not level_data:
-            flash('Данные уровня не найдены', 'error')
+            flash(gettext('Данные уровня не найдены'), 'error')
             return redirect(url_for('learn.learn_index'))
 
         # Преобразуем данные в формат для шаблона level_modules.html
@@ -412,7 +429,7 @@ def learn_by_level(level_code):
 
     except Exception as e:
         logger.error(f"Ошибка загрузки уровня {level_code}: {str(e)}")
-        flash('Произошла ошибка при загрузке уровня.', 'error')
+        flash(gettext('Произошла ошибка при загрузке уровня.'), 'error')
         return redirect(url_for('learn.learn_index'))
 
 
@@ -432,11 +449,22 @@ def learn_by_module(level_code, module_number):
     if not request.path.endswith('/'):
         return _learn_slash_redirect()
 
+    from app.curriculum.explanation_settings import learner_locale, level_available
+    from app.curriculum.security import unavailable_lesson_response
+
+    locale = learner_locale(current_user)
+    if not current_user.is_admin and not level_available(module.level, locale):
+        return unavailable_lesson_response()
+
     # Сортируем уроки по номеру
     sorted_lessons = sorted(module.lessons, key=lambda row: (row.number, row.id))
+    if locale != 'ru' and not current_user.is_admin:
+        sorted_lessons = [presentation for lesson in sorted_lessons
+                          if (presentation := learner_lesson(lesson, locale)) is not None]
+
 
     if not sorted_lessons:
-        flash('В модуле нет уроков', 'info')
+        flash(gettext('В модуле нет уроков'), 'info')
         return redirect(url_for('learn.learn_by_level', level_code=level_code))
 
     # Получаем прогресс пользователя по урокам этого модуля
@@ -476,7 +504,7 @@ def learn_by_module(level_code, module_number):
     # прогресса, вопросы из eager-loaded уроков, +1 query на попытки —
     # страница модуля держит бюджет запросов (test_n1_performance).
     test_out_available = False
-    if module_lock_reason is None and module.curriculum_version == 1:
+    if locale == 'ru' and module_lock_reason is None and module.curriculum_version == 1:
         try:
             from app.curriculum.services.test_out import (
                 TEST_OUT_MIN_QUESTIONS,
@@ -496,7 +524,7 @@ def learn_by_module(level_code, module_number):
             logger.exception("test-out state failed for module %s", module.id)
 
     rehearsal_available = False
-    if level_code_upper == 'A1' and module.number == 3 and module_lock_reason is None:
+    if locale == 'ru' and level_code_upper == 'A1' and module.number == 3 and module_lock_reason is None:
         from sqlalchemy.exc import SQLAlchemyError
 
         from app.landing.rehearsal_content import published_rehearsal
@@ -610,29 +638,69 @@ def lesson_by_id(lesson_id: int) -> Response | str:
         return _learn_slash_redirect()
 
     if request.method in ('GET', 'HEAD'):
-        lesson = lesson_or_404(lesson_id)
-        if current_user.is_admin and not lesson.module.is_published:
-            return _render_lesson_by_id(lesson_id=lesson_id)
-        progress = LessonProgress.query.with_entities(LessonProgress.status).filter_by(
-            user_id=current_user.id, lesson_id=lesson_id,
-        ).first()
-        completed = progress is not None and progress.status == 'completed'
-        source = request.args.get('from')
-        if source == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES:
-            entry = _plan_entry_redirect(lesson, completed=completed)
-        else:
-            # Resume the learner's own draft from the reminder. The normal
-            # access checks still run in _render_lesson_by_id below.
-            resume_draft = source == 'lesson_unfinished' and progress is not None
-            entry = None if completed or resume_draft else _course_entry_redirect(lesson)
-        if entry is not None:
-            return entry
+        return _lesson_page(lesson_id)
+    if is_admin_lesson_preview():
+        abort(405)
     return _render_lesson_by_id(lesson_id=lesson_id)
 
 
+def _lesson_page(lesson_id: int) -> Response:
+    from app.curriculum.explanation_settings import learner_locale, lesson_available
+    from app.curriculum.security import unavailable_lesson_response
+    from app.daily_plan.quiz_corrections import correction_state, issued_correction_lesson
+
+    preview = is_admin_lesson_preview()
+    lesson = None if preview else lesson_or_404(lesson_id)
+    learner_page = lesson is not None and (not current_user.is_admin or lesson.module.is_published)
+    render_kwargs: dict = {}
+    if learner_page:
+        progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson.id).first()
+        correction = issued_correction_lesson(lesson, progress)
+        if correction is None and not current_user.is_admin and not lesson_available(
+                lesson, learner_locale(current_user)):
+            return unavailable_lesson_response()
+        entry = _lesson_page_redirect(lesson, progress, correction)
+        if entry is not None:
+            return entry
+        if correction is not None:
+            render_kwargs = {
+                'correction': correction,
+                'correction_attempt': correction_state(progress)['attempt_id'],
+            }
+
+    response = make_response(_render_lesson_by_id(lesson_id=lesson_id, **render_kwargs))
+    opening_deferred = g.pop('course_lesson_open_deferred', False)
+    if preview:
+        response.cache_control.private = True
+        response.cache_control.no_store = True
+    if (learner_page and not opening_deferred and request.method == 'GET' and response.status_code == 200
+            and record_course_lesson_open(lesson)):
+        db.session.commit()
+    return response
+
+
+def _lesson_page_redirect(lesson: Lessons, progress, correction) -> Response | None:
+    source = request.args.get('from')
+    plan_entry = source == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES
+    completed = progress is not None and progress.status == 'completed'
+    if plan_entry:
+        return _plan_entry_redirect(lesson, completed=completed)
+    # Resume the learner's own draft from the reminder; a pending correction
+    # reopens in the presentation it was issued in.
+    resume_draft = source == 'lesson_unfinished' and progress is not None
+    return None if completed or resume_draft or correction is not None else _course_entry_redirect(lesson)
+
+
 @require_lesson_access
-def _render_lesson_by_id(lesson_id: int) -> Response | str:
+def _render_lesson_by_id(
+    lesson_id: int, *, correction: Lessons | None = None, correction_attempt: str | None = None,
+) -> Response | str:
     """Прямой рендер урока: /learn/{lesson_id}/"""
+    if correction is not None:
+        from app.curriculum.routes.guided_practice import render_practice
+
+        return render_practice(correction, resume_correction=True)
+
     from app.curriculum.routes.card_lessons import render_card_lesson
     from app.curriculum.routes.grammar_quiz_lessons import (
         render_final_test_results,
@@ -662,12 +730,18 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
 
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
     page_request = request.method in ('GET', 'HEAD')
+    preview = is_admin_lesson_preview()
+    content_required_types = {'vocabulary', 'flashcards', 'grammar', 'matching', 'text', 'reading',
+                              'listening_immersion', 'quiz', 'ordering_quiz', 'translation_quiz', 'listening_quiz',
+                              'dialogue_completion_quiz', 'listening_immersion_quiz', 'final_test'}
     if page_request and not lesson.content:
         from app.curriculum.constants import is_objective_practice
-        if lesson.type == 'final_test' or is_objective_practice(lesson):
-            return render_template('curriculum/lessons/empty_content.html', lesson=lesson)
+        v2 = lesson.module.curriculum_version == 2
+        if lesson.type == 'final_test' or is_objective_practice(lesson) or (v2 and lesson.type in content_required_types):
+            status = 422 if v2 else 200
+            return make_response(render_template('curriculum/lessons/empty_content.html', lesson=lesson), status)
     if page_request and lesson.type == 'final_test':
-        if request.args.get('lesson_result') == '1':
+        if not preview and request.args.get('lesson_result') == '1':
             return render_final_test_results(lesson)
         # Final keys must never return through the old browser renderer, even
         # for a bookmarked ?ui=legacy URL or a pre-rollout draft.
@@ -681,11 +755,11 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
         from app.curriculum.routes.guided_practice import render_practice
 
         return render_practice(lesson)
-    if page_request and request.args.get('ui') != 'legacy':
+    if page_request and (preview or request.args.get('ui') != 'legacy'):
         from app.curriculum.constants import is_objective_practice
         if is_objective_practice(lesson):
             from app.curriculum.routes.guided_practice import render_practice, uses_legacy_practice
-            if not uses_legacy_practice(lesson):
+            if preview or not uses_legacy_practice(lesson):
                 return render_practice(lesson)
     if request.method == 'POST' and lesson.type == 'grammar':
         from app.curriculum.routes.lessons import (
@@ -720,7 +794,8 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
                    and bool(lesson.content.get('guided_catalog_digest')))
     # Reading submissions also create progress under the access check and learner lock.
     reading_post = request.method == 'POST' and lesson.type in READING_LESSON_TYPES
-    if not (guided_post or reading_post or (page_request and current_user.is_admin and not lesson.module.is_published)):
+    if not (preview or guided_post or reading_post
+            or (page_request and current_user.is_admin and not lesson.module.is_published)):
         # Get or create user progress
         progress = LessonProgress.query.filter_by(
             user_id=current_user.id,
@@ -752,7 +827,7 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
             except Exception as e:
                 logger.error(f"Error creating lesson progress: {str(e)}")
                 db.session.rollback()
-                flash('Ошибка при создании прогресса урока', 'error')
+                flash(gettext('Ошибка при создании прогресса урока'), 'error')
                 return redirect('/learn/')
         else:
             if progress.status != 'completed':
@@ -787,10 +862,6 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
         return redirect('/learn/')
 
     # Validate that lesson has content before rendering (card lessons may use collection_id)
-    content_required_types = {'vocabulary', 'flashcards', 'grammar', 'matching', 'text',
-                              'reading', 'listening_immersion', 'quiz', 'ordering_quiz',
-                              'translation_quiz', 'listening_quiz', 'dialogue_completion_quiz',
-                              'listening_immersion_quiz', 'final_test'}
     if lesson.type in content_required_types and not lesson.content:
         logger.warning(f"Lesson {lesson.id} ({lesson.type}) has no content")
         return render_template('curriculum/lessons/empty_content.html', lesson=lesson)

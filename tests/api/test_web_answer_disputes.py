@@ -183,7 +183,9 @@ def test_dispute_does_not_grade_final_answers(course: tuple, monkeypatch: pytest
         "session_token": token, "question_id": "0", "answer": "0",
     })
     assert response.status_code == 404
-    assert response.json == {"success": False, "error": "not_found"}
+    assert response.json == {
+        "success": False, "error": "not_found", "message": "Урок не найден.", "status": 404,
+    }
     assert AnswerDispute.query.filter_by(lesson_id=lesson.id).count() == 0
 
 

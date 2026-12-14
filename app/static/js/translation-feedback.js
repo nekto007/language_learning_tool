@@ -2,11 +2,11 @@
   'use strict';
 
   const issueText = {
-    missing_how_are_you: ['Перевод неполный', 'Вы перевели приветствие, но пропустили вопрос «Как дела?».'],
-    missing_name_question: ['Перевод неполный', 'Вы перевели приветствие, но пропустили вопрос «Как тебя зовут?».'],
-    classmate_and_possessive: ['Пока неверно', 'Teacher — учитель, classmate — одноклассница или одноклассник. В переводе также пропущено «моя».'],
-    english_required: ['Пока неверно', 'Напишите перевод по-английски.'],
-    choice: ['Пока неверно', ''],
+    missing_how_are_you: [(window.I18N?.translation_feedback_translation_incomplete || "Перевод неполный"), (window.I18N?.translation_feedback_you_translated_the_greeting_but_missed || "Вы перевели приветствие, но пропустили вопрос «Как дела?».")],
+    missing_name_question: [(window.I18N?.translation_feedback_translation_incomplete || "Перевод неполный"), (window.I18N?.translation_feedback_you_translated_the_greeting_but_missed_2 || "Вы перевели приветствие, но пропустили вопрос «Как тебя зовут?».")],
+    classmate_and_possessive: [(window.I18N?.guided_practice_until_wrong || "Пока неверно"), (window.I18N?.translation_feedback_teacher_is_a_teacher_classmate_is || "Teacher — учитель, classmate — одноклассница или одноклассник. В переводе также пропущено «моя».")],
+    english_required: [(window.I18N?.guided_practice_until_wrong || "Пока неверно"), (window.I18N?.translation_feedback_write_the_translation_into_english || "Напишите перевод по-английски.")],
+    choice: [(window.I18N?.guided_practice_until_wrong || "Пока неверно"), ''],
   };
 
   function element(tag, text, className) {
@@ -67,9 +67,9 @@
       const state = correct ? 'correct' : reviewed ? 'reviewed'
         : issue === 'missing_how_are_you' || issue === 'missing_name_question' ? 'incomplete'
         : confirmedIssue ? 'incorrect' : 'unmatched';
-      const [title, detail] = correct ? ['Верно!', '']
-        : reviewed ? ['Сверено самостоятельно', 'Без автоматической оценки.']
-        : confirmedIssue || ['Ответ не совпал с эталоном', ''];
+      const [title, detail] = correct ? [(window.I18N?.guided_practice_it_is_true || "Верно!"), '']
+        : reviewed ? [(window.I18N?.translation_feedback_sweetened_on_its_own || "Сверено самостоятельно"), (window.I18N?.translation_feedback_no_automatic_assessment || "Без автоматической оценки.")]
+        : confirmedIssue || [(window.I18N?.final_exam_the_answer_does_not_match_the || "Ответ не совпал с эталоном"), ''];
       panel.classList.add('translation-feedback');
       panel.dataset.translationVerdict = state;
       panel.setAttribute('role', 'status');
@@ -82,13 +82,13 @@
       if (detail) panel.append(element('p', detail));
       if (message) panel.append(element('p', message));
       if (correct && punctuation) {
-        panel.append(element('p', 'Рекомендуемое оформление', 'translation-feedback__label'),
+        panel.append(element('p', (window.I18N?.translation_feedback_recommended_layout || "Рекомендуемое оформление"), 'translation-feedback__label'),
           formattedSample(punctuation, answer));
       } else if (reference) {
         const block = element('div', null, 'translation-feedback__reference');
         const sample = element('p', reference);
         sample.lang = 'en';
-        block.append(element('p', 'Авторский вариант', 'translation-feedback__label'), sample);
+        block.append(element('p', (window.I18N?.translation_feedback_the_author_s_version || "Авторский вариант"), 'translation-feedback__label'), sample);
         panel.append(block);
       }
       if (followup) panel.append(element('p', followup, 'translation-feedback__label'));

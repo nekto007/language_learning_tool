@@ -144,12 +144,12 @@ def has_blank_format_conflict(row: dict) -> bool:
 
 def _written_instruction(row: dict, locale: str) -> str:
     instruction = row.get('instruction') or ''
-    suffix = 'You can also write the full phrase with the blank filled in.' if locale == 'en' else _FORMAT
+    suffix = 'You can also write the full phrase with the blank filled in.' if locale != 'ru' else _FORMAT
     if not instruction:
-        prefix = 'Fill in the blank. ' if locale == 'en' else 'Впиши пропущенную часть. '
+        prefix = 'Fill in the blank. ' if locale != 'ru' else 'Впиши пропущенную часть. '
         return prefix + suffix
     if has_blank_format_conflict(row):
-        instruction = ('For a short answer: ' if locale == 'en' else 'Для краткого ответа: ') + instruction
+        instruction = ('For a short answer: ' if locale != 'ru' else 'Для краткого ответа: ') + instruction
     return instruction + ' ' + suffix
 
 

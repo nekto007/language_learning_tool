@@ -16,16 +16,16 @@
                 document.getElementById('telegram-username').textContent = '@' + (data.username || '—');
                 if (data.linked_at) {
                     const date = new Date(data.linked_at);
-                    document.getElementById('telegram-linked-at').textContent = 'Привязан ' + date.toLocaleDateString('ru-RU');
+                    document.getElementById('telegram-linked-at').textContent = (window.I18N?.settings_attached || "Привязан") + " " + date.toLocaleDateString('ru-RU');
                 }
             }
         })
-        .catch(() => { loading.textContent = 'Ошибка загрузки'; });
+        .catch(() => { loading.textContent = (window.I18N?.settings_error_of_charging || "Ошибка загрузки"); });
 
     codeButton.addEventListener('click', async () => {
         codeButton.disabled = true;
         const previousLabel = codeButton.textContent;
-        codeButton.textContent = 'Генерация…';
+        codeButton.textContent = (window.I18N?.settings_generation || "Генерация…");
         try {
             const response = await fetch('/telegram/generate-code', {
                 method: 'POST',
@@ -33,7 +33,7 @@
             });
             const data = await response.json();
             if (!data.success) {
-                alert(data.error || 'Ошибка');
+                alert(data.error || (window.I18N?.answer_diff_wrong || "Ошибка"));
                 codeButton.textContent = previousLabel;
                 return;
             }
@@ -42,7 +42,7 @@
             codeArea.hidden = false;
             codeButton.textContent = codeButton.dataset.retryText;
         } catch (_) {
-            alert('Ошибка сети');
+            alert((window.I18N?.settings_the_network_error || "Ошибка сети"));
             codeButton.textContent = previousLabel;
         } finally {
             codeButton.disabled = false;
@@ -50,17 +50,17 @@
     });
 
     document.getElementById('telegram-unlink').addEventListener('click', async () => {
-        if (!confirm('Отвязать Telegram? Уведомления перестанут приходить.')) return;
+        if (!confirm((window.I18N?.settings_to_link_telegramnotifications_will_stop_coming || "Отвязать Telegram? Уведомления перестанут приходить."))) return;
         try {
             const response = await fetch('/telegram/unlink', {
                 method: 'POST', headers: {'X-CSRFToken': csrfToken},
             });
             const data = await response.json();
-            if (!data.success) return alert(data.error || 'Ошибка');
+            if (!data.success) return alert(data.error || (window.I18N?.answer_diff_wrong || "Ошибка"));
             linked.hidden = true;
             notLinked.hidden = false;
         } catch (_) {
-            alert('Ошибка сети');
+            alert((window.I18N?.settings_the_network_error || "Ошибка сети"));
         }
     });
 })();
@@ -68,9 +68,9 @@
 // ── Form validation ──
 (function () {
     const FIELD_RULES = [
-        { id: 'new_words_per_day', min: 1, max: 50,  label: 'Новых слов в день' },
-        { id: 'reviews_per_day',   min: 5, max: 500, label: 'Повторений в день' },
-        { id: 'show_hint_time',    min: 0, max: 60,  label: 'Подсказка (сек)' },
+        { id: 'new_words_per_day', min: 1, max: 50,  label: (window.I18N?.settings_new_words_per_day || "Новых слов в день") },
+        { id: 'reviews_per_day',   min: 5, max: 500, label: (window.I18N?.settings_repeats_per_day || "Повторений в день") },
+        { id: 'show_hint_time',    min: 0, max: 60,  label: (window.I18N?.settings_the_story_s || "Подсказка (сек)") },
     ];
 
     function clearError(fieldId) {
@@ -96,16 +96,16 @@
         if (!input) return true;
         const raw = input.value.trim();
         if (raw === '') {
-            showError(rule.id, rule.label + ': поле обязательно для заполнения');
+            showError(rule.id, rule.label + (window.I18N?.settings_fields_required_to_fill || ": поле обязательно для заполнения"));
             return false;
         }
         const val = Number(raw);
         if (!Number.isInteger(val) || isNaN(val)) {
-            showError(rule.id, rule.label + ': введите целое число');
+            showError(rule.id, rule.label + (window.I18N?.settings_enter_the_whole_number || ": введите целое число"));
             return false;
         }
         if (val < rule.min || val > rule.max) {
-            showError(rule.id, rule.label + ': допустимый диапазон ' + rule.min + '–' + rule.max);
+            showError(rule.id, rule.label + (window.I18N?.settings_the_permissible_range || ": допустимый диапазон") + " " + rule.min + '–' + rule.max);
             return false;
         }
         clearError(rule.id);

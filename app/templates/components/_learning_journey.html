@@ -2,27 +2,29 @@
 {% if journey %}
 <details class="learning-journey" aria-labelledby="journey-title">
   <summary class="learning-journey__summary">
-    <span><span class="learning-journey__eyebrow">Твой курс · {{ journey.level }} · Модуль {{ journey.module_number }}</span>
+    <span><span class="learning-journey__eyebrow">{{ _("Твой курс ·") }} {{ journey.level }} {{ _("· Модуль") }} {{ journey.module_number }}</span>
     <span id="journey-title" class="learning-journey__title">{{ journey.title }}</span></span>
-    <span class="learning-journey__count">{{ journey.completed }} из {{ journey.total }}<span class="learning-journey__chevron" aria-hidden="true">⌄</span></span>
+    <span class="learning-journey__count">{{ journey.completed }} {{ _("из") }} {{ journey.total }}<span class="learning-journey__chevron" aria-hidden="true">⌄</span></span>
   </summary>
   <div class="learning-journey__content">
-  <p class="learning-journey__goal">Цель модуля: {{ journey.goal }}</p>
-  <div class="learning-journey__skills" aria-label="Практика четырёх навыков в модуле">
+  <p class="learning-journey__goal">{{ _("Цель модуля:") }} {{ journey.goal }}</p>
+  {% set skill_labels = {'reading': _('Чтение'), 'listening': _('Аудирование'),
+                         'speaking': _('Говорение'), 'writing': _('Письмо')} %}
+  <div class="learning-journey__skills" aria-label="{{ _("Практика четырёх навыков в модуле")|forceescape }}">
     {% for skill in journey.skills %}
-    <span><strong>{{ skill.title }}</strong><small>{{ skill.completed }}/{{ skill.total }} занятий</small></span>
+    <span><strong>{{ skill_labels.get(skill.id, skill.title) }}</strong><small>{{ skill.completed }}/{{ skill.total }} {{ _("занятий") }}</small></span>
     {% endfor %}
   </div>
-  <p class="learning-journey__hint">Количество выполненных занятий по каждому навыку.</p>
+  <p class="learning-journey__hint">{{ _("Количество выполненных занятий по каждому навыку.") }}</p>
   <div class="learning-journey__route">
-    <h3>Маршрут модуля</h3>
+    <h3>{{ _("Маршрут модуля") }}</h3>
     <ol>
       {% for node in journey.nodes %}
       <li class="learning-journey__node learning-journey__node--{{ node.state }}"{% if node.item_id %} aria-current="step"{% endif %}>
         <span class="learning-journey__circle" aria-hidden="true">{{ '✓' if node.state == 'completed' else node.number }}</span>
         <div>
           {% if node.url %}<a href="{{ node.url }}">{{ node.title }}</a>{% else %}<strong>{{ node.title }}</strong>{% endif %}
-          <small>{{ 'Выполнено' if node.state == 'completed' else 'Работа над ошибками' if node.state == 'correction' else 'Можно начать' if node.state == 'current' else 'Впереди' }}{% if node.today %} · В плане сегодня{% endif %}</small>
+          <small>{{ _("Выполнено") if node.state == 'completed' else _("Работа над ошибками") if node.state == 'correction' else _("Можно начать") if node.state == 'current' else _("Впереди") }}{% if node.today %} {{ _("· В плане сегодня") }}{% endif %}</small>
         </div>
       </li>
       {% endfor %}
@@ -36,13 +38,13 @@
 {% set course_module = unified_plan.get('module_progress') or {} %}
 <details class="learning-journey">
   <summary class="learning-journey__summary">
-    <span><span class="learning-journey__eyebrow">Твой курс{% if position.get('level_code') %} · {{ position.get('level_code') }}{% endif %}{% if position.get('module_number') is not none %} · Модуль {{ position.get('module_number') }}{% endif %}</span>
-      <span class="learning-journey__title">{{ course_module.get('module_title') or 'Продолжение курса' }}</span></span>
-    <span class="learning-journey__count">{% if course_module.get('lessons_total') %}{{ course_module.get('lessons_completed', 0) }} из {{ course_module.get('lessons_total') }}{% endif %}<span class="learning-journey__chevron" aria-hidden="true">⌄</span></span>
+    <span><span class="learning-journey__eyebrow">{{ _("Твой курс") }}{% if position.get('level_code') %} · {{ position.get('level_code') }}{% endif %}{% if position.get('module_number') is not none %} {{ _("· Модуль") }} {{ position.get('module_number') }}{% endif %}</span>
+      <span class="learning-journey__title">{{ course_module.get('module_title') or _("Продолжение курса") }}</span></span>
+    <span class="learning-journey__count">{% if course_module.get('lessons_total') %}{{ course_module.get('lessons_completed', 0) }} {{ _("из") }} {{ course_module.get('lessons_total') }}{% endif %}<span class="learning-journey__chevron" aria-hidden="true">⌄</span></span>
   </summary>
   <div class="learning-journey__content">
     {% if position.get('level_code') and position.get('module_number') is not none %}
-    <a class="today-course-link" href="{{ url_for('learn.learn_by_module', level_code=position.level_code|lower, module_number=position.module_number) }}">Открыть модуль</a>
+    <a class="today-course-link" href="{{ url_for('learn.learn_by_module', level_code=position.level_code|lower, module_number=position.module_number) }}">{{ _("Открыть модуль") }}</a>
     {% endif %}
   </div>
 </details>

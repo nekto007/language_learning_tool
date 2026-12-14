@@ -15,6 +15,7 @@ from app.api.native_lessons import NativeLessonError, native_error, plain, priva
 from app.study.models import StudySettings
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
+from app.words.translations import BASE_LOCALE, learner_word_locale
 
 api_native_srs = Blueprint('api_native_srs', __name__)
 api_native_srs.after_request(private_response)
@@ -52,9 +53,17 @@ def _day():
     return get_user_local_date(current_user.id, db).isoformat()
 
 
-def _lock_user():
+def _lock_user() -> None:
     from app.auth.models import User
+
     db.session.query(User.id).filter(User.id == current_user.id).with_for_update().one()
+
+
+def _lock_user_word_locale() -> str:
+    from app.auth.models import User
+
+    user = User.query.filter_by(id=current_user.id).populate_existing().with_for_update().one()
+    return user.explanation_locale or BASE_LOCALE
 
 
 def _run():
@@ -107,6 +116,8 @@ def _pack_pool(items: list) -> list:
                   'front': plain(item['word']), 'back': plain(item['translation']),
                   'examples': _examples(item.get('examples')), 'audio_url': item.get('audio_url'),
                   'state': item.get('state', 'new'), 'revision': _revision(card)}
+        if item.get('word_translation'):
+            packed.update(translation=plain(item['word_translation']), translation_locale=item['translation_locale'])
         if item.get('phrase_id'):
             packed.update(kind='reader_phrase', phrase_id=item['phrase_id'])
         queue.append(packed)
@@ -260,12 +271,16 @@ def start_srs():
         except NativeLessonError as error: guard_error = error
         if guard_error is not None and guard_error.code == 'access_denied': raise guard_error
         day = _day()
+        prepared_locale = learner_word_locale(current_user.id)
         items = []
         if guard_error is None:
             items = _pool(include_phrases=True) if include_phrases else _pool()
-        _lock_user()
+        locale = _lock_user_word_locale()
+        if guard_error is None and locale != prepared_locale:
+            raise NativeLessonError('srs_changed', 409)
         run = _run()
-        if run and run.study_day == day and run.state.get('lesson_id') is None:
+        if (run and run.study_day == day and run.state.get('lesson_id') is None
+                and run.state.get('word_locale', BASE_LOCALE) == locale):
             if (run.state['start_id'] == data['request_id'] and run.state['complete']) or (not run.state['complete'] and guard_error is None):
                 if not include_phrases and run.state.get('reader_phrases') and any(
                     item.get('phrase_id') for item in run.state['queue']
@@ -286,7 +301,7 @@ def start_srs():
         run.session_id, run.study_day = session.id, day
         state = {'start_id': data['request_id'], 'queue': queue, 'step': 0, 'reviewed': 0,
                  'remembered': 0, 'complete': False, 'xp_earned': 0, 'notice': None,
-                 'reader_phrases': include_phrases, **_round_metadata(queue)}
+                 'reader_phrases': include_phrases, 'word_locale': locale, **_round_metadata(queue)}
         run.state = state
         if not queue: _finish(run, state)
         run.state, run.updated_at = state, datetime.now(UTC)
@@ -304,6 +319,7 @@ def start_srs():
 def _grade_card(head, rating, session_id):
     from app.study.models import ReaderPhrase, UserWord, UserCardDirection, StudySession, StudySettings
     from app.srs.cards import ensure_card_directions
+    from app.words.translations import dictionary_word_available
     from app.srs.constants import CardState, MAX_SESSION_ATTEMPTS, LEARNING_STEPS, RELEARNING_STEPS
     from app.srs.service import UnifiedSRSService
     from app.srs.counting import count_new_cards_today, is_unseen_card
@@ -315,6 +331,8 @@ def _grade_card(head, rating, session_id):
             return None, 'Эта фраза исключена из повторения.'
         user_word = None
     else:
+        if not dictionary_word_available(head['word_id'], current_user.id):
+            return None, 'У слова пока нет перевода на вашем языке.'
         user_word = UserWord.get_or_create(current_user.id, head['word_id'])
         if user_word.srs_excluded:
             return None, 'Это слово исключено из повторения.'
@@ -373,9 +391,10 @@ def grade_srs():
         except NativeLessonError as error: guard_error = error
         if guard_error is not None and guard_error.code == 'access_denied': raise guard_error
         day = _day()
-        _lock_user()
+        locale = _lock_user_word_locale()
         run = _run()
-        if run is None or run.session_id != data['session_id'] or run.study_day != day or run.state.get('lesson_id') is not None:
+        if (run is None or run.session_id != data['session_id'] or run.study_day != day
+                or run.state.get('lesson_id') is not None or run.state.get('word_locale', BASE_LOCALE) != locale):
             raise NativeLessonError('srs_changed', 409)
         state = deepcopy(run.state)
         if state.get('last_step') == data['step']:

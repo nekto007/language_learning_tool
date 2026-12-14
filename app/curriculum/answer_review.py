@@ -180,7 +180,8 @@ def _finish_without_verdict(case: AnswerDispute, status: str, reason: str) -> No
 
 def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
     answer = case.evidence['answer']
-    english = case.evidence.get('explanation_locale') == 'en'
+    locale = case.evidence.get('explanation_locale', 'ru')
+    english = locale != 'ru'
     exercise = None
     if case.grammar_exercise_id is not None:
         exercise = _current_lab_exercise(case)
@@ -226,7 +227,7 @@ def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
         _finish_without_verdict(case, 'manual', 'This answer needs manual review.'
                                 if english else 'Требуется локальный разбор содержимого.')
         return
-    review = ai.classify(evidence, key=key, model=model, **({'locale': 'en'} if english else {}))
+    review = ai.classify(evidence, key=key, model=model, **({'locale': locale} if english else {}))
     if exercise is not None:
         review['topic_id'] = exercise.topic_id
         review['patch'] = lab.proposed_lab_edit(exercise, row, answer, review['label'])
@@ -411,8 +412,11 @@ def process_one() -> bool:
     except ai.ReviewServiceError as exc:
         log.warning('Answer review %s deferred: %s', case.id, exc)
         case.next_attempt_at = now + timedelta(hours=1)
-        if case.evidence.get('explanation_locale') == 'en':
-            case.review = {'label': 'pending', 'reason': 'Feedback is temporarily unavailable.'}
+        locale = case.evidence.get('explanation_locale', 'ru')
+        if locale != 'ru':
+            from app.curriculum.learner_messages import review_unavailable
+
+            case.review = {'label': 'pending', 'reason': review_unavailable(locale)}
     except NativeLessonError:
         _finish_without_verdict(case, 'manual', 'Требуется разбор формата задания.')
     db.session.commit()

@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}A0{% endblock %}
+{% block content %}
+<section class="container py-4">
+  <h1 class="h3">A0</h1>
+  <p>{{ message }}</p>
+  {% if start_label %}
+  <form method="post" action="{{ url_for('onboarding.complete') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="start_first_lesson" value="1">
+    <button class="btn btn-primary" type="submit">{{ start_label }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -21,10 +21,10 @@ Both decorators preserve ``__wrapped__`` so the URL-inventory test in
 """
 
 import logging
-from functools import wraps
+from functools import partial, wraps
 from typing import Any, Callable, Optional
 
-from flask import flash, jsonify, make_response, redirect, request, url_for
+from flask import abort, flash, jsonify, make_response, redirect, request, url_for
 from flask_login import current_user, login_required
 
 from app.utils.db import db
@@ -42,8 +42,10 @@ def _is_admin_user() -> bool:
     return bool(getattr(current_user, 'is_authenticated', False) and getattr(current_user, 'is_admin', False))
 
 
-def admin_required(view_func: Callable[..., Any]) -> Callable[..., Any]:
+def admin_required(view_func: Callable[..., Any] | None = None, *, forbidden: bool = False) -> Callable[..., Any]:
     """Require an authenticated admin user. The single auth gate for admin routes."""
+    if view_func is None:
+        return partial(admin_required, forbidden=forbidden)
 
     @wraps(view_func)
     def wrapped_view(*args, **kwargs):
@@ -53,6 +55,8 @@ def admin_required(view_func: Callable[..., Any]) -> Callable[..., Any]:
                     'Unauthorized admin access attempt: user_id=%s, username=%s, path=%s, ip=%s',
                     current_user.id, current_user.username, request.path, request.remote_addr,
                 )
+            if forbidden:
+                abort(403)
             flash(_ACCESS_DENIED, 'danger')
             return redirect(url_for('auth.login'))
 
