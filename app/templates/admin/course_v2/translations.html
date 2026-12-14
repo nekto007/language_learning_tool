@@ -4,6 +4,7 @@
 <h2 class="h4">Переводы</h2>
 <p>Выберите язык и модуль, чтобы выгрузить тексты для перевода, загрузить перевод или проверить его перед публикацией.</p>
 <a class="btn btn-primary" href="{{ url_for('admin_curriculum.course_localizations') }}">Открыть переводы уроков v2</a>
+{% include 'admin/course_v2/_translation_batch.html' %}
 {% include 'admin/curriculum/_explanation_locales.html' %}
 <section id="word-translations" class="mt-4">
   <h2 class="h4">Слова</h2>
@@ -74,4 +75,8 @@
     {% endif %}
   {% endif %}
 </section>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script src="{{ url_for('static', filename='js/admin-translation-batch.js', v='1') }}" defer></script>
 {% endblock %}

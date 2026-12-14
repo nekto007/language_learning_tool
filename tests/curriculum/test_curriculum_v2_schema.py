@@ -270,6 +270,10 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         assert conn.scalar(sa.text('SELECT english_explanations_accepted FROM users')) is None
                         assert inspector.has_table('word_translations')
                         assert inspector.has_table('lesson_localizations')
+                        assert inspector.has_table('admin_course_translation_audit')
+                        assert 'translation_source' in {
+                            column['name'] for column in inspector.get_columns('lesson_localizations')
+                        }
                         version_column = next(column for column in inspector.get_columns('lesson_localizations')
                                               if column['name'] == 'translation_version')
                         assert version_column['nullable'] is False
@@ -282,7 +286,12 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                     if cycle == 0:
                         downgrade(directory=MIGRATIONS, revision=PR7_REVISION)
                         with engine.connect() as conn:
-                            assert not sa.inspect(conn).has_table('course_lesson_opens')
+                            inspector = sa.inspect(conn)
+                            assert not inspector.has_table('admin_course_translation_audit')
+                            assert 'translation_source' not in {
+                                column['name'] for column in inspector.get_columns('lesson_localizations')
+                            }
+                            assert not inspector.has_table('course_lesson_opens')
                         downgrade(directory=MIGRATIONS, revision=PR6_REVISION)
                         with engine.connect() as conn:
                             assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == PR6_REVISION

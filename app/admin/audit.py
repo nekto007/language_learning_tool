@@ -53,6 +53,22 @@ class CoursePublicationAudit(db.Model):
     published_after = db.Column(db.ARRAY(db.Integer).with_variant(db.JSON(), 'sqlite'), nullable=False)
 
 
+class CourseTranslationAudit(db.Model):
+    """Provenance and counts for a translation package or a lesson it published."""
+
+    __tablename__ = 'admin_course_translation_audit'
+
+    audit_id = db.Column(db.Integer, db.ForeignKey('admin_audit_log.id', ondelete='CASCADE'), primary_key=True)
+    batch_id = db.Column(db.Integer, db.ForeignKey('admin_audit_log.id', ondelete='SET NULL'))
+    source = db.Column(db.String(24), nullable=False)
+    archive_sha256 = db.Column(db.String(64))
+    mode = db.Column(db.String(8))
+    published_count = db.Column(db.Integer)
+    draft_count = db.Column(db.Integer)
+    unchanged_count = db.Column(db.Integer)
+    conflict_count = db.Column(db.Integer)
+
+
 def log_admin_action(
     admin_id: int,
     action: str,

@@ -286,10 +286,11 @@ def edit_course_localization(module_id, locale):
         # Serialize translation version checks and writes, including the first upload.
         module_query = module_query.populate_existing().with_for_update()
     module = module_query.first_or_404()
-    lessons_query = Lessons.query.filter_by(module_id=module.id).order_by(Lessons.id)
+    lessons_query = Lessons.query.filter_by(module_id=module.id)
     if request.method == 'POST':
-        lessons_query = lessons_query.populate_existing().with_for_update()
-    lessons = lessons_query.all()
+        # Match the row lock order of content patching and batch translation.
+        lessons_query = lessons_query.order_by(Lessons.id).populate_existing().with_for_update()
+    lessons = sorted(lessons_query.all(), key=lambda lesson: (lesson.number, lesson.id))
     document = module_translation(module, lessons, locale)
     if request.method == 'POST':
         try:
@@ -331,7 +332,7 @@ def edit_course_localization(module_id, locale):
     if request.args.get('download') == '1':
         return Response(json.dumps(document, ensure_ascii=False, indent=2) + '\n',
                         mimetype='application/json', headers={
-                            'Content-Disposition': f'attachment; filename="module-{module_id}-{locale}.json"',
+                            'Content-Disposition': f'attachment; filename="{document["module_code"]}-{locale}.json"',
                             'Cache-Control': 'private, no-store',
                         })
     return render_template('admin/curriculum/localizations.html', module=module, language=language, document=document)

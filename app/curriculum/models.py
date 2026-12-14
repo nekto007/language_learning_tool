@@ -430,6 +430,7 @@ class LessonLocalization(db.Model):
     translation_version = Column(Integer, nullable=False, server_default='1')
     status = Column(String(12), nullable=False, default='draft', server_default='draft')
     translations = Column(JSON, nullable=False)
+    translation_source = Column(String(24))
     base_locale = Column(String(24), ForeignKey('explanation_locales.code'))
     base_translation_version = Column(Integer)
     created_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
