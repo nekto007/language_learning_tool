@@ -100,11 +100,16 @@ def word_translation(word: CollectionWords, locale: str) -> str | None:
 def word_examples(word: CollectionWords, locale: str, row: WordTranslation | None = None) -> str | None:
     if locale == BASE_LOCALE:
         return word.sentences
-    english, _ = extract_word_example(word)
-    english = english.strip()
+    english, translation = localized_word_example_parts(word, row)
     if not english:
         return None
-    return f'{english}|{row.example_translation}' if row and row.example_translation else english
+    return f'{english}|{translation}' if translation else english
+
+
+def localized_word_example_parts(word: CollectionWords, row: WordTranslation | None) -> tuple[str, str]:
+    english, _ = extract_word_example(word)
+    english = english.strip()
+    return english, (row.example_translation or '') if english and row else ''
 
 
 def extract_word_example(word: CollectionWords) -> tuple[str, str]:

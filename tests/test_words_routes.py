@@ -1001,7 +1001,9 @@ class TestPhrasalVerbList:
 
 def test_localized_display_is_limited_to_personal_word_views(
     authenticated_client, words_module, db_session, test_user,
-):
+) -> None:
+    from bs4 import BeautifulSoup
+
     from app.curriculum.models import ExplanationLocale
     from app.study.models import UserWord
     from app.words.models import CollectionWords, WordTranslation
@@ -1021,3 +1023,17 @@ def test_localized_display_is_limited_to_personal_word_views(
     assert listing.status_code == personal.status_code == 200
     assert 'урок алфавита' in listing.text
     assert 'leçon sur les lettres' in personal.text
+
+    def detail_link(response) -> str:
+        return BeautifulSoup(response.text, 'html.parser').select_one('a.vocab-table__english')['href']
+
+    dictionary_url, personal_url = detail_link(listing), detail_link(personal)
+    assert 'урок алфавита' in authenticated_client.get(dictionary_url).text
+    assert 'leçon sur les lettres' in authenticated_client.get(personal_url).text
+
+    db_session.delete(db_session.get(WordTranslation, (word.id, 'fr-FR')))
+    db_session.commit()
+    assert detail_link(authenticated_client.get('/words?search=alphabet+lesson')) == dictionary_url
+    dictionary = authenticated_client.get(dictionary_url)
+    assert dictionary.status_code == 200 and 'урок алфавита' in dictionary.text
+    assert authenticated_client.get(personal_url).status_code == 404

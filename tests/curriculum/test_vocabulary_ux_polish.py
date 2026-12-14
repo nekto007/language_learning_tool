@@ -403,6 +403,34 @@ def test_vocabulary_only_offers_existing_recordings(app, db_session, test_user, 
     assert cards[2].select_one('.audio-btn-card')['data-audio'].endswith('/' + names[2] + '.mp3')
 
 
+def test_localized_vocabulary_result_links_to_playable_review(app, db_session, test_user, client) -> None:
+    from app.curriculum.models import ExplanationLocale
+    from app.words.models import WordTranslation
+
+    term = _unique('syllable')
+    lesson = _lesson(db_session, 'A0', [_word_item(term, '')])
+    word = CollectionWords(english_word=term, level='A0')
+    db_session.add_all([ExplanationLocale(code='fr-FR', name='Français', enabled=True), word])
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published', translation='syllabe'))
+    db_session.commit()
+    _login(client, test_user)
+    with app.test_request_context():
+        url = url_for('curriculum_lessons.vocabulary_result', lesson_id=lesson.id)
+        review_url = url_for('study.cards')
+
+    finished = client.post(url, json={'presented': [0], 'flipped': [0], 'vocabulary_choices': {term: 'new'}})
+    assert finished.status_code == 200, finished.json
+    result = finished.json['result']
+    assert result['stats']['new'] == 1 and word.russian_word is None
+    assert result['links']['deck'] == review_url
+    assert client.get(review_url).status_code == 200
+    items = client.get('/study/api/get-study-items').json['items']
+    assert any(item['word_id'] == word.id and item['translation'] == 'syllabe' for item in items)
+    assert client.get(url).json['result']['links']['deck'] == review_url
+
+
 def test_confirmed_vocabulary_result_is_saved_once(app, db_session, test_user, client) -> None:
     from app.achievements.models import StreakEvent, UserStatistics
     from app.curriculum.models import CourseLessonCompletion, LessonAttempt, LessonGrade

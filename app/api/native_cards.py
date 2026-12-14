@@ -89,7 +89,8 @@ def _queue(lesson):
         word_id = item.get("word_id")
         translation = translations.get(word_id)
         direction = item.get("direction") or "eng-rus"
-        key = f"{word_id}:{direction}" if word_id else f"display:{i}"
+        # Dictionary coverage can reorder the queue without changing the lesson revision.
+        key = f"{word_id}:{direction}" if word_id else f"display:authored:{item['english'].strip().casefold()}"
         if key in seen:
             continue
         seen.add(key)

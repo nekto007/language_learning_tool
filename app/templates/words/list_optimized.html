@@ -221,6 +221,7 @@
             </thead>
             <tbody>
                 {% for word in words.items %}
+                {% set detail_url = url_for('words.word_detail', word_id=word.id, view='personal' if personal else none) %}
                 <tr>
                     <td>
                         <input type="checkbox" class="vocab-table__checkbox word-checkbox" value="{{ word.id }}" data-word-id="{{ word.id }}">
@@ -229,7 +230,7 @@
                         {{ word_status('excluded' if word.srs_excluded else word.user_status, word.status_title, 'vocab-table__status-badge') }}
                     </td>
                     <td>
-                        <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="vocab-table__english">{{ word.english_word }}</a>
+                        <a href="{{ detail_url }}" class="vocab-table__english">{{ word.english_word }}</a>
                     </td>
                     <td>
                         <span class="vocab-table__translation">{{ translations.get(word.id) or '' }}</span>
@@ -253,7 +254,7 @@
                     </td>
                     <td>
                         <div class="vocab-table__actions">
-                            <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="vocab-table__detail-btn" title="{{ _('Подробно') }}">
+                            <a href="{{ detail_url }}" class="vocab-table__detail-btn" title="{{ _('Подробно') }}">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                             </a>
                             {% if word.user_status == 'mastered' %}
@@ -302,10 +303,11 @@
             <span>{{ _('Выбрать все') }}</span>
         </label>
         {% for word in words.items %}
+        {% set detail_url = url_for('words.word_detail', word_id=word.id, view='personal' if personal else none) %}
         <div class="vocab-mobile-card vocab-mobile-card--{{ 'excluded' if word.srs_excluded else word.user_status }}">
             <div class="vocab-mobile-card__header">
                 <div class="vocab-mobile-card__main">
-                    <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="vocab-mobile-card__english">{{ word.english_word }}</a>
+                    <a href="{{ detail_url }}" class="vocab-mobile-card__english">{{ word.english_word }}</a>
                     <div class="vocab-mobile-card__russian">{{ translations.get(word.id) or '' }}</div>
                 </div>
                 <input type="checkbox" class="vocab-mobile-card__checkbox word-checkbox" value="{{ word.id }}" data-word-id="{{ word.id }}">
@@ -334,7 +336,7 @@
             </div>
 
             <div class="vocab-mobile-card__actions">
-                <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="btn btn-sm btn-outline-secondary">
+                <a href="{{ detail_url }}" class="btn btn-sm btn-outline-secondary">
                     <i class="fas fa-eye me-1"></i>{{ _('Подробно') }}
                 </a>
                 {% if word.user_status == 'mastered' %}

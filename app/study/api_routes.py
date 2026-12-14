@@ -36,10 +36,10 @@ from app.study.services import DeckService, SRSService
 from app.study.web_card_round import COURSE_CARD_SESSION, card_key, owned_round, round_word_locale, round_schedule_updated, round_stats, store_grade
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
-from app.words.models import CollectionWords
+from app.words.models import CollectionWords, WordTranslation
 from app.words.translations import (
     BASE_LOCALE,
-    available_word_ids, published_word_filter, word_examples, word_locale_chain,
+    available_word_ids, localized_word_example_parts, published_word_filter, word_locale_chain,
     word_translation_rows,
 )
 
@@ -253,7 +253,17 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         due_budget = max(0, (settings.reviews_per_day or 0) - reviews_today)
     is_word_detail_study = word_source == 'word_detail' and deck_word_ids is not None
 
-    def format_card(direction, word, translation: str, examples: str | None) -> dict:
+    def example_fields(word: CollectionWords | ReaderPhrase, row: WordTranslation | None) -> dict[str, str | None]:
+        if row is None:
+            return {'examples': word.sentences}
+        english, translation = localized_word_example_parts(word, row)
+        return {
+            'examples': '\n'.join(filter(None, (english, translation))) or None,
+            'example_en': english,
+            'example_ru': translation,
+        }
+
+    def format_card(direction, word, translation: str, examples: dict[str, str | None]) -> dict:
         phrase_id = direction.reader_phrase_id
         identity = {'word_id': None, 'phrase_id': phrase_id, 'kind': 'reader_phrase'} if phrase_id else {'word_id': word.id}
         audio_url = get_audio_url_for_word(word)
@@ -262,7 +272,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         is_leech = direction.is_leech
         is_recovery = bool(direction.recovery_required)
 
-        leech_hint = examples if is_leech and examples else None
+        leech_hint = examples['examples'] if is_leech else None
 
         if direction.direction == 'eng-rus':
             return {
@@ -271,7 +281,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 'direction': 'eng-rus',
                 'word': word.english_word,
                 'translation': translation,
-                'examples': examples,
+                **examples,
                 'audio_url': audio_url,
                 'is_new': is_new,
                 'state': state,
@@ -291,7 +301,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 'direction': 'rus-eng',
                 'word': translation,
                 'translation': word.english_word,
-                'examples': examples,
+                **examples,
                 'audio_url': audio_url,
                 'is_new': is_new,
                 'state': state,
@@ -508,8 +518,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             if not translation:
                 continue
             display = (word.russian_word or translation) if native_plan else translation
-            examples = word.sentences if native_plan or is_phrase else word_examples(word, locale, row)
-            item = format_card(direction, word, display, examples)
+            item = format_card(direction, word, display, example_fields(word, row))
             if native_plan and row:
                 item.update(word_translation=translation, translation_locale=row.locale)
             result_items.append(item)
@@ -573,6 +582,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 row.translation if row else word.russian_word
             )
             audio_url = get_audio_url_for_word(word)
+            examples = example_fields(word, row)
 
             if random.random() < RUS_ENG_PROBABILITY:
                 directions = [
@@ -594,7 +604,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                     'direction': dir_str,
                     'word': front,
                     'translation': back,
-                    'examples': word.sentences if native_plan else word_examples(word, locale, row),
+                    **examples,
                     **({'word_translation': row.translation, 'translation_locale': row.locale} if native_plan and row else {}),
                     'audio_url': audio_url,
                     'is_new': True,

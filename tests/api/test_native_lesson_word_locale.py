@@ -104,3 +104,29 @@ def test_native_lesson_rebuilds_after_locale_switch_with_same_presentation(nativ
     assert latest.json['card']['back'] == 'a shop selling books'
     state = NativeSRSState.query.filter_by(user_id=test_user.id).one().state
     assert state['revision'] == revision and state['word_locale'] == 'en'
+
+
+def test_practice_coverage_survives_publishing_another_cards_translation(native_lesson, db_session, test_user) -> None:
+    lesson, client, headers = native_lesson
+    terms = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot']
+    word = CollectionWords(english_word=terms[0])
+    db_session.add(word)
+    db_session.flush()
+    lesson.content = {'cards': [{'front': term, 'back': f'Авторский перевод {term}'} for term in terms]}
+    db_session.commit()
+
+    round_state = _start(lesson, client, headers).json
+    for term in terms[:5]:
+        assert round_state['card']['front'] == term
+        assert round_state['card']['practice_only']
+        graded = _grade(lesson, client, headers, round_state)
+        assert graded.status_code == 200, graded.json
+        round_state = graded.json
+    assert round_state['complete'] and round_state['remaining_lesson_words'] == 1
+
+    db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', translation='lettre alpha', status='published'))
+    db_session.commit()
+    next_round = _start(lesson, client, headers)
+    assert next_round.status_code == 200, next_round.json
+    state = NativeSRSState.query.filter_by(user_id=test_user.id).one().state
+    assert [card['front'] for card in state['queue'] if card['practice_only']] == ['foxtrot']

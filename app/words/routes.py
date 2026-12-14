@@ -1721,7 +1721,7 @@ def word_list():
 
     return render_template(
         'words/list_optimized.html',
-        words=words, translations=translations,
+        words=words, translations=translations, personal=personal,
         search_form=search_form,
         filter_form=filter_form,
         status_counts=status_counts,
@@ -1749,7 +1749,8 @@ def word_detail(word_id):
         word_id=word_id
     ).first()
 
-    locale = learner_word_locale(current_user.id) if user_word else BASE_LOCALE
+    personal = request.args.get('view') == 'personal' and user_word is not None
+    locale = learner_word_locale(current_user.id) if personal else BASE_LOCALE
     translation = word.russian_word if locale == BASE_LOCALE else word_translation(word, locale)
     if locale != BASE_LOCALE and translation is None:
         abort(404)
