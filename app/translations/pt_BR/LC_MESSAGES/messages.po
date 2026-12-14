@@ -11246,6 +11246,20 @@ msgstr "Palavras adicionadas: %(added)s. Duplicatas ignoradas: %(skipped)s."
 msgid "Частая ошибка"
 msgstr "Erro comum"
 
+msgid ""
+"После регистрации предложим первое занятие. Начальный уровень зависит от "
+"языка объяснений."
+msgstr ""
+"Depois do cadastro, vamos sugerir uma primeira aula. O nível inicial "
+"depende do idioma das explicações."
+
+msgid ""
+"Создайте аккаунт, чтобы сохранять прогресс. Начните с A1 с объяснениями "
+"на русском или с A0 на других доступных языках."
+msgstr ""
+"Crie uma conta para salvar seu progresso. Comece no A1 com explicações em"
+" russo ou no A0 nos outros idiomas disponíveis."
+
 msgid "Предпросмотр ученика. Прогресс и ответы не сохраняются."
 msgstr "Prévia do aluno. O progresso e as respostas não são salvos."
 

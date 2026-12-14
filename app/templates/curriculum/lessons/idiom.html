@@ -1,6 +1,6 @@
 {% extends "lesson_base_template.html" %}
 
-{% set instruction_text = lesson_text(lesson, _('Изучите идиомы — запомните смысл и пример использования.'), 'Study the idioms and remember their meanings and examples.') %}
+{% set instruction_text = lesson_text(lesson, 'Изучите идиомы — запомните смысл и пример использования.', 'Study the idioms and remember their meanings and examples.') %}
 {% set block_description = _('Изучение устойчивых выражений') %}
 
 {% block extra_css %}
@@ -46,7 +46,7 @@
         aria-controls="meaning-{{ loop.index0 }}"
         onclick="revealMeaning({{ loop.index0 }})"
       >
-        <i class="fas fa-eye"></i> {{ lesson_text(lesson, _('Показать значение'), 'Show meaning') }}
+        <i class="fas fa-eye"></i> {{ lesson_text(lesson, 'Показать значение', 'Show meaning') }}
       </button>
     </div>
 
@@ -54,7 +54,7 @@
          the answer (+ checkbox) before the learner asks for it. -->
     <div class="idiom-meaning-block" id="meaning-{{ loop.index0 }}" aria-hidden="true">
       <div class="idiom-meaning">
-        <div class="idiom-meaning-label">{{ lesson_text(lesson, _('Значение'), 'Meaning') }}</div>
+        <div class="idiom-meaning-label">{{ lesson_text(lesson, 'Значение', 'Meaning') }}</div>
         {{ item.meaning }}
       </div>
       <div class="idiom-example">

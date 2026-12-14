@@ -145,10 +145,11 @@ async function editor(options={}) {
   return {root,screen,error,warning,rows,requests,timers,buttons,click,draft,planRequests,events,history,writes,identities,roundRequests,previewRequests,answerReview:window.AnswerReview};
 }
 
-test('dictation excludes both API placeholders and shows authored hints in a French interface', async () => {
+test('dictation shows only structured authored hints in a French interface', async () => {
   const questions = [
     {id: '0', prompt: 'A ___ · подсказка: Пропущенное слово'},
     {id: '1', prompt: 'A ___ · hint: Missing word'},
+    {id: '2', prompt: 'A ___ · hint: Mot manquant'},
   ];
   const i18n = {
     guided_practice_the_missed_word: 'Mot manquant',
@@ -161,10 +162,13 @@ test('dictation excludes both API placeholders and shows authored hints in a Fre
   };
   const generic = await open(questions);
   assert(!generic.buttons().some(button => button.attrs['aria-controls'] === 'dictation-passage'));
-  const authored = await open([...questions, {id: '2', prompt: 'A ___ · hint: A domestic animal'}]);
+  const authored = await open([...questions,
+    {id: '3', prompt: 'A ___', dictation_hint: 'Un animal domestique'},
+    {id: '4', prompt: 'A ___ · hint: Mot manquant', dictation_hint: 'Mot manquant'},
+  ]);
   await authored.click('Afficher les indices');
   assert.deepEqual(authored.screen.querySelectorAll('input').map(field => field.placeholder),
-    ['…', '…', 'A domestic animal…']);
+    ['…', '…', '…', 'Un animal domestique…', 'Mot manquant…']);
 });
 
 test('reading review localizes raw grader labels and renders complete correction captions', async () => {

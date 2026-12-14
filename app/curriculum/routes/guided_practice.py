@@ -395,6 +395,16 @@ def practice_document(lesson_id):
     lesson = session_lesson(Lessons.query.get(lesson_id), claims)
     if value["lesson"]["type"] == "grammar" and value["lesson"]["questions"]:
         _project_web_grammar(lesson, value["lesson"]["questions"])
+    if lesson.type == 'dictation':
+        from app.api.native_content import content_for
+        from app.api.native_lessons import plain
+        from app.curriculum.routes.lessons import _dictation_items_from_content
+
+        content = content_for(lesson)
+        if content.get('gaps'):
+            gaps = _dictation_items_from_content(content, hint_chars=0)
+            for question, gap in zip(value['lesson']['questions'], gaps, strict=True):
+                question['dictation_hint'] = plain(gap['hint']) or None
     if value["lesson"]["type"] == "sentence_completion":
         _project_web_sentence(lesson, value["lesson"])
     if value["lesson"]["type"] in TRANSLATION_TYPES:

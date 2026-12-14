@@ -4006,6 +4006,20 @@ msgstr "Respostas guardadas:"
 msgid "🎉 Отлично! Все ответы правильные!"
 msgstr "🎉 Muito bem! Acertaste em todas as perguntas!"
 
+msgid ""
+"После регистрации предложим первое занятие. Начальный уровень зависит от "
+"языка объяснений."
+msgstr ""
+"Após o registo, vamos sugerir uma primeira lição. O nível inicial depende"
+" da língua das explicações."
+
+msgid ""
+"Создайте аккаунт, чтобы сохранять прогресс. Начните с A1 с объяснениями "
+"на русском или с A0 на других доступных языках."
+msgstr ""
+"Crie uma conta para guardar o seu progresso. Comece no nível A1 com "
+"explicações em russo ou no nível A0 nas outras línguas disponíveis."
+
 msgid "Предпросмотр ученика. Прогресс и ответы не сохраняются."
 msgstr "Pré-visualização do aluno. O progresso e as respostas não são guardados."
 

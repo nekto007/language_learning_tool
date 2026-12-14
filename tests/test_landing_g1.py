@@ -5,6 +5,8 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from bs4 import BeautifulSoup
 
+from app.curriculum.models import ExplanationLocale
+
 pytestmark = pytest.mark.smoke
 
 
@@ -22,6 +24,28 @@ def test_hero_prioritises_direct_test_with_an_unhurried_demo_alternative(client:
     assert secondary['href'] == '#try-english'
     assert len(hero.select('.land-hero__actions a')) == 2
     assert len(hero.select_one('.land-hero__desc').get_text(' ', strip=True)) < 200
+
+
+def test_hero_offers_a0_when_signed_in_learner_cannot_take_placement(
+    authenticated_client: Any, test_user: Any, db_session: Any,
+) -> None:
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    test_user.onboarding_completed = False
+    db_session.flush()
+    with authenticated_client.application.app_context():
+        response = authenticated_client.get('/')
+    assert response.status_code == 200
+    hero = BeautifulSoup(response.data, 'html.parser').select_one('.land-hero')
+    assert hero.select_one('#placement-conditions') is None
+    assert hero.select_one('a[href^="/placement"]') is None
+    primary = hero.select_one('.land-btn--primary')
+    assert primary.get_text(strip=True) == 'Commencer le niveau A0'
+    with authenticated_client.application.app_context():
+        start = authenticated_client.get(primary['href'])
+    assert start.status_code == 200
+    assert BeautifulSoup(start.data, 'html.parser').select_one('form[action="/onboarding/complete"]')
 
 
 def test_login_and_direct_signup_are_not_replaced_by_the_placement_test(client: Any) -> None:
