@@ -1,8 +1,9 @@
+from collections.abc import Iterator
 from pathlib import Path
 
 from babel import support
 from flask import Flask, g, has_request_context, request, session
-from flask_babel import Babel, Domain, get_locale as babel_locale
+from flask_babel import Babel, Domain, get_babel, get_locale as babel_locale
 from flask_login import current_user
 from werkzeug.utils import cached_property
 
@@ -40,17 +41,38 @@ def get_locale() -> str | None:
     return CATALOGS.get(code)
 
 
+def has_message_catalogue(code: str) -> bool:
+    """Check that the configured gettext domain can load this exact locale."""
+    locale = CATALOGS.get(code)
+    if locale is None:
+        return False
+    domain = get_babel().instance.domain_instance
+    catalogues = (locale, _REGIONAL_CATALOGS[locale]) if locale in _REGIONAL_CATALOGS else (locale,)
+    return all(domain.has_catalogue(catalogue) for catalogue in catalogues)
+
+
 class RegionalDomain(Domain):
-    def _catalogue(self, locale: str) -> support.Translations:
-        translations = support.Translations()
+    def _installed_catalogues(self, locale: str) -> Iterator[support.Translations]:
         for index, directory in enumerate(self.translation_directories):
             domain = self.domain[0] if len(self.domain) == 1 else self.domain[index]
             path = Path(directory) / locale / 'LC_MESSAGES' / f'{domain}.mo'
             try:
                 with path.open('rb') as stream:
-                    catalogue = support.Translations(stream, domain)
+                    yield support.Translations(stream, domain)
             except FileNotFoundError:
                 continue
+
+    def has_catalogue(self, locale: str) -> bool:
+        from struct import error as InvalidCatalogue
+
+        try:
+            return next(self._installed_catalogues(locale), None) is not None
+        except (OSError, EOFError, ValueError, InvalidCatalogue):
+            return False
+
+    def _catalogue(self, locale: str) -> support.Translations:
+        translations = support.Translations()
+        for catalogue in self._installed_catalogues(locale):
             translations.merge(catalogue)
             translations.plural = catalogue.plural
         return translations

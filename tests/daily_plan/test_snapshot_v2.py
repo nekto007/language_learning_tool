@@ -1159,3 +1159,35 @@ class TestTransientFailureKeepsRequired:
         }
         snapshot_mod._refresh_srs_counters(user.id, item, real_db)
         assert item['data'] == {'reviews_today': 999, 'goal_total': 30}
+
+
+def test_locale_switch_keeps_credited_steps_and_drops_unavailable_pending_work(db_session, user, vocabulary_lesson):
+    from app.daily_plan.linear.xp import LINEAR_XP_EVENT_TYPE, get_linear_event_local_date
+
+    book_id = 316
+    reading = {
+        'id': f'reading:book:{book_id}', 'kind': 'reading', 'title': 'Книга',
+        'eta_minutes': 10, 'url': f'/books/{book_id}/', 'data': {'book_id': book_id},
+    }
+    done_lesson = _curriculum_item(vocabulary_lesson.id, 'curriculum:done')
+    pending_lesson = _curriculum_item(vocabulary_lesson.id + 10_000, 'curriculum:pending')
+    snapshot = _snapshot_of([reading, done_lesson, pending_lesson])
+    today = get_linear_event_local_date(user.id, real_db)
+    db_session.add_all([
+        StreakEvent(user_id=user.id, event_type=LINEAR_XP_EVENT_TYPE, event_date=today,
+                    details={'source': 'linear_book_reading', 'book_id': str(book_id)}),
+        StreakEvent(user_id=user.id, event_type=LINEAR_XP_EVENT_TYPE, event_date=today,
+                    details={'source': 'linear_curriculum_vocabulary', 'lesson_id': str(vocabulary_lesson.id)}),
+    ])
+    from app.curriculum.models import ExplanationLocale
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    user.explanation_locale = 'fr-FR'
+    db_session.flush()
+    overlaid = overlay_completion(user.id, snapshot, real_db)
+
+    assert [item['id'] for item in overlaid] == [reading['id'], done_lesson['id']]
+    assert all(item['completed'] and item['url'] is None and item['eta_minutes'] == 0 for item in overlaid)
+    assert _day_secured(user.id, overlaid)
+    assert snapshot['items'] == [reading, done_lesson, pending_lesson]

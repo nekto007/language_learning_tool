@@ -290,16 +290,18 @@ def unavailable_lesson_response() -> tuple:
                            switch_message=switch_language_message(locale)), 404
 
 
-def require_fresh_lesson_access(lesson_id):
+def require_fresh_lesson_access(lesson_id: int, *, locale: str | None = None) -> Lessons:
     lesson = reload_lesson(lesson_id)
     if not lesson_is_visible(lesson, current_user):
         if _is_api_request():
             abort(make_response(jsonify(success=False, error='lesson_unavailable',
                                         message='Урок больше недоступен. Откройте актуальный курс.'), 404))
         abort(404)
-    issued = legacy_presentation_claims(lesson_id) if request.endpoint == 'curriculum_lessons.submit_lesson' else None
-    if not (check_lesson_access(lesson_id, locale=issued.get('explanation_locale', 'ru'))
-            if issued else check_lesson_access(lesson_id)):
+    if locale is None and request.endpoint == 'curriculum_lessons.submit_lesson':
+        if issued := legacy_presentation_claims(lesson_id):
+            locale = issued.get('explanation_locale', 'ru')
+    accessible = check_lesson_access(lesson_id) if locale is None else check_lesson_access(lesson_id, locale=locale)
+    if not accessible:
         if _is_api_request():
             abort(make_response(jsonify(success=False, error='lesson_locked', message='Урок недоступен.'), 403))
         abort(403)

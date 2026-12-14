@@ -1,5 +1,8 @@
 """Learner language preferences and the optional B1 transition."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from flask import has_request_context, request
@@ -8,7 +11,7 @@ from app.auth.models import User
 from app.curriculum.localizations import BASE_LOCALE, localized_lesson_content
 from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonAttempt, LessonLocalization, Lessons, Module
 from app.utils.db import db
-from app.utils.i18n import CATALOGS
+from app.utils.i18n import CATALOGS, has_message_catalogue
 from app.utils.request_cache import request_memoize
 
 ENGLISH = 'en'
@@ -16,6 +19,8 @@ ENGLISH = 'en'
 
 STARTER_LESSONS = 24
 STARTER_MODULES = {1, 2, 3, 4}
+LEGACY_NATIVE_LOCALES = frozenset({BASE_LOCALE, ENGLISH})
+_issued_plan_locale: ContextVar[tuple[int, str] | None] = ContextVar("issued_plan_locale", default=None)
 
 
 def _profile_locale(user: User | None) -> str:
@@ -23,18 +28,35 @@ def _profile_locale(user: User | None) -> str:
     return code if isinstance(code, str) and code in CATALOGS else BASE_LOCALE
 
 
+def is_native_lesson_request() -> bool:
+    return has_request_context() and (
+        (request.blueprint or '').startswith('api_native_') or request.path.startswith('/api/native/')
+    )
+
+
 def learner_locale(user: User | None) -> str:
     code = _profile_locale(user)
-    if code not in {BASE_LOCALE, ENGLISH} and has_request_context() and (
-        (request.blueprint or '').startswith('api_native_') or request.path.startswith('/api/native/')
-    ):
+    if code not in LEGACY_NATIVE_LOCALES and is_native_lesson_request():
         # Released mobile players still expect Russian fields and examples.
         return BASE_LOCALE
     return code
 
 
 def user_locale(user_id: int, database: Any) -> str:
+    issued = _issued_plan_locale.get()
+    if issued is not None and issued[0] == user_id:
+        return issued[1]
     return _profile_locale(database.session.get(User, user_id))
+
+
+@contextmanager
+def issued_plan_locale(user_id: int, locale: str) -> Iterator[None]:
+    """Evaluate plan access in the locale of a verified in-flight session."""
+    token = _issued_plan_locale.set((user_id, locale))
+    try:
+        yield
+    finally:
+        _issued_plan_locale.reset(token)
 
 
 def russian_fallback_allowed(level: CEFRLevel | None, code: str) -> bool:
@@ -100,6 +122,8 @@ def opening_blocker(language: ExplanationLocale, ready: bool) -> str | None:
         base = db.session.get(ExplanationLocale, language.base_locale)
         if not base or not base.enabled:
             return 'Сначала откройте основной вариант языка для учеников.'
+    if not has_message_catalogue(language.code):
+        return 'Сначала установите каталог перевода интерфейса для этого языка.'
     if not ready and language.fallback_locale != BASE_LOCALE:
         return 'Сначала опубликуйте переводы всех 24 уроков A0.'
     return None
@@ -141,7 +165,7 @@ def english_offer(user, module, *, passed_final=False):
             or not module.is_published or module.level.code not in {'A2', 'B1'}):
         return {}
     english = db.session.get(ExplanationLocale, ENGLISH)
-    if english is None or not english.enabled or english.fallback_locale != BASE_LOCALE:
+    if english is None or not english.enabled or english.fallback_locale != BASE_LOCALE or opening_blocker(english, True):
         return {}
     target = module
     if module.level.code == 'A2':
@@ -156,6 +180,12 @@ def english_offer(user, module, *, passed_final=False):
         LessonLocalization.status == 'published',
     )
     if not any(localized_lesson_content(lesson, ENGLISH) is not None for lesson in translated_lessons):
+        return {}
+
+    from app.daily_plan.linear.progression import find_next_lesson_linear
+
+    next_lesson = find_next_lesson_linear(user.id, db)
+    if next_lesson is None or not spine_lesson_available(next_lesson, ENGLISH):
         return {}
     return {'english_explanation_offer': True, 'english_explanation_offer_module_id': module.id}
 

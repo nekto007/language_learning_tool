@@ -303,21 +303,6 @@ def overlay_completion(
     items_out: list[dict[str, Any]] = []
     for item in snapshot.get('items') or []:
         merged = dict(item)
-        if locale != 'ru':
-            if merged['kind'] not in {'curriculum', 'srs'} or merged['id'] == 'srs:deck_quiz':
-                continue
-            if merged['kind'] == 'curriculum':
-                lesson = db.session.get(Lessons, (merged.get('data') or {}).get('lesson_id'))
-                if lesson is None or not spine_lesson_available(lesson, locale):
-                    continue
-                localized = learner_lesson(lesson, locale)
-                if localized is None:
-                    continue
-                data = merged.get('data') or {}
-                merged['title'] = localized.title
-                merged['subtitle'] = localized.description
-                merged['data'] = {key: value for key, value in data.items()
-                                  if key != 'module_title' and not key.startswith('weak_topic_')}
         merged['section'] = 'required'
         # A navigation preview uses the already-recorded state, without
         # running the corrective SRS award inside the completion detector.
@@ -325,6 +310,24 @@ def overlay_completion(
             completed = srs_completed
         else:
             completed = _is_item_completed(user_id, merged, db)
+        if locale != 'ru':
+            if merged['kind'] == 'curriculum':
+                data = merged.get('data') or {}
+                try:
+                    lesson_id = int(data['lesson_id'])
+                except (KeyError, TypeError, ValueError):
+                    lesson_id = None
+                lesson = db.session.get(Lessons, lesson_id) if lesson_id is not None else None
+                display = learner_lesson(lesson, locale) if lesson and spine_lesson_available(lesson, locale) else None
+                if display is not None:
+                    merged['title'] = display.title
+                    merged['subtitle'] = display.description
+                    merged['data'] = {key: value for key, value in data.items()
+                                      if key != 'module_title' and not key.startswith('weak_topic_')}
+                elif not completed:
+                    continue
+            elif not completed and (merged['kind'] != 'srs' or merged['id'] == 'srs:deck_quiz'):
+                continue
         if not completed and _is_finished_reading_book(user_id, merged, db):
             continue
         # Reachability is checked AFTER completion: the point of the drop is to
