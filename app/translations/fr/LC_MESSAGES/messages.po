@@ -11223,10 +11223,10 @@ msgstr "Exercice {current} sur {total}"
 msgid "Вопрос {current} из {total}"
 msgstr "Question {current} sur {total}"
 
-
 msgid "Исправлено со 2-й попытки"
 msgstr "Corrigé au 2e essai"
 
+#, python-brace-format
 msgid "Исправлено с {rank}-й попытки"
 msgstr "Corrigé à l’essai nº {rank}"
 
@@ -11278,3 +11278,21 @@ msgstr "Mots ajoutés : %(added)s. Doublons ignorés : %(skipped)s."
 #: app/templates/words/_word_profile.html:49
 msgid "Частая ошибка"
 msgstr "Erreur fréquente"
+
+msgid "Предпросмотр ученика. Прогресс и ответы не сохраняются."
+msgstr "Aperçu élève. La progression et les réponses ne sont pas enregistrées."
+
+#, python-brace-format
+msgid "{from} → {to}"
+msgstr "{from} → {to}"
+
+#, python-brace-format
+msgid "Вспомните перевод на {language}."
+msgstr "Rappelle-toi la traduction en {language}."
+
+msgid "Предыдущая группа"
+msgstr "Groupe précédent"
+
+msgid "Следующая группа"
+msgstr "Groupe suivant"
+

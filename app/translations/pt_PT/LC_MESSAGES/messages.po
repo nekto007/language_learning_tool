@@ -4006,3 +4006,10 @@ msgstr "Respostas guardadas:"
 msgid "🎉 Отлично! Все ответы правильные!"
 msgstr "🎉 Muito bem! Acertaste em todas as perguntas!"
 
+msgid "Предпросмотр ученика. Прогресс и ответы не сохраняются."
+msgstr "Pré-visualização do aluno. O progresso e as respostas não são guardados."
+
+#, python-brace-format
+msgid "Вспомните перевод на {language}."
+msgstr "Lembra-te da tradução em {language}."
+
