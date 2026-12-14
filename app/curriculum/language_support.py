@@ -1,4 +1,4 @@
-"""Level-specific Russian support for task wording, separate from answers.
+"""Level-specific support for task wording, separate from answers.
 
 Only explicitly authored question translations may be shown before an answer.
 Audio transcripts and their translations are not question translations.
@@ -7,8 +7,6 @@ from __future__ import annotations
 
 
 def language_support_mode(lesson) -> str:
-    if getattr(lesson, 'explanation_locale', 'ru') == 'en':
-        return 'off'
     level = getattr(getattr(lesson, 'module', None), 'level', None)
     code = str(getattr(level, 'code', '') or '').strip().upper()
     if code in ('A0', 'A1'):
@@ -32,9 +30,14 @@ def question_translation(item) -> str:
 def localized_option(value, lesson) -> str:
     """Localize the label, keeping the canonical value untouched for grading."""
     text = str(value)
+    locale = getattr(lesson, 'explanation_locale', 'ru')
     if language_support_mode(lesson) in ('inline', 'toggle'):
-        if text.strip().casefold() == 'true':
-            return 'Верно / True'
-        if text.strip().casefold() == 'false':
-            return 'Неверно / False'
+        labels = {
+            'ru': ('Верно / True', 'Неверно / False'),
+            'fr-FR': ('Vrai', 'Faux'), 'es-ES': ('Verdadero', 'Falso'), 'es-419': ('Verdadero', 'Falso'),
+            'pt-BR': ('Verdadeiro', 'Falso'), 'pt-PT': ('Verdadeiro', 'Falso'),
+        }
+        options = labels.get(locale)
+        if options and text.strip().casefold() in {'true', 'false'}:
+            return options[text.strip().casefold() == 'false']
     return text

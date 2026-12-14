@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{% set russian_sections = not current_user.is_authenticated or current_user.explanation_locale == 'ru' %}
 {% set html_lang = g.locale|default('ru', true)|replace('_', '-') %}
 <html lang="{{ html_lang }}">
 <head>
@@ -137,9 +138,9 @@
                             <li><hr class="dropdown-divider"></li>
                             {% endif %}
                             {% if has_module('study') %}
-                            <li><a class="dropdown-item" href="{{ url_for('reader_words.collection') }}"><i class="fas fa-book-open me-2"></i>Слова из книг</a></li>
+                            {% if russian_sections %}<li><a class="dropdown-item" href="{{ url_for('reader_words.collection') }}"><i class="fas fa-book-open me-2"></i>Слова из книг</a></li>{% endif %}
                             <li><a class="dropdown-item" href="{{ url_for('study.collections') }}"><i class="fas fa-layer-group me-2"></i>Коллекции</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('study.word_sets') }}"><i class="fas fa-tags me-2"></i>Наборы слов</a></li>
+                            {% if russian_sections %}<li><a class="dropdown-item" href="{{ url_for('study.word_sets') }}"><i class="fas fa-tags me-2"></i>Наборы слов</a></li>{% endif %}
                             {% endif %}
                         </ul>
                     </li>
@@ -165,7 +166,7 @@
                             {% if active_cl %}
                             <li><a class="dropdown-item text-success fw-semibold" href="{{ active_cl.url }}"><i class="fas fa-play-circle me-2"></i>Продолжить: {{ active_cl.level.code }}</a></li>
                             {% endif %}
-                            {% set active_bc = get_active_book_course() %}
+                            {% set active_bc = get_active_book_course() if russian_sections else none %}
                             {% if active_bc %}
                             <li><a class="dropdown-item text-success fw-semibold" href="{{ url_for('book_courses.view_course', course_id=active_bc.course.id) }}"><i class="fas fa-play-circle me-2"></i>{{ active_bc.course.title }}</a></li>
                             {% endif %}
@@ -173,7 +174,7 @@
                             <li><hr class="dropdown-divider"></li>
                             {% endif %}
                             <li><a class="dropdown-item" href="/learn/"><i class="fas fa-list me-2"></i>Все курсы</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('book_courses.list_book_courses') }}"><i class="fas fa-book me-2"></i>Книжные курсы</a></li>
+                            {% if russian_sections %}<li><a class="dropdown-item" href="{{ url_for('book_courses.list_book_courses') }}"><i class="fas fa-book me-2"></i>Книжные курсы</a></li>{% endif %}
                             {% if get_cefr_levels() %}
                             <li><hr class="dropdown-divider"></li>
                             {% for level in get_cefr_levels() %}
@@ -185,7 +186,7 @@
                     {% endif %}
 
                     <!-- Книги -->
-                    {% if books_nav_visible() %}
+                    {% if russian_sections and books_nav_visible() %}
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle {% if request.endpoint and request.endpoint.startswith('books.') %}active{% endif %}" href="#" id="booksDropdown" role="button" data-bs-toggle="dropdown" aria-label="Книги">
                             <i class="fas fa-book"></i><span class="cabinet-nav__label">Книги</span>
@@ -220,7 +221,8 @@
 
                     {% endif %}
 
-                    <!-- Grammar Lab — always visible -->
+                    {% if russian_sections %}
+                    <!-- Grammar Lab -->
                     <li class="nav-item dropdown">
                         {% if current_user.is_authenticated %}
                         {% set _grammar_due = get_grammar_due_count() %}
@@ -236,16 +238,17 @@
                             <li><hr class="dropdown-divider"></li>
                             {% endif %}
                             {% endif %}
-                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.index') }}"><i class="fas fa-home me-2"></i>Grammar Lab</a></li>
+                            {% if russian_sections %}<li><a class="dropdown-item" href="{{ url_for('grammar_lab.index') }}"><i class="fas fa-home me-2"></i>Grammar Lab</a></li>{% endif %}
                             <li><a class="dropdown-item" href="{{ url_for('grammar_lab.topics') }}"><i class="fas fa-list me-2"></i>Все темы</a></li>
                             {% if current_user.is_authenticated %}
-                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.practice') }}"><i class="fas fa-dumbbell me-2"></i>Практика</a></li>
+                            {% if russian_sections %}<li><a class="dropdown-item" href="{{ url_for('grammar_lab.practice') }}"><i class="fas fa-dumbbell me-2"></i>Практика</a></li>{% endif %}
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('grammar_lab.stats') }}"><i class="fas fa-chart-bar me-2"></i>Статистика</a></li>
                             {% endif %}
                         </ul>
                     </li>
 
+                    {% endif %}
                 </ul>
                 <ul class="navbar-nav">
                     {% if current_user.is_authenticated %}
@@ -293,7 +296,7 @@
                             {% if _continue_lesson %}
                             <li><a class="dropdown-item" href="{{ _continue_lesson.url }}"><i class="fas fa-play-circle me-2 text-success"></i>Продолжить урок</a></li>
                             {% endif %}
-                            <li><a class="dropdown-item" href="{{ url_for('grammar_lab.practice') }}"><i class="fas fa-dumbbell me-2 text-warning"></i>Практика грамматики</a></li>
+                            {% if russian_sections %}<li><a class="dropdown-item" href="{{ url_for('grammar_lab.practice') }}"><i class="fas fa-dumbbell me-2 text-warning"></i>Практика грамматики</a></li>{% endif %}
                         </ul>
                     </li>
                     <!-- User Menu -->
@@ -362,7 +365,7 @@
                     {% else %}
                     <li><a class="cabinet-footer__link" href="{{ url_for('courses.catalog') }}">Курсы</a></li>
                     {% endif %}
-                    <li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.index') }}">Грамматика</a></li>
+                    {% if russian_sections %}<li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.index') }}">Грамматика</a></li>{% endif %}
                     {% if current_user.is_authenticated and has_module('study') %}
                     <li><a class="cabinet-footer__link" href="{{ url_for('study.index') }}">Карточки</a></li>
                     {% endif %}
@@ -386,7 +389,7 @@
                 <h2 id="cabinet-footer-actions-heading" class="cabinet-footer__heading">Быстрые действия</h2>
                 <ul class="cabinet-footer__list">
                     <li><a class="cabinet-footer__link js-open-notifications" href="#">Уведомления</a></li>
-                    <li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.practice') }}">Практика грамматики</a></li>
+                    {% if russian_sections %}<li><a class="cabinet-footer__link" href="{{ url_for('grammar_lab.practice') }}">Практика грамматики</a></li>{% endif %}
                     <li><a class="cabinet-footer__link" href="{{ url_for('feedback.my_feedback_list') }}">{{ _('Обращения') }}</a></li>
                 </ul>
             </section>
@@ -449,10 +452,12 @@
             <span class="bottom-nav__label">Карточки</span>
         </a>
         {% endif %}
+        {% if russian_sections %}
         <a href="{{ url_for('grammar_lab.index') }}" class="bottom-nav__item {% if request.endpoint and request.endpoint.startswith('grammar_lab.') %}bottom-nav__item--active{% endif %}">
             <span class="bottom-nav__icon"><i class="fas fa-flask"></i></span>
             <span class="bottom-nav__label">Грамматика</span>
         </a>
+        {% endif %}
         {# The trigger is a real <button> and the menu is its sibling, not its
            child: links nested inside a role="button" are not reliably exposed
            by assistive tech, and a keydown handler on an ancestor of the links
@@ -465,7 +470,7 @@
                 <span class="bottom-nav__label">Ещё</span>
             </button>
             <div class="bottom-nav__dropdown" id="bottom-nav-dropdown">
-                {% if books_nav_visible() %}
+                {% if russian_sections and books_nav_visible() %}
                 <a href="{{ url_for('books.book_list') }}" class="bottom-nav__dropdown-item">
                     <i class="fas fa-book"></i> Книги
                 </a>
@@ -476,7 +481,7 @@
                 </a>
                 {% endif %}
                 {% if has_module('study') %}
-                <a href="{{ url_for('reader_words.collection') }}" class="bottom-nav__dropdown-item"><i class="fas fa-book-open"></i> Слова из книг</a>
+                {% if russian_sections %}<a href="{{ url_for('reader_words.collection') }}" class="bottom-nav__dropdown-item"><i class="fas fa-book-open"></i> Слова из книг</a>{% endif %}
                 <a href="{{ url_for('study.stats') }}" class="bottom-nav__dropdown-item">
                     <i class="fas fa-chart-bar"></i> Статистика
                 </a>

@@ -197,7 +197,7 @@ def _project_web_grammar(lesson: Lessons, questions: list[dict]) -> None:
         authored = plain(row.get('instruction'))
         instruction = authored.casefold()
         one_gap = row.get('type') in BLANK_TYPES and len(re.findall(r'_{2,}', question['prompt'])) == 1
-        english = lesson_locale(lesson) == 'en'
+        english = lesson_locale(lesson) != 'ru'
         if one_gap and re.search(r'one word|only the form' if english else r'одно слово|одним словом|только форму', instruction):
             question['web_answer_size'] = 'word'
         elif re.search(r'(?:кратк\w+|коротк\w+)\s+(?:фраз\w+|ответ\w+)', instruction) or (
@@ -291,7 +291,7 @@ def _project_web_sentence(lesson: Lessons, payload: dict) -> None:
     modes = {row['mode'] if row.get('mode') in ('collocation', 'transformation') else 'vocab' for row in rows}
     instruction = ('Дополните предложение подходящим словом или выражением.'
                    if len(modes) > 1 else 'Дополните предложение.')
-    if payload.get('explanation_locale') != 'en':
+    if payload.get('explanation_locale', 'ru') == 'ru':
         for question in payload['questions']:
             question['instruction'] = instruction
 
@@ -326,7 +326,7 @@ def _practice_sentence_hint(lesson_id: int, question_id: str) -> Response:
 @limiter.limit("60 per minute", key_func=get_authenticated_user_key)
 @course_errors
 def practice_document(lesson_id):
-    from app.api.native_lessons import course_document
+    from app.api.native_lessons import _signer, course_document, session_lesson
     from app.utils.time_utils import get_user_local_date
 
     if request.args.get("result_identity") == "1":
@@ -337,14 +337,15 @@ def practice_document(lesson_id):
     value["account_id"] = str(current_user.id)
     value["lesson"]["study_day"] = get_user_local_date(current_user.id).isoformat()
     translation_hints = {}
+    claims = _signer().loads(value["lesson"]["session_token"])
+    lesson = session_lesson(Lessons.query.get(lesson_id), claims)
     if value["lesson"]["type"] == "grammar" and value["lesson"]["questions"]:
-        _project_web_grammar(learner_lesson(Lessons.query.get(lesson_id)), value["lesson"]["questions"])
+        _project_web_grammar(lesson, value["lesson"]["questions"])
     if value["lesson"]["type"] == "sentence_completion":
-        _project_web_sentence(learner_lesson(Lessons.query.get(lesson_id)), value["lesson"])
+        _project_web_sentence(lesson, value["lesson"])
     if value["lesson"]["type"] in TRANSLATION_TYPES:
         from app.curriculum.translation_help import help_rows, translation_help
 
-        lesson = learner_lesson(Lessons.query.get(lesson_id))
         rows = help_rows(lesson)
         help_prefixes = (
             lesson_text(lesson, 'Слова для перевода: ', 'Word bank: '),

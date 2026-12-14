@@ -356,11 +356,10 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
     if web_course and lesson.type != 'final_test' and not is_objective_practice(lesson):
         raise NativeLessonError('not_found', 404)
     lesson = learner_lesson(lesson)
-    if not (web_course or deferred or (weighted_client and lesson.type in QUIZ_FAMILY)):
-        if correction_state := pending_state(progress):
-            candidate = pinned_lesson(lesson, correction_state)
-            if candidate is not None and correction_state['revision'] == lesson_revision(candidate):
-                lesson = candidate
+    if correction_state := pending_state(progress):
+        candidate = pinned_lesson(lesson, correction_state)
+        if candidate is not None and correction_state['revision'] == lesson_revision(candidate):
+            lesson = candidate
     admin_preview = getattr(current_user, 'is_admin', False) and not lesson.module.is_published
     lesson._native_challenge = not (web_course or admin_preview) and _guard_plan(lesson_id) == "challenge"
     questions = project_questions(lesson)

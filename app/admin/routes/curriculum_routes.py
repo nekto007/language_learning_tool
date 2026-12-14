@@ -167,12 +167,20 @@ def course_localizations():
     return _render_course_localizations()
 
 
-def _render_course_localizations(*, source_errors=()):
+def _render_course_localizations(*, source_errors: tuple | list = (), workspace: bool = False) -> str:
+    from app.curriculum.explanation_settings import opening_blocker, starter_readiness
+
     modules = (Module.query.filter_by(curriculum_version=2).join(CEFRLevel)
                .options(contains_eager(Module.level)).order_by(CEFRLevel.order, Module.number).all())
     locales = ExplanationLocale.query.filter(ExplanationLocale.code != BASE_LOCALE).order_by(ExplanationLocale.code).all()
-    return render_template('admin/curriculum/localizations.html', modules=modules, locales=locales,
-                           source_errors=source_errors)
+    readiness = {}
+    for language in locales:
+        count, ready = starter_readiness(language.code)
+        readiness[language.code] = (count, opening_blocker(language, ready))
+    return render_template('admin/course_v2/translations.html' if workspace else 'admin/curriculum/localizations.html',
+                           modules=modules, locales=locales,
+                           source_errors=source_errors, readiness=readiness, workspace=workspace,
+                           workspace_step='translations')
 
 
 @curriculum_bp.post('/curriculum/v2/localizations/bind-source')
@@ -206,7 +214,9 @@ def edit_explanation_locale():
     if not LOCALE_PATTERN.fullmatch(code) or code == BASE_LOCALE or len(name) > 100:
         abort(400, 'Укажите код языка в формате BCP 47 и название до 100 символов.')
     action = request.form.get('action')
-    if action == 'base':
+    return_endpoint = ('course_v2_admin.translations' if request.form.get('workspace') == '1'
+                       else 'admin_curriculum.course_localizations')
+    if action in {'base', 'enable', 'disable'}:
         registry = {item.code: item for item in ExplanationLocale.query.order_by(ExplanationLocale.code)
                     .populate_existing().with_for_update()}
         locale = registry.get(code)
@@ -221,13 +231,15 @@ def edit_explanation_locale():
 
         base_code = request.form.get('base_locale') or None
         if base_code == locale.base_locale:
-            return redirect(url_for('admin_curriculum.course_localizations'))
+            return redirect(url_for(return_endpoint))
         if base_code:
             base = registry.get(base_code)
             if (base is None or base.code == code or base.base_locale
                     or '-' not in code or base.code.split('-')[0] != code.split('-')[0]
                     or any(item.base_locale == code for item in registry.values())):
                 abort(400, 'Выберите самостоятельный основной вариант того же языка.')
+        if locale.enabled and base_code and not registry[base_code].enabled:
+            abort(409, 'Сначала откройте основной вариант языка для учеников.')
         locale.base_locale = base_code
         for translation in LessonLocalization.query.filter_by(locale=code):
             translation.status = 'draft'
@@ -240,7 +252,14 @@ def edit_explanation_locale():
         if not enabled and User.query.filter_by(explanation_locale=code).first() is not None:
             abort(409, 'Язык выбран учениками. Сначала измените их настройку.')
         if locale.enabled == enabled:
-            return redirect(url_for('admin_curriculum.course_localizations'))
+            return redirect(url_for(return_endpoint))
+        if enabled:
+            from app.curriculum.explanation_settings import opening_blocker, starter_readiness
+
+            if reason := opening_blocker(locale, starter_readiness(code)[1]):
+                abort(409, reason)
+        elif any(item.enabled and item.base_locale == code for item in registry.values()):
+            abort(409, 'Сначала закройте региональные варианты языка.')
         locale.enabled = enabled
     try:
         log_admin_action(current_user.id, f'curriculum.explanation_locale.{action}', f'explanation_locale.{code}',
@@ -250,7 +269,7 @@ def edit_explanation_locale():
     except IntegrityError:
         db.session.rollback()
         abort(409, 'Настройка языка изменилась. Обновите страницу.')
-    return redirect(url_for('admin_curriculum.course_localizations'))
+    return redirect(url_for(return_endpoint))
 
 
 @curriculum_bp.route('/curriculum/v2/localizations/<int:module_id>/<locale>', methods=['GET', 'POST'])

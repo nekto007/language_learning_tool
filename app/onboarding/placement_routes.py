@@ -64,9 +64,21 @@ def _mutate(action: str, attempt_id: str = '', actor: int | str | None = None) -
         raise
 
 
+def _localized_placement_unavailable() -> tuple[Response, int] | None:
+    if not current_user.is_authenticated or current_user.explanation_locale == 'ru':
+        return None
+    from app.api.errors import api_error
+    from app.curriculum.learner_messages import starter_message
+
+    return api_error('placement_locale_unavailable', starter_message(current_user.explanation_locale), 409)
+
+
 @onboarding_bp.get('/placement')
 @limiter.limit('120 per hour', key_func=web_rate_key)
 def placement_page() -> Response:
+    if (unavailable := _localized_placement_unavailable()) is not None:
+        return private_response(render_template('onboarding/localized_start.html',
+                                                message=unavailable[0].json['message'])), 409
     guest = not current_user.is_authenticated
     actor = guest_actor() if guest else current_user.id
     onboarding_next = None
@@ -86,29 +98,39 @@ def placement_page() -> Response:
 
 @onboarding_bp.get('/onboarding/placement/v2/status')
 def placement_status() -> Response:
+    if (unavailable := _localized_placement_unavailable()) is not None:
+        return unavailable
     return private_response(jsonify(engine.status(web_actor())))
 
 
 @onboarding_bp.post('/onboarding/placement/v2/start')
 @limiter.limit('10 per hour', key_func=web_rate_key)
 def placement_start_v2() -> Response:
+    if (unavailable := _localized_placement_unavailable()) is not None:
+        return unavailable
     return _mutate('start', actor=web_actor())
 
 
 @onboarding_bp.post('/onboarding/placement/v2/<attempt_id>/answer')
 @limiter.limit('60 per minute', key_func=web_rate_key)
 def placement_answer_v2(attempt_id: str) -> Response:
+    if (unavailable := _localized_placement_unavailable()) is not None:
+        return unavailable
     return _mutate('answer', attempt_id, web_actor())
 
 
 @onboarding_bp.post('/onboarding/placement/v2/<attempt_id>/draft')
 @limiter.limit('120 per minute', key_func=web_rate_key)
 def placement_draft(attempt_id: str) -> Response:
+    if (unavailable := _localized_placement_unavailable()) is not None:
+        return unavailable
     return _mutate('draft', attempt_id, web_actor())
 
 
 @onboarding_bp.post('/onboarding/placement/v2/<attempt_id>/apply')
 def placement_apply(attempt_id: str) -> Response:
+    if (unavailable := _localized_placement_unavailable()) is not None:
+        return unavailable
     return _mutate('apply', attempt_id, web_actor())
 
 

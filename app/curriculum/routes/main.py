@@ -120,6 +120,15 @@ def learn_index():
 
         # Используем оптимизированный сервис - 3 запроса вместо 1000+
         levels_data = CurriculumCacheService.get_levels_with_progress(current_user.id)
+        from app.curriculum.explanation_settings import learner_locale, level_available
+
+        locale = learner_locale(current_user)
+        if locale != 'ru' and not current_user.is_admin:
+            levels_data = [item for item in levels_data if level_available(item['level'], locale)]
+            if not levels_data:
+                from app.curriculum.security import unavailable_lesson_response
+
+                return unavailable_lesson_response()
 
         if not levels_data:
             flash('Учебные материалы еще не загружены. Обратитесь к администратору.', 'info')
@@ -361,6 +370,11 @@ def learn_by_level(level_code):
         return redirect(url_for('learn.learn_index'))
     levels = visible_modules(CEFRLevel.query.join(Module), current_user)
     level = levels.filter(CEFRLevel.code == level_code_upper).first_or_404()
+    from app.curriculum.explanation_settings import learner_locale, level_available
+    from app.curriculum.security import unavailable_lesson_response
+
+    if not current_user.is_admin and not level_available(level, learner_locale(current_user)):
+        return unavailable_lesson_response()
     if not request.path.endswith('/'):
         return _learn_slash_redirect()
 
@@ -432,8 +446,19 @@ def learn_by_module(level_code, module_number):
     if not request.path.endswith('/'):
         return _learn_slash_redirect()
 
+    from app.curriculum.explanation_settings import learner_locale, level_available
+    from app.curriculum.security import unavailable_lesson_response
+
+    locale = learner_locale(current_user)
+    if not current_user.is_admin and not level_available(module.level, locale):
+        return unavailable_lesson_response()
+
     # Сортируем уроки по номеру
     sorted_lessons = sorted(module.lessons, key=lambda row: (row.number, row.id))
+    if locale != 'ru' and not current_user.is_admin:
+        sorted_lessons = [presentation for lesson in sorted_lessons
+                          if (presentation := learner_lesson(lesson, locale)) is not None]
+
 
     if not sorted_lessons:
         flash('В модуле нет уроков', 'info')
@@ -476,7 +501,7 @@ def learn_by_module(level_code, module_number):
     # прогресса, вопросы из eager-loaded уроков, +1 query на попытки —
     # страница модуля держит бюджет запросов (test_n1_performance).
     test_out_available = False
-    if module_lock_reason is None and module.curriculum_version == 1:
+    if locale == 'ru' and module_lock_reason is None and module.curriculum_version == 1:
         try:
             from app.curriculum.services.test_out import (
                 TEST_OUT_MIN_QUESTIONS,
@@ -496,7 +521,7 @@ def learn_by_module(level_code, module_number):
             logger.exception("test-out state failed for module %s", module.id)
 
     rehearsal_available = False
-    if level_code_upper == 'A1' and module.number == 3 and module_lock_reason is None:
+    if locale == 'ru' and level_code_upper == 'A1' and module.number == 3 and module_lock_reason is None:
         from sqlalchemy.exc import SQLAlchemyError
 
         from app.landing.rehearsal_content import published_rehearsal
@@ -613,6 +638,11 @@ def lesson_by_id(lesson_id: int) -> Response | str:
         lesson = lesson_or_404(lesson_id)
         if current_user.is_admin and not lesson.module.is_published:
             return _render_lesson_by_id(lesson_id=lesson_id)
+        from app.curriculum.explanation_settings import learner_locale, lesson_available
+        from app.curriculum.security import unavailable_lesson_response
+
+        if not current_user.is_admin and not lesson_available(lesson, learner_locale(current_user)):
+            return unavailable_lesson_response()
         progress = LessonProgress.query.with_entities(LessonProgress.status).filter_by(
             user_id=current_user.id, lesson_id=lesson_id,
         ).first()

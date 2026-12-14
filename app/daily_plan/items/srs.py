@@ -179,6 +179,45 @@ def add_last_session_result(user_id: int, items: list[dict[str, Any]], db: Any) 
             item['subtitle'] = f'Последнее повторение · вспомнил {last.correct_answers} из {last.words_studied}'
 
 
+
+_PLAN_COPY = {
+    # Title, completed title, new, learning, review, paused.
+    'en': ('Review words', 'Review complete', 'new', 'learning', 'to review',
+           'New words are temporarily limited.'),
+    'fr-FR': ('Réviser les mots', 'Révision terminée', 'nouveaux', 'en cours', 'à réviser',
+              'Le nombre de nouveaux mots est temporairement limité.'),
+    'es-ES': ('Repasar palabras', 'Repaso completado', 'nuevas', 'en aprendizaje', 'para repasar',
+              'Por ahora hay menos palabras nuevas.'),
+    'es-419': ('Repasar palabras', 'Repaso completado', 'nuevas', 'en aprendizaje', 'para repasar',
+               'Por ahora hay menos palabras nuevas.'),
+    'pt-BR': ('Revisar palavras', 'Revisão concluída', 'novas', 'em aprendizado', 'para revisar',
+              'Por enquanto, há menos palavras novas.'),
+    'pt-PT': ('Rever palavras', 'Revisão concluída', 'novas', 'em aprendizagem', 'para rever',
+              'Por agora, há menos palavras novas.'),
+}
+
+
+def localize_plan_copy(item: dict[str, Any], locale: str) -> None:
+    """Render a frozen word-review step in the current plan language."""
+    if item.get('id') != 'srs:global' or locale not in _PLAN_COPY:
+        return
+    title, done, new, learning, review, paused = _PLAN_COPY[locale]
+    data = dict(item.get('data') or {})
+    if item.get('completed'):
+        item['title'] = done
+        item['subtitle'] = str(data['reviews_today']) if data.get('reviews_today') else None
+    else:
+        item['title'] = f"{title} · {data['total_show']}" if data.get('total_show') else title
+        item['subtitle'] = ' · '.join(
+            f'{data[key]} {label}' for key, label in (
+                ('new_show', new), ('learning_show', learning), ('review_show', review),
+            ) if data.get(key)
+        ) or None
+    if data.get('reason_hint'):
+        data['reason_hint'] = paused
+    item['data'] = data
+
+
 def _srs_completed_today(user_id: int, db: Any) -> bool:
     """Return True when the SRS slot is done for today.
 

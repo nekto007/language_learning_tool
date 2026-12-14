@@ -410,7 +410,8 @@ def test_transfer_honors_a_new_starting_level_below_existing_progress(
     assert user.onboarding_level == 'A2' and user.placement_pending_level is None
     assert datetime.fromisoformat(attempt.state['activated_at']) >= start
     assert user.course_entry_module_id == new.id and not user.course_entry_is_pin
-    assert find_next_lesson(user.id, db).id == new.lessons[0].id
+    first_lesson = min(new.lessons, key=lambda lesson: (lesson.number, lesson.id))
+    assert find_next_lesson(user.id, db).id == first_lesson.id
     assert LessonProgress.query.filter_by(user_id=user.id, status='completed').count() == 2
 
 

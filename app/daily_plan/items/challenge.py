@@ -80,6 +80,14 @@ def build_challenge_item(user_id: int, db: Any) -> Optional[PlanItem]:
         except Exception:
             logger.exception("challenge_item user=%s lesson resolution failed", user_id)
             lesson_id = None
+    from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+    from app.curriculum.models import Lessons
+
+    locale = user_locale(user_id, db)
+    if locale != 'ru':
+        lesson = db.session.get(Lessons, lesson_id) if lesson_id is not None else None
+        if lesson is None or not lesson.module.is_published or not spine_lesson_available(lesson, locale):
+            return None
     if lesson_id is None and not is_completed:
         return None
 

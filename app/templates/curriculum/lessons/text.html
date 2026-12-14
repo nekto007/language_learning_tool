@@ -561,6 +561,7 @@ let hasScrolledToBottom = false;
 // visual state so users don't lose work.
 // =========================================================================
 const READING_LESSON_ID = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const READING_SAVED_STATE = {{ (progress.data | tojson) if (progress and progress.data) else '{}' }};
 // In-memory map: {questionIndex: {value, type, correct}}.
 const _readingAnswers = (READING_SAVED_STATE && READING_SAVED_STATE.reading_answers) || {};
@@ -791,7 +792,7 @@ async function _serverCheckReading(questionIndex, value) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + READING_LESSON_ID + '/check-item', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrf},
       body: JSON.stringify({index: questionIndex, answer: value}),
     });
     if (!r.ok) return null;
@@ -1146,7 +1147,7 @@ function initReadingProgress() {
         };
         const response = await window.LessonSave.request('/curriculum/api/lesson/' + READING_LESSON_ID + '/submit', {
           method: 'POST',
-          headers: {
+          headers: {'X-Lesson-Presentation': lessonPresentation,
             'Content-Type': 'application/json',
             'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
           },

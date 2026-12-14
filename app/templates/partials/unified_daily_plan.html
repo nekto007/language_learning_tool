@@ -255,6 +255,9 @@
 
   {% if u_blocked_module %}
     <section class="daily-plan__empty-state" aria-labelledby="blocked-module-heading" data-blocked-plan>
+      {% if u_blocked_module.get('locale_message') %}
+      <h2 class="h4" id="blocked-module-heading">{{ u_blocked_module.locale_message }}</h2>
+      {% else %}
       <h2 class="h4" id="blocked-module-heading">Следующие уроки пока недоступны</h2>
       <p class="daily-plan__empty">
         Модуль «{{ u_blocked_module.get('module_title') }}»{% if u_blocked_module.get('level_code') %} ({{ u_blocked_module.get('level_code') }}){% endif %}.
@@ -263,6 +266,7 @@
       <ul class="daily-plan__empty-reasons">
         {% for reason in u_blocked_module.get('reasons') %}<li>{{ reason }}</li>{% endfor %}
       </ul>
+      {% endif %}
       {% endif %}
       {% set blocked_next = namespace(item=none) %}
       {% set available_steps = u_required + u_optional if not u_required_total or u_required_settled or u_day_secured else u_required %}

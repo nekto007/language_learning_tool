@@ -658,7 +658,7 @@ def _sanitize_quiz_questions(cleaned_content: dict, lesson=None, *, shuffle_blan
     from app.api.native_content import _listening_spoken_prompt, _prompt, _safe_listening_prompt, media_url
 
     source_rows = []
-    if lesson_locale(lesson) == 'en' and lesson.type == 'listening_quiz' and shuffle_blanks:
+    if lesson_locale(lesson) != 'ru' and lesson.type == 'listening_quiz' and shuffle_blanks:
         content = canonical_lesson(lesson).content
         source_rows = content.get('questions') or content.get('exercises') or []
     for index, question in enumerate(cleaned_content['questions']):

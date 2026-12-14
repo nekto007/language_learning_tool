@@ -72,3 +72,31 @@ class TestInitBabel:
             # that the mechanism works by checking session
             with client.session_transaction() as session:
                 assert session.get('lang') == 'en'
+
+
+@pytest.mark.parametrize('tag, region, base', [
+    ('es-419', 'es_419', 'es'), ('pt-PT', 'pt_PT', 'pt_BR'),
+])
+def test_regional_catalog_falls_back_to_main_variant(app, tmp_path, tag, region, base):
+    from babel.messages.catalog import Catalog
+    from babel.messages.mofile import write_mo
+    from flask_babel import gettext
+    from app.utils.i18n import RegionalDomain
+
+    catalogues = [(region, {'Greeting': 'Regional'}), (base, {'Greeting': 'Base', 'Help': 'Inherited'})]
+    if region == 'pt_PT':
+        catalogues.append(('pt', {'Help': 'Generic Portuguese'}))
+    for directory, messages in catalogues:
+        catalog = Catalog(locale=directory)
+        for key, translation in messages.items():
+            catalog.add(key, translation)
+        output = tmp_path / directory / 'LC_MESSAGES' / 'messages.mo'
+        output.parent.mkdir(parents=True)
+        with output.open('wb') as stream:
+            write_mo(stream, catalog)
+
+    with app.app_context(), app.test_request_context('/?lang=' + tag):
+        RegionalDomain(translation_directories=[str(tmp_path)]).as_default()
+        assert get_locale() == region
+        assert gettext('Greeting') == 'Regional'
+        assert gettext('Help') == 'Inherited'

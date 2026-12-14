@@ -135,6 +135,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const totalItems = {{ items | length }};
 const MAX_ATTEMPTS = 3;
 const PAGE_SIZE = {{ afb_page_size }};
@@ -356,7 +357,7 @@ async function _serverCheck(idx, value, isFinalTry) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: idx, answer: value, final: isFinalTry }),
     });
     return r.ok ? await r.json() : null;
@@ -467,7 +468,7 @@ async function _submitFinal() {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const resp = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ answers: answers, lesson_type: 'audio_fill_blank', replay_count: replayCount }),
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);

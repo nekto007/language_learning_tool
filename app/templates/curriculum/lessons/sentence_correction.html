@@ -191,6 +191,7 @@
 
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
+const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
 const hasItems = {{ 'true' if items else 'false' }};
 const hasOptions = {{ 'true' if options else 'false' }};
 let selectedOption = null;
@@ -271,7 +272,7 @@ async function submitCorrection() {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const resp = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
-      headers: {
+      headers: {'X-Lesson-Presentation': lessonPresentation,
         'Content-Type': 'application/json',
         'X-CSRFToken': csrfToken,
       },
@@ -418,7 +419,7 @@ async function _serverCheck(idx, value, isFinalTry) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({index: idx, answer: value, final: isFinalTry}),
     });
     return r.ok ? await r.json() : null;
@@ -651,7 +652,7 @@ async function _scSubmit() {
   try {
     const resp = await window.LessonSave.request('/curriculum/api/lesson/' + lessonId + '/submit', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
+      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({answers: answers, lesson_type: 'sentence_correction'}),
     });
     if (resp.ok) data = await resp.json();

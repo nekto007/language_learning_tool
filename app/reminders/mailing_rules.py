@@ -88,6 +88,13 @@ def enqueue_rule(key: str, now: datetime) -> None:
             continue
         if not eligible_channels(user, link, channel):
             continue
+        if key == LESSON_UNFINISHED and user.explanation_locale != 'ru':
+            from app.curriculum.explanation_settings import lesson_available
+            from app.curriculum.models import Lessons
+
+            lesson = db.session.get(Lessons, activity.lesson_id) if activity.lesson_id else None
+            if lesson is None or not lesson_available(lesson, user.explanation_locale):
+                continue
         user = lock_user(user_id)
         if user is None or not user.active:
             db.session.rollback()

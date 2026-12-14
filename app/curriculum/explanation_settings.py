@@ -1,28 +1,128 @@
 """Learner language preferences and the optional B1 transition."""
 
+from typing import Any
+
+from flask import has_request_context, request
+
 from app.auth.models import User
 from app.curriculum.localizations import BASE_LOCALE, localized_lesson_content
 from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonAttempt, LessonLocalization, Lessons, Module
 from app.utils.db import db
+from app.utils.i18n import CATALOGS
+from app.utils.request_cache import request_memoize
 
 ENGLISH = 'en'
 
 
-def locale_choices():
-    extra = ExplanationLocale.query.filter_by(enabled=True, fallback_locale=BASE_LOCALE).order_by(
-        ExplanationLocale.code
+STARTER_LESSONS = 24
+STARTER_MODULES = {1, 2, 3, 4}
+
+
+def _profile_locale(user: User | None) -> str:
+    code = getattr(user, 'explanation_locale', None)
+    return code if isinstance(code, str) and code in CATALOGS else BASE_LOCALE
+
+
+def learner_locale(user: User | None) -> str:
+    code = _profile_locale(user)
+    if code not in {BASE_LOCALE, ENGLISH} and has_request_context() and (
+        (request.blueprint or '').startswith('api_native_') or request.path.startswith('/api/native/')
+    ):
+        # Released mobile players still expect Russian fields and examples.
+        return BASE_LOCALE
+    return code
+
+
+def user_locale(user_id: int, database: Any) -> str:
+    return _profile_locale(database.session.get(User, user_id))
+
+
+def russian_fallback_allowed(level: CEFRLevel | None, code: str) -> bool:
+    return code == ENGLISH and (level is None or level.code != 'A0')
+
+
+def _level_content(level_id: int, code: str) -> tuple[int, int, set[int]]:
+    modules = Module.query.filter_by(level_id=level_id, is_published=True).order_by(Module.number).all()
+    lessons = [lesson for module in modules for lesson in module.lessons]
+    translated = sum(localized_lesson_content(lesson, code, require_enabled=False) is not None
+                     for lesson in lessons)
+    return translated, len(lessons), {module.number for module in modules if module.lessons}
+
+
+def starter_readiness(code: str, level: CEFRLevel | None = None) -> tuple[int, bool]:
+    level = level or CEFRLevel.query.filter_by(code='A0').first()
+    if level is None:
+        return 0, False
+    translated, total, modules = _level_content(level.id, code)
+    return translated, translated == total == STARTER_LESSONS and modules == STARTER_MODULES
+
+
+@request_memoize(lambda level, code: (getattr(level, 'id', None), code))
+def level_available(level: CEFRLevel | None, code: str) -> bool:
+    if code == BASE_LOCALE or russian_fallback_allowed(level, code):
+        return True
+    if level is None:
+        return False
+    language = db.session.get(ExplanationLocale, code)
+    if not language or not language.enabled:
+        return False
+    if language.base_locale:
+        base = db.session.get(ExplanationLocale, language.base_locale)
+        if not base or not base.enabled:
+            return False
+    if level.code == 'A0':
+        return starter_readiness(code, level)[1]
+    translated, total, _modules = _level_content(level.id, code)
+    return 0 < translated == total
+
+
+def lesson_available(lesson: Lessons, code: str) -> bool:
+    if code == BASE_LOCALE:
+        return True
+    level = getattr(lesson.module, 'level', None)
+    return russian_fallback_allowed(level, code) or (
+        level is not None and level_available(level, code)
+        and localized_lesson_content(lesson, code) is not None
     )
-    return [(BASE_LOCALE, 'Русский'), *((item.code, item.name) for item in extra if item.code != BASE_LOCALE)]
 
 
-def lock_locale(code):
+def spine_lesson_available(lesson: Lessons, code: str) -> bool:
+    """Only lessons available in the learner's language can be plan steps."""
+    return lesson_available(lesson, code) and (
+        code != ENGLISH or localized_lesson_content(lesson, code) is not None
+    )
+
+
+def opening_blocker(language: ExplanationLocale, ready: bool) -> str | None:
+    if language.code not in CATALOGS:
+        return 'Сначала добавьте поддержку этого языка на сайте.'
+    if language.base_locale:
+        base = db.session.get(ExplanationLocale, language.base_locale)
+        if not base or not base.enabled:
+            return 'Сначала откройте основной вариант языка для учеников.'
+    if not ready and language.fallback_locale != BASE_LOCALE:
+        return 'Сначала опубликуйте переводы всех 24 уроков A0.'
+    return None
+
+
+def locale_choices() -> list[tuple[str, str]]:
+    enabled = {item.code: item for item in ExplanationLocale.query.filter_by(enabled=True)}
+    return [(BASE_LOCALE, 'Русский'), *(
+        (code, language.name) for code in CATALOGS
+        if code != BASE_LOCALE and (language := enabled.get(code))
+        and starter_readiness(code)[1] and not opening_blocker(language, True)
+    )]
+
+
+def lock_locale(code: str, *, require_a0: bool = True) -> None:
     if code == BASE_LOCALE:
         return
-    if not isinstance(code, str) or len(code) > 24 or not (
-        ExplanationLocale.query.filter_by(code=code, enabled=True, fallback_locale=BASE_LOCALE)
-        .populate_existing().with_for_update().one_or_none()
-    ):
-        raise ValueError('Этот язык объяснений недоступен.')
+    if isinstance(code, str) and code in CATALOGS:
+        language = (ExplanationLocale.query.filter_by(code=code, enabled=True)
+                    .populate_existing().with_for_update().one_or_none())
+        if language and not opening_blocker(language, True) and (not require_a0 or starter_readiness(code)[1]):
+            return
+    raise ValueError('Этот язык объяснений недоступен.')
 
 
 def set_locale(user_id, code):
@@ -65,7 +165,7 @@ def answer_offer(user_id, module_id, accepted):
 
     if type(module_id) is not int or type(accepted) is not bool:
         raise ValueError('Укажите модуль и ответ на предложение.')
-    lock_locale(ENGLISH)
+    lock_locale(ENGLISH, require_a0=False)
     user = User.query.filter_by(id=user_id).populate_existing().with_for_update().one()
     module = db.session.get(Module, module_id)
     if not module_is_visible(module, user):

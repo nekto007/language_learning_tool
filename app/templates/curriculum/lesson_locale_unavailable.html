@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}{{ message }}{% endblock %}
+{% block content %}
+<section class="container py-4">
+  <h1 class="h3">{{ message }}</h1>
+  <form method="post" action="{{ url_for('study.settings') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p>{{ switch_message }}</p>
+    {% for code, name in alternatives %}
+      <button class="btn btn-outline-primary" type="submit" name="explanation_locale" value="{{ code }}">{{ name }}</button>
+    {% endfor %}
+  </form>
+</section>
+{% endblock %}

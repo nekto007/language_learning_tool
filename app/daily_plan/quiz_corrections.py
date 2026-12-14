@@ -50,6 +50,9 @@ def pending_quiz_corrections(user_id: int, db: Any) -> list[PendingQuizCorrectio
     from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
     from app.curriculum.progression import user_course_floor
 
+    from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+
+    locale = user_locale(user_id, db)
     floor = user_course_floor(user_id, db)
     rows = (db.session.query(LessonProgress)
             .join(Lessons, Lessons.id == LessonProgress.lesson_id)
@@ -60,7 +63,7 @@ def pending_quiz_corrections(user_id: int, db: Any) -> list[PendingQuizCorrectio
                     Module.is_published, floor.includes())
             .order_by(CEFRLevel.order, Module.number, Lessons.number, Lessons.id).all())
     return [PendingQuizCorrection(progress=row, lesson=row.lesson, state=correction_state(row))
-            for row in rows if is_pending_correction(row)]
+            for row in rows if is_pending_correction(row) and spine_lesson_available(row.lesson, locale)]
 
 
 def _spine_key(lesson: Any) -> tuple[int, int, int, int]:
@@ -93,7 +96,10 @@ def _attempt_day(user_id: int, state: dict[str, Any], db: Any):
         return get_user_local_date(user_id, db) - timedelta(days=1)
 
 
-def _phase_item(pending: PendingQuizCorrection, section: str, *, first_round: bool) -> dict[str, Any]:
+def _phase_item(pending: PendingQuizCorrection, section: str, *, first_round: bool, locale: str) -> dict[str, Any]:
+    from flask_babel import gettext
+    from app.api.native_lessons import lesson_revision
+    from app.curriculum.localizations import learner_lesson, pinned_lesson
     from app.daily_plan.linear.context import LinearSlotKind, build_slot_url
 
     lesson, state = pending.lesson, pending.state
@@ -109,23 +115,28 @@ def _phase_item(pending: PendingQuizCorrection, section: str, *, first_round: bo
         except ValueError:
             content = None
     revision = hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    if locale != 'ru' or state.get('explanation_locale'):
+        issued = pinned_lesson(lesson, state)
+        revision = lesson_revision(issued) if issued else None
     changed = bool(state.get('revision') and state['revision'] != revision)
+    displayed = learner_lesson(lesson, locale) or lesson
     return {
         'id': (f'curriculum:lesson:{lesson.id}:first:{state["attempt_id"]}' if first_round
                else f'curriculum:lesson:{lesson.id}'),
         'section': section, 'kind': 'curriculum', 'lesson_type': lesson.type,
-        'title': (lesson.title if first_round else f'Повторить обновлённое задание: {lesson.title}'
-                  if changed else f'Работа над ошибками: {lesson.title}'),
-        'subtitle': (f'Первый круг завершён{score_label}' if first_round else
-                     'Материал изменился; начни актуальную попытку' if changed else
-                     f'Разбери и исправь ответы: {count}'),
+        'title': (displayed.title if first_round else
+                  gettext('Повторить обновлённое задание: %(title)s', title=displayed.title) if changed else
+                  gettext('Работа над ошибками: %(title)s', title=displayed.title)),
+        'subtitle': (gettext('Первый круг завершён') + score_label if first_round else
+                     gettext('Материал изменился; начни актуальную попытку') if changed else
+                     gettext('Разбери и исправь ответы: %(count)s', count=count)),
         'eta_minutes': 0 if first_round else max(2, min(count, 10)),
         'completed': first_round, 'completion_signal': 'lesson_completed',
         'url': None if first_round else build_slot_url(
             f'/learn/{lesson.id}/?quiz_phase=correction', LinearSlotKind.CURRICULUM),
         'data': {'lesson_id': lesson.id, 'lesson_number': lesson.number,
                  'module_id': lesson.module_id, 'module_number': getattr(module, 'number', None),
-                 'module_title': getattr(module, 'title', None), 'level_code': getattr(level, 'code', None),
+                 'module_title': getattr(module, 'title', None) if locale == 'ru' else None, 'level_code': getattr(level, 'code', None),
                  'quiz_phase': 'first_round' if first_round else 'correction',
                  'quiz_attempt_id': state['attempt_id'], 'pending_count': count,
                  'quiz_material_changed': changed,
@@ -151,6 +162,9 @@ def reconcile_quiz_corrections(
     # Only the earliest phase can legitimately be active. Legacy/concurrent
     # later states stay behind it and become visible when it is resolved.
     phase = pending[0]
+    from app.curriculum.explanation_settings import user_locale
+
+    locale = user_locale(user_id, db)
     lesson_id = phase.lesson.id
     groups = [deepcopy(required), deepcopy(optional)]
     located = [(group, index) for group, items in enumerate(groups) for index, item in enumerate(items)
@@ -173,7 +187,7 @@ def reconcile_quiz_corrections(
     items = groups[group_index]
     prior_day = _attempt_day(user_id, phase.state, db) < get_user_local_date(user_id, db)
     section = 'required' if group_index == 0 else 'optional'
-    correction = _phase_item(phase, section, first_round=False)
+    correction = _phase_item(phase, section, first_round=False, locale=locale)
     if prior_day:
         # A new day's independent quotas are new work, not another cooldown.
         groups[group_index] = [correction, *items]
@@ -185,7 +199,7 @@ def reconcile_quiz_corrections(
         independent = [item for item in after if item.get('kind') in ('srs', 'reading')]
         after = [item for item in after if item.get('kind') not in ('srs', 'reading')]
         before.extend(independent)
-        before.insert(min(origin_index, len(before)), _phase_item(phase, section, first_round=True))
+        before.insert(min(origin_index, len(before)), _phase_item(phase, section, first_round=True, locale=locale))
         groups[group_index] = [*before, correction, *after]
 
     for items in groups:
