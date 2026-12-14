@@ -37,7 +37,7 @@ def _saved_sentence_score(lesson: Lessons) -> float | None:
     return progress.last_score if progress.last_score is not None else progress.score
 
 
-def render_practice(lesson: Lessons) -> Response:
+def render_practice(lesson: Lessons, *, resume_correction: bool = False) -> Response:
     from app.curriculum.path_view import LESSON_TYPE_ICONS
     from app.curriculum.service import current_course_lesson, get_next_lesson
 
@@ -46,7 +46,7 @@ def render_practice(lesson: Lessons) -> Response:
     back = url_for('learn.learn_index')
     if course and module and module.level:
         back = url_for('learn.learn_by_module', level_code=module.level.code.lower(), module_number=module.number)
-    if lesson.type == 'collocation_matching':
+    if lesson.type == 'collocation_matching' and not resume_correction:
         from app.curriculum.collocation_round import supports_grouped_page
 
         if supports_grouped_page(lesson, course):

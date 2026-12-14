@@ -9,8 +9,6 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-import hashlib
-import json
 from typing import Any
 
 
@@ -19,6 +17,7 @@ class PendingQuizCorrection:
     progress: Any
     lesson: Any
     state: dict[str, Any]
+    issued_lesson: Any = None
 
 
 def correction_state(progress: Any) -> dict[str, Any] | None:
@@ -46,24 +45,53 @@ def is_completed_correction(progress: Any) -> bool:
                 and getattr(progress, 'status', None) == 'completed')
 
 
-def pending_quiz_corrections(user_id: int, db: Any) -> list[PendingQuizCorrection]:
-    from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-    from app.curriculum.progression import user_course_floor
+def issued_correction_lesson(lesson: Any, progress: Any) -> Any:
+    """Resolve the exact presentation of the learner's unfinished attempt."""
+    from app.api.native_lessons import NativeLessonError, lesson_revision
+    from app.curriculum.localizations import pinned_lesson
 
+    if not is_pending_correction(progress):
+        return None
+    state = correction_state(progress)
+    if not state.get('pending_ids') or not state.get('revision'):
+        return None
+    issued = pinned_lesson(lesson, state)
+    if issued is None:
+        return None
+    try:
+        return issued if lesson_revision(issued) == state['revision'] else None
+    except NativeLessonError:
+        return None
+
+
+def pending_quiz_corrections(
+    user_id: int, db: Any, *, issued_only: bool = False,
+) -> list[PendingQuizCorrection]:
+    from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+    from app.curriculum.progression import CourseProgression
     from app.curriculum.explanation_settings import spine_lesson_available, user_locale
 
     locale = user_locale(user_id, db)
-    floor = user_course_floor(user_id, db)
+    progression = CourseProgression(user_id, db)
     rows = (db.session.query(LessonProgress)
             .join(Lessons, Lessons.id == LessonProgress.lesson_id)
             .join(Module, Module.id == Lessons.module_id)
             .join(CEFRLevel, CEFRLevel.id == Module.level_id)
             .filter(LessonProgress.user_id == user_id,
                     LessonProgress.status == 'in_progress', Lessons.type != 'final_test',
-                    Module.is_published, floor.includes())
+                    Module.is_published, progression.floor.includes())
             .order_by(CEFRLevel.order, Module.number, Lessons.number, Lessons.id).all())
-    return [PendingQuizCorrection(progress=row, lesson=row.lesson, state=correction_state(row))
-            for row in rows if is_pending_correction(row) and spine_lesson_available(row.lesson, locale)]
+    pending = []
+    for row in rows:
+        if not is_pending_correction(row):
+            continue
+        if not issued_only and spine_lesson_available(row.lesson, locale):
+            pending.append(PendingQuizCorrection(row, row.lesson, correction_state(row)))
+            continue
+        issued = issued_correction_lesson(row.lesson, row)
+        if issued is not None and progression.allows(row.lesson.module):
+            pending.append(PendingQuizCorrection(row, row.lesson, correction_state(row), issued))
+    return pending
 
 
 def _spine_key(lesson: Any) -> tuple[int, int, int, int]:
@@ -98,8 +126,7 @@ def _attempt_day(user_id: int, state: dict[str, Any], db: Any):
 
 def _phase_item(pending: PendingQuizCorrection, section: str, *, first_round: bool, locale: str) -> dict[str, Any]:
     from flask_babel import gettext
-    from app.api.native_lessons import lesson_revision
-    from app.curriculum.localizations import learner_lesson, pinned_lesson
+    from app.curriculum.localizations import learner_lesson
     from app.daily_plan.linear.context import LinearSlotKind, build_slot_url
 
     lesson, state = pending.lesson, pending.state
@@ -108,18 +135,11 @@ def _phase_item(pending: PendingQuizCorrection, section: str, *, first_round: bo
     score = state.get('first_score')
     score_label = f' · {score:g}%' if isinstance(score, (int, float)) and not isinstance(score, bool) else ''
     count = len(state.get('pending_ids') or [])
-    content = lesson.content
-    if isinstance(content, str):
-        try:
-            content = json.loads(content)
-        except ValueError:
-            content = None
-    revision = hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-    if locale != 'ru' or state.get('explanation_locale'):
-        issued = pinned_lesson(lesson, state)
-        revision = lesson_revision(issued) if issued else None
-    changed = bool(state.get('revision') and state['revision'] != revision)
-    displayed = learner_lesson(lesson, locale) or lesson
+    issued = pending.issued_lesson
+    if issued is None:
+        issued = issued_correction_lesson(lesson, pending.progress)
+    changed = bool(state.get('revision') and issued is None)
+    displayed = issued if issued is not None else (learner_lesson(lesson, locale) or lesson)
     return {
         'id': (f'curriculum:lesson:{lesson.id}:first:{state["attempt_id"]}' if first_round
                else f'curriculum:lesson:{lesson.id}'),
@@ -146,6 +166,7 @@ def _phase_item(pending: PendingQuizCorrection, section: str, *, first_round: bo
 
 def reconcile_quiz_corrections(
     user_id: int, db: Any, required: list[dict[str, Any]], optional: list[dict[str, Any]],
+    *, issued_only: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Place one correction after today's independent work and before lesson N+1.
 
@@ -156,7 +177,10 @@ def reconcile_quiz_corrections(
     from app.curriculum.models import Lessons
     from app.utils.time_utils import get_user_local_date
 
-    pending = pending_quiz_corrections(user_id, db)
+    if issued_only:
+        pending = pending_quiz_corrections(user_id, db, issued_only=True)
+    else:
+        pending = pending_quiz_corrections(user_id, db)
     if not pending:
         return required, optional
     # Only the earliest phase can legitimately be active. Legacy/concurrent

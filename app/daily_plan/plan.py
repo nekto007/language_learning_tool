@@ -641,10 +641,9 @@ def get_daily_plan(
 
     from app.daily_plan.quiz_corrections import reconcile_quiz_corrections
 
-    if not spine_blocked:
-        required_dicts, optional_dicts = reconcile_quiz_corrections(
-            user_id, session, required_dicts, optional_dicts,
-        )
+    required_dicts, optional_dicts = reconcile_quiz_corrections(
+        user_id, session, required_dicts, optional_dicts, issued_only=spine_blocked,
+    )
 
     # ETA from the reconciled list — carried/completed slots cost 0 minutes.
     total_estimated_minutes = sum(

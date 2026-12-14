@@ -134,7 +134,7 @@ def legacy_help_context(lesson: Any, fresh: bool) -> str:
 
 def _legacy_round(lesson: Any, token: Any, *, create: bool) -> Any:
     from app.api.native_lessons import lesson_revision
-    from app.curriculum.localizations import learner_lesson
+    from app.curriculum.localizations import lesson_locale, pinned_lesson, presentation_claims
     from app.curriculum.services.progress_service import _lock_lesson_progress_writer
     from app.curriculum.web_practice_round import WebPracticeRound
     from app.utils.db import db
@@ -147,8 +147,10 @@ def _legacy_round(lesson: Any, token: Any, *, create: bool) -> Any:
         return None
     if not isinstance(identity, dict) or identity.get('lesson') != lesson.id or identity.get('user') != current_user.id:
         return None
-    lesson = learner_lesson(_lock_lesson_progress_writer(current_user.id, lesson.id))
-    if identity.get('revision') != lesson_revision(lesson):
+    claims = presentation_claims(lesson)
+    source = _lock_lesson_progress_writer(current_user.id, lesson.id, locale=lesson_locale(lesson))
+    lesson = pinned_lesson(source, claims)
+    if lesson is None or identity.get('revision') != lesson_revision(lesson):
         return None
     row = WebPracticeRound.query.filter_by(
         id=identity['id'], user_id=current_user.id, lesson_id=lesson.id, revision=identity['revision'],
@@ -164,10 +166,15 @@ def _legacy_round(lesson: Any, token: Any, *, create: bool) -> Any:
 
 def open_legacy_help(lesson: Any, index: int, token: Any) -> dict[str, Any]:
     from app.api.native_lessons import NativeLessonError
+    from app.curriculum.localizations import pinned_lesson, presentation_claims
     from app.curriculum.models import Lessons
     from app.utils.db import db
 
-    lesson = Lessons.query.filter_by(id=lesson.id).populate_existing().with_for_update(read=True).one()
+    claims = presentation_claims(lesson)
+    source = Lessons.query.filter_by(id=lesson.id).populate_existing().with_for_update(read=True).one()
+    lesson = pinned_lesson(source, claims)
+    if lesson is None:
+        raise NativeLessonError('lesson_changed', 409)
     rows = help_rows(lesson)
     if type(index) is not int or not 0 <= index < len(rows):
         raise NativeLessonError('invalid_input')

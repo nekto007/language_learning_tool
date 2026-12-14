@@ -5,9 +5,13 @@ import json
 import re
 from copy import deepcopy
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from app.curriculum.answer_keys import binding_matches
 from app.curriculum.content_fields import ANSWER_MIRRORS, INTERNAL, LOCALIZABLE, ROW_ANCHORS
+
+if TYPE_CHECKING:
+    from app.curriculum.models import ExplanationLocale, LessonLocalization, Lessons
 
 BASE_LOCALE = 'ru'
 LOCALE_PATTERN = re.compile(r'[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?\Z')
@@ -197,25 +201,55 @@ def translations_match(rows, translations, *, complete):
     return provided <= expected and (not complete or provided == expected)
 
 
+def _current_source_rows(lesson: 'Lessons') -> list[dict] | None:
+    rows = source_rows(lesson)
+    if rows is None or not lesson.source_revision or lesson.source_revision != source_revision(lesson, rows=rows):
+        return None
+    return rows
+
+
+def _matches_published_translation(
+    lesson: 'Lessons', item: 'LessonLocalization | None', rows: list[dict] | None,
+) -> bool:
+    return (
+        item is not None and item.status == 'published' and item.base_locale is None
+        and item.source_revision == lesson.source_revision
+        and translations_match(rows, item.translations, complete=True)
+    )
+
+
 def published_translation(lesson, locale, rows):
     """Return a complete current base translation, independent of its visibility."""
     from app.curriculum.models import LessonLocalization
     from app.utils.db import db
 
     item = db.session.get(LessonLocalization, (lesson.id, locale))
-    if (item is not None and item.status == 'published' and item.base_locale is None
-            and item.source_revision == lesson.source_revision
-            and translations_match(rows, item.translations, complete=True)):
-        return item
-    return None
+    return item if _matches_published_translation(lesson, item, rows) else None
 
 
-def localized_lesson_content(lesson, locale, *, require_enabled: bool = True):
-    """Return one complete presentation, or None when a locale is unavailable."""
-    if locale == BASE_LOCALE:
-        return LessonPresentation(lesson.title, lesson.description, lesson.content)
+def count_current_translations(lessons: list['Lessons'], base_locale: str) -> int:
+    """Check published base translations in bulk, without building lesson presentations."""
+    from app.curriculum.models import LessonLocalization
 
-    from app.curriculum.models import ExplanationLocale, LessonLocalization
+    if not lessons:
+        return 0
+    translations = LessonLocalization.query.filter(
+        LessonLocalization.lesson_id.in_([lesson.id for lesson in lessons]),
+        LessonLocalization.locale == base_locale,
+        LessonLocalization.status == 'published',
+    )
+    by_lesson = {item.lesson_id: item for item in translations}
+    return sum(
+        item.source_revision == lesson.source_revision
+        and _matches_published_translation(lesson, item, _current_source_rows(lesson))
+        for lesson in lessons if (item := by_lesson.get(lesson.id)) is not None
+    )
+
+
+def _translation_source(
+    lesson: 'Lessons', locale: str, *, require_enabled: bool = True,
+) -> 'tuple[ExplanationLocale, list[dict], LessonLocalization] | None':
+    from app.curriculum.models import ExplanationLocale
     from app.utils.db import db
 
     if not lesson.content_keys or not locale:
@@ -223,12 +257,29 @@ def localized_lesson_content(lesson, locale, *, require_enabled: bool = True):
     language = db.session.get(ExplanationLocale, locale)
     if language is None or (require_enabled and not language.enabled):
         return None
-    rows = source_rows(lesson)
-    if rows is None or not lesson.source_revision or lesson.source_revision != source_revision(lesson, rows=rows):
+    rows = _current_source_rows(lesson)
+    if rows is None:
         return None
     base = published_translation(lesson, language.base_locale or locale, rows)
-    if base is None:
+    return (language, rows, base) if base is not None else None
+
+
+def has_current_translation(lesson: 'Lessons', locale: str) -> bool:
+    return locale == BASE_LOCALE or _translation_source(lesson, locale) is not None
+
+
+def localized_lesson_content(lesson, locale, *, require_enabled: bool = True):
+    """Return one complete presentation, or None when a locale is unavailable."""
+    if locale == BASE_LOCALE:
+        return LessonPresentation(lesson.title, lesson.description, lesson.content)
+
+    from app.curriculum.models import LessonLocalization
+    from app.utils.db import db
+
+    source = _translation_source(lesson, locale, require_enabled=require_enabled)
+    if source is None:
         return None
+    language, rows, base = source
     overrides = {}
     if language.base_locale:
         regional = db.session.get(LessonLocalization, (lesson.id, locale))

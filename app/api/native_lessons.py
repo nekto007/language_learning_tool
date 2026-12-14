@@ -191,15 +191,19 @@ def require_visible_native_lesson(view):
     return wrapped
 
 
-def _lesson_and_progress(lesson_id: int, *, locale: str | None = None) -> tuple['Lessons', 'LessonProgress | None']:
+def _lesson_and_progress(
+    lesson_id: int, *, locale: str | None = None, correction_attempt: str | None = None,
+) -> tuple['Lessons', 'LessonProgress | None']:
     from app.api.quiz_corrections import pending_state
     from app.curriculum.explanation_settings import LEGACY_NATIVE_LOCALES, is_native_lesson_request
     from app.curriculum.models import LessonProgress
     from app.curriculum.security import check_lesson_access
 
     lesson = visible_native_lesson(lesson_id, refresh=True)
-    accessible = check_lesson_access(lesson_id) if locale is None else check_lesson_access(lesson_id, locale=locale)
-    if not accessible:
+    access_options = {'locale': locale} if locale is not None else {}
+    if correction_attempt is not None:
+        access_options['correction_attempt'] = correction_attempt
+    if not check_lesson_access(lesson_id, **access_options):
         raise NativeLessonError('lesson_locked', 403)
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).populate_existing().first()
     if is_native_lesson_request() and (correction := pending_state(progress)):
@@ -221,6 +225,8 @@ def session_lesson_and_progress(
         if locale not in LEGACY_NATIVE_LOCALES:
             raise NativeLessonError('access_denied', 403)
         return _lesson_and_progress(lesson_id)
+    if correction_attempt := sealed.get('correction_attempt'):
+        return _lesson_and_progress(lesson_id, locale=locale, correction_attempt=correction_attempt)
     if locale == learner_locale(current_user):
         return _lesson_and_progress(lesson_id)
     return _lesson_and_progress(lesson_id, locale=locale)
@@ -271,7 +277,7 @@ def _guard_plan(lesson_id):
 def guard_session_plan(lesson_id: int, sealed: dict) -> str:
     from app.curriculum.explanation_settings import is_native_lesson_request, issued_plan_locale
 
-    if is_native_lesson_request():
+    if is_native_lesson_request() or sealed.get('correction_attempt'):
         return _guard_plan(lesson_id)
     with issued_plan_locale(current_user.id, sealed.get('explanation_locale', 'ru')):
         return _guard_plan(lesson_id)
@@ -380,19 +386,32 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
     from app.curriculum.constants import QUIZ_FAMILY, is_objective_practice
     from app.grammar_lab.guided_learning import lesson_reference
     from app.curriculum.explanation_settings import english_offer
-    from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text, pinned_lesson, presentation_claims
+    from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text, presentation_claims
     from app.api.quiz_corrections import FLOW, eligible, pending_state, project_correction
+    from app.daily_plan.quiz_corrections import issued_correction_lesson
 
-    lesson, progress = _lesson_and_progress(lesson_id)
+    try:
+        lesson, progress = _lesson_and_progress(lesson_id)
+    except NativeLessonError as error:
+        if not deferred or error.code != 'lesson_locked':
+            raise
+        from app.curriculum.models import LessonProgress
+
+        progress = LessonProgress.query.filter_by(
+            user_id=current_user.id, lesson_id=lesson_id, status='in_progress',
+        ).first()
+        state = pending_state(progress)
+        if not state or not state.get('attempt_id'):
+            raise
+        lesson, progress = _lesson_and_progress(lesson_id, correction_attempt=state['attempt_id'])
     if final_exam_v1 and lesson.type != 'final_test':
         raise NativeLessonError('not_found', 404)
     if web_course and lesson.type != 'final_test' and not is_objective_practice(lesson):
         raise NativeLessonError('not_found', 404)
-    lesson = learner_lesson(lesson)
-    if correction_state := pending_state(progress):
-        candidate = pinned_lesson(lesson, correction_state)
-        if candidate is not None and correction_state['revision'] == lesson_revision(candidate):
-            lesson = candidate
+    issued_correction = issued_correction_lesson(lesson, progress)
+    lesson = issued_correction if issued_correction is not None else learner_lesson(lesson)
+    if lesson is None:
+        raise NativeLessonError('lesson_locked', 403)
     admin_preview = getattr(current_user, 'is_admin', False) and not lesson.module.is_published
     lesson._native_challenge = not (web_course or admin_preview) and _guard_plan(lesson_id) == "challenge"
     questions = project_questions(lesson)
@@ -412,6 +431,8 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
         sealed['quiz_flow'] = FLOW
         sealed['quiz_phase'] = 'first'
         payload['quiz_phase'] = 'first'
+        if deferred and issued_correction is not None:
+            sealed['correction_attempt'] = pending_state(progress)['attempt_id']
         correction = None if (deferred or weighted_client) and lesson.type in QUIZ_FAMILY else project_correction(lesson, progress, questions, content)
         if correction:
             payload.update(correction)

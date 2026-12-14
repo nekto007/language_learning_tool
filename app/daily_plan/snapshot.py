@@ -301,6 +301,7 @@ def overlay_completion(
 
     locale = user_locale(user_id, db)
     items_out: list[dict[str, Any]] = []
+    translation_gap = False
     for item in snapshot.get('items') or []:
         merged = dict(item)
         merged['section'] = 'required'
@@ -312,6 +313,8 @@ def overlay_completion(
             completed = _is_item_completed(user_id, merged, db)
         if locale != 'ru':
             if merged['kind'] == 'curriculum':
+                if translation_gap and not completed:
+                    continue
                 data = merged.get('data') or {}
                 try:
                     lesson_id = int(data['lesson_id'])
@@ -325,6 +328,10 @@ def overlay_completion(
                     merged['data'] = {key: value for key, value in data.items()
                                       if key != 'module_title' and not key.startswith('weak_topic_')}
                 elif not completed:
+                    # Missing or unpublished lessons also disappear from the live spine.
+                    # A published lesson missing its translation is still a prerequisite.
+                    if lesson is not None and lesson.module is not None and lesson.module.is_published:
+                        translation_gap = True
                     continue
             elif not completed and (merged['kind'] != 'srs' or merged['id'] == 'srs:deck_quiz'):
                 continue

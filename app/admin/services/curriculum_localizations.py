@@ -180,7 +180,6 @@ def set_translation_status(lesson, locale, revision, translation_version, status
         from bleach import clean
 
         from app.curriculum.localizations import _at, assemble_presentation
-        from app.utils.normalization import normalize_quiz_answer
 
         document = assemble_presentation(
             lesson, rows, base.translations if language.base_locale else item.translations,
@@ -188,10 +187,11 @@ def set_translation_status(lesson, locale, revision, translation_version, status
         )
         for choice in lesson.content_keys['choices']:
             options = _at(document.content, choice['path'])['options']
-            labels = [normalize('NFKC', unescape(clean(label, tags=[], strip=True))).strip().casefold()
-                      for label in options]
-            keys = [normalize_quiz_answer(label) or label for label in labels]
-            if len(set(keys)) != len(options):
+            labels = {
+                ' '.join(normalize('NFC', unescape(clean(label, tags=[], strip=True))).split())
+                for label in options
+            }
+            if len(labels) != len(options):
                 raise ValueError(f'В задании {choice["key"]} совпадают варианты ответа. Различите их перед публикацией.')
     now = datetime.now(UTC)
     item.status = status
