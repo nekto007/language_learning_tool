@@ -115,14 +115,15 @@ def _plan_lesson(
     problem = translation_publication_problem(lesson, rows, values, base.values if base else None) if publish else None
     if problem:
         reasons.append(problem)
-        if current_matches and current.status == 'published':
-            return replace(plan, reasons=tuple(reasons + ['Текущий опубликованный перевод сохранён.']))
         status = 'draft'
 
     if (current_matches and current.values == values and (status == 'draft' or current.status == status)
             or not matched and uploaded.fields
             or not base and not values):
         return replace(plan, reasons=tuple(reasons))
+
+    if status == 'draft' and current is not None and current.status == 'published':
+        return replace(plan, reasons=(*reasons, 'У урока уже есть опубликованный перевод. Черновик не сохранён.'))
 
     candidate = TranslationState(revision, plan.old_version + 1, values, status, base_locale, base_version)
     return replace(plan, result='update' if current else 'new', reasons=tuple(reasons), candidate=candidate)
@@ -137,9 +138,10 @@ def plan_translation_batch(modules: list[TranslationModule], *, publish: bool, l
     coordinates = {(entry.code[:2], int(entry.code[3:])) for entry in modules}
     module_query = db.session.query(Module, CEFRLevel.code).join(CEFRLevel).filter(
         Module.curriculum_version == 2, tuple_(CEFRLevel.code, Module.number).in_(coordinates),
-    ).order_by(Module.id).populate_existing()
+    ).order_by(Module.number, Module.id).populate_existing()
     if lock:
         # Match the order of the single-module editor: locales, modules, lessons.
+        # Within the module query, match the course publication lock order.
         locales = locales.with_for_update()
         module_query = module_query.with_for_update(of=Module)
     registry = {locale.code: locale for locale in locales}

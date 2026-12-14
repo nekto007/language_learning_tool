@@ -11,12 +11,13 @@ import pytest
 from bs4 import BeautifulSoup
 from flask import g
 from flask.testing import FlaskClient
+from sqlalchemy import event
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.test import TestResponse
 
 from app.admin.audit import AdminAuditLog, CourseTranslationAudit
 from app.admin.services import curriculum_translation_batch
-from app.admin.services.curriculum_translation_archive import MAX_UPLOAD
+from app.admin.services.curriculum_translation_archive import MAX_UPLOAD, read_translation_package
 from app.curriculum.localizations import localized_lesson_content
 from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonLocalization, Lessons, Module
 
@@ -213,6 +214,81 @@ def test_draft_package_with_regional_base_can_be_published_later(admin_client, a
     preview = _form(admin_client, package)
     result = _form(admin_client, package, token=_token(preview))
     assert len(_rows(result, '[data-batch-saved=published]')) == 48
+
+
+def test_draft_batch_preserves_published_base_and_regional_translations(admin_client, db_session, a0_files) -> None:
+    base_file = 'es-ES/A0.01_module-1-es-ES.json'
+    region_file = 'es-419/A0.01_module-1-es-419.json'
+    original = _zip({name: a0_files[name] for name in (base_file, region_file)})
+    preview = _form(admin_client, original)
+    assert len(_rows(_form(admin_client, original, token=_token(preview)), '[data-batch-saved=published]')) == 12
+
+    locales = ('es-ES', 'es-419')
+    for locale in locales:
+        db_session.get(ExplanationLocale, locale).enabled = True
+    db_session.commit()
+    module = Module.query.filter_by(curriculum_version=2, number=1).one()
+    lesson = Lessons.query.filter_by(module_id=module.id, number=1).one()
+    before = {locale: localized_lesson_content(lesson, locale) for locale in locales}
+    assert all(before.values()) and before['es-ES'] != before['es-419']
+    versions = {locale: db_session.get(LessonLocalization, (lesson.id, locale)).translation_version
+                for locale in locales}
+
+    french_file = 'fr-FR/A0.01_module-1-fr-FR.json'
+    files = {french_file: a0_files[french_file]}
+    for name in (base_file, region_file):
+        edited = json.loads(a0_files[name])
+        edited['lessons'][0]['fields'][0]['translation'] = 'Texto cambiado en el borrador'
+        files[name] = json.dumps(edited).encode()
+    package = _zip(files)
+    preview = _form(admin_client, package, mode='draft')
+    conflicts = _rows(preview, '[data-batch-status=conflict]')
+    assert len(conflicts) == 2
+    assert all('У урока уже есть опубликованный перевод.' in row.text for row in conflicts)
+    assert len(_rows(preview, '[data-batch-status=same]')) == 10
+    result = _form(admin_client, package, mode='draft', token=_token(preview))
+    assert len(_rows(result, '[data-batch-status=conflict]')) == 2
+    assert len(_rows(result, '[data-batch-saved=draft]')) == 6
+    for locale in locales:
+        item = db_session.get(LessonLocalization, (lesson.id, locale))
+        assert item.status == 'published'
+        assert item.translation_version == versions[locale]
+        assert localized_lesson_content(lesson, locale) == before[locale]
+
+
+def test_batch_locks_modules_in_course_publication_order(db_session) -> None:
+    engine = db_session.get_bind()
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires PostgreSQL row locks.')
+    level = CEFRLevel(code='A0', name='Pre-A1', order=-1)
+    second = Module(level=level, number=2, title='Second', curriculum_version=2)
+    db_session.add(second)
+    db_session.flush()
+    first = Module(level=level, number=1, title='First', curriculum_version=2)
+    db_session.add(first)
+    db_session.flush()
+    assert second.id < first.id
+
+    with ZipFile(FIXTURE) as fixture:
+        package = _zip({
+            name: fixture.read(f'upload/{name}')
+            for name in ('fr-FR/A0.01_module-1-fr-FR.json', 'fr-FR/A0.02_module-2-fr-FR.json')
+        })
+    modules = read_translation_package(package, 'translations.zip')
+    statements = []
+
+    def record_lock(_conn, _cursor, statement: str, _parameters, _context, _executemany) -> None:
+        if 'FOR UPDATE OF modules' in statement:
+            statements.append(statement)
+
+    # Inspect the SQL sent to PostgreSQL, including the ORDER BY of the row locking query.
+    event.listen(engine, 'before_cursor_execute', record_lock)
+    try:
+        curriculum_translation_batch.plan_translation_batch(modules, publish=True, lock=True)
+    finally:
+        event.remove(engine, 'before_cursor_execute', record_lock)
+    [statement] = statements
+    assert 'ORDER BY modules.number, modules.id FOR UPDATE OF modules' in statement
 
 
 def test_single_json_uses_exported_coordinates_and_refreshes_a_stale_preview(admin_client, db_session, a0_files):
