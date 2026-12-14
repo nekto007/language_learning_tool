@@ -3,18 +3,18 @@
    Input: weekly_report (dict from _build_weekly_report) or None. #}
 {% if weekly_report is defined and weekly_report %}
 {% set wr = weekly_report %}
-<div class="dash-weekly-report" id="weekly-report-card" role="region" aria-label="Итоги прошлой недели" data-dismiss-key="{{ wr.dismiss_key }}">
+<div class="dash-weekly-report" id="weekly-report-card" role="region" aria-label="{{ _("Итоги прошлой недели")|forceescape }}" data-dismiss-key="{{ wr.dismiss_key }}">
     <div class="dash-weekly-report__header">
         <div class="dash-weekly-report__title">
-            <span aria-hidden="true">&#128197;</span> Итоги прошлой недели
+            <span aria-hidden="true">&#128197;</span> {{ _("Итоги прошлой недели") }}
             {% if wr.week_label %}<span class="dash-weekly-report__period">{{ wr.week_label }}</span>{% endif %}
         </div>
-        <button type="button" class="dash-weekly-report__close" aria-label="Закрыть" data-action="dismiss-weekly-report">&times;</button>
+        <button type="button" class="dash-weekly-report__close" aria-label="{{ _("Закрыть")|forceescape }}" data-action="dismiss-weekly-report">&times;</button>
     </div>
     <div class="dash-weekly-report__grid">
         <div class="dash-weekly-report__stat">
             <div class="dash-weekly-report__stat-value">{{ wr.words_reviewed }}</div>
-            <div class="dash-weekly-report__stat-label">слов повторено</div>
+            <div class="dash-weekly-report__stat-label">{{ _("слов повторено") }}</div>
             {% if wr.vs_prev_week.words_diff > 0 %}
             <div class="dash-weekly-report__diff dash-weekly-report__diff--up">+{{ wr.vs_prev_week.words_diff }}</div>
             {% elif wr.vs_prev_week.words_diff < 0 %}
@@ -23,7 +23,7 @@
         </div>
         <div class="dash-weekly-report__stat">
             <div class="dash-weekly-report__stat-value">{{ wr.lessons_completed }}</div>
-            <div class="dash-weekly-report__stat-label">уроков</div>
+            <div class="dash-weekly-report__stat-label">{{ _("уроков") }}</div>
             {% if wr.vs_prev_week.lessons_diff > 0 %}
             <div class="dash-weekly-report__diff dash-weekly-report__diff--up">+{{ wr.vs_prev_week.lessons_diff }}</div>
             {% elif wr.vs_prev_week.lessons_diff < 0 %}
@@ -32,7 +32,7 @@
         </div>
         <div class="dash-weekly-report__stat">
             <div class="dash-weekly-report__stat-value">{{ wr.days_secured }}</div>
-            <div class="dash-weekly-report__stat-label">дней выполнено</div>
+            <div class="dash-weekly-report__stat-label">{{ _("дней выполнено") }}</div>
             {% if wr.vs_prev_week.days_diff > 0 %}
             <div class="dash-weekly-report__diff dash-weekly-report__diff--up">+{{ wr.vs_prev_week.days_diff }}</div>
             {% elif wr.vs_prev_week.days_diff < 0 %}
@@ -41,7 +41,7 @@
         </div>
         <div class="dash-weekly-report__stat">
             <div class="dash-weekly-report__stat-value">{{ wr.total_minutes }}</div>
-            <div class="dash-weekly-report__stat-label">минут</div>
+            <div class="dash-weekly-report__stat-label">{{ pgettext("web", "минут") }}</div>
             {% if wr.vs_prev_week.minutes_diff > 0 %}
             <div class="dash-weekly-report__diff dash-weekly-report__diff--up">+{{ wr.vs_prev_week.minutes_diff }}</div>
             {% elif wr.vs_prev_week.minutes_diff < 0 %}

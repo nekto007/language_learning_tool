@@ -14,24 +14,24 @@ Catalog flow falls back to the standard 4-level breadcrumb (Курсы → Level
 {% from 'components/_practice_topic.html' import practice_topic %}
 {% set _dp = daily_plan_ctx %}
 {% if _dp and _dp.is_daily_plan %}
-  <nav class="breadcrumb-nav breadcrumb-nav--plan" aria-label="Навигация">
-    <a href="{{ _dp.dashboard_url }}" data-plan-cta="dashboard">← Дашборд</a>
+  <nav class="breadcrumb-nav breadcrumb-nav--plan" aria-label="{{ _("Навигация")|forceescape }}">
+    <a href="{{ _dp.dashboard_url }}" data-plan-cta="dashboard">{{ _("← Дашборд") }}</a>
     <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
-    <span class="breadcrumb-nav__plan-label">План дня</span>
+    <span class="breadcrumb-nav__plan-label">{{ _("План дня") }}</span>
     {% if lesson and lesson.title and not omit_current_crumb %}
       <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
       <span class="breadcrumb-nav__current">{{ practice_topic(lesson) }}</span>
     {% endif %}
   </nav>
 {% elif lesson and lesson.module %}
-  <nav class="breadcrumb-nav" aria-label="Навигация">
-    <a href="/learn/">Курсы</a>
+  <nav class="breadcrumb-nav" aria-label="{{ _("Навигация")|forceescape }}">
+    <a href="/learn/">{{ _("Курсы") }}</a>
     <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
     {% if lesson.module.level %}
       <a href="/learn/{{ lesson.module.level.code|lower }}/">{{ lesson.module.level.code }}</a>
       <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
     {% endif %}
-    <a href="{{ url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) }}">Модуль {{ lesson.module.number }}</a>
+    <a href="{{ url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) }}">{{ _("Модуль") }} {{ lesson.module.number }}</a>
     {% if not omit_current_crumb %}
     <span class="breadcrumb-nav__separator"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span>
     <span class="breadcrumb-nav__current">{{ practice_topic(lesson) }}</span>

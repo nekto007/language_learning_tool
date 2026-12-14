@@ -16,6 +16,7 @@ import os
 import re
 from typing import Optional
 
+from flask_babel import gettext
 from flask import (
     Response, abort, current_app, jsonify, redirect, render_template, request, send_file, url_for,
 )
@@ -47,6 +48,7 @@ from app.feedback.storage import (
 )
 from app.notifications.admin_telegram import send_admin_telegram
 from app.utils.db import db
+from app.web_i18n import N_
 
 logger = logging.getLogger(__name__)
 
@@ -182,7 +184,7 @@ def submit_feedback():
 
     message = (source.get('message') or '').strip()
     if not message:
-        return api_error('empty_message', 'message is required', 400)
+        return api_error('empty_message', gettext('message is required'), 400)
     if len(message) > MESSAGE_MAX_LENGTH:
         message = message[:MESSAGE_MAX_LENGTH]
 
@@ -259,7 +261,7 @@ def submit_feedback():
                 except OSError:
                     logger.warning('feedback_screenshot_cleanup_failed path=%s', screenshot_rel)
         logger.exception('feedback_submit_failed user_id=%s', current_user.id)
-        return api_error('save_failed', 'could not save feedback', 500)
+        return api_error('save_failed', gettext('could not save feedback'), 500)
 
     logger.info(
         'feedback_submitted id=%s user_id=%s category=%s has_screenshot=%s screenshot_rejected=%s',
@@ -269,7 +271,7 @@ def submit_feedback():
         screenshot_status = 'rejected'
         screenshot_message = SCREENSHOT_REJECT_REASONS.get(
             screenshot_reject_reason,
-            'Скриншот отклонён.',
+            gettext('Скриншот отклонён.'),
         )
     elif screenshot_rel:
         screenshot_status = 'attached'
@@ -283,7 +285,7 @@ def submit_feedback():
         'id': row.id,
         'thread_url': url_for('feedback.thread_view', feedback_id=row.id),
         'screenshot_status': screenshot_status,
-        'screenshot_message': screenshot_message,
+        'screenshot_message': str(screenshot_message) if screenshot_message is not None else None,
         'screenshot_reject_reason': screenshot_reject_reason,
     }), 201
 
@@ -307,7 +309,7 @@ def submit_survey():
     # The "at most twice, never again once answered" contract has to hold on
     # the endpoint too; the UI gate alone let an answered account keep posting.
     if not should_show_survey(current_user):
-        return api_error('not_eligible', 'survey is not open for this account', 409)
+        return api_error('not_eligible', gettext('survey is not open for this account'), 409)
     # Type-check the raw value: applying the `or ''` default first would turn
     # every falsy non-string (`[]`, `0`, `False`) into a blank answer and slip
     # it past the guard as an empty survey rather than invalid input.
@@ -318,12 +320,12 @@ def submit_survey():
             answers[key] = ''
             continue
         if not isinstance(value, str):
-            return api_error('invalid_input', f'{key} must be a string', 400)
+            return api_error('invalid_input', gettext('%(field)s must be a string', field=key), 400)
         answers[key] = value
 
     message = build_survey_message(answers)
     if not message:
-        return api_error('empty_survey', 'answer at least one question', 400)
+        return api_error('empty_survey', gettext('answer at least one question'), 400)
 
     try:
         # Claim BEFORE writing the thread: `should_show_survey` above is a read,
@@ -332,7 +334,7 @@ def submit_survey():
         # one winner; the loser leaves without writing anything.
         if not claim_survey_answer(current_user.id):
             db.session.rollback()
-            return api_error('not_eligible', 'survey is not open for this account', 409)
+            return api_error('not_eligible', gettext('survey is not open for this account'), 409)
         row = create_feedback(
             user_id=current_user.id,
             category='survey',
@@ -350,7 +352,7 @@ def submit_survey():
     except Exception:
         db.session.rollback()
         logger.exception('survey_submit_failed user_id=%s', current_user.id)
-        return api_error('save_failed', 'could not save survey', 500)
+        return api_error('save_failed', gettext('could not save survey'), 500)
 
     logger.info('survey_submitted id=%s user_id=%s', row.id, current_user.id)
     return jsonify({
@@ -371,7 +373,7 @@ def dismiss_survey():
     # account the survey was never offered to still burns one of its two
     # offers, and an answered account keeps writing dismissals.
     if not should_show_survey(current_user):
-        return api_error('not_eligible', 'survey is not open for this account', 409)
+        return api_error('not_eligible', gettext('survey is not open for this account'), 409)
 
     try:
         prompt = record_survey_dismissal(current_user.id)
@@ -379,7 +381,7 @@ def dismiss_survey():
     except Exception:
         db.session.rollback()
         logger.exception('survey_dismiss_failed user_id=%s', current_user.id)
-        return api_error('save_failed', 'could not save dismissal', 500)
+        return api_error('save_failed', gettext('could not save dismissal'), 500)
 
     return jsonify({'success': True, 'dismiss_count': prompt.dismiss_count})
 
@@ -391,14 +393,14 @@ def submit_user_reply(feedback_id: int):
     """Submitting user posts a reply to their own thread."""
     row = Feedback.query.get(feedback_id)
     if row is None:
-        return api_error('not_found', 'feedback not found', 404)
+        return api_error('not_found', gettext('feedback not found'), 404)
     if row.user_id != current_user.id and not current_user.is_admin:
-        return api_error('forbidden', 'not your feedback thread', 403)
+        return api_error('forbidden', gettext('not your feedback thread'), 403)
 
     payload = request.get_json(silent=True) or request.form
     body = (payload.get('body') or '').strip()
     if not body:
-        return api_error('empty_body', 'reply body is required', 400)
+        return api_error('empty_body', gettext('reply body is required'), 400)
     if len(body) > REPLY_BODY_MAX_LENGTH:
         body = body[:REPLY_BODY_MAX_LENGTH]
 
@@ -414,7 +416,7 @@ def submit_user_reply(feedback_id: int):
     except Exception:
         db.session.rollback()
         logger.exception('feedback_reply_failed user_id=%s', current_user.id)
-        return api_error('save_failed', 'could not save reply', 500)
+        return api_error('save_failed', gettext('could not save reply'), 500)
 
     # Notify after commit so a notification failure never rolls back the reply.
     if not current_user.is_admin:
@@ -715,7 +717,7 @@ def notify_user_of_admin_reply(feedback_row, reply) -> None:
     create_notification(
         user_id=feedback_row.user_id,
         type='feedback',
-        title='Ответ на ваше обращение',
+        title=N_('Ответ на ваше обращение'),
         message=preview,
         link=url_for('feedback.thread_view', feedback_id=feedback_row.id),
         icon='💬',

@@ -3,6 +3,8 @@ import threading
 import time
 from typing import Any
 
+from babel.dates import format_interval
+from flask_babel import format_date, get_locale, gettext
 from flask import Blueprint, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from flask_wtf import FlaskForm
@@ -665,25 +667,26 @@ def _build_rank_info(current_user_id: int) -> dict | None:
     from app.achievements.ranks import (
         RANK_COLORS,
         RANK_ICONS,
-        RANK_RU_NAMES,
         get_user_rank,
+        rank_names,
     )
 
     stats = UserStatistics.query.filter_by(user_id=current_user_id).first()
     plans_completed = int(stats.plans_completed_total) if stats and stats.plans_completed_total else 0
     info = get_user_rank(plans_completed)
+    labels = rank_names()
 
     return {
         'code': info.code,
         'name': info.name,
-        'display_name': RANK_RU_NAMES.get(info.code, info.name),
+        'display_name': labels.get(info.code, info.name),
         'icon': RANK_ICONS.get(info.code, '\U0001F3C6'),
         'color': RANK_COLORS.get(info.code, '#64748b'),
         'plans_completed': info.plans_completed,
         'threshold': info.threshold,
         'next_code': info.next_code,
         'next_name': info.next_name,
-        'next_display_name': RANK_RU_NAMES.get(info.next_code) if info.next_code else None,
+        'next_display_name': labels.get(info.next_code) if info.next_code else None,
         'next_threshold': info.next_threshold,
         'progress_percent': info.progress_percent,
         'plans_to_next': info.plans_to_next,
@@ -960,7 +963,6 @@ def _build_week_rhythm(user_id: int, tz: str) -> dict:
     except Exception:
         local_today = datetime.utcnow().date()
 
-    labels = ('Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс')
     monday = local_today - timedelta(days=local_today.weekday())
     days = []
     active_count = 0
@@ -972,18 +974,13 @@ def _build_week_rhythm(user_id: int, tz: str) -> dict:
             active_count += 1
         days.append({
             'date': d.isoformat(),
-            'label': labels[i],
+            'label': format_date(d, 'EEE').capitalize(),
             'active': is_active,
             'today': is_today,
         })
-    summary = f'{active_count} из 7 учебных дней'
+    summary = gettext('%(count)s из 7 учебных дней', count=active_count)
     return {'days': days, 'summary': summary}
 
-
-_RU_MONTHS_GEN = {
-    1: 'января', 2: 'февраля', 3: 'марта', 4: 'апреля', 5: 'мая', 6: 'июня',
-    7: 'июля', 8: 'августа', 9: 'сентября', 10: 'октября', 11: 'ноября', 12: 'декабря',
-}
 
 
 def _build_weekly_report() -> dict | None:
@@ -1025,15 +1022,13 @@ def _build_weekly_report() -> dict | None:
         # («19–25 мая» / «28 апреля – 4 мая»), легаси-шаблон рендерил пустоту.
         last_monday = _today_wr - _td_wr(days=7)
         last_sunday = _today_wr - _td_wr(days=1)
-        if last_monday.month == last_sunday.month:
-            report['week_label'] = (
-                f'{last_monday.day}–{last_sunday.day} {_RU_MONTHS_GEN[last_sunday.month]}'
-            )
+        locale = get_locale()
+        if str(locale) != 'ru':
+            report['week_label'] = format_interval(last_monday, last_sunday, 'MMMd', locale=locale)
+        elif last_monday.month == last_sunday.month:
+            report['week_label'] = f"{last_monday.day}–{format_date(last_sunday, 'd MMMM')}"
         else:
-            report['week_label'] = (
-                f'{last_monday.day} {_RU_MONTHS_GEN[last_monday.month]} – '
-                f'{last_sunday.day} {_RU_MONTHS_GEN[last_sunday.month]}'
-            )
+            report['week_label'] = f"{format_date(last_monday, 'd MMMM')} – {format_date(last_sunday, 'd MMMM')}"
         return report
     except Exception:
         logger.warning('weekly_report build failed', exc_info=True)
@@ -1289,9 +1284,9 @@ def _render_unified_dashboard(tz: str):
 
     focus = {
         'targets': [
-            {'label': 'Опыт', 'current': xp_today, 'target': _FOCUS_DEFAULT_XP_TARGET,
+            {'label': gettext('Опыт'), 'current': xp_today, 'target': _FOCUS_DEFAULT_XP_TARGET,
              'icon_key': 'sparkles', 'suffix': 'XP'},
-            {'label': 'Словарь', 'current': words_today, 'target': words_goal,
+            {'label': gettext('Словарь'), 'current': words_today, 'target': words_goal,
              'icon_key': 'book-open', 'suffix': 'слов'},
         ],
     }
@@ -1761,7 +1756,7 @@ def word_detail(word_id):
             'study_facts': [], 'public_facts': [],
             'base_word': None, 'phrasal_verbs': [], 'common_mistake': None,
         }
-    study_summary = build_word_study_summary(user_word)
+    study_summary = build_word_study_summary(user_word, localized=True)
     try:
         related_words = get_related_words(word, limit=6)
     except Exception:

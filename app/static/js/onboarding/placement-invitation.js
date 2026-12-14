@@ -16,7 +16,7 @@
       card.remove();
     } catch (_) {
       const note = card.querySelector('[data-placement-notice]');
-      note.hidden = false; note.textContent = 'Не удалось сохранить выбор. Попробуй ещё раз.';
+      note.hidden = false; note.textContent = (window.I18N?.placement_invitation_i_could_not_keep_the_choice || "Не удалось сохранить выбор. Попробуй ещё раз.");
       button.disabled = false;
     }
   });

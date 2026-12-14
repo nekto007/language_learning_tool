@@ -3,19 +3,17 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/login.css', v='20261209-brand-7') }}">
 {% endblock %}
 
-{% block title %}Вход | LLT English{% endblock %}
+{% block title %}{{ _("Вход | LLT English") }}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="Войдите в LLT English, чтобы продолжить изучение английского языка: курсы, грамматика, карточки.">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Войдите в LLT English, чтобы продолжить изучение английского языка: курсы, грамматика, карточки.")|forceescape }}">{% endblock %}
 
 {% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
 
-{% block canonical %}<link rel="canonical" href="https://llt-english.com/login">{% endblock %}
-
 {% block og_tags %}
-<meta property="og:title" content="Вход | LLT English">
-<meta property="og:description" content="Войдите в LLT English, чтобы продолжить изучение английского языка: курсы, грамматика, карточки.">
+<meta property="og:title" content="{{ _("Вход | LLT English")|forceescape }}">
+<meta property="og:description" content="{{ _("Войдите в LLT English, чтобы продолжить изучение английского языка: курсы, грамматика, карточки.")|forceescape }}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://llt-english.com/login">
+<meta property="og:url" content="{{ canonical_url }}">
 {% endblock %}
 
 {% block content %}
@@ -35,9 +33,9 @@
             <line x1="15" y1="12" x2="3" y2="12"/>
           </svg>
         </div>
-        <h1 class="auth-card__title">Вход</h1>
+        <h1 class="auth-card__title">{{ _("Вход") }}</h1>
         {% if next_url %}
-          <p class="auth-card__subtitle">После входа вы будете перенаправлены</p>
+          <p class="auth-card__subtitle">{{ _("После входа вы будете перенаправлены") }}</p>
         {% endif %}
       </div>
     </div>
@@ -54,7 +52,7 @@
         <div class="auth-field">
           <label class="auth-field__label" for="{{ form.username_or_email.id }}">{{ form.username_or_email.label.text }}</label>
           <input type="text" class="auth-field__input" id="{{ form.username_or_email.id }}" name="{{ form.username_or_email.name }}"
-                 placeholder="Введите имя пользователя или email" autocomplete="username" value="{{ form.username_or_email.data or '' }}"
+                 placeholder="{{ _("Введите имя пользователя или email")|forceescape }}" autocomplete="username" value="{{ form.username_or_email.data or '' }}"
                  {% if first_invalid == form.username_or_email.name %}autofocus{% endif %}
                  {% if form.username_or_email.errors %}aria-invalid="true" aria-describedby="login-name-errors"{% elif credentials_rejected %}aria-describedby="public-flashes"{% endif %}>
           {% if form.username_or_email.errors %}
@@ -69,7 +67,7 @@
                    autocomplete="current-password"
                    {% if credentials_rejected or first_invalid == form.password.name %}autofocus{% endif %}
                    {% if form.password.errors %}aria-invalid="true" aria-describedby="login-password-errors"{% elif credentials_rejected %}aria-describedby="public-flashes"{% endif %}>
-            <button type="button" class="auth-password-toggle" aria-label="Показать пароль" data-toggle-password>
+            <button type="button" class="auth-password-toggle" aria-label="{{ _("Показать пароль")|forceescape }}" data-toggle-password>
               <svg class="eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="eye-off-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
             </button>
@@ -84,16 +82,16 @@
             <input type="checkbox" name="{{ form.remember_me.name }}" {% if form.remember_me.data %}checked{% endif %}>
             <span class="auth-checkbox__text">{{ form.remember_me.label.text }}</span>
           </label>
-          <a href="{{ url_for('auth.reset_request', **({'next': next_url} if next_url else {})) }}" class="auth-link">Забыли пароль?</a>
+          <a href="{{ url_for('auth.reset_request', **({'next': next_url} if next_url else {})) }}" class="auth-link">{{ _("Забыли пароль?") }}</a>
         </div>
 
-        <button type="submit" class="auth-btn" id="login-submit-btn">Войти</button>
+        <button type="submit" class="auth-btn" id="login-submit-btn">{{ _("Войти") }}</button>
       </form>
     </div>
 
     <!-- Footer -->
     <div class="auth-card__footer">
-      <p>Нет аккаунта? <a rel="nofollow" href="{{ url_for('auth.register', **(auth_context or {})) }}" class="auth-link">Зарегистрируйтесь</a></p>
+      <p>{{ _("Нет аккаунта?") }} <a rel="nofollow" href="{{ url_for('auth.register', **(auth_context or {})) }}" class="auth-link">{{ _("Зарегистрируйтесь") }}</a></p>
     </div>
   </div>
 </div>
@@ -106,7 +104,7 @@ document.querySelectorAll('[data-toggle-password]').forEach(function(btn) {
     var input = btn.closest('.auth-password-wrapper').querySelector('input');
     var isPassword = input.type === 'password';
     input.type = isPassword ? 'text' : 'password';
-    btn.setAttribute('aria-label', isPassword ? 'Скрыть пароль' : 'Показать пароль');
+    btn.setAttribute('aria-label', isPassword ? {{ _("Скрыть пароль")|tojson }} : {{ _("Показать пароль")|tojson }});
     btn.querySelector('.eye-icon').style.display = isPassword ? 'none' : '';
     btn.querySelector('.eye-off-icon').style.display = isPassword ? '' : 'none';
   });
@@ -121,7 +119,7 @@ document.querySelectorAll('[data-toggle-password]').forEach(function(btn) {
     loginSubmitting = true;
     var btn = document.getElementById('login-submit-btn');
     btn.disabled = true;
-    btn.textContent = 'Вход...';
+    btn.textContent = {{ _("Вход...")|tojson }};
     btn.classList.add('auth-btn--loading');
   });
 })();

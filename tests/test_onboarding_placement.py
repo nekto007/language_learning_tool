@@ -109,6 +109,7 @@ class TestPlacementRoutes:
     def test_start_without_content_409(self, authenticated_client):
         resp = authenticated_client.post('/onboarding/placement/start')
         assert resp.status_code == 409
+        assert resp.get_json()['error'] == 'no_content'
 
     def test_full_flow_over_http(self, authenticated_client, db_session, grammar_pool):
         resp = authenticated_client.post('/onboarding/placement/start')
@@ -129,3 +130,4 @@ class TestPlacementRoutes:
             json={'exercise_id': 1, 'answer': 'right'},
         )
         assert resp.status_code == 409
+        assert resp.get_json()['error'] == 'no_active_test'

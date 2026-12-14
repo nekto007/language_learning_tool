@@ -1,11 +1,12 @@
 from typing import Any, Callable
 from flask import Response, current_app, make_response, redirect, render_template, request, url_for
 from flask_login import AnonymousUserMixin, current_user
+from flask_babel import get_locale
 
 from app.landing import landing_bp
 from app.landing.analytics import get_or_create_visit, is_probable_bot
 from app.landing.demo_publication import demo_for_landing
-from app.landing.previews import pick_preview
+from app.landing.previews import localized_preview, pick_preview
 from app.public_copy import copy_for_public_view
 from app.utils.db import db
 
@@ -69,7 +70,11 @@ def render_landing(*, editorial_preview: bool = False, guest_view: bool = True) 
     visit = None
     if not editorial_preview and not current_user.is_authenticated and not is_probable_bot(request):
         visit = get_or_create_visit(preview['id'])
-    preview = demo_for_landing(visit.preview_id if visit else preview['id'])
+    preview_id = visit.preview_id if visit else preview['id']
+    if editorial_preview or str(get_locale()) == 'ru':
+        preview = demo_for_landing(preview_id)
+    else:
+        preview = localized_preview(preview_id)
     recorded_events = ','.join(name for name, timestamp in (
         ('preview_started', visit.started_at if visit else None),
         ('preview_answered', visit.answered_at if visit else None),
@@ -77,6 +82,7 @@ def render_landing(*, editorial_preview: bool = False, guest_view: bool = True) 
     ) if timestamp is not None)
     return render_template(
         'landing/index.html', stats=stats, word_of_day=word_of_day,
+        public_translation_endpoint='landing.index',
         preview=preview, preview_event_url=url_for('landing.preview_event') if visit else '',
         preview_recorded_events=recorded_events,
         **({'current_user': AnonymousUserMixin()} if editorial_preview and guest_view else {}),

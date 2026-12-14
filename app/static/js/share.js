@@ -80,7 +80,7 @@ function shareVia(platform, text, url) {
                     var label = btn.querySelector('.share-btn__label');
                     if (label) {
                         var orig = label.textContent;
-                        label.textContent = 'Скопировано!';
+                        label.textContent = (window.I18N?.share_it_is_copied || "Скопировано!");
                         setTimeout(function () {
                             btn.classList.remove('share-btn--copied');
                             label.textContent = orig;

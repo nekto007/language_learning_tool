@@ -3,17 +3,17 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/onboarding/wizard.css', v='20261209-brand-7') }}">
 {% endblock %}
 
-{% block title %}Добро пожаловать | LLT English{% endblock %}
+{% block title %}{{ _("Добро пожаловать | LLT English") }}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="Настройте профиль в LLT English: выберите уровень английского и цели обучения, чтобы получить персональный план занятий.">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Настройте профиль в LLT English: выберите уровень английского и цели обучения, чтобы получить персональный план занятий.")|forceescape }}">{% endblock %}
 
 {% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
 
 {% block canonical %}<link rel="canonical" href="https://llt-english.com/onboarding">{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="Добро пожаловать | LLT English">
-<meta property="og:description" content="Настройте профиль в LLT English: выберите уровень английского и цели обучения, чтобы получить персональный план занятий.">
+<meta property="og:title" content="{{ _("Добро пожаловать | LLT English")|forceescape }}">
+<meta property="og:description" content="{{ _("Настройте профиль в LLT English: выберите уровень английского и цели обучения, чтобы получить персональный план занятий.")|forceescape }}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://llt-english.com/onboarding">
 {% endblock %}
@@ -24,25 +24,25 @@
     {% if quick_start %}
     <div class="onboarding-step" id="quick-start">
       <div class="onboarding-step__header">
-        <h1 class="onboarding-step__title">{% if next_url %}Продолжим обучение{% else %}Начнём первое занятие{% endif %}</h1>
-        <p class="onboarding-step__subtitle">Выбран уровень {{ initial_level }}.{% if initial_level == 'A1' %} Начнём с приветствий и знакомства, с поддержкой на русском.{% endif %}</p>
+        <h1 class="onboarding-step__title">{% if next_url %}{{ _("Продолжим обучение") }}{% else %}{{ _("Начнём первое занятие") }}{% endif %}</h1>
+        <p class="onboarding-step__subtitle">{{ _("Выбран уровень") }} {{ initial_level }}.{% if initial_level == 'A1' %} {{ _("Начнём с приветствий и знакомства, с поддержкой на русском.") }}{% endif %}</p>
       </div>
       <div class="onboarding-ready">
-        <p>Двигайтесь в удобном темпе. Весь план сразу выполнять необязательно.</p>
+        <p>{{ _("Двигайтесь в удобном темпе. Весь план сразу выполнять необязательно.") }}</p>
         <form method="POST" action="{{ url_for('onboarding.complete') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="level" value="{{ initial_level }}">
           <input type="hidden" name="focus" value="{{ current_user.onboarding_focus or 'all' }}">
           <input type="hidden" name="next" value="{{ next_url }}">
           <input type="hidden" name="start_first_lesson" value="1">
-          <button type="submit" class="onboarding-start-btn">{% if next_url %}Продолжить{% else %}Начать первое занятие{% endif %}</button>
+          <button type="submit" class="onboarding-start-btn">{% if next_url %}{{ _("Продолжить") }}{% else %}{{ _("Начать первое занятие") }}{% endif %}</button>
         </form>
-        <p class="onboarding-quick-change"><a href="{{ url_for('onboarding.wizard', setup='full', next=next_url) }}">Изменить уровень и настройки</a></p>
+        <p class="onboarding-quick-change"><a href="{{ url_for('onboarding.wizard', setup='full', next=next_url) }}">{{ _("Изменить уровень и настройки") }}</a></p>
       </div>
     </div>
     {% else %}
     <!-- Progress bar -->
-    <div class="onboarding-progress" role="progressbar" aria-label="Прогресс настройки" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33" id="progressContainer">
+    <div class="onboarding-progress" role="progressbar" aria-label="{{ _("Прогресс настройки")|forceescape }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33" id="progressContainer">
       <div class="onboarding-progress__bar" id="progressBar" style="width: 33%"></div>
     </div>
 
@@ -54,44 +54,44 @@
             <path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/>
           </svg>
         </div>
-        <h1 class="onboarding-step__title">Какой у вас уровень?</h1>
-        <p class="onboarding-step__subtitle">Мы подберём материалы под ваш уровень</p>
+        <h1 class="onboarding-step__title">{{ _("Какой у вас уровень?") }}</h1>
+        <p class="onboarding-step__subtitle">{{ _("Мы подберём материалы под ваш уровень") }}</p>
       </div>
-      <noscript><p>Выберите уровень, чтобы сохранить его и продолжить обучение.</p></noscript>
+      <noscript><p>{{ _("Выберите уровень, чтобы сохранить его и продолжить обучение.") }}</p></noscript>
       <form class="onboarding-levels" method="post" action="{{ url_for('onboarding.complete') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ next_url }}">
         <input type="hidden" name="start_first_lesson" value="1">
-        <button type="submit" name="level" value="A1" class="onboarding-level-btn" data-level="A1" data-desc="Знаю базовые фразы">
+        <button type="submit" name="level" value="A1" class="onboarding-level-btn" data-level="A1" data-desc="{{ _('Знаю базовые фразы')|forceescape }}">
           <span class="onboarding-level-btn__code">A1</span>
           <span class="onboarding-level-btn__name">Beginner</span>
-          <span class="onboarding-level-btn__desc">Знаю базовые фразы</span>
+          <span class="onboarding-level-btn__desc">{{ _("Знаю базовые фразы") }}</span>
         </button>
-        <button type="submit" name="level" value="A2" class="onboarding-level-btn" data-level="A2" data-desc="Могу рассказать о себе">
+        <button type="submit" name="level" value="A2" class="onboarding-level-btn" data-level="A2" data-desc="{{ _('Могу рассказать о себе')|forceescape }}">
           <span class="onboarding-level-btn__code">A2</span>
           <span class="onboarding-level-btn__name">Elementary</span>
-          <span class="onboarding-level-btn__desc">Могу рассказать о себе</span>
+          <span class="onboarding-level-btn__desc">{{ _("Могу рассказать о себе") }}</span>
         </button>
-        <button type="submit" name="level" value="B1" class="onboarding-level-btn" data-level="B1" data-desc="Понимаю основное содержание">
+        <button type="submit" name="level" value="B1" class="onboarding-level-btn" data-level="B1" data-desc="{{ _('Понимаю основное содержание')|forceescape }}">
           <span class="onboarding-level-btn__code">B1</span>
           <span class="onboarding-level-btn__name">Intermediate</span>
-          <span class="onboarding-level-btn__desc">Понимаю основное содержание</span>
+          <span class="onboarding-level-btn__desc">{{ _("Понимаю основное содержание") }}</span>
         </button>
-        <button type="submit" name="level" value="B2" class="onboarding-level-btn" data-level="B2" data-desc="Свободно общаюсь на знакомые темы">
+        <button type="submit" name="level" value="B2" class="onboarding-level-btn" data-level="B2" data-desc="{{ _('Свободно общаюсь на знакомые темы')|forceescape }}">
           <span class="onboarding-level-btn__code">B2</span>
           <span class="onboarding-level-btn__name">Upper-Intermediate</span>
-          <span class="onboarding-level-btn__desc">Свободно общаюсь на знакомые темы</span>
+          <span class="onboarding-level-btn__desc">{{ _("Свободно общаюсь на знакомые темы") }}</span>
         </button>
-        <button type="submit" name="level" value="C1" class="onboarding-level-btn" data-level="C1" data-desc="Понимаю сложные тексты и фильмы">
+        <button type="submit" name="level" value="C1" class="onboarding-level-btn" data-level="C1" data-desc="{{ _('Понимаю сложные тексты и фильмы')|forceescape }}">
           <span class="onboarding-level-btn__code">C1</span>
           <span class="onboarding-level-btn__name">Advanced</span>
-          <span class="onboarding-level-btn__desc">Понимаю сложные тексты и фильмы</span>
+          <span class="onboarding-level-btn__desc">{{ _("Понимаю сложные тексты и фильмы") }}</span>
         </button>
       </form>
 
       <div class="onboarding-placement" id="placementBlock">
-        <div class="onboarding-placement__divider">или</div>
-        <a class="onboarding-placement__start" href="{{ url_for('onboarding.placement_page', next=next_url or none) }}">Не уверен в уровне? Выбрать быстрый или подробный тест</a>
+        <div class="onboarding-placement__divider">{{ _("или") }}</div>
+        <a class="onboarding-placement__start" href="{{ url_for('onboarding.placement_page', next=next_url or none) }}">{{ _("Не уверен в уровне? Выбрать быстрый или подробный тест") }}</a>
       </div>
     </div>
 
@@ -103,8 +103,8 @@
             <circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/>
           </svg>
         </div>
-        <h1 class="onboarding-step__title">Что хотите изучать?</h1>
-        <p class="onboarding-step__subtitle">Можно выбрать несколько направлений</p>
+        <h1 class="onboarding-step__title">{{ _("Что хотите изучать?") }}</h1>
+        <p class="onboarding-step__subtitle">{{ _("Можно выбрать несколько направлений") }}</p>
       </div>
       <div class="onboarding-focuses">
         <button class="onboarding-focus-btn" data-focus="grammar">
@@ -113,8 +113,8 @@
               <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
             </svg>
           </span>
-          <span class="onboarding-focus-btn__label">Грамматика</span>
-          <span class="onboarding-focus-btn__desc">Правила, упражнения, тесты</span>
+          <span class="onboarding-focus-btn__label">{{ _("Грамматика") }}</span>
+          <span class="onboarding-focus-btn__desc">{{ _("Правила, упражнения, тесты") }}</span>
         </button>
         <button class="onboarding-focus-btn" data-focus="vocabulary">
           <span class="onboarding-focus-btn__icon">
@@ -122,8 +122,8 @@
               <rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h0M2 9.5h20"/>
             </svg>
           </span>
-          <span class="onboarding-focus-btn__label">Слова</span>
-          <span class="onboarding-focus-btn__desc">Карточки, интервальное повторение</span>
+          <span class="onboarding-focus-btn__label">{{ _("Слова") }}</span>
+          <span class="onboarding-focus-btn__desc">{{ _("Карточки, интервальное повторение") }}</span>
         </button>
         <button class="onboarding-focus-btn" data-focus="reading">
           <span class="onboarding-focus-btn__icon">
@@ -131,8 +131,8 @@
               <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
             </svg>
           </span>
-          <span class="onboarding-focus-btn__label">Чтение</span>
-          <span class="onboarding-focus-btn__desc">Книги и курсы с аудио</span>
+          <span class="onboarding-focus-btn__label">{{ _("Чтение") }}</span>
+          <span class="onboarding-focus-btn__desc">{{ _("Книги и курсы с аудио") }}</span>
         </button>
         <button class="onboarding-focus-btn" data-focus="all">
           <span class="onboarding-focus-btn__icon">
@@ -140,11 +140,11 @@
               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
             </svg>
           </span>
-          <span class="onboarding-focus-btn__label">Всё сразу</span>
-          <span class="onboarding-focus-btn__desc">Комплексный подход</span>
+          <span class="onboarding-focus-btn__label">{{ _("Всё сразу") }}</span>
+          <span class="onboarding-focus-btn__desc">{{ _("Комплексный подход") }}</span>
         </button>
       </div>
-      <button class="onboarding-next-btn" id="focusNextBtn" disabled>Далее</button>
+      <button class="onboarding-next-btn" id="focusNextBtn" disabled>{{ _("Далее") }}</button>
     </div>
 
     <!-- Step 3: Ready -->
@@ -155,8 +155,8 @@
             <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
           </svg>
         </div>
-        <h1 class="onboarding-step__title">Всё готово!</h1>
-        <p class="onboarding-step__subtitle">{% if next_url %}Вернёмся к материалу, который вы открывали.{% else %}Покажем, с какого занятия начать. Весь план сразу выполнять необязательно.{% endif %}</p>
+        <h1 class="onboarding-step__title">{{ _("Всё готово!") }}</h1>
+        <p class="onboarding-step__subtitle">{% if next_url %}{{ _("Вернёмся к материалу, который вы открывали.") }}{% else %}{{ _("Покажем, с какого занятия начать. Весь план сразу выполнять необязательно.") }}{% endif %}</p>
       </div>
       <div class="onboarding-ready">
         <div class="onboarding-ready__summary" id="readySummary"></div>
@@ -166,7 +166,7 @@
           <input type="hidden" name="focus" id="selectedFocus" value="">
           <input type="hidden" name="next" value="{{ next_url }}">
           <input type="hidden" name="start_first_lesson" value="1">
-          <button type="submit" class="onboarding-start-btn">{% if next_url %}Продолжить{% else %}Перейти к первому занятию{% endif %}</button>
+          <button type="submit" class="onboarding-start-btn">{% if next_url %}{{ _("Продолжить") }}{% else %}{{ _("Перейти к первому занятию") }}{% endif %}</button>
         </form>
       </div>
     </div>
@@ -177,7 +177,7 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="15 18 9 12 15 6"/>
         </svg>
-        Назад
+        {{ _("Назад") }}
       </button>
     </div>
     {% endif %}

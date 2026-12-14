@@ -4,7 +4,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = '20261214_course_lesson_opens'
-down_revision = '20261214_course_languages'
+down_revision = '20261214_learner_locale_bases'
 branch_labels = None
 depends_on = None
 

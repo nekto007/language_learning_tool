@@ -1,30 +1,30 @@
 {% extends 'account/_layout.html' %}
 {% set account_section = 'profile' %}
-{% set account_page_title = 'Удаление аккаунта' %}
+{% set account_page_title = _("Удаление аккаунта") %}
 {% block account_back %}{% include 'account/_profile_back.html' %}{% endblock %}
 
 {% block account_content %}
 <section class="acct-card">
-  <h2>Заявка на удаление</h2>
-  <p>Заявка относится к одному аккаунту на сайте и в приложении. Администратор удалит его с 7-го по 14-й день после подтверждённой заявки. До фактического удаления её можно отменить.</p>
+  <h2>{{ _("Заявка на удаление") }}</h2>
+  <p>{{ _("Заявка относится к одному аккаунту на сайте и в приложении. Администратор удалит его с 7-го по 14-й день после подтверждённой заявки. До фактического удаления её можно отменить.") }}</p>
   {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
   {% if deletion and deletion.status == 'pending' %}
-    <div class="alert alert-warning"><strong>Обучение приостановлено.</strong> Пока заявка активна, доступны управление аккаунтом, подтверждение и отмена удаления, а также поддержка. Чтобы вернуться к занятиям, отмени заявку — доступ восстановится сразу.</div>
-    <p>Не раньше: {{ deletion.earliest_deletion_at.strftime('%d.%m.%Y %H:%M') }} UTC.<br>Крайний срок: {{ deletion.latest_deletion_at.strftime('%d.%m.%Y %H:%M') }} UTC.</p>
+    <div class="alert alert-warning"><strong>{{ _("Обучение приостановлено.") }}</strong> {{ _("Пока заявка активна, доступны управление аккаунтом, подтверждение и отмена удаления, а также поддержка. Чтобы вернуться к занятиям, отмени заявку — доступ восстановится сразу.") }}</div>
+    <p>{{ _("Не раньше:") }} {{ deletion.earliest_deletion_at.strftime('%d.%m.%Y %H:%M') }} UTC.<br>{{ _("Крайний срок:") }} {{ deletion.latest_deletion_at.strftime('%d.%m.%Y %H:%M') }} UTC.</p>
     {% if deletion.requires_reconfirmation %}
       <div class="alert alert-warning">
-        <h3>Нужно повторное подтверждение</h3>
-        <p><strong>Причина:</strong> {{ deletion.reconfirmation_reason }}</p>
-        <p class="mb-0">До твоего ответа удаление заблокировано. Подтверди намерение новым кодом или отмени заявку. Исходные сроки не изменятся.</p>
+        <h3>{{ _("Нужно повторное подтверждение") }}</h3>
+        <p><strong>{{ _("Причина:") }}</strong> {{ deletion.reconfirmation_reason }}</p>
+        <p class="mb-0">{{ _("До твоего ответа удаление заблокировано. Подтверди намерение новым кодом или отмени заявку. Исходные сроки не изменятся.") }}</p>
       </div>
-    {% else %}<p class="alert alert-info">Заявка на рассмотрении администратора.</p>{% endif %}
+    {% else %}<p class="alert alert-info">{{ _("Заявка на рассмотрении администратора.") }}</p>{% endif %}
     <form method="post" class="acct-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="cancel">
       <input type="hidden" name="request_id" value="{{ deletion.id }}">
-      <button class="acct-button" type="submit">Отменить заявку и сохранить аккаунт</button>
+      <button class="acct-button" type="submit">{{ _("Отменить заявку и сохранить аккаунт") }}</button>
     </form>
-  {% elif deletion and deletion.status == 'cancelled' %}<p>Заявка отменена. Аккаунт сохранён.</p>{% endif %}
+  {% elif deletion and deletion.status == 'cancelled' %}<p>{{ _("Заявка отменена. Аккаунт сохранён.") }}</p>{% endif %}
   {% if not deletion or deletion.status != 'pending' or deletion.requires_reconfirmation %}
     {% if challenge %}
       <form method="post" class="acct-form acct-rule">
@@ -32,20 +32,20 @@
         <input type="hidden" name="action" value="confirm">
         <input type="hidden" name="challenge_id" value="{{ challenge.challenge_id }}">
         {% if challenge.verification == 'email_code' %}
-          <label for="deletion-code" class="form-label">Код отправлен на {{ challenge.email_hint }}. Введи шесть цифр из письма.</label>
+          <label for="deletion-code" class="form-label">{{ _("Код отправлен на") }} {{ challenge.email_hint }}{{ _(". Введи шесть цифр из письма.") }}</label>
           <input id="deletion-code" name="code" class="acct-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
         {% else %}
-          <label for="deletion-password" class="form-label">У аккаунта нет почты. Подтверди его пароль.</label>
+          <label for="deletion-password" class="form-label">{{ _("У аккаунта нет почты. Подтверди его пароль.") }}</label>
           <input id="deletion-password" name="password" type="password" class="acct-input" maxlength="128" autocomplete="current-password" required>
         {% endif %}
-        <button type="submit" class="acct-button acct-button--primary">{{ 'Повторно подтвердить удаление' if deletion and deletion.requires_reconfirmation else 'Отправить заявку администратору' }}</button>
+        <button type="submit" class="acct-button acct-button--primary">{{ _("Повторно подтвердить удаление") if deletion and deletion.requires_reconfirmation else _("Отправить заявку администратору") }}</button>
       </form>
     {% endif %}
     <form method="post" class="acct-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="start">
-      <button type="submit" class="acct-button">{{ 'Запросить новый код' if challenge else 'Подтвердить намерение' }}</button>
-      {% if challenge %}<p class="acct-muted">Новый код можно запросить через минуту. Предыдущий код перестанет действовать.</p>{% endif %}
+      <button type="submit" class="acct-button">{{ _("Запросить новый код") if challenge else _("Подтвердить намерение") }}</button>
+      {% if challenge %}<p class="acct-muted">{{ _("Новый код можно запросить через минуту. Предыдущий код перестанет действовать.") }}</p>{% endif %}
     </form>
   {% endif %}
 </section>

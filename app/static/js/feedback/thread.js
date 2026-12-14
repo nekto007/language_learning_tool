@@ -11,7 +11,7 @@
         if (inFlight) return;
         var text = (body.value || '').trim();
         if (!text) {
-            errorBox.textContent = 'Опишите свой ответ.';
+            errorBox.textContent = (window.I18N?.thread_describe_your_answer || "Опишите свой ответ.");
             errorBox.hidden = false;
             return;
         }
@@ -35,13 +35,13 @@
                 return;
             }
             return r.json().catch(function() { return {}; }).then(function(j) {
-                errorBox.textContent = (j && j.message) ? j.message : 'Не удалось отправить ответ.';
+                errorBox.textContent = (j && j.message) ? j.message : (window.I18N?.thread_i_could_not_send_the_answer || "Не удалось отправить ответ.");
                 errorBox.hidden = false;
                 inFlight = false;
                 submit.disabled = false;
             });
         }).catch(function() {
-            errorBox.textContent = 'Сеть недоступна.';
+            errorBox.textContent = (window.I18N?.thread_the_network_is_unavailable || "Сеть недоступна.");
             errorBox.hidden = false;
             inFlight = false;
             submit.disabled = false;

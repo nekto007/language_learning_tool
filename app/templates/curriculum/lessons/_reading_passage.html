@@ -13,7 +13,7 @@
   </div>
   {% set source = reading_passage.audio_url|course_audio_src %}
   {% if source %}
-    <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать текст') }}"></audio>
+    <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать текст')|forceescape }}"></audio>
   {% endif %}
   {% if passage_question and reading_passage.long %}
   <div class="reading-passage__sticky">
@@ -27,11 +27,11 @@
       <p class="reading-passage__original reading-line-text" lang="en">{{ line.text }}</p>
       {% set src = line.audio_url|course_audio_src %}
       {% if src %}
-        <audio controls preload="none" src="{{ src }}" aria-label="{{ _('Прослушать отрывок') }}"></audio>
+        <audio controls preload="none" src="{{ src }}" aria-label="{{ _('Прослушать отрывок')|forceescape }}"></audio>
       {% elif line.audio %}
         {% set audio_file = line.audio.replace('[sound:', '').replace(']', '') if '[sound:' in line.audio else line.audio %}
         <button type="button" class="reading-audio-btn" data-action="play-audio" data-audio-file="{{ audio_file }}"
-                aria-label="{{ _('Прослушать фрагмент') }}"><i class="fas fa-volume-up" aria-hidden="true"></i></button>
+                aria-label="{{ _('Прослушать фрагмент')|forceescape }}"><i class="fas fa-volume-up" aria-hidden="true"></i></button>
       {% endif %}
       {% if line.translation %}<p class="reading-passage__translation" lang="ru">{{ line.translation }}</p>{% endif %}
     </div>

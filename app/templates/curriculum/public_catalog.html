@@ -3,13 +3,13 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/curriculum/public_catalog.css', v='20261209-brand-6') }}">
 {% endblock %}
 
-{% block title %}Курсы английского языка по уровням CEFR | LLT English{% endblock %}
+{% block title %}{{ _("Курсы английского языка по уровням CEFR | LLT English") }}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="Курсы английского языка от A1 до C1. Уроки, грамматика, словарь, аудирование и практика для каждого уровня.">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Курсы английского языка от A1 до C1. Уроки, грамматика, словарь, аудирование и практика для каждого уровня.")|forceescape }}">{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="Курсы английского языка | LLT English">
-<meta property="og:description" content="Курсы английского языка от A1 до C1. Уроки, грамматика, словарь, аудирование и практика.">
+<meta property="og:title" content="{{ _("Курсы английского языка | LLT English")|forceescape }}">
+<meta property="og:description" content="{{ _("Курсы английского языка от A1 до C1. Уроки, грамматика, словарь, аудирование и практика.")|forceescape }}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://llt-english.com/courses/">
 {% endblock %}
@@ -21,8 +21,8 @@
 {
   "@context": "https://schema.org",
   "@type": "ItemList",
-  "name": "Курсы английского языка по уровням CEFR",
-  "description": "Полная программа изучения английского от начального до продвинутого уровня",
+  "name": {{ _("Курсы английского языка по уровням CEFR")|tojson }},
+  "description": {{ _("Полная программа изучения английского от начального до продвинутого уровня")|tojson }},
   "numberOfItems": {{ levels_data|length }},
   "itemListElement": [
     {% for item in levels_data %}
@@ -47,8 +47,8 @@
 
 <div class="pcat-page">
   <div class="pcat-hero">
-    <h1 class="pcat-hero__title">Курсы английского языка</h1>
-    <p class="pcat-hero__desc">Выберите свой уровень и начните обучение по структурированной программе от начального до продвинутого</p>
+    <h1 class="pcat-hero__title">{{ _("Курсы английского языка") }}</h1>
+    <p class="pcat-hero__desc">{{ _("Выберите свой уровень и начните обучение по структурированной программе от начального до продвинутого") }}</p>
   </div>
 
   <div class="pcat-grid">
@@ -72,10 +72,10 @@
   </div>
 
   <div class="pcat-banner">
-    <h2 class="pcat-banner__title">Начать с этого уровня</h2>
-    <p class="pcat-banner__desc">Зарегистрируйтесь и начните обучение с подходящего вам уровня</p>
+    <h2 class="pcat-banner__title">{{ _("Начать с этого уровня") }}</h2>
+    <p class="pcat-banner__desc">{{ _("Зарегистрируйтесь и начните обучение с подходящего вам уровня") }}</p>
     <a rel="nofollow" href="{{ url_for('auth.register') }}" class="pcat-banner__btn">
-      Начать бесплатно
+      {{ _("Начать бесплатно") }}
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
     </a>
   </div>

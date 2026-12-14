@@ -5,6 +5,7 @@ import re
 
 from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
+from flask_babel import force_locale
 from flask_login import AnonymousUserMixin, current_user
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
@@ -65,10 +66,12 @@ def _validate(page: str, document: dict, groups: dict) -> None:
 
 
 def _originals(page: str) -> tuple[str, ...]:
-    if page == 'home':
-        return render_landing(editorial_preview=True), render_landing(editorial_preview=True, guest_view=False)
-    template = 'mobile_support' if page == 'support' else 'privacy'
-    return (render_template(f'legal/{template}.html', current_user=AnonymousUserMixin()),)
+    with force_locale('ru'):
+        if page == 'home':
+            return render_landing(editorial_preview=True), render_landing(editorial_preview=True, guest_view=False)
+        template = 'mobile_support' if page == 'support' else 'privacy'
+        return (render_template(f'legal/{template}.html', current_user=AnonymousUserMixin(),
+                                public_translation_endpoint=PAGES[page][1]),)
 
 
 @public_copy_bp.get('/public-pages')

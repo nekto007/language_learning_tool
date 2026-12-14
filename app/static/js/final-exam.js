@@ -1,7 +1,8 @@
 /* Guided editor presentation for the versioned, server-graded module exam. */
 (() => {
   'use strict';
-  const percent = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
+  const locale = document.documentElement.lang || 'ru-RU';
+  const percent = new Intl.NumberFormat(locale, {maximumFractionDigits: 2});
   const score = value => Number.isFinite(value) ? percent.format(value) + '%' : '—';
 
   window.LLTFinalExam = ({root, screen, node, button, request, onJump, onStart, onReceipt, onBack, onRetry,
@@ -17,7 +18,7 @@
       return tile;
     };
     const limitMessage = retryAt => retryAt
-      ? 'Три незачёта за последние 24 часа. Следующая попытка доступна ' + new Intl.DateTimeFormat('ru-RU', {
+      ? (window.I18N?.final_exam_attempts_locked_until || "Три незачёта за последние 24 часа. Следующая попытка доступна") + " " + new Intl.DateTimeFormat(locale, {
         dateStyle: 'medium', timeStyle: 'short',
       }).format(new Date(retryAt)) + '.'
       : '';
@@ -51,7 +52,7 @@
         media.src = source;
       }).catch(() => {
         if (!frame.isConnected) return;
-        frame.replaceChildren(node('p', 'Не удалось открыть аудиоплеер. Обновите страницу, чтобы повторить загрузку.'));
+        frame.replaceChildren(node('p', (window.I18N?.final_exam_not_opened_the_audio_player_update || "Не удалось открыть аудиоплеер. Обновите страницу, чтобы повторить загрузку.")));
       });
     }
 
@@ -66,12 +67,12 @@
       const header = node('header', null, 'exam-intro__header');
       const mark = node('span', null, 'exam-intro__mark');
       mark.append(icon('clipboard-check'));
-      header.append(mark, node('h1', 'Итоговый тест модуля'),
-        node('p', 'Вы изучили материал модуля. Теперь проверьте свои знания самостоятельно.'));
+      header.append(mark, node('h1', (window.I18N?.final_exam_final_test_of_the_module || "Итоговый тест модуля")),
+        node('p', (window.I18N?.final_exam_you_have_studied_the_material_of || "Вы изучили материал модуля. Теперь проверьте свои знания самостоятельно.")));
       shell.append(header);
 
       const metrics = node('div', null, 'exam-meters');
-      metrics.append(meter('Заданий', exam.question_count), meter('Для зачёта', score(exam.passing_score)));
+      metrics.append(meter((window.I18N?.final_exam_tasks || "Заданий"), exam.question_count), meter((window.I18N?.final_exam_passing_score || "Для зачёта"), score(exam.passing_score)));
       shell.append(metrics);
       if (exam.retry_after) {
         const limit = node('p', limitMessage(exam.retry_after), 'exam-intro__context');
@@ -81,10 +82,10 @@
 
       const rules = node('ul', null, 'exam-intro__rules');
       for (const [symbol, title, description] of [
-        ['clock', 'Без ограничения времени', 'Выполняйте задания в комфортном темпе.'],
-        ['lightbulb', 'Самостоятельная работа', 'Учебные подсказки недоступны.'],
-        ['right-left', 'Ответы можно изменить', 'Возвращайтесь к заданиям до отправки теста.'],
-        ['clipboard-list', 'Разбор после завершения', 'Результат и правильные ответы появятся после отправки.'],
+        ['clock', (window.I18N?.final_exam_without_time_limit || "Без ограничения времени"), (window.I18N?.final_exam_do_your_tasks_at_a_comfortable || "Выполняйте задания в комфортном темпе.")],
+        ['lightbulb', (window.I18N?.final_exam_self_working_work || "Самостоятельная работа"), (window.I18N?.final_exam_teaching_instructions_are_not_available || "Учебные подсказки недоступны.")],
+        ['right-left', (window.I18N?.final_exam_answers_can_be_changed || "Ответы можно изменить"), (window.I18N?.final_exam_go_back_to_the_tasks_before || "Возвращайтесь к заданиям до отправки теста.")],
+        ['clipboard-list', (window.I18N?.final_exam_discussions_after_completion || "Разбор после завершения"), (window.I18N?.final_exam_the_results_and_the_correct_answers || "Результат и правильные ответы появятся после отправки.")],
       ]) {
         const rule = node('li');
         const badge = node('span', null, 'exam-intro__rule-icon');
@@ -95,12 +96,12 @@
         rules.append(rule);
       }
       const instructions = node('section', null, 'exam-intro__instructions');
-      instructions.append(node('h2', 'Как проходит тест'), rules);
+      instructions.append(node('h2', (window.I18N?.final_exam_how_is_the_test || "Как проходит тест")), rules);
       shell.append(instructions);
 
-      if (started) shell.append(node('p', `Заполнено: ${count} из ${exam.question_count}`, 'exam-intro__context'));
+      if (started) shell.append(node('p', (((window.I18N?.final_exam_fulled_out_of || "Заполнено: {count} из {question_count}")).replace(/\{(\w+)\}/g, (_, name) => ({count: count, question_count: exam.question_count})[name] ?? _)), 'exam-intro__context'));
       const label = exam.retry_after || (!started && exam.has_attempts)
-        ? 'Начать новую попытку' : started ? 'Продолжить тест' : 'Начать тест';
+        ? (window.I18N?.final_exam_start_a_new_attempt || "Начать новую попытку") : started ? (window.I18N?.final_exam_continue_the_test || "Продолжить тест") : (window.I18N?.guided_practice_start_the_test || "Начать тест");
       const start = button(label, onStart, true);
       start.classList.add('exam-primary');
       if (exam.retry_after) {
@@ -110,16 +111,17 @@
       start.append(document.createTextNode(' '), icon('arrow-right'));
       const links = node('div', null, 'exam-intro__links');
       if (exam.has_attempts || exam.retry_after) {
-        links.append(buttonLink('История попыток', openHistory));
+        links.append(buttonLink((window.I18N?.guided_practice_history_of_attempts || "История попыток"), openHistory));
       }
-      const back = node('a', root.dataset.coursePractice === 'true' ? 'К списку уроков' : 'К плану дня');
+      const back = node('a', root.dataset.coursePractice === 'true' ? (window.I18N?.back_to_lessons || "К списку уроков") : (window.I18N?.back_to_daily_plan || "К плану дня"));
       back.href = root.dataset.resultExit;
       links.append(back);
       shell.append(start, links);
       if (archives.length) {
         const archive = node('details', null, 'exam-answer-preview exam-draft-archive');
-        archive.append(node('summary', 'Черновики предыдущих версий'));
-        archives.forEach((rows, index) => archive.append(savedAnswers(`Черновик ${index + 1}`, rows)));
+        archive.append(node('summary', window.I18N?.final_exam_archived_drafts || 'Черновики предыдущих версий'));
+        const draftLabel = window.I18N?.final_exam_numbered_draft || 'Черновик {value1}';
+        archives.forEach((rows, index) => archive.append(savedAnswers(draftLabel.replace('{value1}', () => index + 1), rows)));
         shell.append(archive);
       }
       screen.append(shell);
@@ -127,7 +129,7 @@
 
     function questionGrid(questions, current, status, select) {
       const grid = node('div', null, 'exam-navigator-grid');
-      const labels = {filled: 'заполнено', partial: 'частично заполнено', empty: 'без ответа'};
+      const labels = {filled: (window.I18N?.final_exam_filled || "заполнено"), partial: (window.I18N?.final_exam_partially_filled || "частично заполнено"), empty: (window.I18N?.final_exam_without_answer || "без ответа")};
       const tiles = questions.map((question, index) => {
         const tile = button(String(index + 1), () => select(index));
         tile.classList.remove('my-2');
@@ -143,7 +145,7 @@
           total += Number(value === 'filled');
           tiles[index].dataset.filled = String(value === 'filled');
           tiles[index].dataset.answerState = value;
-          tiles[index].setAttribute('aria-label', `Задание ${index + 1}, ${labels[value]}`);
+          tiles[index].setAttribute('aria-label', (((window.I18N?.final_exam_task || "Задание {value1}, {value2}")).replace(/\{(\w+)\}/g, (_, name) => ({value1: index + 1, value2: labels[value]})[name] ?? _)));
         });
         return total;
       }
@@ -155,34 +157,34 @@
     function progress(total) {
       const track = node('progress');
       track.max = total;
-      track.setAttribute('aria-label', 'Заполненные задания');
+      track.setAttribute('aria-label', (window.I18N?.final_exam_completed_tasks || "Заполненные задания"));
       return track;
     }
 
     function navigator(questions, index, status, editing) {
       if (editing) {
-        screen.append(node('p', `Редактирование задания ${index + 1} из ${questions.length}`, 'exam-edit-position'));
+        screen.append(node('p', (((window.I18N?.final_exam_editing_tasks_of || "Редактирование задания {value1} из {length}")).replace(/\{(\w+)\}/g, (_, name) => ({value1: index + 1, length: questions.length})[name] ?? _)), 'exam-edit-position'));
         return null;
       }
       const head = node('div', null, 'exam-progress');
-      const position = node('p', `Задание ${index + 1} из ${questions.length}`, 'exam-position-label');
+      const position = node('p', (((window.I18N?.final_exam_task_of || "Задание {value1} из {length}")).replace(/\{(\w+)\}/g, (_, name) => ({value1: index + 1, length: questions.length})[name] ?? _)), 'exam-position-label');
       const count = node('p', '', 'exam-progress-count');
       const track = progress(questions.length);
       head.append(position, count, track);
       const nav = node('details', null, 'exam-navigator');
       nav.open = reopenNavigator;
-      const label = node('summary', 'Все задания');
+      const label = node('summary', (window.I18N?.final_exam_all_tasks || "Все задания"));
       const {grid, tiles, refresh} = questionGrid(questions, index, status, next => {
         reopenNavigator = nav.open;
         navigationFocus = true;
         onJump(next);
       });
-      nav.append(label, grid, node('p', 'Текущее · Заполнено · Частично · Без ответа', 'exam-muted'));
+      nav.append(label, grid, node('p', (window.I18N?.final_exam_current_complete_partly_no_reply || "Текущее · Заполнено · Частично · Без ответа"), 'exam-muted'));
       screen.append(head, nav);
 
       function update() {
         const total = refresh();
-        count.textContent = `Заполнено: ${total} из ${questions.length}`;
+        count.textContent = (((window.I18N?.final_exam_fulled_out_of_2 || "Заполнено: {total} из {length}")).replace(/\{(\w+)\}/g, (_, name) => ({total: total, length: questions.length})[name] ?? _));
         track.value = total;
       }
 
@@ -197,7 +199,7 @@
     function answerPreview(questions, {status, display, answers, pairCount, prompt, previewOpen, onPreviewToggle, onEdit}) {
       const details = node('details', null, 'exam-answer-preview');
       details.open = previewOpen;
-      const summary = node('summary', previewOpen ? 'Скрыть ответы' : 'Просмотреть все ответы');
+      const summary = node('summary', previewOpen ? (window.I18N?.final_exam_hidden_the_answers || "Скрыть ответы") : (window.I18N?.final_exam_view_all_answers || "Просмотреть все ответы"));
       const list = node('div', null, 'exam-answer-preview__list');
       details.append(summary, list);
 
@@ -218,7 +220,7 @@
             audio(source, clip);
           }
         });
-        toggle.setAttribute('aria-label', `Аудиозапись к заданию ${index + 1}`);
+        toggle.setAttribute('aria-label', (((window.I18N?.final_exam_audio_recording_to_the_task || "Аудиозапись к заданию {value1}")).replace("{value1}", () => index + 1)));
         toggle.setAttribute('aria-controls', clip.id);
         toggle.setAttribute('aria-expanded', 'false');
         const glyph = node('i', null, 'fa-solid fa-headphones');
@@ -240,16 +242,16 @@
           content.append(node('p', prompt(question), 'exam-answer-preview__prompt exam-preserve'));
           if (question.input === 'match' && response !== 'empty') {
             const pairs = node('details', null, 'exam-answer-preview__pairs');
-            pairs.append(node('summary', `Выбрано ${pairCount(question)} из ${question.left_options.length} пар`),
+            pairs.append(node('summary', (((window.I18N?.final_exam_selected_out_of_pairs || "Выбрано {value1} из {length} пар")).replace(/\{(\w+)\}/g, (_, name) => ({value1: pairCount(question), length: question.left_options.length})[name] ?? _))),
               node('p', display(question, value), 'exam-preserve'));
             content.append(pairs);
           } else {
-            content.append(node('p', response === 'empty' ? 'Без ответа' : display(question, value),
+            content.append(node('p', response === 'empty' ? (window.I18N?.final_exam_no_answer || "Без ответа") : display(question, value),
               response === 'empty' ? 'exam-muted' : 'exam-preserve'));
           }
           const actions = node('div', null, 'exam-answer-preview__controls');
           const edit = buttonLink('', () => onEdit(index, 'row'));
-          edit.setAttribute('aria-label', `Изменить ответ ${index + 1}`);
+          edit.setAttribute('aria-label', (((window.I18N?.final_exam_change_the_answer || "Изменить ответ {value1}")).replace("{value1}", () => index + 1)));
           edit.dataset.examReviewOrigin = `row-${index}`;
           const glyph = node('i', null, 'fa-solid fa-pen');
           glyph.setAttribute('aria-hidden', 'true');
@@ -264,7 +266,7 @@
       if (previewOpen) show();
       details.addEventListener('toggle', () => {
         if (!details.isConnected) return;
-        summary.textContent = details.open ? 'Скрыть ответы' : 'Просмотреть все ответы';
+        summary.textContent = details.open ? (window.I18N?.final_exam_hidden_the_answers || "Скрыть ответы") : (window.I18N?.final_exam_view_all_answers || "Просмотреть все ответы");
         if (details.open) show();
         else {
           list.querySelectorAll('audio').forEach(media => media.pause());
@@ -278,15 +280,15 @@
     function confirmSubmission(shell, send, submit) {
       resetPlayer();
       const dialog = node('dialog', null, 'exam-send-dialog');
-      const title = node('h2', 'Отправить тест?');
+      const title = node('h2', (window.I18N?.final_exam_send_the_test || "Отправить тест?"));
       title.id = 'exam-send-title';
-      const note = node('p', 'После отправки ответы этой попытки нельзя будет изменить.');
+      const note = node('p', (window.I18N?.final_exam_after_sending_the_answer_this_attempt || "После отправки ответы этой попытки нельзя будет изменить."));
       note.id = 'exam-send-description';
       dialog.setAttribute('aria-labelledby', title.id);
       dialog.setAttribute('aria-describedby', note.id);
       const actions = node('div', null, 'exam-send-dialog__actions');
-      const cancel = button('Отмена', () => dialog.close());
-      const confirm = button('Отправить тест', () => {
+      const cancel = button((window.I18N?.guided_practice_cancellation || "Отмена"), () => dialog.close());
+      const confirm = button((window.I18N?.final_exam_send_the_test_2 || "Отправить тест"), () => {
         confirm.disabled = true;
         send.disabled = true;
         dialog.close();
@@ -315,33 +317,33 @@
       icon.setAttribute('aria-hidden', 'true');
       mark.append(icon);
       const intro = node('div');
-      intro.append(node('h2', ready ? 'Тест готов к отправке' : 'Осталось ответить на задания'),
-        node('p', ready ? 'Все задания заполнены.' : 'Заполните оставшиеся ответы перед отправкой теста.'));
+      intro.append(node('h2', ready ? (window.I18N?.final_exam_prepared_for_delivery || "Тест готов к отправке") : (window.I18N?.final_exam_reply_to_tasks || "Осталось ответить на задания")),
+        node('p', ready ? (window.I18N?.final_exam_all_tasks_are_filled || "Все задания заполнены.") : (window.I18N?.final_exam_complete_the_remaining_answers_before_sending || "Заполните оставшиеся ответы перед отправкой теста.")));
       header.append(mark, intro);
       const summary = node('div', null, 'exam-ready-progress');
       const track = progress(questions.length);
       track.value = filled;
-      summary.append(node('span', 'Заполнено заданий'), node('strong', `${filled} из ${questions.length}`), track);
+      summary.append(node('span', (window.I18N?.final_exam_full_of_tasks || "Заполнено заданий")), node('strong', (((window.I18N?.final_exam_of || "{filled} из {length}")).replace(/\{(\w+)\}/g, (_, name) => ({filled: filled, length: questions.length})[name] ?? _))), track);
       shell.append(header, summary);
-      if (!ready) shell.append(node('p', `Осталось заданий: ${questions.length - filled}`, 'exam-ready-incomplete'));
-      if (pending) shell.append(node('p', 'Результат ещё не подтверждён. Повторится та же отправка.'));
+      if (!ready) shell.append(node('p', (((window.I18N?.final_exam_number_of_posts || "Осталось заданий: {value1}")).replace("{value1}", () => questions.length - filled)), 'exam-ready-incomplete'));
+      if (pending) shell.append(node('p', (window.I18N?.final_exam_the_result_has_not_yet_been || "Результат ещё не подтверждён. Повторится та же отправка.")));
       else {
         const navigation = node('section', null, 'exam-ready-navigation');
         const {grid, tiles} = questionGrid(questions, null, status, index => onEdit(index, 'grid'));
         tiles.forEach((tile, index) => { tile.dataset.examReviewOrigin = `grid-${index}`; });
-        navigation.append(node('h3', 'Задания теста'), grid);
+        navigation.append(node('h3', (window.I18N?.final_exam_task_of_test || "Задания теста")), grid);
         shell.append(navigation);
       }
 
       const actions = node('div', null, 'exam-ready-actions');
-      if (ready && !pending) shell.append(node('p', 'После отправки изменить ответы этой попытки нельзя.', 'exam-muted'));
+      if (ready && !pending) shell.append(node('p', (window.I18N?.final_exam_after_sending_the_answers_to_this || "После отправки изменить ответы этой попытки нельзя."), 'exam-muted'));
       if (!ready && !pending) {
-        const incomplete = button('К незаполненным заданиям', () => onEdit(missing, 'grid'), true);
+        const incomplete = button((window.I18N?.final_exam_unfulfilled_tasks || "К незаполненным заданиям"), () => onEdit(missing, 'grid'), true);
         incomplete.classList.remove('my-2');
         incomplete.classList.add('exam-primary');
         actions.append(incomplete);
       }
-      const send = button(pending ? 'Повторить отправку' : 'Отправить тест',
+      const send = button(pending ? (window.I18N?.final_exam_repeat_the_shipping || "Повторить отправку") : (window.I18N?.final_exam_send_the_test_2 || "Отправить тест"),
         () => pending ? submit() : confirmSubmission(shell, send, submit), true);
       send.classList.remove('my-2');
       send.classList.add('exam-primary');
@@ -371,20 +373,20 @@
 
     function outdatedDraft(rows, restart, openHistory) {
       const shell = node('section', null, 'exam-card exam-submission exam-outdated-draft');
-      shell.append(node('h2', 'Материал теста обновился'),
-        node('p', 'Ваши ответы остались в предыдущем черновике. Вы можете посмотреть их перед началом нового теста.'));
-      if (rows.length) shell.append(savedAnswers('Посмотреть сохранённые ответы', rows));
-      const start = button('Открыть новую версию', restart, true);
+      shell.append(node('h2', (window.I18N?.final_exam_the_test_material_is_updated || "Материал теста обновился")),
+        node('p', (window.I18N?.final_exam_your_answers_remain_in_the_previous || "Ваши ответы остались в предыдущем черновике. Вы можете посмотреть их перед началом нового теста.")));
+      if (rows.length) shell.append(savedAnswers((window.I18N?.final_exam_see_the_preserved_answers || "Посмотреть сохранённые ответы"), rows));
+      const start = button((window.I18N?.final_exam_open_a_new_version || "Открыть новую версию"), restart, true);
       start.classList.add('exam-primary');
       shell.append(start);
-      if (openHistory) shell.append(buttonLink('История попыток', openHistory));
+      if (openHistory) shell.append(buttonLink((window.I18N?.guided_practice_history_of_attempts || "История попыток"), openHistory));
       screen.append(shell);
     }
 
     function review(rows) {
       const block = node('details', null, 'exam-review');
       const wrong = rows.filter(row => !row.correct);
-      block.append(node('summary', `Разбор ответов · с ошибками: ${wrong.length}`));
+      block.append(node('summary', (((window.I18N?.final_exam_answering_answers_with_errors || "Разбор ответов · с ошибками: {length}")).replace("{length}", () => wrong.length))));
       const filters = node('div', null, 'exam-review-filters');
       const list = node('div');
       const show = onlyWrong => {
@@ -394,7 +396,7 @@
         all.setAttribute('aria-pressed', String(!onlyWrong));
         for (const row of onlyWrong ? wrong : rows) {
           const card = node('article', null, 'exam-review-question');
-          card.append(node('h3', `Задание ${Number(row.id) + 1}${row.section ? ' · ' + row.section : ''}`),
+          card.append(node('h3', (((window.I18N?.final_exam_task_2 || "Задание {value1}{value2}")).replace(/\{(\w+)\}/g, (_, name) => ({value1: Number(row.id) + 1, value2: row.section ? ' · ' + row.section : ''})[name] ?? _))),
             node('p', row.prompt, 'exam-preserve'));
           if (row.review_audio_url || row.audio_url) audio(row.review_audio_url || row.audio_url, card);
           const context = row.passage && !row.prompt.includes(row.passage) ? row.passage : null;
@@ -402,30 +404,30 @@
             if (value) card.append(node('p', value, 'exam-preserve'));
           }
           const pendingVariant = row.dispute_available || row.dispute_status === 'pending';
-          card.append(node('p', 'Ваш ответ: ' + row.answer,
+          card.append(node('p', (window.I18N?.answer_given || "Ваш ответ:") + " " + row.answer,
             row.correct ? 'exam-answer-good' : pendingVariant ? 'exam-answer-neutral' : 'exam-answer-miss'));
-          if (pendingVariant) card.append(node('p', 'Ответ не совпал с эталоном', 'exam-muted'));
+          if (pendingVariant) card.append(node('p', (window.I18N?.final_exam_the_answer_does_not_match_the || "Ответ не совпал с эталоном"), 'exam-muted'));
           if (row.original_correct === false && row.correct) {
-            card.append(node('p', 'При сдаче ответ не был зачтён.', 'exam-muted'));
+            card.append(node('p', (window.I18N?.final_exam_at_the_time_of_delivery_the || "При сдаче ответ не был зачтён."), 'exam-muted'));
           }
           if (!window.AnswerDiff?.append(card, row) && (!row.correct || row.original_correct === false)) {
             const expected = row.pairs?.map(([left, right]) => left + ' → ' + right).join('\n') || row.expected;
             if (expected) {
-              card.append(node('p', 'Авторский ответ: ' + expected, 'exam-preserve exam-answer-good'));
+              card.append(node('p', (window.I18N?.final_exam_the_author_s_answer || "Авторский ответ:") + " " + expected, 'exam-preserve exam-answer-good'));
             }
           }
           if (row.explanation) card.append(node('p', row.explanation, 'exam-preserve'));
           if (row.dispute_status) card.append(node('p', ({
-            pending: 'Ответ передан на рассмотрение.', accepted: 'Исходный ответ зачтён.',
-            rejected: 'После рассмотрения исходный ответ не зачтён.',
-            stale: 'Задание изменилось. Нужна проверка материала.',
+            pending: (window.I18N?.final_exam_the_answer_is_sent_to_consideration || "Ответ передан на рассмотрение."), accepted: (window.I18N?.final_exam_the_original_answer_is_recorded || "Исходный ответ зачтён."),
+            rejected: (window.I18N?.final_exam_after_examination_the_initial_answer_was || "После рассмотрения исходный ответ не зачтён."),
+            stale: (window.I18N?.final_exam_the_task_has_changed_we_need || "Задание изменилось. Нужна проверка материала."),
           })[row.dispute_status], 'exam-muted'));
-          if (row.dispute_available) card.append(buttonLink('Проверить мой вариант', () => onDispute(row.id)));
+          if (row.dispute_available) card.append(buttonLink((window.I18N?.guided_practice_check_my_option || "Проверить мой вариант"), () => onDispute(row.id)));
           list.append(card);
         }
       };
-      const errors = buttonLink(`С ошибками · ${wrong.length}`, () => show(true));
-      const all = buttonLink(`Все · ${rows.length}`, () => show(false));
+      const errors = buttonLink((((window.I18N?.final_exam_with_errors || "С ошибками · {length}")).replace("{length}", () => wrong.length)), () => show(true));
+      const all = buttonLink((((window.I18N?.final_exam_all || "Все · {length}")).replace("{length}", () => rows.length)), () => show(false));
       filters.append(errors, all);
       block.append(filters, list);
       block.open = reviewOpen;
@@ -451,22 +453,34 @@
       const milestone = receipt.passed && ['level', 'course'].includes(receipt.navigation?.kind)
         ? receipt.navigation : null;
       if (milestone) panel.dataset.examMilestone = milestone.kind;
-      title.textContent = milestone?.title || (receipt.passed ? 'Итоговый тест пройден!' : 'Закрепим материал');
-      title.after(node('p', milestone?.description || (receipt.passed ? 'Вы набрали необходимый балл.'
-        : 'Разберите ответы и вернитесь к тесту, когда будете готовы.'), 'lesson-result__description'));
+      const copy = window.I18N || {};
+      let headline = receipt.passed ? copy.final_exam_the_final_test_is_passed || 'Итоговый тест пройден!'
+        : copy.final_exam_fixing_the_material || 'Закрепим материал';
+      let description = receipt.passed ? copy.final_exam_you_got_the_necessary_score || 'Вы набрали необходимый балл.'
+        : copy.final_exam_understand_the_answers_and_go_back || 'Разберите ответы и вернитесь к тесту, когда будете готовы.';
+      if (milestone?.kind === 'course') {
+        headline = copy.final_exam_course_completed || 'Программа LLT завершена!';
+        description = copy.final_exam_course_completed_description || 'Вы прошли все уроки учебной программы LLT English.';
+      } else if (milestone?.level) {
+        headline = (copy.final_exam_level_completed || 'Уровень {level} завершён!').replace('{level}', () => milestone.level);
+        description = (copy.final_exam_level_completed_description || 'Вы прошли все уроки уровня {level}.').replace('{level}', () => milestone.level);
+      }
+      title.textContent = headline;
+      title.after(node('p', description, 'lesson-result__description'));
       const summary = panel.querySelector('[data-result-summary]');
-      window.LessonCompletion.presentScore(summary, receipt.score, 'Итоговый результат', score);
+      window.LessonCompletion.presentScore(summary, receipt.score, (window.I18N?.result_score || "Итоговый результат"), score);
       summary.querySelector('.lesson-result__score p').replaceChildren(
-        node('strong', `${receipt.correct_count} из ${receipt.total_count}`),
-        document.createTextNode(' правильных ответов'),
-        node('small', receipt.passed ? 'Тест зачтён' : 'Тест пока не зачтён'));
+        node('strong', (((window.I18N?.final_exam_of_2 || "{correct_count} из {total_count}")).replace(/\{(\w+)\}/g, (_, name) => ({correct_count: receipt.correct_count, total_count: receipt.total_count})[name] ?? _))),
+        document.createTextNode(" " + (window.I18N?.final_exam_the_right_answers || "правильных ответов")),
+        node('small', receipt.passed ? (window.I18N?.final_exam_the_test_is_recorded || "Тест зачтён") : (window.I18N?.final_exam_the_test_has_not_yet_been || "Тест пока не зачтён")));
       const metrics = node('div', null, 'exam-meters');
-      metrics.append(meter('Верных ответов', receipt.correct_count), meter('Стоит повторить', receipt.total_count - receipt.correct_count));
-      summary.append(metrics, node('p', `Для зачёта — ${score(receipt.passing_score)}.`, 'exam-muted'));
+      metrics.append(meter((window.I18N?.final_exam_fidel_responses || "Верных ответов"), receipt.correct_count), meter((window.I18N?.final_exam_it_is_worth_repeating || "Стоит повторить"), receipt.total_count - receipt.correct_count));
+      const passingScore = window.I18N?.final_exam_passing_score_value || 'Для зачёта — {value1}.';
+      summary.append(metrics, node('p', passingScore.replace('{value1}', () => score(receipt.passing_score)), 'exam-muted'));
       const wrap = panel.querySelector('[data-result-review]');
       const breakdown = review(receipt.feedback);
       if (!receipt.passed) {
-        const investigate = button('Разобрать ошибки', () => {
+        const investigate = button((window.I18N?.final_exam_removing_the_errors || "Разобрать ошибки"), () => {
           breakdown.open = true;
           breakdown.querySelector('summary').focus();
           breakdown.scrollIntoView({block: 'nearest'});
@@ -476,15 +490,15 @@
       }
       wrap.append(breakdown);
       window.LessonCompletion.showReceipt(panel, {version: 1, xp_awarded: receipt.xp_awarded,
-        xp_rewards: [['Итоговый тест', receipt.xp_awarded]]});
+        xp_rewards: [[(window.I18N?.final_exam_the_final_test || "Итоговый тест"), receipt.xp_awarded]]});
       const xp = panel.querySelector('[data-result-xp]');
       if (receipt.xp_awarded === 0) {
         xp.hidden = false;
         xp.classList.add('lesson-result__xp--summary', 'exam-zero-xp');
         const icon = node('i', null, 'fas fa-bolt');
         icon.setAttribute('aria-hidden', 'true');
-        xp.replaceChildren(icon, node('span', 'Получено за тест'), node('strong', '0 XP'));
-      } else if (xp.querySelector('span')) xp.querySelector('span').textContent = 'Получено за тест';
+        xp.replaceChildren(icon, node('span', (window.I18N?.final_exam_received_for_the_test || "Получено за тест")), node('strong', '0 XP'));
+      } else if (xp.querySelector('span')) xp.querySelector('span').textContent = (window.I18N?.final_exam_received_for_the_test || "Получено за тест");
       if (receipt.reaction) {
         const savedRating = receipt.reaction === 'up' ? '5' : '1';
         panel.querySelector(`[data-result-rating="${savedRating}"]`)?.setAttribute('aria-pressed', 'true');
@@ -499,23 +513,25 @@
 
     function history(value) {
       const shell = node('section', null, 'exam-card exam-history');
-      shell.append(node('h2', 'История попыток'));
+      shell.append(node('h2', (window.I18N?.guided_practice_history_of_attempts || "История попыток")));
       if (value.attempts.length) {
         const metrics = node('div', null, 'exam-meters');
-        metrics.append(meter('Лучший результат', score(value.best_score)), meter('Последний результат', score(value.last_score)));
+        metrics.append(meter((window.I18N?.final_exam_the_best_result || "Лучший результат"), score(value.best_score)), meter((window.I18N?.final_exam_the_last_result || "Последний результат"), score(value.last_score)));
         shell.append(metrics);
-      } else shell.append(node('p', 'Сохранённых попыток пока нет.'));
+      } else shell.append(node('p', (window.I18N?.final_exam_there_are_no_preserved_attempts_yet || "Сохранённых попыток пока нет.")));
       if (value.retry_after) shell.append(node('p', limitMessage(value.retry_after), 'exam-limit'));
       for (const item of value.attempts) {
         const row = node('article', null, 'exam-submission-row');
-        row.append(node('h3', `Попытка №${item.attempt_number}`),
-          node('p', `${score(item.score)} · ${item.correct_count} из ${item.total_count} · ${item.passed ? 'Зачтено' : 'Пока не зачтено'}`));
-        if (item.review_available) row.append(buttonLink('Разбор попытки', () => onReceipt(item.attempt_id)));
-        else row.append(node('p', 'Разбор этой попытки не сохранился.', 'exam-muted'));
+        const status = item.passed ? window.I18N?.final_exam_attempt_passed || 'Зачтено'
+          : window.I18N?.final_exam_attempt_not_passed || 'Пока не зачтено';
+        row.append(node('h3', (((window.I18N?.final_exam_number_of_the_number || "Попытка №{attempt_number}")).replace("{attempt_number}", () => item.attempt_number))),
+          node('p', (((window.I18N?.final_exam_of_3 || "{value1} · {correct_count} из {total_count} · {value4}")).replace(/\{(\w+)\}/g, (_, name) => ({value1: score(item.score), correct_count: item.correct_count, total_count: item.total_count, value4: status})[name] ?? _))));
+        if (item.review_available) row.append(buttonLink((window.I18N?.final_exam_identification_of_attempts || "Разбор попытки"), () => onReceipt(item.attempt_id)));
+        else row.append(node('p', (window.I18N?.final_exam_the_reasoning_of_this_attempt_did || "Разбор этой попытки не сохранился."), 'exam-muted'));
         shell.append(row);
       }
-      shell.append(buttonLink('Назад', onBack));
-      if (!value.retry_after) shell.append(button('Начать новый тест', onRetry, true));
+      shell.append(buttonLink((window.I18N?.guided_practice_back || "Назад"), onBack));
+      if (!value.retry_after) shell.append(button((window.I18N?.final_exam_start_a_new_test || "Начать новый тест"), onRetry, true));
       screen.append(shell);
     }
 

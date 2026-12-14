@@ -23,7 +23,7 @@ def _study_settings():
     from app.curriculum.explanation_settings import locale_choices
 
     return jsonify(success=True, explanation_locale=current_user.explanation_locale,
-                   explanation_locales=[{'code': code, 'name': name} for code, name in locale_choices()])
+                   explanation_locales=[{'code': code, 'name': name} for code, name in locale_choices(current_user)])
 
 
 @api_native_controls.get('/settings')

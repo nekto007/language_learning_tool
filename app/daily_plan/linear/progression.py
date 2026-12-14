@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from sqlalchemy import case, func, tuple_
 
+from app.curriculum.explanation_settings import issued_plan_lesson_id, spine_lesson_available, user_locale
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.progression import CourseProgression, module_position, spine_position, user_course_floor
 
@@ -72,11 +73,12 @@ def find_next_lesson_state(
     """
     from app.utils.request_cache import _get_cache
 
+    locale = user_locale(user_id, db)
     cache = _get_cache()
     cache_key: Any = None
     if cache is not None:
         ex_key = frozenset(exclude_lesson_ids) if exclude_lesson_ids else None
-        cache_key = ('find_next_lesson_state', user_id, ex_key)
+        cache_key = ('find_next_lesson_state', user_id, ex_key, locale, issued_plan_lesson_id())
         if cache_key in cache:
             return cache[cache_key]
 
@@ -141,6 +143,12 @@ def find_next_lesson_state(
             )
             continue
         level_id = module.level_id
+        if not spine_lesson_available(lesson, locale):
+            # An incomplete translation is a boundary on the course spine.
+            # Skipping to another CEFR level would jump over required lessons.
+            if cache is not None and cache_key is not None:
+                cache[cache_key] = (None, module_id)
+            return None, module_id
 
         if level_id in blocked_level_ids:
             continue
@@ -285,7 +293,7 @@ def get_module_upcoming(
         .subquery()
     )
 
-    return (
+    lessons = (
         db.session.query(Lessons)
         .join(Module)
         .join(CEFRLevel)
@@ -300,6 +308,8 @@ def get_module_upcoming(
         .limit(limit)
         .all()
     )
+
+    return _translated_prefix(lessons, user_locale(user_id, db))
 
 
 def get_spine_upcoming(
@@ -344,7 +354,7 @@ def get_spine_upcoming(
         .subquery()
     )
 
-    return (
+    lessons = (
         db.session.query(Lessons)
         .join(Module, Module.id == Lessons.module_id)
         .join(CEFRLevel, CEFRLevel.id == Module.level_id)
@@ -362,3 +372,11 @@ def get_spine_upcoming(
         .limit(limit)
         .all()
     )
+    return _translated_prefix(lessons, user_locale(user_id, db))
+
+
+def _translated_prefix(lessons: list[Lessons], locale: str) -> list[Lessons]:
+    for index, lesson in enumerate(lessons):
+        if not spine_lesson_available(lesson, locale):
+            return lessons[:index]
+    return lessons

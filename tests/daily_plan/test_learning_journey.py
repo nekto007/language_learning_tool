@@ -76,6 +76,7 @@ def test_new_a1_day_honours_pace_without_an_extra_reading_or_minimum_filler(tier
          patch('app.daily_plan.plan_builder._srs_item_dict', return_value=None), \
          patch('app.daily_plan.plan_builder._reading_item_dict') as extra_reading, \
          patch('app.daily_plan.learning_journey.is_a1_learner', return_value=True), \
+         patch('app.curriculum.explanation_settings.user_locale', return_value='ru'), \
          patch('app.daily_plan.plan_builder._minimum_filler_item_dict') as filler:
         result = build_required_snapshot(1, tier, NS())
     assert [x['id'] for x in result] == [f'curriculum:{n}' for n in range(1, count + 1)]

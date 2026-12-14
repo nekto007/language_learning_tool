@@ -18,6 +18,8 @@ from typing import Any, Optional
 
 from sqlalchemy import func
 
+from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+from app.curriculum.localizations import learner_lesson, lesson_locale
 from app.curriculum.models import LessonProgress, Lessons, Module
 from app.daily_plan.items import PlanItem
 from app.daily_plan.linear.context import LinearSlotKind, build_slot_url
@@ -269,7 +271,9 @@ def get_curriculum_lessons_completed_today(
         .all()
     )
     by_id = {row.id: row for row in rows}
-    return [by_id[lid] for lid in ordered_ids if lid in by_id]
+    locale = user_locale(user_id, db)
+    return [learner_lesson(by_id[lid], locale) for lid in ordered_ids
+            if lid in by_id and spine_lesson_available(by_id[lid], locale)]
 
 
 def build_curriculum_completed_item(
@@ -296,7 +300,7 @@ def build_curriculum_completed_item(
             'lesson_number': lesson.number,
             'module_id': lesson.module_id,
             'module_number': module.number if module is not None else None,
-            'module_title': module.title if module is not None else None,
+            'module_title': module.title if module is not None and lesson_locale(lesson) == 'ru' else None,
             'level_code': level.code if level is not None else None,
             'state': 'done_today',
         },
@@ -628,6 +632,7 @@ def build_curriculum_queue(
     # the last lesson seen) until ``limit`` lessons are accepted or the spine is
     # exhausted (a short batch means no more lessons exist).
     cursor: Lessons = anchor_lesson
+    locale = user_locale(user_id, db)
     batch_size = max(limit * 3, 30)
     # Defensive bound on iterations — the cursor advances monotonically over a
     # finite spine, so this only guards against a pathological non-advancing
@@ -659,6 +664,9 @@ def build_curriculum_queue(
                     blocked_level_ids.add(level_id)
                 continue
 
+            lesson = learner_lesson(lesson, locale)
+            if lesson is None:
+                break
             items.append(
                 PlanItem(
                     id=f'curriculum:lesson:{lesson.id}',
@@ -676,7 +684,7 @@ def build_curriculum_queue(
                         'lesson_number': lesson.number,
                         'module_id': lesson.module_id,
                         'module_number': module.number if module is not None else None,
-                        'module_title': module.title if module is not None else None,
+                        'module_title': module.title if module is not None and lesson_locale(lesson) == 'ru' else None,
                         'level_code': level.code if level is not None else None,
                         'queue_position': len(items) + 1,
                     },

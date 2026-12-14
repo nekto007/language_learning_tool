@@ -10,7 +10,7 @@ from functools import wraps
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from app.curriculum.models import Lessons
+    from app.curriculum.models import LessonProgress, Lessons
 
 from flask import Blueprint, Response, current_app, jsonify, request
 from flask_login import current_user
@@ -191,15 +191,47 @@ def require_visible_native_lesson(view):
     return wrapped
 
 
-def _lesson_and_progress(lesson_id):
+def _lesson_and_progress(
+    lesson_id: int, *, locale: str | None = None, correction_attempt: str | None = None,
+) -> tuple['Lessons', 'LessonProgress | None']:
+    from app.api.quiz_corrections import pending_state
+    from app.curriculum.explanation_settings import LEGACY_NATIVE_LOCALES, is_native_lesson_request
     from app.curriculum.models import LessonProgress
     from app.curriculum.security import check_lesson_access
+    from app.daily_plan.quiz_corrections import issued_correction_lesson
 
     lesson = visible_native_lesson(lesson_id, refresh=True)
-    if not check_lesson_access(lesson_id):
+    access_options = {'locale': locale} if locale is not None else {}
+    if correction_attempt is not None:
+        access_options['correction_attempt'] = correction_attempt
+    if not check_lesson_access(lesson_id, **access_options):
         raise NativeLessonError('lesson_locked', 403)
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).populate_existing().first()
+    if is_native_lesson_request() and (correction := pending_state(progress)):
+        if (correction.get('explanation_locale', 'ru') not in LEGACY_NATIVE_LOCALES
+                and issued_correction_lesson(lesson, progress) is not None):
+            # Opening a new Russian round here could overwrite the existing
+            # correction. The browser can still resume its original version.
+            raise NativeLessonError('correction_requires_web', 409)
     return lesson, progress
+
+
+def session_lesson_and_progress(
+    lesson_id: int, sealed: dict,
+) -> tuple['Lessons', 'LessonProgress | None']:
+    """Resolve access after the caller has verified the account-bound token."""
+    from app.curriculum.explanation_settings import LEGACY_NATIVE_LOCALES, is_native_lesson_request, learner_locale
+
+    locale = sealed.get('explanation_locale', 'ru')
+    if is_native_lesson_request():
+        if locale not in LEGACY_NATIVE_LOCALES:
+            raise NativeLessonError('access_denied', 403)
+        return _lesson_and_progress(lesson_id)
+    if correction_attempt := sealed.get('correction_attempt'):
+        return _lesson_and_progress(lesson_id, locale=locale, correction_attempt=correction_attempt)
+    if locale == learner_locale(current_user) == 'ru':
+        return _lesson_and_progress(lesson_id)
+    return _lesson_and_progress(lesson_id, locale=locale)
 
 
 def session_lesson(lesson, claims):
@@ -242,6 +274,28 @@ def _guard_plan(lesson_id):
     if getattr(reviewed, 'status', None) == 'completed':
         return 'review'
     raise NativeLessonError('lesson_locked', 403)
+
+
+def guard_session_plan(lesson_id: int, sealed: dict) -> str:
+    from app.curriculum.explanation_settings import (
+        is_native_lesson_request, issued_plan_locale, learner_locale, spine_lesson_available,
+    )
+
+    if is_native_lesson_request() or sealed.get('correction_attempt'):
+        return _guard_plan(lesson_id)
+    locale = sealed.get('explanation_locale', 'ru')
+    issued_lesson_id = None
+    if locale != 'ru':
+        from app.curriculum.localizations import has_current_translation
+        from app.curriculum.models import Lessons
+
+        lesson = Lessons.query.get(lesson_id)
+        if lesson is not None and not spine_lesson_available(lesson, locale) and has_current_translation(lesson, locale):
+            issued_lesson_id = lesson_id
+    if issued_lesson_id is None and locale == learner_locale(current_user):
+        return _guard_plan(lesson_id)
+    with issued_plan_locale(current_user.id, locale, lesson_id=issued_lesson_id):
+        return _guard_plan(lesson_id)
 
 
 @api_native_lessons.after_request
@@ -347,20 +401,32 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
     from app.curriculum.constants import QUIZ_FAMILY, is_objective_practice
     from app.grammar_lab.guided_learning import lesson_reference
     from app.curriculum.explanation_settings import english_offer
-    from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text, pinned_lesson, presentation_claims
+    from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text, presentation_claims
     from app.api.quiz_corrections import FLOW, eligible, pending_state, project_correction
+    from app.daily_plan.quiz_corrections import issued_correction_lesson
 
-    lesson, progress = _lesson_and_progress(lesson_id)
+    try:
+        lesson, progress = _lesson_and_progress(lesson_id)
+    except NativeLessonError as error:
+        if not deferred or error.code != 'lesson_locked':
+            raise
+        from app.curriculum.models import LessonProgress
+
+        progress = LessonProgress.query.filter_by(
+            user_id=current_user.id, lesson_id=lesson_id, status='in_progress',
+        ).first()
+        state = pending_state(progress)
+        if not state or not state.get('attempt_id'):
+            raise
+        lesson, progress = _lesson_and_progress(lesson_id, correction_attempt=state['attempt_id'])
     if final_exam_v1 and lesson.type != 'final_test':
         raise NativeLessonError('not_found', 404)
     if web_course and lesson.type != 'final_test' and not is_objective_practice(lesson):
         raise NativeLessonError('not_found', 404)
-    lesson = learner_lesson(lesson)
-    if not (web_course or deferred or (weighted_client and lesson.type in QUIZ_FAMILY)):
-        if correction_state := pending_state(progress):
-            candidate = pinned_lesson(lesson, correction_state)
-            if candidate is not None and correction_state['revision'] == lesson_revision(candidate):
-                lesson = candidate
+    issued_correction = issued_correction_lesson(lesson, progress)
+    lesson = issued_correction if issued_correction is not None else learner_lesson(lesson)
+    if lesson is None:
+        raise NativeLessonError('lesson_locked', 403)
     admin_preview = getattr(current_user, 'is_admin', False) and not lesson.module.is_published
     lesson._native_challenge = not (web_course or admin_preview) and _guard_plan(lesson_id) == "challenge"
     questions = project_questions(lesson)
@@ -380,6 +446,8 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
         sealed['quiz_flow'] = FLOW
         sealed['quiz_phase'] = 'first'
         payload['quiz_phase'] = 'first'
+        if deferred and issued_correction is not None:
+            sealed['correction_attempt'] = pending_state(progress)['attempt_id']
         correction = None if (deferred or weighted_client) and lesson.type in QUIZ_FAMILY else project_correction(lesson, progress, questions, content)
         if correction:
             payload.update(correction)
@@ -488,10 +556,10 @@ def checked_course_answer(
     web_course = sealed.get('web_course') is True
     if web_course and not allow_web_course:
         raise NativeLessonError('access_denied', 403)
-    lesson, progress = _lesson_and_progress(lesson_id)
+    lesson, progress = session_lesson_and_progress(lesson_id, sealed)
     lesson = session_lesson(lesson, sealed)
     if not web_course:
-        _guard_plan(lesson_id)
+        guard_session_plan(lesson_id, sealed)
     content = _content(lesson)
     from app.curriculum.dispute_credit import course_revision_matches
 
@@ -601,7 +669,7 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
     plan_kind = None
     if not expired and not web_course:
         try:
-            plan_kind = _guard_plan(lesson_id)
+            plan_kind = guard_session_plan(lesson_id, sealed)
         except NativeLessonError as error:
             plan_error = error
     # Serialize native submissions for this account. ProgressService commits the
@@ -615,7 +683,7 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
 
             if versioned_receipt := replay(lesson_id, sealed['nonce'], data['answers']):
                 return jsonify(versioned_receipt)
-        lesson, progress = _lesson_and_progress(lesson_id)
+        lesson, progress = session_lesson_and_progress(lesson_id, sealed)
         if allow_web_course and lesson.type == 'listening_immersion':
             from app.curriculum.constants import is_objective_practice
 
@@ -702,14 +770,21 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
                 return jsonify(result), 200 if result['success'] else 429
             return jsonify(persist_extended(lesson, progress, grade, feedback, assessment, completed, sealed, passing, answers=answers, questions=questions))
         from app.curriculum.answer_keys import keyed_content
+        from app.curriculum.explanation_settings import learner_locale
 
+        issued_locale = sealed.get('explanation_locale', 'ru')
+        access_options = ({'access_locale': issued_locale}
+                          if allow_web_course and not (issued_locale == learner_locale(current_user) == 'ru') else {})
         content = keyed_content(lesson, _content(lesson))
         rows = content.get('exercises' if lesson.type == 'grammar' else 'questions', [])
         if not questions:
             response = {'success': True, 'lesson_id': lesson_id, 'score': None, 'passed': True,
                         'correct_count': 0, 'total_count': 0, 'feedback': []}
             saved_data = {'_native_submission': {'nonce': sealed['nonce'], 'response': response}}
-            ProgressService.create_or_update_progress(current_user.id, lesson_id, status='completed', score=None, data=saved_data)
+            ProgressService.create_or_update_progress(
+                current_user.id, lesson_id, status='completed', score=None, data=saved_data,
+                **access_options,
+            )
             _award_theory_xp(lesson)
         else:
             from app.curriculum.grading import gap_feedback
@@ -737,6 +812,7 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
             ProgressService.update_progress_with_grading(
                 current_user.id, lesson, grade, passing_score=passing, submission_nonce=sealed['nonce'],
                 submission_mistakes=submitted_mistakes(questions, feedback, answers),
+                **access_options,
             )
         return jsonify(response)
     except NativeLessonError:
@@ -760,9 +836,9 @@ def review_native_translation(lesson_id):
     try: sealed = _signer().loads(data['session_token'],max_age=COURSE_SESSION_SECONDS)
     except (BadSignature,SignatureExpired,TypeError): raise NativeLessonError('lesson_changed',409)
     if sealed.get('user') != current_user.id or sealed.get('lesson') != lesson_id:raise NativeLessonError('access_denied',403)
-    lesson, _ = _lesson_and_progress(lesson_id)
+    lesson, _ = session_lesson_and_progress(lesson_id, sealed)
     lesson = session_lesson(lesson, sealed)
-    _guard_plan(lesson_id)
+    guard_session_plan(lesson_id, sealed)
     if not _session_type_matches(sealed, lesson) or sealed.get('revision') != lesson_revision(lesson):
         raise NativeLessonError('lesson_changed', 409)
     from app.curriculum.translation_review import review_item

@@ -7,7 +7,7 @@ document.addEventListener('click', function(e) {
     a.play().catch(function() {
         if (btn.dataset.audioErrShown) return;
         var msg = document.createElement('span');
-        msg.textContent = ' Аудио недоступно';
+        msg.textContent = " " + (window.I18N?.index_audio_not_available || "Аудио недоступно");
         msg.style.color = 'var(--land-text-muted)';
         msg.style.fontSize = '0.8rem';
         btn.parentNode.insertBefore(msg, btn.nextSibling);

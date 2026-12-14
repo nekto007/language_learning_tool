@@ -100,10 +100,10 @@
     <div class="lsn-feedback" id="lesson-feedback-widget" data-lesson-id="{{ lesson.id }}">
       <p class="lsn-feedback__prompt">{{ _('Урок понравился?') }}</p>
       <div class="lsn-feedback__buttons">
-        <button type="button" class="lsn-feedback__btn lsn-feedback__btn--up" id="feedback-thumbs-up" aria-label="{{ _('Понравился') }}">
+        <button type="button" class="lsn-feedback__btn lsn-feedback__btn--up" id="feedback-thumbs-up" aria-label="{{ _('Понравился')|forceescape }}">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3H14z"/><path d="M7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3"/></svg>
         </button>
-        <button type="button" class="lsn-feedback__btn lsn-feedback__btn--down" id="feedback-thumbs-down" aria-label="{{ _('Не понравился') }}">
+        <button type="button" class="lsn-feedback__btn lsn-feedback__btn--down" id="feedback-thumbs-down" aria-label="{{ _('Не понравился')|forceescape }}">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3H10z"/><path d="M17 2h2.67A2.31 2.31 0 0122 4v7a2.31 2.31 0 01-2.33 2H17"/></svg>
         </button>
       </div>

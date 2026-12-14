@@ -4,6 +4,7 @@ import json
 import logging
 from datetime import UTC, datetime
 
+from flask_babel import gettext
 from flask import Response, jsonify, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import tuple_
@@ -603,7 +604,7 @@ def render_card_lesson(lesson):
         fc_grade_url=None if preview else '/study/api/update-study-item',
         fc_complete_url=None if preview else f'/curriculum/lessons/{lesson.id}/complete-srs',
         fc_on_complete_url=next_lesson_url or '/learn/',
-        fc_on_complete_text='Следующий урок' if next_lesson else 'К обучению',
+        fc_on_complete_text=gettext('Следующий урок') if next_lesson else gettext('К обучению'),
         fc_show_examples=True,
         fc_show_audio=True,
         fc_show_book_context=False,
@@ -744,7 +745,7 @@ def card_lesson(lesson_id):
         fc_grade_url='/study/api/update-study-item',
         fc_complete_url=f'/curriculum/lessons/{lesson.id}/complete-srs',
         fc_on_complete_url=next_lesson_url or '/learn/',
-        fc_on_complete_text='Следующий урок' if next_lesson else 'К обучению',
+        fc_on_complete_text=gettext('Следующий урок') if next_lesson else gettext('К обучению'),
         fc_show_examples=True,
         fc_show_audio=True,
         fc_show_book_context=False,
@@ -794,7 +795,7 @@ def complete_srs_session(lesson_id: int) -> tuple[Response, int] | Response:
     lesson = _lock_lesson_progress_writer(user_id, lesson_id)
     session = owned_round(user_id, data.get('session_id'), lock=True)
     if not session or session.session_type != COURSE_CARD_SESSION or session.course_lesson_id != lesson_id:
-        return jsonify(success=False, error='card_round_required', message='Откройте актуальный проход карточек.'), 409
+        return jsonify(success=False, error='card_round_required', message=gettext('Откройте актуальный проход карточек.')), 409
     if receipt := session.card_round.get('receipt'):
         return jsonify(receipt)
     if lesson.type not in ('card', 'flashcards'):

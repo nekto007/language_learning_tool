@@ -19,13 +19,13 @@ class FlashcardSession {
             markLessonCompleteUrl: null,    // API to mark lesson done
             sessionId: null,
             backUrl: '/',
-            title: 'Карточки',
+            title: (globalThis.window?.I18N?.flashcard_session_flashcards || "Карточки"),
             showBookContext: false,
             showExamples: true,
             showTranslations: true,
             showAudio: true,
             onCompleteUrl: '/',
-            onCompleteText: 'Продолжить',
+            onCompleteText: (globalThis.window?.I18N?.flashcard_session_continue || "Продолжить"),
             nothingToStudy: false,          // Show empty state
             limitReached: false,            // Show limit state
             dailyLimit: 20,
@@ -94,27 +94,27 @@ class FlashcardSession {
         this.MAX_SESSION_ATTEMPTS = 3;
 
         this.STATE_LABELS = {
-            new: 'Новое слово', learning: 'В изучении', review: 'На повторении',
-            relearning: 'Повторное изучение', recovery: 'Дополнительное закрепление',
-            resting: 'Временно отложено', mastered: 'Освоено', excluded: 'Исключено из повторений',
+            new: (globalThis.window?.I18N?.flashcard_session_the_new_word || "Новое слово"), learning: (globalThis.window?.I18N?.flashcard_session_in_the_study || "В изучении"), review: (globalThis.window?.I18N?.flashcard_session_on_the_repeat || "На повторении"),
+            relearning: (globalThis.window?.I18N?.flashcard_session_repeated_study || "Повторное изучение"), recovery: (globalThis.window?.I18N?.flashcard_session_additional_fixation || "Дополнительное закрепление"),
+            resting: (globalThis.window?.I18N?.flashcard_session_temporarily_delayed || "Временно отложено"), mastered: (globalThis.window?.I18N?.flashcard_session_conquered || "Освоено"), excluded: (globalThis.window?.I18N?.flashcard_session_excluded_from_repetitions || "Исключено из повторений"),
         };
 
         // Fun completion messages
         this.completionMessages = [
             'Done',
-            'Готово.',
-            'Красава.',
+            (globalThis.window?.I18N?.flashcard_session_ready_to || "Готово."),
+            (globalThis.window?.I18N?.flashcard_session_and_beautiful || "Красава."),
             'Good job.',
             'Nice.',
             'Keep going.',
-            'Едем дальше.',
+            (globalThis.window?.I18N?.flashcard_session_let_s_go_further || "Едем дальше."),
             'Mission complete',
             'Brain gains',
-            'Vocabulary +1. Легенда.',
-            'Карточки? Разобрал(а).',
-            'Ты держишь темп — это круто.',
-            'Маленькая победа дня',
-            'Твой английский растёт',
+            (globalThis.window?.I18N?.flashcard_session_vocabulary_1_legend || "Vocabulary +1. Легенда."),
+            (globalThis.window?.I18N?.flashcard_session_the_card_a || "Карточки? Разобрал(а)."),
+            (globalThis.window?.I18N?.flashcard_session_you_keep_the_pace_it_s || "Ты держишь темп — это круто."),
+            (globalThis.window?.I18N?.flashcard_session_the_small_victory_of_the_day || "Маленькая победа дня"),
+            (globalThis.window?.I18N?.flashcard_session_your_english_is_growing || "Твой английский растёт"),
             'Flipped. Learned. Dominated.'
         ];
 
@@ -215,16 +215,16 @@ class FlashcardSession {
         const course = this.config.lessonMode;
         const ratings = receipt.stats?.ratings;
         const title = result.querySelector('h2');
-        title.textContent = partial ? 'Прогресс сохранён' : course
-            ? (saved && !ratings ? 'Урок уже пройден' : 'Урок завершён!') : 'Итог повторения';
+        title.textContent = partial ? (globalThis.window?.I18N?.flashcard_session_progress_saved || "Прогресс сохранён") : course
+            ? (saved && !ratings ? (globalThis.window?.I18N?.flashcard_session_the_lesson_has_passed || "Урок уже пройден") : (globalThis.window?.I18N?.flashcard_session_lesson_complete || "Урок завершён!")) : (globalThis.window?.I18N?.flashcard_session_results_of_repeat || "Итог повторения");
         result.querySelector('[data-card-praise]').hidden = partial || !course || !ratings;
         result.querySelector('[data-card-fox]').hidden = partial;
         result.querySelector('[data-card-description]').textContent = partial
-            ? `Пройдено: ${ratings.directions} из ${receipt.required_directions} обязательных карточек. Можно продолжить с того же места.`
+            ? (((globalThis.window?.I18N?.flashcard_session_passed_of_mandatory_cards_you_can || "Пройдено: {directions} из {required_directions} обязательных карточек. Можно продолжить с того же места.")).replace(/\{(\w+)\}/g, (_, name) => ({directions: ratings.directions, required_directions: receipt.required_directions})[name] ?? _))
             : course && ratings ? this._courseResultDescription(ratings.words, receipt.both_directions)
-            : course ? 'Результат предыдущего прохождения.' : 'Ваши оценки за повторение сохранены.';
+            : course ? (globalThis.window?.I18N?.flashcard_session_the_result_of_the_previous_passage || "Результат предыдущего прохождения.") : (globalThis.window?.I18N?.flashcard_session_your_repeat_ratings_are_retained || "Ваши оценки за повторение сохранены.");
 
-        if (partial) result.querySelector('[data-card-directions-label]').textContent = 'Карточек оценено';
+        if (partial) result.querySelector('[data-card-directions-label]').textContent = (globalThis.window?.I18N?.flashcard_session_the_card_is_evaluated || "Карточек оценено");
         this._showRatingSummary(result.querySelector('[data-card-metrics]'), ratings);
         this._showRatingSummary(result.querySelector('[data-card-answers]'), ratings);
         const score = result.querySelector('[data-card-score]');
@@ -234,9 +234,9 @@ class FlashcardSession {
             score.querySelector('.lesson-result__ring').style.setProperty('--known-ratio', `${percentage}%`);
             score.querySelector('[data-card-score-value]').textContent = `${Math.trunc(percentage)}%`;
             score.querySelector('[data-card-score-ratio]').textContent = ratings
-                ? `${ratings.first_known} из ${ratings.directions}` : '';
+                ? (((globalThis.window?.I18N?.flashcard_session_of || "{first_known} из {directions}")).replace(/\{(\w+)\}/g, (_, name) => ({first_known: ratings.first_known, directions: ratings.directions})[name] ?? _)) : '';
             score.querySelector('[data-card-score-label]').textContent = ratings
-                ? 'Уверенно с первого раза' : 'Сохранённый результат';
+                ? (globalThis.window?.I18N?.flashcard_session_certainly_from_the_first_time || "Уверенно с первого раза") : (globalThis.window?.I18N?.flashcard_session_conserved_results || "Сохранённый результат");
             score.querySelector('[data-card-score-source]').hidden = !ratings;
         }
 
@@ -251,10 +251,26 @@ class FlashcardSession {
         window.LessonCompletion.showReceipt(result, {version: 1, xp_awarded: receipt.xp_earned}, app);
     }
 
+    _pluralMessage(key, count, fallback) {
+        const locale = globalThis.document?.documentElement?.lang || 'ru';
+        const form = new Intl.PluralRules(locale).select(count);
+        const messages = globalThis.window?.I18N?.[key] || fallback;
+        const number = locale === 'ru' ? count : new Intl.NumberFormat(locale).format(count);
+        return (messages[form] || messages.other).replace('{count}', () => number);
+    }
+
     _courseResultDescription(words, bothDirections) {
-        const forms = {one: 'слово', few: 'слова', many: 'слов'};
-        const form = forms[new Intl.PluralRules('ru').select(words)];
-        return `Вы потренировали ${words} ${form}${bothDirections ? ' в обоих направлениях' : ''}.`;
+        return bothDirections
+            ? this._pluralMessage('cards_both_directions', words, {
+                one: 'Вы потренировали {count} слово в обоих направлениях.',
+                few: 'Вы потренировали {count} слова в обоих направлениях.',
+                other: 'Вы потренировали {count} слов в обоих направлениях.',
+            })
+            : this._pluralMessage('cards_words_practised', words, {
+                one: 'Вы потренировали {count} слово.',
+                few: 'Вы потренировали {count} слова.',
+                other: 'Вы потренировали {count} слов.',
+            });
     }
 
     _setCardResultActions(receipt, partial) {
@@ -263,28 +279,28 @@ class FlashcardSession {
         const next = receipt.next_lesson;
         const dashboard = {
             href: (plan?.dashboard_url || this.config.resultDashboard) + (!partial && plan?.day_secured ? '?day_secured=1' : ''),
-            label: 'К плану дня',
+            label: (globalThis.window?.I18N?.back_to_daily_plan || "К плану дня"),
             plan: true,
         };
-        const module = {href: this.config.backUrl, label: 'К списку уроков'};
+        const module = {href: this.config.backUrl, label: (globalThis.window?.I18N?.flashcard_session_the_list_of_lessons || "К списку уроков")};
         let destination = {href: this.config.onCompleteUrl, label: this.config.onCompleteText};
         const planCourse = course && plan?.is_daily_plan;
         let back = course ? (planCourse ? dashboard : module) : null;
         if (partial) {
-            destination = {href: window.location.href, label: 'Продолжить карточки'};
+            destination = {href: window.location.href, label: (globalThis.window?.I18N?.flashcard_session_continuing_the_cards || "Продолжить карточки")};
         } else if (planCourse) {
             destination = plan.next_slot_url
-                ? {href: plan.next_slot_url, label: 'Дальше по плану', title: plan.next_slot_title, planned: true} : dashboard;
+                ? {href: plan.next_slot_url, label: (globalThis.window?.I18N?.flashcard_session_continue_the_plan || "Дальше по плану"), title: plan.next_slot_title, planned: true} : dashboard;
         } else if (course) {
             destination = next?.href
-                ? {href: next.href, label: 'Следующий урок →',
+                ? {href: next.href, label: (globalThis.window?.I18N?.flashcard_session_the_next_lesson || "Следующий урок →"),
                     title: next.title, number: next.number}
                 : module;
         } else if (this.config.planSrs) {
             const secured = receipt.xp_breakdown?.perfect_day > 0;
-            destination = {href: this.config.backUrl + (secured ? '?day_secured=1' : ''), label: 'К плану дня'};
+            destination = {href: this.config.backUrl + (secured ? '?day_secured=1' : ''), label: (globalThis.window?.I18N?.back_to_daily_plan || "К плану дня")};
         } else if (this.config.onCompleteUrl !== this.config.backUrl) {
-            back = {href: this.config.backUrl, label: 'К списку колод'};
+            back = {href: this.config.backUrl, label: globalThis.window?.I18N?.flashcard_session_back_to_decks || 'К списку колод'};
         }
         window.LessonCompletion.setActions(this.cardResult, destination, back, {allowRetry: !partial});
     }
@@ -389,7 +405,7 @@ class FlashcardSession {
                     window.location.href = self.config.backUrl;
                     return;
                 }
-                if (self.currentCardIndex >= self.cards.length || confirm('Завершить текущий проход? Учитываются только сохранённые оценки.')) {
+                if (self.currentCardIndex >= self.cards.length || confirm((globalThis.window?.I18N?.flashcard_session_finish_the_current_passage_only_the || "Завершить текущий проход? Учитываются только сохранённые оценки."))) {
                     try {
                         self.completeSession();
                     } catch (e) {
@@ -716,19 +732,19 @@ class FlashcardSession {
         this.sessionStats.learning_cards = learningCount;
         this.sessionStats.review_cards = reviewCount;
         if (this.els.newCardsCounter) {
-            this.els.newCardsCounter.textContent = `Новых: ${newCount}`;
+            this.els.newCardsCounter.textContent = (((globalThis.window?.I18N?.flashcard_session_number_of_new || "Новых: {newCount}")).replace("{newCount}", () => newCount));
         }
         if (this.els.studiedCardsCounter) {
-            this.els.studiedCardsCounter.textContent = `В изучении: ${learningCount}`;
+            this.els.studiedCardsCounter.textContent = (((globalThis.window?.I18N?.flashcard_session_in_study || "В изучении: {learningCount}")).replace("{learningCount}", () => learningCount));
         }
-        if (this.els.reviewCardsCounter) this.els.reviewCardsCounter.textContent = `На повтор: ${reviewCount}`;
+        if (this.els.reviewCardsCounter) this.els.reviewCardsCounter.textContent = (((globalThis.window?.I18N?.flashcard_session_the_number || "На повтор: {reviewCount}")).replace("{reviewCount}", () => reviewCount));
         const rated = this.sessionStats.total;
         const remaining = this.cards.length - startIndex;
         const course = Boolean(this.courseDraftKey);
         const covered = Object.keys(this.courseGrades).length;
         const required = course ? new Set(this.originalCards.map(card => this._courseCardKey(card))).size : 0;
-        if (this.els.cardCounter) this.els.cardCounter.textContent = `Осталось: ${course ? required - covered : remaining}`;
-        if (this.els.gradedCount) this.els.gradedCount.textContent = `Оценено: ${rated}`;
+        if (this.els.cardCounter) this.els.cardCounter.textContent = (((globalThis.window?.I18N?.flashcard_session_the_remaining || "Осталось: {value1}")).replace("{value1}", () => course ? required - covered : remaining));
+        if (this.els.gradedCount) this.els.gradedCount.textContent = (((globalThis.window?.I18N?.flashcard_session_approached_by || "Оценено: {rated}")).replace("{rated}", () => rated));
         const total = course ? required : rated + remaining;
         if (this.els.progressFill) {
             const percent = total ? (course ? covered : rated) / total * 100 : 0;
@@ -736,11 +752,11 @@ class FlashcardSession {
             this.els.progressFill.parentElement?.setAttribute('aria-valuenow', Math.round(percent));
         }
         if (this.els.courseCoverage && course) {
-            this.els.courseCoverage.textContent = `Пройдено: ${covered} из ${required} обязательных карточек`;
+            this.els.courseCoverage.textContent = (((globalThis.window?.I18N?.flashcard_session_visited_of_mandatory_cards || "Пройдено: {covered} из {required} обязательных карточек")).replace(/\{(\w+)\}/g, (_, name) => ({covered: covered, required: required})[name] ?? _));
             this.els.courseCoverage.hidden = false;
         }
         const exit = this.els.endSessionBtn?.querySelector('[data-fc-exit-label]');
-        if (exit) exit.textContent = remaining ? 'Выйти' : 'Открыть итог';
+        if (exit) exit.textContent = remaining ? (globalThis.window?.I18N?.flashcard_session_sign_out || "Выйти") : (globalThis.window?.I18N?.flashcard_session_opening_the_result || "Открыть итог");
     }
 
     _courseCardKey(card) {
@@ -841,9 +857,9 @@ class FlashcardSession {
         const card = this.cards[index];
 
         if (this.els.source) {
-            const sources = {lesson_vocab: 'Урок курса', book_reading: 'Чтение книги',
-                custom_list: 'Личный список', manual: 'Добавлено вручную'};
-            this.els.source.textContent = this.els.source.dataset.sessionSource || sources[card.source] || 'Повторение слов';
+            const sources = {lesson_vocab: (globalThis.window?.I18N?.flashcard_session_lessons_of_course || "Урок курса"), book_reading: (globalThis.window?.I18N?.flashcard_session_reading_the_book || "Чтение книги"),
+                custom_list: (globalThis.window?.I18N?.flashcard_session_personal_list || "Личный список"), manual: (globalThis.window?.I18N?.flashcard_session_added_manually || "Добавлено вручную")};
+            this.els.source.textContent = this.els.source.dataset.sessionSource || sources[card.source] || (globalThis.window?.I18N?.flashcard_session_vocabulary_review || "Повторение слов");
         }
 
         // Update state badge
@@ -866,7 +882,7 @@ class FlashcardSession {
 
         // Frequency band badge
         if (this.els.freqBandBadge) {
-            const freqLabels = { 1: 'ТОП 1000', 2: 'ТОП 3000', 3: 'Редкое' };
+            const freqLabels = { 1: (globalThis.window?.I18N?.flashcard_session_top_of_1000 || "ТОП 1000"), 2: (globalThis.window?.I18N?.flashcard_session_top_of_3000 || "ТОП 3000"), 3: (globalThis.window?.I18N?.flashcard_session_rare || "Редкое") };
             const band = card.frequency_band;
             if (band && freqLabels[band]) {
                 this.els.freqBandBadge.textContent = freqLabels[band];
@@ -900,7 +916,7 @@ class FlashcardSession {
         }
         if (this.els.frontInstruction) {
             this.els.frontInstruction.textContent = englishPrompt
-                ? 'Вспомните перевод на русский.' : 'Вспомните, как это сказать по-английски.';
+                ? (globalThis.window?.I18N?.flashcard_session_recall_the_translation || "Вспомните перевод на русский.") : (globalThis.window?.I18N?.flashcard_session_recall_how_to_say_it_in || "Вспомните, как это сказать по-английски.");
         }
         for (const prompt of [this.els.frontWord, this.els.backWord]) {
             if (prompt) {
@@ -1041,16 +1057,20 @@ class FlashcardSession {
         }
 
         const iso = String(restingUntilIso).split('-');
-        const shown = iso.length === 3 ? `${iso[2]}.${iso[1]}` : restingUntilIso;
+        const locale = globalThis.document?.documentElement?.lang || 'ru';
+        const date = new Date(restingUntilIso);
+        const shown = iso.length !== 3 || isNaN(date.getTime()) ? restingUntilIso : locale === 'ru'
+            ? `${iso[2]}.${iso[1]}`
+            : new Intl.DateTimeFormat(locale, {day: 'numeric', month: 'short', timeZone: 'UTC'}).format(date);
 
         notice.textContent = '';
         const text = document.createElement('span');
-        text.textContent = `«${word}» отдыхает до ${shown} — вернётся само`;
+        text.textContent = (((globalThis.window?.I18N?.flashcard_session_rests_to_returns_alone || "«{word}» отдыхает до {shown} — вернётся само")).replace(/\{(\w+)\}/g, (_, name) => ({word: word, shown: shown})[name] ?? _));
         notice.appendChild(text);
 
         const link = document.createElement('a');
         link.href = '/study/difficult-words';
-        link.textContent = 'Трудные слова';
+        link.textContent = (globalThis.window?.I18N?.flashcard_session_difficult_words || "Трудные слова");
         link.className = 'fc-rest-notice__link';
         notice.appendChild(link);
 
@@ -1097,7 +1117,7 @@ class FlashcardSession {
             this.showCard(nextIndex);
         } catch (error) {
             console.error('Failed to exclude word from SRS:', error);
-            if (this.els.recoveryStatus) this.els.recoveryStatus.textContent = 'Не удалось убрать слово';
+            if (this.els.recoveryStatus) this.els.recoveryStatus.textContent = (globalThis.window?.I18N?.flashcard_session_i_could_not_remove_the_word || "Не удалось убрать слово");
         } finally {
             this._rateInFlight = false;
             if (button) button.disabled = false;
@@ -1123,10 +1143,10 @@ class FlashcardSession {
             first = false;
             return letter.toLowerCase();
         });
-        const last = count % 10;
-        const form = count % 100 >= 11 && count % 100 <= 14
-            ? 'букв' : last === 1 ? 'буква' : last >= 2 && last <= 4 ? 'буквы' : 'букв';
-        return `${mask} · ${count} ${form}`;
+        const size = this._pluralMessage('cards_hint_letters', count, {
+            one: '{count} буква', few: '{count} буквы', other: '{count} букв',
+        });
+        return `${mask} · ${size}`;
     }
 
     _revealHint() {
@@ -1214,7 +1234,7 @@ class FlashcardSession {
                     // In lesson mode, session expiry should not block progress — navigate back cleanly
                     window.location.href = this.config.backUrl;
                 } else {
-                    alert('Сессия истекла. Перезагрузите страницу.');
+                    alert((globalThis.window?.I18N?.flashcard_session_the_session_is_over_reboot_the || "Сессия истекла. Перезагрузите страницу."));
                     window.location.reload();
                 }
                 return;
@@ -1229,7 +1249,7 @@ class FlashcardSession {
                 if (response.status === 429 && data.error === 'daily_limit_exceeded') {
                     // In lesson mode the backend should never return 429, but if it does, continue silently
                     if (!this.config.lessonMode) {
-                        alert('Дневной лимит новых карточек достигнут. Эта карточка не засчитана.');
+                        alert((globalThis.window?.I18N?.flashcard_session_the_daily_limit_of_new_cards || "Дневной лимит новых карточек достигнут. Эта карточка не засчитана."));
                     }
                     this.showCard(this.currentCardIndex + 1);
                     return;
@@ -1239,13 +1259,13 @@ class FlashcardSession {
                     if (this.config.lessonMode) {
                         window.location.href = this.config.backUrl;
                     } else {
-                        alert('Сессия истекла. Перезагрузите страницу.');
+                        alert((globalThis.window?.I18N?.flashcard_session_the_session_is_over_reboot_the || "Сессия истекла. Перезагрузите страницу."));
                         window.location.reload();
                     }
                     return;
                 }
 
-                alert(data.message || 'Произошла ошибка. Попробуйте ещё раз.');
+                alert(data.message || (globalThis.window?.I18N?.flashcard_session_there_was_a_mistake_try_again || "Произошла ошибка. Попробуйте ещё раз."));
                 return;
             }
 
@@ -1261,7 +1281,7 @@ class FlashcardSession {
             // Check daily limit exceeded
             if (!data.success && data.error === 'daily_limit_exceeded') {
                 if (!this.config.lessonMode) {
-                    alert('Дневной лимит новых карточек достигнут. Эта карточка не засчитана.');
+                    alert((globalThis.window?.I18N?.flashcard_session_the_daily_limit_of_new_cards || "Дневной лимит новых карточек достигнут. Эта карточка не засчитана."));
                 }
                 this.showCard(this.currentCardIndex + 1);
                 return;
@@ -1319,7 +1339,7 @@ class FlashcardSession {
 
         } catch (error) {
             console.error('Error rating card:', error);
-            alert('Не удалось сохранить оценку. Попробуйте ещё раз.');
+            alert((globalThis.window?.I18N?.flashcard_session_i_could_not_keep_the_rating || "Не удалось сохранить оценку. Попробуйте ещё раз."));
         } finally {
             this._rateInFlight = false;
         }
@@ -1385,7 +1405,7 @@ class FlashcardSession {
             const contentType = response.headers.get('content-type') || '';
             if (!response.ok || !contentType.includes('application/json')) {
                 console.warn('completeSession: non-JSON / error response', response.status, contentType);
-                alert('Не удалось завершить сессию. Попробуйте ещё раз.');
+                alert((globalThis.window?.I18N?.flashcard_session_i_could_not_finish_the_session || "Не удалось завершить сессию. Попробуйте ещё раз."));
                 return;
             }
 
@@ -1393,7 +1413,7 @@ class FlashcardSession {
 
             if (!data.success) {
                 console.warn('completeSession: server reported failure', data);
-                alert((data && data.message) || 'Не удалось завершить сессию. Попробуйте ещё раз.');
+                alert((data && data.message) || (globalThis.window?.I18N?.flashcard_session_i_could_not_finish_the_session || "Не удалось завершить сессию. Попробуйте ещё раз."));
                 return;
             }
 
@@ -1467,7 +1487,7 @@ class FlashcardSession {
                             nextBtn.className = 'lsn-btn lsn-btn--primary lsn-btn--plan-equal';
                             nextBtn.setAttribute('data-plan-cta', 'next-slot');
                             const dict = window.I18N || {};
-                            nextBtn.textContent = dict.plan_next_slot || 'Следующий слот плана';
+                            nextBtn.textContent = dict.plan_next_slot || (globalThis.window?.I18N?.plan_next_slot || "Следующий слот плана");
                             actions.appendChild(nextBtn);
                         }
                         if (nextBtn && dp.next_slot_url) {
@@ -1495,7 +1515,7 @@ class FlashcardSession {
             // network/parse error — that abandons the user's completed work.
             // Warn and let them retry the «Завершить» action.
             console.warn('Error completing session:', error);
-            alert('Не удалось завершить сессию. Попробуйте ещё раз.');
+            alert((globalThis.window?.I18N?.flashcard_session_i_could_not_finish_the_session || "Не удалось завершить сессию. Попробуйте ещё раз."));
         } finally {
             this._completeInFlight = false;
         }
@@ -1529,7 +1549,7 @@ class FlashcardSession {
         const actions = sessionComplete.querySelector('[data-celebration-actions]');
         const focusWasOnRetry = document.activeElement === retry;
         this._bookSaveInFlight = true;
-        status.textContent = 'Сохраняем урок…';
+        status.textContent = (globalThis.window?.I18N?.flashcard_session_keep_the_lesson || "Сохраняем урок…");
         if (focusWasOnRetry) status.focus();
         retry.hidden = true;
 
@@ -1541,10 +1561,10 @@ class FlashcardSession {
                 throw new Error('Lesson completion not confirmed');
             }
             this._bookSaveConfirmed = true;
-            status.textContent = 'Урок сохранён.';
+            status.textContent = (globalThis.window?.I18N?.flashcard_session_the_lesson_is_preserved || "Урок сохранён.");
             actions.hidden = false;
         } catch {
-            status.textContent = 'Не удалось сохранить урок. Ответы карточек уже записаны.';
+            status.textContent = (globalThis.window?.I18N?.flashcard_session_i_could_not_keep_the_lesson || "Не удалось сохранить урок. Ответы карточек уже записаны.");
             retry.hidden = false;
             if (focusWasOnRetry && document.activeElement === status) retry.focus();
         } finally {
@@ -1569,8 +1589,8 @@ class FlashcardSession {
 
     _showXpBreakdown(target, xp) {
         if (!target || !xp) return;
-        const labels = {lesson:'за урок', session:'за сессию', slot:'за повторение по плану',
-            perfect_day:'за выполнение плана'};
+        const labels = {lesson:(globalThis.window?.I18N?.flashcard_session_for_lessons || "за урок"), session:(globalThis.window?.I18N?.flashcard_session_for_the_session || "за сессию"), slot:(globalThis.window?.I18N?.flashcard_session_repeat_according_to_the_plan || "за повторение по плану"),
+            perfect_day:(globalThis.window?.I18N?.flashcard_session_for_the_implementation_of_the_plan || "за выполнение плана")};
         const parts = Object.entries(labels).filter(([key]) => xp[key] > 0)
             .map(([key, label]) => `+${xp[key]} XP ${label}`);
         target.textContent = parts.join(' · ');
@@ -1595,7 +1615,7 @@ class FlashcardSession {
         const titleEl = document.getElementById('celebration-title');
         if (titleEl) {
             titleEl.textContent = this.config.planSrs || this.config.trackedRound
-                ? 'Итог повторения' : this._getRandomCompletionMessage();
+                ? (globalThis.window?.I18N?.flashcard_session_results_of_repeat || "Итог повторения") : this._getRandomCompletionMessage();
             if (this.config.planSrs) titleEl.focus({ preventScroll: true });
         }
 
@@ -1780,12 +1800,12 @@ class FlashcardSession {
     _updateStateDisplay(card) {
         const state = card.srs_excluded ? 'excluded' : (card.resting_until || card.is_resting) ? 'resting'
             : card.is_recovery ? 'recovery' : card.state === 'review' && card.is_mastered ? 'mastered' : card.state;
-        const defaultLabel = card.phrase_id ? 'Новая фраза' : this.STATE_LABELS.new;
+        const defaultLabel = card.phrase_id ? (globalThis.window?.I18N?.flashcard_session_new_phrase || "Новая фраза") : this.STATE_LABELS.new;
         const phraseLabels = {
             new: defaultLabel,
-            resting: 'Временно отложена',
-            mastered: 'Освоена',
-            excluded: 'Исключена из повторений',
+            resting: (globalThis.window?.I18N?.flashcard_session_temporarily_delayed_2 || "Временно отложена"),
+            mastered: (globalThis.window?.I18N?.flashcard_session_conquered_2 || "Освоена"),
+            excluded: (globalThis.window?.I18N?.flashcard_session_excluded_from_repetitions_2 || "Исключена из повторений"),
         };
         const text = (card.phrase_id && phraseLabels[state]) || this.STATE_LABELS[state] || defaultLabel;
         for (const badge of [this.els.stateBadge, this.els.backStateBadge]) {
@@ -1882,15 +1902,17 @@ class FlashcardSession {
         if (!panel || !title || !next) return;
         const state = data.plan_srs_state;
         if (state === 'completed') {
-            title.textContent = 'Повторение на сегодня выполнено';
+            title.textContent = (globalThis.window?.I18N?.flashcard_session_repeated_for_today || "Повторение на сегодня выполнено");
         } else if (state === 'waiting') {
-            const form = new Intl.PluralRules('ru').select(data.minutes);
-            const unit = {one: 'минуту', few: 'минуты'}[form] || 'минут';
-            title.textContent = `Следующие карточки будут доступны через ${data.minutes} ${unit}`;
+            title.textContent = this._pluralMessage('cards_waiting_time', data.minutes, {
+                one: 'Следующие карточки будут доступны через {count} минуту',
+                few: 'Следующие карточки будут доступны через {count} минуты',
+                other: 'Следующие карточки будут доступны через {count} минут',
+            });
         } else if (state === 'ready') {
-            title.textContent = 'Карточки уже доступны. Обновите страницу, чтобы их открыть.';
+            title.textContent = (globalThis.window?.I18N?.flashcard_session_the_cards_are_already_available_update || "Карточки уже доступны. Обновите страницу, чтобы их открыть.");
         } else {
-            title.textContent = 'Сейчас повторение недоступно';
+            title.textContent = (globalThis.window?.I18N?.flashcard_session_repeat_is_not_available || "Сейчас повторение недоступно");
         }
         if (data.next_url) next.href = data.next_url;
         this.els.loadingSpinner.style.display = 'none';
@@ -1914,7 +1936,7 @@ class FlashcardSession {
         if (this.els.loadingSpinner) this.els.loadingSpinner.style.display = 'none';
         if (this.els.flashcardView) this.els.flashcardView.style.display = 'block';
         if (this.els.noCardsMessage) this.els.noCardsMessage.style.display = 'block';
-        alert('Сессия истекла. Перезагрузите страницу.');
+        alert((globalThis.window?.I18N?.flashcard_session_the_session_is_over_reboot_the || "Сессия истекла. Перезагрузите страницу."));
     }
 
     _showDailyLimitMessage(stats) {

@@ -361,7 +361,8 @@
                         {% endif %}
                             <div>
                                 <h6 class="mb-1">{{ chapter_label(chapter, book.is_short_reading) }}</h6>
-                                <small class="text-muted">{{ chapter.words }} {{ _('words') }}</small>
+                                {% set word_count = chapter.words or 0 %}
+                                <small class="text-muted">{{ word_count }} {{ ngettext('слово', 'слов', word_count) }}</small>
                             </div>
                             <i class="fas fa-chevron-right"></i>
                         </a>

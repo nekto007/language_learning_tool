@@ -114,15 +114,25 @@ def resolve_snapshot_for_today(
     from datetime import timedelta
 
     from app.auth.models import User
-    user = db.session.get(User, user_id)
-    if isinstance(user, User) and user.placement_pending_level and user.placement_pending_on:
-        from app.onboarding.placement_engine import activate_pending
-        activate_pending(user)
-    log = _get_or_create_log_row(user_id, today_local, db)
-    if log is None:
-        return _empty_snapshot(today_local)
+    from app.curriculum.explanation_settings import is_issued_plan_preview
+    from app.daily_plan.models import DailyPlanLog
 
-    existing = _valid_snapshot(log.plan_json)
+    preview = is_issued_plan_preview(user_id)
+    if preview:
+        # A session issued under another preference may need a temporary queue.
+        # The regular plan flow owns the day's saved composition.
+        log = db.session.query(DailyPlanLog).filter_by(user_id=user_id, plan_date=today_local).first()
+    else:
+        user = db.session.get(User, user_id)
+        if isinstance(user, User) and user.placement_pending_level and user.placement_pending_on:
+            from app.onboarding.placement_engine import activate_pending
+            activate_pending(user)
+        log = _get_or_create_log_row(user_id, today_local, db)
+        if log is None:
+            return _empty_snapshot(today_local)
+
+    raw_snapshot = log.plan_json if log is not None else None
+    existing = _valid_snapshot(raw_snapshot)
     if existing is not None and (existing['items'] or not next_lesson_available):
         return existing
 
@@ -137,21 +147,17 @@ def resolve_snapshot_for_today(
         return _empty_snapshot(today_local)
 
     yesterday = today_local - timedelta(days=1)
-    explicit_level_change = isinstance(log.plan_json, dict) and log.plan_json.get('placement_rebuild') is True
+    explicit_level_change = isinstance(raw_snapshot, dict) and raw_snapshot.get('placement_rebuild') is True
     # Empty snapshots saved before content became available are rebuilt
     # from the live spine rather than importing a stale previous queue.
     rolled = None if explicit_level_change or existing is not None else _try_rollover_from_yesterday(
         user_id, yesterday, today_local, db,
     )
-    if rolled is not None:
-        log.plan_json = rolled
+    snapshot = rolled if rolled is not None else _build_fresh_snapshot(user_id, today_local, db)
+    if not preview:
+        log.plan_json = snapshot
         db.session.flush()
-        return rolled
-
-    fresh = _build_fresh_snapshot(user_id, today_local, db)
-    log.plan_json = fresh
-    db.session.flush()
-    return fresh
+    return snapshot
 
 
 def _empty_snapshot(today_local: Any) -> dict[str, Any]:
@@ -175,8 +181,12 @@ def _build_fresh_snapshot(
 
     tier = compute_user_tier(user_id, db)
     items = build_required_snapshot(user_id, tier, db)
-    from app.onboarding.placement_reviews import replace_slot
-    items = replace_slot(user_id, items)
+    from app.curriculum.explanation_settings import user_locale
+
+    if user_locale(user_id, db) == 'ru':
+        from app.onboarding.placement_reviews import replace_slot
+
+        items = replace_slot(user_id, items)
     logger.info(
         "daily_plan_snapshot user=%s date=%s tier=%s items=%d fresh",
         user_id, today_local, tier, len(items),
@@ -291,7 +301,13 @@ def overlay_completion(
     02:00. An item already completed before it became unreachable is kept: it
     blocks nothing, and dropping it would revoke earned credit.
     """
+    from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+    from app.curriculum.localizations import learner_lesson
+    from app.curriculum.models import Lessons
+
+    locale = user_locale(user_id, db)
     items_out: list[dict[str, Any]] = []
+    translation_gap = False
     for item in snapshot.get('items') or []:
         merged = dict(item)
         merged['section'] = 'required'
@@ -301,6 +317,30 @@ def overlay_completion(
             completed = srs_completed
         else:
             completed = _is_item_completed(user_id, merged, db)
+        if locale != 'ru':
+            if merged['kind'] == 'curriculum':
+                if translation_gap and not completed:
+                    continue
+                data = merged.get('data') or {}
+                try:
+                    lesson_id = int(data['lesson_id'])
+                except (KeyError, TypeError, ValueError):
+                    lesson_id = None
+                lesson = db.session.get(Lessons, lesson_id) if lesson_id is not None else None
+                display = learner_lesson(lesson, locale) if lesson and spine_lesson_available(lesson, locale) else None
+                if display is not None:
+                    merged['title'] = display.title
+                    merged['subtitle'] = display.description
+                    merged['data'] = {key: value for key, value in data.items()
+                                      if key != 'module_title' and not key.startswith('weak_topic_')}
+                elif not completed:
+                    # Missing or unpublished lessons also disappear from the live spine.
+                    # A published lesson missing its translation is still a prerequisite.
+                    if lesson is not None and lesson.module is not None and lesson.module.is_published:
+                        translation_gap = True
+                    continue
+            elif not completed and (merged['kind'] != 'srs' or merged['id'] == 'srs:deck_quiz'):
+                continue
         if not completed and _is_finished_reading_book(user_id, merged, db):
             continue
         # Reachability is checked AFTER completion: the point of the drop is to

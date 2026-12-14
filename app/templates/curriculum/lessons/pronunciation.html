@@ -1,6 +1,6 @@
 {% extends "lesson_base_template.html" %}
 
-{% set instruction_text = lesson_text(lesson, _('Произнесите каждое слово вслух.'), 'Say each word aloud.') %}
+{% set instruction_text = _("Произнесите каждое слово вслух.") %}
 {% set block_description = _('Тренировка произношения') %}
 
 {% block lesson_content %}
@@ -41,7 +41,7 @@
           class="btn btn-sm btn-outline"
           type="button"
           onclick="playAudio({{ loop.index0 }})"
-          title="{{ _('Послушать') }}"
+          title="{{ _('Послушать')|forceescape }}"
         >
           <i class="fas fa-volume-up"></i> {{ _('Послушать') }}
         </button>
@@ -94,7 +94,7 @@
     {% if source %}
     <article class="lesson-shell__card">
       <p>{{ exercise.question or exercise.prompt }}</p>
-      <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать запись') }}"></audio>
+      <audio controls preload="none" src="{{ source }}" aria-label="{{ _('Прослушать запись')|forceescape }}"></audio>
     </article>
     {% endif %}
   {% endfor %}

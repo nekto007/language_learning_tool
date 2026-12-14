@@ -4,6 +4,7 @@ import json
 import logging
 from uuid import uuid4
 
+from flask_babel import get_locale
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.admin.site_settings import SiteSettings, set_site_setting
@@ -45,7 +46,10 @@ def published_copy(page: str, defaults: dict) -> tuple[dict, str]:
 
 
 def copy_for_public_view(page: str, original: str) -> str:
-    """Serve the original HTML on the fast path, including a failed settings read."""
+    """Apply the publication to the localized page and any shared legal text."""
+    localized = str(get_locale()) != 'ru'
+    if localized and page == 'home':
+        return original
     try:
         raw = _read_override(page)
     except SQLAlchemyError:
@@ -58,7 +62,7 @@ def copy_for_public_view(page: str, original: str) -> str:
         overrides = json.loads(raw)
         if not overrides['text'] and 'faq' not in overrides:
             return original
-        return apply_copy(page, original, overrides)
+        return apply_copy(page, original, overrides, legal_body_only=localized)
     except (KeyError, TypeError, ValueError):
         logger.warning('Published copy layout mismatch on %s; using original render', page)
         return original

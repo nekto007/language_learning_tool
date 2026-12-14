@@ -1255,7 +1255,18 @@ def get_quick_stats(user_id: int, tz: str = DEFAULT_TZ) -> dict[str, Any]:
     }
 
 
+def _available_course_lesson(lesson: Lessons | None, user_id: int) -> Lessons | None:
+    from app.curriculum.explanation_settings import lesson_available, user_locale
+    from app.curriculum.localizations import learner_lesson
+
+    locale = user_locale(user_id, db)
+    if lesson is None or not lesson_available(lesson, locale):
+        return None
+    return learner_lesson(lesson, locale)
+
+
 def _course_lesson_preview(lesson: Lessons | None, user_id: int) -> dict | None:
+    lesson = _available_course_lesson(lesson, user_id)
     if lesson is None:
         return None
     module = lesson.module
@@ -1276,7 +1287,7 @@ def _course_lesson_preview(lesson: Lessons | None, user_id: int) -> dict | None:
 
 
 def _course_start_preview(user_id: int) -> dict | None:
-    lesson = find_next_lesson_linear(user_id, db)
+    lesson = _available_course_lesson(find_next_lesson_linear(user_id, db), user_id)
     if lesson is None:
         return None
     module = lesson.module
@@ -1296,7 +1307,9 @@ def _course_bonus_preview(user_id: int, lesson_id: int) -> dict | None:
     upcoming = get_spine_upcoming(user_id, db.session.get(Lessons, lesson_id), db, limit=1)
     if not upcoming:
         return None
-    lesson = upcoming[0]
+    lesson = _available_course_lesson(upcoming[0], user_id)
+    if lesson is None:
+        return None
     return {
         'title': lesson.title, 'lesson_id': lesson.id, 'module_number': lesson.module.number,
         'lesson_type': lesson.type,
@@ -1333,12 +1346,12 @@ def _next_launched_course_lesson(user_id: int, *, stay_in_module: bool = False) 
 
     if following is None or (stay_in_module and following.module_id != module.id):
         return None
-    return following if not route.blockers(following.module) else None
+    return _available_course_lesson(following, user_id) if not route.blockers(following.module) else None
 
 
 def get_tomorrow_preview(user_id: int) -> dict[str, Any] | None:
     """Get next published lesson title for the evening «Завтра» line."""
-    lesson = _next_launched_course_lesson(user_id)
+    lesson = _available_course_lesson(_next_launched_course_lesson(user_id), user_id)
     if lesson is None:
         return None
     return {

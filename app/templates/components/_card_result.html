@@ -9,27 +9,27 @@
       <div>
         <strong data-card-score-ratio></strong>
         <p data-card-score-label></p>
-        <p class="fc-result-source" data-card-score-source>По вашей самооценке</p>
+        <p class="fc-result-source" data-card-score-source>{{ _("По вашей самооценке") }}</p>
       </div>
     </div>
   {% endif %}
 
   <dl class="fc-result-metrics" data-card-metrics hidden>
-    <div><dt>Слов</dt><dd data-count="words"></dd></div>
-    <div><dt data-card-directions-label>{{ 'Карточек курса' if card_result_course else 'Карточек' }}</dt><dd data-count="directions"></dd></div>
-    <div><dt>Всего ответов</dt><dd data-count="presentations"></dd></div>
+    <div><dt>{{ _("Слов") }}</dt><dd data-count="words"></dd></div>
+    <div><dt data-card-directions-label>{{ _("Карточек курса") if card_result_course else _("Карточек") }}</dt><dd data-count="directions"></dd></div>
+    <div><dt>{{ _("Всего ответов") }}</dt><dd data-count="presentations"></dd></div>
   </dl>
   <section class="fc-result-answers" data-card-answers hidden>
-    <h3>Ваши ответы за всё занятие</h3>
+    <h3>{{ _("Ваши ответы за всё занятие") }}</h3>
     <dl class="fc-result-metrics">
-      <div class="fc-result-unknown"><dt>Не знаю</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">↻</span> <span data-count="unknown"></span></dd></div>
-      <div class="fc-result-hesitant"><dt>Сомневаюсь</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">◐</span> <span data-count="hesitant"></span></dd></div>
-      <div class="fc-result-known"><dt>Знаю</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">✓</span> <span data-count="known"></span></dd></div>
+      <div class="fc-result-unknown"><dt>{{ _("Не знаю") }}</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">↻</span> <span data-count="unknown"></span></dd></div>
+      <div class="fc-result-hesitant"><dt>{{ _("Сомневаюсь") }}</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">◐</span> <span data-count="hesitant"></span></dd></div>
+      <div class="fc-result-known"><dt>{{ _("Знаю") }}</dt><dd><span class="fc-result-rating-icon" aria-hidden="true">✓</span> <span data-count="known"></span></dd></div>
     </dl>
   </section>
 
   <div class="fc-result-schedule" data-card-schedule hidden>
-    <strong>Расписание повторений обновлено</strong>
-    <p>Ваши оценки учтены при выборе времени следующего показа.</p>
+    <strong>{{ _("Расписание повторений обновлено") }}</strong>
+    <p>{{ _("Ваши оценки учтены при выборе времени следующего показа.") }}</p>
   </div>
 {% endcall %}

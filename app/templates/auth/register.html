@@ -3,19 +3,17 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/register.css', v='20261209-brand-7') }}">
 {% endblock %}
 
-{% block title %}Регистрация | LLT English{% endblock %}
+{% block title %}{{ _("Регистрация | LLT English") }}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="Зарегистрируйтесь бесплатно в LLT English: грамматика с упражнениями, курсы по уровням, карточки для запоминания слов.">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Зарегистрируйтесь бесплатно в LLT English: грамматика с упражнениями, курсы по уровням, карточки для запоминания слов.")|forceescape }}">{% endblock %}
 
 {% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
 
-{% block canonical %}<link rel="canonical" href="https://llt-english.com/register">{% endblock %}
-
 {% block og_tags %}
-<meta property="og:title" content="Регистрация | LLT English">
-<meta property="og:description" content="Бесплатная регистрация для изучения английского: грамматика, курсы, карточки.">
+<meta property="og:title" content="{{ _("Регистрация | LLT English")|forceescape }}">
+<meta property="og:description" content="{{ _("Бесплатная регистрация для изучения английского: грамматика, курсы, карточки.")|forceescape }}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://llt-english.com/register">
+<meta property="og:url" content="{{ canonical_url }}">
 {% endblock %}
 
 {% block content %}
@@ -36,10 +34,10 @@
             <line x1="23" y1="11" x2="17" y2="11"/>
           </svg>
         </div>
-        <h1 class="auth-card__title">Регистрация</h1>
-        <p class="auth-card__subtitle">{% if entry_param == 'preview' %}Создайте аккаунт, чтобы начать курс A1 и сохранять результаты будущих занятий. Уровень можно изменить после регистрации.{% else %}Создайте аккаунт для начала обучения{% endif %}</p>
+        <h1 class="auth-card__title">{{ _("Регистрация") }}</h1>
+        <p class="auth-card__subtitle">{% if entry_param == 'preview' %}{{ _("Создайте аккаунт, чтобы начать курс A1 и сохранять результаты будущих занятий. Уровень можно изменить после регистрации.") }}{% else %}{{ _("Создайте аккаунт для начала обучения") }}{% endif %}</p>
         {% if learner_count and learner_count > 0 %}
-          <p class="auth-card__social-proof">Учатся с нами · {{ learner_count }}</p>
+          <p class="auth-card__social-proof">{{ _("Учатся с нами ·") }} {{ learner_count }}</p>
         {% endif %}
       </div>
     </div>
@@ -48,6 +46,20 @@
     <div class="auth-card__body">
       <form method="POST" action="{{ url_for('auth.register', level=level_param or '', ref=ref_param or '', entry=entry_param or '', **({'next': next_url} if next_url else {})) }}">
         {{ form.hidden_tag() }}
+        {% if explanation_locales|length > 1 %}
+          <div class="auth-field">
+            <label class="auth-field__label" for="explanation_locale">{{ _('Язык объяснений') }}</label>
+            <select class="auth-field__input" id="explanation_locale" name="explanation_locale">
+              {% for code, name in explanation_locales %}
+                <option value="{{ code }}"{% if code == selected_locale %} selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+            {% if suggested_locale in dict(explanation_locales) %}
+              <small>{{ _('Подсказка по языку браузера') }} · {{ dict(explanation_locales)[suggested_locale] }}</small>
+            {% endif %}
+          </div>
+        {% endif %}
+        {% if locale_error %}<p role="alert">{{ locale_error }}</p>{% endif %}
         {% set first_invalid = form.errors|first %}
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         {% if ref_param %}<input type="hidden" name="ref" value="{{ ref_param }}">{% endif %}
@@ -85,12 +97,12 @@
                  autocomplete="new-password" aria-describedby="password-hint{% if form.password.errors %} password-errors{% endif %}"
                  {% if first_invalid == form.password.name %}autofocus{% endif %}
                  {% if form.password.errors %}aria-invalid="true"{% endif %}>
-            <button type="button" class="auth-password-toggle" aria-label="Показать пароль" data-toggle-password>
+            <button type="button" class="auth-password-toggle" aria-label="{{ _("Показать пароль")|forceescape }}" data-toggle-password>
               <svg class="eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="eye-off-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
             </button>
           </div>
-          <p class="auth-field__hint" id="password-hint">От 8 до 128 символов: заглавная и строчная буквы и цифра. Спецсимволы — по желанию.</p>
+          <p class="auth-field__hint" id="password-hint">{{ _("От 8 до 128 символов: заглавная и строчная буквы и цифра. Спецсимволы — по желанию.") }}</p>
           {% if form.password.errors %}
             <div id="password-errors">
               {% for error in form.password.errors %}<span class="auth-field__error">{{ error }}</span>{% endfor %}
@@ -105,7 +117,7 @@
                  autocomplete="new-password"
                  {% if first_invalid == form.password2.name %}autofocus{% endif %}
                  {% if form.password2.errors %}aria-invalid="true" aria-describedby="password2-errors"{% endif %}>
-            <button type="button" class="auth-password-toggle" aria-label="Показать пароль" data-toggle-password>
+            <button type="button" class="auth-password-toggle" aria-label="{{ _("Показать пароль")|forceescape }}" data-toggle-password>
               <svg class="eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="eye-off-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
             </button>
@@ -117,13 +129,13 @@
           {% endif %}
         </div>
 
-        <button type="submit" class="auth-btn" id="register-submit-btn">Зарегистрироваться</button>
+        <button type="submit" class="auth-btn" id="register-submit-btn">{{ _("Зарегистрироваться") }}</button>
       </form>
     </div>
 
     <!-- Footer -->
     <div class="auth-card__footer">
-      <p>Уже есть аккаунт? <a rel="nofollow" href="{{ url_for('auth.login', **(auth_context or {})) }}" class="auth-link">Войти</a></p>
+      <p>{{ _("Уже есть аккаунт?") }} <a rel="nofollow" href="{{ url_for('auth.login', **(auth_context or {})) }}" class="auth-link">{{ _("Войти") }}</a></p>
     </div>
   </div>
 </div>
@@ -136,7 +148,7 @@ document.querySelectorAll('[data-toggle-password]').forEach(function(btn) {
     var input = btn.closest('.auth-password-wrapper').querySelector('input');
     var isPassword = input.type === 'password';
     input.type = isPassword ? 'text' : 'password';
-    btn.setAttribute('aria-label', isPassword ? 'Скрыть пароль' : 'Показать пароль');
+    btn.setAttribute('aria-label', isPassword ? {{ _("Скрыть пароль")|tojson }} : {{ _("Показать пароль")|tojson }});
     btn.querySelector('.eye-icon').style.display = isPassword ? 'none' : '';
     btn.querySelector('.eye-off-icon').style.display = isPassword ? '' : 'none';
   });
@@ -151,7 +163,7 @@ document.querySelectorAll('[data-toggle-password]').forEach(function(btn) {
     regSubmitting = true;
     var btn = document.getElementById('register-submit-btn');
     btn.disabled = true;
-    btn.textContent = 'Регистрация...';
+    btn.textContent = {{ _("Регистрация...")|tojson }};
     btn.classList.add('auth-btn--loading');
   });
 })();

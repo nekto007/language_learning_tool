@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 
 import bleach
+from flask_babel import gettext
 from sqlalchemy import func, or_
 from sqlalchemy.orm import selectinload
 
@@ -247,18 +248,19 @@ def build_word_profile(word: CollectionWords, *, public_only: bool = False) -> d
     }
 
 
-def build_word_study_summary(user_word) -> dict:
+def build_word_study_summary(user_word, *, localized: bool = False) -> dict:
     """Build an action-oriented SRS summary for the private word page."""
+    _ = gettext if localized else str
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if not user_word:
         return {
             'status': 'new',
             'status_css': 'new',
             'resting_until_label': '',
-            'status_label': 'Новое слово',
-            'status_description': 'Добавьте слово в изучение, чтобы появились повторения.',
+            'status_label': _('Новое слово'),
+            'status_description': _('Добавьте слово в изучение, чтобы появились повторения.'),
             'badge_label': 'Новое',
-            'primary_action_label': 'Изучать',
+            'primary_action_label': _('Изучать'),
             'primary_action_kind': 'set_learning',
             'primary_action_extra_study': False,
             'secondary_action_label': None,
@@ -304,20 +306,20 @@ def build_word_study_summary(user_word) -> dict:
         status = user_word.status or 'new'
 
     status_labels = {
-        'new': 'Новое слово',
-        'learning': 'Изучается',
-        'review': 'На повторении',
-        'mastered': 'Выученное слово',
-        'resting': f'Отдыхает до {resting_until_label}' if resting_until_label else 'Отдыхает',
-        'excluded': 'Убрано из повторений',
+        'new': _('Новое слово'),
+        'learning': _('Изучается'),
+        'review': _('На повторении'),
+        'mastered': _('Выученное слово'),
+        'resting': _('Отдыхает до %(date)s') % {'date': resting_until_label} if resting_until_label else _('Отдыхает'),
+        'excluded': _('Убрано из повторений'),
     }
     descriptions = {
-        'new': 'Карточки созданы, но слово еще не отвечалось.',
-        'learning': 'Слово закрепляется короткими повторениями.',
-        'review': 'Слово уже в интервальном повторении.',
-        'mastered': 'Слово держится на длинном интервале.',
-        'resting': 'Слово долго не запоминалось, поэтому SRS дал ему передышку. Оно вернётся само.',
-        'excluded': 'Вы убрали это слово из повторений. История сохранена.',
+        'new': _('Карточки созданы, но слово еще не отвечалось.'),
+        'learning': _('Слово закрепляется короткими повторениями.'),
+        'review': _('Слово уже в интервальном повторении.'),
+        'mastered': _('Слово держится на длинном интервале.'),
+        'resting': _('Слово долго не запоминалось, поэтому SRS дал ему передышку. Оно вернётся само.'),
+        'excluded': _('Вы убрали это слово из повторений. История сохранена.'),
     }
     badge_labels = {
         'new': 'Новое',
@@ -351,7 +353,7 @@ def build_word_study_summary(user_word) -> dict:
     is_due_now = bool(next_review_at and next_review_at <= now)
 
     if status == 'excluded':
-        primary_label = 'Вернуть в изучение'
+        primary_label = _('Вернуть в изучение')
         primary_kind = 'include'
         secondary_label = None
         extra_study = False
@@ -364,27 +366,27 @@ def build_word_study_summary(user_word) -> dict:
         secondary_label = None
         extra_study = False
     elif status == 'new':
-        primary_label = 'Изучать'
+        primary_label = _('Изучать')
         primary_kind = 'set_learning'
         secondary_label = None
         extra_study = False
     elif status == 'learning':
-        primary_label = 'Продолжить изучение'
+        primary_label = _('Продолжить изучение')
         primary_kind = 'study'
         secondary_label = None
         extra_study = True
     elif status == 'review' and is_due_now:
-        primary_label = 'Повторить сейчас'
+        primary_label = _('Повторить сейчас')
         primary_kind = 'study'
         secondary_label = None
         extra_study = False
     elif status == 'review':
         primary_label = f'Повторение {_format_review_time(next_review_at, now)}'
         primary_kind = 'disabled'
-        secondary_label = 'Повторить досрочно'
+        secondary_label = _('Повторить досрочно')
         extra_study = False
     else:
-        primary_label = 'Повторить'
+        primary_label = _('Повторить')
         primary_kind = 'study'
         secondary_label = None
         extra_study = True

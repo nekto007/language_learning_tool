@@ -28,6 +28,8 @@ PR4_REVISION = '20261213_course_transfer_metrics'
 PR6_REVISION = '20261213_course_localizations'
 PR7_REVISION = '20261214_course_languages'
 OBSERVATION_REVISION = '20261214_course_lesson_opens'
+LEARNER_REVISION = '20261214_learner_locale_bases'
+HEAD_REVISION = OBSERVATION_REVISION
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
     'course_pin_checks', 'course_lesson_completions',
@@ -221,12 +223,12 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
 
                 config = Config()
                 config.set_main_option('script_location', MIGRATIONS)
-                assert ScriptDirectory.from_config(config).get_heads() == [OBSERVATION_REVISION]
+                assert ScriptDirectory.from_config(config).get_heads() == [HEAD_REVISION]
 
                 for cycle in range(2):
                     upgrade(directory=MIGRATIONS, revision='head')
                     with engine.connect() as conn:
-                        assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == OBSERVATION_REVISION
+                        assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == HEAD_REVISION
                         assert conn.execute(sa.text("""
                             SELECT code, name, "order" FROM cefr_levels ORDER BY "order"
                         """)).all() == [('A0', 'Pre-A1', -1), ('A1', 'A1', 0)]
@@ -256,9 +258,9 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         assert conn.scalar(sa.text('SELECT course_entry_is_pin FROM users')) is False
                         assert conn.execute(sa.text(
                             'SELECT code, enabled, base_locale, fallback_locale FROM explanation_locales ORDER BY code',
-                        )).all() == [('en', False, None, 'ru'), ('es-419', False, None, None),
+                        )).all() == [('en', False, None, 'ru'), ('es-419', False, 'es-ES', None),
                                      ('es-ES', False, None, None), ('fr-FR', False, None, None),
-                                     ('pt-BR', False, None, None), ('pt-PT', False, None, None),
+                                     ('pt-BR', False, None, None), ('pt-PT', False, 'pt-BR', None),
                                      ('ru', True, None, None)]
                         assert conn.scalar(sa.text('SELECT english_explanations_accepted FROM users')) is None
                         assert inspector.has_table('lesson_localizations')
@@ -319,7 +321,7 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                             assert 'course_audio_overrides' not in {col['name'] for col in inspector.get_columns('modules')}
                         upgrade(directory=MIGRATIONS, revision='head')
                         with engine.connect() as conn:
-                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == OBSERVATION_REVISION
+                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == HEAD_REVISION
                             assert sa.inspect(conn).has_table('course_audio_assets')
                             assert 'course_audio_overrides' in {
                                 col['name'] for col in sa.inspect(conn).get_columns('modules')

@@ -77,9 +77,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Build summary
     var levelNames = {A1:'Beginner',A2:'Elementary',B1:'Intermediate',B2:'Upper-Intermediate',C1:'Advanced'};
-    var focusNames = {grammar:'Грамматика',vocabulary:'Слова',reading:'Чтение',all:'Всё сразу'};
-    var summary = '<strong>Уровень:</strong> ' + selectedLevel + ' — ' + (levelNames[selectedLevel]||'') + '<br>';
-    summary += '<strong>Фокус:</strong> ' + selectedFocuses.map(function(f){return focusNames[f]||f;}).join(', ');
+    var focusNames = {grammar:(window.I18N?.wizard_grammar || "Грамматика"),vocabulary:(window.I18N?.wizard_words || "Слова"),reading:(window.I18N?.wizard_reading || "Чтение"),all:(window.I18N?.wizard_everything_immediately || "Всё сразу")};
+    var summary = ("<strong>" + ((window.I18N?.wizard_the_level || "Уровень:")) + "</strong>" + " ") + selectedLevel + ' — ' + (levelNames[selectedLevel]||'') + '<br>';
+    summary += ("<strong>" + ((window.I18N?.wizard_the_focus || "Фокус:")) + "</strong>" + " ") + selectedFocuses.map(function(f){return focusNames[f]||f;}).join(', ');
     document.getElementById('readySummary').innerHTML = summary;
 
     showStep(3);

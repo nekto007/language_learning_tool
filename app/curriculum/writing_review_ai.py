@@ -63,9 +63,12 @@ def _token_count(value: object) -> int | None:
 
 def draft_review(prompt: str, answer: str, *, key: str, model: str, locale: str = 'ru') -> tuple[dict[str, Any], int | None, int | None]:
     instructions = INSTRUCTIONS
-    if locale == 'en':
-        instructions = INSTRUCTIONS.replace('по-русски', 'на простом английском') + (
-            '\nWrite all feedback in simple English, including fields ending in _ru. '
+    if locale != 'ru':
+        from app.curriculum.learner_messages import AI_LANGUAGES
+
+        instructions = INSTRUCTIONS.replace('по-русски', AI_LANGUAGES.get(locale, AI_LANGUAGES['en'])) + (
+            ('\nWrite all feedback in simple English, including fields ending in _ru. ' if locale == 'en'
+             else '\nUse the requested feedback language even in fields ending in _ru. ') +
             'Keep the original quote verbatim and the replacement in English.'
         )
     payload = {

@@ -1,26 +1,45 @@
 <!DOCTYPE html>
-{% set html_lang = g.locale|default('ru', true)|replace('_', '-') %}
+{% set page_locale = web_locale()|string %}
+{% set html_lang, og_locale, active_language = web_languages.get(page_locale, web_languages['ru']) %}
+{% set public_i18n_endpoint = public_translation_endpoint|default(request.endpoint) %}
+{% set alternate_endpoints = (
+    'landing.index', 'auth.login', 'auth.register', 'auth.reset_request',
+    'legal.privacy', 'legal.mobile_support'
+) %}
+{% if public_i18n_endpoint in alternate_endpoints %}
+    {% set public_url = 'https://llt-english.com' ~ url_for(public_i18n_endpoint) %}
+    {% set canonical_url = public_url ~ '?lang=' ~ page_locale %}
+{% endif %}
+{% set use_editorial_metadata = page_locale == 'ru' or public_i18n_endpoint not in alternate_endpoints %}
 <html lang="{{ html_lang }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {% if site_settings.ios_app_store_id %}<meta name="apple-itunes-app" content="app-id={{ site_settings.ios_app_store_id }}">{% endif %}
-    <title>{% block title %}{{ site_settings.site_title or 'LLT English' }}{% endblock %}</title>
-    {% block meta_description %}{% if site_settings.site_description %}<meta name="description" content="{{ site_settings.site_description }}">{% endif %}{% endblock %}
-    {% if site_settings.meta_keywords %}<meta name="keywords" content="{{ site_settings.meta_keywords }}">{% endif %}
+    <title>{% block title %}{{ site_settings.site_title if use_editorial_metadata and site_settings.site_title else 'LLT English' }}{% endblock %}</title>
+    {% block meta_description %}{% if use_editorial_metadata and site_settings.site_description %}<meta name="description" content="{{ site_settings.site_description }}">{% endif %}{% endblock %}
+    {% if use_editorial_metadata and site_settings.meta_keywords %}<meta name="keywords" content="{{ site_settings.meta_keywords }}">{% endif %}
     {% block robots %}<meta name="robots" content="index, follow">{% endblock %}
-    {% block canonical %}{% endblock %}
+    {% block canonical %}
+    {% if canonical_url is defined %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
+    {% endblock %}
+    {% if canonical_url is defined %}
+      {% for locale, tags in web_languages.items() %}
+      <link rel="alternate" hreflang="{{ tags[0] }}" href="{{ public_url }}?lang={{ locale }}">
+      {% endfor %}
+      <link rel="alternate" hreflang="x-default" href="{{ public_url }}">
+    {% endif %}
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {# OG defaults — child templates may override page metadata; og_image stays guaranteed. #}
     {% block og_tags %}
-    <meta property="og:title" content="{{ site_settings.site_title or 'LLT English — Платформа для изучения английского языка' }}">
-    <meta property="og:description" content="{{ site_settings.site_description or 'Грамматика, курсы, карточки, книги — всё для изучения английского в одном месте.' }}">
+    <meta property="og:title" content="{{ site_settings.site_title if use_editorial_metadata and site_settings.site_title else _("LLT English — Платформа для изучения английского языка") }}">
+    <meta property="og:description" content="{{ site_settings.site_description if use_editorial_metadata and site_settings.site_description else _("Грамматика, курсы, карточки, книги — всё для изучения английского в одном месте.") }}">
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ request.url }}">
     {% endblock %}
     <meta property="og:site_name" content="LLT English">
-    <meta property="og:locale" content="ru_RU">
+    <meta property="og:locale" content="{{ og_locale }}">
     <meta property="og:image" content="{% block og_image %}{{ site_settings.og_image_url or url_for('static', filename='img/og-default.png', _external=True) }}{% endblock %}">
     <meta name="twitter:card" content="summary_large_image">
     {% if config.GOOGLE_SITE_VERIFICATION %}
@@ -70,10 +89,11 @@
     </script>
     {% block styles %}{% endblock %}
     {% block extra_css %}{% endblock %}
+    {% include 'components/_public_ui_i18n.html' %}
     {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %} public-body">
-    <a href="#main-content" class="skip-to-content">Перейти к основному контенту</a>
+    <a href="#main-content" class="skip-to-content">{{ _("Перейти к основному контенту") }}</a>
 
     {% set _endpoint = request.endpoint or '' %}
     {% set _is_courses = _endpoint.startswith('courses.') %}
@@ -81,7 +101,7 @@
     {% set _is_words = _endpoint in ('words.public_dictionary', 'words.public_word', 'words.public_contrast') %}
     {% set _public_login_url = url_for('auth.login', **(public_auth_args or {})) if not current_user.is_authenticated else none %}
     <header class="public-header">
-        <nav class="public-nav" aria-label="Основная навигация">
+        <nav class="public-nav" aria-label="{{ _("Основная навигация")|forceescape }}">
             <a class="public-brand" href="{{ url_for('landing.index') }}">
                 <img src="{{ url_for('static', filename='media/llt_logo_mini.png') }}" class="public-brand__logo" alt="" width="44" height="44" aria-hidden="true">
                 <span>LLT English</span>
@@ -91,12 +111,12 @@
             </div>
             <div class="public-nav-mobile">
                 {% if not current_user.is_authenticated %}
-                <a class="public-nav__link" rel="nofollow" href="{{ _public_login_url }}">Вход</a>
+                <a class="public-nav__link" rel="nofollow" href="{{ _public_login_url }}">{{ _("Вход") }}</a>
                 {% endif %}
                 <details class="public-nav-collapse">
-                    <summary class="public-nav-toggle" aria-label="Открыть меню навигации">
+                    <summary class="public-nav-toggle" aria-label="{{ _("Открыть меню навигации")|forceescape }}">
                         <span class="public-nav-toggle__icon" aria-hidden="true"></span>
-                        <span class="public-nav-toggle__label">Меню</span>
+                        <span class="public-nav-toggle__label">{{ _("Меню") }}</span>
                     </summary>
                     {% with compact_nav=true %}{% include 'components/_public_nav_panel.html' %}{% endwith %}
                 </details>
@@ -121,16 +141,16 @@
     <footer class="public-footer" role="contentinfo">
         <div class="public-footer__grid">
             <section class="public-footer__col" aria-labelledby="public-footer-product-heading">
-                <h2 id="public-footer-product-heading" class="public-footer__heading">Продукт</h2>
+                <h2 id="public-footer-product-heading" class="public-footer__heading">{{ _("Продукт") }}</h2>
                 <ul class="public-footer__list">
-                    <li><a class="public-footer__link" href="{{ url_for('courses.catalog') }}">Курсы</a></li>
-                    <li><a class="public-footer__link" href="{{ url_for('grammar_lab.index') }}">Грамматика</a></li>
-                    <li><a class="public-footer__link" href="{{ url_for('words.public_dictionary') }}">Словарь</a></li>
+                    <li><a class="public-footer__link" href="{{ url_for('courses.catalog') }}">{{ _("Курсы") }}</a></li>
+                    <li><a class="public-footer__link" href="{{ url_for('grammar_lab.index') }}">{{ _("Грамматика") }}</a></li>
+                    <li><a class="public-footer__link" href="{{ url_for('words.public_dictionary') }}">{{ _("Словарь") }}</a></li>
                 </ul>
             </section>
             {% if site_settings.support_email or site_settings.support_phone %}
             <section class="public-footer__col" aria-labelledby="public-footer-contact-heading">
-                <h2 id="public-footer-contact-heading" class="public-footer__heading">Полезное</h2>
+                <h2 id="public-footer-contact-heading" class="public-footer__heading">{{ _("Полезное") }}</h2>
                 <ul class="public-footer__list">
                     {% if site_settings.support_email %}
                     <li><a class="public-footer__link" href="mailto:{{ site_settings.support_email }}">{{ site_settings.support_email }}</a></li>
@@ -142,14 +162,17 @@
             </section>
             {% endif %}
             <section class="public-footer__col" aria-labelledby="public-footer-legal-heading">
-                <h2 id="public-footer-legal-heading" class="public-footer__heading">Юридическое</h2>
+                <h2 id="public-footer-legal-heading" class="public-footer__heading">{{ _("Юридическое") }}</h2>
                 <ul class="public-footer__list">
-                    <li><a class="public-footer__link" href="{{ url_for('legal.privacy') }}">Политика конфиденциальности</a></li>
+                    <li><a class="public-footer__link" href="{{ url_for('legal.privacy') }}">{{ _("Политика конфиденциальности") }}</a></li>
                 </ul>
             </section>
         </div>
         <div class="public-footer__bottom">
             <strong class="public-footer__brand">LLT English</strong>
+            {% with footer_language_list_class='public-footer__list' %}
+            {% include 'components/_web_language_switch.html' %}
+            {% endwith %}
             <span class="public-footer__copyright">&copy; {{ current_year }}</span>
         </div>
     </footer>

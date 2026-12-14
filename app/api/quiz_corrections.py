@@ -82,7 +82,7 @@ def correction_help(row, question, answer, feedback, level=0, *, locale='ru'):
     from app.utils.normalization import normalize_quiz_answer
 
     hint = feedback.get("explanation") or (
-        "Correct the highlighted parts of your answer." if locale == 'en' else "Исправь выделенные части ответа."
+        "Correct the highlighted parts of your answer." if locale != 'ru' else "Исправь выделенные части ответа."
     )
     result = {"level": level, "segments": [], "hint": hint, "choices": []}
     if (question.get("options") or question.get("input") not in (None, "text", "short_text")
@@ -127,7 +127,7 @@ def correction_help(row, question, answer, feedback, level=0, *, locale='ru'):
     if level >= 1:
         letter = next((c for c in words[missing[0]] if c.isalnum()), "")
         if letter:
-            result["hint"] += (f"\nThe missing word starts with {letter}…" if locale == 'en'
+            result["hint"] += (f"\nThe missing word starts with {letter}…" if locale != 'ru'
                                else f"\nНачало нужного слова: {letter}…")
     if level >= 3 and len(missing) == 1:
         correct = words[missing[0]]
