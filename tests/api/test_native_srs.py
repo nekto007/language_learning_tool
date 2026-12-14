@@ -60,11 +60,11 @@ def context(monkeypatch):
     for cls in (Account, Run, Session): cls.query = session.query_property()
     session.add(Account(id=7)); session.commit()
     monkeypatch.setattr(native, 'db', SimpleNamespace(session=session))
-    def lock_user():
+    def lock_user_word_locale() -> str:
         session.query(Account.id).filter(Account.id == native.current_user.id).with_for_update().one()
         return 'ru'
 
-    monkeypatch.setattr(native, '_lock_user', lock_user)
+    monkeypatch.setattr(native, '_lock_user_word_locale', lock_user_word_locale)
     monkeypatch.setattr(native, 'StudySettings', AudioSettings)
     monkeypatch.setattr(models,'StudySession',Session)
     monkeypatch.setattr(models,'NativeSRSState',Run,raising=False)

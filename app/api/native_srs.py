@@ -53,7 +53,13 @@ def _day():
     return get_user_local_date(current_user.id, db).isoformat()
 
 
-def _lock_user() -> str:
+def _lock_user() -> None:
+    from app.auth.models import User
+
+    db.session.query(User.id).filter(User.id == current_user.id).with_for_update().one()
+
+
+def _lock_user_word_locale() -> str:
     from app.auth.models import User
 
     user = User.query.filter_by(id=current_user.id).populate_existing().with_for_update().one()
@@ -269,7 +275,7 @@ def start_srs():
         items = []
         if guard_error is None:
             items = _pool(include_phrases=True) if include_phrases else _pool()
-        locale = _lock_user()
+        locale = _lock_user_word_locale()
         if guard_error is None and locale != prepared_locale:
             raise NativeLessonError('srs_changed', 409)
         run = _run()
@@ -385,7 +391,7 @@ def grade_srs():
         except NativeLessonError as error: guard_error = error
         if guard_error is not None and guard_error.code == 'access_denied': raise guard_error
         day = _day()
-        locale = _lock_user()
+        locale = _lock_user_word_locale()
         run = _run()
         if (run is None or run.session_id != data['session_id'] or run.study_day != day
                 or run.state.get('lesson_id') is not None or run.state.get('word_locale', BASE_LOCALE) != locale):
