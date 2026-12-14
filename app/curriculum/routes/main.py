@@ -640,12 +640,14 @@ def lesson_by_id(lesson_id: int) -> Response | str:
             return _render_lesson_by_id(lesson_id=lesson_id)
         from app.curriculum.explanation_settings import learner_locale, lesson_available
         from app.curriculum.security import unavailable_lesson_response
+        from app.daily_plan.quiz_corrections import correction_state, issued_correction_lesson
 
-        if not current_user.is_admin and not lesson_available(lesson, learner_locale(current_user)):
-            return unavailable_lesson_response()
-        progress = LessonProgress.query.with_entities(LessonProgress.status).filter_by(
+        progress = LessonProgress.query.filter_by(
             user_id=current_user.id, lesson_id=lesson_id,
         ).first()
+        correction = issued_correction_lesson(lesson, progress)
+        if correction is None and not current_user.is_admin and not lesson_available(lesson, learner_locale(current_user)):
+            return unavailable_lesson_response()
         completed = progress is not None and progress.status == 'completed'
         source = request.args.get('from')
         if source == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES:
@@ -654,15 +656,27 @@ def lesson_by_id(lesson_id: int) -> Response | str:
             # Resume the learner's own draft from the reminder. The normal
             # access checks still run in _render_lesson_by_id below.
             resume_draft = source == 'lesson_unfinished' and progress is not None
-            entry = None if completed or resume_draft else _course_entry_redirect(lesson)
+            entry = None if completed or resume_draft or correction is not None else _course_entry_redirect(lesson)
         if entry is not None:
             return entry
+        if correction is not None:
+            return _render_lesson_by_id(
+                lesson_id=lesson_id, correction=correction,
+                correction_attempt=correction_state(progress)['attempt_id'],
+            )
     return _render_lesson_by_id(lesson_id=lesson_id)
 
 
 @require_lesson_access
-def _render_lesson_by_id(lesson_id: int) -> Response | str:
+def _render_lesson_by_id(
+    lesson_id: int, *, correction: Lessons | None = None, correction_attempt: str | None = None,
+) -> Response | str:
     """Прямой рендер урока: /learn/{lesson_id}/"""
+    if correction is not None:
+        from app.curriculum.routes.guided_practice import render_practice
+
+        return render_practice(correction, resume_correction=True)
+
     from app.curriculum.routes.card_lessons import render_card_lesson
     from app.curriculum.routes.grammar_quiz_lessons import (
         render_final_test_results,

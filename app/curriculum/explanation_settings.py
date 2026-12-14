@@ -6,9 +6,10 @@ from contextvars import ContextVar
 from typing import Any
 
 from flask import has_request_context, request
+from sqlalchemy.orm import selectinload
 
 from app.auth.models import User
-from app.curriculum.localizations import BASE_LOCALE, localized_lesson_content
+from app.curriculum.localizations import BASE_LOCALE, count_current_translations, has_current_translation
 from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonAttempt, LessonLocalization, Lessons, Module
 from app.utils.db import db
 from app.utils.i18n import CATALOGS, has_message_catalogue
@@ -64,10 +65,14 @@ def russian_fallback_allowed(level: CEFRLevel | None, code: str) -> bool:
 
 
 def _level_content(level_id: int, code: str) -> tuple[int, int, set[int]]:
-    modules = Module.query.filter_by(level_id=level_id, is_published=True).order_by(Module.number).all()
+    modules = (Module.query.filter_by(level_id=level_id, is_published=True)
+               .options(selectinload(Module.lessons)).all())
     lessons = [lesson for module in modules for lesson in module.lessons]
-    translated = sum(localized_lesson_content(lesson, code, require_enabled=False) is not None
-                     for lesson in lessons)
+    if code == BASE_LOCALE:
+        translated = len(lessons)
+    else:
+        language = db.session.get(ExplanationLocale, code)
+        translated = count_current_translations(lessons, language.base_locale or code) if language else 0
     return translated, len(lessons), {module.number for module in modules if module.lessons}
 
 
@@ -104,14 +109,14 @@ def lesson_available(lesson: Lessons, code: str) -> bool:
     level = getattr(lesson.module, 'level', None)
     return russian_fallback_allowed(level, code) or (
         level is not None and level_available(level, code)
-        and localized_lesson_content(lesson, code) is not None
+        and has_current_translation(lesson, code)
     )
 
 
 def spine_lesson_available(lesson: Lessons, code: str) -> bool:
     """Only lessons available in the learner's language can be plan steps."""
     return lesson_available(lesson, code) and (
-        code != ENGLISH or localized_lesson_content(lesson, code) is not None
+        code != ENGLISH or has_current_translation(lesson, code)
     )
 
 
@@ -179,7 +184,7 @@ def english_offer(user, module, *, passed_final=False):
         Lessons.module_id == target.id, LessonLocalization.locale == ENGLISH,
         LessonLocalization.status == 'published',
     )
-    if not any(localized_lesson_content(lesson, ENGLISH) is not None for lesson in translated_lessons):
+    if not any(has_current_translation(lesson, ENGLISH) for lesson in translated_lessons):
         return {}
 
     from app.daily_plan.linear.progression import find_next_lesson_linear

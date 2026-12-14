@@ -382,7 +382,7 @@ def _edition_claims(lesson_id: int, body: object, *, start: bool) -> dict:
 
 
 def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) -> Response | tuple[Response, int]:
-    from app.api.native_lessons import _guard_plan, _lesson_and_progress, _signer, _version
+    from app.api.native_lessons import _signer, _version, guard_session_plan, session_lesson_and_progress
     from app.auth.models import User
 
     sealed = _edition_claims(lesson_id, body, start=start)
@@ -394,11 +394,11 @@ def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) ->
         if web:
             result['account_id'] = str(current_user.id)
         return jsonify(result)
-    lesson, progress = _lesson_and_progress(lesson_id)
+    lesson, progress = session_lesson_and_progress(lesson_id, sealed)
     if lesson.type != 'final_test':
         raise NativeLessonError('not_found', 404)
     course = sealed.get('web_course') is True
-    lesson._native_challenge = not course and _guard_plan(lesson_id) == 'challenge'
+    lesson._native_challenge = not course and guard_session_plan(lesson_id, sealed) == 'challenge'
     limits = limit_state(lesson_id)
     if limits['retry_after']:
         return jsonify(success=False, error='attempts_exhausted', **limits), 429

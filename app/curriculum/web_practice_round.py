@@ -165,10 +165,13 @@ def attach_round(value: dict, lesson_id: int) -> None:
     if not sealed.get('web_course') and guard_session_plan(lesson_id, sealed) == 'challenge':
         return
     requested = request.args.get('round')
-    retry = request.args.get('retry') == 'true' or request.args.get('reset') == 'true'
+    retry = not sealed.get('correction_attempt') and (
+        request.args.get('retry') == 'true' or request.args.get('reset') == 'true'
+    )
     audio_blank = lesson['type'] == 'audio_fill_blank'
     retryable = lesson.get('quiz_family') or audio_blank
-    retry_started = request.args.get('resume_retry') == '1' and bool(requested) and retryable
+    retry_started = (not sealed.get('correction_attempt') and request.args.get('resume_retry') == '1'
+                     and bool(requested) and retryable)
     row = _find_round(requested, lesson_id) if requested and len(requested) == 32 else None
     if row and (row.revision != sealed['revision'] or row.web_course != bool(sealed.get('web_course'))
                 or (not row.completed and row.progress_version != sealed['version'])):

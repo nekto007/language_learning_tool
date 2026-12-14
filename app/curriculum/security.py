@@ -151,7 +151,9 @@ def validate_lesson_content(lesson_type: str, content: Dict) -> tuple[bool, Opti
     return True, None
 
 
-def check_lesson_access(lesson_id: int, *, locale: str | None = None) -> bool:
+def check_lesson_access(
+    lesson_id: int, *, locale: str | None = None, correction_attempt: str | None = None,
+) -> bool:
     """
     Check if current user has access to a lesson.
     
@@ -176,8 +178,16 @@ def check_lesson_access(lesson_id: int, *, locale: str | None = None) -> bool:
 
     from app.curriculum.explanation_settings import learner_locale, lesson_available
 
+    own_progress = None
     if not lesson_available(lesson, locale or learner_locale(current_user)):
-        return False
+        if not correction_attempt:
+            return False
+        from app.daily_plan.quiz_corrections import correction_state, issued_correction_lesson
+
+        own_progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
+        if ((correction_state(own_progress) or {}).get('attempt_id') != correction_attempt
+                or issued_correction_lesson(lesson, own_progress) is None):
+            return False
 
     # Module-level prerequisites must always be satisfied — even if the user
     # already touched a lesson in this module (stray/legacy progress rows could
@@ -194,10 +204,11 @@ def check_lesson_access(lesson_id: int, *, locale: str | None = None) -> bool:
             return True
 
     # Already completed lessons are always accessible (for review)
-    own_progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson_id,
-    ).first()
+    if own_progress is None:
+        own_progress = LessonProgress.query.filter_by(
+            user_id=current_user.id,
+            lesson_id=lesson_id,
+        ).first()
     # Reviews remain accessible. An open draft also stays accessible after
     # renumbering, except while an earlier quiz still requires corrections.
     if own_progress is not None and own_progress.status == 'completed':
@@ -401,9 +412,13 @@ def require_lesson_access(f):
             'curriculum_lessons.check_sentence_completion_item', 'curriculum_lessons.submit_lesson',
         } else None
         locale = issued.get('explanation_locale', 'ru') if issued else learner_locale(current_user)
-        if not issued and not lesson_available(lesson, locale):
+        correction_attempt = kwargs.get('correction_attempt')
+        if not (issued or correction_attempt) and not lesson_available(lesson, locale):
             return unavailable_lesson_response()
-        if check_lesson_access(lesson_id, **({'locale': locale} if issued else {})):
+        access_options = {'locale': locale} if issued else {}
+        if correction_attempt:
+            access_options['correction_attempt'] = correction_attempt
+        if check_lesson_access(lesson_id, **access_options):
             return f(*args, **kwargs)
 
         if _is_api_request():
