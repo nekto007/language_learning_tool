@@ -198,6 +198,7 @@ def _lesson_and_progress(
     from app.curriculum.explanation_settings import LEGACY_NATIVE_LOCALES, is_native_lesson_request
     from app.curriculum.models import LessonProgress
     from app.curriculum.security import check_lesson_access
+    from app.daily_plan.quiz_corrections import issued_correction_lesson
 
     lesson = visible_native_lesson(lesson_id, refresh=True)
     access_options = {'locale': locale} if locale is not None else {}
@@ -207,7 +208,8 @@ def _lesson_and_progress(
         raise NativeLessonError('lesson_locked', 403)
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).populate_existing().first()
     if is_native_lesson_request() and (correction := pending_state(progress)):
-        if correction.get('explanation_locale', 'ru') not in LEGACY_NATIVE_LOCALES:
+        if (correction.get('explanation_locale', 'ru') not in LEGACY_NATIVE_LOCALES
+                and issued_correction_lesson(lesson, progress) is not None):
             # Opening a new Russian round here could overwrite the existing
             # correction. The browser can still resume its original version.
             raise NativeLessonError('correction_requires_web', 409)
@@ -227,7 +229,7 @@ def session_lesson_and_progress(
         return _lesson_and_progress(lesson_id)
     if correction_attempt := sealed.get('correction_attempt'):
         return _lesson_and_progress(lesson_id, locale=locale, correction_attempt=correction_attempt)
-    if locale == learner_locale(current_user):
+    if locale == learner_locale(current_user) == 'ru':
         return _lesson_and_progress(lesson_id)
     return _lesson_and_progress(lesson_id, locale=locale)
 
@@ -275,11 +277,24 @@ def _guard_plan(lesson_id):
 
 
 def guard_session_plan(lesson_id: int, sealed: dict) -> str:
-    from app.curriculum.explanation_settings import is_native_lesson_request, issued_plan_locale
+    from app.curriculum.explanation_settings import (
+        is_native_lesson_request, issued_plan_locale, learner_locale, spine_lesson_available,
+    )
 
     if is_native_lesson_request() or sealed.get('correction_attempt'):
         return _guard_plan(lesson_id)
-    with issued_plan_locale(current_user.id, sealed.get('explanation_locale', 'ru')):
+    locale = sealed.get('explanation_locale', 'ru')
+    issued_lesson_id = None
+    if locale != 'ru':
+        from app.curriculum.localizations import has_current_translation
+        from app.curriculum.models import Lessons
+
+        lesson = Lessons.query.get(lesson_id)
+        if lesson is not None and not spine_lesson_available(lesson, locale) and has_current_translation(lesson, locale):
+            issued_lesson_id = lesson_id
+    if issued_lesson_id is None and locale == learner_locale(current_user):
+        return _guard_plan(lesson_id)
+    with issued_plan_locale(current_user.id, locale, lesson_id=issued_lesson_id):
         return _guard_plan(lesson_id)
 
 
@@ -752,9 +767,8 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
         from app.curriculum.explanation_settings import learner_locale
 
         issued_locale = sealed.get('explanation_locale', 'ru')
-        access_options = (
-            {'access_locale': issued_locale} if allow_web_course and issued_locale != learner_locale(current_user) else {}
-        )
+        access_options = ({'access_locale': issued_locale}
+                          if allow_web_course and not (issued_locale == learner_locale(current_user) == 'ru') else {})
         content = keyed_content(lesson, _content(lesson))
         rows = content.get('exercises' if lesson.type == 'grammar' else 'questions', [])
         if not questions:

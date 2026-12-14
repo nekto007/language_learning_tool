@@ -21,7 +21,7 @@ ENGLISH = 'en'
 STARTER_LESSONS = 24
 STARTER_MODULES = {1, 2, 3, 4}
 LEGACY_NATIVE_LOCALES = frozenset({BASE_LOCALE, ENGLISH})
-_issued_plan_locale: ContextVar[tuple[int, str] | None] = ContextVar("issued_plan_locale", default=None)
+_issued_plan_locale: ContextVar[tuple[int, str, int | None] | None] = ContextVar("issued_plan_locale", default=None)
 
 
 def _profile_locale(user: User | None) -> str:
@@ -51,13 +51,23 @@ def user_locale(user_id: int, database: Any) -> str:
 
 
 @contextmanager
-def issued_plan_locale(user_id: int, locale: str) -> Iterator[None]:
+def issued_plan_locale(user_id: int, locale: str, *, lesson_id: int | None = None) -> Iterator[None]:
     """Evaluate plan access in the locale of a verified in-flight session."""
-    token = _issued_plan_locale.set((user_id, locale))
+    token = _issued_plan_locale.set((user_id, locale, lesson_id))
     try:
         yield
     finally:
         _issued_plan_locale.reset(token)
+
+
+def is_issued_plan_preview(user_id: int) -> bool:
+    issued = _issued_plan_locale.get()
+    return issued is not None and issued[0] == user_id
+
+
+def issued_plan_lesson_id() -> int | None:
+    issued = _issued_plan_locale.get()
+    return issued[2] if issued is not None else None
 
 
 def russian_fallback_allowed(level: CEFRLevel | None, code: str) -> bool:
@@ -115,6 +125,9 @@ def lesson_available(lesson: Lessons, code: str) -> bool:
 
 def spine_lesson_available(lesson: Lessons, code: str) -> bool:
     """Only lessons available in the learner's language can be plan steps."""
+    issued = _issued_plan_locale.get()
+    if issued is not None and (code, lesson.id) == issued[1:]:
+        return has_current_translation(lesson, code)
     return lesson_available(lesson, code) and (
         code != ENGLISH or has_current_translation(lesson, code)
     )
@@ -134,12 +147,17 @@ def opening_blocker(language: ExplanationLocale, ready: bool) -> str | None:
     return None
 
 
-def locale_choices() -> list[tuple[str, str]]:
+def _settings_locale_ready(code: str, user: User | None) -> bool:
+    return (code == ENGLISH and getattr(user, 'english_explanations_accepted', None) is True
+            or starter_readiness(code)[1])
+
+
+def locale_choices(user: User | None = None) -> list[tuple[str, str]]:
     enabled = {item.code: item for item in ExplanationLocale.query.filter_by(enabled=True)}
     return [(BASE_LOCALE, 'Русский'), *(
         (code, language.name) for code in CATALOGS
         if code != BASE_LOCALE and (language := enabled.get(code))
-        and starter_readiness(code)[1] and not opening_blocker(language, True)
+        and not opening_blocker(language, True) and _settings_locale_ready(code, user)
     )]
 
 
@@ -154,9 +172,11 @@ def lock_locale(code: str, *, require_a0: bool = True) -> None:
     raise ValueError('Этот язык объяснений недоступен.')
 
 
-def set_locale(user_id, code):
-    lock_locale(code)
+def set_locale(user_id: int, code: str) -> None:
+    lock_locale(code, require_a0=False)
     user = User.query.filter_by(id=user_id).populate_existing().with_for_update().one()
+    if code != BASE_LOCALE and not _settings_locale_ready(code, user):
+        raise ValueError('Этот язык объяснений недоступен.')
     user.explanation_locale = code
 
 

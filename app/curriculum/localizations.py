@@ -264,8 +264,8 @@ def _translation_source(
     return (language, rows, base) if base is not None else None
 
 
-def has_current_translation(lesson: 'Lessons', locale: str) -> bool:
-    return locale == BASE_LOCALE or _translation_source(lesson, locale) is not None
+def has_current_translation(lesson: 'Lessons', locale: str, *, require_enabled: bool = True) -> bool:
+    return locale == BASE_LOCALE or _translation_source(lesson, locale, require_enabled=require_enabled) is not None
 
 
 def localized_lesson_content(lesson, locale, *, require_enabled: bool = True):

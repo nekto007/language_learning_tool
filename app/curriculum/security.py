@@ -176,10 +176,17 @@ def check_lesson_access(
     if not lesson_is_visible(lesson, current_user):
         return False
 
-    from app.curriculum.explanation_settings import learner_locale, lesson_available
+    from app.curriculum.explanation_settings import learner_locale, lesson_available, russian_fallback_allowed
+    from app.curriculum.localizations import has_current_translation
 
+    # Explicit locales come from verified presentations. Their callers check
+    # the issued revision before using the lesson content.
+    available = lesson_available(lesson, learner_locale(current_user)) if locale is None else (
+        russian_fallback_allowed(lesson.module.level, locale)
+        or has_current_translation(lesson, locale, require_enabled=False)
+    )
     own_progress = None
-    if not lesson_available(lesson, locale or learner_locale(current_user)):
+    if not available:
         if not correction_attempt:
             return False
         from app.daily_plan.quiz_corrections import correction_state, issued_correction_lesson
@@ -295,7 +302,7 @@ def unavailable_lesson_response() -> tuple:
     message = lesson_unavailable_message(locale)
     if _is_api_request():
         return api_error('lesson_locale_unavailable', message, 404)
-    alternatives = [(code, name) for code, name in locale_choices() if code in {'ru', 'en'}]
+    alternatives = [(code, name) for code, name in locale_choices(current_user) if code in {'ru', 'en'}]
     return render_template('curriculum/lesson_locale_unavailable.html',
                            message=message, alternatives=alternatives,
                            switch_message=switch_language_message(locale)), 404
