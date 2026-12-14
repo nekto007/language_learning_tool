@@ -6,6 +6,7 @@ from itertools import pairwise
 from typing import Any
 
 from sqlalchemy import JSON, DateTime, Float, and_, case, cast, func, literal, null, select, union_all
+from sqlalchemy.orm import contains_eager
 from sqlalchemy.sql.selectable import CTE, ScalarSelect, Select
 
 from app.auth.models import User
@@ -14,6 +15,7 @@ from app.curriculum.models import (
     CEFRLevel, CourseLessonCompletion, CourseLessonOpen, LessonAttempt, LessonFeedback, LessonProgress, Lessons,
     ListeningAttempt, Module, UserWritingAttempt,
 )
+from app.curriculum.progression import module_position
 from app.curriculum.web_practice_round import WebPracticeRound
 from app.feedback.models import Feedback
 from app.utils.db import db
@@ -39,6 +41,7 @@ def published_levels() -> list:
 def _course_lessons(level_ids: list[int]) -> list:
     return (db.session.query(Lessons, Module.level_id, Module.number, Module.title)
             .join(Module).filter(Module.level_id.in_(level_ids), Module.curriculum_version == 2, Module.is_published)
+            .options(contains_eager(Lessons.module).joinedload(Module.level))
             .order_by(Module.number, Lessons.number, Lessons.id).all())
 
 
@@ -198,10 +201,17 @@ def _recent_query(activity: CTE, cutoff: datetime | None, sqlite: bool) -> Selec
                  .limit(50).subquery())
     aggregate = func.json_group_array if sqlite else func.json_agg
     return (select(User.id, User.username, User.created_at, User.explanation_locale, last_seen.c.active_at,
+                   CEFRLevel.order.label('entry_level_order'), Module.number.label('entry_module_number'),
+                   Module.id.label('entry_module_id'),
                    aggregate(activity.c.lesson_id).filter(activity.c.passed).label('completed'))
             .select_from(last_seen).join(User, User.id == last_seen.c.user_id)
             .join(activity, activity.c.user_id == last_seen.c.user_id)
-            .group_by(User.id, User.username, User.created_at, User.explanation_locale, last_seen.c.active_at))
+            # A published placement entry sets a module floor. A legacy pin does not.
+            .outerjoin(Module, and_(Module.id == User.course_entry_module_id, Module.is_published,
+                                    User.course_entry_is_pin.is_not(True)))
+            .outerjoin(CEFRLevel, CEFRLevel.id == Module.level_id)
+            .group_by(User.id, User.username, User.created_at, User.explanation_locale, last_seen.c.active_at,
+                      CEFRLevel.order, Module.number, Module.id))
 
 
 def _json_rows(query: Select, sqlite: bool) -> ScalarSelect:
@@ -245,18 +255,23 @@ def _lesson_rows(lessons: list, metrics: list, dropoffs: list, cutoff: datetime 
 
 
 def _recent_learners(recent: list, lessons: list) -> list:
+    positions = {lesson.module_id: module_position(lesson.module) for lesson, *_ in lessons}
     learners = []
     for row in sorted(recent, key=lambda row: (row['active_at'], row['id']), reverse=True):
         completed = row.pop('completed') or []
         if isinstance(completed, str):
             completed = json.loads(completed)  # SQLite nested aggregates return JSON text.
         completed = set(completed)
+        entry_id = row.pop('entry_module_id')
+        entry = (row.pop('entry_level_order') or 0, row.pop('entry_module_number'), entry_id)
+        eligible = [(lesson, number) for lesson, _, number, _ in lessons
+                    if entry_id is None or positions[lesson.module_id] >= entry]
         for field in ('active_at', 'created_at'):
             row[field] = datetime.fromisoformat(row[field]) if row[field] else None
         learners.append({
             'user': row, 'passed': len(completed),
-            'current': next(((lesson, module_number) for lesson, _, module_number, _ in lessons
-                             if lesson.id not in completed), None),
+            'current': next(((lesson, number) for lesson, number in eligible if lesson.id not in completed), None),
+            'level_skipped': not eligible,
         })
     return learners
 

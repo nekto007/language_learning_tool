@@ -177,7 +177,7 @@ def _reset_lesson_session_attempts(user_id: int, word_ids: list[int]) -> None:
 
 def _build_cards_for_words(
     word_objects: list,
-    user_id: int,
+    user_id: int | None,
     activate_srs: bool = True,
 ) -> list[dict]:
     """Build card data list for words, one card per UserCardDirection.
@@ -192,6 +192,7 @@ def _build_cards_for_words(
     ``direction_id=None`` and ``is_new=True``. Used by the linear daily
     plan's card lesson when ``srs_budget_remaining == 0`` so curriculum
     vocabulary can still be shown without consuming tomorrow's budget.
+    With no user ID, preview both directions using only the dictionary data.
     """
     if not word_objects:
         return []
@@ -201,7 +202,7 @@ def _build_cards_for_words(
     user_words = UserWord.query.filter(
         UserWord.user_id == user_id,
         UserWord.word_id.in_(word_ids)
-    ).all()
+    ).all() if user_id is not None else []
     user_word_map = {uw.word_id: uw for uw in user_words}
 
     user_word_ids = [uw.id for uw in user_words]
@@ -215,7 +216,7 @@ def _build_cards_for_words(
 
     existing_word_ids = set(directions_by_word.keys())
     needs_flush = False
-    if activate_srs:
+    if activate_srs and user_id is not None:
         # Concurrent writers (two tabs, lesson + book vocab-pull, etc.) can
         # all hit the same (user_id, word_id) / (user_word_id, direction).
         # Both helpers wrap the INSERT in a savepoint and recover on the
@@ -303,7 +304,7 @@ def _build_cards_for_words(
             # activate_srs=False path: emit a display-only card for a word
             # that has no UserCardDirection yet. No SM-2 scheduling, no deck
             # enrollment, no SRS budget consumption.
-            cards_list.append({
+            card = {
                 'id': word.id,
                 'word_id': word.id,
                 'direction_id': None,
@@ -332,7 +333,12 @@ def _build_cards_for_words(
                 'audio': audio_file,
                 'audio_url': f"/static/audio/{audio_file}" if audio_file else None,
                 'get_download': 1 if word.get_download == 1 else 0,
-            })
+            }
+            cards_list.append(card)
+            if user_id is None:
+                cards_list.append({**card, 'direction': DIRECTION_RUS_ENG,
+                                   'front': word.russian_word, 'back': word.english_word,
+                                   'word': word.russian_word, 'translation': word.english_word})
 
     return cards_list
 
@@ -500,9 +506,7 @@ def render_card_lesson(lesson):
             progress and progress.status == 'completed' and request.args.get('retry') != 'true'
         ):
             _reset_lesson_session_attempts(current_user.id, word_ids)
-        cards_list = _build_cards_for_words(
-            word_objects, current_user.id, activate_srs=not preview,
-        )
+        cards_list = _build_cards_for_words(word_objects, None if preview else current_user.id)
     cards_list.extend(display_cards)
 
     next_review_time = None

@@ -208,6 +208,10 @@ def test_v2_openings_from_web_and_native_before_submission(app, db_session):
         assert CourseLessonOpen.query.count() == 0
         assert web.get(f'/learn/{lesson.id}/').status_code == 200
         assert web.get(f'/learn/{lesson.id}/').status_code == 200
+        assert CourseLessonOpen.query.count() == 0
+        practice = f'/curriculum/api/lesson/{lesson.id}/practice?mode=course'
+        assert web.get(practice).status_code == 200
+        assert web.get(practice).status_code == 200
 
     token = create_access_token(identity=str(native_user.id),
                                 additional_claims={'auth_version': native_user.auth_version()})
@@ -226,6 +230,83 @@ def test_v2_openings_from_web_and_native_before_submission(app, db_session):
         assert result.status_code == 200, result.json
     assert LessonProgress.query.filter_by(user_id=native_user.id, lesson_id=lesson.id, status='completed').one()
     assert CourseLessonCompletion.query.filter_by(user_id=native_user.id, lesson_id=lesson.id).one()
+
+
+def test_final_exam_open_requires_a_successful_web_document(app, db_session) -> None:
+    lesson, = _level(db_session, 'A0', 0, [('final_test',)])
+    lesson.content = {'questions': []}
+    learner = _learner(db_session, 'exam-learner', utc_now())
+    learner.curriculum_version = 2
+    learner.course_entry_module_id = lesson.module_id
+    db_session.commit()
+
+    practice = f'/curriculum/api/lesson/{lesson.id}/practice/final-exam/v1?mode=course'
+    with app.test_client() as web:
+        with web.session_transaction() as session:
+            session['_user_id'] = learner.get_id()
+        assert web.get(f'/learn/{lesson.id}/').status_code == 200
+        assert web.get(practice).status_code == 422
+        assert CourseLessonOpen.query.filter_by(lesson_id=lesson.id).count() == 0
+        report = observe_level(lesson.module.level_id, '7', None)
+        assert [count for _, count, _ in report['funnel']] == [1, 1, 0, 0, 0, 0]
+
+        lesson.content = {'questions': [{'type': 'multiple_choice', 'question': 'Say hello.',
+                                         'options': ['Hi', 'Bye'], 'correct': 0}]}
+        db_session.commit()
+        assert web.get(practice).status_code == 200
+        assert CourseLessonOpen.query.filter_by(lesson_id=lesson.id, user_id=learner.id).count() == 1
+
+
+def test_grouped_practice_open_requires_a_board(app, db_session) -> None:
+    lesson, = _level(db_session, 'A0', 0, [('collocation_matching',)])
+    lesson.content = {'pairs': [{'phrase': f'Phrase {i}', 'translation': f'Фраза {i}'} for i in range(4)]}
+    learner = _learner(db_session, 'pairs-learner', utc_now())
+    learner.curriculum_version = 2
+    learner.course_entry_module_id = lesson.module_id
+    db_session.commit()
+
+    with app.test_client() as web:
+        with web.session_transaction() as session:
+            session['_user_id'] = learner.get_id()
+        page = BeautifulSoup(web.get(f'/learn/{lesson.id}/').text, 'html.parser')
+        url = page.select_one('[data-open]')['data-open']
+        assert CourseLessonOpen.query.filter_by(lesson_id=lesson.id).count() == 0
+        assert web.post(url, json={'unexpected': True}).status_code == 400
+        assert CourseLessonOpen.query.filter_by(lesson_id=lesson.id).count() == 0
+        response = web.post(url, json={})
+        assert response.status_code == 200 and len(response.json['round']['left']) == 4
+        assert CourseLessonOpen.query.filter_by(lesson_id=lesson.id, user_id=learner.id).count() == 1
+
+
+def test_recent_learner_starts_at_a_published_transfer_entry(db_session) -> None:
+    first, _, entry, following = _level(db_session, 'A0', 0, [('text',), ('text',), ('text', 'text')])
+    higher, = _level(db_session, 'A1', 1, [('text',)])
+    now = utc_now()
+    transferred = _learner(db_session, 'transferred-learner', now - timedelta(days=2))
+    pinned = _learner(db_session, 'pinned-learner', now - timedelta(days=2))
+    moved_above = _learner(db_session, 'transferred-above-level', now - timedelta(days=2))
+    transferred.course_entry_module_id = pinned.course_entry_module_id = entry.module_id
+    pinned.course_entry_is_pin = True
+    moved_above.course_entry_module_id = higher.module_id
+    _progress(db_session, transferred, first, now - timedelta(days=1), now)
+    _opening(db_session, transferred, entry, now)
+    _opening(db_session, pinned, entry, now)
+    _opening(db_session, moved_above, entry, now)
+    db_session.commit()
+
+    def learners_by_name() -> dict:
+        report = observe_level(first.module.level_id, '7', None)
+        return {row['user']['username']: row for row in report['learners']}
+
+    learners = learners_by_name()
+    assert learners[transferred.username]['current'] == (entry, 3)
+    assert learners[transferred.username]['passed'] == 1
+    assert learners[pinned.username]['current'] == (first, 1)
+    assert learners[moved_above.username]['current'] is None and learners[moved_above.username]['level_skipped']
+    _progress(db_session, transferred, entry, now, now + timedelta(minutes=1))
+    db_session.commit()
+    assert learners_by_name()[transferred.username]['current'] == (following, 3)
+    assert learners_by_name()[transferred.username]['passed'] == 2
 
 
 def test_head_of_missing_exam_result_redirects_without_recording_an_open(app, db_session) -> None:

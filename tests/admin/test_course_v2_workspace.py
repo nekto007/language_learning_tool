@@ -20,8 +20,9 @@ from app.admin.services.curriculum_v2_import import import_v2_draft
 from app.curriculum.models import CourseAudioAsset, CourseLessonOpen, LessonAttempt, LessonProgress, Lessons, Module
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferLearner
 from app.curriculum.web_practice_round import WebPracticeRound
-from app.study.models import StudySession
+from app.study.models import StudySession, UserCardDirection, UserWord
 from app.utils.db import db
+from app.words.models import CollectionWords
 from tests.admin.test_curriculum_v2_import import authored_module, final_lesson, mp3_frames, upload_json
 from tests.admin.test_curriculum_v2_import import course_media as course_media
 
@@ -160,6 +161,60 @@ def test_published_preview_opens_selected_lesson_without_learner_records(admin_c
     assert not CourseLessonOpen.query.filter_by(user_id=admin_user.id).count()
     assert not StudySession.query.filter_by(user_id=admin_user.id).count()
     assert admin_user.last_login == before_login
+
+
+def test_final_exam_preview_uses_the_web_translation_directions(admin_client, admin_user) -> None:
+    admin_user.onboarding_completed = True
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    lesson = module.lessons[0]
+    lesson.type = 'final_test'
+    lesson.content = {'questions': [
+        {'type': 'translation', 'question': 'Я дома.', 'correct_answer': 'I am at home.'},
+        {'type': 'translation', 'question': 'I live here.', 'correct_answer': 'Я живу здесь.'},
+        {'type': 'translation', 'question': 'Я здесь.', 'correct_answer': 'I am here.',
+         'instruction': 'Напишите свой перевод.'},
+    ]}
+    db.session.commit()
+
+    response = admin_client.get(f'/learn/{lesson.id}/?preview=1')
+    assert response.status_code == 200
+    payload = json.loads(doc(response).select_one('#lesson-preview-document').string)
+    web = admin_client.get(f'/curriculum/api/lesson/{lesson.id}/practice/final-exam/v1?mode=course')
+    assert web.status_code == 200
+    expected = ['Переведите на английский', 'Переведите на русский', 'Напишите свой перевод.']
+    assert [question['instruction'] for question in web.json['lesson']['questions']] == expected
+    assert [question['instruction'] for question in payload['questions']] == expected
+
+
+def test_dictionary_card_preview_shows_both_directions_without_personal_srs(admin_client, admin_user) -> None:
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    fresh = CollectionWords(english_word='greeting', russian_word='приветствие', level='A0')
+    studied = CollectionWords(english_word='farewell', russian_word='прощание', level='A0')
+    db.session.add_all([fresh, studied])
+    db.session.flush()
+    known_word = UserWord(user_id=admin_user.id, word_id=studied.id)
+    db.session.add(known_word)
+    db.session.flush()
+    existing = UserCardDirection.get_or_create(user_word_id=known_word.id, direction='rus-eng')
+    lesson = module.lessons[0]
+    lesson.type = 'card'
+    lesson.content = {'cards': [{'word_id': fresh.id}, {'word_id': studied.id}]}
+    db.session.commit()
+
+    response = admin_client.get(f'/learn/{lesson.id}/?preview=1')
+    assert response.status_code == 200
+    script = next(script.string for script in doc(response).find_all('script')
+                  if script.string and 'new FlashcardSession({' in script.string)
+    cards_line = next(line.strip() for line in script.splitlines() if line.strip().startswith('cards: '))
+    cards = json.loads(cards_line.removeprefix('cards: ').removesuffix(','))
+    assert {(card['word_id'], card['direction'], card['front'], card['back']) for card in cards} == {
+        (fresh.id, 'eng-rus', 'greeting', 'приветствие'), (fresh.id, 'rus-eng', 'приветствие', 'greeting'),
+        (studied.id, 'eng-rus', 'farewell', 'прощание'), (studied.id, 'rus-eng', 'прощание', 'farewell'),
+    }
+    assert all(card['direction_id'] is None for card in cards)
+    assert UserWord.query.filter_by(user_id=admin_user.id).all() == [known_word]
+    assert UserCardDirection.query.join(UserWord).filter(UserWord.user_id == admin_user.id).all() == [existing]
+    assert not StudySession.query.filter_by(user_id=admin_user.id).count()
 
 
 @pytest.mark.parametrize('total', [51, 100])

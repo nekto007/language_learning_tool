@@ -3,7 +3,7 @@
 from functools import wraps
 import re
 from typing import Any
-from flask import Response, jsonify, make_response, render_template, request, url_for
+from flask import Response, g, jsonify, make_response, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import limiter
@@ -77,6 +77,7 @@ def render_practice(lesson: Lessons) -> Response:
             ))
             response.cache_control.private = True
             response.cache_control.no_store = True
+            g.course_lesson_open_deferred = True
             return response
     saved_score = None if preview else _saved_sentence_score(lesson)
     following = None
@@ -106,6 +107,8 @@ def render_practice(lesson: Lessons) -> Response:
     if saved_score is not None:
         response.cache_control.private = True
         response.cache_control.no_store = True
+    else:
+        g.course_lesson_open_deferred = True
     return response
 
 
@@ -118,6 +121,10 @@ def _preview_document(lesson: Lessons) -> dict:
         _project_web_grammar(lesson, questions)
     if lesson.type == 'sentence_completion':
         _project_web_sentence(lesson, payload)
+    if lesson.type == 'final_test':
+        from app.curriculum.final_exam import web_translation_instructions
+
+        web_translation_instructions(lesson, payload['questions'])
     return payload
 
 
@@ -412,7 +419,19 @@ def practice_document(lesson_id):
         for question in value["lesson"]["questions"]:
             if question['id'] in translation_hints:
                 question['web_untracked_translation_help'] = translation_hints[question['id']]
-    return jsonify(value)
+    return _opened_practice_response(lesson_id, value)
+
+
+def _opened_practice_response(lesson_id: int, value: dict) -> Response:
+    from app.curriculum.lesson_observation import record_course_lesson_open
+    from app.utils.db import db
+
+    response = jsonify(value)
+    if request.method != 'HEAD':
+        lesson = db.session.get(Lessons, lesson_id)
+        if lesson is not None and record_course_lesson_open(lesson):
+            db.session.commit()
+    return response
 
 
 def _practice_result_identity(lesson_id: int) -> Any:
@@ -615,9 +634,8 @@ def practice_translation_help(lesson_id: int) -> Response:
 def collocation_open(lesson_id: int) -> Response:
     from app.curriculum.collocation_round import open_round
 
-    return jsonify(success=True, round=open_round(
-        lesson_id, request.get_json(silent=True), request.args.get('mode') == 'course',
-    ))
+    round_view = open_round(lesson_id, request.get_json(silent=True), request.args.get('mode') == 'course')
+    return _opened_practice_response(lesson_id, {'success': True, 'round': round_view})
 
 
 @lessons_bp.post("/api/lesson/<int:lesson_id>/practice/collocation-v1/check")
@@ -712,7 +730,7 @@ def web_final_exam(lesson_id: int) -> Response:
     value['lesson']['study_day'] = get_user_local_date(current_user.id).isoformat()
     if not is_lesson_retry_requested():
         _attach_legacy_exam_answers(value, lesson_id)
-    return jsonify(value)
+    return _opened_practice_response(lesson_id, value)
 
 
 @lessons_bp.post('/api/lesson/<int:lesson_id>/practice/final-exam/v1/start', defaults={'operation': 'start'})

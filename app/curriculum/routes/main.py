@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 from urllib.parse import urlencode, urlsplit
 
-from flask import Blueprint, Response, abort, flash, jsonify, make_response, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, flash, g, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
@@ -628,10 +628,12 @@ def _lesson_page(lesson_id: int) -> Response:
             return entry
 
     response = make_response(_render_lesson_by_id(lesson_id=lesson_id))
+    opening_deferred = g.pop('course_lesson_open_deferred', False)
     if preview:
         response.cache_control.private = True
         response.cache_control.no_store = True
-    if learner_page and request.method == 'GET' and response.status_code == 200 and record_course_lesson_open(lesson):
+    if (learner_page and not opening_deferred and request.method == 'GET' and response.status_code == 200
+            and record_course_lesson_open(lesson)):
         db.session.commit()
     return response
 

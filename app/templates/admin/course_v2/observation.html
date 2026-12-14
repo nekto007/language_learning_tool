@@ -93,7 +93,7 @@
 
 <section class="mb-4" aria-labelledby="learners-title">
     <h3 class="h5" id="learners-title">Последние ученики</h3>
-    <p class="small text-muted">До 50 учеников по последней активности на уровне. Текущий урок — первый незавершённый на этом уровне. Время в UTC.</p>
+    <p class="small text-muted">До 50 учеников по последней активности на уровне. Текущий урок — первый незавершённый с учётом точки входа в курс. Время в UTC.</p>
     <div class="table-responsive">
         <table class="table">
             <thead><tr><th scope="col">Логин</th><th scope="col">Регистрация</th><th scope="col">Язык</th>
@@ -105,6 +105,7 @@
                     <td>{{ date_time(row.user.created_at) }}</td>
                     <td>{{ locales.get(row.user.explanation_locale, row.user.explanation_locale) }}</td>
                     <td>{% if row.current %}{{ level.code }}.{{ '%02d'|format(row.current[1]) }} · {{ row.current[0].number }} · {{ row.current[0].title }}
+                        {% elif row.level_skipped %}Уроки уровня пропущены по точке входа
                         {% else %}Уровень пройден{% endif %}</td>
                     <td>{{ row.passed }} / {{ report.lesson_rows|length }}</td>
                     <td>{{ date_time(row.user.active_at) }}</td>
