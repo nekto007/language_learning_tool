@@ -18,7 +18,8 @@
         button.disabled = true;
         section.setAttribute('aria-busy', 'true');
         try {
-            const response = await fetch(form.action, {
+            // The form has an <input name="action">, which shadows form.action.
+            const response = await fetch(form.getAttribute('action'), {
                 method: 'POST',
                 headers: { 'X-Translation-Preview': '1', 'X-Requested-With': 'XMLHttpRequest' },
                 body: data,
