@@ -1028,6 +1028,10 @@ def add_book_to_queue(book_id):
 
     word_ids = [row[0] for row in db.session.execute(words_query).all()]
 
+    from app.words.translations import available_word_ids, learner_word_locale
+
+    available = available_word_ids(word_ids, learner_word_locale(current_user.id))
+    word_ids = [word_id for word_id in word_ids if word_id in available]
     for word_id in word_ids:
         current_user.set_word_status(word_id, 1)
 

@@ -4,4 +4,73 @@
 <h2 class="h4">Переводы</h2>
 <p>Выберите язык и модуль, чтобы выгрузить тексты для перевода, загрузить перевод или проверить его перед публикацией.</p>
 <a class="btn btn-primary" href="{{ url_for('admin_curriculum.course_localizations') }}">Открыть переводы уроков v2</a>
+<section id="word-translations" class="mt-4">
+  <h2 class="h4">Слова</h2>
+  <ul class="mb-3">
+    {% for language, translated, total in word_coverage %}
+      <li>{{ language.name }} ({{ language.code }}) · A0: переведено {{ translated }} из {{ total }} слов</li>
+    {% endfor %}
+  </ul>
+  {% if word_locales %}
+  <form method="post" action="{{ url_for('.upload_word_translations') }}" enctype="multipart/form-data">
+    <input type="hidden" name="action" value="preview">
+    <label for="word-locale" class="form-label">Язык словаря</label>
+    <select id="word-locale" name="locale" class="form-select mb-2" required>
+      {% for language in word_locales %}
+        <option value="{{ language.code }}"{% if word_locale == language.code %} selected{% endif %}>{{ language.name }} ({{ language.code }})</option>
+      {% endfor %}
+    </select>
+    <label for="word-scope" class="form-label">Уровень или модуль</label>
+    <select id="word-scope" name="scope" class="form-select mb-2" required>
+      {% for level, modules in word_levels if modules %}
+        <option value="{{ level }}"{% if word_scope == level %} selected{% endif %}>{{ level }} · все модули</option>
+        {% for module in modules %}
+          {% set scope = level ~ ':' ~ module.id %}
+          <option value="{{ scope }}"{% if word_scope == scope %} selected{% endif %}>{{ level }}.{{ '%02d'|format(module.number) }} · {{ module.title }}</option>
+        {% endfor %}
+      {% endfor %}
+    </select>
+    <button class="btn btn-outline-primary" type="submit" formmethod="get"
+            formaction="{{ url_for('.download_word_translations') }}">Скачать CSV</button>
+    <label for="word-csv" class="form-label d-block mt-3">CSV с переводами</label>
+    <input id="word-csv" name="file" type="file" accept=".csv,text/csv" class="form-control mb-2">
+    <p class="form-text">Оставьте в файле строки, которые хотите загрузить. Для регионального варианта добавьте только отличия от основного.</p>
+    <button class="btn btn-primary" type="submit" name="csrf_token" value="{{ csrf_token() }}">Предпросмотр</button>
+  </form>
+  {% endif %}
+
+  {% if preview is defined %}
+    <h3 class="h5 mt-4">Предпросмотр переводов слов</h3>
+    {% set labels = {'new': 'Новые', 'changed': 'Изменённые', 'inherit': 'Переходят на основной вариант', 'unchanged': 'Без изменений'} %}
+    <ul>
+      {% for status, label in labels.items() %}
+        <li>{{ label }} · {{ preview|selectattr('action', 'equalto', status)|list|length }}</li>
+      {% endfor %}
+      <li>Ошибки · {{ preview_errors|length }}</li>
+    </ul>
+    {% if preview_errors %}
+      <ul class="text-danger">
+        {% for error in preview_errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    <table class="table table-sm">
+      <thead><tr><th>Слово</th><th>Текущий перевод</th><th>В файле</th><th>Результат</th></tr></thead>
+      <tbody>
+        {% for change in preview %}
+          <tr><td>{{ change.term.english }}</td><td>{{ change.old.translation if change.old else '—' }}</td>
+              <td>{{ change.values[0] }}</td><td>{{ labels[change.action] }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if preview_token %}
+      <form method="post" action="{{ url_for('.upload_word_translations') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="locale" value="{{ word_locale }}">
+        <input type="hidden" name="scope" value="{{ word_scope }}">
+        <input type="hidden" name="preview_token" value="{{ preview_token }}">
+        <button class="btn btn-primary" type="submit" name="action" value="apply">Применить</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</section>
 {% endblock %}

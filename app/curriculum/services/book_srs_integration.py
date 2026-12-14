@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from app.words.translations import available_word_ids, dictionary_word_available, learner_word_locale
 from app.curriculum.book_courses import BookCourse, BookCourseEnrollment
 from app.curriculum.daily_lessons import DailyLesson, LessonCompletionEvent, SliceVocabulary
 from app.srs.constants import DEFAULT_EASE_FACTOR, LEARNED_INTERVAL_THRESHOLD, CardState
@@ -288,9 +289,14 @@ class BookSRSIntegration:
                                  daily_lesson: DailyLesson) -> List[Dict[str, Any]]:
         """Создает или получает SRS карточки для слов с контекстом"""
         cards_with_context = []
+        available = available_word_ids(
+            (entry['word'].id for entry in word_data_list), learner_word_locale(user_id),
+        )
 
         for word_data in word_data_list:
             word = word_data['word']
+            if word.id not in available:
+                continue
             context = word_data.get('context')
             unit_type = word_data.get('unit_type')
             note = word_data.get('note')
@@ -715,6 +721,8 @@ class BookSRSIntegration:
             if not word:
                 return {'success': False, 'error': 'Слово не найдено', 'word_status': 'not_added'}
 
+            if not dictionary_word_available(word_id, user_id):
+                return {'success': False, 'error': 'translation_unavailable', 'word_status': 'not_added'}
             # Создаем или получаем UserWord
             user_word = UserWord.get_or_create(user_id, word_id)
 

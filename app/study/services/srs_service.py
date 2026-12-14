@@ -311,7 +311,7 @@ class SRSService:
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         return count_personal_cards(
             user_id, db, UserCardDirection.state == CardState.REVIEW.value,
-            UserCardDirection.next_review < today_start, not_buried_filter(now),
+            UserCardDirection.next_review < today_start, not_buried_filter(now), servable=True,
         )
 
     @staticmethod
@@ -539,6 +539,20 @@ class SRSService:
         """
         from app.srs.counting import count_due_cards, count_new_cards_today, count_pending_new, get_new_card_budget
 
+        from app.curriculum.localizations import BASE_LOCALE
+        from app.words.translations import learner_word_locale, published_word_filter, word_locale_chain
+
+        locale = learner_word_locale(user_id)
+        if locale != BASE_LOCALE:
+            availability = published_word_filter(CollectionWords.id, word_locale_chain(locale))
+            if deck_word_ids is not None:
+                deck_word_ids = [wid for wid, in db.session.query(CollectionWords.id).filter(
+                    CollectionWords.id.in_(deck_word_ids), availability,
+                )]
+            dictionary_conditions = (availability,)
+        else:
+            dictionary_conditions = (CollectionWords.russian_word.isnot(None), CollectionWords.russian_word != '')
+
         now = datetime.now(timezone.utc).replace(tzinfo=None)
 
         # Canonical due count: LEARNING/RELEARNING/REVIEW, due now, not buried.
@@ -573,8 +587,7 @@ class SRSService:
                         ~CollectionWords.id.in_(words_with_directions_subquery),
                     ),
                 ),
-                CollectionWords.russian_word.isnot(None),
-                CollectionWords.russian_word != ''
+                *dictionary_conditions,
             ).count()
 
             new_count += count_pending_new(user_id, now_utc=now, phrases_only=True)

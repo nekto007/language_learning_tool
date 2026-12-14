@@ -7,9 +7,16 @@ Responsibilities:
 - Quiz result tracking
 """
 import random
+from types import SimpleNamespace
 from typing import Callable, Dict, List, Optional, Sequence, Set
 
+from sqlalchemy import and_, or_
+from sqlalchemy.sql.elements import ColumnElement
+
+from app.study.models import QuizDeckWord
+from app.utils.db_utils import not_blank
 from app.words.models import CollectionWords
+from app.words.translations import BASE_LOCALE, published_word_filter, word_locale_chain, word_translation_rows
 
 # How many of a multiple-choice question's three distractors are drawn from the
 # themed pool when one is supplied. The remaining slot is filled from the wider
@@ -38,6 +45,25 @@ def _answer_variants(text: Optional[str]) -> Set[str]:
     return {part.strip().lower() for part in text.split(',') if part.strip()}
 
 
+def deck_quiz_word_filter(locale: str) -> ColumnElement:
+    if locale != BASE_LOCALE:
+        return and_(not_blank(CollectionWords.english_word),
+                    published_word_filter(QuizDeckWord.word_id, word_locale_chain(locale)))
+    return or_(
+        and_(QuizDeckWord.word_id.is_not(None), not_blank(CollectionWords.english_word),
+             not_blank(CollectionWords.russian_word)),
+        and_(not_blank(QuizDeckWord.custom_english), not_blank(QuizDeckWord.custom_russian)),
+    )
+
+
+def _quiz_words(words: Sequence[CollectionWords], translations: dict) -> list:
+    return [
+        SimpleNamespace(id=word.id, english_word=word.english_word, russian_word=translations[word.id].translation,
+                        get_download=word.get_download, listening=word.listening)
+        for word in words if word.id in translations
+    ]
+
+
 class QuizService:
     """Service for quiz operations"""
 
@@ -50,6 +76,7 @@ class QuizService:
         count: int,
         get_audio_url: Optional[Callable] = None,
         distractor_pool: Optional[Sequence[CollectionWords]] = None,
+        *, locale: str = BASE_LOCALE,
     ) -> List[Dict]:
         """
         Generate quiz questions from words.
@@ -78,10 +105,20 @@ class QuizService:
         count = min(count, len(words) * 2)
 
         # Create a list of all words for distractors (limit to avoid loading thousands)
-        all_words = CollectionWords.query.filter(
-            CollectionWords.russian_word != None,
-            CollectionWords.russian_word != ''
-        ).limit(500).all()
+        dictionary = CollectionWords.query
+        if locale == BASE_LOCALE:
+            all_words = dictionary.filter(
+                CollectionWords.russian_word.isnot(None), CollectionWords.russian_word != '',
+            ).limit(500).all()
+        else:
+            all_words = dictionary.filter(
+                published_word_filter(CollectionWords.id, word_locale_chain(locale)),
+            ).limit(500).all()
+            pool = distractor_pool or []
+            translations = word_translation_rows((word.id for word in [*words, *pool, *all_words] if word.id), locale)
+            words = _quiz_words(words, translations)
+            distractor_pool = _quiz_words(pool, translations)
+            all_words = _quiz_words(all_words, translations)
 
         # Create two questions per word (eng->rus and rus->eng)
         for word in words:
@@ -105,11 +142,11 @@ class QuizService:
                 if question_type == 'multiple_choice':
                     question = cls.create_multiple_choice_question(
                         word, all_words, 'eng_to_rus', get_audio_url,
-                        pool_words=distractor_pool,
+                        pool_words=distractor_pool, locale=locale,
                     )
                 else:
                     question = cls.create_fill_blank_question(
-                        word, 'eng_to_rus', get_audio_url
+                        word, 'eng_to_rus', get_audio_url, locale=locale
                     )
                 questions.append(question)
 
@@ -117,7 +154,7 @@ class QuizService:
             # This guarantees the user must type the English word at least once
             if len(questions) < count:
                 question = cls.create_fill_blank_question(
-                    word, 'rus_to_eng', get_audio_url
+                    word, 'rus_to_eng', get_audio_url, locale=locale
                 )
                 questions.append(question)
 
@@ -195,6 +232,7 @@ class QuizService:
         direction: str,
         get_audio_url: Optional[Callable] = None,
         pool_words: Optional[Sequence[CollectionWords]] = None,
+        *, locale: str = BASE_LOCALE,
     ) -> Dict:
         """
         Create a multiple choice question.
@@ -228,7 +266,7 @@ class QuizService:
 
         # Ensure we have at least 3 distractors
         while len(distractors) < 3:
-            if direction == 'eng_to_rus':
+            if direction == 'eng_to_rus' and locale == BASE_LOCALE:
                 distractors.append(f"[вариант {len(distractors) + 1}]")
             else:
                 distractors.append(f"[option {len(distractors) + 1}]")
@@ -243,8 +281,10 @@ class QuizService:
             audio_url = get_audio_url(word)
 
         # Create hint
-        first_word = correct_answer.split(',')[0].strip()
-        hint = f"Начинается с: {first_word[0]}... ({len(first_word)} букв)"
+        first_word = correct_answer.split(',')[0].strip() or correct_answer.strip()
+        hint = f"Начинается с: {first_word[0]}... ({len(first_word)} букв)" if locale == BASE_LOCALE else first_word[0] + '…'
+        if locale != BASE_LOCALE:
+            question_template = '→ ' + (locale if direction == 'eng_to_rus' else 'EN')
 
         return {
             'id': f'mc_{word.id}_{direction}',
@@ -263,7 +303,8 @@ class QuizService:
     def create_fill_blank_question(
         word: CollectionWords,
         direction: str,
-        get_audio_url: Optional[Callable] = None
+        get_audio_url: Optional[Callable] = None,
+        *, locale: str = BASE_LOCALE,
     ) -> Dict:
         """
         Create a fill-in-the-blank question.
@@ -299,8 +340,10 @@ class QuizService:
             audio_url = get_audio_url(word)
 
         # Create hint
-        first_word = answer.split(',')[0].strip()
-        hint = f"Начинается с: {first_word[0]}... ({len(first_word)} букв)"
+        first_word = answer.split(',')[0].strip() or answer.strip()
+        hint = f"Начинается с: {first_word[0]}... ({len(first_word)} букв)" if locale == BASE_LOCALE else first_word[0] + '…'
+        if locale != BASE_LOCALE:
+            question_template = '→ ' + (locale if direction == 'eng_to_rus' else 'EN')
 
         return {
             'id': f'fb_{word.id}_{direction}',

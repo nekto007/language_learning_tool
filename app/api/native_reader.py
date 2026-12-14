@@ -205,6 +205,7 @@ def _mirror(state: 'NativeReaderVocabulary', payload: dict, word: dict) -> None:
     from app.study.deck_utils import ensure_word_in_default_deck, reader_default_deck
     from app.study.models import QuizDeckWord, UserWord, UserCardDirection
     from app.words.models import CollectionWords
+    from app.words.translations import BASE_LOCALE, learner_word_locale, word_translation
 
     entry = _owned_mirror_entry(word)
     if word.get('deletedAt') or word['status'] == 'known':
@@ -223,6 +224,9 @@ def _mirror(state: 'NativeReaderVocabulary', payload: dict, word: dict) -> None:
     dictionary = CollectionWords.query.filter(func.lower(CollectionWords.english_word) == word['lemma']).order_by(
         CollectionWords.id,
     ).first()
+    locale = learner_word_locale(current_user.id)
+    if locale != BASE_LOCALE and (dictionary is None or word_translation(dictionary, locale) is None):
+        return
     if dictionary is not None:
         detach_reader_phrase(current_user.id, payload, word)
         from app.srs.cards import ensure_card_directions
@@ -671,6 +675,7 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
     from app.auth.routes import get_safe_redirect_url
     from app.books.sentence_translation import cached_translation, sentence_hash
     from app.study.models import UserWord
+    from app.words.translations import BASE_LOCALE, learner_word_locale, word_translation
 
     data = _selection_body()
     phrase, context, anchor, cache_allowed, dictionary, saveable = _checked_selection(book_id, chapter, data)
@@ -679,8 +684,9 @@ def save_selection(book_id: int, chapter: int) -> ResponseReturnValue:
     if not saveable:
         return api_error('invalid_input', _SELECTION_LIMIT_MESSAGE, 400)
     if 'translation' not in data:
-        suggested = dictionary.russian_word if dictionary is not None else ''
-        if data.get('include_cached_translation') is True:
+        locale = learner_word_locale(current_user.id)
+        suggested = word_translation(dictionary, locale) if dictionary is not None else ''
+        if data.get('include_cached_translation') is True and locale == BASE_LOCALE:
             cached = cached_translation(sentence_hash(phrase)) if cache_allowed and not suggested else None
             if cached:
                 db.session.commit()

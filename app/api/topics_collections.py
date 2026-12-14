@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from sqlalchemy import func, or_
 
+from app.words.translations import available_word_ids, learner_word_locale
 from app.api.decorators import api_auth_required
 from app.api.errors import api_error
 from app.study.models import UserWord
@@ -248,7 +249,7 @@ def add_topic_to_study(topic_id):
 
     # Получение слов, которые уже изучаются, и определение слов для добавления
     user_word_ids = get_user_word_ids(current_user.id, topic_word_ids) if topic_word_ids else set()
-    words_to_add = set(topic_word_ids) - user_word_ids
+    words_to_add = available_word_ids(topic_word_ids, learner_word_locale(current_user.id)) - user_word_ids
 
     # Добавление слов в изучение
     added_count = 0
@@ -569,7 +570,7 @@ def add_collection_to_study(collection_id):
 
     # Получение слов, которые уже изучаются, и определение слов для добавления
     user_word_ids = get_user_word_ids(current_user.id, collection_word_ids) if collection_word_ids else set()
-    words_to_add = set(collection_word_ids) - user_word_ids
+    words_to_add = available_word_ids(collection_word_ids, learner_word_locale(current_user.id)) - user_word_ids
 
     # Добавление слов в изучение
     added_count = 0

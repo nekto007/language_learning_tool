@@ -236,4 +236,8 @@ def save_batch_metrics(batch_id: int) -> Response:
 @course_v2_bp.get('/translations')
 @admin_required
 def translations() -> str:
-    return render_template('admin/course_v2/translations.html', workspace_step='translations')
+    return render_template('admin/course_v2/translations.html', workspace_step='translations',
+                           **course_word_translations.word_translation_context())
+
+
+from app.admin.routes import course_word_translations  # noqa: E402

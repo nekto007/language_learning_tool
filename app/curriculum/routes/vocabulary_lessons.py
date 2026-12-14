@@ -10,7 +10,7 @@ from flask_login import current_user, login_required
 from marshmallow import ValidationError
 from sqlalchemy.orm import joinedload
 
-from app.curriculum.localizations import learner_lesson
+from app.curriculum.localizations import BASE_LOCALE, learner_lesson, lesson_locale
 from app.curriculum.models import (
     LessonProgress,
     Lessons,
@@ -214,6 +214,7 @@ def render_vocabulary_lesson(lesson):
     if display_progress and display_progress.status == 'completed':
         return _render_completed_vocabulary(lesson, progress)
     words = []
+    russian_lesson = lesson_locale(lesson) == BASE_LOCALE
 
     try:
         is_valid, error_msg, cleaned_content = LessonContentValidator.validate(
@@ -274,15 +275,15 @@ def render_vocabulary_lesson(lesson):
 
             if word:
                 user_word = user_words_dict.get(word.id)
-                collocations = collocations_by_word.get(word.id, [])
-                cultural_notes = cultural_notes_by_word.get(word.id, [])
+                collocations = collocations_by_word.get(word.id, []) if russian_lesson else []
+                cultural_notes = cultural_notes_by_word.get(word.id, []) if russian_lesson else []
                 word_dict = {
                     'id': word.id,
                     'studied': word.id in studied,
                     'term_key': english_word.strip().lower(),
                     'english': sanitize_html(word.english_word),
-                    'russian': sanitize_html(_lesson_russian(word_data, word)),
-                    'pronunciation': word_data.get('pronunciation', ''),
+                    'russian': sanitize_html(_lesson_russian(word_data, word if russian_lesson else None)),
+                    'pronunciation': word_data.get('pronunciation', '') if russian_lesson else '',
                     'ipa_transcription': word.ipa_transcription or '',
                     'example': sanitize_html(word_data.get('example', '')),
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
@@ -301,7 +302,7 @@ def render_vocabulary_lesson(lesson):
                     'synonyms': _clean_word_list(word.synonyms),
                     'antonyms': _clean_word_list(word.antonyms),
                     'frequency_band': word.frequency_band,
-                    'etymology': bleach.clean(word.etymology or '', tags=[], strip=True),
+                    'etymology': bleach.clean(word.etymology or '', tags=[], strip=True) if russian_lesson else '',
                     'annotation': annotations.get(word.id, ''),
                     'examples': [
                         {
@@ -320,7 +321,7 @@ def render_vocabulary_lesson(lesson):
                     'term_key': english_word.strip().lower(),
                     'english': sanitize_html(english_word),
                     'russian': sanitize_html(russian_word),
-                    'pronunciation': word_data.get('pronunciation', ''),
+                    'pronunciation': word_data.get('pronunciation', '') if russian_lesson else '',
                     'ipa_transcription': '',
                     'example': sanitize_html(word_data.get('example', '')),
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
@@ -606,6 +607,7 @@ def vocabulary_lesson(lesson_id):
         return _render_completed_vocabulary(lesson, progress)
 
     words = []
+    russian_lesson = lesson_locale(lesson) == BASE_LOCALE
 
     try:
         is_valid, error_msg, cleaned_content = LessonContentValidator.validate(
@@ -681,8 +683,8 @@ def vocabulary_lesson(lesson_id):
                     'studied': word.id in studied,
                     'term_key': english_word.strip().lower(),
                     'english': sanitize_html(word.english_word),
-                    'russian': sanitize_html(_lesson_russian(word_data, word)),
-                    'pronunciation': word_data.get('pronunciation', ''),
+                    'russian': sanitize_html(_lesson_russian(word_data, word if russian_lesson else None)),
+                    'pronunciation': word_data.get('pronunciation', '') if russian_lesson else '',
                     'ipa_transcription': word.ipa_transcription or '',
                     'example': sanitize_html(word_data.get('example', '')),
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),
@@ -701,7 +703,7 @@ def vocabulary_lesson(lesson_id):
                     'synonyms': _clean_word_list(word.synonyms),
                     'antonyms': _clean_word_list(word.antonyms),
                     'frequency_band': word.frequency_band,
-                    'etymology': bleach.clean(word.etymology or '', tags=[], strip=True),
+                    'etymology': bleach.clean(word.etymology or '', tags=[], strip=True) if russian_lesson else '',
                     'annotation': annotations.get(word.id, ''),
                     'examples': [
                         {
@@ -721,7 +723,7 @@ def vocabulary_lesson(lesson_id):
                     'term_key': english_word.strip().lower(),
                     'english': sanitize_html(english_word),
                     'russian': sanitize_html(russian_word),
-                    'pronunciation': word_data.get('pronunciation', ''),
+                    'pronunciation': word_data.get('pronunciation', '') if russian_lesson else '',
                     'ipa_transcription': '',
                     'example': sanitize_html(word_data.get('example', '')),
                     'usage': sanitize_html(word_data.get('usage', word_data.get('example_translation', ''))),

@@ -17,6 +17,7 @@ Design:
 """
 from __future__ import annotations
 
+import logging
 import math
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -37,6 +38,7 @@ from app.utils.db import db as _db
 from app.utils.db_utils import chunk_ids
 from app.utils.time_utils import day_to_naive_utc
 from app.words.models import CollectionWords
+from app.words.translations import BASE_LOCALE, learner_word_locale, published_word_filter, word_locale_chain
 
 
 # Kept as a module-local alias: the normalisation itself now lives next to the
@@ -50,9 +52,13 @@ def _today_start_naive(user_id: int, db: Any = _db, now_utc: Optional[datetime] 
 
 def count_personal_cards(
     user_id: int, db: Any, *conditions: ColumnElement,
-    include_phrases: bool = True, phrases_only: bool = False,
+    include_phrases: bool = True, phrases_only: bool = False, servable: bool = False,
 ) -> int:
     """Apply card filters in each owner branch before summing the counts."""
+    locale = learner_word_locale(user_id) if servable else BASE_LOCALE
+    if locale != BASE_LOCALE:
+        include_phrases = False
+        conditions = (*conditions, published_word_filter(UserWord.word_id, word_locale_chain(locale)))
     if phrases_only and not include_phrases:
         return 0
     count = select(func.count(UserCardDirection.id).label('card_count')).filter(*conditions)
@@ -114,6 +120,12 @@ def count_due_cards(
     actually serve. ``None`` counts all due cards the user has.
     """
     now = _naive_utc_now(now_utc)
+    locale = learner_word_locale(user_id)
+    if locale != BASE_LOCALE:
+        conditions = _due_card_conditions(now, forward_only)
+        if word_ids is not None:
+            conditions.append(UserWord.word_id.in_(word_ids))
+        return count_personal_cards(user_id, db, *conditions, phrases_only=phrases_only, servable=True)
     if word_ids is None and not phrases_only:
         values = {'srs_owner': user_id, 'srs_now': now}
         return int(db.session.execute(_due_card_count_statement(forward_only), values).scalar_one())
@@ -377,7 +389,7 @@ def count_old_review_debt(user_id: int, db: Any = _db, now_utc: datetime | None 
     return count_personal_cards(
         user_id, db, not_buried_filter(now),
         UserCardDirection.state == CardState.REVIEW.value,
-        UserCardDirection.next_review < old_debt_cutoff(now),
+        UserCardDirection.next_review < old_debt_cutoff(now), servable=True,
     )
 
 
@@ -449,7 +461,7 @@ def count_due_by_states(
     return count_personal_cards(
         user_id, db, not_buried_filter(now),
         UserCardDirection.state.in_(tuple(states)), UserCardDirection.next_review <= now,
-        include_phrases=include_phrases,
+        include_phrases=include_phrases, servable=True,
     )
 
 
@@ -472,7 +484,7 @@ def count_pending_new(
         UserCardDirection.direction == 'eng-rus' if forward_only else True,
         UserCardDirection.state == CardState.NEW.value,
         or_(UserCardDirection.next_review.is_(None), UserCardDirection.next_review < end_of_today),
-        include_phrases=include_phrases, phrases_only=phrases_only,
+        include_phrases=include_phrases, phrases_only=phrases_only, servable=True,
     )
 
 
@@ -525,6 +537,22 @@ def plan_srs_waiting_until(
     return None
 
 
+def localized_srs_unreachable(user_id: int, db: Any = _db) -> bool:
+    """Drop a frozen slot if a locale change removed its entire actionable pool."""
+    from app.study.services.srs_service import SRSService
+
+    try:
+        if learner_word_locale(user_id) == BASE_LOCALE or any(plan_srs_workload(user_id, db)):
+            return False
+        counts = SRSService.get_card_counts(user_id)
+        if counts['can_study_new'] and counts['new_count']:
+            return False
+        return plan_srs_waiting_until(user_id, db, workload=(0, 0, 0)) is None
+    except Exception:
+        logging.getLogger(__name__).exception('Could not check localized SRS availability for user %s', user_id)
+        return False
+
+
 def next_card_review_at(
     user_id: int, db: Any = _db, *, now_utc: datetime | None = None,
     today_only: bool = False, word_ids: Sequence[int] | None = None,
@@ -551,6 +579,12 @@ def next_card_review_at(
         minimum = minimum.filter(available_at < day_to_naive_utc(user_id, db, days_ahead=1, now_utc=now))
 
     words, phrases = personal_card_branches(minimum, user_id)
+    locale = learner_word_locale(user_id)
+    if locale != BASE_LOCALE:
+        words = words.filter(published_word_filter(UserWord.word_id, word_locale_chain(locale)))
+        if word_ids is not None:
+            words = words.filter(UserWord.word_id.in_(word_ids))
+        return db.session.execute(words).scalar_one()
     words = words.join(CollectionWords, UserWord.word_id == CollectionWords.id).filter(
         CollectionWords.russian_word.is_not(None), CollectionWords.russian_word != '',
     )

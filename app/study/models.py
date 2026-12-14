@@ -922,10 +922,14 @@ class QuizDeck(db.Model):
         # Get words from parent deck
         parent_words = self.parent_deck.words.order_by(QuizDeckWord.order_index).all()
 
+        from app.words.translations import available_word_ids, learner_word_locale
+
+        available = available_word_ids((word.word_id for word in parent_words if word.word_id),
+                                       learner_word_locale(self.user_id))
         added_count = 0
         for parent_word in parent_words:
             # Skip custom words without word_id
-            if not parent_word.word_id:
+            if parent_word.word_id not in available:
                 continue
 
             # Add only new words (not already in this deck)

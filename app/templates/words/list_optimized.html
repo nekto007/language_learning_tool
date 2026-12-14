@@ -232,7 +232,7 @@
                         <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="vocab-table__english">{{ word.english_word }}</a>
                     </td>
                     <td>
-                        <span class="vocab-table__translation">{{ word.russian_word }}</span>
+                        <span class="vocab-table__translation">{{ translations.get(word.id) or '' }}</span>
                     </td>
                     <td>
                         {% if word.level %}
@@ -306,7 +306,7 @@
             <div class="vocab-mobile-card__header">
                 <div class="vocab-mobile-card__main">
                     <a href="{{ url_for('words.word_detail', word_id=word.id) }}" class="vocab-mobile-card__english">{{ word.english_word }}</a>
-                    <div class="vocab-mobile-card__russian">{{ word.russian_word }}</div>
+                    <div class="vocab-mobile-card__russian">{{ translations.get(word.id) or '' }}</div>
                 </div>
                 <input type="checkbox" class="vocab-mobile-card__checkbox word-checkbox" value="{{ word.id }}" data-word-id="{{ word.id }}">
             </div>

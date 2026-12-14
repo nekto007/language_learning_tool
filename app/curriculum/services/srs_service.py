@@ -50,7 +50,10 @@ class SRSService:
             word_links = CollectionWordLink.query.filter_by(
                 collection_id=collection_id
             ).all()
-            word_ids = [link.word_id for link in word_links]
+            from app.words.translations import available_word_ids, learner_word_locale
+
+            available = available_word_ids((link.word_id for link in word_links), learner_word_locale(user_id))
+            word_ids = [link.word_id for link in word_links if link.word_id in available]
 
             # Batch-load existing UserWord entries
             existing_user_words = UserWord.query.filter(

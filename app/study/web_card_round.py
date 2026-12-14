@@ -9,6 +9,7 @@ from flask import request
 
 from app.study.models import StudySession
 from app.utils.db import db
+from app.words.translations import BASE_LOCALE, learner_word_locale, word_translation_stamp
 
 COURSE_CARD_SESSION = 'course_cards'
 
@@ -28,13 +29,20 @@ def open_round(
 ) -> tuple[StudySession, bool]:
     """Resume only the learner's round for the same entry and material."""
     session = owned_round(user_id, request.args.get('card_session', type=int))
+    locale = learner_word_locale(user_id)
+    translation_stamp = word_translation_stamp(locale) if lesson_id is None else None
     if (session and session.session_type == session_type and session.course_lesson_id == lesson_id
             and session.card_round and session.card_round['scope'] == scope
+            and session.card_round.get('word_locale', BASE_LOCALE) == locale
+            and session.card_round.get('word_translation_stamp') == translation_stamp
             and session.card_round.get('required') == required):
         return session, False
     session = StudySession(
         user_id=user_id, session_type=session_type, course_lesson_id=lesson_id,
-        start_time=datetime.now(UTC), card_round={'scope': scope, 'required': required, 'grades': {}},
+        start_time=datetime.now(UTC), card_round={
+            'scope': scope, 'required': required, 'grades': {},
+            'word_locale': locale, 'word_translation_stamp': translation_stamp,
+        },
     )
     db.session.add(session)
     db.session.flush()

@@ -107,6 +107,8 @@ def _pack_pool(items: list) -> list:
                   'front': plain(item['word']), 'back': plain(item['translation']),
                   'examples': _examples(item.get('examples')), 'audio_url': item.get('audio_url'),
                   'state': item.get('state', 'new'), 'revision': _revision(card)}
+        if item.get('word_translation'):
+            packed.update(translation=plain(item['word_translation']), translation_locale=item['translation_locale'])
         if item.get('phrase_id'):
             packed.update(kind='reader_phrase', phrase_id=item['phrase_id'])
         queue.append(packed)
@@ -304,6 +306,7 @@ def start_srs():
 def _grade_card(head, rating, session_id):
     from app.study.models import ReaderPhrase, UserWord, UserCardDirection, StudySession, StudySettings
     from app.srs.cards import ensure_card_directions
+    from app.words.translations import dictionary_word_available
     from app.srs.constants import CardState, MAX_SESSION_ATTEMPTS, LEARNING_STEPS, RELEARNING_STEPS
     from app.srs.service import UnifiedSRSService
     from app.srs.counting import count_new_cards_today, is_unseen_card
@@ -315,6 +318,8 @@ def _grade_card(head, rating, session_id):
             return None, 'Эта фраза исключена из повторения.'
         user_word = None
     else:
+        if not dictionary_word_available(head['word_id'], current_user.id):
+            return None, 'У слова пока нет перевода на вашем языке.'
         user_word = UserWord.get_or_create(current_user.id, head['word_id'])
         if user_word.srs_excluded:
             return None, 'Это слово исключено из повторения.'

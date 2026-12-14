@@ -2,6 +2,7 @@
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 
+from app.curriculum.localizations import BASE_LOCALE
 from app.curriculum.models import Lessons
 from app.curriculum.validators import LessonContentValidator
 from app.srs.constants import EASY_INTERVAL
@@ -10,6 +11,7 @@ from app.study.models import UserCardDirection, UserWord
 from app.utils.db import db
 from app.utils.time_utils import day_to_naive_utc
 from app.words.models import CollectionWords
+from app.words.translations import learner_word_locale, word_translations
 
 
 def dictionary_words(terms: list[str]) -> dict[str, CollectionWords]:
@@ -66,8 +68,12 @@ def enroll_vocabulary(
     counts = {'familiar': 0, 'new': 0, 'previously_studied': 0}
     groups: dict[str, list[str]] = {'familiar': [], 'new': []}
     words = dictionary_words(list(translations))
+    locale = learner_word_locale(user_id)
+    available = word_translations(words.values(), locale) if locale != BASE_LOCALE else {}
     for term in sorted(translations):
         word = words.get(term)
+        if locale != BASE_LOCALE and (word is None or word.id not in available):
+            continue
         if word is None:
             # Content-only words have synthetic UI ids. Resolve by authored text.
             word = CollectionWords(english_word=term, russian_word=translations[term])

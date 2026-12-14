@@ -1,0 +1,156 @@
+"""Word locales on learner surfaces, including the SRS workload."""
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import event
+
+from app.curriculum.models import ExplanationLocale
+from app.srs.counting import localized_srs_unreachable, plan_srs_workload
+from app.study.models import QuizDeckWord, UserCardDirection, UserWord
+from app.utils.db import db
+from app.words.models import CollectionWords, WordTranslation
+from app.words.translations import word_translation, word_translations
+
+
+def test_published_regional_translations_and_legacy_russian(db_session):
+    db_session.add_all([
+        ExplanationLocale(code=code, name=code, enabled=True)
+        for code in ('es-ES', 'es-419', 'pt-BR', 'pt-PT')
+    ])
+    db_session.flush()
+    word = CollectionWords(english_word='pen', russian_word='ручка')
+    db_session.add(word)
+    db_session.flush()
+    db_session.add_all([
+        WordTranslation(word_id=word.id, locale='es-ES', translation='bolígrafo', status='published'),
+        WordTranslation(word_id=word.id, locale='es-419', translation='pluma', status='draft'),
+        WordTranslation(word_id=word.id, locale='pt-BR', translation='caneta', status='published'),
+    ])
+    db_session.flush()
+
+    assert word_translation(word, 'ru') == 'ручка'
+    assert word_translation(word, 'fr-FR') is None
+    assert word_translations([word], 'es-419') == {word.id: 'bolígrafo'}
+    assert word_translation(word, 'pt-PT') == 'caneta'
+    draft = db_session.get(WordTranslation, (word.id, 'es-419'))
+    draft.status = 'published'
+    assert word_translation(word, 'es-419') == 'pluma'
+
+
+def test_srs_queue_counts_and_quiz_share_availability(authenticated_client, test_user, db_session, quiz_deck):
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    now = datetime.now(UTC).replace(tzinfo=None)
+    words = []
+    for index in range(10):
+        word = CollectionWords(english_word=f'lesson-word-{index}', russian_word=f'русский-{index}',
+                               sentences='[{"en":"An example.","ru":"Русский пример."}]', level='A1')
+        db_session.add(word)
+        db_session.flush()
+        words.append(word)
+        owned = UserWord.get_or_create(test_user.id, word.id)
+        db_session.add(QuizDeckWord(deck_id=quiz_deck.id, word_id=word.id, user_word_id=owned.id,
+                                    order_index=index))
+        db_session.add(UserCardDirection(user_word_id=owned.id, direction='eng-rus', state='review',
+                                        next_review=now - timedelta(days=1), first_reviewed=now - timedelta(days=2)))
+    db_session.commit()
+    assert plan_srs_workload(test_user.id) == (0, 0, 0)
+    assert localized_srs_unreachable(test_user.id)
+    assert not authenticated_client.get('/study/api/get-study-items?source=linear_plan&from=linear_plan&slot=srs').json['items']
+
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().startswith('SELECT word_translations.word_id,'):
+            statements.append(statement)
+
+    event.listen(db.engine, 'before_cursor_execute', record)
+    try:
+        for count in (1, 8):
+            for word in words[:count]:
+                if db_session.get(WordTranslation, (word.id, 'fr-FR')) is None:
+                    db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published',
+                                                  translation=f'français-{word.id}'))
+            db_session.commit()
+            statements.clear()
+            items = authenticated_client.get('/study/api/get-study-items?source=linear_plan&from=linear_plan&slot=srs').json['items']
+            assert {item['word_id'] for item in items} == {word.id for word in words[:count]}
+            assert all(item['translation'].startswith('français-') and item['examples'] == 'An example.' for item in items)
+            assert len(statements) == 1
+            assert not localized_srs_unreachable(test_user.id)
+        questions = authenticated_client.get(f'/study/api/get-quiz-questions?source=deck&deck_id={quiz_deck.id}').json['questions']
+        assert questions and {question['word_id'] for question in questions} <= {word.id for word in words[:8]}
+        assert all('русский' not in str(question) for question in questions)
+    finally:
+        event.remove(db.engine, 'before_cursor_execute', record)
+
+    response = authenticated_client.post('/study/api/update-study-item', json={
+        'word_id': words[-1].id, 'direction': 'eng-rus', 'quality': 3,
+    })
+    assert response.status_code == 409
+
+
+def test_word_api_retains_russian_and_popup_uses_active_language(authenticated_client, test_user, db_session):
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    word = CollectionWords(english_word='spell', russian_word='произнести по буквам', level='A0')
+    db_session.add(word)
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published', translation='épeler'))
+    db_session.commit()
+
+    record = authenticated_client.get(f'/api/words/{word.id}').json
+    assert (record['russian_word'], record['translation'], record['translation_locale']) == (
+        'произнести по буквам', 'épeler', 'fr-FR',
+    )
+    popup = authenticated_client.get('/api/word-translation/spell').json
+    assert popup['id'] == word.id and popup['translation'] == 'épeler'
+    test_user.explanation_locale = 'ru'
+    db_session.commit()
+    assert authenticated_client.get('/api/word-translation/spell').json['translation'] == 'произнести по буквам'
+
+
+def test_locale_or_translation_change_invalidates_cached_browser_round(app, test_user, db_session):
+    from app.study.web_card_round import open_round
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    word = CollectionWords(english_word='pen', russian_word='ручка')
+    db_session.add(word)
+    db_session.flush()
+    scope = {'source': 'auto'}
+    with app.test_request_context():
+        russian, created = open_round(test_user.id, 'cards', scope=scope)
+        assert created
+    test_user.explanation_locale = 'fr-FR'
+    db_session.flush()
+    with app.test_request_context(f'/?card_session={russian.id}'):
+        french, created = open_round(test_user.id, 'cards', scope=scope)
+        assert created and french.id != russian.id
+    with app.test_request_context(f'/?card_session={french.id}'):
+        resumed, created = open_round(test_user.id, 'cards', scope=scope)
+        assert not created and resumed.id == french.id
+    db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', translation='stylo', status='published'))
+    db_session.flush()
+    with app.test_request_context(f'/?card_session={french.id}'):
+        refreshed, created = open_round(test_user.id, 'cards', scope=scope)
+        assert created and refreshed.id != french.id
+
+
+def test_untranslated_word_cannot_be_added_from_reader_or_deck(authenticated_client, quiz_deck, test_user, db_session):
+    from app.study.services.deck_service import DeckService
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    word = CollectionWords(english_word='unknown-word', russian_word='слово без перевода')
+    db_session.add(word)
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    db_session.commit()
+
+    response = authenticated_client.post('/api/add-to-learning', json={'word_id': word.id})
+    assert response.status_code == 409 and response.json['error'] == 'translation_unavailable'
+    assert DeckService.add_bulk_words_to_deck(quiz_deck.id, test_user.id, [word.id]) == (0, 1)
+    assert UserWord.query.filter_by(user_id=test_user.id, word_id=word.id).first() is None
+
+    test_user.explanation_locale = 'ru'
+    db_session.commit()
+    assert DeckService.add_bulk_words_to_deck(quiz_deck.id, test_user.id, [word.id]) == (1, 0)

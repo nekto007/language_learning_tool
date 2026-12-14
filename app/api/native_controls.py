@@ -94,7 +94,11 @@ def enroll_word(word_id):
     word = db.session.get(CollectionWords, word_id)
     if word is None:
         raise NativeLessonError('not_found', 404)
+    from app.words.translations import dictionary_word_available
+
     if not (word.english_word or '').strip() or not (word.russian_word or '').strip():
+        raise NativeLessonError('unsupported_word', 422)
+    if not dictionary_word_available(word_id, current_user.id):
         raise NativeLessonError('unsupported_word', 422)
     try:
         _lock_user()

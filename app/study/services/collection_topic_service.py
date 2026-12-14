@@ -11,6 +11,7 @@ from typing import Dict, List, Optional
 
 from sqlalchemy import func, or_
 
+from app.words.translations import study_words
 from app.srs.counting import mastered_word_ids_subquery
 from app.study.models import UserWord
 from app.study.services.srs_service import get_user_word_ids
@@ -165,7 +166,7 @@ class CollectionTopicService:
         if not collection:
             return 0, "Collection not found"
 
-        words = collection.words
+        words = study_words(collection.words, user_id)
 
         # Bulk check existing words
         word_ids = [w.id for w in words]
@@ -264,7 +265,7 @@ class CollectionTopicService:
         if not topic:
             return 0, "Topic not found"
 
-        words = topic.words
+        words = study_words(topic.words, user_id)
 
         # Bulk check existing words
         word_ids = [w.id for w in words]

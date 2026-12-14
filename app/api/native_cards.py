@@ -44,7 +44,9 @@ def _queue(lesson):
     from app.curriculum.routes.card_lessons import _resolve_lesson_deck, _build_cards_for_words
     from app.curriculum.card_service import apply_lesson_card_context
     from app.srs.counting import get_new_card_budget, is_unseen_card
-    from app.study.models import UserCardDirection, UserWord
+    from app.study.models import UserCardDirection
+    from app.curriculum.localizations import BASE_LOCALE
+    from app.words.translations import learner_word_locale, word_translation_rows
 
     content = lesson.content
     if isinstance(content, list):
@@ -66,8 +68,14 @@ def _queue(lesson):
         module_id=lesson.module_id,
         number=lesson.number,
         id=lesson.id,
+        module=getattr(lesson, "module", None),
     )
-    words, missing, _ = _resolve_lesson_deck(proxy)
+    locale = learner_word_locale(current_user.id)
+    words, missing, _ = _resolve_lesson_deck(proxy, locale=locale)
+    translations = word_translation_rows((word.id for word in words), locale)
+    if locale != BASE_LOCALE:
+        words = [word for word in words if word.id in translations]
+        missing = []
     budget, _ = get_new_card_budget(current_user.id, db)
     cards = _build_cards_for_words(words, current_user.id, activate_srs=budget > 0) + missing
     cards = apply_lesson_card_context(cards, content)
@@ -81,6 +89,7 @@ def _queue(lesson):
         if not front or not back:
             raise NativeLessonError("unsupported_lesson", 422)
         word_id = item.get("word_id")
+        translation = translations.get(word_id)
         direction = item.get("direction") or "eng-rus"
         key = f"{word_id}:{direction}" if word_id else f"display:{i}"
         if key in seen:
@@ -101,6 +110,7 @@ def _queue(lesson):
         queue.append(
             {
                 "word_id": word_id or 1000000000 + i,
+                **({"translation": _plain(translation.translation), "translation_locale": translation.locale} if translation else {}),
                 "direction": direction,
                 "front": front,
                 "back": back,
@@ -179,6 +189,8 @@ def _response(run):
                 "direction",
                 "front",
                 "back",
+                "translation",
+                "translation_locale",
                 "examples",
                 "state",
                 "audio_url",

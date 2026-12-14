@@ -6,6 +6,7 @@ import random
 from datetime import UTC, datetime
 
 from sqlalchemy import Date, cast, func
+from sqlalchemy.orm import joinedload
 
 from app.curriculum.models import LessonProgress, Lessons
 from app.srs.visibility import srs_scope_filter, srs_servable_filter
@@ -13,6 +14,10 @@ from app.study.models import UserCardDirection, UserWord
 from app.utils.audio import normalize_listening
 from app.utils.db import db
 from app.words.models import CollectionWords
+from app.words.translations import (
+    BASE_LOCALE, dictionary_word_available, learner_word_locale, published_word_filter, word_examples,
+    word_locale_chain, word_translation_rows,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +96,11 @@ def get_cards_for_lesson(lesson_id, user_id):
     """
     from app.study.models import StudySettings
 
-    lesson = Lessons.query.get_or_404(lesson_id)
+    from app.curriculum.localizations import learner_lesson, lesson_locale
+
+    lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
+    locale = learner_word_locale(user_id)
+    filters = () if locale == BASE_LOCALE else (published_word_filter(UserWord.word_id, word_locale_chain(locale)),)
 
     # Получаем или создаем прогресс урока
     progress = LessonProgress.query.filter_by(
@@ -154,6 +163,9 @@ def get_cards_for_lesson(lesson_id, user_id):
         max_review_cards = user_settings.reviews_per_day
 
     cards = []
+    load_words = joinedload(UserCardDirection.user_word).joinedload(UserWord.word)
+    due_directions = []
+    new_directions = []
 
     # 1. Получаем карточки для повторения (не больше лимита и не показанные ранее)
     remaining_reviews = max_review_cards - review_cards_shown
@@ -161,37 +173,13 @@ def get_cards_for_lesson(lesson_id, user_id):
         due_directions = UserCardDirection.query.join(
             UserWord, UserCardDirection.user_word_id == UserWord.id
         ).filter(
-            srs_servable_filter(user_id),
+            srs_servable_filter(user_id), *filters,
             UserCardDirection.last_reviewed.isnot(None),
             cast(UserCardDirection.next_review, Date) <= func.current_date(),
             ~UserCardDirection.id.in_([int(id) for id in shown_card_ids]) if shown_card_ids else True
         ).order_by(
             UserCardDirection.next_review.asc()
-        ).limit(remaining_reviews).all()
-
-        for direction in due_directions:
-            user_word = UserWord.query.get(direction.user_word_id)
-            word = CollectionWords.query.get(user_word.word_id)
-
-            if word and word.russian_word:
-                intervals = calculate_card_intervals(direction)
-
-                card_data = {
-                    'word_id': word.id,
-                    'direction_id': direction.id,
-                    'direction': direction.direction,
-                    'front': word.english_word if direction.direction == 'eng-rus' else word.russian_word,
-                    'back': word.russian_word if direction.direction == 'eng-rus' else word.english_word,
-                    'examples': word.sentences,
-                    'audio': get_audio_filename(word),
-                    'is_new': False,
-                    'interval': direction.interval,
-                    'ease_factor': direction.ease_factor,
-                    'repetitions': direction.repetitions,
-                    'session_attempts': direction.session_attempts,
-                    'calculated_intervals': intervals
-                }
-                cards.append(card_data)
+        ).options(load_words).limit(remaining_reviews).all()
 
     # 2. Добавляем новые карточки (не больше лимита и не показанные ранее)
     remaining_new = max_new_cards - new_cards_shown
@@ -199,35 +187,49 @@ def get_cards_for_lesson(lesson_id, user_id):
         new_directions = UserCardDirection.query.join(
             UserWord, UserCardDirection.user_word_id == UserWord.id
         ).filter(
-            UserWord.user_id == user_id,
+            UserWord.user_id == user_id, *filters,
             UserCardDirection.last_reviewed.is_(None),
             UserCardDirection.repetitions == 0,
             ~UserCardDirection.id.in_([int(id) for id in shown_card_ids]) if shown_card_ids else True
         ).order_by(
             UserCardDirection.id.asc()
-        ).limit(remaining_new).all()
+        ).options(load_words).limit(remaining_new).all()
 
-        for direction in new_directions:
-            user_word = UserWord.query.get(direction.user_word_id)
-            word = CollectionWords.query.get(user_word.word_id)
-            if word and word.russian_word:
-                card_data = {
-                    'word_id': word.id,
-                    'direction_id': direction.id,
-                    'direction': direction.direction,
-                    'front': word.english_word if direction.direction == 'eng-rus' else word.russian_word,
-                    'back': word.russian_word if direction.direction == 'eng-rus' else word.english_word,
-                    'examples': word.sentences,
-                    'audio': get_audio_filename(word),
-                    'is_new': True,
-                    'interval': 0,
-                    'ease_factor': 2.5,
-                    'repetitions': 0
-                }
-                cards.append(card_data)
+    translations = word_translation_rows(
+        (direction.user_word.word_id for direction in due_directions + new_directions), locale,
+    )
+    for directions, is_new in ((due_directions, False), (new_directions, True)):
+        for direction in directions:
+            word = direction.user_word.word
+            row = translations.get(word.id) if word else None
+            if word is None or (locale != BASE_LOCALE and row is None):
+                continue
+            translation = row.translation if row else word.russian_word
+            if not translation:
+                continue
+            forward = direction.direction == 'eng-rus'
+            card_data = {
+                'word_id': word.id,
+                'direction_id': direction.id,
+                'direction': direction.direction,
+                'front': word.english_word if forward else translation,
+                'back': translation if forward else word.english_word,
+                'examples': word_examples(word, locale, row),
+                'audio': get_audio_filename(word),
+                'is_new': is_new,
+                'interval': 0 if is_new else direction.interval,
+                'ease_factor': 2.5 if is_new else direction.ease_factor,
+                'repetitions': 0 if is_new else direction.repetitions,
+            }
+            if not is_new:
+                card_data.update(session_attempts=direction.session_attempts,
+                                 calculated_intervals=calculate_card_intervals(direction))
+            cards.append(card_data)
 
     # Перемешиваем карточки
-    cards = apply_lesson_card_context(smart_shuffle_cards(cards), lesson.content)
+    cards = smart_shuffle_cards(cards)
+    if locale == lesson_locale(lesson):
+        cards = apply_lesson_card_context(cards, lesson.content)
 
     # Подсчитываем текущие показатели
     new_cards_count = sum(1 for c in cards if c['is_new'])
@@ -322,6 +324,8 @@ def process_card_review_for_lesson(lesson_id, user_id, word_id, direction, ratin
     Returns:
         dict: Результат обработки
     """
+    if not dictionary_word_available(word_id, user_id):
+        return {'success': False, 'error': 'translation_unavailable'}
     # Получаем или создаем UserWord
     user_word = UserWord.get_or_create(user_id, word_id)
 
@@ -634,12 +638,14 @@ def get_card_session_for_lesson(lesson_id, user_id):
     # next_review — naive UTC, поэтому и сравнение, и вычитание идут в naive:
     # смешивание с aware-датой роняло эту ветку с TypeError.
     now = datetime.now(UTC).replace(tzinfo=None)
+    locale = learner_word_locale(user_id)
+    filters = () if locale == BASE_LOCALE else (published_word_filter(UserWord.word_id, word_locale_chain(locale)),)
     next_dir = (
         UserCardDirection.query.join(
             UserWord, UserCardDirection.user_word_id == UserWord.id
         )
         .filter(
-            srs_scope_filter(user_id),
+            srs_scope_filter(user_id), *filters,
             UserCardDirection.next_review > now
         )
         .order_by(UserCardDirection.next_review)

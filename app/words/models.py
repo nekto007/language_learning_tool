@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, SmallInteger, String, Text, func, select
+from sqlalchemy import JSON, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, SmallInteger, String, Text, func, select
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import relationship
 
@@ -53,6 +53,24 @@ class CollectionWords(db.Model):
 
     def __repr__(self):
         return f"<CollectionWords {self.id}: {self.english_word}>"
+
+
+class WordTranslation(db.Model):
+    __tablename__ = 'word_translations'
+
+    word_id = Column(Integer, ForeignKey('collection_words.id', ondelete='CASCADE'), primary_key=True)
+    locale = Column(String(24), ForeignKey('explanation_locales.code'), primary_key=True)
+    translation = Column(Text, nullable=False)
+    example_translation = Column(Text)
+    note = Column(Text)
+    status = Column(String(16), nullable=False, server_default='draft')
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    updated_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
+
+    __table_args__ = (
+        CheckConstraint("locale <> 'ru'", name='ck_word_translations_non_russian'),
+        CheckConstraint("status IN ('draft', 'published')", name='ck_word_translations_status'),
+    )
 
 
 class Topic(db.Model):
