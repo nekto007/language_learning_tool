@@ -37,8 +37,7 @@ from app.study.models import ReaderPhrase, StudySettings, UserCardDirection, Use
 from app.utils.db import db as _db
 from app.utils.db_utils import chunk_ids
 from app.utils.time_utils import day_to_naive_utc
-from app.words.models import CollectionWords
-from app.words.translations import BASE_LOCALE, learner_word_locale, published_word_filter, word_locale_chain
+from app.words.translations import BASE_LOCALE, dictionary_word_filter, learner_word_locale, word_locale_chain
 
 
 # Kept as a module-local alias: the normalisation itself now lives next to the
@@ -60,20 +59,25 @@ def count_personal_cards(
     count = select(func.count(UserCardDirection.id).label('card_count')).filter(*conditions)
     if phrases_only:
         return int(db.session.execute(count.join(ReaderPhrase).filter(phrase_scope_filter(user_id))).scalar_one())
-    locale = learner_word_locale(user_id) if servable else BASE_LOCALE
-    if include_phrases and locale == BASE_LOCALE:
+    if include_phrases and not servable:
         return int(db.session.execute(_sum_owned_card_counts(count, user_id)).scalar_one())
     words, phrases = personal_card_branches(count, user_id)
-    if locale != BASE_LOCALE:
-        words = words.filter(published_word_filter(UserWord.word_id, word_locale_chain(locale)))
+    if servable:
+        locales = word_locale_chain(learner_word_locale(user_id))
+        words = words.filter(dictionary_word_filter(UserWord.word_id, locales))
     if not include_phrases:
         return int(db.session.execute(words).scalar_one())
     counts = union_all(words, phrases).subquery()
     return int(db.session.execute(select(func.sum(counts.c.card_count))).scalar_one())
 
 
-def _sum_owned_card_counts(count: Select, owner: int | ColumnElement) -> Select:
-    counts = union_all(*personal_card_branches(count, owner)).subquery()
+def _sum_owned_card_counts(
+    count: Select, owner: int | ColumnElement, *, word_condition: ColumnElement | None = None,
+) -> Select:
+    words, phrases = personal_card_branches(count, owner)
+    if word_condition is not None:
+        words = words.filter(word_condition)
+    counts = union_all(words, phrases).subquery()
     return select(func.sum(counts.c.card_count))
 
 
@@ -95,7 +99,9 @@ def _due_card_count_statement(forward_only: bool) -> Select:
     count = select(func.count(UserCardDirection.id).label('card_count')).filter(
         *_due_card_conditions(bindparam('srs_now'), forward_only),
     )
-    return _sum_owned_card_counts(count, bindparam('srs_owner'))
+    return _sum_owned_card_counts(
+        count, bindparam('srs_owner'), word_condition=dictionary_word_filter(UserWord.word_id, (BASE_LOCALE,)),
+    )
 
 
 def count_due_cards(
@@ -556,7 +562,7 @@ def localized_srs_unreachable(user_id: int, db: Any = _db) -> bool:
 
 def next_card_review_at(
     user_id: int, db: Any = _db, *, now_utc: datetime | None = None,
-    today_only: bool = False, word_ids: Sequence[int] | None = None,
+    today_only: bool = False, word_ids: Sequence[int] | None = None, word_locale: str | None = None,
 ) -> datetime | None:
     """Earliest scheduled repetition, including the end of a card's rest."""
     now = _naive_utc_now(now_utc)
@@ -580,13 +586,9 @@ def next_card_review_at(
         minimum = minimum.filter(available_at < day_to_naive_utc(user_id, db, days_ahead=1, now_utc=now))
 
     words, phrases = personal_card_branches(minimum, user_id)
-    locale = learner_word_locale(user_id) if word_ids is None else BASE_LOCALE
-    if locale != BASE_LOCALE:
-        words = words.filter(published_word_filter(UserWord.word_id, word_locale_chain(locale)))
-    else:
-        words = words.join(CollectionWords, UserWord.word_id == CollectionWords.id).filter(
-            CollectionWords.russian_word.is_not(None), CollectionWords.russian_word != '',
-        )
+    if word_locale is None:
+        word_locale = learner_word_locale(user_id) if word_ids is None else BASE_LOCALE
+    words = words.filter(dictionary_word_filter(UserWord.word_id, word_locale_chain(word_locale)))
     if word_ids is not None:
         return db.session.execute(words.filter(UserWord.word_id.in_(word_ids))).scalar_one()
     minima = union_all(words, phrases).subquery()

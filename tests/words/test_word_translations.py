@@ -178,6 +178,69 @@ def test_daily_plan_mix_counts_the_same_translated_words_it_serves(
     assert _has_guided_recall_content(test_user.id)
 
 
+@pytest.mark.parametrize('russian_gloss', [None, '', ' \t\n'], ids=['missing', 'empty', 'blank'])
+def test_russian_srs_counters_exclude_existing_cards_without_a_gloss(
+    authenticated_client, test_user, db_session, russian_gloss: str | None,
+) -> None:
+    from app.srs.counting import count_due_by_states, count_due_cards, count_old_review_debt, count_pending_new
+    from app.study.services.srs_service import SRSService
+
+    invalid = CollectionWords(english_word='syllable', russian_word=russian_gloss)
+    valid = CollectionWords(english_word='letter', russian_word='буква')
+    db_session.add_all([invalid, valid])
+    db_session.flush()
+    now = datetime.now(UTC).replace(tzinfo=None)
+    for word in (invalid, valid):
+        owned = UserWord.get_or_create(test_user.id, word.id)
+        db_session.add(UserCardDirection(user_word_id=owned.id, direction='eng-rus', state='review',
+                                        next_review=now - timedelta(days=40), first_reviewed=now - timedelta(days=60)))
+    db_session.add(UserCardDirection(user_word_id=UserWord.get_or_create(test_user.id, invalid.id).id,
+                                    direction='rus-eng', state='new', next_review=now))
+    db_session.commit()
+
+    items = authenticated_client.get('/study/api/get-study-items').json['items']
+    assert {item['word_id'] for item in items} == {valid.id}
+    assert count_due_cards(test_user.id) == 1
+    assert count_due_by_states(test_user.id, states=('review',)) == 1
+    assert count_pending_new(test_user.id) == 0
+    assert count_old_review_debt(test_user.id) == 1
+    assert SRSService.get_card_counts(test_user.id)['due_count'] == 1
+
+    invalid.russian_word = 'слог'
+    db_session.commit()
+    assert count_due_cards(test_user.id) == 2
+    assert count_pending_new(test_user.id) == 1
+
+
+def test_next_review_label_uses_the_mix_or_named_deck_locale(authenticated_client, test_user, db_session, quiz_deck) -> None:
+    from app.utils.time_utils import _get_user_timezone
+
+    localized = CollectionWords(english_word='bookshop')
+    russian = CollectionWords(english_word='letter', russian_word='буква')
+    db_session.add_all([ExplanationLocale(code='fr-FR', name='Français', enabled=True), localized, russian])
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    db_session.add(WordTranslation(word_id=localized.id, locale='fr-FR', status='published', translation='librairie'))
+    now = datetime.now(UTC).replace(tzinfo=None)
+    future = (now + timedelta(days=1), now + timedelta(days=2))
+    for word, due in zip((localized, russian), future, strict=True):
+        owned = UserWord.get_or_create(test_user.id, word.id)
+        db_session.add_all([
+            QuizDeckWord(deck_id=quiz_deck.id, word_id=word.id, user_word_id=owned.id),
+            UserCardDirection(user_word_id=owned.id, direction='eng-rus', state='review', next_review=due,
+                              first_reviewed=now - timedelta(days=2)),
+        ])
+    db_session.commit()
+
+    zone = _get_user_timezone(test_user.id, db)
+    mix_label, deck_label = [value.replace(tzinfo=UTC).astimezone(zone).strftime('%d.%m, %H:%M') for value in future]
+    mix = authenticated_client.get('/study/cards?source=daily_plan_mix')
+    named_deck = authenticated_client.get(f'/study/cards/deck/{quiz_deck.id}')
+    assert mix.status_code == named_deck.status_code == 200
+    assert f'<strong>{mix_label}</strong>' in mix.text
+    assert f'<strong>{deck_label}</strong>' in named_deck.text
+
+
 def test_locale_or_translation_change_invalidates_cached_browser_round(app, test_user, db_session):
     from app.study.web_card_round import open_round
 

@@ -56,6 +56,15 @@ def published_word_filter(word_id: Any, locales: tuple[str, ...]) -> ColumnEleme
     ).exists()
 
 
+def dictionary_word_filter(word_id: Any, locales: tuple[str, ...]) -> ColumnElement:
+    """Whether the dictionary can supply a gloss for the requested queue."""
+    if locales != (BASE_LOCALE,):
+        return published_word_filter(word_id, locales)
+    return select(CollectionWords.id).where(
+        CollectionWords.id == word_id, not_blank(CollectionWords.russian_word),
+    ).exists()
+
+
 def word_translation_expression(word_id: Any, locales: tuple[str, ...]) -> ColumnElement:
     return select(WordTranslation.translation).where(
         WordTranslation.word_id == word_id, *_published(locales),

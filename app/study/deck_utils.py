@@ -31,16 +31,10 @@ def get_daily_plan_mix_word_ids(user_id: int, *, servable: bool = False) -> list
         )
     )
     if servable:
-        from app.words.models import CollectionWords
-        from app.words.translations import BASE_LOCALE, learner_word_locale, published_word_filter, word_locale_chain
+        from app.words.translations import dictionary_word_filter, learner_word_locale, word_locale_chain
 
-        locale = learner_word_locale(user_id)
-        if locale == BASE_LOCALE:
-            query = query.join(CollectionWords, CollectionWords.id == QuizDeckWord.word_id).filter(
-                CollectionWords.russian_word.is_not(None), CollectionWords.russian_word != '',
-            )
-        else:
-            query = query.filter(published_word_filter(QuizDeckWord.word_id, word_locale_chain(locale)))
+        locales = word_locale_chain(learner_word_locale(user_id))
+        query = query.filter(dictionary_word_filter(QuizDeckWord.word_id, locales))
     return [word_id for (word_id,) in query.distinct()]
 
 

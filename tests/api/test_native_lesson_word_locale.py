@@ -188,6 +188,48 @@ def test_native_id_only_card_can_use_localized_gloss_without_russian(native_less
     assert response.json['card']['translation_locale'] == 'fr-FR'
 
 
+@pytest.mark.parametrize('surface', ['web', 'native'])
+def test_russian_learner_practices_authored_gloss_until_dictionary_has_one(
+    native_lesson, db_session, test_user, surface: str,
+) -> None:
+    lesson, client, headers = native_lesson
+    test_user.explanation_locale = 'ru'
+    test_user.is_admin = True
+    test_user.onboarding_completed = True
+    word = CollectionWords(english_word='syllable')
+    db_session.add(word)
+    db_session.flush()
+    db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published', translation='syllabe'))
+    lesson.content = {'cards': [{'word_id': word.id, 'front': 'syllable', 'back': 'слог'}]}
+    db_session.commit()
+
+    if surface == 'web':
+        page = client.get(f'/learn/{lesson.id}/')
+        assert page.status_code == 200
+        cards = json.loads(re.search(r'^\s*cards: (.*),$', page.text, re.MULTILINE)[1])
+        card, = cards
+        assert card['back'] == 'слог' and card['word_id'] is None
+        session = StudySession.query.filter_by(user_id=test_user.id, course_lesson_id=lesson.id).one()
+        grade = client.post('/study/api/update-study-item', json={
+            'session_id': session.id, 'round_card_key': card['round_card_key'], 'word_id': None,
+            'direction': 'eng-rus', 'quality': 3, 'grade_id': uuid4().hex,
+        })
+        assert grade.status_code == 200, grade.json
+        completed = client.post(f'/curriculum/lessons/{lesson.id}/complete-srs', json={'session_id': session.id})
+        assert completed.status_code == 200 and completed.json['lesson_completed'], completed.json
+    else:
+        started = _start(lesson, client, headers)
+        assert started.status_code == 200, started.json
+        card = started.json['card']
+        assert card['back'] == 'слог' and card['practice_only']
+        graded = _grade(lesson, client, headers, started.json)
+        assert graded.status_code == 200 and graded.json['lesson_complete'], graded.json
+
+    progress = LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+    assert progress.status == 'completed'
+    assert not UserWord.query.filter_by(user_id=test_user.id, word_id=word.id).count()
+
+
 def test_native_lesson_rebuilds_after_locale_switch_with_same_presentation(native_lesson, db_session, test_user):
     lesson, client, headers = native_lesson
     word = CollectionWords(english_word='bookshop', russian_word='книжный магазин')

@@ -37,7 +37,7 @@ from app.utils.db import db
 from app.words.models import CollectionWords
 
 from app.words.translations import extract_word_example as _extract_word_example
-from app.words.translations import learner_word_locale, word_examples, word_translation_rows
+from app.words.translations import learner_word_locale, word_examples, word_translation_rows, word_translations
 
 logger = logging.getLogger(__name__)
 
@@ -372,6 +372,7 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
     presentation_locale = lesson_locale(lesson)
     word_ids = [word.id for word in candidates]
     available = word_translation_rows(word_ids, locale)
+    eligible_word_ids = set(word_translations(candidates, locale) if locale == BASE_LOCALE else available)
     displayed = available if presentation_locale == locale else word_translation_rows(word_ids, presentation_locale)
     words, practice, contexts, seen_words, seen_practice = [], [], [], set(), set()
     for word, card, russian_card in roster:
@@ -382,7 +383,7 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
         dictionary_gloss = row.translation if row else (
             word.russian_word if word is not None and presentation_locale == BASE_LOCALE else None
         )
-        if word is not None and (locale == BASE_LOCALE or word.id in available) and (
+        if word is not None and word.id in eligible_word_ids and (
             authored_gloss or (dictionary_gloss or '').strip()
         ):
             if word.id not in seen_words:

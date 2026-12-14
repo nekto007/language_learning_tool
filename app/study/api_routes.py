@@ -35,11 +35,12 @@ from app.study.models import (
 from app.study.services import DeckService, SRSService
 from app.study.web_card_round import COURSE_CARD_SESSION, card_key, owned_round, round_word_locale, round_schedule_updated, round_stats, store_grade
 from app.utils.db import db
+from app.utils.db_utils import not_blank
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 from app.words.models import CollectionWords, WordTranslation
 from app.words.translations import (
     BASE_LOCALE,
-    available_word_ids, localized_word_example_parts, published_word_filter, word_locale_chain,
+    available_word_ids, dictionary_word_filter, localized_word_example_parts, published_word_filter, word_locale_chain,
     word_translation_rows,
 )
 
@@ -158,9 +159,9 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
     locales = word_locale_chain(locale)
     localized = locale != BASE_LOCALE
     include_phrases = deck_word_ids is None and (not native_plan or native_phrases)
-    dictionary_conditions = (published_word_filter(CollectionWords.id, locales),) if localized else (
-        CollectionWords.russian_word.isnot(None), CollectionWords.russian_word != '',
-    )
+    dictionary_condition = (published_word_filter(CollectionWords.id, locales) if localized
+                            else not_blank(CollectionWords.russian_word))
+    available = dictionary_word_filter(UserWord.word_id, locales)
 
     if deck_id and deck:
         new_cards_today, reviews_today = SRSService.get_deck_stats_today(current_user.id, deck_id)
@@ -333,10 +334,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         queue = personal_card_queue(
             query, current_user.id, include_phrases=include_phrases, word_ids=deck_word_ids,
         )
-        if localized:
-            available = published_word_filter(UserWord.word_id, locales)
-            queue = queue.filter(or_(ReaderPhrase.id.is_not(None), available) if include_phrases else available)
-        return queue
+        return queue.filter(or_(ReaderPhrase.id.is_not(None), available) if include_phrases else available)
 
     def base_due_query(include_learning_grace=False, include_today=False):
         if is_word_detail_study and extra_study:
@@ -546,7 +544,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                     ~CollectionWords.id.in_(user_words_with_directions),
                 ),
             ),
-            *dictionary_conditions,
+            dictionary_condition,
         )
 
         if deck_word_ids is not None:
@@ -630,7 +628,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             (CollectionWords.id == UserWord.word_id) & (UserWord.user_id == current_user.id)
         ).filter(
             UserWord.id == None,
-            *dictionary_conditions,
+            dictionary_condition,
         )
         if deck_word_ids is not None:
             more_new_words = more_new_words.filter(CollectionWords.id.in_(deck_word_ids))
