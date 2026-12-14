@@ -14,10 +14,11 @@ async function editor(options={}) {
     constructor(tag) {this.tag=tag;this.children=[];this.dataset={};this.style={};this.attrs={};this.listeners={};this._text='';this.classList={add(){}};}
     get textContent(){return this._text+this.children.map(x=>x.textContent).join('');}
     set textContent(value){this._text=String(value);this.children=[];}
-    append(...children){for(const child of children){child.parent=this;this.children.push(child);}}
+    append(...children){for(const value of children){const child=typeof value==='string'?document.createTextNode(value):value;child.parent=this;this.children.push(child);}}
     prepend(child){child.parent=this;this.children.unshift(child);}
     replaceChildren(...children){this.children=[];this.append(...children);}
     setAttribute(k,v){this.attrs[k]=v;}
+    removeAttribute(k){delete this.attrs[k];}
     addEventListener(k,fn){this.listeners[k]=fn;}
     scrollIntoView(){}
     focus(){document.activeElement=this;}
@@ -33,6 +34,9 @@ async function editor(options={}) {
   const root=new Element('main'), screen=new Element('section'),error=new Element('p'),warning=new Element('p'),note=new Element('p'),goal=new Element('p');
   root.dataset={account:options.account||'7',lesson:'42',endpoint:'/curriculum/api/lesson/42/practice',resultExit:'/dashboard',...(options.review?{reviewOnly:'true'}:{})};
   if (options.errorReview) root.dataset.errorReview = 'true';
+  if (options.dictationText) Object.assign(root.dataset, {
+    dictationLayout: 'true', dictationText: options.dictationText,
+  });
   if (options.activity) Object.assign(root.dataset, {
     endpoint: '/learn/error-review', startId: 'error_review:global', requestId: options.activity.requestId,
   });
@@ -130,6 +134,35 @@ test('lesson preview browses real questions without fetching or saving a draft',
   assert.equal(practice.screen.querySelector('textarea').value, 'An answer for preview');
   assert.equal(practice.rows.size, 0);
   assert.deepEqual(practice.previewRequests, []);
+});
+
+test('dictation preview keeps blanks in the passage with no grading controls', async () => {
+  const practice = await editor({
+    preview: true,
+    clean: true,
+    type: 'dictation',
+    dictationText: 'I {0} at {1}.',
+    lesson: {
+      questions: [
+        {id: '0', input: 'text', prompt: 'Missing word'},
+        {id: '1', input: 'text', prompt: 'Missing word'},
+      ],
+    },
+  });
+  const passage = practice.screen.querySelectorAll('div').find(element => element.className === 'practice-dictation__passage');
+  assert.ok(passage, 'the preview renders a passage');
+  assert.deepEqual(passage.children.map(element => element.tag), ['#text', 'span', '#text', 'span', '#text']);
+  assert.deepEqual(passage.children.filter(element => element.tag === '#text').map(element => element.textContent),
+    ['I ', ' at ', '.']);
+  const fields = passage.querySelectorAll('input');
+  assert.equal(fields.length, 2);
+  assert.equal(fields[1].attrs['aria-label'], 'Пропуск 2');
+  fields[1].value = 'home';
+  fields[1].listeners.input();
+  assert.match(practice.screen.textContent, /Заполнено: 1 из 2/);
+  assert.equal(practice.buttons().length, 0);
+  assert.deepEqual(practice.previewRequests, []);
+  assert.equal(practice.rows.size, 0);
 });
 
 test('error review renders only the passage for the current comprehension question', async () => {

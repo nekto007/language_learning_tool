@@ -15,7 +15,7 @@ from app.curriculum.lesson_preview import is_admin_lesson_preview
 from app.curriculum.lesson_urls import canonical_plan_url
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.security import lesson_or_404, require_lesson_access, visible_modules
-from app.utils.db import db
+from app.utils.db import db, discard_trial_writes
 
 logger = logging.getLogger(__name__)
 
@@ -565,6 +565,15 @@ def _plan_entry_redirect(lesson: Lessons, *, completed: bool) -> Response | None
             return None
 
     tz = get_user_timezone_name(current_user.id, db.session)
+    if request.method == 'HEAD':
+        from app.study.models import StudySettings
+
+        # Prepare SRS defaults without the settings getter's usual commit.
+        try:
+            with db.session.begin_nested():
+                StudySettings.get_settings(current_user.id, commit_if_created=False)
+        except IntegrityError:
+            StudySettings.get_settings(current_user.id, commit_if_created=False)
     plan = get_daily_plan_unified(current_user.id, tz=tz)
     member = plan_lesson_slot(plan, lesson.id)
     summary = get_daily_summary(current_user.id, tz=tz)
@@ -612,12 +621,10 @@ def lesson_by_id(lesson_id: int) -> Response | str:
         return _learn_slash_redirect()
 
     if request.method == 'HEAD':
-        # Access checks may stage a pending placement change in their transaction.
-        savepoint = db.session.begin_nested()
-        try:
+        # Access and redirect resolution can stage placement changes and plan
+        # snapshots. Use their result for HEAD, then discard the staged changes.
+        with discard_trial_writes():
             return _lesson_page(lesson_id)
-        finally:
-            savepoint.rollback()
     if request.method == 'GET':
         return _lesson_page(lesson_id)
     if is_admin_lesson_preview():
@@ -646,9 +653,6 @@ def _lesson_page(lesson_id: int) -> Response:
 def _lesson_page_redirect(lesson: Lessons) -> Response | None:
     source = request.args.get('from')
     plan_entry = source == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES
-    if plan_entry and request.method == 'HEAD':
-        # Building the daily plan can persist a snapshot. Lesson access is checked below.
-        return None
     progress = LessonProgress.query.with_entities(LessonProgress.status).filter_by(
         user_id=current_user.id, lesson_id=lesson.id,
     ).first()

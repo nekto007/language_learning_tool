@@ -37,6 +37,7 @@ def _saved_sentence_score(lesson: Lessons) -> float | None:
 
 
 def render_practice(lesson: Lessons) -> Response:
+    from app.api.native_lessons import NativeLessonError
     from app.curriculum.path_view import LESSON_TYPE_ICONS
     from app.curriculum.service import current_course_lesson, get_next_lesson
 
@@ -46,10 +47,28 @@ def render_practice(lesson: Lessons) -> Response:
     back = url_for('learn.learn_index')
     if course and module and module.level:
         back = url_for('learn.learn_by_module', level_code=module.level.code.lower(), module_number=module.number)
-    if lesson.type == 'collocation_matching':
-        from app.curriculum.collocation_round import preview_groups, supports_grouped_page
+    groups = []
+    preview_document = None
+    if preview:
+        try:
+            if lesson.type == 'collocation_matching':
+                from app.curriculum.collocation_round import preview_groups
 
-        groups = preview_groups(lesson) if preview else []
+                groups = preview_groups(lesson)
+            if not groups:
+                preview_document = _preview_document(lesson)
+        except NativeLessonError:
+            if module.curriculum_version == 2:
+                fix_url = url_for('course_v2_admin.module_detail', module_id=module.id,
+                                  _anchor=f'lesson-{lesson.number}')
+            else:
+                fix_url = url_for('curriculum_admin.edit_lesson', lesson_id=lesson.id)
+            return make_response(render_template(
+                'curriculum/lessons/empty_content.html', lesson=lesson, preview_fix_url=fix_url,
+            ), 422)
+    if lesson.type == 'collocation_matching':
+        from app.curriculum.collocation_round import supports_grouped_page
+
         if groups or (not preview and supports_grouped_page(lesson, course)):
             response = make_response(render_template(
                 'curriculum/lessons/collocation_pairs.html', lesson=lesson, course_practice=course,
@@ -82,7 +101,7 @@ def render_practice(lesson: Lessons) -> Response:
         grammar_explanation=guided_grammar_theory(lesson.content, authored=lesson.module.curriculum_version == 2)
         if lesson.type == 'grammar' else None,
         grammar_audio_url=grammar_audio_url,
-        preview_document=_preview_document(lesson) if preview else None,
+        preview_document=preview_document,
     ))
     if saved_score is not None:
         response.cache_control.private = True

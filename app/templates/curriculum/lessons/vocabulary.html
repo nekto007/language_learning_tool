@@ -237,6 +237,7 @@
 <script nonce="{{ csp_nonce }}">
 // Lesson configuration
 const lessonConfig = {
+  preview: {{ admin_lesson_preview|default(false)|tojson }},
   isCompleted: {% if is_completed %}true{% else %}false{% endif %},
   totalWords: {{ words|length }},
   lessonId: {{ lesson.id }},
@@ -293,6 +294,7 @@ const draftKey = `llt:vocabulary:${lessonConfig.accountId}:${lessonConfig.lesson
 const deckTerms = JSON.stringify(Array.from(cards, card => card.dataset.term));
 
 function readBrowserDraft() {
+  if (lessonConfig.preview) return null;
   try {
     if (lessonConfig.repeatStart) {
       sessionStorage.removeItem(draftKey);
@@ -476,7 +478,7 @@ function updateUI() {
   const onLast = cardsState.currentIndex === cardsState.totalCards - 1;
   btnPrev.disabled = cardsState.currentIndex === 0 || cardsState.completing;
   document.getElementById('btn-next-label').textContent = onLast ? btnNext.dataset.labelFinish : btnNext.dataset.labelNext;
-  btnNext.disabled = cardsState.completing || (onLast && !allPresented());
+  btnNext.disabled = cardsState.completing || (onLast && (lessonConfig.preview || !allPresented()));
 }
 
 // Update progress bar
@@ -671,7 +673,7 @@ function cancelSnapshotSave() {
 }
 
 function queueSnapshotSave() {
-  if (cardsState.completing) return;
+  if (lessonConfig.preview || cardsState.completing) return;
   try {
     sessionStorage.setItem(draftKey, JSON.stringify({deckTerms, data: snapshotPayload().data}));
   } catch (_) {
@@ -717,7 +719,7 @@ function showVocabularyResult(result) {
 }
 
 async function completeLesson() {
-  if (cardsState.completing || !allPresented()) return;
+  if (lessonConfig.preview || cardsState.completing || !allPresented()) return;
   resultError.hidden = true;
   const ratings = Object.fromEntries(Array.from(cards)
     .filter(card => card.querySelector('[data-familiarity]'))

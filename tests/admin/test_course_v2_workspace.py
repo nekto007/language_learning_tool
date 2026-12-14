@@ -220,6 +220,51 @@ def test_writing_preview_keeps_learner_session_draft_untouched(admin_client, adm
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.parametrize('kind', ['vocabulary', 'flashcards'])
+def test_vocabulary_preview_does_not_restore_change_or_reset_learner_drafts(admin_client, admin_user, kind: str) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node.js is not installed')
+    admin_user.onboarding_completed = True
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    lesson = module.lessons[0]
+    lesson.type = kind
+    lesson.content = {'words': [{'english': 'hello', 'russian': 'привет'}, {'english': 'bye', 'russian': 'пока'}]}
+    db.session.commit()
+
+    url = f'/learn/{lesson.id}/'
+    pages = []
+    for suffix in ('?preview=1', '?preview=1&retry=true', ''):
+        response = admin_client.get(url + suffix)
+        assert response.status_code == 200
+        page = doc(response)
+        assert [card['data-term'] for card in page.select('.vocabulary-card')] == ['hello', 'bye']
+        pages.append(next(script.string for script in page.find_all('script')
+                          if script.string and 'function readBrowserDraft()' in script.string))
+    harness = Path(__file__).with_name('verify_vocabulary_preview.cjs')
+    result = subprocess.run([node, str(harness)], input=json.dumps(pages), text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_incomplete_exam_preview_links_to_the_lesson_content(admin_client, admin_user) -> None:
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    lesson = module.lessons[0]
+    lesson.type = 'final_test'
+    lesson.content = {'questions': []}
+    db.session.commit()
+
+    response = admin_client.get(f'/learn/{lesson.id}/?preview=1')
+    assert response.status_code == 422 and response.cache_control.no_store
+    page = doc(response)
+    guidance = page.select_one('.lesson-empty-content')
+    assert 'Проверьте содержимое урока' in guidance.get_text()
+    assert guidance.a['href'] == f'{ROOT}/modules/{module.id}#lesson-{lesson.number}'
+    assert page.select_one('#lesson-preview-document') is None
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonAttempt.query.filter_by(lesson_id=lesson.id).count()
+
+
 def test_audio_tab_shows_legacy_audio_without_audio_url(admin_client, admin_user, course_media):
     module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
     recording = course_media / 'legacy-recording.mp3'

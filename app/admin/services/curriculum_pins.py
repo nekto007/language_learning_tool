@@ -1,12 +1,10 @@
 """Verify and record course entry pins before the first level switch."""
 
 import logging
-from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
 
-from flask import g
-from sqlalchemy import event, text
+from sqlalchemy import text
 
 from app.admin.audit import log_admin_action
 from app.admin.services.curriculum_pin_state import pin_fingerprints
@@ -23,7 +21,7 @@ from app.daily_plan.plan import get_daily_plan
 from app.daily_plan.quiz_corrections import pending_quiz_corrections
 from app.onboarding.placement_engine import activate_pending
 from app.study.models import StudySettings
-from app.utils.db import db
+from app.utils.db import db, discard_trial_writes
 
 logger = logging.getLogger(__name__)
 
@@ -75,43 +73,10 @@ def learners_with_course_progress():
     return User.query.filter(User.is_admin.is_not(True), has_progress).order_by(User.id).populate_existing().all()
 
 
-@contextmanager
-def _pin_simulation():
-    session = db.session()
-    savepoint = session.begin_nested()
-    commit_attempted = False
-    previous_cache = getattr(g, '_request_cache', None)
-    g._request_cache = {}
-
-    def reject_commit(session):
-        nonlocal commit_attempted
-        # Helpers may release their own savepoints. In SQLAlchemy 1.4,
-        # Session.commit() can release the current savepoint, so also protect
-        # this rollback boundary before any provisional writes escape it.
-        if not session.in_nested_transaction() or session.get_nested_transaction() is savepoint:
-            commit_attempted = True
-            raise RuntimeError('Commit during course pin simulation')
-
-    event.listen(session, 'before_commit', reject_commit)
-    try:
-        yield
-        if commit_attempted:
-            raise RuntimeError('Commit during course pin simulation')
-    finally:
-        event.remove(session, 'before_commit', reject_commit)
-        try:
-            savepoint.rollback()
-        finally:
-            if previous_cache is None:
-                g.pop('_request_cache', None)
-            else:
-                g._request_cache = previous_cache
-
-
 def _course_state(user, modules, check_v2_access, pin=None):
     # The normal builder can freeze a daily snapshot or stage a corrective award.
     # Compare both outcomes from the same DB state and discard these writes.
-    with _pin_simulation():
+    with discard_trial_writes():
         if pin is not None:
             user.course_entry_module_id = pin.id
             user.course_entry_is_pin = True
@@ -201,7 +166,7 @@ def _check_course_pin(user, modules, check_v2_access):
     try:
         # Both plans must see the same daily challenge ID, even if today has
         # no persisted challenge yet. This seed is discarded after the check.
-        with _pin_simulation():
+        with discard_trial_writes():
             db.session.execute(text("SET LOCAL lock_timeout = '1s'"))
             get_today_challenge(user.id, db)
             before = _course_state(user, modules, check_v2_access)

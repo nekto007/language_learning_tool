@@ -14,8 +14,9 @@ from app.curriculum.models import (
     CEFRLevel, CourseLessonCompletion, CourseLessonOpen, ExplanationLocale, LessonAttempt, LessonFeedback,
     LessonProgress, Lessons, Module,
 )
+from app.daily_plan.models import DailyChallenge, DailyPlanLog
 from app.feedback.models import Feedback
-from app.study.models import StudySession
+from app.study.models import StudySession, StudySettings
 from app.utils.db import db
 
 ROOT = '/admin/course-v2'
@@ -243,7 +244,6 @@ def test_head_does_not_open_or_refresh_a_course_card_lesson(app, db_session) -> 
             session['_user_id'] = learner.get_id()
         assert web.head(url).status_code == 200
         assert not LessonProgress.query.filter_by(user_id=learner.id).count()
-        assert web.head(f'{url}?from=linear_plan').status_code == 200
         assert web.head(f'/learn/{later.id}/').location == url
         assert web.head(f'/curriculum/lesson/{card.id}/card').location == url
         assert not LessonProgress.query.filter_by(user_id=learner.id).count()
@@ -261,3 +261,29 @@ def test_head_does_not_open_or_refresh_a_course_card_lesson(app, db_session) -> 
         assert progress.last_activity == stale
         assert CourseLessonOpen.query.filter_by(user_id=learner.id).count() == opened
         assert StudySession.query.filter_by(user_id=learner.id).count() == sessions
+
+
+def test_head_uses_daily_plan_redirects_without_saving_a_plan(app, db_session) -> None:
+    first, later = _level(db_session, 'A0', 0, [('text', 'text')])
+    learner = _learner(db_session, 'plan-link-check', utc_now())
+    learner.curriculum_version = 2
+    learner.course_entry_module_id = first.module_id
+    db_session.commit()
+
+    canonical = f'/learn/{first.id}/?from=linear_plan&slot=curriculum'
+    urls = [f'/learn/{lesson.id}/?from=linear_plan' for lesson in (first, later)]
+    with app.test_client() as web:
+        with web.session_transaction() as session:
+            session['_user_id'] = learner.get_id()
+        for url in urls:
+            response = web.head(url)
+            assert response.status_code == 302 and response.location == canonical
+        assert web.head(canonical).status_code == 200
+        assert not DailyPlanLog.query.filter_by(user_id=learner.id).count()
+        assert not StudySettings.query.filter_by(user_id=learner.id).count()
+        assert not DailyChallenge.query.count()
+        assert not LessonProgress.query.filter_by(user_id=learner.id).count()
+        assert not CourseLessonOpen.query.filter_by(user_id=learner.id).count()
+        for url in urls:
+            response = web.get(url)
+            assert response.status_code == 302 and response.location == canonical

@@ -1634,7 +1634,8 @@
       : full ? 'Прослушайте запись и запишите услышанное.'
       : 'Прослушайте запись и заполните пропуски.', 'dictation-input-label'));
     const recording = lesson.audio_url || rows[0]?.audio_url;
-    mountPracticeAudio(recording, card, () => refresh());
+    if (previewDocument) audio(recording, card);
+    else mountPracticeAudio(recording, card, () => refreshCheck());
     const meta = node('div', null, 'dictation-input-meta');
     const filled = node('span'); filled.setAttribute('aria-live', 'polite');
     meta.append(node('strong', 'Текст диктанта'), filled);
@@ -1645,6 +1646,12 @@
     const editable = [];
     const hints = new Map();
     const allowHints = !reviewed && !Object.keys(previous).length;
+    function refreshFilled() {
+      const count = [...fields.values()].filter(wrap => wrap.firstElementChild.value.trim()).length;
+      const solved = state.roundView?.solved_count ?? count;
+      filled.textContent = correcting || reviewed ? `Верно: ${solved} из ${rows.length}`
+        : `Заполнено: ${count} из ${rows.length}`;
+    }
     rows.forEach((q, index) => {
       const answer = previous[q.id];
       const readOnly = reviewed || reviewingErrors || (correcting ? answer?.correct === true
@@ -1698,7 +1705,8 @@
       field.addEventListener('input', () => {
         state.answers[q.id] = field.value;
         showVerdict();
-        refresh();
+        refreshFilled();
+        if (!previewDocument) refreshCheck();
         save();
       });
       fields.set(index, wrap);
@@ -1737,6 +1745,11 @@
       refreshHints();
       help.append(toggle);
       card.append(help);
+    }
+    refreshFilled();
+    if (previewDocument) {
+      screen.append(card);
+      return;
     }
     const wrong = rows.map((row, index) => ({...previous[row.id], index})).filter(answer => answer.correct === false);
     if ((correcting || reviewed) && state.roundView) {
@@ -1779,12 +1792,8 @@
       () => perform(submitDictationRound), true);
     check.classList.add('practice-dictation__check');
     check.dataset.check = 'true';
-    function refresh() {
-      const count = [...fields.values()].filter(wrap => wrap.firstElementChild.value.trim()).length;
+    function refreshCheck() {
       const played = correcting || listenedRecordings.has(recording) || Boolean(state.roundPending);
-      const solved = state.roundView?.solved_count ?? count;
-      filled.textContent = correcting || reviewed ? `Верно: ${solved} из ${rows.length}`
-        : `Заполнено: ${count} из ${rows.length}`;
       note.textContent = reviewed ? 'Диктант проверен. Можете просмотреть свои ответы.'
         : !played ? (recording ? 'Прослушайте запись полностью, чтобы проверить диктант.'
         : 'Запись временно недоступна.') : '';
@@ -1792,7 +1801,7 @@
       check.disabled = busy || (!reviewed && !reviewingErrors
         && (!played || !editable.length || editable.some(id => !state.answers[id]?.trim())));
     }
-    refresh();
+    refreshCheck();
     if (reviewed) note.dataset.feedbackPanel = '';
     if (reviewed || reviewingErrors) check.dataset.feedbackAction = '';
     card.append(note, check);
@@ -2250,7 +2259,7 @@
         }), true));
       return;
     }
-    if (!previewDocument && dictationLayout && lesson.questions.length) {
+    if (dictationLayout && lesson.questions.length) {
       drawDictation();
       return;
     }
