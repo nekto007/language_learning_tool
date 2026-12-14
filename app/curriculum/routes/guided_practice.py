@@ -46,13 +46,15 @@ def render_practice(lesson: Lessons) -> Response:
     back = url_for('learn.learn_index')
     if course and module and module.level:
         back = url_for('learn.learn_by_module', level_code=module.level.code.lower(), module_number=module.number)
-    if lesson.type == 'collocation_matching' and not preview:
-        from app.curriculum.collocation_round import supports_grouped_page
+    if lesson.type == 'collocation_matching':
+        from app.curriculum.collocation_round import preview_groups, supports_grouped_page
 
-        if supports_grouped_page(lesson, course):
+        groups = preview_groups(lesson) if preview else []
+        if groups or (not preview and supports_grouped_page(lesson, course)):
             response = make_response(render_template(
                 'curriculum/lessons/collocation_pairs.html', lesson=lesson, course_practice=course,
                 course_back=back if course else url_for('words.dashboard'),
+                preview_groups=groups,
             ))
             response.cache_control.private = True
             response.cache_control.no_store = True

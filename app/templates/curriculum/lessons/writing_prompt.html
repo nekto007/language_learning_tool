@@ -162,6 +162,7 @@ const minSentences = {{ min_sentences | default(0) | int }};
 const WP_TEMPLATE = {{ writing_policy.template_patterns | tojson }};
 const WP_CONSTRUCTIONS = {{ writing_policy.constructions | tojson }};
 const WP_EDITOR = document.getElementById('writing-response');
+const WRITING_PREVIEW = {{ admin_lesson_preview | default(false) | tojson }};
 const WP_COMPLETED = {{ saved_writing | tojson }};
 const WP_PLAN = {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_plan': False}) | tojson }};
 let writingUndo = null;
@@ -239,6 +240,10 @@ function saveWritingDraft() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (WRITING_PREVIEW) {
+    updateWritingProgress();
+    return;
+  }
   const status = document.getElementById('writing-draft-status');
   let draft;
   try {
@@ -490,7 +495,7 @@ function renderWritingReadiness(state) {
     return item;
   }));
   document.getElementById('submit-btn').disabled =
-    state.empty || !!state.words || !!state.sentences || !!messages.length
+    WRITING_PREVIEW || state.empty || !!state.words || !!state.sentences || !!messages.length
       || writingBusy || writingFinished || writingContextStale;
 }
 
@@ -519,7 +524,7 @@ function submissionId() {
 }
 
 function submitWriting() {
-  if (writingBusy || writingFinished || writingContextStale) return;
+  if (WRITING_PREVIEW || writingBusy || writingFinished || writingContextStale) return;
   const current = displayedWriting();
   if (writingMessages(_writingReadiness(current.response_text)).length) return;
   if (writingPending) {

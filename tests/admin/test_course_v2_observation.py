@@ -15,6 +15,7 @@ from app.curriculum.models import (
     LessonProgress, Lessons, Module,
 )
 from app.feedback.models import Feedback
+from app.study.models import StudySession
 from app.utils.db import db
 
 ROOT = '/admin/course-v2'
@@ -132,6 +133,12 @@ def test_observation_funnel_and_filters(admin_client, admin_user, db_session):
     assert overview.select_one(f'a[href="{OBSERVATION}?level=A0&period=7"]').get_text(strip=True) == (
         'За 7 дней: 3 новичков, 1 прошли первый урок'
     )
+    alice.onboarding_completed = False
+    db_session.commit()
+    overview = BeautifulSoup(admin_client.get(ROOT).text, 'html.parser')
+    summary = overview.select_one(f'a[href="{OBSERVATION}?level=A0&period=7"]')
+    assert summary.get_text(strip=True) == 'За 7 дней: 3 новичков, 0 прошли первый урок'
+    assert _counts(BeautifulSoup(admin_client.get(summary['href']).text, 'html.parser')) == [3, 1, 1, 0, 0, 0]
 
 
 def test_observation_is_read_only_forbidden_to_learner_and_has_bounded_queries(app, admin_client, admin_user, db_session):
@@ -217,3 +224,40 @@ def test_v2_openings_from_web_and_native_before_submission(app, db_session):
         assert result.status_code == 200, result.json
     assert LessonProgress.query.filter_by(user_id=native_user.id, lesson_id=lesson.id, status='completed').one()
     assert CourseLessonCompletion.query.filter_by(user_id=native_user.id, lesson_id=lesson.id).one()
+
+
+def test_head_does_not_open_or_refresh_a_course_card_lesson(app, db_session) -> None:
+    now = utc_now()
+    card, later = _level(db_session, 'A0', 0, [('card', 'text')])
+    card.content = {'cards': [{'front': 'Hello', 'back': 'Привет'}]}
+    learner = _learner(db_session, 'head-reader', now - timedelta(days=5))
+    stale = now - timedelta(days=4)
+    learner.last_login = stale
+    learner.curriculum_version = 2
+    learner.course_entry_module_id = card.module_id
+    db_session.commit()
+
+    url = f'/learn/{card.id}/'
+    with app.test_client() as web:
+        with web.session_transaction() as session:
+            session['_user_id'] = learner.get_id()
+        assert web.head(url).status_code == 200
+        assert not LessonProgress.query.filter_by(user_id=learner.id).count()
+        assert web.head(f'{url}?from=linear_plan').status_code == 200
+        assert web.head(f'/learn/{later.id}/').location == url
+        assert web.head(f'/curriculum/lesson/{card.id}/card').location == url
+        assert not LessonProgress.query.filter_by(user_id=learner.id).count()
+        assert not StudySession.query.filter_by(user_id=learner.id).count()
+        assert learner.last_login == stale
+
+        assert web.get(url).status_code == 200
+        progress = LessonProgress.query.filter_by(user_id=learner.id, lesson_id=card.id).one()
+        progress.last_activity = stale
+        db_session.commit()
+        opened = CourseLessonOpen.query.filter_by(user_id=learner.id).count()
+        sessions = StudySession.query.filter_by(user_id=learner.id).count()
+        assert opened == 1
+        assert web.head(url).status_code == 200
+        assert progress.last_activity == stale
+        assert CourseLessonOpen.query.filter_by(user_id=learner.id).count() == opened
+        assert StudySession.query.filter_by(user_id=learner.id).count() == sessions

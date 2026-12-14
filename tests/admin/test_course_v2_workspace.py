@@ -1,11 +1,16 @@
 """Exercise the v2 workspace through its normal admin and learner entry points."""
 
 # ruff: noqa: RUF001
+import json
+import shutil
+import subprocess
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
+import pytest
 from bs4 import BeautifulSoup
 
 from app.admin.audit import AdminAuditLog
@@ -14,6 +19,7 @@ from app.admin.services.curriculum_publication import final_test_publication_blo
 from app.admin.services.curriculum_v2_import import import_v2_draft
 from app.curriculum.models import CourseAudioAsset, CourseLessonOpen, LessonAttempt, LessonProgress, Lessons, Module
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferLearner
+from app.curriculum.web_practice_round import WebPracticeRound
 from app.study.models import StudySession
 from app.utils.db import db
 from tests.admin.test_curriculum_v2_import import authored_module, final_lesson, mp3_frames, upload_json
@@ -154,6 +160,64 @@ def test_published_preview_opens_selected_lesson_without_learner_records(admin_c
     assert not CourseLessonOpen.query.filter_by(user_id=admin_user.id).count()
     assert not StudySession.query.filter_by(user_id=admin_user.id).count()
     assert admin_user.last_login == before_login
+
+
+@pytest.mark.parametrize('total', [51, 100])
+def test_collocation_preview_projects_every_pair_in_read_only_groups(admin_client, admin_user, total: int) -> None:
+    admin_user.onboarding_completed = True
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    lesson = module.lessons[0]
+    lesson.type = 'collocation_matching'
+    pairs = [{'phrase': f'Phrase {i}', 'translation': f'Перевод {i}'} for i in range(total)]
+    lesson.content = {'pairs': pairs}
+    db.session.commit()
+
+    url = f'/learn/{lesson.id}/'
+    response = admin_client.get(f'{url}?preview=1')
+    assert response.status_code == 200
+    document = doc(response)
+    board = document.select_one('#collocation-pairs')
+    assert board is not None
+    assert 'data-open' not in board.attrs and 'data-check' not in board.attrs
+    groups = json.loads(board.select_one('#collocation-preview-groups').string)
+    assert all(4 <= len(group['left']) == len(group['right']) <= 6 for group in groups)
+    assert [tile['label'] for group in groups for tile in group['left']] == [pair['phrase'] for pair in pairs]
+    assert {tile['label'] for group in groups for tile in group['right']} == {pair['translation'] for pair in pairs}
+    assert not CourseLessonOpen.query.filter_by(lesson_id=lesson.id).count()
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    assert not WebPracticeRound.query.filter_by(lesson_id=lesson.id).count()
+
+    normal = doc(admin_client.get(url)).select_one('#collocation-pairs')
+    assert normal['data-open'].endswith('/open?mode=course')
+    assert not normal.select_one('#collocation-preview-groups')
+
+
+def test_writing_preview_keeps_learner_session_draft_untouched(admin_client, admin_user) -> None:
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('Node.js is not installed')
+    admin_user.onboarding_completed = True
+    module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
+    module.publication_status = 'published'
+    lesson = module.lessons[0]
+    lesson.type = 'writing_prompt'
+    lesson.content = {'prompt': 'Introduce yourself.', 'min_words': 5, 'checklist': ['Name']}
+    db.session.commit()
+
+    def script(url: str) -> str:
+        response = admin_client.get(url)
+        assert response.status_code == 200
+        return next(element.string for element in doc(response).find_all('script')
+                    if element.string and 'const WRITING_DRAFT_KEY' in element.string)
+
+    url = f'/learn/{lesson.id}/'
+    preview = script(f'{url}?preview=1')
+    assert not LessonProgress.query.filter_by(lesson_id=lesson.id).count()
+    harness = Path(__file__).with_name('verify_writing_preview.cjs')
+    result = subprocess.run([node, str(harness)], input=json.dumps([preview, script(url)]), text=True,
+                            capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_audio_tab_shows_legacy_audio_without_audio_url(admin_client, admin_user, course_media):

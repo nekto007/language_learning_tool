@@ -22,6 +22,7 @@ FUNNEL_STEPS = (
     'Зарегистрировались', 'Прошли онбординг', 'Открыли первый урок', 'Прошли первый урок',
     'Прошли первый модуль', 'Прошли весь уровень',
 )
+_ONBOARDED = User.onboarding_completed.is_(True)
 
 
 def utc_now() -> datetime:
@@ -104,7 +105,7 @@ def _funnel_query(activity: CTE, lessons: list, cutoff: datetime | None, locale:
                    func.count().filter(activity.c.passed, activity.c.lesson_id.in_(module_ids)).label('module_count'),
                    func.count().filter(activity.c.passed).label('level_count'))
             .group_by(activity.c.user_id).subquery())
-    onboarded = User.onboarding_completed.is_(True)
+    onboarded = _ONBOARDED
     passed = and_(onboarded, rows.c.passed_first > 0)
     module_passed = and_(passed, rows.c.module_count == len(module_ids))
     return (
@@ -291,7 +292,7 @@ def observe_level(level_id: int, period: str, locale: str | None) -> dict:
 
 def _funnel_without_lessons(cutoff: datetime | None, locale: str | None) -> list:
     registered, onboarded = db.session.execute(
-        select(func.count(User.id), func.count().filter(User.onboarding_completed.is_(True)))
+        select(func.count(User.id), func.count().filter(_ONBOARDED))
         .where(*_learners(locale), User.created_at.is_not(None), *_since(User.created_at, cutoff))
     ).one()
     return _funnel_steps((registered, onboarded, 0, 0, 0, 0))
@@ -301,7 +302,9 @@ def overview_counts(level_ids: list[int]) -> dict:
     if not level_ids:
         return {}
     cutoff = utc_now() - timedelta(days=7)
-    cohort = select(User.id).where(User.created_at >= cutoff, *_learners(None)).subquery()
+    cohort = select(User.id, _ONBOARDED.label('onboarded')).where(
+        User.created_at >= cutoff, *_learners(None),
+    ).subquery()
     registered = db.session.execute(select(func.count()).select_from(cohort)).scalar_one()
     first_lessons = {}
     for lesson, level_id, *_ in _course_lessons(level_ids):
@@ -311,6 +314,7 @@ def overview_counts(level_ids: list[int]) -> dict:
     first_passes = _completions(list(first_lessons.values())).subquery()
     passed = dict(db.session.execute(
         select(first_passes.c.lesson_id, func.count()).join(cohort, cohort.c.id == first_passes.c.user_id)
+        .where(cohort.c.onboarded)
         .group_by(first_passes.c.lesson_id)
     ).all())
     return {level_id: (registered, passed.get(first_lessons.get(level_id), 0)) for level_id in level_ids}

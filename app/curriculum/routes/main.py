@@ -611,42 +611,63 @@ def lesson_by_id(lesson_id: int) -> Response | str:
         lesson_or_404(lesson_id)
         return _learn_slash_redirect()
 
+    if request.method == 'HEAD':
+        # Access checks may stage a pending placement change in their transaction.
+        savepoint = db.session.begin_nested()
+        try:
+            return _lesson_page(lesson_id)
+        finally:
+            savepoint.rollback()
+    if request.method == 'GET':
+        return _lesson_page(lesson_id)
     if is_admin_lesson_preview():
-        if request.method not in ('GET', 'HEAD'):
-            abort(405)
-        response = make_response(_render_lesson_by_id(lesson_id=lesson_id))
-        response.cache_control.private = True
-        response.cache_control.no_store = True
-        return response
+        abort(405)
+    return _render_lesson_by_id(lesson_id=lesson_id)
 
-    if request.method in ('GET', 'HEAD'):
-        lesson = lesson_or_404(lesson_id)
-        if current_user.is_admin and not lesson.module.is_published:
-            return _render_lesson_by_id(lesson_id=lesson_id)
-        progress = LessonProgress.query.with_entities(LessonProgress.status).filter_by(
-            user_id=current_user.id, lesson_id=lesson_id,
-        ).first()
-        completed = progress is not None and progress.status == 'completed'
-        source = request.args.get('from')
-        if source == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES:
-            entry = _plan_entry_redirect(lesson, completed=completed)
-        else:
-            # Resume the learner's own draft from the reminder. The normal
-            # access checks still run in _render_lesson_by_id below.
-            resume_draft = source == 'lesson_unfinished' and progress is not None
-            entry = None if completed or resume_draft else _course_entry_redirect(lesson)
+
+def _lesson_page(lesson_id: int) -> Response:
+    preview = is_admin_lesson_preview()
+    lesson = None if preview else lesson_or_404(lesson_id)
+    learner_page = lesson is not None and (not current_user.is_admin or lesson.module.is_published)
+    if learner_page:
+        entry = _lesson_page_redirect(lesson)
         if entry is not None:
             return entry
-        response = make_response(_render_lesson_by_id(lesson_id=lesson_id))
-        if request.method == 'GET' and response.status_code == 200 and record_course_lesson_open(lesson):
-            db.session.commit()
-        return response
-    return _render_lesson_by_id(lesson_id=lesson_id)
+
+    response = make_response(_render_lesson_by_id(lesson_id=lesson_id))
+    if preview:
+        response.cache_control.private = True
+        response.cache_control.no_store = True
+    if learner_page and request.method == 'GET' and response.status_code == 200 and record_course_lesson_open(lesson):
+        db.session.commit()
+    return response
+
+
+def _lesson_page_redirect(lesson: Lessons) -> Response | None:
+    source = request.args.get('from')
+    plan_entry = source == 'linear_plan' or request.args.get('source') in _PLAN_LESSON_SOURCES
+    if plan_entry and request.method == 'HEAD':
+        # Building the daily plan can persist a snapshot. Lesson access is checked below.
+        return None
+    progress = LessonProgress.query.with_entities(LessonProgress.status).filter_by(
+        user_id=current_user.id, lesson_id=lesson.id,
+    ).first()
+    completed = progress is not None and progress.status == 'completed'
+    if plan_entry:
+        return _plan_entry_redirect(lesson, completed=completed)
+    # Resume the learner's own draft from the reminder.
+    resume_draft = source == 'lesson_unfinished' and progress is not None
+    return None if completed or resume_draft else _course_entry_redirect(lesson)
 
 
 @require_lesson_access
 def _render_lesson_by_id(lesson_id: int) -> Response | str:
     """Прямой рендер урока: /learn/{lesson_id}/"""
+    if request.method == 'HEAD':
+        response = Response()
+        response.automatically_set_content_length = False
+        return response
+
     from app.curriculum.routes.card_lessons import render_card_lesson
     from app.curriculum.routes.grammar_quiz_lessons import (
         render_final_test_results,
@@ -675,7 +696,7 @@ def _render_lesson_by_id(lesson_id: int) -> Response | str:
     )
 
     lesson = learner_lesson(Lessons.query.get_or_404(lesson_id))
-    page_request = request.method in ('GET', 'HEAD')
+    page_request = request.method == 'GET'
     preview = is_admin_lesson_preview()
     if page_request and not lesson.content:
         from app.curriculum.constants import is_objective_practice

@@ -498,7 +498,7 @@ def create_app(config_class=Config):
     @app.before_request
     def update_last_active():
         """Update user's last_login every 12 hours on activity"""
-        from datetime import datetime, timedelta, timezone
+        from datetime import UTC, datetime, timedelta
 
         from flask import redirect, request, url_for
         from flask_login import current_user
@@ -515,14 +515,16 @@ def create_app(config_class=Config):
             is_auth = False
 
         if is_auth:
-            from app.curriculum.lesson_preview import is_admin_lesson_preview
+            from app.curriculum.lesson_preview import is_admin_lesson_preview, is_lesson_head_request
 
             if is_admin_lesson_preview():
                 return None
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             # Update if last_login is None or older than 12 hours
-            if current_user.last_login is None or \
-               (now - current_user.last_login.replace(tzinfo=timezone.utc)) > timedelta(hours=12):
+            if not is_lesson_head_request() and (
+                current_user.last_login is None
+                or now - current_user.last_login.replace(tzinfo=UTC) > timedelta(hours=12)
+            ):
                 current_user.last_login = now
                 db.session.commit()
 
@@ -573,8 +575,10 @@ def create_app(config_class=Config):
         if not any(endpoint.startswith(prefix) for prefix in _LESSON_ENDPOINT_PREFIXES):
             return {}
 
-        from app.curriculum.lesson_preview import is_admin_lesson_preview
+        from app.curriculum.lesson_preview import is_admin_lesson_preview, is_lesson_head_request
 
+        if is_lesson_head_request():
+            return {}
         if is_admin_lesson_preview():
             return {'admin_lesson_preview': True}
 

@@ -4,6 +4,7 @@
   const root = document.getElementById('collocation-pairs');
   if (!root) return;
   const find = selector => root.querySelector(selector);
+  const preview = find('#collocation-preview-groups');
   const exercise = find('#cp-exercise');
   const body = find('.cp-body');
   const board = find('[data-cp-board]');
@@ -111,15 +112,48 @@
 
   const paintPairs = window.LLTMatchingPairs.create(board, {
     surface: root, mode: 'practice', canInteract: () => !busy,
-    decorateLeft: addAudio, completeFocus: '[data-cp-check]',
+    decorateLeft: addAudio, completeFocus: preview ? '[data-cp-preview-next]' : '[data-cp-check]',
     languages: {en: 'en', ru: 'ru'},
     onChange: (matches, selected, focus) => {
       selection = matches;
       active = selected;
+      if (preview) {
+        renderPreview(focus);
+        return;
+      }
       saveDraft();
       render(focus);
     },
   });
+
+  const previewGroups = preview ? JSON.parse(preview.textContent) : null;
+  let previewIndex = 0;
+  function renderPreview(focus) {
+    find('[data-cp-group]').textContent = 'Группа ' + (previewIndex + 1) + ' из ' + previewGroups.length;
+    find('[data-cp-preview-previous]').disabled = previewIndex === 0;
+    find('[data-cp-preview-next]').disabled = previewIndex === previewGroups.length - 1;
+    paintPairs({...previewGroups[previewIndex], locked: {}, verdicts: {}, selection, active});
+    if (focus) find(focus)?.focus({preventScroll: true});
+  }
+
+  if (preview) {
+    function movePreview(offset) {
+      previewIndex += offset;
+      selection = {};
+      active = null;
+      currentAudio?.pause();
+      audioByItem.clear();
+      renderPreview('[data-cp-group]');
+    }
+    find('[data-cp-preview-previous]').addEventListener('click', () => movePreview(-1));
+    find('[data-cp-preview-next]').addEventListener('click', () => movePreview(1));
+    status.hidden = true;
+    retry.hidden = true;
+    body.hidden = false;
+    exercise.setAttribute('aria-busy', 'false');
+    renderPreview();
+    return;
+  }
 
   function render(focus) {
     body.hidden = false;
