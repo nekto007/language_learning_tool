@@ -7,6 +7,17 @@
 {% block title %}{{ _('Модуль') }} {{ module.number }}: {{ module.title }}{% endblock %}
 
 {% block content %}
+{% if english_explanation_offer|default(false) %}
+<section class="alert alert-info" aria-labelledby="english-explanation-offer">
+  <h2 id="english-explanation-offer" class="h5">Хотите учиться на английском?</h2>
+  <p>Объяснения и подсказки будут на английском. Вернуть русский можно в настройках.</p>
+  <form method="post" action="{{ url_for('learn.respond_to_english_offer', module_id=english_explanation_offer_module_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-primary" type="submit" name="accepted" value="yes">Да</button>
+    <button class="btn btn-secondary" type="submit" name="accepted" value="no">Нет</button>
+  </form>
+</section>
+{% endif %}
 <div class="ml-page">
   {# ── Calculate progress ── #}
   {% set counter = namespace(completed=0) %}

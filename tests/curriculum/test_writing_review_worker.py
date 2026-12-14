@@ -144,3 +144,20 @@ def test_worker_rejects_queue_rows_without_confirmed_unchanged_input(
     assert service.process_ai() and job.status == service.INPUT_REVIEW
     assert job.model_attempts == 0 and WritingReviewBudget.query.count() == 0
     network.assert_not_called()
+
+
+def test_worker_uses_the_saved_english_locale_even_after_preference_changes(pilot, monkeypatch):
+    user = pilot['user']
+    attempt = service.owned_attempt(user.id, saved_attempt(pilot))
+    attempt.prompt_snapshot = {**attempt.prompt_snapshot, 'explanation_locale': 'en'}
+    assert user.explanation_locale == 'ru'
+    _, job, _ = service.request_review(user.id, attempt.id, 1)
+    authorize(job, pilot)
+    job.model_attempts = service.MAX_MODEL_ATTEMPTS - 1
+    db.session.commit()
+    model = Mock(side_effect=ai.WritingReviewProviderError)
+    monkeypatch.setattr(service, 'draft_review', model)
+
+    assert service.process_ai()
+    assert model.call_args.kwargs['locale'] == 'en'
+    assert service.learner_detail(job, attempt)['failure_message'] == 'Feedback is temporarily unavailable.'

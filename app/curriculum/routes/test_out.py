@@ -66,6 +66,7 @@ def module_test_out(module_id: int):
         'curriculum/module_test_out.html',
         module=module,
         questions=questions,
+        russian_explanation_fallback=current_user.explanation_locale != 'ru',
         passing_score=TEST_OUT_PASSING_SCORE,
         module_url=_module_page_url(module),
     )

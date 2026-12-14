@@ -344,7 +344,7 @@
         {% endif %}
         {% endwith %}
 
-        {% block content %}{% endblock %}
+        {% if russian_explanation_fallback|default(false) or (lesson is defined and lesson.explanation_fallback|default(false)) %}<p role="status" class="alert alert-info">Этот урок пока на русском.</p>{% endif %}{% block content %}{% endblock %}
     </main>
 
     {% if current_user.is_authenticated %}

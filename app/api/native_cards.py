@@ -17,10 +17,11 @@ from app.api.native_lessons import (
     _lesson_and_progress,
     require_visible_native_lesson,
     _guard_plan,
-    _digest,
+    lesson_revision,
 )
 from app.api.native_content import media_url, _plain
 from app.api import native_srs as srs
+from app.curriculum.localizations import FALLBACK_NOTICE, learner_lesson, pinned_lesson, presentation_claims
 from app.curriculum.services.progress_service import _lock_progress_writer
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
@@ -36,7 +37,7 @@ def _lesson(lesson_id):
     lesson, progress = _lesson_and_progress(lesson_id)
     if lesson.type not in TYPES:
         raise NativeLessonError("unsupported_lesson", 422)
-    return lesson, progress
+    return learner_lesson(lesson), progress
 
 
 def _queue(lesson):
@@ -196,6 +197,10 @@ def _response(run):
     )
     response["next_round_words"] = min(ROUND_WORD_LIMIT, response["remaining_lesson_words"])
     response.update(run.state.get("learning_guidance") or {})
+    if "explanation_locale" in run.state:
+        response["explanation_locale"] = run.state["explanation_locale"]
+    if run.state.get("explanation_fallback"):
+        response.update(explanation_fallback=True, explanation_notice=FALLBACK_NOTICE)
     if starter_audio := run.state.get("starter_audio"):
         response["starter_audio"] = starter_audio
     return response
@@ -260,6 +265,7 @@ def _complete(lesson, progress, run, state):
         # Additional words are practice, never a second completion/XP award.
         return
     attempt = LessonAttempt.create_attempt(current_user.id, lesson.id, progress.id)
+    attempt.explanation_locale = state.get("explanation_locale", "ru")
     attempt.started_at = progress.started_at or now
     attempt.completed_at = now
     attempt.score = accuracy
@@ -299,7 +305,7 @@ def start_cards(lesson_id):
         _lock_progress_writer(current_user.id)
         lesson, progress = _lesson(lesson_id)
         run = srs._run()
-        version = _digest(lesson.content)
+        version = lesson_revision(lesson, lesson.content)
         completed_practice = (
             progress is not None
             and progress.status == "completed"
@@ -368,6 +374,7 @@ def start_cards(lesson_id):
             "xp_earned": 0,
             "seen": covered,
             "started_at": datetime.now(UTC).isoformat(),
+            **presentation_claims(lesson),
             **srs._round_metadata(queue),
         }
         if not queue:
@@ -431,7 +438,9 @@ def grade_cards(lesson_id):
             guard_error = None
         if guard_error:
             raise guard_error
-        if state["complete"] or state["step"] != body["step"] or state["revision"] != _digest(lesson.content):
+        lesson = pinned_lesson(lesson, state)
+        if (lesson is None or state["complete"] or state["step"] != body["step"]
+                or state["revision"] != lesson_revision(lesson, lesson.content)):
             raise NativeLessonError("srs_changed", 409)
         head = state["queue"].pop(0)
         result = None

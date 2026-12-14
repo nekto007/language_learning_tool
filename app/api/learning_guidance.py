@@ -6,6 +6,8 @@ keys and arbitrary content metadata never become part of this payload.
 
 import json
 
+from app.curriculum.localizations import lesson_text
+
 
 def _text(value, limit=320):
     from app.api.native_lessons import plain
@@ -47,7 +49,7 @@ def learning_guidance(lesson):
             return result
         lines.append({"english": english, "russian": russian})
     result["introduction"] = {
-        "title": _text(starter.get("title"), 160) or "Попробуй перед карточками",
+        "title": _text(starter.get("title"), 160) or lesson_text(lesson, "Попробуй перед карточками", "Try this before the flashcards"),
         "lines": lines,
     }
     return result

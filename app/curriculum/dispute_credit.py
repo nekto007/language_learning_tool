@@ -111,8 +111,12 @@ def _credit_course(report: AnswerDisputeReport, case: AnswerDispute, lesson: Les
     # in the outer loop before reading a current receipt or historical attempt.
     db.session.query(User.id).filter_by(id=report.user_id).with_for_update(read=True, key_share=True).one()
     from app.curriculum.web_practice_round import credit_report
+    from app.curriculum.localizations import pinned_lesson
 
-    matched_round, result = credit_report(report, case, lesson, previous_revision)
+    presented = pinned_lesson(lesson, case.evidence)
+    if presented is None:
+        return None
+    matched_round, result = credit_report(report, case, presented, previous_revision)
     if matched_round:
         return result
     progress = LessonProgress.query.filter_by(

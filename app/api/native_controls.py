@@ -19,6 +19,50 @@ def _body(keys):
     return body
 
 
+def _study_settings():
+    from app.curriculum.explanation_settings import locale_choices
+
+    return jsonify(success=True, explanation_locale=current_user.explanation_locale,
+                   explanation_locales=[{'code': code, 'name': name} for code, name in locale_choices()])
+
+
+@api_native_controls.get('/settings')
+@api_bearer_required
+def study_settings():
+    return _study_settings()
+
+
+@api_native_controls.put('/settings')
+@csrf.exempt
+@api_bearer_required
+def update_study_settings():
+    from app.curriculum.explanation_settings import set_locale
+
+    try:
+        set_locale(current_user.id, _body(('explanation_locale',))['explanation_locale'])
+        db.session.commit()
+    except ValueError:
+        db.session.rollback()
+        raise NativeLessonError('unavailable_explanation_locale', 400) from None
+    return _study_settings()
+
+
+@api_native_controls.post('/settings/english-offer')
+@csrf.exempt
+@api_bearer_required
+def respond_to_english_offer():
+    from app.curriculum.explanation_settings import answer_offer
+
+    body = _body(('module_id', 'accepted'))
+    try:
+        answer_offer(current_user.id, body['module_id'], body['accepted'])
+        db.session.commit()
+    except ValueError:
+        db.session.rollback()
+        raise NativeLessonError('unavailable_english_offer', 400) from None
+    return jsonify(success=True, explanation_locale=current_user.explanation_locale)
+
+
 @api_native_controls.get('/vocabulary/<int:word_id>')
 @api_bearer_required
 def word_detail(word_id):

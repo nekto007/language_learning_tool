@@ -36,6 +36,8 @@ def first_round_state(lesson, progress, grade, feedback, answers, sealed):
     wrong = [f["id"] for f in feedback if not f["correct"]]
     if not wrong:
         return None
+    from app.curriculum.localizations import lesson_text, presentation_claims
+
     return {
         "version": 1, "attempt_id": uuid4().hex,
         "revision": sealed["revision"], "status": "pending",
@@ -44,11 +46,13 @@ def first_round_state(lesson, progress, grade, feedback, answers, sealed):
         "first_total_count": len(feedback), "pending_ids": wrong,
         **({"first_units_correct": grade['correct_items'],
             "first_units_total": grade['total_items'],
-            "first_unit_label": 'Слов' if lesson.type == 'dictation' else 'Пар'}
+            "first_unit_label": (lesson_text(lesson, 'Слов', 'Words') if lesson.type == 'dictation'
+                                 else lesson_text(lesson, 'Пар', 'Pairs'))}
            if lesson.type in ('dictation', 'matching', 'collocation_matching')
            and grade.get('total_items') is not None else {}),
         "first_answers": deepcopy(answers), "feedback": deepcopy(feedback),
         "created_at": datetime.now(UTC).isoformat(),
+        **presentation_claims(lesson),
     }
 
 
@@ -69,7 +73,7 @@ def _candidate_answers(row, expected):
     return list(dict.fromkeys(v for v in candidates if isinstance(v, str) and v.strip()))
 
 
-def correction_help(row, question, answer, feedback, level=0):
+def correction_help(row, question, answer, feedback, level=0, *, locale='ru'):
     """Keep aligned correct words, not a positional prefix of a wrong sentence.
 
     At least one target word always remains to be entered. Choice/order/match
@@ -77,7 +81,9 @@ def correction_help(row, question, answer, feedback, level=0):
     """
     from app.utils.normalization import normalize_quiz_answer
 
-    hint = feedback.get("explanation") or "Исправь выделенные части ответа."
+    hint = feedback.get("explanation") or (
+        "Correct the highlighted parts of your answer." if locale == 'en' else "Исправь выделенные части ответа."
+    )
     result = {"level": level, "segments": [], "hint": hint, "choices": []}
     if (question.get("options") or question.get("input") not in (None, "text", "short_text")
             or feedback.get("correct")):
@@ -121,7 +127,8 @@ def correction_help(row, question, answer, feedback, level=0):
     if level >= 1:
         letter = next((c for c in words[missing[0]] if c.isalnum()), "")
         if letter:
-            result["hint"] += f"\nНачало нужного слова: {letter}…"  # noqa: RUF001
+            result["hint"] += (f"\nThe missing word starts with {letter}…" if locale == 'en'
+                               else f"\nНачало нужного слова: {letter}…")
     if level >= 3 and len(missing) == 1:
         correct = words[missing[0]]
         choices = [correct]
@@ -151,12 +158,13 @@ def correction_help(row, question, answer, feedback, level=0):
 
 def project_correction(lesson, progress, questions, content):
     from app.api.native_content import rows_for
-    from app.api.native_lessons import _digest, NativeLessonError
+    from app.api.native_lessons import NativeLessonError, lesson_revision
     from app.grammar_lab.guided_learning import question_help
     from app.api.native_content import check_course_answer
+    from app.curriculum.localizations import lesson_locale, lesson_text
 
     state = pending_state(progress)
-    if not state or state["revision"] != _digest(content):
+    if not state or state["revision"] != lesson_revision(lesson, content):
         return None
     selected = [q for q in questions if q["id"] in state["pending_ids"]]
     if len(selected) != len(state["pending_ids"]):
@@ -169,10 +177,13 @@ def project_correction(lesson, progress, questions, content):
                 q["theory_help"] = blocks
         answer = state["first_answers"][q["id"]]
         feedback = check_course_answer(lesson, q, answer)
-        q["correction_help"] = correction_help(rows[q["id"]], q, answer, feedback)
+        q["correction_help"] = correction_help(rows[q["id"]], q, answer, feedback, locale=lesson_locale(lesson))
         gaps = sum(s["editable"] for s in q["correction_help"]["segments"])
         if gaps:
-            q["instruction"] = ("Впиши пропущенное слово." if gaps == 1 else "Заполни пропуски.") + " Верные части ответа уже сохранены."
+            instruction = (lesson_text(lesson, "Впиши пропущенное слово.", "Enter the missing word.") if gaps == 1
+                           else lesson_text(lesson, "Заполни пропуски.", "Fill in the blanks."))
+            q["instruction"] = instruction + lesson_text(lesson, " Верные части ответа уже сохранены.",
+                                                          " The correct parts of your answer are already filled in.")
     return {"questions": selected, "quiz_phase": "correction", "learning_steps": [],
             "correction": {"attempt_id": state["attempt_id"],
                            **{key: state[key] for key in (

@@ -142,21 +142,23 @@ def has_blank_format_conflict(row: dict) -> bool:
     return bool(_ONLY_FORMAT.search(row.get('instruction') or ''))
 
 
-def _written_instruction(row: dict) -> str:
+def _written_instruction(row: dict, locale: str) -> str:
     instruction = row.get('instruction') or ''
+    suffix = 'You can also write the full phrase with the blank filled in.' if locale == 'en' else _FORMAT
     if not instruction:
-        return 'Впиши пропущенную часть. ' + _FORMAT
+        prefix = 'Fill in the blank. ' if locale == 'en' else 'Впиши пропущенную часть. '
+        return prefix + suffix
     if has_blank_format_conflict(row):
-        instruction = 'Для краткого ответа: ' + instruction
-    return instruction + ' ' + _FORMAT
+        instruction = ('For a short answer: ' if locale == 'en' else 'Для краткого ответа: ') + instruction
+    return instruction + ' ' + suffix
 
 
-def blank_instruction(row: dict, *, kind: str | None = None, canonical: object = None) -> str:
+def blank_instruction(row: dict, *, kind: str | None = None, canonical: object = None, locale: str = 'ru') -> str:
     key = canonical if canonical is not None else canonical_blank_key(row)
-    return _written_instruction(row) if completed_blank_answers(row, key, kind=kind) else row.get('instruction') or ''
+    return _written_instruction(row, locale) if completed_blank_answers(row, key, kind=kind) else row.get('instruction') or ''
 
 
-def legacy_blank_row(row: dict, *, feedback: bool = False) -> dict:
+def legacy_blank_row(row: dict, *, feedback: bool = False, locale: str = 'ru') -> dict:
     """Project copy for legacy web forms, which already render the answer key."""
     if row.get('type') not in BLANK_TYPES:
         return row
@@ -165,7 +167,7 @@ def legacy_blank_row(row: dict, *, feedback: bool = False) -> dict:
     completed = completed_blank_answers(row, canonical_blank_key(row))
     if not completed:
         return shown
-    shown['instruction'] = _written_instruction(row)
+    shown['instruction'] = _written_instruction(row, locale)
     if feedback:
         shown['completed_blanks'] = completed
     return shown

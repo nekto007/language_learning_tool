@@ -119,9 +119,9 @@ def _legacy_signer() -> Any:
 
 def legacy_help_context(lesson: Any, fresh: bool) -> str:
     """Keep the legacy lesson attempt scoped to its browser and revision."""
-    from app.api.native_lessons import _content, _digest
+    from app.api.native_lessons import lesson_revision
 
-    revision = _digest(_content(lesson))
+    revision = lesson_revision(lesson)
     contexts = session.get(_LEGACY_SESSION_KEY, [])
     previous = next((item for item in contexts if item['lesson'] == lesson.id), None)
     if not fresh and previous and previous['revision'] == revision and previous['user'] == current_user.id:
@@ -133,7 +133,8 @@ def legacy_help_context(lesson: Any, fresh: bool) -> str:
 
 
 def _legacy_round(lesson: Any, token: Any, *, create: bool) -> Any:
-    from app.api.native_lessons import _content, _digest
+    from app.api.native_lessons import lesson_revision
+    from app.curriculum.localizations import learner_lesson
     from app.curriculum.services.progress_service import _lock_lesson_progress_writer
     from app.curriculum.web_practice_round import WebPracticeRound
     from app.utils.db import db
@@ -146,8 +147,8 @@ def _legacy_round(lesson: Any, token: Any, *, create: bool) -> Any:
         return None
     if not isinstance(identity, dict) or identity.get('lesson') != lesson.id or identity.get('user') != current_user.id:
         return None
-    lesson = _lock_lesson_progress_writer(current_user.id, lesson.id)
-    if identity.get('revision') != _digest(_content(lesson)):
+    lesson = learner_lesson(_lock_lesson_progress_writer(current_user.id, lesson.id))
+    if identity.get('revision') != lesson_revision(lesson):
         return None
     row = WebPracticeRound.query.filter_by(
         id=identity['id'], user_id=current_user.id, lesson_id=lesson.id, revision=identity['revision'],

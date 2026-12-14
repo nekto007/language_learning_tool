@@ -116,10 +116,15 @@ def status_payload(attempt: UserWritingAttempt, job: WritingReview | None, *, ac
     if job is None:
         reason = 'attempt_ineligible' if not valid else 'feature_disabled' if not active else 'daily_limit' if not seats else None
     status = job.status if job else 'not_requested'
+    snapshot = attempt.prompt_snapshot
+    failure = {'failure_message': 'Feedback is temporarily unavailable.'} if (
+        status == 'failed' and isinstance(snapshot, dict) and snapshot.get('explanation_locale') == 'en'
+    ) else {}
     return {'enabled': active, 'can_request': job is None and reason is None,
             'status': 'in_review' if status == INPUT_REVIEW else status, 'attempt_id': attempt.id,
             'review_id': job.id if job else None, 'reason': reason,
-            'unread': bool(job and job.status == 'approved' and job.notification and not job.notification.read)}
+            'unread': bool(job and job.status == 'approved' and job.notification and not job.notification.read),
+            **failure}
 
 
 def owned_attempt(user_id: int, attempt_id: int) -> UserWritingAttempt:
@@ -320,13 +325,14 @@ def process_ai() -> bool:
         return False
     review_id, token = job.id, uuid4().hex
     original_answer = attempt.response_text
+    locale = {'locale': 'en'} if attempt.prompt_snapshot.get('explanation_locale') == 'en' else {}
     job.status, job.lease_token, job.lease_until = 'processing', token, now + LEASE
     job.model_attempts += 1
     db.session.commit()
     db.session.remove()
     try:
         result = draft_review(payload['prompt'], payload['answer'], key=current_app.config['OPENAI_API_KEY'],
-                              model=current_app.config['WRITING_REVIEW_OPENAI_MODEL'])
+                              model=current_app.config['WRITING_REVIEW_OPENAI_MODEL'], **locale)
     except WritingReviewProviderError:
         result = None
         logger.warning('Writing review provider failed: review_id=%s', review_id)

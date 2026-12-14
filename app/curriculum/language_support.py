@@ -7,6 +7,8 @@ from __future__ import annotations
 
 
 def language_support_mode(lesson) -> str:
+    if getattr(lesson, 'explanation_locale', 'ru') == 'en':
+        return 'off'
     level = getattr(getattr(lesson, 'module', None), 'level', None)
     code = str(getattr(level, 'code', '') or '').strip().upper()
     if code in ('A0', 'A1'):

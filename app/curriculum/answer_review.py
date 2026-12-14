@@ -8,16 +8,20 @@ from datetime import datetime, timedelta, timezone
 from flask import Flask, current_app
 
 from app.api.native_content import content_for
-from app.api.native_lessons import NativeLessonError, _digest, project_questions
+from app.api.native_lessons import NativeLessonError, lesson_revision, project_questions
 from app.auth.models import User
 from app.curriculum import answer_review_ai as ai
 from app.curriculum.answer_disputes import (
     AnswerDispute,
     AnswerDisputeReport,
+    _current_dispute_source,
+    _question_revision,
     course_dispute_channels,
     current_dispute_row,
 )
 from app.curriculum.answer_review_edits import replace_text_key
+from app.curriculum.content_fields import CYRILLIC
+from app.curriculum.localizations import lesson_document, lesson_locale, pinned_lesson, refresh_shared_answer_bindings
 from app.curriculum.models import Lessons
 from app.curriculum.translation_disputes import grade_item as grade_translation_item
 from app.grammar_lab import answer_review as lab
@@ -116,6 +120,40 @@ def proposed_edit(lesson: Lessons, row: dict, question: dict, answer: str, label
     return patch
 
 
+def _row_path(node, row, path=()):
+    if node is row:
+        return path
+    children = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
+    for key, child in children:
+        result = _row_path(child, row, (*path, key))
+        if result is not None:
+            return result
+    return None
+
+
+def shared_course_edit(case, lesson, presentation, shown_row, shown_patch, answer, label):
+    """Resolve the edit against the same authored row and option positions."""
+    canonical = _current_dispute_source(case, lesson)
+    if canonical is None:
+        raise ValueError('Не удалось найти исходное задание для общей правки.')
+    row, context, question = canonical
+    path = _row_path(lesson_document(lesson), row)
+    if path is None or path != _row_path(lesson_document(presentation), shown_row):
+        raise ValueError('Не удалось сопоставить показанное задание с исходным.')
+    patch = proposed_edit(lesson, row, question, answer, label)
+    if question['input'] == 'choice':
+        shared = patch and patch.keys() == shown_patch.keys()
+    else:
+        shared = (patch and patch == shown_patch and not CYRILLIC.search(answer)
+                  and all(row.get(field) == shown_row.get(field) for field in patch))
+    if not shared or any(
+        tuple(field['path'][:len(path)]) == path and field['path'][len(path)] in patch
+        for field in lesson.content_keys['fields'] if len(field['path']) > len(path)
+    ):
+        raise ValueError('Правка должна относиться к общему ответу. Ответ, зависящий от локали, исправьте в переводе.')
+    return patch, {'row': row, 'question': context, 'revision': _question_revision(lesson, row, context)}
+
+
 def _current_lab_exercise(case: AnswerDispute, *, lock: bool = False) -> GrammarExercise | None:
     query = GrammarExercise.query.filter_by(id=case.grammar_exercise_id)
     if lock:
@@ -142,6 +180,7 @@ def _finish_without_verdict(case: AnswerDispute, status: str, reason: str) -> No
 
 def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
     answer = case.evidence['answer']
+    english = case.evidence.get('explanation_locale') == 'en'
     exercise = None
     if case.grammar_exercise_id is not None:
         exercise = _current_lab_exercise(case)
@@ -158,10 +197,11 @@ def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
         model_row = {k: v for k, v in row.items() if k in LAB_ROW_FIELDS}
         model_row['type'] = exercise.exercise_type
     else:
-        lesson = db.session.get(Lessons, case.lesson_id)
+        lesson = pinned_lesson(db.session.get(Lessons, case.lesson_id), case.evidence)
         row = current_dispute_row(case, lesson) if lesson else None
         if row is None:
-            _finish_without_verdict(case, 'stale', 'Версия задания изменилась после отправки.')
+            _finish_without_verdict(case, 'stale', 'The exercise has changed since your submission.'
+                                    if english else 'Версия задания изменилась после отправки.')
             return
         question = _question(lesson, case)
         if lesson.type == 'final_test':
@@ -176,20 +216,22 @@ def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
         if lesson.type == 'translation':
             model_row.update(type='translation', question=row['russian'], correct_answer=row['english'])
     if correct:
-        _finish_without_verdict(case, 'stale', 'Актуальная проверка уже принимает этот ответ.')
+        _finish_without_verdict(case, 'stale', 'The current version already accepts this answer.'
+                                if english else 'Актуальная проверка уже принимает этот ответ.')
         return
     evidence = {'row': model_row,
                 'question': case.evidence['question'], 'expected': expected, 'submitted_answer': shown}
     encoded = json.dumps(evidence, ensure_ascii=False)
     if len(encoded) > 10000 or len(str(shown)) > 500 or ai.CONTACT.search(encoded):
-        _finish_without_verdict(case, 'manual', 'Требуется локальный разбор содержимого.')
+        _finish_without_verdict(case, 'manual', 'This answer needs manual review.'
+                                if english else 'Требуется локальный разбор содержимого.')
         return
-    review = ai.classify(evidence, key=key, model=model)
+    review = ai.classify(evidence, key=key, model=model, **({'locale': 'en'} if english else {}))
     if exercise is not None:
         review['topic_id'] = exercise.topic_id
         review['patch'] = lab.proposed_lab_edit(exercise, row, answer, review['label'])
     else:
-        review['patch'] = proposed_edit(lesson, row, question, answer, review['label'])
+        review['patch'] = None if english else proposed_edit(lesson, row, question, answer, review['label'])
     review['shown_answer'] = shown
     review['shown_key'] = expected
     case.review = review
@@ -294,14 +336,15 @@ def _notify_admins(case: AnswerDispute, recipients: list[int], now: datetime) ->
         case.next_attempt_at = now + timedelta(minutes=10)
 
 
-def apply_review_patch(case: AnswerDispute, source: Lessons | GrammarExercise, patch: dict) -> None:
+def apply_review_patch(case: AnswerDispute, source: Lessons | GrammarExercise, patch: dict, *, presentation=None) -> None:
     """Apply the verified patch to the locked material in the caller's transaction."""
     if isinstance(source, GrammarExercise):
         lab.apply_lab_patch(source, patch)
         revisions = {'updated_revision': lab.lab_revision(source)}
     else:
         content = content_for(source)
-        previous = _digest(content)
+        previous = lesson_revision(presentation or source)
+        locale = lesson_locale(presentation or source)
         from app.curriculum.answer_disputes import _source_rows_field
 
         if source.type == 'final_test':
@@ -310,9 +353,20 @@ def apply_review_patch(case: AnswerDispute, source: Lessons | GrammarExercise, p
             rows = authored_rows(source, content)
         else:
             rows = content[_source_rows_field(source, content)]
-        rows[int(case.question_id)].update(patch)
+        edited_row = rows[int(case.question_id)]
+        edited_row.update(patch)
         source.content = content
-        revisions = {'previous_revision': previous, 'updated_revision': _digest(content)}
+        updated = source
+        if locale != 'ru':
+            from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
+            from app.curriculum.models import LessonLocalization
+
+            refresh_shared_answer_bindings(source, edited_row)
+            translation = db.session.get(LessonLocalization, (source.id, locale))
+            translation.source_revision = source.source_revision
+            updated = pinned_lesson(source, case.evidence)
+            CurriculumCacheService.stage_course_revision()
+        revisions = {'previous_revision': previous, 'updated_revision': lesson_revision(updated)}
     case.review = {**(case.review or {}), **revisions}
     case.status = 'applied'
 
@@ -357,6 +411,8 @@ def process_one() -> bool:
     except ai.ReviewServiceError as exc:
         log.warning('Answer review %s deferred: %s', case.id, exc)
         case.next_attempt_at = now + timedelta(hours=1)
+        if case.evidence.get('explanation_locale') == 'en':
+            case.review = {'label': 'pending', 'reason': 'Feedback is temporarily unavailable.'}
     except NativeLessonError:
         _finish_without_verdict(case, 'manual', 'Требуется разбор формата задания.')
     db.session.commit()

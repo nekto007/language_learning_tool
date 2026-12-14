@@ -200,14 +200,35 @@ def edit_explanation_locale():
     name = request.form.get('name', '').strip()
     if not LOCALE_PATTERN.fullmatch(code) or code == BASE_LOCALE or len(name) > 100:
         abort(400, 'Укажите код языка в формате BCP 47 и название до 100 символов.')
-    locale = ExplanationLocale.query.filter_by(code=code).with_for_update().one_or_none()
+    action = request.form.get('action')
+    if action == 'base':
+        registry = {item.code: item for item in ExplanationLocale.query.order_by(ExplanationLocale.code)
+                    .populate_existing().with_for_update()}
+        locale = registry.get(code)
+    else:
+        locale = ExplanationLocale.query.filter_by(code=code).with_for_update().one_or_none()
     if locale is None:
-        if not name or request.form.get('action') != 'create':
+        if not name or action != 'create':
             abort(400, 'Укажите название нового языка.')
         db.session.add(ExplanationLocale(code=code, name=name, enabled=False))
-        action = 'create'
+    elif action == 'base':
+        from app.curriculum.models import LessonLocalization
+
+        base_code = request.form.get('base_locale') or None
+        if base_code == locale.base_locale:
+            return redirect(url_for('admin_curriculum.course_localizations'))
+        if base_code:
+            base = registry.get(base_code)
+            if (base is None or base.code == code or base.base_locale
+                    or '-' not in code or base.code.split('-')[0] != code.split('-')[0]
+                    or any(item.base_locale == code for item in registry.values())):
+                abort(400, 'Выберите самостоятельный основной вариант того же языка.')
+        locale.base_locale = base_code
+        for translation in LessonLocalization.query.filter_by(locale=code):
+            translation.status = 'draft'
+            translation.reviewed_by = translation.reviewed_at = None
+            translation.published_by = translation.published_at = None
     else:
-        action = request.form.get('action')
         if action not in {'enable', 'disable'}:
             abort(400, 'Язык уже существует.')
         enabled = action == 'enable'
@@ -230,7 +251,8 @@ def edit_explanation_locale():
 @curriculum_bp.route('/curriculum/v2/localizations/<int:module_id>/<locale>', methods=['GET', 'POST'])
 @admin_required
 def edit_course_localization(module_id, locale):
-    language = db.session.get(ExplanationLocale, locale)
+    language = (ExplanationLocale.query.filter_by(code=locale).populate_existing().with_for_update().one_or_none()
+                if request.method == 'POST' else db.session.get(ExplanationLocale, locale))
     if language is None or locale == BASE_LOCALE:
         abort(404)
     module_query = Module.query.filter_by(id=module_id, curriculum_version=2)

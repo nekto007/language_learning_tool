@@ -7,7 +7,7 @@
    otherwise we fall back to a neutral generic prompt. The old text spoke
    about "правильное окончание", which is misleading for the typical
    blank-inside-sentence use case. #}
-{% set instruction_text = (lesson.content.instruction if lesson.content and lesson.content.instruction else (default_instruction or _('Заполните пропуск в каждом предложении.'))) %}
+{% set instruction_text = (lesson.content.instruction if lesson.content and lesson.content.instruction else (default_instruction or lesson_text(lesson, _('Заполните пропуск в каждом предложении.'), 'Fill in the blank in each sentence.'))) %}
 {% set block_description = _('Практика составления предложений') %}
 
 {% block extra_css %}
@@ -64,7 +64,7 @@
           type="text"
           class="sentence-completion-input{% if item.prompt_after %} sentence-completion-input--short{% endif %}"
           id="answer-{{ loop.index0 }}"
-          placeholder="{{ _('ответ') }}"
+          placeholder="{{ lesson_text(lesson, _('ответ'), 'answer') }}"
           autocomplete="off"
           autocorrect="off"
           autocapitalize="none"
@@ -76,7 +76,7 @@
         {% endif %}
         {% if item.has_hint %}
           <details class="sc-hint" data-hint-for="{{ loop.index0 }}">
-            <summary><span class="grammar-question-help__label">{% with icon_key='lightbulb', cls='sentence-hint-icon' %}{% include 'components/_path_icon.html' %}{% endwith %}{{ _('Подсказка') }}</span></summary>
+            <summary><span class="grammar-question-help__label">{% with icon_key='lightbulb', cls='sentence-hint-icon' %}{% include 'components/_path_icon.html' %}{% endwith %}{{ lesson_text(lesson, _('Подсказка'), 'Hint') }}</span></summary>
             <p role="status"></p>
           </details>
         {% endif %}

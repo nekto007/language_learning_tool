@@ -87,6 +87,16 @@ def _digest(content):
     return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def lesson_revision(lesson, content=None):
+    from app.curriculum.localizations import lesson_locale
+
+    content = _content(lesson) if content is None else content
+    locale = lesson_locale(lesson)
+    if locale != 'ru':
+        return _digest([locale, lesson.title, lesson.description, content])
+    return _digest(content)
+
+
 def _version(progress):
     if progress is None:
         return 'none'
@@ -119,6 +129,7 @@ def project_questions(lesson):
         raise NativeLessonError('unsupported_lesson', 422)
     supported = ({'', 'multiple_choice', 'true_false', 'fill_blank', 'fill-blank', 'fill_in_blank', 'fill-in-blank', 'error_correction', 'reorder', 'translation', 'transformation'} if lesson.type == 'grammar' else {'multiple_choice', 'true_false', 'fill_blank', 'fill_in_blank', 'fill-in-blank', 'translation', 'transformation', 'reorder', 'ordering'})
     from app.curriculum.language_support import language_support_mode, question_translation
+    from app.curriculum.localizations import lesson_text
     support = language_support_mode(lesson)
     result = []
     for index, item in enumerate(raw):
@@ -138,13 +149,17 @@ def project_questions(lesson):
             raise NativeLessonError('unsupported_lesson', 422)
         options = []
         if kind == 'true_false':
-            options = [{'value': 'true', 'label': 'Верно / True'}, {'value': 'false', 'label': 'Неверно / False'}]
+            options = [{'value': 'true', 'label': lesson_text(lesson, 'Верно / True', 'True')},
+                       {'value': 'false', 'label': lesson_text(lesson, 'Неверно / False', 'False')}]
         elif kind == 'multiple_choice' or (lesson.type == 'quiz' and kind == 'fill_blank' and item.get('options')):
             choices = item.get('options')
             if not isinstance(choices, list) or not 2 <= len(choices) <= 12 or not all(isinstance(o, str) and plain(o) for o in choices):
                 raise NativeLessonError('unsupported_lesson', 422)
             options = [{'value': str(i), 'label': plain(o)} for i, o in enumerate(choices)]
-        instruction = plain(item.get('instruction')) or ('Выбери ответ' if options else 'Введи ответ')
+        instruction = plain(item.get('instruction')) or (
+            lesson_text(lesson, 'Выбери ответ', 'Choose an answer') if options
+            else lesson_text(lesson, 'Введи ответ', 'Enter your answer')
+        )
         result.append({'id': str(index), 'prompt': prompt, 'instruction': instruction, 'options': options,
                        'input': 'choice' if options else 'text',
                        'translation': plain(question_translation(item)) if support in ('inline', 'toggle') else None})
@@ -185,6 +200,15 @@ def _lesson_and_progress(lesson_id):
         raise NativeLessonError('lesson_locked', 403)
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).populate_existing().first()
     return lesson, progress
+
+
+def session_lesson(lesson, claims):
+    from app.curriculum.localizations import pinned_lesson
+
+    projected = pinned_lesson(lesson, claims)
+    if projected is None:
+        raise NativeLessonError('lesson_changed', 409)
+    return projected
 
 
 def _guard_plan(lesson_id):
@@ -286,10 +310,14 @@ def project_course_document(lesson: 'Lessons', questions: list[dict], content: d
     from app.curriculum.constants import QUIZ_FAMILY, get_lesson_passing_score
     from app.curriculum.language_support import language_support_mode
     from app.api.native_content import is_extended, extras
+    from app.curriculum.localizations import FALLBACK_NOTICE, presentation_claims
     payload = {'id': lesson.id, 'title': plain(lesson.title), 'type': lesson.type,
-               'content_revision': _digest(content),
+               'content_revision': lesson_revision(lesson, content),
                'passing_score': get_lesson_passing_score(lesson), 'theory': _theory(content),
                'questions': questions, 'support_mode': language_support_mode(lesson)}
+    payload.update(presentation_claims(lesson))
+    if payload.get('explanation_fallback'):
+        payload['explanation_notice'] = FALLBACK_NOTICE
     if is_extended(lesson): payload.update(extras(lesson))
     if lesson.type in QUIZ_FAMILY:
         payload['theory'] = []
@@ -318,12 +346,21 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
     from app.api.native_content import NATIVE_PROJECTION_VERSION
     from app.curriculum.constants import QUIZ_FAMILY, is_objective_practice
     from app.grammar_lab.guided_learning import lesson_reference
+    from app.curriculum.explanation_settings import english_offer
+    from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text, pinned_lesson, presentation_claims
+    from app.api.quiz_corrections import FLOW, eligible, pending_state, project_correction
 
     lesson, progress = _lesson_and_progress(lesson_id)
     if final_exam_v1 and lesson.type != 'final_test':
         raise NativeLessonError('not_found', 404)
     if web_course and lesson.type != 'final_test' and not is_objective_practice(lesson):
         raise NativeLessonError('not_found', 404)
+    lesson = learner_lesson(lesson)
+    if not (web_course or deferred or (weighted_client and lesson.type in QUIZ_FAMILY)):
+        if correction_state := pending_state(progress):
+            candidate = pinned_lesson(lesson, correction_state)
+            if candidate is not None and correction_state['revision'] == lesson_revision(candidate):
+                lesson = candidate
     admin_preview = getattr(current_user, 'is_admin', False) and not lesson.module.is_published
     lesson._native_challenge = not (web_course or admin_preview) and _guard_plan(lesson_id) == "challenge"
     questions = project_questions(lesson)
@@ -334,10 +371,11 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
               'revision': payload['content_revision'], 'version': _version(progress),
               'projection_version': NATIVE_PROJECTION_VERSION,
               'nonce': uuid4().hex, 'started_at': datetime.now(UTC).isoformat()}
+    sealed.update(presentation_claims(lesson))
+    if not web_course:
+        payload.update(english_offer(current_user, lesson.module))
     if web_course:
         sealed['web_course'] = True
-    from app.api.quiz_corrections import FLOW, eligible, pending_state, project_correction
-
     if questions and eligible(lesson) and (weighted_client or deferred or request.args.get('quiz_flow') == FLOW or pending_state(progress)):
         sealed['quiz_flow'] = FLOW
         sealed['quiz_phase'] = 'first'
@@ -357,7 +395,8 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
                     # instead of presenting an empty mandatory theory page.
                     blocks = [b for q in correction['questions'] for b in q.get('theory_help', [])]
                     if not blocks:
-                        blocks = [{'title': 'Разбор задания', 'body': q['correction_help']['hint'], 'kind': 'text'}
+                        blocks = [{'title': lesson_text(lesson, 'Разбор задания', 'Review the exercise'),
+                                   'body': q['correction_help']['hint'], 'kind': 'text'}
                                   for q in correction['questions'] if q.get('correction_help', {}).get('hint')]
                     payload['theory'] = list({b['body']: b for b in blocks}.values())
             sealed['quiz_phase'] = 'correction'
@@ -366,7 +405,9 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
         from app.curriculum.writing_context import writing_snapshot
 
         question = questions[0]
-        sealed['writing_prompt_snapshot'] = writing_snapshot(payload['title'], question['prompt'], question.get('translation'))
+        sealed['writing_prompt_snapshot'] = writing_snapshot(
+            payload['title'], question['prompt'], question.get('translation'), locale=lesson_locale(lesson),
+        )
     if lesson.type == 'final_test':
         from app.curriculum.final_exam import add_exam_document, public_questions
 
@@ -442,12 +483,13 @@ def checked_course_answer(
     if web_course and not allow_web_course:
         raise NativeLessonError('access_denied', 403)
     lesson, progress = _lesson_and_progress(lesson_id)
+    lesson = session_lesson(lesson, sealed)
     if not web_course:
         _guard_plan(lesson_id)
     content = _content(lesson)
     from app.curriculum.dispute_credit import course_revision_matches
 
-    revision = _digest(content)
+    revision = lesson_revision(lesson, content)
     revision_matches = (sealed.get('revision') == revision if strict_dispute_revision
                         else course_revision_matches(sealed, lesson, revision))
     if (not _session_type_matches(sealed, lesson) or not revision_matches
@@ -481,7 +523,11 @@ def checked_course_answer(
                                    include_sentence_match=allow_web_course)
     if correction:
         from app.api.quiz_corrections import correction_help
-        feedback['correction_help'] = correction_help(row, question, body['answer'], feedback, level)
+        from app.curriculum.localizations import lesson_locale
+
+        feedback['correction_help'] = correction_help(
+            row, question, body['answer'], feedback, level, locale=lesson_locale(lesson),
+        )
     return lesson, question, body['answer'], feedback, sealed
 
 
@@ -601,9 +647,12 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
 
             edition = edition_for_submission(lesson_id, sealed)
         else:
+            challenge = lesson._native_challenge
+            lesson = session_lesson(lesson, sealed)
+            lesson._native_challenge = challenge
             if sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
                 raise NativeLessonError('lesson_changed', 409)
-            revision = _digest(_content(lesson))
+            revision = lesson_revision(lesson)
             if not course_revision_matches(sealed, lesson, revision):
                 raise NativeLessonError('lesson_changed', 409)
             sealed['revision'] = revision
@@ -706,8 +755,10 @@ def review_native_translation(lesson_id):
     except (BadSignature,SignatureExpired,TypeError): raise NativeLessonError('lesson_changed',409)
     if sealed.get('user') != current_user.id or sealed.get('lesson') != lesson_id:raise NativeLessonError('access_denied',403)
     lesson, _ = _lesson_and_progress(lesson_id)
+    lesson = session_lesson(lesson, sealed)
     _guard_plan(lesson_id)
-    if not _session_type_matches(sealed, lesson) or sealed.get('revision') != _digest(_content(lesson)):raise NativeLessonError('lesson_changed',409)
+    if not _session_type_matches(sealed, lesson) or sealed.get('revision') != lesson_revision(lesson):
+        raise NativeLessonError('lesson_changed', 409)
     from app.curriculum.translation_review import review_item
     result = review_item(lesson,current_user.id,data['index'],data['answer'],data.get('review_token'),data.get('confirm') is True)
     return jsonify(result), 200 if result.get('success') else 400

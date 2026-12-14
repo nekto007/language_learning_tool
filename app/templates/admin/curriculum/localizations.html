@@ -6,6 +6,7 @@
 {% if module %}
   <p><a href="{{ url_for('admin_curriculum.course_localizations') }}">Все модули и языки</a></p>
   <h2>{{ module.level.code }}.{{ '%02d'|format(module.number) }} · {{ module.title }} · {{ language.name }}</h2>
+  {% if language.base_locale %}<p>Основной вариант {{ language.base_locale }}. Пустая правка наследует текст основы.</p>{% endif %}
   {% if not language.enabled %}<p>Язык выключен для учеников.</p>{% endif %}
   {% if document.unavailable_lessons %}
     <p>Выгрузка недоступна для уроков {{ document.unavailable_lessons|join(', ') }}.
@@ -25,7 +26,7 @@
       <input id="translation-file" type="file" name="file" accept=".json,application/json" required>
       <button class="btn btn-primary" type="submit" name="action" value="upload">Загрузить черновик</button>
     </form>
-    {% set status_names = {'missing': 'Нет перевода', 'stale': 'Устарел', 'draft': 'Черновик', 'reviewed': 'Проверен', 'published': 'Опубликован'} %}
+    {% set status_names = {'missing': 'Нет перевода', 'stale': 'Устарел', 'needs_review': 'На проверку', 'draft': 'Черновик', 'reviewed': 'Проверен', 'published': 'Опубликован'} %}
     <table class="table">
       <thead><tr><th>Урок</th><th>Статус</th><th>Переведено</th><th>Действие</th></tr></thead>
       <tbody>
@@ -79,6 +80,21 @@
         {{ 'Выключить' if locale.enabled else 'Включить' }}
       </button>
     </form>
+    {% set family = locale.code.split('-')[0] %}
+    {% if '-' in locale.code %}
+      <form method="post" action="{{ url_for('admin_curriculum.edit_explanation_locale') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="code" value="{{ locale.code }}">
+        <label for="base-{{ locale.code }}">Основной вариант для {{ locale.name }}</label>
+        <select id="base-{{ locale.code }}" name="base_locale">
+          <option value="">Самостоятельный перевод</option>
+          {% for base in locales if base.code != locale.code and base.code.split('-')[0] == family and not base.base_locale %}
+            <option value="{{ base.code }}"{% if locale.base_locale == base.code %} selected{% endif %}>{{ base.name }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-secondary" type="submit" name="action" value="base">Сохранить</button>
+      </form>
+    {% endif %}
   {% endfor %}
   <form method="post" action="{{ url_for('admin_curriculum.edit_explanation_locale') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

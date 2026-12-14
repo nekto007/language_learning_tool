@@ -24,7 +24,7 @@
       {% else %}
       <h1 class="h2 mt-3">Разбор письменной работы</h1>
       <p class="mb-1">{{ result.lesson_title }}</p>
-      <p>{{ states[result.status] }}</p>
+      <p>{{ result.failure_message|default(states[result.status]) }}</p>
       {% if result.review %}
       <article class="card mb-3">
         <div class="card-body">

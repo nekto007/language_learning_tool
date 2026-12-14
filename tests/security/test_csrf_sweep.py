@@ -68,6 +68,8 @@ CSRF_EXEMPT_ALLOWLIST = {
 
     'app.api.native_reader.sync_reader_words': 'JWT-only; cookie authentication rejected',
     'app.api.native_controls.enroll_word': 'JWT-only; cookie authentication rejected',
+    'app.api.native_controls.update_study_settings': 'JWT-only; cookie authentication rejected',
+    'app.api.native_controls.respond_to_english_offer': 'JWT-only; cookie authentication rejected',
     'app.api.native_controls.pause_native': 'JWT-only; cookie authentication rejected',
     'app.api.native_controls.resume_native': 'JWT-only; cookie authentication rejected',
 
@@ -145,6 +147,8 @@ SWEEP_MAY_REACH = {
 
     'app.api.native_reader.sync_reader_words',
     'app.api.native_controls.enroll_word',
+    'app.api.native_controls.update_study_settings',
+    'app.api.native_controls.respond_to_english_offer',
     'app.api.native_controls.pause_native',
     'app.api.native_controls.resume_native',
 

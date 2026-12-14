@@ -110,7 +110,7 @@
   {% if practice_header %}</header>{% endif %}
   {% if reading_preview_endpoint %}<p class="text-secondary small">Предпросмотр ученика. Ответы и результат не сохраняются.</p>{% endif %}
   {% if quiz_family %}
-  {% set quiz_kind = _('Аудирование') if listening_layout else _('Дополнение диалога') if dialogue_layout else _('Порядок слов') if lesson.type == 'ordering_quiz' else _('Перевод на английский') %}
+  {% set quiz_kind = lesson_text(lesson, _('Аудирование'), 'Listening') if listening_layout else lesson_text(lesson, _('Дополнение диалога'), 'Dialogue completion') if dialogue_layout else lesson_text(lesson, _('Порядок слов'), 'Word order') if lesson.type == 'ordering_quiz' else lesson_text(lesson, _('Перевод на английский'), 'Translation into English') %}
   {% set quiz_title = lesson.title.split(':', 1)[1]|trim if lesson.title.startswith(quiz_kind ~ ':') else lesson.title %}
   {% endif %}
   {% if lesson.type == 'translation' %}<p class="lesson-type-translation">{{ _('Перевод') }}</p>{% endif %}
@@ -183,7 +183,7 @@
   {% endwith %}
   <template data-reading-question>
     <header class="reading-question-header">
-      <h2>{{ _('Понимание текста') }}</h2>
+      <h2>{{ lesson_text(lesson, _('Понимание текста'), 'Comprehension') }}</h2>
       <a class="reading-passage__jump" href="#practice-lesson-text">{{ _('К тексту') }}</a>
       <div data-reading-question-position></div>
       {{ lesson_progress('reading-progress-fill', _('Прогресс заданий')) }}
@@ -193,7 +193,7 @@
   <section id="practice-screen" aria-live="polite" aria-atomic="false"{% if reading_passage %} tabindex="-1"{% endif %}><p data-practice-loading>Открываем занятие…</p></section>
   {% if lesson_card_layout and not sentence_layout and not quiz_family and lesson.type not in ('audio_fill_blank', 'translation') %}<p id="practice-draft-note" class="text-secondary small" role="status" hidden></p>{% endif %}
   {% if final_layout or listening_layout or lesson.type in ('audio_fill_blank', 'dictation') %}
-  <template data-quiz-audio>{% call audio_player(none, _('Прослушать запись'), compact=true, loop=lesson.type == 'dictation') %}{% endcall %}</template>
+  <template data-quiz-audio>{% call audio_player(none, lesson_text(lesson, _('Прослушать запись'), 'Listen to the recording'), compact=true, loop=lesson.type == 'dictation') %}{% endcall %}</template>
   {% endif %}
   {% if sentence_layout %}
   <template data-sentence-hint-icon>{% with icon_key='lightbulb', cls='sentence-hint-icon' %}{% include 'components/_path_icon.html' %}{% endwith %}</template>
@@ -235,6 +235,6 @@
 <script src="{{ url_for('static', filename='js/matching-pairs.js', v='20261203-matching-pairs') }}" defer></script>
 <script src="{{ url_for('static', filename='js/final-exam.js', v='20261213-course-audio') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261213-course-audio') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261214-course-lesson-copy') }}" defer></script>
 {% endif %}
 {% endblock %}

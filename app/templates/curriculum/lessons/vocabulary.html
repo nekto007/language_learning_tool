@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% set omit_current_crumb = true %}
-{% set instruction_text = _('Пролистай все карточки и запомни слова') %}
+{% set instruction_text = lesson_text(lesson, _('Пролистай все карточки и запомни слова'), 'Go through all the cards and learn the words') %}
 {% set block_description = _('Изучение новых слов') %}
 {% set starter = lesson.content.get('starter') if lesson.content is mapping else none %}
 {% set previous_data = progress.data if progress and progress.data is mapping else {} %}
@@ -49,7 +49,7 @@
     <div id="vocab-starter-result" hidden role="status" aria-live="polite">
       <h3>{{ starter.builder.result_title }}</h3>
       <p lang="en" id="vocab-starter-speech"></p>
-      <p>{{ _('Произнесите вслух. Затем изучите слова ниже, чтобы увереннее знакомиться.') }}</p>
+      <p>{{ lesson_text(lesson, _('Произнесите вслух. Затем изучите слова ниже, чтобы увереннее знакомиться.'), 'Say it aloud. Then study the words below to introduce yourself with confidence.') }}</p>
     </div>
     {% endif %}
   </details>

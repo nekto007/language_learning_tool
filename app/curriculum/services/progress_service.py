@@ -356,6 +356,9 @@ class ProgressService:
         from sqlalchemy.orm.attributes import flag_modified
 
         from app.curriculum.constants import is_objective_practice
+        from app.curriculum.localizations import lesson_locale
+
+        explanation_locale = lesson_locale(lesson)
         lesson = _lock_lesson_progress_writer(user_id, lesson.id)
         atomic_final = getattr(lesson, 'type', '') == 'final_test'
         if is_objective_practice(lesson) or atomic_final:
@@ -466,6 +469,7 @@ class ProgressService:
                     lesson_progress_id=progress.id,
                 )
                 attempt.answer_keys = answer_keys or None
+                attempt.explanation_locale = explanation_locale
                 attempt.started_at = progress.started_at or now
                 attempt.completed_at = now
                 attempt.score = score

@@ -217,13 +217,16 @@ def _question_evidence(lesson: "Lessons", question: dict) -> tuple[dict, dict]:
 
 def _question_revision(lesson: "Lessons", row: dict, context: dict) -> str:
     from app.api.native_lessons import _content
+    from app.curriculum.localizations import lesson_locale
 
     content = _content(lesson)
+    locale = lesson_locale(lesson)
     inherited_audio = None
     if not any(row.get(field) for field in ("audio", "audio_url", "audio_clip_url")):
         inherited_audio = content.get("audio_url") or content.get("audio")
     return _hash({
         "lesson_type": lesson.type, "row": row, "context": context, "inherited_audio": inherited_audio,
+        **({"explanation_locale": locale} if locale != 'ru' else {}),
     })
 
 
@@ -265,7 +268,7 @@ def current_dispute_row(dispute: AnswerDispute, lesson: "Lessons") -> dict | Non
 
 def translation_quiz_additive_edit(dispute: AnswerDispute, lesson: "Lessons") -> tuple[dict, str, str] | None:
     """Reconstruct the original lesson digest for a manual add over compatible changes."""
-    from app.api.native_lessons import _content, _digest
+    from app.api.native_lessons import _content, lesson_revision
 
     if lesson.type != 'translation_quiz' or not isinstance(dispute.evidence, dict):
         return None
@@ -296,7 +299,7 @@ def translation_quiz_additive_edit(dispute: AnswerDispute, lesson: "Lessons") ->
     field = _source_rows_field(lesson, content)
     rows = list(content[field])
     rows[int(dispute.question_id)] = original
-    return row, _digest({**content, field: rows}), _question_revision(lesson, row, context)
+    return row, lesson_revision(lesson, {**content, field: rows}), _question_revision(lesson, row, context)
 
 
 def course_answer_hash(question: dict, answer: str) -> str:
@@ -322,14 +325,18 @@ def record_rejected_answer(
 
 
 def _course_rejection(lesson: "Lessons", question: dict, answer: str) -> dict:
+    from app.curriculum.localizations import lesson_locale
+
     row, context = _question_evidence(lesson, question)
+    locale = lesson_locale(lesson)
     return {
         "lesson_id": lesson.id,
         "question_id": question["id"],
         "question_revision": _question_revision(lesson, row, context),
         "grader_version": GRADER_VERSION,
         "normalized_answer_hash": course_answer_hash(question, answer),
-        "evidence": {"row": row, "answer": answer, "question": context},
+        "evidence": {"row": row, "answer": answer, "question": context,
+                     **({"explanation_locale": locale} if locale != 'ru' else {})},
     }
 
 
@@ -401,6 +408,8 @@ def keeps_applied_course_decisions(lesson: "Lessons", content: dict) -> bool:
     for case in cases:
         review = case.review if isinstance(case.review, dict) else {}
         evidence = case.evidence if isinstance(case.evidence, dict) else {}
+        evidence = review.get('canonical_source') or evidence
+        revision = evidence.get('revision', case.question_revision)
         patch, original, original_context = review.get('patch'), evidence.get('row'), evidence.get('question')
         if (review.get('label') not in ('valid_variant', 'wrong_key')
                 or type(review.get('decided_by_user_id', review.get('decided_by'))) is not int
@@ -414,8 +423,8 @@ def keeps_applied_course_decisions(lesson: "Lessons", content: dict) -> bool:
         row, context, _ = previous
         after, next_context, _ = updated
         if (context != original_context or context != next_context
-                or _question_revision(lesson, original, context) != case.question_revision
-                or _question_revision(proposed, original, next_context) != case.question_revision
+                or _question_revision(lesson, original, context) != revision
+                or _question_revision(proposed, original, next_context) != revision
                 or any(row.get(key) != value for key, value in original.items()
                        if key not in patch.keys() | set(ALIAS_FIELDS) | neutral)
                 or {key: value for key, value in row.items() if key not in neutral}
@@ -466,9 +475,10 @@ def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
                 continue
         except (KeyError, TypeError, ValueError):
             continue
-        source_revisions = {dispute.question_revision}
+        canonical_source = review.get('canonical_source')
+        source_revisions = {canonical_source['revision'] if canonical_source else dispute.question_revision}
         legacy_source = None
-        if lesson.type == 'translation_quiz':
+        if lesson.type == 'translation_quiz' and not canonical_source:
             current_source = review.get('translation_quiz_source_revision')
             if not isinstance(current_source, str):
                 current_source = review.get('explanation_source_revision')

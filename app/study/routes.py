@@ -339,6 +339,17 @@ def settings() -> str | Response:
     from app.auth.routes import TIMEZONE_CHOICES
     from app.daily_plan.tier import difficulty_for_pace, pace_for_user
     from app.modules.service import ModuleService
+    from app.curriculum.explanation_settings import locale_choices, set_locale
+
+    if request.method == 'POST' and 'explanation_locale' in request.form:
+        try:
+            set_locale(current_user.id, request.form['explanation_locale'])
+            db.session.commit()
+        except ValueError as error:
+            db.session.rollback()
+            return str(error), 400
+        flash(_('Настройки сохранены.'), 'success')
+        return redirect(url_for('study.settings'))
 
     has_study = ModuleService.is_module_enabled_for_user(current_user.id, 'study')
     if request.method == 'POST' and not has_study:
@@ -359,7 +370,7 @@ def settings() -> str | Response:
             form.lessons_per_day.data = str(pace_for_user(current_user.id, db))
     bot_username = current_app.config.get('TELEGRAM_BOT_USERNAME', 'llt_englishbot')
     return render_template('study/settings.html', form=form, timezone_choices=TIMEZONE_CHOICES,
-                           telegram_bot_username=bot_username)
+                           telegram_bot_username=bot_username, explanation_locales=locale_choices())
 
 
 def _get_custom_list_word_ids(list_id: int, user_id: int):

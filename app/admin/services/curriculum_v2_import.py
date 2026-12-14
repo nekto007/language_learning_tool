@@ -157,8 +157,11 @@ def bind_published_v2_source(data):
 
     changed = []
     for number, lesson in live.items():
-        if not lesson.source_revision or lesson.source_revision != source_revision(lesson):
-            set_source_bindings(lesson, authored[number][3])
+        source = authored[number][3]
+        bindings = lesson.content_keys or {}
+        if (not lesson.source_revision or lesson.source_revision != source_revision(lesson)
+                or bindings.get('choices') != source.choices or bindings.get('selections') != source.selections):
+            set_source_bindings(lesson, source)
             # Keep the lesson's editorial timestamp during a metadata backfill.
             flag_modified(lesson, 'updated_at')
             changed.append(lesson.id)

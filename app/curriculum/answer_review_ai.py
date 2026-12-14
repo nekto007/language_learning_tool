@@ -34,9 +34,15 @@ class ReviewServiceError(Exception):
     """Safe error text for the scheduler log (contains no payload or credentials)."""
 
 
-def classify(evidence: dict, *, key: str, model: str) -> dict[str, Any]:
+def classify(evidence: dict, *, key: str, model: str, locale: str = 'ru') -> dict[str, Any]:
+    instructions = INSTRUCTIONS
+    if locale == 'en':
+        instructions = INSTRUCTIONS.replace('по-русски', 'на простом английском') + (
+            '\nWrite the reason in simple English. Quote the learner’s error verbatim '
+            'and keep the correction in English.'
+        )
     request_body = {
-        'model': model, 'store': False, 'instructions': INSTRUCTIONS,
+        'model': model, 'store': False, 'instructions': instructions,
         'input': json.dumps(evidence, ensure_ascii=False), 'max_output_tokens': 1600,
         'text': {'format': {'type': 'json_schema', 'name': 'answer_review',
                             'strict': True, 'schema': SCHEMA}},

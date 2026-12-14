@@ -1,6 +1,6 @@
 {% extends "lesson_base_template.html" %}
 
-{% set instruction_text = _('Соедини английскую фразу с переводом. Такие готовые сочетания помогают говорить естественнее.') %}
+{% set instruction_text = lesson_text(lesson, _('Соедини английскую фразу с переводом. Такие готовые сочетания помогают говорить естественнее.'), 'Match each English phrase with its meaning. These expressions help you speak more naturally.') %}
 {% set block_description = _('Практика устойчивых словосочетаний') %}
 
 {% block extra_css %}
@@ -27,7 +27,7 @@
 
   <div class="lesson-shell__instruction" role="note">
     <i class="fas fa-link" aria-hidden="true"></i>
-    {{ _('Нажми на фразу и её перевод — пара проверится сразу. Иконка 🔊 проиграет фразу.') }}
+    {{ lesson_text(lesson, _('Нажми на фразу и её перевод — пара проверится сразу. Иконка 🔊 проиграет фразу.'), 'Tap a phrase and its meaning to check the match. Tap 🔊 to hear the phrase.') }}
   </div>
 
   <div class="cm-completed-banner" id="cm-completed-banner" hidden>

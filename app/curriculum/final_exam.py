@@ -130,13 +130,15 @@ def _live_dispute_revisions(lesson: Lessons, ids: set[str]) -> dict[str, str]:
 
 def _core_receipt_payload(receipt: FinalExamReceipt) -> dict:
     from app.curriculum.answer_disputes import AnswerDispute
+    from app.curriculum.localizations import pinned_lesson
 
     ids = {item['_case_id'] for item in receipt.review if item.get('_case_id')}
     states = {case.id: _dispute_status(case)
               for case in AnswerDispute.query.filter(AnswerDispute.id.in_(ids)).all()} if ids else {}
-    current_revisions = _live_dispute_revisions(receipt.attempt.lesson, {
+    lesson = pinned_lesson(receipt.attempt.lesson, {'explanation_locale': receipt.attempt.explanation_locale})
+    current_revisions = _live_dispute_revisions(lesson, {
         item['id'] for item in receipt.review if item.get('dispute_available') and item.get('_row_revision')
-    })
+    }) if lesson is not None else {}
     feedback = [
         {**{key: value for key, value in item.items() if not key.startswith('_')},
          'dispute_available': bool(item.get('dispute_available') and item.get('_row_revision')
@@ -148,16 +150,27 @@ def _core_receipt_payload(receipt: FinalExamReceipt) -> dict:
 
 
 def receipt_payload(receipt: FinalExamReceipt) -> dict:
+    from flask import url_for
+    from app.curriculum.explanation_settings import english_offer
     from app.curriculum.final_exam_navigation import navigation
     from app.curriculum.models import LessonFeedback
 
     rating = LessonFeedback.query.filter_by(user_id=receipt.attempt.user_id,
                                            lesson_id=receipt.attempt.lesson_id).one_or_none()
     next_module = module_navigation(receipt.attempt.lesson)
+    module = receipt.attempt.lesson.module
+    offer = english_offer(current_user, module, passed_final=True) if (
+        receipt.attempt.passed and module.level.code == 'A2'
+    ) else {}
+    if offer:
+        offer['english_explanation_offer_url'] = url_for(
+            'learn.respond_to_english_offer', module_id=offer['english_explanation_offer_module_id'],
+        )
     return {**_core_receipt_payload(receipt),
             'navigation': navigation(receipt.attempt.lesson, bool(receipt.attempt.passed), next_module),
             'reaction': 'up' if rating and rating.rating == 5 else 'down' if rating and rating.rating == 1 else None,
-            'next_module': next_module, **limit_state(receipt.attempt.lesson_id)}
+            'next_module': next_module, **limit_state(receipt.attempt.lesson_id),
+            **offer}
 
 
 def receipt_history(lesson_id: int) -> Response:
@@ -280,10 +293,13 @@ def _translation_language(text: str) -> str | None:
 
 
 def add_exam_document(lesson: Lessons, payload: dict, questions: list[dict]) -> None:
+    from app.curriculum.localizations import lesson_locale
+
     public = public_questions(lesson.id, questions)
+    locale = lesson_locale(lesson)
     payload.update(questions=public, theory=[], exam={
         'version': VERSION, 'question_count': len(questions), 'passing_score': payload['passing_score'],
-        'draft_revision': _digest(public),
+        'draft_revision': _digest(public if locale == 'ru' else [locale, public]),
         'module': {'id': lesson.module_id, 'number': lesson.module.number,
                    'title': plain(lesson.module.title), 'level': lesson.module.level.code},
         'has_attempts': has_attempts(lesson.id), **limit_state(lesson.id),
@@ -292,12 +308,12 @@ def add_exam_document(lesson: Lessons, payload: dict, questions: list[dict]) -> 
 
 def _pin_edition(lesson: Lessons, sealed: dict) -> dict:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
-    from app.api.native_lessons import _content, project_course_document, project_questions
+    from app.api.native_lessons import _content, lesson_revision, project_course_document, project_questions
     from app.curriculum.answer_disputes import _question_evidence, _question_revision
     from app.curriculum.answer_keys import keyed_content
 
     content = _content(lesson)
-    if sealed.get('revision') != _digest(content) or sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
+    if sealed.get('revision') != lesson_revision(lesson, content) or sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
         raise NativeLessonError('edition_unavailable', 409)
     questions = project_questions(lesson)
     rows = authored_rows(lesson, keyed_content(lesson, content))
@@ -392,6 +408,13 @@ def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) ->
     if edition is None and start and not sealed.pop('start_expired', False):
         if sealed.get('edition'):
             raise NativeLessonError('edition_unavailable', 409)
+        from app.curriculum.localizations import pinned_lesson
+
+        challenge = lesson._native_challenge
+        lesson = pinned_lesson(lesson, sealed)
+        if lesson is None:
+            raise NativeLessonError('edition_unavailable', 409)
+        lesson._native_challenge = challenge
         now = datetime.now(UTC)
         FinalExamSession.query.filter(
             FinalExamSession.user_id == current_user.id, FinalExamSession.expires_at <= now,
@@ -421,12 +444,14 @@ def web_translation_instructions(lesson: Lessons, questions: list[dict], *, rows
     """Adjust the web display after the canonical document has been signed."""
     from app.api.native_lessons import _content
     from app.curriculum.grading import _quiz_text_candidates
+    from app.curriculum.localizations import lesson_text
 
     if rows is None:
         rows = authored_rows(lesson, _content(lesson))
     for row, question in zip(rows, questions, strict=True):
         if (row.get('type') != 'translation' or question['input'] != 'text'
-                or question['instruction'] != 'Введи ответ' or plain(row.get('instruction'))):
+                or question['instruction'] != lesson_text(lesson, 'Введи ответ', 'Enter your answer')
+                or plain(row.get('instruction'))):
             continue
         prompt = question['prompt']
         prefix = _TRANSLATION_PREFIX.match(prompt)
@@ -442,9 +467,9 @@ def web_translation_instructions(lesson: Lessons, questions: list[dict], *, rows
         targets = {_translation_language(plain(candidate)) for candidate in _quiz_text_candidates(row, correct)
                    if isinstance(candidate, str) and candidate.strip()}
         if source == 'ru' and targets == {'en'}:
-            question['instruction'] = 'Переведите на английский'
+            question['instruction'] = lesson_text(lesson, 'Переведите на английский', 'Translate into English')
         elif source == 'en' and targets == {'ru'}:
-            question['instruction'] = 'Переведите на русский'
+            question['instruction'] = lesson_text(lesson, 'Переведите на русский', 'Translate into Russian')
 
 
 def eligible_row(row: dict) -> bool:
@@ -549,6 +574,7 @@ def report_variant(lesson_id: int, receipt_id: str, body: object) -> dict:
     from app.curriculum.answer_disputes import (
         AnswerDispute, AnswerDisputeReport, DISPUTE_IDENTITY, _attribute_report, _course_rejection, _record_case,
     )
+    from app.curriculum.localizations import pinned_lesson
 
     if not isinstance(body, dict) or set(body) != {'question_id'} or not isinstance(body['question_id'], str):
         raise NativeLessonError('invalid_input')
@@ -561,7 +587,11 @@ def report_variant(lesson_id: int, receipt_id: str, body: object) -> dict:
             return {'success': True, 'status': _dispute_status(case), 'attempt_id': receipt.id, 'question_id': qid}
     if not recorded or not recorded.get('dispute_available'):
         raise NativeLessonError('invalid_input')
-    lesson = db.session.get(Lessons, lesson_id)
+    lesson = pinned_lesson(db.session.get(Lessons, lesson_id), {
+        'explanation_locale': receipt.attempt.explanation_locale,
+    })
+    if lesson is None:
+        raise NativeLessonError('lesson_changed', 409)
     question = next((item for item in project_questions(lesson) if item['id'] == qid), None)
     if question is None:
         raise NativeLessonError('lesson_changed', 409)

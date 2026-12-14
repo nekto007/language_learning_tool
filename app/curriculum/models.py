@@ -415,6 +415,8 @@ class ExplanationLocale(db.Model):
     code = Column(String(24), primary_key=True)
     name = Column(String(100), nullable=False)
     enabled = Column(Boolean, nullable=False, default=False, server_default='false')
+    base_locale = Column(String(24), ForeignKey('explanation_locales.code'))
+    fallback_locale = Column(String(24), ForeignKey('explanation_locales.code'))
 
     __table_args__ = (CheckConstraint("code <> 'ru' OR enabled", name='ck_explanation_base_enabled'),)
 
@@ -428,6 +430,8 @@ class LessonLocalization(db.Model):
     translation_version = Column(Integer, nullable=False, server_default='1')
     status = Column(String(12), nullable=False, default='draft', server_default='draft')
     translations = Column(JSON, nullable=False)
+    base_locale = Column(String(24), ForeignKey('explanation_locales.code'))
+    base_translation_version = Column(Integer)
     created_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
     updated_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'))
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

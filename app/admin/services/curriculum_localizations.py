@@ -2,14 +2,15 @@
 
 from datetime import UTC, datetime
 
-from app.curriculum.localizations import source_revision, source_rows, translations_match
-from app.curriculum.models import LessonLocalization
+from app.curriculum.localizations import published_translation, source_revision, source_rows, translations_match
+from app.curriculum.models import ExplanationLocale, LessonLocalization
 from app.utils.db import db
 
 FORMAT = 'curriculum-v2-localization-v2'
 
 
 def module_translation(module, lessons, locale):
+    base_locale = db.session.get(ExplanationLocale, locale).base_locale
     localizations = {item.lesson_id: item for item in LessonLocalization.query.populate_existing().filter(
         LessonLocalization.lesson_id.in_([lesson.id for lesson in lessons]),
         LessonLocalization.locale == locale,
@@ -24,19 +25,29 @@ def module_translation(module, lessons, locale):
         translation = localizations.get(lesson.id)
         stale = translation is not None and translation.source_revision != lesson.source_revision
         values = translation.translations if translation is not None else {}
+        base = published_translation(lesson, base_locale, rows) if base_locale else None
+        base_version = base.translation_version if base is not None else None
+        needs_review = translation is not None and (
+            translation.base_locale != base_locale or translation.base_translation_version != base_version
+            or (base_locale and base is None)
+        )
         entries.append({
             'lesson_id': lesson.id, 'title': lesson.title, 'source_revision': lesson.source_revision,
             'translation_version': translation.translation_version if translation is not None else 0,
-            'status': 'stale' if stale else translation.status if translation is not None else 'missing',
+            'status': ('stale' if stale else 'needs_review' if needs_review
+                       else translation.status if translation is not None else 'missing'),
+            **({'base_translation_version': base_version} if base_locale else {}),
             'fields': [
                 {name: row[name] for name in ('key', 'field', 'class', 'source')}
                 | {'translation': None if stale else values.get(row['key'], {}).get(row['field'])}
                 | ({'previous_translation': values.get(row['key'], {}).get(row['field'])} if stale else {})
+                | ({'base_translation': base.translations[row['key']][row['field']] if base is not None else None}
+                   if base_locale else {})
                 for row in rows
             ],
         })
     return {'format': FORMAT, 'module_id': module.id, 'locale': locale, 'lessons': entries,
-            'unavailable_lessons': unavailable}
+            'unavailable_lessons': unavailable, **({'base_locale': base_locale} if base_locale else {})}
 
 
 def prepare_translation_upload(document, expected):
@@ -54,6 +65,9 @@ def prepare_translation_upload(document, expected):
     if not isinstance(document, dict) or any(document.get(key) != expected[key]
                                                for key in ('format', 'module_id', 'locale')):
         raise ValueError('Файл содержит другой формат, модуль или язык. Выгрузите новый файл.')
+    base_locale = expected.get('base_locale')
+    if document.get('base_locale') != base_locale:
+        raise ValueError('Изменился основной вариант языка. Выгрузите новый файл.')
     incoming = index(document.get('lessons'), ('lesson_id',))
     reference = index(expected['lessons'], ('lesson_id',))
     if incoming.keys() != reference.keys():
@@ -67,6 +81,10 @@ def prepare_translation_upload(document, expected):
             reasons.append('изменилась ревизия исходника')
         if type(version) is not int or version != current['translation_version']:
             reasons.append('изменилась версия перевода')
+        base_version = received.get('base_translation_version')
+        if base_locale and (base_version is not None and type(base_version) is not int
+                            or base_version != current['base_translation_version']):
+            reasons.append('изменилась версия основного перевода')
         if reasons:
             stale_lessons.append(f"№{current['lesson_id']} «{current['title']}» ({', '.join(reasons)})")
     if stale_lessons:
@@ -79,7 +97,7 @@ def prepare_translation_upload(document, expected):
         revision = current['source_revision']
         rows = index(received.get('fields'), ('key', 'field'))
         reference_fields = index(current['fields'], ('key', 'field'))
-        if rows.keys() != reference_fields.keys():
+        if rows.keys() - reference_fields.keys() or (not base_locale and rows.keys() != reference_fields.keys()):
             extra = sorted(rows.keys() - reference_fields.keys(), key=str)
             missing = sorted(reference_fields.keys() - rows.keys(), key=str)
             raise ValueError(f'Урок {lesson_id}: лишние ключи {extra[:3]}, отсутствующие ключи {missing[:3]}.')
@@ -88,33 +106,41 @@ def prepare_translation_upload(document, expected):
             source = reference_fields[(row_key, field)]
             if any(row.get(name) != source[name] for name in ('source', 'class')):
                 raise ValueError(f'Урок {lesson_id}: изменён исходник {row_key}.{field}.')
+            if base_locale and row.get('base_translation') != source['base_translation']:
+                raise ValueError(f'Урок {lesson_id}: изменён текст основы {row_key}.{field}.')
             if 'translation' not in row:
                 raise ValueError(f'Урок {lesson_id}: отсутствует поле translation у {row_key}.{field}.')
             text = row['translation']
             if text is not None and not isinstance(text, str):
                 raise ValueError(f'Урок {lesson_id}: требуется текст перевода {row_key}.{field}.')
-            if text and text.strip():
+            if text and text.strip() and (not base_locale or text != source['base_translation']):
+                if base_locale and current['base_translation_version'] is None:
+                    raise ValueError(f'Урок {lesson_id}: сначала опубликуйте основной перевод.')
                 values.setdefault(row_key, {})[field] = text
-        prepared.append((lesson_id, revision, values))
+        if not base_locale or current['base_translation_version'] is not None:
+            prepared.append((lesson_id, revision, values, base_locale, current.get('base_translation_version')))
     return prepared
 
 
 def save_translation_drafts(locale, prepared, admin_id):
     changed = []
     now = datetime.now(UTC)
-    for lesson_id, revision, values in prepared:
+    for lesson_id, revision, values, base_locale, base_version in prepared:
         item = db.session.get(LessonLocalization, (lesson_id, locale))
         if item is None:
             if not values:
                 continue
             item = LessonLocalization(lesson_id=lesson_id, locale=locale, created_by=admin_id)
             db.session.add(item)
-        elif item.source_revision == revision and item.translations == values:
+        elif (item.source_revision == revision and item.translations == values
+              and item.base_locale == base_locale and item.base_translation_version == base_version):
             continue
-        elif item.source_revision != revision and not values:
+        elif not base_locale and item.source_revision != revision and not values:
             continue
         item.source_revision = revision
         item.translations = values
+        item.base_locale = base_locale
+        item.base_translation_version = base_version
         item.status = 'draft'
         item.updated_by, item.updated_at = admin_id, now
         item.reviewed_by = item.reviewed_at = item.published_by = item.published_at = None
@@ -128,17 +154,25 @@ def set_translation_status(lesson, locale, revision, translation_version, status
         raise ValueError('Черновик отсутствует или устарел. Загрузите перевод текущей ревизии.')
     if translation_version != item.translation_version:
         raise ValueError('Версия перевода изменилась. Обновите страницу и проверьте текущий текст.')
+    rows = source_rows(lesson)
+    if rows is None or revision != source_revision(lesson, rows=rows):
+        raise ValueError('Исходник урока изменился. Обновите страницу.')
+    language = db.session.get(ExplanationLocale, locale)
+    if language.base_locale:
+        base = published_translation(lesson, language.base_locale, rows)
+        if (base is None or item.base_locale != language.base_locale
+                or item.base_translation_version != base.translation_version):
+            raise ValueError('Основной перевод изменился или недоступен. Загрузите правки для текущей версии.')
+    elif item.base_locale:
+        raise ValueError('Загрузите полный перевод для этого языка.')
+    if not translations_match(rows, item.translations, complete=not language.base_locale):
+        raise ValueError('Проверьте ключи и заполненность полей перевода.')
     if item.status == status:
         return False
     if status == 'reviewed' and item.status != 'draft':
         raise ValueError('Проверить можно только черновик.')
     if status == 'published' and item.status != 'reviewed':
         raise ValueError('Перед публикацией отметьте перевод проверенным.')
-    rows = source_rows(lesson)
-    if rows is None or revision != source_revision(lesson, rows=rows):
-        raise ValueError('Исходник урока изменился. Обновите страницу.')
-    if not translations_match(rows, item.translations, complete=True):
-        raise ValueError('Заполните все поля перевода.')
     now = datetime.now(UTC)
     item.status = status
     item.updated_by, item.updated_at = admin_id, now
