@@ -27,7 +27,7 @@ from app.daily_plan.items.curriculum import (
     get_curriculum_lessons_completed_today,
     has_completed_history,
 )
-from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+from app.curriculum.explanation_settings import user_locale
 from app.daily_plan.items.error_review import build_optional_error_review_item
 from app.daily_plan.items.grammar_review import build_grammar_review_item
 from app.daily_plan.items.phrase_review import build_phrase_review_item
@@ -524,6 +524,7 @@ def get_daily_plan(
         get_plan_intensity,
     )
     from app.daily_plan.linear.progression import (
+        find_locale_gap,
         find_next_lesson_state,
         get_user_level_progress,
     )
@@ -554,13 +555,22 @@ def get_daily_plan(
         and has_completed_history(user_id, session)
     )
     spine_blocked = next_lesson is None and blocking_module_id is not None
+    locale_gap = find_locale_gap(user_id, session) if spine_blocked and not russian else None
     blocked_module: Optional[dict[str, Any]] = None
     if spine_blocked:
         logger.warning(
             "unified_plan_assemble user=%s spine blocked by module=%s — not graduated",
             user_id, blocking_module_id,
         )
-        blocked_module = _describe_blocking_module(user_id, session, blocking_module_id)
+        if locale_gap:
+            from app.curriculum.learner_messages import level_unavailable_message
+
+            blocked_module = {
+                'module_id': locale_gap.module_id, 'module_number': locale_gap.module_number,
+                'level_code': locale_gap.level, 'locale_message': level_unavailable_message(locale),
+            }
+        else:
+            blocked_module = _describe_blocking_module(user_id, session, blocking_module_id)
 
     required_self_healed = False
     if graduated:
@@ -706,6 +716,7 @@ def get_daily_plan(
         'has_more_optional': has_more_optional,
         'graduated': graduated,
         'blocked_module': blocked_module,
+        **({'locale_gap': locale_gap.api_payload()} if locale_gap else {}),
         'required_self_healed': required_self_healed,
     }
 
@@ -730,17 +741,6 @@ def _describe_blocking_module(
     module = db.session.get(Module, module_id)
     if module is None:
         return None
-
-    locale = user_locale(user_id, db)
-    if locale != 'ru' and module.level is not None and any(
-        not spine_lesson_available(lesson, locale) for lesson in module.lessons
-    ):
-        from app.curriculum.learner_messages import level_unavailable_message
-
-        return {
-            'module_id': module.id, 'module_number': module.number, 'level_code': module.level.code,
-            'locale_message': level_unavailable_message(locale),
-        }
 
     try:
         route = CourseProgression(user_id, db)

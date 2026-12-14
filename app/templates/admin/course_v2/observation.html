@@ -10,6 +10,22 @@
 
 {% block workspace_content %}
 <h2 class="h4 mb-3">Наблюдение</h2>
+<section class="mb-4" aria-labelledby="translation-interest-title">
+    <h3 class="h5" id="translation-interest-title">Ждут перевода</h3>
+    <p class="small text-muted">Число учеников, попросивших сообщить о готовности перевода, за всё время.</p>
+    {% if translation_interest %}
+    <div class="table-responsive">
+        <table class="table">
+            <thead><tr><th scope="col">Язык</th><th scope="col">Уровень</th><th scope="col">Учеников</th></tr></thead>
+            <tbody>
+                {% for code, level_code, count in translation_interest %}
+                <tr><th scope="row">{{ locales.get(code, code) }} ({{ code }})</th><td>{{ level_code }}</td><td>{{ count }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p>Пока никто не подписался.</p>{% endif %}
+</section>
 {% if not level %}
     <p>Данные появятся после публикации первого уровня v2.</p>
 {% else %}

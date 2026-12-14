@@ -899,3 +899,16 @@ msgstr "ejercicios agregados"
 msgid "🎉 Отлично! Все ответы правильные!"
 msgstr "🎉 ¡Genial! Acertaste todas las preguntas."
 
+#: app/templates/components/_locale_gap_message.html:3
+#, python-format
+msgid "Поздравляем, %(completed_level)s пройден! Уровень %(level)s на %(language)s скоро появится."
+msgstr "¡Felicitaciones, completaste el nivel %(completed_level)s! El nivel %(level)s estará disponible pronto en %(language)s."
+
+#: app/templates/components/_locale_gap_message.html:5
+#, python-format
+msgid "Поздравляем, ты прошёл все доступные уроки! Уровень %(level)s на %(language)s скоро появится."
+msgstr "¡Felicitaciones, completaste todas las lecciones disponibles! El nivel %(level)s estará disponible pronto en %(language)s."
+
+#: app/templates/partials/unified_daily_plan.html:260
+msgid "Мы напишем тебе на почту."
+msgstr "Te avisaremos por correo."

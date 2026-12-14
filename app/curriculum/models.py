@@ -421,6 +421,21 @@ class ExplanationLocale(db.Model):
     __table_args__ = (CheckConstraint("code <> 'ru' OR enabled", name='ck_explanation_base_enabled'),)
 
 
+class LevelTranslationInterest(db.Model):
+    __tablename__ = 'level_translation_interest'
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    locale = Column(String(24), ForeignKey('explanation_locales.code'), primary_key=True)
+    level_code = Column(String(10), primary_key=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    @classmethod
+    def subscribe(cls, user_id: int, locale: str, level_code: str) -> None:
+        insert = sqlite_insert if db.session.get_bind().dialect.name == 'sqlite' else pg_insert
+        db.session.execute(insert(cls).values(user_id=user_id, locale=locale, level_code=level_code)
+                           .on_conflict_do_nothing(index_elements=[cls.user_id, cls.locale, cls.level_code]))
+
+
 class LessonLocalization(db.Model):
     __tablename__ = 'lesson_localizations'
 

@@ -11,9 +11,11 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from sqlalchemy import case, func, tuple_
+from sqlalchemy.orm import joinedload
 
 from app.curriculum.explanation_settings import issued_plan_lesson_id, spine_lesson_available, user_locale
-from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+from app.curriculum.localizations import BASE_LOCALE
+from app.curriculum.models import CEFRLevel, LessonAttempt, LessonLocalization, LessonProgress, Lessons, Module
 from app.curriculum.progression import CourseProgression, module_position, spine_position, user_course_floor
 
 logger = logging.getLogger(__name__)
@@ -26,6 +28,24 @@ class LevelProgress:
     level: str
     percent: int
     lessons_remaining_in_level: int
+
+
+@dataclass(frozen=True)
+class LocaleGap:
+    level: str
+    module_id: int
+    module_number: int
+    locale: str
+    completed_translated: bool
+    completed_level: str | None
+    can_return_to_russian: bool
+
+    def api_payload(self) -> dict[str, str | bool]:
+        return {
+            'level': self.level, 'locale': self.locale,
+            'completed_translated': self.completed_translated,
+            'can_return_to_russian': self.can_return_to_russian,
+        }
 
 
 def _user_min_level_order(user_id: int, db: Any) -> int:
@@ -63,14 +83,20 @@ def find_next_lesson_state(
     lessons already represented elsewhere in the current chain.
 
     The second element separates the two ways of arriving at ``None``: the
-    learner finished everything (None), or an unsatisfied prerequisite hid the
-    remainder of the spine (the id of the first module that blocked). Callers
-    must not read a blocked spine as graduation.
+    learner finished everything (None), or a prerequisite or missing
+    translation blocked the spine (the id of the blocking module).
 
     Result is memoized per request keyed on (user_id, exclude_lesson_ids)
     because dashboard / plan assembly calls this 8+ times with the same
     args and each call is a full lessons-table scan (~130ms).
     """
+    lesson, module_id, _translation_block = _find_next_lesson(user_id, db, exclude_lesson_ids)
+    return lesson, module_id
+
+
+def _find_next_lesson(
+    user_id: int, db: Any, exclude_lesson_ids: set[int] | None = None,
+) -> tuple[Lessons | None, int | None, Module | None]:
     from app.utils.request_cache import _get_cache
 
     locale = user_locale(user_id, db)
@@ -146,9 +172,17 @@ def find_next_lesson_state(
         if not spine_lesson_available(lesson, locale):
             # An incomplete translation is a boundary on the course spine.
             # Skipping to another CEFR level would jump over required lessons.
+            if blocking_module_id is None:
+                preceding = route.first_unfinished_v2
+                if preceding is not None and module_position(preceding) < module_position(module):
+                    blocking_module_id = preceding.id
+                elif route.blockers(module):
+                    blocking_module_id = module_id
+            result = ((None, module_id, module) if blocking_module_id is None
+                      else (None, blocking_module_id, None))
             if cache is not None and cache_key is not None:
-                cache[cache_key] = (None, module_id)
-            return None, module_id
+                cache[cache_key] = result
+            return result
 
         if level_id in blocked_level_ids:
             continue
@@ -178,8 +212,8 @@ def find_next_lesson_state(
             user_id, lesson.id, lesson.type, module.number, level_code,
         )
         if cache is not None and cache_key is not None:
-            cache[cache_key] = (lesson, None)
-        return lesson, None
+            cache[cache_key] = (lesson, None, None)
+        return lesson, None, None
     if blocking_module_id is None and route.first_unfinished_v2 is not None:
         blocking_module_id = route.first_unfinished_v2.id
     if blocking_module_id is not None:
@@ -192,8 +226,75 @@ def find_next_lesson_state(
             "linear_progression user=%s no_eligible_lesson min_order=%s", user_id, route.floor.level_order,
         )
     if cache is not None and cache_key is not None:
-        cache[cache_key] = (None, blocking_module_id)
-    return None, blocking_module_id
+        cache[cache_key] = (None, blocking_module_id, None)
+    return None, blocking_module_id, None
+
+
+def find_locale_gap(user_id: int, db: Any) -> LocaleGap | None:
+    """Describe a translation boundary using the profile language, including on native requests."""
+    from app.utils.request_cache import _get_cache
+
+    locale = user_locale(user_id, db)
+    if locale == BASE_LOCALE:
+        return None
+    _, _, module = _find_next_lesson(user_id, db)
+    if module is None:
+        return None
+
+    cache = _get_cache()
+    key = ('find_locale_gap', user_id, locale, module.id)
+    if cache is not None and key in cache:
+        return cache[key]
+
+    # Include lessons below the placement floor. A placement or a transfer
+    # exemption does not count as having finished the translated material.
+    level_order = func.coalesce(CEFRLevel.order, 0)
+    lessons = (
+        db.session.query(Lessons, LessonProgress.id)
+        .join(Module).join(CEFRLevel)
+        .outerjoin(LessonProgress, (LessonProgress.lesson_id == Lessons.id)
+                   & (LessonProgress.user_id == user_id) & (LessonProgress.status == 'completed'))
+        .filter(Module.is_published, level_order <= (module.level.order or 0))
+        .options(joinedload(Lessons.module).joinedload(Module.level))
+        .order_by(level_order, CEFRLevel.id)
+    )
+    full_levels: dict[str, bool] = {}
+    has_translated = False
+    has_unfinished = False
+    for lesson, completed_id in lessons:
+        available = spine_lesson_available(lesson, locale)
+        completed = completed_id is not None
+        has_translated |= available
+        has_unfinished |= available and not completed
+        level = lesson.module.level.code
+        full_levels[level] = full_levels.get(level, True) and available and completed
+
+    completed_translated = has_translated and not has_unfinished
+    completed_level = next((level for level in reversed(full_levels) if full_levels[level]), None)
+    gap = LocaleGap(
+        module.level.code, module.id, module.number, locale, completed_translated, completed_level,
+        not completed_translated and _has_russian_history(user_id, db, module),
+    )
+    if cache is not None:
+        cache[key] = gap
+    return gap
+
+
+def _has_russian_history(user_id: int, db: Any, module: Module) -> bool:
+    attempts = db.session.query(LessonAttempt.id).filter_by(user_id=user_id)
+    if attempts.filter_by(explanation_locale=BASE_LOCALE).first() is not None:
+        return True
+    # Ungraded legacy lessons may only have a progress row. Use that evidence
+    # beyond the translated course where there is no record of localized work.
+    return db.session.query(LessonProgress.id).join(Lessons).join(Module).join(CEFRLevel).filter(
+        LessonProgress.user_id == user_id,
+        LessonProgress.status.in_(('in_progress', 'completed')),
+        func.coalesce(CEFRLevel.order, 0) >= (module.level.order or 0),
+        ~db.session.query(LessonLocalization.lesson_id).filter(
+            LessonLocalization.lesson_id == Lessons.id,
+        ).exists(),
+        ~attempts.filter(LessonAttempt.lesson_id == Lessons.id).exists(),
+    ).first() is not None
 
 
 def get_user_level_progress(

@@ -333,6 +333,36 @@ def vocab_map():
     return render_template('study/vocab_map.html', module_stats=module_stats)
 
 
+@study.post('/level-gap/interest')
+@login_required
+def level_gap_interest() -> Response:
+    from app.curriculum.models import LevelTranslationInterest
+    from app.daily_plan.linear.progression import find_locale_gap
+
+    gap = find_locale_gap(current_user.id, db)
+    if gap is None or (gap.locale, gap.level) != (request.form.get('locale'), request.form.get('level')):
+        return redirect(url_for('words.dashboard'), code=303)
+    LevelTranslationInterest.subscribe(current_user.id, gap.locale, gap.level)
+    db.session.commit()
+    return redirect(url_for('words.dashboard'), code=303)
+
+
+@study.post('/level-gap/russian')
+@login_required
+def return_to_russian() -> Response:
+    from app.auth.models import User
+    from app.curriculum.explanation_settings import set_locale
+    from app.curriculum.localizations import BASE_LOCALE
+    from app.daily_plan.linear.progression import find_locale_gap
+
+    user = User.query.filter_by(id=current_user.id).populate_existing().with_for_update().one()
+    gap = find_locale_gap(user.id, db)
+    if gap and gap.can_return_to_russian and (gap.locale, gap.level) == (request.form.get('locale'), request.form.get('level')):
+        set_locale(user.id, BASE_LOCALE)
+        db.session.commit()
+    return redirect(url_for('words.dashboard'), code=303)
+
+
 @study.route('/settings', methods=['GET', 'POST'])
 @login_required
 def settings() -> str | Response:

@@ -1,5 +1,13 @@
 {% set journey = unified_plan.get('learning_journey') %}
-{% if journey %}
+{% if locale_gap %}
+{% from 'components/_locale_gap_message.html' import gap_message %}
+<section class="learning-journey" data-course-locale-gap aria-labelledby="course-locale-gap-title">
+  <div class="learning-journey__content py-3">
+    <h2 class="learning-journey__eyebrow" id="course-locale-gap-title">{{ _('Твой курс') }} · {{ locale_gap.level }} {{ _('· Модуль') }} {{ locale_gap.module_number }}</h2>
+    <p class="learning-journey__title mb-0">{{ gap_message(locale_gap, gap_language) }}</p>
+  </div>
+</section>
+{% elif journey %}
 <details class="learning-journey" aria-labelledby="journey-title">
   <summary class="learning-journey__summary">
     <span><span class="learning-journey__eyebrow">{{ _("Твой курс ·") }} {{ journey.level }} {{ _("· Модуль") }} {{ journey.module_number }}</span>
@@ -32,8 +40,7 @@
   </div>
   </div>
 </details>
-{% endif %}
-{% if not journey and unified_plan.get('position') %}
+{% elif unified_plan.get('position') %}
 {% set position = unified_plan.position %}
 {% set course_module = unified_plan.get('module_progress') or {} %}
 <details class="learning-journey">

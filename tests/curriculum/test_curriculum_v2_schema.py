@@ -31,7 +31,7 @@ OBSERVATION_REVISION = '20261214_course_lesson_opens'
 LEARNER_REVISION = '20261214_learner_locale_bases'
 WORD_TRANSLATIONS_REVISION = '20261214_word_translations'
 TRANSLATION_BATCH_REVISION = '20261214_translation_batch'
-HEAD_REVISION = TRANSLATION_BATCH_REVISION
+HEAD_REVISION = '20261214_level_gap'
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
     'course_pin_checks', 'course_lesson_completions',
@@ -271,6 +271,9 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         assert inspector.has_table('word_translations')
                         assert inspector.has_table('lesson_localizations')
                         assert inspector.has_table('admin_course_translation_audit')
+                        assert inspector.get_pk_constraint('level_translation_interest')['constrained_columns'] == [
+                            'user_id', 'locale', 'level_code',
+                        ]
                         assert 'translation_source' in {
                             column['name'] for column in inspector.get_columns('lesson_localizations')
                         }
@@ -284,6 +287,9 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         for table in ('users', 'lesson_attempts', 'final_exam_sessions'):
                             assert conn.scalar(sa.text(f'SELECT explanation_locale FROM {table}')) == 'ru'
                     if cycle == 0:
+                        downgrade(directory=MIGRATIONS, revision=TRANSLATION_BATCH_REVISION)
+                        with engine.connect() as conn:
+                            assert not sa.inspect(conn).has_table('level_translation_interest')
                         downgrade(directory=MIGRATIONS, revision=PR7_REVISION)
                         with engine.connect() as conn:
                             inspector = sa.inspect(conn)

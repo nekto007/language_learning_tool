@@ -1,11 +1,12 @@
 {# Unified daily plan partial: required / optional / setup. #}
 {% set dashboard_today = dashboard_today|default(false) %}
-{% set u_position = unified_plan.get('position') %}
+{% set u_position = none if locale_gap else unified_plan.get('position') %}
 {% set u_progress = unified_plan.get('progress') or {} %}
 {% set u_module = unified_plan.get('module_progress') or {} %}
 {% set u_required = unified_plan.get('required') or [] %}
 {% set u_optional = unified_plan.get('optional') or [] %}
 {% set u_setup = unified_plan.get('setup') or [] %}
+{% if locale_gap %}{% set u_setup = u_setup | rejectattr('kind', 'equalto', 'setup_level') | list %}{% endif %}
 {% set u_has_more = unified_plan.get('has_more_optional', false) %}
 {% set u_day_secured = unified_plan.get('day_secured', false) %}
 {% set u_blocked_module = unified_plan.get('blocked_module') or {} %}
@@ -251,7 +252,31 @@
     </div>
   {% endif %}
 
-  {% if u_blocked_module %}
+  {% if locale_gap %}
+    {% from 'components/_locale_gap_message.html' import gap_message %}
+    <section class="daily-plan__empty-state" aria-labelledby="locale-gap-heading" data-locale-gap>
+      <h2 class="h4" id="locale-gap-heading">{{ gap_message(locale_gap, gap_language) }}</h2>
+      <p>{{ _('Пока можешь повторять слова.') }}</p>
+      {% if gap_subscribed %}
+        <p role="status">{{ _('Мы напишем тебе на почту.') }}</p>
+      {% else %}
+        <form class="d-inline-block mb-2" method="post" action="{{ url_for('study.level_gap_interest') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="locale" value="{{ locale_gap.locale }}">
+          <input type="hidden" name="level" value="{{ locale_gap.level }}">
+          <button type="submit" class="btn btn-primary">{{ _('Сообщить, когда будет готов') }}</button>
+        </form>
+      {% endif %}
+      {% if locale_gap.can_return_to_russian %}
+        <form class="d-inline-block mb-2" method="post" action="{{ url_for('study.return_to_russian') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="locale" value="{{ locale_gap.locale }}">
+          <input type="hidden" name="level" value="{{ locale_gap.level }}">
+          <button type="submit" class="btn btn-outline-secondary">{{ _('Вернуть русские объяснения') }}</button>
+        </form>
+      {% endif %}
+    </section>
+  {% elif u_blocked_module %}
     <section class="daily-plan__empty-state" aria-labelledby="blocked-module-heading" data-blocked-plan>
       {% if u_blocked_module.get('locale_message') %}
       <h2 class="h4" id="blocked-module-heading">{{ u_blocked_module.locale_message }}</h2>
