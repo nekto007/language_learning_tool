@@ -101,6 +101,7 @@ def word_examples(word: CollectionWords, locale: str, row: WordTranslation | Non
     if locale == BASE_LOCALE:
         return word.sentences
     english, _ = extract_word_example(word)
+    english = english.strip()
     if not english:
         return None
     return f'{english}|{row.example_translation}' if row and row.example_translation else english
@@ -145,8 +146,11 @@ def extract_word_example(word: CollectionWords) -> tuple[str, str]:
     if text[0] in '[{':
         try:
             parsed = json.loads(text)
-            if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
-                return parsed[0].get('en', '') or '', parsed[0].get('ru', '') or ''
+            if isinstance(parsed, list):
+                if not parsed:
+                    return '', ''
+                if isinstance(parsed[0], dict):
+                    return parsed[0].get('en', '') or '', parsed[0].get('ru', '') or ''
             if isinstance(parsed, dict):
                 return parsed.get('en', '') or '', parsed.get('ru', '') or ''
         except (ValueError, TypeError):
@@ -169,12 +173,6 @@ def available_word_ids(word_ids: Iterable[int], locale: str) -> set[int]:
     if locale == BASE_LOCALE:
         return set(word_ids)
     return set(word_translation_rows(word_ids, locale))
-
-
-def study_words(words: Iterable[CollectionWords], user_id: int) -> list[CollectionWords]:
-    words = list(words)
-    available = available_word_ids((word.id for word in words), learner_word_locale(user_id))
-    return [word for word in words if word.id in available]
 
 
 def dictionary_word_available(word_id: int, user_id: int) -> bool:

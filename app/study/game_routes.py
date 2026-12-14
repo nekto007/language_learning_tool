@@ -4,21 +4,16 @@ from datetime import datetime, timezone
 
 from flask import abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import joinedload
 
 from app.modules.decorators import module_required
 from app.srs.constants import DIRECTION_ENG_RUS, DIRECTION_RUS_ENG
 from app.study.blueprint import get_audio_url_for_word, study
 from app.study.models import GameScore, StudySession, StudySettings, UserCardDirection, UserWord
-from app.study.services.quiz_service import deck_quiz_word_filter
-from app.words.translations import (
-    BASE_LOCALE, available_word_ids, dictionary_word_available, learner_word_locale, published_word_filter,
-    word_examples, word_locale_chain, word_translation_rows,
-)
 from app.study.services import DeckService, QuizService, SessionService, StatsService
 from app.utils.db import db
+from app.utils.db_utils import not_blank
 from app.words.models import CollectionWords
 
 logger = logging.getLogger(__name__)
@@ -330,7 +325,7 @@ def quiz_word_set(slug):
     if word_set is None:
         abort(404)
 
-    words = WordSetService.get_words(word_set.id, locale=learner_word_locale(current_user.id))
+    words = WordSetService.get_words(word_set.id)
     if not words:
         flash('В этом наборе пока нет слов', 'warning')
         return redirect(url_for('study.word_sets'))
@@ -479,10 +474,6 @@ def achievements():
 def get_quiz_questions():
     from app.study.models import QuizDeck, QuizDeckWord
 
-    locale = learner_word_locale(current_user.id)
-    dictionary_conditions = (published_word_filter(CollectionWords.id, word_locale_chain(locale)),) if locale != BASE_LOCALE else (
-        CollectionWords.russian_word.is_not(None), CollectionWords.russian_word != '',
-    )
     source = request.args.get('source', 'auto')
     requested_count = request.args.get('count', type=int)
     if source == WORD_SET_QUIZ_SOURCE:
@@ -538,7 +529,7 @@ def get_quiz_questions():
                 'questions': []
             }), 404
 
-        set_words = WordSetService.get_words(word_set.id, locale=locale)
+        set_words = WordSetService.get_words(word_set.id)
         if not set_words:
             return jsonify({
                 'status': 'error',
@@ -572,9 +563,7 @@ def get_quiz_questions():
             from app.api.native_reader import reader_quiz_card
             reader_word, entry_id = reader_quiz_card(reader_card, deck.id)
             deck_words_query = deck_words_query.filter(QuizDeckWord.id == entry_id)
-        if locale != BASE_LOCALE:
-            deck_words_query = deck_words_query.outerjoin(QuizDeckWord.word).filter(deck_quiz_word_filter(locale))
-        deck_words = deck_words_query.options(joinedload(QuizDeckWord.word)).all()
+        deck_words = deck_words_query.all()
 
         if not deck_words:
             return jsonify({
@@ -593,15 +582,23 @@ def get_quiz_questions():
         # decided this quiz was worth offering: a raw ``!= ''`` here would
         # admit tab-only words the generator drops, so the plan's count and
         # the quiz it produces would disagree.
+        valid_collection_word = and_(
+            QuizDeckWord.word_id.isnot(None),
+            not_blank(CollectionWords.english_word),
+            not_blank(CollectionWords.russian_word),
+        )
+        valid_custom_word = and_(
+            not_blank(QuizDeckWord.custom_english),
+            not_blank(QuizDeckWord.custom_russian),
+        )
         deck_words = (
             db.session.query(QuizDeckWord)
             .join(QuizDeck, QuizDeckWord.deck_id == QuizDeck.id)
             .outerjoin(CollectionWords, QuizDeckWord.word_id == CollectionWords.id)
             .filter(
                 QuizDeck.user_id == current_user.id,
-                deck_quiz_word_filter(locale),
+                or_(valid_collection_word, valid_custom_word),
             )
-            .options(joinedload(QuizDeckWord.word))
             .order_by(func.random())
             .limit(max(question_count * 10, 100))
             .all()
@@ -611,7 +608,7 @@ def get_quiz_questions():
         for deck_word in deck_words:
             if not (deck_word.english_word or '').strip():
                 continue
-            if locale == BASE_LOCALE and not (deck_word.russian_word or '').strip():
+            if not (deck_word.russian_word or '').strip():
                 continue
             key = (
                 deck_word.word_id
@@ -632,7 +629,8 @@ def get_quiz_questions():
     else:
         learning_words = CollectionWords.query.filter(
             CollectionWords.id.in_(_studied_word_ids_subquery(current_user.id)),
-            *dictionary_conditions,
+            CollectionWords.russian_word != None,
+            CollectionWords.russian_word != ''
         ).order_by(func.random()).limit(question_count // 2).all()
 
         words.extend(learning_words)
@@ -643,7 +641,8 @@ def get_quiz_questions():
                     db.session.query(UserWord.word_id)
                     .filter(UserWord.user_id == current_user.id)
                 ),
-                *dictionary_conditions,
+                CollectionWords.russian_word != None,
+                CollectionWords.russian_word != ''
             ).order_by(func.random()).limit(question_count - len(words)).all()
 
             words.extend(new_words)
@@ -656,7 +655,7 @@ def get_quiz_questions():
         })
 
     questions = QuizService.generate_quiz_questions(
-        words, question_count, get_audio_url_for_word, distractor_pool=distractor_pool, locale=locale,
+        words, question_count, get_audio_url_for_word, distractor_pool=distractor_pool
     )
 
     return jsonify({
@@ -904,7 +903,7 @@ def _grade_quiz_answer(word_id, direction_str, is_correct: bool, *, commit: bool
         user_word = UserWord.query.filter_by(
             user_id=current_user.id, word_id=word_id,
         ).first()
-        if user_word is None or not is_word_in_srs(user_word) or not dictionary_word_available(word_id, current_user.id):
+        if user_word is None or not is_word_in_srs(user_word):
             return False
 
         direction = UserCardDirection.query.filter_by(
@@ -956,15 +955,12 @@ def _grade_quiz_answer(word_id, direction_str, is_correct: bool, *, commit: bool
 def get_matching_words():
     word_count = min(int(request.args.get('count', 10)), 20)
 
-    locale = learner_word_locale(current_user.id)
-    dictionary_conditions = (published_word_filter(CollectionWords.id, word_locale_chain(locale)),) if locale != BASE_LOCALE else (
-        CollectionWords.russian_word.is_not(None), CollectionWords.russian_word != '',
-    )
     words = []
 
     learning_words = CollectionWords.query.filter(
         CollectionWords.id.in_(_studied_word_ids_subquery(current_user.id)),
-        *dictionary_conditions,
+        CollectionWords.russian_word != None,
+        CollectionWords.russian_word != ''
     ).order_by(func.random()).limit(word_count // 2).all()
 
     words.extend(learning_words)
@@ -975,7 +971,8 @@ def get_matching_words():
                 db.session.query(UserWord.word_id)
                 .filter(UserWord.user_id == current_user.id)
             ),
-            *dictionary_conditions,
+            CollectionWords.russian_word != None,
+            CollectionWords.russian_word != ''
         ).order_by(func.random()).limit(word_count - len(words)).all()
 
         words.extend(new_words)
@@ -988,20 +985,20 @@ def get_matching_words():
         })
 
     game_words = []
-    translations = word_translation_rows((word.id for word in words), locale)
     for word in words:
-        row = translations.get(word.id)
-        translation = word.russian_word if locale == BASE_LOCALE else (row.translation if row else None)
-        if not (translation or '').strip():
+        if not word.russian_word or word.russian_word.strip() == '':
             continue
-        example = word_examples(word, locale, row)
+
+        example = None
+        if word.sentences:
+            example = word.sentences
 
         audio_url = get_audio_url_for_word(word)
 
         game_words.append({
             'id': word.id,
             'word': word.english_word,
-            'translation': translation,
+            'translation': word.russian_word,
             'example': example,
             'audio_url': audio_url
         })
@@ -1141,9 +1138,7 @@ def complete_matching_game():
 
         srs_errors = []
         skipped_excluded = 0
-        candidates = word_ids[:MAX_MATCHING_SRS_WORDS]
-        available = available_word_ids(candidates, learner_word_locale(current_user.id))
-        for word_id in (word_id for word_id in candidates if word_id in available):
+        for word_id in word_ids[:MAX_MATCHING_SRS_WORDS]:
             try:
                 with db.session.begin_nested():
                     user_word = UserWord.query.filter_by(

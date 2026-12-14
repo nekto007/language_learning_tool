@@ -9,24 +9,11 @@ from app.api.decorators import api_auth_required
 from app.api.errors import api_error
 from app.utils.db import db
 from app.utils.validators import WordStatus, validate_enum
-from app.words.models import CollectionWords, WordTranslation
-
-from app.words.translations import (
-    BASE_LOCALE, available_word_ids, dictionary_word_available, learner_word_locale, word_translation_rows,
-)
+from app.words.models import CollectionWords
 
 logger = logging.getLogger(__name__)
 
 api_words = Blueprint('api_words', __name__)
-
-
-def _translation_fields(
-    word: CollectionWords, translations: dict[int, WordTranslation], locale: str,
-) -> dict[str, str]:
-    if locale == BASE_LOCALE and (word.russian_word or '').strip():
-        return {'translation': word.russian_word, 'translation_locale': BASE_LOCALE}
-    row = translations.get(word.id)
-    return {'translation': row.translation, 'translation_locale': row.locale} if row else {}
 
 
 @api_words.route('/words', methods=['GET'])
@@ -119,8 +106,6 @@ def get_words():
     total_pages = (total + per_page - 1) // per_page
 
     # Format response
-    locale = learner_word_locale(current_user.id)
-    translations = word_translation_rows((word.id for word in words), locale)
     word_list = []
     for word in words:
         word_status = current_user.get_word_status(word.id)
@@ -131,8 +116,7 @@ def get_words():
             'russian_word': word.russian_word,
             'status': word_status,
             'get_download': word.get_download,
-            'sentences': word.sentences,
-            **_translation_fields(word, translations, locale),
+            'sentences': word.sentences
         })
 
     return jsonify({
@@ -198,9 +182,7 @@ def get_word(word_id):
         'name': collection.name
     } for collection in collections]
 
-    locale = learner_word_locale(current_user.id)
     return jsonify({
-        **_translation_fields(word, word_translation_rows([word.id], locale), locale),
         'id': word.id,
         'english_word': word.english_word,
         'russian_word': word.russian_word,
@@ -234,8 +216,6 @@ def update_word_status():
     if not word:
         return api_error('not_found', 'Word not found', 404)
 
-    if status in (1, 2, 3) and not dictionary_word_available(word.id, current_user.id):
-        return api_error('translation_unavailable', 'У слова пока нет перевода на вашем языке.', 409)
     try:
         # Return what was actually stored: the word status is derived from the
         # card states, so echoing the requested value made the UI badge and the
@@ -297,10 +277,6 @@ def batch_update_status():
             return api_error('invalid_status', f'Invalid status: {status}', 400)
 
         numeric_status = status_mapping[status]
-        if (numeric_status > 0 or deck_id) and len(available_word_ids(
-            word_ids, learner_word_locale(current_user.id),
-        )) != len(set(word_ids)):
-            return api_error('translation_unavailable', 'У некоторых слов пока нет перевода на вашем языке.', 409)
 
         # Update statuses
         for word_id in word_ids:
@@ -363,10 +339,7 @@ def search_words():
         ).order_by(CollectionWords.english_word).limit(50).all()
 
         # Форматируем результат
-        locale = learner_word_locale(current_user.id)
-        translations = word_translation_rows((word.id for word in words), locale)
         result = [{
-            **_translation_fields(word, translations, locale),
             'id': word.id,
             'english_word': word.english_word,
             'russian_word': word.russian_word,
@@ -417,9 +390,6 @@ def update_single_word_status(word_id):
         }
 
         numeric_status = status_mapping[status]
-
-        if (numeric_status > 0 or deck_id) and not dictionary_word_available(word.id, current_user.id):
-            return api_error('translation_unavailable', 'У слова пока нет перевода на вашем языке.', 409)
 
         # Use the updated method User.set_word_status
         current_user.set_word_status(word_id, numeric_status)

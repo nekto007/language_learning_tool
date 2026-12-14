@@ -44,7 +44,7 @@
       {% for word in words %}
         <li class="wset-word">
           <span class="wset-word__en">{{ word.english_word }}</span>
-          <span class="wset-word__ru">{{ translations.get(word.id) }}</span>
+          <span class="wset-word__ru">{{ word.russian_word }}</span>
         </li>
       {% endfor %}
     </ul>

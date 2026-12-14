@@ -7,7 +7,6 @@ from flask_login import current_user, login_required
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.words.translations import study_words
 from app.modules.decorators import module_required
 from app.srs.cards import ensure_card_directions
 from app.srs.counting import count_due_cards, count_pending_new, count_resting_words, next_card_review_at, reader_phrase_summary
@@ -1428,7 +1427,6 @@ def custom_list_study(list_id):
         func.lower(CollectionWords.english_word).in_(entry_words)
     ).all()
 
-    matched_words = study_words(matched_words, current_user.id)
     if not matched_words:
         flash(_('Слова из списка не найдены в базе'), 'info')
         return redirect(url_for('study.custom_list_detail', list_id=list_id), code=303)

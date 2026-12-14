@@ -262,8 +262,11 @@ def test_single_authored_card_finishes_below_legacy_threshold(
     assert UserWord.query.filter_by(user_id=user_id).count() == 0
 
 
+@pytest.mark.parametrize('presentation', ['localized', 'russian_fallback'])
 @pytest.mark.parametrize('entry', ['learn', 'legacy_handler'])
-def test_localized_authored_cards_complete_without_dictionary_coverage(app, client, admin_user, db_session, entry):
+def test_localized_authored_cards_complete_without_dictionary_coverage(
+    app, client, admin_user, db_session, entry, presentation,
+):
     from app.admin.services.curriculum_v2_import import import_v2_draft
     from app.curriculum.localizations import source_rows
     from app.curriculum.models import ExplanationLocale, LessonLocalization
@@ -294,10 +297,11 @@ def test_localized_authored_cards_complete_without_dictionary_coverage(app, clie
         localized.setdefault(row['key'], {})[row['field']] = {
             'назвать по буквам': 'épeler', 'повторить по буквам': 'épeler de nouveau',
         }.get(row['source'], 'Les lettres')
-    db_session.add(LessonLocalization(
-        lesson_id=lesson.id, locale='fr-FR', status='published',
-        source_revision=lesson.source_revision, translations=localized,
-    ))
+    if presentation == 'localized':
+        db_session.add(LessonLocalization(
+            lesson_id=lesson.id, locale='fr-FR', status='published',
+            source_revision=lesson.source_revision, translations=localized,
+        ))
     db_session.commit()
 
     if entry == 'learn':
@@ -311,7 +315,11 @@ def test_localized_authored_cards_complete_without_dictionary_coverage(app, clie
         with app.test_request_context(f'/curriculum/lesson/{lesson.id}/card'):
             login_user(admin_user)
             page_text = card_lesson(lesson_id=lesson.id)
-    assert 'peler de nouveau' in page_text
+    if presentation == 'localized':
+        assert 'peler de nouveau' in page_text
+    else:
+        escaped = json.dumps('повторить по буквам')[1:-1]
+        assert escaped in page_text
     session = StudySession.query.filter_by(user_id=admin_user.id, course_lesson_id=lesson.id).one()
     required = session.card_round['required']
     assert len(required) == 2 and all(word_id is None for word_id, _, _ in required.values())

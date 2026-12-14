@@ -36,7 +36,7 @@ def test_published_regional_translations_and_legacy_russian(db_session):
     assert word_translation(word, 'es-419') == 'pluma'
 
 
-def test_srs_queue_counts_and_quiz_share_availability(authenticated_client, test_user, db_session, quiz_deck):
+def test_global_srs_filters_dictionary_in_batches_and_deck_quiz_keeps_legacy_words(authenticated_client, test_user, db_session, quiz_deck):
     db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
     db_session.flush()
     test_user.explanation_locale = 'fr-FR'
@@ -79,8 +79,11 @@ def test_srs_queue_counts_and_quiz_share_availability(authenticated_client, test
             assert len(statements) == 1
             assert not localized_srs_unreachable(test_user.id)
         questions = authenticated_client.get(f'/study/api/get-quiz-questions?source=deck&deck_id={quiz_deck.id}').json['questions']
-        assert questions and {question['word_id'] for question in questions} <= {word.id for word in words[:8]}
-        assert all('русский' not in str(question) for question in questions)
+        assert {question['word_id'] for question in questions} == {word.id for word in words}
+        assert any('русский' in str(question) for question in questions)
+        deck_items = authenticated_client.get(f'/study/api/get-study-items?source=deck&deck_id={quiz_deck.id}').json['items']
+        assert {item['word_id'] for item in deck_items} == {word.id for word in words}
+        assert all(item['translation'].startswith('русский-') for item in deck_items)
     finally:
         event.remove(db.engine, 'before_cursor_execute', record)
 
@@ -100,9 +103,8 @@ def test_word_api_retains_russian_and_popup_uses_active_language(authenticated_c
     db_session.commit()
 
     record = authenticated_client.get(f'/api/words/{word.id}').json
-    assert (record['russian_word'], record['translation'], record['translation_locale']) == (
-        'произнести по буквам', 'épeler', 'fr-FR',
-    )
+    assert record['russian_word'] == 'произнести по буквам'
+    assert 'translation_locale' not in record
     popup = authenticated_client.get('/api/word-translation/spell').json
     assert popup['id'] == word.id and popup['translation'] == 'épeler'
     test_user.explanation_locale = 'ru'
@@ -136,7 +138,7 @@ def test_locale_or_translation_change_invalidates_cached_browser_round(app, test
         assert created and refreshed.id != french.id
 
 
-def test_untranslated_word_cannot_be_added_from_reader_or_deck(authenticated_client, quiz_deck, test_user, db_session):
+def test_reader_and_deck_can_add_words_with_legacy_dictionary_gloss(authenticated_client, quiz_deck, test_user, db_session):
     from app.study.services.deck_service import DeckService
 
     db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
@@ -147,16 +149,12 @@ def test_untranslated_word_cannot_be_added_from_reader_or_deck(authenticated_cli
     db_session.commit()
 
     response = authenticated_client.post('/api/add-to-learning', json={'word_id': word.id})
-    assert response.status_code == 409 and response.json['error'] == 'translation_unavailable'
-    assert DeckService.add_bulk_words_to_deck(quiz_deck.id, test_user.id, [word.id]) == (0, 1)
-    assert UserWord.query.filter_by(user_id=test_user.id, word_id=word.id).first() is None
-
-    test_user.explanation_locale = 'ru'
-    db_session.commit()
+    assert response.status_code == 200 and response.json['success']
     assert DeckService.add_bulk_words_to_deck(quiz_deck.id, test_user.id, [word.id]) == (1, 0)
+    assert UserWord.query.filter_by(user_id=test_user.id, word_id=word.id).one()
 
 
-def test_custom_only_deck_remains_playable_in_both_quiz_modes(
+def test_legacy_deck_words_remain_playable_in_both_quiz_modes(
     authenticated_client, test_user, db_session, quiz_deck_custom_words,
 ):
     from app.daily_plan.linear.slots.srs_slot import _count_user_deck_quiz_words
@@ -171,12 +169,30 @@ def test_custom_only_deck_remains_playable_in_both_quiz_modes(
         custom_english='untranslated-dictionary-entry', custom_russian='переопределение',
     ))
     db_session.commit()
-    assert _count_user_deck_quiz_words(test_user.id, db) == 2
+    assert _count_user_deck_quiz_words(test_user.id, db) == 3
 
     for source in (f'deck&deck_id={quiz_deck_custom_words.id}', 'linear_plan_deck_quiz'):
-        response = authenticated_client.get(f'/study/api/get-quiz-questions?count=4&source={source}')
+        response = authenticated_client.get(f'/study/api/get-quiz-questions?count=6&source={source}')
         assert response.status_code == 200
         questions = response.json['questions']
-        assert len(questions) == 4
-        assert all(question['word_id'] is None for question in questions)
-        assert {q['text'] for q in questions} == {'custom1', 'custom2', 'кастом1', 'кастом2'}
+        assert len(questions) == 6
+        assert {question['word_id'] for question in questions} == {None, untranslated.id}
+        assert {q['text'] for q in questions if q['word_id'] is None} == {'custom1', 'custom2', 'кастом1', 'кастом2'}
+
+
+def test_copy_deck_keeps_custom_cards_and_dictionary_cards_without_localized_gloss(
+    quiz_deck_custom_words, test_user, db_session,
+):
+    from app.study.services.deck_service import DeckService
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    word = CollectionWords(english_word='untranslated-copy-entry', russian_word='словарное')
+    db_session.add(word)
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    db_session.add(QuizDeckWord(deck_id=quiz_deck_custom_words.id, word_id=word.id, order_index=2))
+    db_session.commit()
+    deck, error = DeckService.copy_deck(quiz_deck_custom_words.id, test_user.id)
+    assert error is None
+    assert {item.word_id for item in deck.words} == {None, word.id}
+    assert {item.custom_english for item in deck.words if item.word_id is None} == {'custom1', 'custom2'}

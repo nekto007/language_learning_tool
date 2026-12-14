@@ -55,18 +55,21 @@ def count_personal_cards(
     include_phrases: bool = True, phrases_only: bool = False, servable: bool = False,
 ) -> int:
     """Apply card filters in each owner branch before summing the counts."""
-    locale = learner_word_locale(user_id) if servable else BASE_LOCALE
-    if locale != BASE_LOCALE:
-        include_phrases = False
-        conditions = (*conditions, published_word_filter(UserWord.word_id, word_locale_chain(locale)))
     if phrases_only and not include_phrases:
         return 0
     count = select(func.count(UserCardDirection.id).label('card_count')).filter(*conditions)
-    if not include_phrases:
-        return int(db.session.execute(count.join(UserWord).filter(srs_scope_filter(user_id))).scalar_one())
     if phrases_only:
         return int(db.session.execute(count.join(ReaderPhrase).filter(phrase_scope_filter(user_id))).scalar_one())
-    return int(db.session.execute(_sum_owned_card_counts(count, user_id)).scalar_one())
+    locale = learner_word_locale(user_id) if servable else BASE_LOCALE
+    if include_phrases and locale == BASE_LOCALE:
+        return int(db.session.execute(_sum_owned_card_counts(count, user_id)).scalar_one())
+    words, phrases = personal_card_branches(count, user_id)
+    if locale != BASE_LOCALE:
+        words = words.filter(published_word_filter(UserWord.word_id, word_locale_chain(locale)))
+    if not include_phrases:
+        return int(db.session.execute(words).scalar_one())
+    counts = union_all(words, phrases).subquery()
+    return int(db.session.execute(select(func.sum(counts.c.card_count))).scalar_one())
 
 
 def _sum_owned_card_counts(count: Select, owner: int | ColumnElement) -> Select:
@@ -120,12 +123,10 @@ def count_due_cards(
     actually serve. ``None`` counts all due cards the user has.
     """
     now = _naive_utc_now(now_utc)
-    locale = learner_word_locale(user_id)
-    if locale != BASE_LOCALE:
-        conditions = _due_card_conditions(now, forward_only)
-        if word_ids is not None:
-            conditions.append(UserWord.word_id.in_(word_ids))
-        return count_personal_cards(user_id, db, *conditions, phrases_only=phrases_only, servable=True)
+    if word_ids is None and learner_word_locale(user_id) != BASE_LOCALE:
+        return count_personal_cards(
+            user_id, db, *_due_card_conditions(now, forward_only), phrases_only=phrases_only, servable=True,
+        )
     if word_ids is None and not phrases_only:
         values = {'srs_owner': user_id, 'srs_now': now}
         return int(db.session.execute(_due_card_count_statement(forward_only), values).scalar_one())
@@ -579,15 +580,13 @@ def next_card_review_at(
         minimum = minimum.filter(available_at < day_to_naive_utc(user_id, db, days_ahead=1, now_utc=now))
 
     words, phrases = personal_card_branches(minimum, user_id)
-    locale = learner_word_locale(user_id)
+    locale = learner_word_locale(user_id) if word_ids is None else BASE_LOCALE
     if locale != BASE_LOCALE:
         words = words.filter(published_word_filter(UserWord.word_id, word_locale_chain(locale)))
-        if word_ids is not None:
-            words = words.filter(UserWord.word_id.in_(word_ids))
-        return db.session.execute(words).scalar_one()
-    words = words.join(CollectionWords, UserWord.word_id == CollectionWords.id).filter(
-        CollectionWords.russian_word.is_not(None), CollectionWords.russian_word != '',
-    )
+    else:
+        words = words.join(CollectionWords, UserWord.word_id == CollectionWords.id).filter(
+            CollectionWords.russian_word.is_not(None), CollectionWords.russian_word != '',
+        )
     if word_ids is not None:
         return db.session.execute(words.filter(UserWord.word_id.in_(word_ids))).scalar_one()
     minima = union_all(words, phrases).subquery()

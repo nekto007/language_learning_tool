@@ -542,14 +542,9 @@ class SRSService:
         from app.curriculum.localizations import BASE_LOCALE
         from app.words.translations import learner_word_locale, published_word_filter, word_locale_chain
 
-        locale = learner_word_locale(user_id)
+        locale = learner_word_locale(user_id) if deck_word_ids is None and deck is None else BASE_LOCALE
         if locale != BASE_LOCALE:
-            availability = published_word_filter(CollectionWords.id, word_locale_chain(locale))
-            if deck_word_ids is not None:
-                deck_word_ids = [wid for wid, in db.session.query(CollectionWords.id).filter(
-                    CollectionWords.id.in_(deck_word_ids), availability,
-                )]
-            dictionary_conditions = (availability,)
+            dictionary_conditions = (published_word_filter(CollectionWords.id, word_locale_chain(locale)),)
         else:
             dictionary_conditions = (CollectionWords.russian_word.isnot(None), CollectionWords.russian_word != '')
 

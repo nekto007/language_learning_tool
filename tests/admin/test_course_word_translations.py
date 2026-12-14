@@ -103,3 +103,27 @@ def test_russian_enrollment_restores_authored_gloss_after_localized_csv(admin_cl
     assert {card.direction for card in UserWord.query.filter_by(
         user_id=test_user.id, word_id=word.id,
     ).one().directions} == {'eng-rus', 'rus-eng'}
+
+
+def test_apply_preserves_structured_examples_and_saves_the_english_example_previewed(
+    admin_client, course_word, db_session,
+):
+    import json
+
+    from app.words.translations import extract_word_example, word_examples
+
+    original = [{'ru': 'Мой пример.'}, {'en': 'A different example.', 'ru': 'Другой пример.'}]
+    course_word.sentences = json.dumps(original)
+    db_session.flush()
+    row = csv_row(course_word, 'épeler')
+    row[-2] = 'Épelez votre nom.'
+    preview = upload(admin_client, row)
+    assert preview.status_code == 200
+    token = BeautifulSoup(preview.text, 'html.parser').select_one('input[name=preview_token]')['value']
+    assert admin_client.post(ROOT, data={
+        'locale': 'fr-FR', 'scope': 'A0', 'action': 'apply', 'preview_token': token,
+    }).status_code == 302
+
+    assert extract_word_example(course_word)[0] == 'Spell your name.'
+    assert json.loads(course_word.sentences)[1:] == original
+    assert word_examples(course_word, 'fr-FR', WordTranslation.query.one()) == 'Spell your name.|Épelez votre nom.'

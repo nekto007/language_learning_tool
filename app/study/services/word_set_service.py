@@ -14,19 +14,11 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func
-from sqlalchemy.sql.elements import ColumnElement
 
 from app.study.models import WordSet, WordSetQuizResult, WordSetWord
 from app.utils.db import db
 from app.utils.db_utils import not_blank
 from app.words.models import CollectionWords
-from app.words.translations import BASE_LOCALE, learner_word_locale, published_word_filter, word_locale_chain
-
-
-def _set_translation_filter(locale: str) -> ColumnElement:
-    if locale == BASE_LOCALE:
-        return not_blank(CollectionWords.russian_word)
-    return published_word_filter(CollectionWords.id, word_locale_chain(locale))
 
 
 class WordSetService:
@@ -45,7 +37,7 @@ class WordSetService:
         return query.first()
 
     @staticmethod
-    def get_words(set_id: int, *, locale: str = BASE_LOCALE) -> List[CollectionWords]:
+    def get_words(set_id: int) -> List[CollectionWords]:
         """Words of a set in curated order, ready for the quiz generator.
 
         Words blank on either side are dropped here rather than downstream:
@@ -69,7 +61,7 @@ class WordSetService:
             .join(WordSetWord, WordSetWord.word_id == CollectionWords.id)
             .filter(
                 WordSetWord.set_id == set_id,
-                _set_translation_filter(locale),
+                not_blank(CollectionWords.russian_word),
                 not_blank(CollectionWords.english_word),
             )
             .order_by(WordSetWord.order_index, CollectionWords.english_word)
@@ -106,7 +98,7 @@ class WordSetService:
             .join(CollectionWords, CollectionWords.id == WordSetWord.word_id)
             .filter(
                 WordSetWord.set_id.in_(set_ids),
-                _set_translation_filter(learner_word_locale(user_id)),
+                not_blank(CollectionWords.russian_word),
                 not_blank(CollectionWords.english_word),
             )
             .group_by(WordSetWord.set_id)
@@ -208,7 +200,7 @@ class WordSetService:
         from app.study.models import UserWord
         from app.study.services.srs_service import get_user_word_ids
 
-        words = WordSetService.get_words(set_id, locale=learner_word_locale(user_id))
+        words = WordSetService.get_words(set_id)
         if not words:
             return 0
 

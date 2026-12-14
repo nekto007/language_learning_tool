@@ -466,8 +466,7 @@ def render_card_lesson(lesson):
         cards_list = _build_cards_for_words(
             word_objects, current_user.id, activate_srs=True, locale=locale,
         )
-    if lesson_locale(lesson) == locale:
-        cards_list.extend(display_cards)
+    cards_list.extend(display_cards)
 
     next_review_time = None
     if len(cards_list) == 0:
@@ -610,8 +609,7 @@ def card_lesson(lesson_id):
         cards_list = _build_cards_for_words(
             word_objects, current_user.id, activate_srs=True, locale=locale,
         )
-    if lesson_locale(lesson) == locale:
-        cards_list.extend(display_cards)
+    cards_list.extend(display_cards)
 
     next_review_time = None
     if len(cards_list) == 0:

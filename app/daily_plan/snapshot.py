@@ -359,11 +359,11 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
         from app.srs.counting import localized_srs_unreachable
         return localized_srs_unreachable(user_id, db)
     if kind == 'word_set_quiz':
-        return _word_set_quiz_unreachable(user_id, item)
+        return _word_set_quiz_unreachable(item)
     return False
 
 
-def _word_set_quiz_unreachable(user_id: int, item: dict[str, Any]) -> bool:
+def _word_set_quiz_unreachable(item: dict[str, Any]) -> bool:
     """True when the frozen themed-quiz filler points at a set nobody can open.
 
     The minimum-floor filler (item 15) is chosen at 02:00 among published
@@ -378,13 +378,7 @@ def _word_set_quiz_unreachable(user_id: int, item: dict[str, Any]) -> bool:
     try:
         from app.study.services import WordSetService
 
-        from app.words.translations import BASE_LOCALE, learner_word_locale
-
-        word_set = WordSetService.get_set(slug)
-        if word_set is None:
-            return True
-        locale = learner_word_locale(user_id)
-        return locale != BASE_LOCALE and not WordSetService.get_words(word_set.id, locale=locale)
+        return WordSetService.get_set(slug) is None
     except Exception:
         logger.warning("snapshot word-set lookup failed slug=%s", slug, exc_info=True)
         return False

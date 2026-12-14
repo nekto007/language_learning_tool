@@ -11,15 +11,14 @@ def _headers(user):
     return {'Authorization': f"Bearer {create_tokens_for_user(user)['access_token']}"}
 
 
-def test_native_enrollment_accepts_localized_word_with_no_russian_gloss(authenticated_client, test_user, db_session):
+def test_native_dictionary_enrollment_keeps_legacy_russian_requirement(authenticated_client, test_user, db_session):
     db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
     published = CollectionWords(english_word='bookshop')
-    draft = CollectionWords(english_word='fishmonger')
-    db_session.add_all([published, draft])
+    legacy = CollectionWords(english_word='fishmonger', russian_word='рыбник')
+    db_session.add_all([published, legacy])
     db_session.flush()
     db_session.add_all([
         WordTranslation(word_id=published.id, locale='fr-FR', status='published', translation='librairie'),
-        WordTranslation(word_id=draft.id, locale='fr-FR', status='draft', translation='poissonnier'),
     ])
     db_session.commit()
     headers = _headers(test_user)
@@ -28,11 +27,11 @@ def test_native_enrollment_accepts_localized_word_with_no_russian_gloss(authenti
 
     test_user.explanation_locale = 'fr-FR'
     db_session.commit()
-    assert authenticated_client.post(path.format(draft.id), json={}, headers=headers).status_code == 422
-    response = authenticated_client.post(path.format(published.id), json={}, headers=headers)
+    assert authenticated_client.post(path.format(published.id), json={}, headers=headers).status_code == 422
+    response = authenticated_client.post(path.format(legacy.id), json={}, headers=headers)
     assert response.status_code == 200, response.json
     assert response.json['in_study'] is True
-    enrolled = UserWord.query.filter_by(user_id=test_user.id, word_id=published.id).one()
+    enrolled = UserWord.query.filter_by(user_id=test_user.id, word_id=legacy.id).one()
     assert {direction.direction for direction in enrolled.directions} == {'eng-rus', 'rus-eng'}
 
 

@@ -330,3 +330,15 @@ class TestAdminRoutes:
     def test_word_search_needs_two_characters(self, admin_client):
         response = admin_client.get('/admin/word-sets/api/word-search?q=a')
         assert response.get_json()['results'] == []
+
+
+def test_word_set_uses_legacy_membership_for_french_user(db_session, test_user):
+    from app.curriculum.models import ExplanationLocale
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    word_set, words = _make_set(db_session)
+    assert {word.id for word in WordSetService.get_words(word_set.id)} == {word.id for word in words}
+    assert WordSetService.add_to_study(word_set.id, test_user.id) == len(words)
+    assert word_set.id in {entry['set'].id for entry in WordSetService.list_published(test_user.id)}

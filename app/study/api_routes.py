@@ -33,13 +33,13 @@ from app.study.models import (
     PLAN_SRS_SESSION_TYPE, CardGradeEvent, QuizDeck, StudySession, StudySettings, UserCardDirection, UserWord,
 )
 from app.study.services import DeckService, SRSService
-from app.study.web_card_round import COURSE_CARD_SESSION, card_key, owned_round, round_schedule_updated, round_stats, store_grade
+from app.study.web_card_round import COURSE_CARD_SESSION, card_key, owned_round, round_word_locale, round_schedule_updated, round_stats, store_grade
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 from app.words.models import CollectionWords
 from app.words.translations import (
     BASE_LOCALE,
-    dictionary_word_available, learner_word_locale, published_word_filter, word_examples, word_locale_chain,
+    available_word_ids, published_word_filter, word_examples, word_locale_chain,
     word_translation_rows,
 )
 
@@ -100,6 +100,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
     from app.srs.constants import CardState
     from app.srs.visibility import not_buried_filter, personal_card_queue
     from app.study.web_card_round import phrase_card_key
+    from app.study.models import ReaderPhrase
 
     word_source = 'linear_plan' if native_plan else request.args.get('source', 'auto')
     deck_id = None if native_plan else request.args.get('deck_id', type=int)
@@ -153,10 +154,10 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 else:
                     deck_word_ids = []
 
-    locale = learner_word_locale(current_user.id)
+    locale = round_word_locale(current_user.id, {'source': word_source, 'deck_id': deck_id})
     locales = word_locale_chain(locale)
     localized = locale != BASE_LOCALE
-    include_phrases = not localized and deck_word_ids is None and (not native_plan or native_phrases)
+    include_phrases = deck_word_ids is None and (not native_plan or native_phrases)
     dictionary_conditions = (published_word_filter(CollectionWords.id, locales),) if localized else (
         CollectionWords.russian_word.isnot(None), CollectionWords.russian_word != '',
     )
@@ -322,7 +323,10 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         queue = personal_card_queue(
             query, current_user.id, include_phrases=include_phrases, word_ids=deck_word_ids,
         )
-        return queue.filter(published_word_filter(UserWord.word_id, locales)) if localized else queue
+        if localized:
+            available = published_word_filter(UserWord.word_id, locales)
+            queue = queue.filter(or_(ReaderPhrase.id.is_not(None), available) if include_phrases else available)
+        return queue
 
     def base_due_query(include_learning_grace=False, include_today=False):
         if is_word_detail_study and extra_study:
@@ -496,14 +500,15 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             word = direction.reader_phrase or direction.user_word.word
             if word is None:
                 continue
-            row = translations.get(word.id)
-            if localized and row is None:
+            is_phrase = direction.reader_phrase_id is not None
+            row = None if is_phrase else translations.get(word.id)
+            if localized and not is_phrase and row is None:
                 continue
             translation = row.translation if row else word.russian_word
             if not translation:
                 continue
             display = (word.russian_word or translation) if native_plan else translation
-            examples = word.sentences if native_plan else word_examples(word, locale, row)
+            examples = word.sentences if native_plan or is_phrase else word_examples(word, locale, row)
             item = format_card(direction, word, display, examples)
             if native_plan and row:
                 item.update(word_translation=translation, translation_locale=row.locale)
@@ -728,6 +733,8 @@ def update_study_item():
     session = owned_round(current_user.id, session_id, lock=True)
     modern = bool(session and session.card_round is not None)
     course_round = modern and session.session_type == COURSE_CARD_SESSION
+    scope = session.card_round['scope'] if modern else {'deck_id': deck_id, 'source': request.args.get('source')}
+    locale = round_word_locale(current_user.id, scope)
     if modern != (grade_id is not None):
         return _reject_grade('card_round_required', 'Откройте актуальный проход карточек.', 409,
                              word=word_id, session=session_id, has_grade_id=grade_id is not None)
@@ -758,7 +765,7 @@ def update_study_item():
                 return _reject_grade('grade_changed', 'Эта оценка уже сохранена.', 409,
                                      word=word_id, session=session_id)
             return jsonify(earlier['response'])
-        if session.card_round.get('word_locale', BASE_LOCALE) != learner_word_locale(current_user.id):
+        if session.card_round.get('word_locale', BASE_LOCALE) != locale:
             return _reject_grade('wrong_round', 'Язык карточек изменился. Откройте повторение заново.', 409,
                                  word=word_id, session=session_id)
         if session.end_time is not None:
@@ -778,7 +785,7 @@ def update_study_item():
     else:
         if not word_id and not course_round:
             return jsonify({'success': False, 'error': 'word_id is required'}), 400
-        if word_id and not dictionary_word_available(word_id, current_user.id):
+        if word_id and word_id not in available_word_ids((word_id,), locale):
             return api_error('translation_unavailable', 'У слова пока нет перевода на вашем языке.', 409)
         user_word = UserWord.get_or_create(current_user.id, word_id) if word_id else None
         if user_word is None or user_word.srs_excluded:
@@ -1261,16 +1268,14 @@ def api_search_words():
     query = request.args.get('q', '').strip()
     limit = min(int(request.args.get('limit', 10)), 50)
 
-    locale = learner_word_locale(current_user.id)
-    words = DeckService.search_words(query, limit, locale=locale)
-    localized = word_translation_rows((word.id for word in words), locale)
+    words = DeckService.search_words(query, limit)
 
     results = [{
         'id': w.id,
         'english': w.english_word,
-        'russian': localized[w.id].translation if w.id in localized else w.russian_word,
-        'sentences': word_examples(w, locale, localized.get(w.id)) or '',
-    } for w in words if locale == BASE_LOCALE or w.id in localized]
+        'russian': w.russian_word,
+        'sentences': w.sentences if w.sentences else ''
+    } for w in words]
 
     return jsonify(results)
 

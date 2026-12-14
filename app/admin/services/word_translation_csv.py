@@ -1,6 +1,7 @@
 """Preview and apply v2 course dictionary CSV files."""
 import csv
 import io
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -37,6 +38,26 @@ def _saved_rows(vocabulary: list[CourseWord], locale: str) -> dict[int, WordTran
     ).all()}
 
 
+def _existing_english_example(word: CollectionWords | None) -> str:
+    return extract_word_example(word)[0].strip() if word is not None else ''
+
+
+def _save_english_example(word: CollectionWords, english: str) -> None:
+    raw = (word.sentences or '').strip()
+    if not raw:
+        word.sentences = english
+        return
+    if raw.startswith(('[', '{')):
+        original = json.loads(raw)
+        records = original if isinstance(original, list) else [original]
+    else:
+        _, russian = extract_word_example(word)
+        records = [{'ru': russian}] if russian else []
+    # Keep the new English example separate from the existing examples, since
+    # their glosses may be for a different sentence.
+    word.sentences = json.dumps([{'en': english}, *records], ensure_ascii=False)
+
+
 def export_csv(vocabulary: list[CourseWord], locale: str) -> str:
     output = io.StringIO(newline='')
     writer = csv.writer(output)
@@ -44,7 +65,7 @@ def export_csv(vocabulary: list[CourseWord], locale: str) -> str:
     saved = _saved_rows(vocabulary, locale)
     for entry in vocabulary:
         existing = saved.get(entry.word.id) if entry.word else None
-        example = extract_word_example(entry.word)[0] if entry.word else ''
+        example = _existing_english_example(entry.word)
         writer.writerow(map(_sheet_text, (
             entry.word.id if entry.word else '',
             entry.english, entry.part_of_speech,
@@ -100,8 +121,8 @@ def preview_csv(data: bytes, vocabulary: list[CourseWord], locale: str) -> tuple
             if any(_formula(value) or '\x00' in value or len(value) > 2000 for value in translated):
                 errors.append(f'Строка {number}. Недопустимый символ, формула или слишком длинный текст.')
                 continue
+            example = _existing_english_example(term.word)
             if translated[1]:
-                example = extract_word_example(term.word)[0] if term.word else ''
                 if not (example or term.example):
                     errors.append(f'Строка {number}. У слова нет английского примера для перевода.')
                     continue
@@ -117,7 +138,7 @@ def preview_csv(data: bytes, vocabulary: list[CourseWord], locale: str) -> tuple
                 action = 'inherit' if old else 'unchanged'
             elif old is None:
                 action = 'new'
-            elif old.status == 'published' and translated == (
+            elif old.status == 'published' and (not translated[1] or example) and translated == (
                 old.translation, old.example_translation or '', old.note or '',
             ):
                 action = 'unchanged'
@@ -155,8 +176,8 @@ def apply_csv(changes: list[TranslationChange], locale: str, admin_id: int, leve
                 db.session.flush()
             row = change.old or WordTranslation(word_id=word.id, locale=locale)
             row.translation, example, note = change.values
-            if example and not (word.sentences or '').strip() and change.term.example:
-                word.sentences = change.term.example
+            if example and change.term.example and not _existing_english_example(word):
+                _save_english_example(word, change.term.example)
             row.example_translation = example or None
             row.note = note or None
             row.status = 'published'

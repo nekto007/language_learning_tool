@@ -12,11 +12,6 @@ from typing import List, Optional, Tuple
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from app.words.translations import (
-    BASE_LOCALE,
-    available_word_ids, dictionary_word_available, learner_word_locale, word_translation_expression, word_locale_chain,
-)
-
 from app.study.models import QuizDeck, QuizDeckWord, UserWord
 from app.utils.db import db
 from app.words.models import CollectionWords
@@ -215,12 +210,7 @@ class DeckService:
             db.session.flush()
 
             # Copy words with all fields
-            entries = original_deck.words.all()
-            locale = learner_word_locale(user_id)
-            available = available_word_ids((entry.word_id for entry in entries if entry.word_id), locale)
-            for deck_word in entries:
-                if locale != BASE_LOCALE and deck_word.word_id not in available:
-                    continue
+            for deck_word in original_deck.words:
                 # Get or create UserWord for the new owner (if word_id exists)
                 user_word_id = None
                 if deck_word.word_id:
@@ -274,9 +264,6 @@ class DeckService:
             word = CollectionWords.query.get(word_id)
             if not word:
                 return None, "Слово не найдено"
-
-            if not dictionary_word_available(word_id, user_id):
-                return None, "У слова пока нет перевода на вашем языке"
 
             # Check if already in deck
             existing = QuizDeckWord.query.filter_by(
@@ -407,8 +394,7 @@ class DeckService:
         ).scalar() or 0
 
         # Filter to new words only
-        available = available_word_ids(word_ids, learner_word_locale(user_id))
-        new_word_ids = [wid for wid in word_ids if wid not in existing and wid in available]
+        new_word_ids = [wid for wid in word_ids if wid not in existing]
         skipped = len(word_ids) - len(new_word_ids)
 
         if not new_word_ids:
@@ -450,7 +436,7 @@ class DeckService:
             return 0, len(word_ids)
 
     @classmethod
-    def search_words(cls, query: str, limit: int = 20, *, locale: str = BASE_LOCALE) -> List[CollectionWords]:
+    def search_words(cls, query: str, limit: int = 20) -> List[CollectionWords]:
         """Search words in collection with smart sorting"""
         from sqlalchemy import case
 
@@ -458,14 +444,12 @@ class DeckService:
             return []
 
         # Search in both english and russian
-        translation = (CollectionWords.russian_word if locale == BASE_LOCALE else
-                       word_translation_expression(CollectionWords.id, word_locale_chain(locale)))
         words_query = CollectionWords.query.filter(
-            translation != None,
-            translation != '',
+            CollectionWords.russian_word != None,
+            CollectionWords.russian_word != '',
             db.or_(
                 CollectionWords.english_word.ilike(f'%{query}%'),
-                translation.ilike(f'%{query}%')
+                CollectionWords.russian_word.ilike(f'%{query}%')
             )
         )
 
@@ -474,12 +458,12 @@ class DeckService:
         words_query = words_query.order_by(
             case(
                 (func.lower(CollectionWords.english_word) == query_lower, 1),
-                (func.lower(translation) == query_lower, 1),
+                (func.lower(CollectionWords.russian_word) == query_lower, 1),
                 else_=10
             ),
             case(
                 (func.lower(CollectionWords.english_word).like(f'{query_lower}%'), 2),
-                (func.lower(translation).like(f'{query_lower}%'), 2),
+                (func.lower(CollectionWords.russian_word).like(f'{query_lower}%'), 2),
                 else_=10
             ),
             CollectionWords.english_word

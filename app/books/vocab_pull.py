@@ -10,7 +10,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.words.translations import study_words
 from app.srs.constants import DEFAULT_EASE_FACTOR
 from app.utils.db import db
 
@@ -163,7 +162,6 @@ def queue_vocab_as_srs(words: list, user_id: int, db_session: Any = db) -> int:
     """
     from app.study.models import UserCardDirection, UserWord
 
-    words = study_words(words, user_id)
     if not words:
         return 0
 

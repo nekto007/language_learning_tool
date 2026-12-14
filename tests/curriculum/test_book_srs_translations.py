@@ -1,4 +1,4 @@
-"""Book vocabulary uses the same localized gloss for selection and study."""
+"""Legacy book lessons keep their Russian dictionary behavior for all locales."""
 import pytest
 
 from app.curriculum.book_courses import BookCourse, BookCourseEnrollment, BookCourseModule
@@ -24,7 +24,7 @@ def french_book_lesson(db_session, test_chapter, test_user):
     return lesson, enrollment
 
 
-def test_book_lesson_filters_slice_and_book_candidates_before_quota(db_session, test_user, french_book_lesson):
+def test_book_lesson_keeps_original_slice_quota_for_french_learner(db_session, test_user, french_book_lesson):
     lesson, enrollment = french_book_lesson
     slice_words = [CollectionWords(english_word=f'slice-word-{index}', russian_word='слово') for index in range(8)]
     book_words = [CollectionWords(english_word=f'book-word-{index}', russian_word='слово') for index in range(7)]
@@ -47,13 +47,13 @@ def test_book_lesson_filters_slice_and_book_candidates_before_quota(db_session, 
 
     result = BookSRSIntegration().create_srs_session_for_lesson(test_user.id, lesson, enrollment)
     assert result['total_cards'] == 14
-    assert {card['word_id'] for card in result['deck']} == {word.id for word in translated}
-    assert [card['word_id'] for card in result['deck'][:2]] == [slice_words[-1].id] * 2
-    assert {row.word_id for row in UserWord.query.filter_by(user_id=test_user.id)} == {word.id for word in translated}
+    assert {card['word_id'] for card in result['deck']} == {word.id for word in slice_words[:7]}
+    assert [card['word_id'] for card in result['deck'][:2]] == [slice_words[0].id] * 2
+    assert {row.word_id for row in UserWord.query.filter_by(user_id=test_user.id)} == {word.id for word in slice_words[:7]}
 
 
 @pytest.mark.parametrize('russian_gloss', [None, 'пекарня'])
-def test_book_lesson_uses_localized_gloss_in_both_directions(
+def test_book_lesson_uses_russian_dictionary_in_both_directions(
     db_session, test_user, french_book_lesson, russian_gloss,
 ):
     lesson, enrollment = french_book_lesson
@@ -68,7 +68,7 @@ def test_book_lesson_uses_localized_gloss_in_both_directions(
     db_session.flush()
     cards = BookSRSIntegration().create_srs_session_for_lesson(test_user.id, lesson, enrollment)['deck']
     assert {card['direction']: (card['front'], card['back']) for card in cards} == {
-        'eng-rus': ('bakery', 'boulangerie'), 'rus-eng': ('boulangerie', 'bakery'),
+        'eng-rus': ('bakery', russian_gloss), 'rus-eng': (russian_gloss, 'bakery'),
     }
-    assert {card['translation'] for card in cards} == {'boulangerie'}
-    assert {card['examples'] for card in cards} == {'The bakery opens early.|La boulangerie ouvre tôt.'}
+    assert {card['translation'] for card in cards} == {russian_gloss}
+    assert {card['examples'] for card in cards} == {'The bakery opens early.|Пекарня открывается рано.'}

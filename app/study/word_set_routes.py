@@ -33,16 +33,13 @@ def word_set_detail(slug):
     if word_set is None:
         abort(404)
 
-    from app.words.translations import learner_word_locale, word_translations
-
-    locale = learner_word_locale(current_user.id)
-    words = WordSetService.get_words(word_set.id, locale=locale)
+    words = WordSetService.get_words(word_set.id)
     progress = WordSetService.get_progress(current_user.id, word_set.id)
 
     return render_template(
         'study/word_set_detail.html',
         word_set=word_set,
-        words=words, translations=word_translations(words, locale),
+        words=words,
         progress=progress,
     )
 

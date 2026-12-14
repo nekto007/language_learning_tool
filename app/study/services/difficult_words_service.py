@@ -17,8 +17,6 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from app.words.translations import BASE_LOCALE, learner_word_locale, extract_word_example, word_translation_rows
-
 from app.srs.constants import LEECH_THRESHOLD
 from app.study.models import UserCardDirection, UserWord
 from app.utils.db import db as _db
@@ -82,24 +80,15 @@ def get_difficult_words(user_id: int, db: Any = _db, limit: int = 50) -> list:
         .all()
     )
 
-    locale = learner_word_locale(user_id)
-    translations = word_translation_rows((word.id for _, _, word in rows), locale)
     by_word: dict = {}
     for direction, user_word, word in rows:
-        row = translations.get(word.id)
-        if locale != BASE_LOCALE and row is None:
-            continue
         entry = by_word.get(word.id)
         if entry is None:
-            if row:
-                example_en, _ = extract_word_example(word)
-                example_ru = row.example_translation or ''
-            else:
-                example_en, example_ru = split_example(word.sentences)
+            example_en, example_ru = split_example(word.sentences)
             entry = {
                 'word_id': word.id,
                 'english_word': word.english_word,
-                'russian_word': row.translation if row else word.russian_word or '',
+                'russian_word': word.russian_word or '',
                 'level': word.level,
                 'example_en': example_en,
                 'example_ru': example_ru,

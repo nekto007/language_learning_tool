@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from sqlalchemy import and_, or_
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ from app.daily_plan.linear.context import LinearSlotKind, build_slot_url
 from app.daily_plan.linear.slots import LinearSlot
 from app.srs.constants import CardState
 from app.study.models import QuizDeck, QuizDeckWord
+from app.utils.db_utils import not_blank
 from app.words.models import CollectionWords
 
 _SRS_SLOT_ETA_MINUTES = 8
@@ -59,9 +61,15 @@ def _count_user_deck_quiz_words(user_id: int, db: Any) -> int:
     a tab-only word as playable, so the plan would offer a quiz the generator
     then refuses to fill — an unclosable required slot for the day.
     """
-    from app.study.services.quiz_service import deck_quiz_word_filter
-    from app.words.translations import learner_word_locale
-
+    valid_custom_word = and_(
+        not_blank(QuizDeckWord.custom_english),
+        not_blank(QuizDeckWord.custom_russian),
+    )
+    valid_collection_word = and_(
+        QuizDeckWord.word_id.isnot(None),
+        not_blank(CollectionWords.english_word),
+        not_blank(CollectionWords.russian_word),
+    )
     rows = (
         db.session.query(
             QuizDeckWord.word_id,
@@ -72,7 +80,7 @@ def _count_user_deck_quiz_words(user_id: int, db: Any) -> int:
         .outerjoin(CollectionWords, QuizDeckWord.word_id == CollectionWords.id)
         .filter(
             QuizDeck.user_id == user_id,
-            deck_quiz_word_filter(learner_word_locale(user_id)),
+            or_(valid_collection_word, valid_custom_word),
         )
         .all()
     )

@@ -23,13 +23,19 @@ def owned_round(user_id: int, session_id: object, *, lock: bool = False) -> Stud
     return query.first()
 
 
+def round_word_locale(user_id: int, scope: dict[str, Any]) -> str:
+    if scope.get('deck_id') or scope.get('source') in ('deck', 'custom_list'):
+        return BASE_LOCALE
+    return learner_word_locale(user_id)
+
+
 def open_round(
     user_id: int, session_type: str, *, scope: dict[str, Any],
     lesson_id: int | None = None, required: dict[str, list] | None = None,
 ) -> tuple[StudySession, bool]:
     """Resume only the learner's round for the same entry and material."""
     session = owned_round(user_id, request.args.get('card_session', type=int))
-    locale = learner_word_locale(user_id)
+    locale = round_word_locale(user_id, scope)
     translation_stamp = word_translation_stamp(locale) if lesson_id is None else None
     if (session and session.session_type == session_type and session.course_lesson_id == lesson_id
             and session.card_round and session.card_round['scope'] == scope

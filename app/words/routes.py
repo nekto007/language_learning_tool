@@ -18,7 +18,7 @@ from app.words.forms import WordFilterForm, WordSearchForm
 from app.words.models import CollectionWords
 from app.words.translations import (
     BASE_LOCALE,
-    dictionary_word_available, learner_word_locale, word_locale_chain, word_translation,
+    learner_word_locale, word_locale_chain, word_translation,
     word_translation_expression, word_translations,
 )
 from app.words.word_check import build_word_check
@@ -1400,15 +1400,15 @@ def word_list():
     from app.curriculum.routes.public import PUBLIC_CEFR_CODES
     from app.study.models import UserCardDirection, UserWord
 
-    locale = learner_word_locale(current_user.id)
+    search = request.args.get('search', '')
+    status = request.args.get('status', '')
+    personal = status in ('mine', 'new', 'learning', 'review', 'mastered')
+    locale = learner_word_locale(current_user.id) if personal else BASE_LOCALE
     level_codes = PUBLIC_CEFR_CODES if locale == BASE_LOCALE else ('A0', *PUBLIC_CEFR_CODES)
     translation = (CollectionWords.russian_word if locale == BASE_LOCALE else
                    word_translation_expression(CollectionWords.id, word_locale_chain(locale)))
     dictionary_filters = [] if locale == BASE_LOCALE else [translation.is_not(None)]
 
-    # Получение параметров фильтра
-    search = request.args.get('search', '')
-    status = request.args.get('status', '')  # Изменяем на строку для новой системы
     letter = request.args.get('letter', '')
     book_id = request.args.get('book_id', type=int)
     item_type = request.args.get('type', 'all')  # 'all', 'word', 'phrasal_verb'
@@ -1677,7 +1677,7 @@ def word_list():
             UserWord.user_id == current_user.id,
             not_blank(CollectionWords.english_word),
             CollectionWords.level.in_(level_codes),
-        *dictionary_filters,
+            *dictionary_filters,
         ]
         status_rows = db.session.query(
             UserWord.status,
@@ -1743,16 +1743,16 @@ def word_detail(word_id):
     from app.words.models import word_book_link
 
     word = CollectionWords.query.get_or_404(word_id)
-    locale = learner_word_locale(current_user.id)
-    translation = word.russian_word if locale == BASE_LOCALE else word_translation(word, locale)
-    if locale != BASE_LOCALE and translation is None:
-        abort(404)
-
     # Получаем статус пользователя для этого слова
     user_word = UserWord.query.filter_by(
         user_id=current_user.id,
         word_id=word_id
     ).first()
+
+    locale = learner_word_locale(current_user.id) if user_word else BASE_LOCALE
+    translation = word.russian_word if locale == BASE_LOCALE else word_translation(word, locale)
+    if locale != BASE_LOCALE and translation is None:
+        abort(404)
 
     # Status и is_mastered для шаблона
     # Note: 'mastered' больше не статус, а порог внутри 'review'
@@ -1831,9 +1831,6 @@ def update_word_status(word_id, status):
             from app.auth.routes import get_safe_redirect_url
             flash('Словарь сейчас недоступен. Значение слова можно посмотреть на этой странице.', 'warning')
             return redirect(get_safe_redirect_url(request.args.get('next'), fallback='words.word_list'))
-    if status > 0 and not dictionary_word_available(word.id, current_user.id):
-        flash('У слова пока нет перевода на вашем языке.', 'warning')
-        return redirect(url_for('words.word_list'))
     try:
         current_user.set_word_status(word_id, status)
     except SQLAlchemyError:

@@ -997,3 +997,27 @@ class TestPhrasalVerbList:
         resp = authenticated_client.get('/phrasal-verbs')
         assert resp.status_code == 302
         assert 'type=phrasal_verb' in resp.location
+
+
+def test_localized_display_is_limited_to_personal_word_views(
+    authenticated_client, words_module, db_session, test_user,
+):
+    from app.curriculum.models import ExplanationLocale
+    from app.study.models import UserWord
+    from app.words.models import CollectionWords, WordTranslation
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    word = CollectionWords(english_word='alphabet lesson', russian_word='урок алфавита', level='A1')
+    db_session.add(word)
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    db_session.add_all([
+        UserWord(user_id=test_user.id, word_id=word.id),
+        WordTranslation(word_id=word.id, locale='fr-FR', translation='leçon sur les lettres', status='published'),
+    ])
+    db_session.commit()
+    listing = authenticated_client.get('/words?search=alphabet+lesson')
+    personal = authenticated_client.get('/words?status=mine&search=alphabet+lesson')
+    assert listing.status_code == personal.status_code == 200
+    assert 'урок алфавита' in listing.text
+    assert 'leçon sur les lettres' in personal.text

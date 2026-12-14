@@ -21,7 +21,7 @@ from app.api.book_policy import app_store_book_error, app_store_request, book_po
 from app.api.errors import api_error
 from app.words.translations import (
     BASE_LOCALE,
-    dictionary_word_available, learner_word_locale, word_examples, word_translation, word_translation_rows,
+    learner_word_locale, word_examples, word_translation, word_translation_rows,
 )
 from app.books.models import Bookmark, Chapter
 from app.study.models import UserWord
@@ -519,9 +519,6 @@ def add_word_to_learning():
 
     try:
         word_entry = CollectionWords.query.filter_by(english_word=word).first()
-        locale = learner_word_locale(current_user.id)
-        if locale != BASE_LOCALE and (word_entry is None or not word_translation(word_entry, locale)):
-            return api_error('translation_unavailable', 'У слова пока нет перевода на вашем языке.', 409)
         if word_entry is None:
             word_entry = CollectionWords(english_word=word, russian_word='', level='A1')
             db.session.add(word_entry)
@@ -854,8 +851,6 @@ def add_to_learning() -> ResponseReturnValue:
     if db.session.get(CollectionWords, word_id) is None:
         return jsonify(success=False, error='Word not found in dictionary'), 404
 
-    if not dictionary_word_available(word_id, current_user.id):
-        return api_error('translation_unavailable', 'У слова пока нет перевода на вашем языке.', 409)
     already = add_dictionary_word_from_reading(word_id)
     status = current_user.get_word_status(word_id)
     db.session.commit()
