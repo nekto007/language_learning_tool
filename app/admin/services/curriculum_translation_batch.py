@@ -10,7 +10,9 @@ from sqlalchemy import tuple_
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.admin.audit import CourseTranslationAudit, log_admin_action
-from app.admin.services.curriculum_localizations import MACHINE_DRAFT, translation_publication_problem
+from app.admin.services.curriculum_localizations import (
+    MACHINE_DRAFT, rebind_regional_drafts, translation_publication_problem,
+)
 from app.admin.services.curriculum_translation_archive import TranslationLesson, TranslationModule
 from app.curriculum.localizations import source_revision, source_rows, translations_match
 from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonLocalization, Lessons, Module
@@ -142,7 +144,8 @@ def plan_translation_batch(modules: list[TranslationModule], *, publish: bool, l
     if lock:
         # Match the order of the single-module editor: locales, modules, lessons.
         # Within the module query, match the course publication lock order.
-        locales = locales.with_for_update()
+        # FOR NO KEY UPDATE still serializes locale edits but permits foreign-key checks.
+        locales = locales.with_for_update(key_share=True)
         module_query = module_query.with_for_update(of=Module)
     registry = {locale.code: locale for locale in locales}
     found = {f'{level}.{module.number:02d}': module.id for module, level in module_query}
@@ -212,9 +215,10 @@ def apply_translation_batch(
                 if item is None:
                     item = LessonLocalization(lesson_id=plan.lesson_id, locale=plan.locale, created_by=admin_id)
                     db.session.add(item)
-                if (item.source_revision, item.translations, item.base_locale, item.base_translation_version) != (
-                    candidate.revision, candidate.values, candidate.base_locale, candidate.base_version,
-                ):
+                content_changed = (
+                    item.source_revision, item.translations, item.base_locale, item.base_translation_version,
+                ) != (candidate.revision, candidate.values, candidate.base_locale, candidate.base_version)
+                if content_changed:
                     item.reviewed_by = item.reviewed_at = None
                 now = datetime.now(UTC)
                 item.source_revision = candidate.revision
@@ -226,6 +230,8 @@ def apply_translation_batch(
                 item.updated_by, item.updated_at = admin_id, now
                 if candidate.status == 'published':
                     item.published_by, item.published_at = admin_id, now
+                    if not content_changed and item.base_locale is None:
+                        rebind_regional_drafts(item, plan.old_version)
                     audit_id = log_admin_action(
                         admin_id, 'curriculum.localization.published', f'lesson_localization.{plan.locale}',
                         plan.lesson_id, required=True,

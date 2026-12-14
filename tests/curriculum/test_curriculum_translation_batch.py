@@ -13,13 +13,13 @@ import pytest
 from bs4 import BeautifulSoup
 from flask import g
 from flask.testing import FlaskClient
-from sqlalchemy import event
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import event, text
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from werkzeug.test import TestResponse
 
 from app.admin.audit import AdminAuditLog, CourseTranslationAudit
 from app.admin.services import curriculum_translation_batch
-from app.admin.services.curriculum_translation_archive import MAX_UPLOAD, read_translation_package
+from app.admin.services.curriculum_translation_archive import MAX_UPLOAD, TranslationModule, read_translation_package
 from app.curriculum.localizations import localized_lesson_content
 from app.curriculum.models import CEFRLevel, ExplanationLocale, LessonLocalization, Lessons, Module
 
@@ -297,8 +297,9 @@ def test_draft_package_with_regional_base_can_be_published_later(admin_client, a
     assert len(_rows(result, '[data-batch-saved=published]')) == 48
 
 
+@pytest.mark.parametrize('publisher', ['editor', 'batch'])
 @pytest.mark.parametrize('edit_base', [False, True])
-def test_regional_batch_draft_after_manual_base_publication(admin_client, a0_files, edit_base: bool) -> None:
+def test_regional_batch_draft_after_base_publication(admin_client, a0_files, edit_base: bool, publisher: str) -> None:
     files = ('pt-BR/A0.01_module-1-pt-BR.json', 'pt-PT/A0.01_module-1-pt-PT.json')
     package = _zip({name: a0_files[name] for name in files})
     preview = _form(admin_client, package, mode='draft')
@@ -317,16 +318,25 @@ def test_regional_batch_draft_after_manual_base_publication(admin_client, a0_fil
         })
 
     assert set_status(region_url, 'reviewed').status_code == 400  # The base is still a draft.
-    assert set_status(base_url, 'reviewed').status_code == 302
-    if edit_base:
-        document = admin_client.get(base_url + '?download=1').json
-        document['lessons'][0]['fields'][0]['translation'] = 'Texto da base alterado.'
-        response = admin_client.post(base_url, data={
-            'action': 'upload', 'file': (BytesIO(json.dumps(document).encode()), 'lesson.json'),
-        })
-        assert response.status_code == 302
+    if publisher == 'batch':
+        document = json.loads(a0_files[files[0]])
+        if edit_base:
+            document['lessons'][0]['fields'][0]['translation'] = 'Texto da base alterado.'
+        base_only = _zip({files[0]: json.dumps(document).encode()})
+        preview = _form(admin_client, base_only)
+        applied = _form(admin_client, base_only, token=_token(preview))
+        assert len(_rows(applied, '[data-batch-saved=published]')) == 6
+    else:
         assert set_status(base_url, 'reviewed').status_code == 302
-    assert set_status(base_url, 'published').status_code == 302
+        if edit_base:
+            document = admin_client.get(base_url + '?download=1').json
+            document['lessons'][0]['fields'][0]['translation'] = 'Texto da base alterado.'
+            response = admin_client.post(base_url, data={
+                'action': 'upload', 'file': (BytesIO(json.dumps(document).encode()), 'lesson.json'),
+            })
+            assert response.status_code == 302
+            assert set_status(base_url, 'reviewed').status_code == 302
+        assert set_status(base_url, 'published').status_code == 302
 
     region = admin_client.get(region_url + '?download=1').json['lessons'][0]
     if edit_base:
@@ -414,6 +424,51 @@ def test_batch_locks_modules_in_course_publication_order(db_session) -> None:
         event.remove(engine, 'before_cursor_execute', record_lock)
     [statement] = statements
     assert 'ORDER BY modules.number, modules.id FOR UPDATE OF modules' in statement
+
+
+def test_batch_locale_lock_allows_foreign_key_checks_but_blocks_configuration_edits(db_session) -> None:
+    engine = db_session.get_bind()
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires PostgreSQL row locks.')
+
+    locale = 'qaa-XA'
+    table = ExplanationLocale.__table__
+    with engine.begin() as writer:
+        writer.execute(table.insert().values(code=locale, name='Batch locale lock test'))
+
+    try:
+        module = TranslationModule(code='A0.01', locale=locale, base_locale=None, lessons=[], ordered_legacy=False)
+        curriculum_translation_batch.plan_translation_batch([module], publish=True, lock=True)
+
+        # A foreign-key check can acquire KEY SHARE while batch planning holds the locale.
+        with engine.begin() as editor:
+            assert editor.execute(text(
+                'SELECT code FROM explanation_locales WHERE code = :locale FOR KEY SHARE NOWAIT'
+            ), {'locale': locale}).scalar_one() == locale
+
+        with pytest.raises(OperationalError) as conflict, engine.begin() as editor:
+            editor.execute(text(
+                'SELECT code FROM explanation_locales WHERE code = :locale FOR NO KEY UPDATE NOWAIT'
+            ), {'locale': locale})
+        assert conflict.value.orig.pgcode == '55P03'
+    finally:
+        db_session.rollback()
+        with engine.begin() as writer:
+            writer.execute(table.delete().where(table.c.code == locale))
+
+
+def test_preview_shows_numeric_update_counts_including_zero(admin_client, a0_files) -> None:
+    name = 'fr-FR/A0.01_module-1-fr-FR.json'
+    package = _zip({name: a0_files[name]})
+    preview = _form(admin_client, package, mode='draft')
+    [total] = _rows(preview, '#translation-batch > ul > li')
+    assert 'обновится 0,' in total.text
+    applied = _form(admin_client, package, mode='draft', token=_token(preview))
+    assert len(_rows(applied, '[data-batch-saved=draft]')) == 6
+
+    preview = _form(admin_client, package)
+    [total] = _rows(preview, '#translation-batch > ul > li')
+    assert 'обновится 6,' in total.text
 
 
 def test_single_json_uses_exported_coordinates_and_refreshes_a_stale_preview(admin_client, db_session, a0_files):

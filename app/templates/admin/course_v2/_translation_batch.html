@@ -15,7 +15,7 @@
           {% if batch_applied %}
             опубликовано {{ counts.published }}, черновиков {{ counts.draft }},
           {% else %}
-            новых {{ counts.new }}, обновится {{ counts.update }},
+            новых {{ counts.new }}, обновится {{ counts['update'] }},
           {% endif %}
           без изменений {{ counts.same }}, конфликтов {{ counts.conflict }}
         </li>

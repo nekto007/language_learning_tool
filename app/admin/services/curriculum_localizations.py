@@ -176,6 +176,21 @@ def translation_publication_problem(
     return None
 
 
+def rebind_regional_drafts(base: LessonLocalization, previous_version: int) -> None:
+    """Carry forward drafts pinned to an unchanged base after a status change."""
+    db.session.flush()
+    db.session.execute(update(LessonLocalization).where(
+        LessonLocalization.lesson_id == base.lesson_id,
+        LessonLocalization.base_locale == base.locale,
+        LessonLocalization.source_revision == base.source_revision,
+        LessonLocalization.base_translation_version == previous_version,
+        LessonLocalization.status == 'draft',
+    ).values(
+        base_translation_version=base.translation_version,
+        translation_version=LessonLocalization.translation_version + 1,
+    ).execution_options(synchronize_session='fetch'))
+
+
 def set_translation_status(
     lesson: Lessons, locale: str, revision: str | None, translation_version: int | None, status: str, admin_id: int,
 ) -> bool:
@@ -227,17 +242,5 @@ def set_translation_status(
     else:
         item.published_by, item.published_at = admin_id, now
     if item.base_locale is None:
-        # A status change bumps the editor version without changing the base text.
-        # Carry forward only drafts pinned to the exact version we just reviewed or published.
-        db.session.flush()
-        db.session.execute(update(LessonLocalization).where(
-            LessonLocalization.lesson_id == lesson.id,
-            LessonLocalization.base_locale == locale,
-            LessonLocalization.source_revision == revision,
-            LessonLocalization.base_translation_version == translation_version,
-            LessonLocalization.status == 'draft',
-        ).values(
-            base_translation_version=item.translation_version,
-            translation_version=LessonLocalization.translation_version + 1,
-        ).execution_options(synchronize_session='fetch'))
+        rebind_regional_drafts(item, translation_version)
     return True
