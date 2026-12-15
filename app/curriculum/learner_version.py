@@ -194,9 +194,66 @@ def apply_inactive_switch(user: Any, switch: InactiveSwitch, session: Any, *, so
     )
 
 
+RETURN_SWITCH_LOCK_TIMEOUT = '2s'
+
+
+def persist_return_switch(user_id: int, switch: InactiveSwitch, db: Any) -> bool:
+    """Commit a D42 return switch in its own transaction.
+
+    Read-only requests never commit the request session, so a switch staged
+    there would be lost at teardown. This transaction touches only the user's
+    edition columns and the audit row, never pending request state. The
+    UPDATE is conditional, so of two concurrent requests one switches and
+    writes the audit row, the other changes nothing. Returns True when this
+    call made the switch.
+    """
+    from sqlalchemy import insert, or_, text, update
+    from sqlalchemy.exc import DBAPIError
+
+    from app.admin.audit import AdminAuditLog
+    from app.auth.models import User
+
+    if db.engine.dialect.name != 'postgresql':
+        return False  # SQLite would wait on the request's own write lock.
+    users = User.__table__
+    now = datetime.now(UTC).replace(tzinfo=None)
+    try:
+        with db.engine.begin() as connection:
+            # The request may already hold this row (e.g. a due placement): give up quickly.
+            connection.execute(text(f"SET LOCAL lock_timeout = '{RETURN_SWITCH_LOCK_TIMEOUT}'"))
+            result = connection.execute(
+                update(users)
+                .where(users.c.id == user_id, users.c.curriculum_version == LEARNER_V1,
+                       or_(users.c.curriculum_assignment_reason.is_(None),
+                           users.c.curriculum_assignment_reason.notin_(MANUAL_REASONS)))
+                .values(curriculum_version=LEARNER_V2, curriculum_assignment_reason=REASON_INACTIVE,
+                        curriculum_assigned_at=now, course_entry_module_id=switch.entry_id,
+                        course_entry_is_pin=False)
+            )
+            if result.rowcount != 1:
+                return False
+            connection.execute(insert(AdminAuditLog.__table__).values(
+                admin_id=None, action='curriculum.learner.inactive_to_v2.return',
+                target_type='user', target_id=user_id, created_at=now,
+            ))
+    except DBAPIError:
+        logger.warning('curriculum D42 user=%s: return switch not committed separately', user_id, exc_info=True)
+        return False
+    logger.info(
+        'curriculum D42 user=%s moved to v2 %s (entry module %s) after %s idle days, source=return',
+        user_id, switch.level, switch.entry_id, switch.idle_days,
+    )
+    return True
+
+
+_EDITION_COLUMNS = ('curriculum_version', 'curriculum_assignment_reason', 'curriculum_assigned_at',
+                    'course_entry_module_id', 'course_entry_is_pin')
+
+
 def switch_on_return(user: Any, db: Any) -> None:
     """Apply D42 when a long-idle v1 learner comes back, before their route is read."""
-    from app.utils.request_cache import _get_cache
+    from app.auth.models import User
+    from app.utils.request_cache import _get_cache, clear_request_cache
 
     cache = _get_cache()
     key = ('d42_switch_checked', user.id)
@@ -205,10 +262,27 @@ def switch_on_return(user: Any, db: Any) -> None:
             return
         cache[key] = True
     switch = inactive_switch(user, db.session)
-    if switch is not None:
-        apply_inactive_switch(user, switch, db.session, source='return')
+    if switch is None:
+        return
+    if persist_return_switch(user.id, switch, db):
+        # Reload the committed edition into the request session.
+        db.session.expire(user, list(_EDITION_COLUMNS))
+        clear_request_cache()
         if cache is not None:
             cache[key] = True
+        return
+    # Nothing changed by the separate transaction: either a concurrent request
+    # already switched the learner, or the row is not visible outside this
+    # transaction (new in it, or locked by it). Re-read before staging here.
+    stored = (db.session.query(User.curriculum_version).filter(User.id == user.id)
+              .execution_options(populate_existing=True).scalar())
+    if stored != LEARNER_V1:
+        db.session.expire(user, list(_EDITION_COLUMNS))
+        clear_request_cache()
+    else:
+        apply_inactive_switch(user, switch, db.session, source='return')
+    if cache is not None:
+        cache[key] = True
 
 
 def switch_inactive_learners(session: Any, *, level_id: int | None = None, dry_run: bool = False,
