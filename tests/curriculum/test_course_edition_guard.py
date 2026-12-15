@@ -22,6 +22,8 @@ ALLOWED = {
     ('api/native_activities.py', '~Module.is_published'):
         'property of the module: error review of a lesson whose module was unpublished',
     ('api/native_lessons.py', 'admin_preview'): 'admin preview of a draft',
+    ('api/native_lessons.py', 'not starter_pronunciation(lesson)'):
+        'signed public A0 pronunciation clip: no learner, A0 exists only in v2',
     ('curriculum/lesson_observation.py', 'not lesson.module.is_published'):
         'admin observation skips drafts: property of the module',
     ('curriculum/routes/main.py', 'learner_page = lesson is not None'): 'admin preview of a draft',

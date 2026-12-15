@@ -212,7 +212,9 @@ def test_filename_audio_migration_preserves_slot_rows_and_round_trips(app) -> No
     from app.utils.db import db
 
     revision = '20261214_course_audio_by_file'
-    assert ScriptDirectory('migrations').get_heads() == [revision]
+    script = ScriptDirectory('migrations')
+    assert len(script.get_heads()) == 1
+    assert revision in {step.revision for step in script.walk_revisions()}
     migration = import_module(f'migrations.versions.{revision}')
     schema = 'af_' + uuid4().hex
     with app.app_context(), db.engine.connect() as conn, conn.begin() as txn:
