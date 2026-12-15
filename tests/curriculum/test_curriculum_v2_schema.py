@@ -31,7 +31,8 @@ OBSERVATION_REVISION = '20261214_course_lesson_opens'
 LEARNER_REVISION = '20261214_learner_locale_bases'
 WORD_TRANSLATIONS_REVISION = '20261214_word_translations'
 TRANSLATION_BATCH_REVISION = '20261214_translation_batch'
-HEAD_REVISION = '20261214_level_gap'
+LEVEL_GAP_REVISION = '20261214_level_gap'
+HEAD_REVISION = '20261215_strict_course_locale'
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
     'course_pin_checks', 'course_lesson_completions',
@@ -268,6 +269,7 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                                      ('pt-BR', False, None, None), ('pt-PT', False, 'pt-BR', None),
                                      ('ru', True, None, None)]
                         assert conn.scalar(sa.text('SELECT english_explanations_accepted FROM users')) is None
+                        assert conn.scalar(sa.text('SELECT strict_course_locale FROM users')) is False
                         assert inspector.has_table('word_translations')
                         assert inspector.has_table('lesson_localizations')
                         assert inspector.has_table('admin_course_translation_audit')
@@ -287,6 +289,25 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         for table in ('users', 'lesson_attempts', 'final_exam_sessions'):
                             assert conn.scalar(sa.text(f'SELECT explanation_locale FROM {table}')) == 'ru'
                     if cycle == 0:
+                        with engine.begin() as conn:
+                            conn.execute(sa.text(
+                                "INSERT INTO users (id, explanation_locale, strict_course_locale) VALUES (9, 'fr-FR', true)",
+                            ))
+                        downgrade(directory=MIGRATIONS, revision=LEVEL_GAP_REVISION)
+                        with engine.connect() as conn:
+                            assert conn.scalar(sa.text('SELECT version_num FROM alembic_version')) == LEVEL_GAP_REVISION
+                            assert 'strict_course_locale' not in {
+                                column['name'] for column in sa.inspect(conn).get_columns('users')
+                            }
+                            assert conn.execute(sa.text('SELECT id, explanation_locale FROM users ORDER BY id')).all() == [
+                                (1, 'ru'), (9, 'fr-FR'),
+                            ]
+                        upgrade(directory=MIGRATIONS, revision=HEAD_REVISION)
+                        with engine.begin() as conn:
+                            assert conn.execute(sa.text(
+                                'SELECT id, explanation_locale, strict_course_locale FROM users ORDER BY id',
+                            )).all() == [(1, 'ru', False), (9, 'fr-FR', False)]
+                            conn.execute(sa.text('DELETE FROM users WHERE id = 9'))
                         downgrade(directory=MIGRATIONS, revision=TRANSLATION_BATCH_REVISION)
                         with engine.connect() as conn:
                             assert not sa.inspect(conn).has_table('level_translation_interest')

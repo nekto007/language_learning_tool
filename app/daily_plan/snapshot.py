@@ -301,11 +301,12 @@ def overlay_completion(
     02:00. An item already completed before it became unreachable is kept: it
     blocks nothing, and dropping it would revoke earned credit.
     """
-    from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+    from app.curriculum.explanation_settings import spine_lesson_available, strict_course_for, user_locale
     from app.curriculum.localizations import learner_lesson
     from app.curriculum.models import Lessons
 
     locale = user_locale(user_id, db)
+    strict = strict_course_for(user_id, db)
     items_out: list[dict[str, Any]] = []
     translation_gap = False
     for item in snapshot.get('items') or []:
@@ -327,7 +328,8 @@ def overlay_completion(
                 except (KeyError, TypeError, ValueError):
                     lesson_id = None
                 lesson = db.session.get(Lessons, lesson_id) if lesson_id is not None else None
-                display = learner_lesson(lesson, locale) if lesson and spine_lesson_available(lesson, locale) else None
+                display = (learner_lesson(lesson, locale)
+                           if lesson and spine_lesson_available(lesson, locale, strict=strict) else None)
                 if display is not None:
                     merged['title'] = display.title
                     merged['subtitle'] = display.description
@@ -348,6 +350,11 @@ def overlay_completion(
         # finished this morning is not blocking anything. Dropping it anyway
         # would erase credit the user really earned and shrink the
         # steps_done/steps_total pair that feeds get_required_steps.
+        if (strict and locale == 'ru' and not completed and merged['kind'] == 'curriculum'
+                and (lesson_id := (merged.get('data') or {}).get('lesson_id'))):
+            target = db.session.get(Lessons, lesson_id)
+            if target and not spine_lesson_available(target, locale, strict=True):
+                continue
         if not completed and _item_unreachable(user_id, merged, db):
             continue
         merged['completed'] = completed
@@ -526,8 +533,9 @@ def _refresh_srs_counters(user_id: int, item: dict[str, Any], db: Any) -> None:
     if not live_keys:
         return
     try:
-        from app.srs.counting import count_new_cards_today, count_reviews_today
+        from app.srs.counting import count_new_cards_today, count_reviews_today, old_debt_quota, plan_srs_workload
         from app.study.services import SRSService
+        from app.words.translations import uses_strict_vocabulary
 
         fresh = {
             'reviews_today': int(count_reviews_today(user_id, db) or 0),
@@ -542,6 +550,13 @@ def _refresh_srs_counters(user_id: int, item: dict[str, Any], db: Any) -> None:
     refreshed = dict(data)
     for key in live_keys:
         refreshed[key] = fresh[key]
+    if item.get('id') == 'srs:global' and not item.get('completed') and uses_strict_vocabulary(user_id):
+        new, learning, review = plan_srs_workload(user_id, db)
+        old = min(review, fresh['overdue_reviews'])
+        fresh_show, old_show = old_debt_quota(review, old, review - old)
+        refreshed.update(new_show=new, learning_show=learning, review_show=review,
+                         total_show=new + learning + review,
+                         review_fresh_show=fresh_show, review_old_show=old_show)
     item['data'] = refreshed
 
 

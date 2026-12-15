@@ -21,11 +21,11 @@ from app.api.native_lessons import (
 from app.api.native_content import media_url, _plain
 from app.api import native_srs as srs
 from app.curriculum.explanation_settings import learner_locale, lesson_available
-from app.curriculum.localizations import FALLBACK_NOTICE, learner_lesson, pinned_lesson, presentation_claims
+from app.curriculum.localizations import FALLBACK_NOTICE, canonical_lesson, learner_lesson, pinned_lesson, presentation_claims
 from app.curriculum.services.progress_service import _lock_progress_writer
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
-from app.words.translations import BASE_LOCALE, learner_word_locale
+from app.words.translations import BASE_LOCALE, learner_word_locale, uses_strict_vocabulary
 
 api_native_cards = Blueprint("api_native_cards", __name__)
 api_native_cards.after_request(private_response)
@@ -35,13 +35,16 @@ ROUND_WORD_LIMIT = 5
 
 
 def _lesson(lesson_id):
-    lesson, progress = _lesson_and_progress(lesson_id)
+    if uses_strict_vocabulary(current_user.id):
+        lesson, progress = _lesson_and_progress(lesson_id, locale='ru', native_profile=True)
+    else:
+        lesson, progress = _lesson_and_progress(lesson_id)
     if lesson.type not in TYPES:
         raise NativeLessonError("unsupported_lesson", 422)
     return lesson, progress
 
 
-def _queue(lesson):
+def _queue(lesson, *, strict: bool = False):
     from app.curriculum.routes.card_lessons import _build_lesson_cards
     from app.srs.counting import get_new_card_budget, is_unseen_card
     from app.study.models import UserCardDirection
@@ -76,6 +79,10 @@ def _queue(lesson):
                 budget -= 1
         if card:
             card.session_attempts = 0
+        pairs = srs.example_pairs(
+            item.get("example_en") or item.get("example"), item.get("example_ru") or item.get("example_translation"),
+            item["translation_locale"],
+        )
         queue.append(
             {
                 "word_id": word_id or 1000000000 + i,
@@ -84,7 +91,9 @@ def _queue(lesson):
                 "direction": direction,
                 "front": front,
                 "back": back,
-                "examples": srs._examples(item.get("sentences") or item.get("examples") or item.get("example")),
+                "examples": ("\n".join(filter(None, (pairs[0]["english"], pairs[0]["translation"]))) if pairs else "")
+                if strict else srs._examples(item.get("sentences") or item.get("examples") or item.get("example")),
+                **({"example_pairs": pairs} if pairs else {}),
                 "state": item.get("status") or item.get("state") or "new",
                 "revision": srs._revision(card),
                 "display_only": display_only,
@@ -110,12 +119,34 @@ def _short_round(queue, covered):
     ]
 
 
-def _coverage(progress, revision, locale: str):
+def _issued_card_lesson(lesson, state: dict):
+    issued = pinned_lesson(lesson, state)
+    if issued is None or lesson_revision(issued, issued.content) != state.get("revision"):
+        return None
+    if state.get("source_revision") and lesson_revision(canonical_lesson(lesson)) != state["source_revision"]:
+        return None
+    return issued
+
+
+def _coverage(progress, revision: str, locale: str, lesson, roster: dict, previous: dict, *, profile: bool) -> dict:
     data = (progress.data or {}) if progress else {}
     saved = data.get("native_card_rounds") or {}
-    if saved.get("revision") != revision or saved.get("word_locale", BASE_LOCALE) != locale:
+    if saved.get("revision") == revision and saved.get("word_locale", BASE_LOCALE) == locale:
+        return dict(saved.get("ratings") or {})
+    if not profile:
         return {}
-    return dict(saved.get("ratings") or {})
+    source_revision = lesson_revision(canonical_lesson(lesson))
+    if saved.get("source_revision") == source_revision and saved.get("roster") == roster:
+        return dict(saved.get("ratings") or {})
+    # Before roster fingerprints the same learner's round kept the full key set.
+    # Require the saved progress and old issued document to describe that round.
+    if (previous.get("lesson_id") == lesson.id and previous.get("revision") == saved.get("revision")
+            and previous.get("word_locale", BASE_LOCALE) == saved.get("word_locale", BASE_LOCALE)
+            and previous.get("seen") == saved.get("ratings")
+            and set(previous.get("full_keys", {})) == set(roster)
+            and _issued_card_lesson(lesson, previous) is not None):
+        return dict(saved.get("ratings") or {})
+    return {}
 
 
 def _save_coverage(lesson, progress, state):
@@ -134,6 +165,7 @@ def _save_coverage(lesson, progress, state):
         "native_card_rounds": {
             "revision": state["revision"], "word_locale": state.get("word_locale", BASE_LOCALE),
             "ratings": state["seen"],
+            "source_revision": state.get("source_revision"), "roster": state.get("roster"),
         },
     }
     progress.last_activity = datetime.now(UTC)
@@ -167,6 +199,7 @@ def _response(run):
                 "translation",
                 "translation_locale",
                 "examples",
+                "example_pairs",
                 "state",
                 "audio_url",
                 "practice_only",
@@ -274,11 +307,16 @@ def start_cards(lesson_id):
     body = request.get_json(silent=True)
     if (
         not isinstance(body, dict)
-        or set(body) not in ({"request_id"}, {"request_id", "continue_round"})
-        or not isinstance(body["request_id"], str)
+        or set(body) - {"request_id", "continue_round", "capabilities"}
+        or not isinstance(body.get("request_id"), str)
         or ("continue_round" in body and type(body["continue_round"]) is not bool)
     ):
         raise NativeLessonError("invalid_input")
+    strict = srs.strict_vocabulary_requested(srs.vocabulary_capabilities(body))
+    profile = request.args.get("card_locale") == "profile"
+    if strict and not profile:
+        raise NativeLessonError("native_vocab_upgrade_required", 409)
+    mode = srs.STRICT_VOCAB_MODE if strict else None
     try:
         UUID(body["request_id"])
     except (ValueError, AttributeError):
@@ -294,19 +332,31 @@ def start_cards(lesson_id):
         _lock_progress_writer(current_user.id)
         lesson, progress = _lesson(lesson_id)
         locale = learner_word_locale(current_user.id)
-        if request.args.get("card_locale") == "profile":
-            # A client that can display the profile language opts in. Require
-            # the same availability as the web course for new localized rounds.
-            if not lesson_available(lesson, locale):
-                raise NativeLessonError("lesson_locked", 403)
+        run = srs._run()
+        previous = run.state if run else {}
+        same_day_run = (previous.get("lesson_id") == lesson_id and run.study_day == day
+                        and previous.get("native_vocab_mode") == mode)
+        issued = (_issued_card_lesson(lesson, previous)
+                  if profile and same_day_run and not previous.get("complete") else None)
+        if strict and issued is None:
+            from app.curriculum.explanation_settings import spine_lesson_available
+
+            if not spine_lesson_available(lesson, locale, strict=True):
+                raise NativeLessonError("lesson_locale_unavailable", 404, explanation_locale=locale)
             lesson = learner_lesson(lesson, locale)
+        elif profile:
+            # Keep the original in-flight queue when the profile language changes.
+            lesson = issued if issued is not None else (
+                learner_lesson(lesson, locale) if lesson_available(lesson, locale) else None
+            )
         else:
             legacy_locale = learner_locale(current_user)
             lesson = learner_lesson(lesson, legacy_locale, fallback=legacy_locale != locale)
         if lesson is None:
+            if strict:
+                raise NativeLessonError("lesson_locale_unavailable", 404, explanation_locale=locale)
             raise NativeLessonError("lesson_locked", 403)
         presentation = presentation_claims(lesson)
-        run = srs._run()
         version = lesson_revision(lesson, lesson.content)
         completed_practice = (
             progress is not None
@@ -327,23 +377,31 @@ def start_cards(lesson_id):
         if (
             run
             and run.state.get("lesson_id") == lesson_id
+            and run.state.get("native_vocab_mode") == mode
             and run.study_day == day
             and run.state.get("revision") == version
-            and run.state.get("word_locale", BASE_LOCALE) == locale
+            and (run.state.get("word_locale", BASE_LOCALE) == locale or issued is not None)
             and bool(run.state.get("explanation_fallback")) == bool(presentation.get("explanation_fallback"))
             and (
                 (run.state.get("start_id") == body["request_id"] and run.state["complete"])
                 or (not run.state["complete"] and guard_error is None)
             )
         ):
-            if record_course_lesson_open(lesson):
+            changed = issued is not None and run.state.get("word_locale", BASE_LOCALE) != locale
+            if changed and not run.state.get("review_issued_locale"):
+                run.state = {**run.state, "review_issued_locale": True}
+            if record_course_lesson_open(lesson) or changed:
                 db.session.commit()
             return jsonify(_response(run))
         if guard_error:
             raise guard_error
-        full_queue = _queue(lesson)
-        covered = _coverage(progress, version, locale)
-        allowed = {card["key"] for card in full_queue}
+        full_queue = _queue(lesson, strict=True) if strict else _queue(lesson)
+        roster = {
+            card["key"]: (card["front"] if card["direction"] == "eng-rus" else card["back"]).strip().casefold()
+            for card in full_queue
+        }
+        covered = _coverage(progress, version, locale, lesson, roster, previous, profile=profile)
+        allowed = set(roster)
         covered = {key: value for key, value in covered.items() if key in allowed and value in (1, 2, 3)}
         queue = _short_round(full_queue, covered)
         from app.api.learning_guidance import learning_guidance
@@ -367,6 +425,8 @@ def start_cards(lesson_id):
             "lesson_id": lesson_id,
             "revision": version,
             "word_locale": locale,
+            "source_revision": lesson_revision(canonical_lesson(lesson)),
+            "roster": roster,
             "queue": queue,
             "deck_size": len(full_queue),
             "full_keys": {card["key"]: card["word_id"] for card in full_queue},
@@ -374,6 +434,7 @@ def start_cards(lesson_id):
             "learning_guidance": guidance,
             "starter_audio": _starter_audio(lesson),
             "practice_round": bool(completed_practice),
+            **({"native_vocab_mode": mode} if mode else {}),
             "step": 0,
             "reviewed": 0,
             "remembered": 0,
@@ -431,7 +492,9 @@ def grade_cards(lesson_id):
             or run.session_id != body["session_id"]
             or run.study_day != day
             or run.state.get("lesson_id") != lesson_id
-            or run.state.get("word_locale", BASE_LOCALE) != learner_word_locale(current_user.id)
+            or uses_strict_vocabulary(current_user.id) != (run.state.get("native_vocab_mode") == srs.STRICT_VOCAB_MODE)
+            or (run.state.get("word_locale", BASE_LOCALE) != learner_word_locale(current_user.id)
+                and not run.state.get("review_issued_locale"))
         ):
             raise NativeLessonError("srs_changed", 409)
         state = deepcopy(run.state)
@@ -447,9 +510,8 @@ def grade_cards(lesson_id):
             guard_error = None
         if guard_error:
             raise guard_error
-        lesson = pinned_lesson(lesson, state)
-        if (lesson is None or state["complete"] or state["step"] != body["step"]
-                or state["revision"] != lesson_revision(lesson, lesson.content)):
+        lesson = _issued_card_lesson(lesson, state)
+        if lesson is None or state["complete"] or state["step"] != body["step"]:
             raise NativeLessonError("srs_changed", 409)
         head = state["queue"].pop(0)
         result = None

@@ -372,9 +372,10 @@ def is_srs_slot_completed_today(user_id: int, db_session: Any) -> bool:
     today = get_linear_event_local_date(user_id, db_obj)
     if has_srs_slot_award(user_id, db_obj, today):
         return True
-    from app.srs.counting import has_plan_srs_activity_today, plan_srs_workload
+    from app.srs.counting import has_plan_srs_activity_today, plan_srs_workload, strict_srs_locale_gap
 
-    if not has_plan_srs_activity_today(user_id, db_obj) or any(plan_srs_workload(user_id, db_obj)):
+    if (not has_plan_srs_activity_today(user_id, db_obj) or any(plan_srs_workload(user_id, db_obj))
+            or strict_srs_locale_gap(user_id, db_obj) is not None):
         return False
 
     try:

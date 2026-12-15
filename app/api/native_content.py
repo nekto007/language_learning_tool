@@ -572,7 +572,40 @@ def theory_for(lesson):
     return blocks
 
 
-def project(lesson):
+PRONUNCIATION_FLOW = "exercises_v1"
+_STARTER_PRONUNCIATION = "curriculum:v2:A0:01:pronunciation"
+
+
+def starter_pronunciation(lesson) -> bool:
+    module = lesson.module
+    return (lesson.type == "pronunciation" and module.curriculum_version == 2
+            and module.level.code == "A0" and module.number == 1
+            and content_for(lesson).get("external_key") == _STARTER_PRONUNCIATION)
+
+
+def pronunciation_exercise_rows(lesson) -> list[dict]:
+    from app.curriculum.answer_keys import keyed_content
+
+    if not starter_pronunciation(lesson):
+        _error()
+    rows = keyed_content(lesson, content_for(lesson)).get("exercises")
+    if (not isinstance(rows, list) or not rows
+            or not all(isinstance(row, dict) and row.get("type") in {"multiple_choice", "matching"} for row in rows)):
+        _error()
+    return rows
+
+
+def pronunciation_exercise_feedback(lesson, question: dict, answer: str) -> dict:
+    from app.grammar_lab.guided_learning import check_answer
+
+    index = int(question["id"]) - len(content_for(lesson).get("items") or [])
+    rows = pronunciation_exercise_rows(lesson)
+    if not 0 <= index < len(rows):
+        _error("invalid_input", 400)
+    return check_answer(rows[index], question, answer, grammar=False, locale=lesson_locale(lesson))
+
+
+def project(lesson, *, pronunciation_exercises: bool = False):
     if lesson.type not in EXTENDED:
         _error()
     c = content_for(lesson)
@@ -616,6 +649,15 @@ def project(lesson):
             }
             for i, row in enumerate(c.get("items") or [])
         ]
+        if pronunciation_exercises:
+            objective = []
+            offset = len(questions)
+            for i, row in enumerate(pronunciation_exercise_rows(lesson), start=offset):
+                public_row = {key: row[key] for key in ("type", "question", "prompt", "options", "pairs") if key in row}
+                projected = _question(lesson, public_row, i)
+                objective.append({key: projected[key] for key in ("id", "prompt", "instruction", "input",
+                                   "options", "left_options", "translation") if key in projected})
+            questions.extend(objective)
     elif lesson.type in ("shadow_reading", "idiom") or (
         lesson.type in READINGS and not rows_for(lesson, c)
     ):
@@ -1051,17 +1093,16 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
         result["total_items"] = total
     elif t == "writing_prompt":
         value = _json_answer(answers["0"])
-        if (
-            not isinstance(value, dict)
-            or not isinstance(value.get("text"), str)
-            or not isinstance(value.get("checked"), list)
-        ):
+        if not isinstance(value, dict) or not isinstance(value.get("text"), str):
+            _error("invalid_input", 400)
+        checked = value.get("checked", [] if questions[0].get("min_checklist") == 0 else None)
+        if not isinstance(checked, list):
             _error("invalid_input", 400)
         from app.curriculum.routes.lessons import _writing_words_required
         from app.curriculum.writing_policy import WritingPolicy
 
         policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson), locale=lesson_locale(lesson))
-        writing = policy.evaluate(value["text"], value["checked"])
+        writing = policy.evaluate(value["text"], checked)
         completed = writing["completed"]
         text = writing["response_text"]
         telemetry["writing_text"] = text
@@ -1091,6 +1132,9 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
     elif t == "pronunciation":
         attempts = []
         for q in questions:
+            if q["input"] != "speech":
+                feedback.append(pronunciation_exercise_feedback(lesson, q, answers[q["id"]]))
+                continue
             value = _json_answer(answers[q["id"]])
             if (
                 not isinstance(value, dict)

@@ -353,6 +353,12 @@ def daily_status():
     user_id = current_user.id
 
     plan = get_daily_plan_unified(user_id, tz=tz)
+    if getattr(current_user, 'strict_course_locale', False) is True and plan.get('mode') != 'paused':
+        from app.srs.counting import strict_srs_locale_gap
+        from app.words.translations import learner_word_locale
+
+        if reason := strict_srs_locale_gap(user_id, db):
+            plan['srs_locale_gap'] = {'explanation_locale': learner_word_locale(user_id), 'reason': reason}
     summary = get_daily_summary(user_id, tz=tz)
     yesterday = get_yesterday_summary(user_id, tz=tz)
 

@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 from sqlalchemy import func
 
-from app.curriculum.explanation_settings import spine_lesson_available, user_locale
+from app.curriculum.explanation_settings import spine_lesson_available, strict_course_for, user_locale
 from app.curriculum.localizations import learner_lesson, lesson_locale
 from app.curriculum.models import LessonProgress, Lessons, Module
 from app.daily_plan.items import PlanItem
@@ -272,8 +272,9 @@ def get_curriculum_lessons_completed_today(
     )
     by_id = {row.id: row for row in rows}
     locale = user_locale(user_id, db)
+    strict = strict_course_for(user_id, db)
     return [learner_lesson(by_id[lid], locale) for lid in ordered_ids
-            if lid in by_id and spine_lesson_available(by_id[lid], locale)]
+            if lid in by_id and spine_lesson_available(by_id[lid], locale, strict=strict)]
 
 
 def build_curriculum_completed_item(

@@ -13,7 +13,7 @@ from typing import Any, Optional
 from sqlalchemy import case, func, tuple_
 from sqlalchemy.orm import joinedload
 
-from app.curriculum.explanation_settings import issued_plan_lesson_id, spine_lesson_available, user_locale
+from app.curriculum.explanation_settings import issued_plan_lesson_id, spine_lesson_available, strict_course_for, user_locale
 from app.curriculum.localizations import BASE_LOCALE
 from app.curriculum.models import CEFRLevel, LessonAttempt, LessonLocalization, LessonProgress, Lessons, Module
 from app.curriculum.progression import CourseProgression, module_position, spine_position, user_course_floor
@@ -100,11 +100,12 @@ def _find_next_lesson(
     from app.utils.request_cache import _get_cache
 
     locale = user_locale(user_id, db)
+    strict = strict_course_for(user_id, db)
     cache = _get_cache()
     cache_key: Any = None
     if cache is not None:
         ex_key = frozenset(exclude_lesson_ids) if exclude_lesson_ids else None
-        cache_key = ('find_next_lesson_state', user_id, ex_key, locale, issued_plan_lesson_id())
+        cache_key = ('find_next_lesson_state', user_id, ex_key, locale, issued_plan_lesson_id(), strict)
         if cache_key in cache:
             return cache[cache_key]
 
@@ -169,12 +170,12 @@ def _find_next_lesson(
             )
             continue
         level_id = module.level_id
-        if not spine_lesson_available(lesson, locale):
+        if not spine_lesson_available(lesson, locale, strict=strict):
             # An incomplete translation is a boundary on the course spine.
             # Skipping to another CEFR level would jump over required lessons.
             blocked = db.session.get(Module, blocking_module_id) if blocking_module_id is not None else module
             prerequisites = route.prerequisite_blockers(blocked)
-            untranslated = _first_untranslated_module([required for required, _ in prerequisites], locale)
+            untranslated = _first_untranslated_module([required for required, _ in prerequisites], locale, strict=strict)
             if untranslated is not None:
                 result = (None, untranslated.id, untranslated)
             elif blocking_module_id is not None or prerequisites:
@@ -226,7 +227,7 @@ def _find_next_lesson(
         if locale != BASE_LOCALE:
             blocked = db.session.get(Module, blocking_module_id)
             retries = [required for required, _ in route.prerequisite_blockers(blocked)] or [blocked]
-            translation_block = _first_untranslated_module(retries, locale)
+            translation_block = _first_untranslated_module(retries, locale, strict=strict)
             if translation_block is not None:
                 blocking_module_id = translation_block.id
         logger.info(
@@ -243,11 +244,11 @@ def _find_next_lesson(
     return result
 
 
-def _first_untranslated_module(modules: list[Module], locale: str) -> Module | None:
+def _first_untranslated_module(modules: list[Module], locale: str, *, strict: bool = False) -> Module | None:
     # A translated prerequisite can still take priority over a later gap.
     # When the prerequisite itself is unavailable, name that module instead.
     return next((module for module in modules
-                 if any(not spine_lesson_available(lesson, locale) for lesson in module.lessons)), None)
+                 if any(not spine_lesson_available(lesson, locale, strict=strict) for lesson in module.lessons)), None)
 
 
 def find_locale_gap(user_id: int, db: Any) -> LocaleGap | None:
@@ -281,8 +282,9 @@ def find_locale_gap(user_id: int, db: Any) -> LocaleGap | None:
     full_levels: dict[str, bool] = {}
     has_translated = False
     has_unfinished = False
+    strict = strict_course_for(user_id, db)
     for lesson, completed_id in lessons:
-        available = spine_lesson_available(lesson, locale)
+        available = spine_lesson_available(lesson, locale, strict=strict)
         completed = completed_id is not None
         has_translated |= available
         has_unfinished |= available and not completed
@@ -432,7 +434,7 @@ def get_module_upcoming(
         .all()
     )
 
-    return _translated_prefix(lessons, user_locale(user_id, db))
+    return _translated_prefix(lessons, user_locale(user_id, db), strict=strict_course_for(user_id, db))
 
 
 def get_spine_upcoming(
@@ -495,11 +497,11 @@ def get_spine_upcoming(
         .limit(limit)
         .all()
     )
-    return _translated_prefix(lessons, user_locale(user_id, db))
+    return _translated_prefix(lessons, user_locale(user_id, db), strict=strict_course_for(user_id, db))
 
 
-def _translated_prefix(lessons: list[Lessons], locale: str) -> list[Lessons]:
+def _translated_prefix(lessons: list[Lessons], locale: str, *, strict: bool = False) -> list[Lessons]:
     for index, lesson in enumerate(lessons):
-        if not spine_lesson_available(lesson, locale):
+        if not spine_lesson_available(lesson, locale, strict=strict):
             return lessons[:index]
     return lessons

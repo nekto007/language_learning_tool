@@ -40,7 +40,7 @@ from app.utils.db import db
 from app.words.models import CollectionWords
 
 from app.words.translations import extract_word_example as _extract_word_example
-from app.words.translations import learner_word_locale, word_examples, word_translation_rows, word_translations
+from app.words.translations import learner_word_locale, uses_strict_vocabulary, word_examples, word_translation_rows, word_translations
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +146,8 @@ def _build_cards_for_words(
         return []
 
     # The caller supplies only schedulable words. This locale controls display.
-    translation_rows = word_translation_rows((word.id for word in word_objects), locale)
+    strict = uses_strict_vocabulary(user_id)
+    translation_rows = word_translation_rows((word.id for word in word_objects), locale, strict=strict)
     word_ids = [w.id for w in word_objects]
 
     user_words = UserWord.query.filter(
@@ -335,7 +336,34 @@ def _authored_gloss(card: dict) -> str:
     return (card.get('back') or card.get('russian') or card.get('translation') or '').strip()
 
 
-def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, list[dict], dict]:
+def strict_lesson_glosses_available(lesson: Lessons, locale: str) -> bool:
+    """Preflight a required deck without changing enrolments or schedules."""
+    from app.curriculum.explanation_settings import strict_locale_chain
+    from app.words.models import CollectionWordLink
+
+    if not strict_locale_chain(locale):
+        return False
+    source = _lesson_card_content(lesson).get('cards')
+    authored = isinstance(source, list)
+    collection_id = lesson.collection_id
+    linked = {row.word_id for row in CollectionWordLink.query.filter_by(collection_id=collection_id)} if collection_id else set()
+    if authored:
+        candidates, roster = _resolve_authored_cards(lesson, source, linked)
+        if len(roster) != len(source):
+            return False
+    elif linked:
+        candidates = CollectionWords.query.filter(CollectionWords.id.in_(linked)).all()
+        if len(candidates) != len(linked):
+            return False
+        roster = [(word, {}, {}) for word in candidates]
+    else:
+        return False
+    dictionary = word_translations(candidates, locale, strict=True)
+    return bool(roster) and all(_authored_gloss(card) or (word is not None and dictionary.get(word.id))
+                                for word, card, _ in roster)
+
+
+def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE, strict: bool = False) -> tuple[list, list[dict], dict]:
     """Resolve the authored deck without widening it to a module collection.
 
     Explicit numeric word IDs remain authoritative. English/front text resolves
@@ -380,9 +408,9 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
 
     presentation_locale = lesson_locale(lesson)
     word_ids = [word.id for word in candidates]
-    available = word_translation_rows(word_ids, locale)
+    available = word_translation_rows(word_ids, locale, strict=strict)
     eligible_word_ids = set(word_translations(candidates, locale) if locale == BASE_LOCALE else available)
-    displayed = available if presentation_locale == locale else word_translation_rows(word_ids, presentation_locale)
+    displayed = available if presentation_locale == locale else word_translation_rows(word_ids, presentation_locale, strict=strict)
     words, practice, contexts, seen_words, seen_practice = [], [], [], set(), set()
     for word, card, russian_card in roster:
         english = (card.get('front') or card.get('english') or card.get('word')
@@ -407,7 +435,7 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
             continue
         gloss = authored_gloss or (dictionary_gloss or '').strip()
         gloss_locale = row.locale if row and not authored_gloss else presentation_locale
-        if not gloss:
+        if not gloss and not strict:
             card = russian_card
             russian_word = word.russian_word if word is not None else None
             gloss = _authored_gloss(card) or (russian_word or '').strip()
@@ -419,6 +447,9 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE) -> tuple[list, li
             gloss_example = russian_example if gloss_locale == BASE_LOCALE else (row.example_translation if row else '')
             if not card.get('example'):
                 card = {**card, 'example': english_example, 'example_translation': gloss_example}
+            elif strict and (not authored_gloss or not card.get('example_translation')):
+                # A dictionary example translation only belongs to its own English sentence.
+                card = {**card, 'example_translation': gloss_example if card['example'] == english_example else ''}
             if not (card.get('audio') or card.get('audio_url')):
                 card = {**card, 'audio': get_audio_filename(word)}
         practice.append({**card, 'front': english, 'back': gloss, 'translation_locale': gloss_locale})
@@ -463,7 +494,10 @@ def _resolve_authored_cards(lesson: Lessons, authored: list, linked_ids: set[int
 def _build_lesson_cards(
     lesson: Lessons, user_id: int | None, *, activate_srs: bool = True, reset_attempts: bool = False,
 ) -> tuple[list[dict], list[int]]:
-    words, practice, contexts = _resolve_lesson_deck(lesson, locale=learner_word_locale(user_id))
+    strict = uses_strict_vocabulary(user_id)
+    locale = learner_word_locale(user_id)
+    words, practice, contexts = (_resolve_lesson_deck(lesson, locale=locale, strict=True) if strict
+                                 else _resolve_lesson_deck(lesson, locale=locale))
     word_ids = [word.id for word in words]
     if reset_attempts:
         _reset_lesson_session_attempts(user_id, word_ids)

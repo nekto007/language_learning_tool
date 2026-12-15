@@ -15,14 +15,32 @@ from app.api.native_lessons import NativeLessonError, native_error, plain, priva
 from app.study.models import StudySettings
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
-from app.words.translations import BASE_LOCALE, learner_word_locale
+from app.words.translations import BASE_LOCALE, learner_word_locale, uses_strict_vocabulary
 
 api_native_srs = Blueprint('api_native_srs', __name__)
 api_native_srs.after_request(private_response)
 api_native_srs.register_error_handler(NativeLessonError, native_error)
 MAX_BATCH = 200
 READER_PHRASE_CAPABILITY = 'reader_phrases_v1'
+STRICT_VOCAB_CAPABILITY = 'native_strict_vocab_v1'
+STRICT_VOCAB_MODE = 'strict_v1'
 WEB_REQUIRED_NOTICE = 'Остались фразы из книг. Продолжите повторение на сайте.'
+
+
+def vocabulary_capabilities(body: dict) -> list[str]:
+    capabilities = body.get('capabilities', [])
+    if not isinstance(capabilities, list) or len(capabilities) > 8 or any(
+        not isinstance(value, str) or len(value) > 64 for value in capabilities
+    ):
+        raise NativeLessonError('invalid_input')
+    return capabilities
+
+
+def strict_vocabulary_requested(capabilities: list[str]) -> bool:
+    strict = uses_strict_vocabulary(current_user.id)
+    if strict and STRICT_VOCAB_CAPABILITY not in capabilities:
+        raise NativeLessonError('native_vocab_upgrade_required', 409)
+    return strict
 
 
 def _guard():
@@ -90,7 +108,7 @@ def _phrase_or_word_key(card: dict) -> int | str | None:
     return f"phrase:{card['phrase_id']}" if card.get('phrase_id') else card['word_id']
 
 
-def _pack_pool(items: list) -> list:
+def _pack_pool(items: list, *, strict: bool = False) -> list:
     from app.study.models import ReaderPhrase, UserCardDirection, UserWord
 
     word_ids = {it['word_id'] for it in items if it['word_id']}
@@ -116,12 +134,26 @@ def _pack_pool(items: list) -> list:
                   'front': plain(item['word']), 'back': plain(item['translation']),
                   'examples': _examples(item.get('examples')), 'audio_url': item.get('audio_url'),
                   'state': item.get('state', 'new'), 'revision': _revision(card)}
+        if examples := example_pairs(item.get('example_en'), item.get('example_ru'),
+                                     item.get('translation_locale', BASE_LOCALE)):
+            packed['example_pairs'] = examples
         if item.get('word_translation'):
             packed.update(translation=plain(item['word_translation']), translation_locale=item['translation_locale'])
+        elif strict:
+            gloss = packed['back'] if packed['direction'] == 'eng-rus' else packed['front']
+            packed.update(translation=gloss, translation_locale=item.get('translation_locale', BASE_LOCALE))
         if item.get('phrase_id'):
             packed.update(kind='reader_phrase', phrase_id=item['phrase_id'])
         queue.append(packed)
     return queue
+
+
+def example_pairs(english: object, translation: object, locale: str) -> list[dict[str, str | None]]:
+    source = plain(english)
+    if not source:
+        return []
+    target = plain(translation) or None
+    return [{'english': source, 'translation': target, 'translation_locale': locale if target else None}]
 
 
 def _examples(value):
@@ -159,6 +191,8 @@ def _response(run):
             'remaining': len(state['queue']), 'reviewed': state['reviewed'], 'remembered': state['remembered'],
             'complete': state['complete'], 'xp_earned': state.get('xp_earned', 0), 'notice': state.get('notice'),
             'statistics': _statistics(state)}
+    if state.get('native_vocab_mode') == STRICT_VOCAB_MODE:
+        response['native_vocab_mode'] = STRICT_VOCAB_MODE
     if state.get('continue_on_web'):
         response.update(continue_on_web=True, continue_url=_web_srs_url())
     return response if state.get('lesson_id') is not None else _with_audio_preference(response)
@@ -241,7 +275,7 @@ def _finish(run, state):
     remaining = _remaining()
     if remaining and not state.get('reader_phrases') and _remaining(include_phrases=False) == 0:
         state.update(continue_on_web=True, notice=WEB_REQUIRED_NOTICE)
-    if remaining <= 0:
+    if remaining <= 0 and (state.get('native_vocab_mode') != STRICT_VOCAB_MODE or state['reviewed'] > 0):
         award = maybe_award_srs_global_xp(current_user.id, db_session=db)
         if award is not None: state['xp_earned'] += award.xp_awarded
     # daily-status sweeps the perfect-day bonus after this transaction commits.
@@ -256,12 +290,10 @@ def start_srs():
     if (not isinstance(data, dict) or set(data) - {'request_id', 'capabilities'}
             or not isinstance(data.get('request_id'), str)):
         raise NativeLessonError('invalid_input')
-    capabilities = data.get('capabilities', [])
-    if not isinstance(capabilities, list) or len(capabilities) > 8 or any(
-        not isinstance(value, str) or len(value) > 64 for value in capabilities
-    ):
-        raise NativeLessonError('invalid_input')
-    include_phrases = READER_PHRASE_CAPABILITY in capabilities
+    capabilities = vocabulary_capabilities(data)
+    strict = strict_vocabulary_requested(capabilities)
+    include_phrases = not strict and READER_PHRASE_CAPABILITY in capabilities
+    mode = STRICT_VOCAB_MODE if strict else None
     try: UUID(data['request_id'])
     except (ValueError, AttributeError): raise NativeLessonError('invalid_input')
     try:
@@ -280,19 +312,25 @@ def start_srs():
             raise NativeLessonError('srs_changed', 409)
         run = _run()
         if (run and run.study_day == day and run.state.get('lesson_id') is None
-                and run.state.get('word_locale', BASE_LOCALE) == locale):
+                and run.state.get('word_locale', BASE_LOCALE) == locale
+                and run.state.get('native_vocab_mode') == mode):
             if (run.state['start_id'] == data['request_id'] and run.state['complete']) or (not run.state['complete'] and guard_error is None):
                 if not include_phrases and run.state.get('reader_phrases') and any(
                     item.get('phrase_id') for item in run.state['queue']
                 ):
                     return _web_required(day)
                 return jsonify(_response(run))
+        if strict and not items and (guard_error is None or guard_error.code == 'lesson_locked'):
+            from app.srs.counting import strict_srs_locale_gap
+
+            if reason := strict_srs_locale_gap(current_user.id, db):
+                raise NativeLessonError('srs_locale_unavailable', 409, explanation_locale=locale, reason=reason)
         if guard_error:
             raise guard_error
-        if not include_phrases and _remaining() > 0 and _remaining(include_phrases=False) == 0:
+        if not strict and not include_phrases and _remaining() > 0 and _remaining(include_phrases=False) == 0:
             return _web_required(day)
         from app.study.models import PLAN_SRS_SESSION_TYPE, NativeSRSState, StudySession
-        queue = _pack_pool(items)
+        queue = _pack_pool(items, strict=True) if strict else _pack_pool(items)
         session = StudySession(user_id=current_user.id, session_type=PLAN_SRS_SESSION_TYPE, start_time=datetime.now(UTC))
         db.session.add(session); db.session.flush()
         if run is None:
@@ -302,6 +340,8 @@ def start_srs():
         state = {'start_id': data['request_id'], 'queue': queue, 'step': 0, 'reviewed': 0,
                  'remembered': 0, 'complete': False, 'xp_earned': 0, 'notice': None,
                  'reader_phrases': include_phrases, 'word_locale': locale, **_round_metadata(queue)}
+        if strict:
+            state['native_vocab_mode'] = STRICT_VOCAB_MODE
         run.state = state
         if not queue: _finish(run, state)
         run.state, run.updated_at = state, datetime.now(UTC)
@@ -394,9 +434,15 @@ def grade_srs():
         locale = _lock_user_word_locale()
         run = _run()
         if (run is None or run.session_id != data['session_id'] or run.study_day != day
-                or run.state.get('lesson_id') is not None or run.state.get('word_locale', BASE_LOCALE) != locale):
+                or run.state.get('lesson_id') is not None):
             raise NativeLessonError('srs_changed', 409)
         state = deepcopy(run.state)
+        strict = uses_strict_vocabulary(current_user.id)
+        if strict != (state.get('native_vocab_mode') == STRICT_VOCAB_MODE):
+            raise NativeLessonError('srs_changed', 409)
+        same_locale = state.get('word_locale', BASE_LOCALE) == locale
+        if not same_locale and not (strict and state.get('last_step') == data['step']):
+            raise NativeLessonError('srs_changed', 409)
         if state.get('last_step') == data['step']:
             return jsonify(_with_audio_preference(state['last_response']))
         if guard_error: raise guard_error

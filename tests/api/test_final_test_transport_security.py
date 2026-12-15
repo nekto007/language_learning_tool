@@ -3,6 +3,7 @@ from copy import deepcopy
 
 import pytest
 
+from tests.api.test_native_lessons import profile_lesson  # noqa: F401
 from tests.api.test_quiz_corrections import (
     course as _course, document, native_app as _native_app, submit, progress_and_attempts,
 )
@@ -346,3 +347,51 @@ def test_failed_final_archive_write_preserves_original_input_atomically(course, 
         assert LessonAttempt.query.filter_by(user_id=course[0].id, lesson_id=course[2].id).count() == 0
     finally:
         event.remove(LessonAttempt, 'before_insert', fail_attempt)
+
+
+@pytest.mark.parametrize('mode', ['course', 'plan'])
+def test_native_profile_final_uses_pinned_edition_after_locale_change(
+    profile_lesson, db_session, test_user, mode: str,
+) -> None:
+    from app.curriculum.models import LessonAttempt, LessonLocalization
+    from tests.api.test_native_lessons import publish_profile_translation
+
+    client, headers, lesson = profile_lesson
+    lesson.type = 'final_test'
+    publish_profile_translation(lesson, db_session, 'fr-FR', 'Examen final')
+    test_user.explanation_locale = 'fr-FR'
+    db_session.flush()
+    route = f'/api/native/lessons/{lesson.id}/final-exam/v1'
+    opened = client.get(route + '?lesson_locale=profile&mode=' + mode, headers=headers)
+    assert opened.status_code == 200, opened.json
+    doc = opened.json['lesson']
+    assert (doc['native_locale_mode'], doc['explanation_locale'], doc['title']) == ('profile_v1', 'fr-FR', 'Examen final')
+    body = {'session_token': doc['session_token']}
+    started = client.post(route + '/start', headers=headers, json=body)
+    assert started.status_code == 200, started.json
+    assert started.json['lesson']['native_locale_mode'] == 'profile_v1'
+    assert client.put('/api/native/settings', headers=headers, json={'explanation_locale': 'ru'}).status_code == 200
+    translation = db_session.get(LessonLocalization, (lesson.id, 'fr-FR'))
+    # A new translation version must not change the pinned exam presentation.
+    translation.translations = {
+        key: {field: ('Un nouvel examen' if field == 'lesson.title' else value) for field, value in fields.items()}
+        for key, fields in translation.translations.items()
+    }
+    db_session.flush()
+    body = {'session_token': started.json['lesson']['session_token']}
+    resumed = client.post(route + '/resume', headers=headers, json=body)
+    assert resumed.status_code == 200, resumed.json
+    pinned = resumed.json['lesson']
+    assert pinned['native_locale_mode'] == 'profile_v1'
+    assert (pinned['explanation_locale'], pinned['title'], pinned['exam']['draft_revision']) == (
+        'fr-FR', 'Examen final', doc['exam']['draft_revision'],
+    )
+    assert all(not {'correct', 'answer', 'explanation'} & question.keys() for question in pinned['questions'])
+    answers = {q['id']: _option({'questions': [q]}, label)
+               for q, label in zip(pinned['questions'], ['am', 'is'], strict=True)}
+    body = {'session_token': pinned['session_token'], 'answers': answers}
+    receipt = client.post(route + '/submit', headers=headers, json=body)
+    assert receipt.status_code == 200 and receipt.json['passed'], receipt.json
+    assert client.post(route + '/submit', headers=headers, json=body).json == receipt.json
+    assert client.get(route + '/attempts', headers=headers).status_code == 200
+    assert LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one().explanation_locale == 'fr-FR'

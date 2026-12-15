@@ -19,7 +19,7 @@ from app.auth.mobile_models import (
     MobileAuthMail,
     utcnow,
 )
-from app.auth.mobile_mail import cipher, nudge_auth_mail
+from app.auth.mobile_mail import AUTH_MAIL_LOCALES, cipher, nudge_auth_mail
 from app.auth.signup_failures import record_signup_failure
 from app.utils.db import db
 from app.utils.password_validator import PasswordStrengthValidator
@@ -31,12 +31,13 @@ mobile_auth.after_request(private_response)
 class AuthProblem(Exception):
     def __init__(
         self, code, message, status=400, *, retry_after=None, attempts_remaining=None,
-        signup_reasons: tuple[str, ...] = (),
+        signup_reasons: tuple[str, ...] = (), registration_pairs: list[dict[str, str]] | None = None,
     ):
         self.signup_reasons = signup_reasons
         self.code, self.message, self.status = code, message, status
         self.retry_after = retry_after
         self.attempts_remaining = attempts_remaining
+        self.registration_pairs = registration_pairs
 
 
 @mobile_auth.errorhandler(AuthProblem)
@@ -54,6 +55,8 @@ def problem(error):
         payload["retry_after"] = error.retry_after
     if error.attempts_remaining is not None:
         payload["attempts_remaining"] = error.attempts_remaining
+    if error.registration_pairs is not None:
+        payload["registration_locale_pairs"] = error.registration_pairs
     response = jsonify(payload)
     response.status_code = error.status
     if error.retry_after is not None:
@@ -273,11 +276,65 @@ def _registration_platform(user_agent: str) -> str:
     return client.platform if client else 'native'
 
 
-def create_user(name, address, encoded_password, level="A1"):
+_STANDARD_REGISTRATION_LEVELS = ("A1", "A2", "B1", "B2", "C1")
+
+
+def _starter_registration_available() -> bool:
+    from app.curriculum.models import CEFRLevel, Lessons, Module
+
+    first = (
+        Lessons.query.join(Module).join(CEFRLevel)
+        .filter(CEFRLevel.code == "A0", Module.curriculum_version == 2,
+                Module.number == 1, Module.is_published)
+        .order_by(Lessons.number, Lessons.id).first()
+    )
+    return first is not None and first.type in {"vocabulary", "card", "flashcards"} and bool(first.content)
+
+
+def registration_level(value: object) -> str:
+    if isinstance(value, str) and (
+        value in _STANDARD_REGISTRATION_LEVELS
+        or (value == "A0" and _starter_registration_available())
+    ):
+        return value
+    raise AuthProblem("invalid_level", "Выберите уровень английского.")
+
+
+def auth_ui_locale(data: dict) -> str:
+    if 'ui_locale' not in data:
+        return 'ru'
+    value = data['ui_locale']
+    if not isinstance(value, str) or value not in AUTH_MAIL_LOCALES:
+        raise AuthProblem('invalid_ui_locale', 'Choose an available interface language.')
+    return value
+
+
+def registration_presentation(data: dict) -> tuple[str, str | None]:
+    from app.curriculum.explanation_settings import registration_locale_pairs
+
+    if 'explanation_locale' not in data:
+        return registration_level(data.get('level', 'A1')), None
+    locale = data['explanation_locale']
+    level = data.get('level')
+    if not isinstance(locale, str) or locale not in AUTH_MAIL_LOCALES:
+        raise AuthProblem('invalid_explanation_locale', 'Choose an available course language.')
+    if not isinstance(level, str):
+        raise AuthProblem('invalid_level', 'Choose an English level.')
+    pairs = registration_locale_pairs(locked=True)
+    if {'explanation_locale': locale, 'level': level} not in pairs:
+        raise AuthProblem(
+            'registration_locale_unavailable', 'This course language and level are no longer available.', 409,
+            registration_pairs=pairs,
+        )
+    return level, locale
+
+
+def create_user(name, address, encoded_password, level="A1", *, explanation_locale: str | None = None):
     from app.modules.models import UserModule
     from app.modules.service import ModuleService
     from app.auth.welcome_email import enqueue_welcome_email
 
+    level = registration_level(level)
     if User.query.filter(func.lower(User.username) == name.lower()).first():
         raise AuthProblem("username_taken", "Это имя уже занято. Выберите другое.", 409)
     if address and find_email(address):
@@ -292,6 +349,8 @@ def create_user(name, address, encoded_password, level="A1"):
         active=True,
         onboarding_completed=True,
         onboarding_level=level,
+        explanation_locale=explanation_locale or "ru",
+        strict_course_locale=explanation_locale is not None,
         onboarding_focus="all",
         daily_goal_minutes=15,
     )
@@ -322,9 +381,14 @@ def create_user(name, address, encoded_password, level="A1"):
 
 @mobile_auth.get("/config")
 def config():
+    from app.curriculum.explanation_settings import registration_locale_pairs
+
     return jsonify(
         success=True,
         email_registration=True,
+        registration_locale_pairs=registration_locale_pairs(),
+        ui_locales=[{"code": code, "name": name} for code, name in AUTH_MAIL_LOCALES.items()],
+        registration_levels=(["A0"] if _starter_registration_available() else []) + list(_STANDARD_REGISTRATION_LEVELS),
         apple=bool(
             current_app.config.get("MOBILE_APPLE_ENABLED")
             and current_app.config.get("MOBILE_APPLE_PRIVATE_KEY")
@@ -342,7 +406,7 @@ def config():
 @csrf.exempt
 @limiter.limit("20 per hour")
 def register_start():
-    data = body(["email", "username", "password", "terms_accepted", "level"])
+    data = body(["email", "username", "password", "terms_accepted", "level", "explanation_locale", "ui_locale"])
     address = email_address(data.get("email"))
     name = username(data.get("username"))
     raw = password(data.get("password"), name, address)
@@ -351,9 +415,8 @@ def register_start():
             "consent_required",
             "Чтобы создать аккаунт, прими политику конфиденциальности.",
         )
-    level = data.get("level", "A1")
-    if level not in ["A1", "A2", "B1", "B2", "C1"]:
-        raise AuthProblem("invalid_level", "Выберите уровень английского.")
+    ui_locale = auth_ui_locale(data)
+    level, explanation_locale = registration_presentation(data)
     throttle(address)
     if find_email(address):
         raise AuthProblem(
@@ -373,6 +436,8 @@ def register_start():
             "password_hash": temporary.password_hash,
             "salt": temporary.salt,
             "level": level,
+            "ui_locale": ui_locale,
+            **({"explanation_locale": explanation_locale} if explanation_locale is not None else {}),
         },
     )
     code_mail(row)
@@ -388,12 +453,13 @@ def register_verify():
     data = body(["challenge_id", "code"])
     row = proof(data.get("challenge_id"), "register")
     check_code(row, data.get("code"))
+    level, explanation_locale = registration_presentation(row.payload)
     try:
         user = create_user(
             row.payload["username"],
             row.email,
             row.payload,
-            row.payload.get("level", "A1"),
+            level, explanation_locale=explanation_locale,
         )
         row.used_at = utcnow()
         row.payload = {}
@@ -411,7 +477,8 @@ def register_verify():
 @csrf.exempt
 @limiter.limit("20 per hour")
 def password_start():
-    data = body(["email"])
+    data = body(["email", "ui_locale"])
+    ui_locale = auth_ui_locale(data)
     address = email_address(data.get("email"))
     throttle(address)
     user = find_email(address)
@@ -419,7 +486,8 @@ def password_start():
         "reset",
         email=address,
         user_id=user.id if user and user.active else None,
-        payload={"auth_version": user.auth_version()} if user and user.active else {},
+        payload={"ui_locale": ui_locale,
+                 **({"auth_version": user.auth_version()} if user and user.active else {})},
     )
     code_mail(row, deliver=bool(user and user.active))
     db.session.commit()

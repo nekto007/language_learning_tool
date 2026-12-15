@@ -20,20 +20,31 @@ logger = logging.getLogger(__name__)
 REGIONAL_BASES = {'es-419': 'es-ES', 'pt-PT': 'pt-BR'}
 
 
-def learner_word_locale(user_id: int | None) -> str:
+def _word_learner(user_id: int | None):
     from app.auth.models import User
 
     if user_id is None or not has_app_context():
-        return BASE_LOCALE
+        return None
     authenticated = g.get('_login_user')
-    user = authenticated if getattr(authenticated, 'id', None) == user_id else User.query.get(user_id)
-    locale = getattr(user, 'explanation_locale', None)
+    return authenticated if getattr(authenticated, 'id', None) == user_id else User.query.get(user_id)
+
+
+def learner_word_locale(user_id: int | None) -> str:
+    locale = getattr(_word_learner(user_id), 'explanation_locale', None)
     return locale if isinstance(locale, str) and locale else BASE_LOCALE
 
 
-def word_locale_chain(locale: str) -> tuple[str, ...]:
+def uses_strict_vocabulary(user_id: int | None) -> bool:
+    return getattr(_word_learner(user_id), 'strict_course_locale', False) is True
+
+
+def word_locale_chain(locale: str, *, strict: bool = False) -> tuple[str, ...]:
     from app.curriculum.models import ExplanationLocale
 
+    if strict:
+        from app.curriculum.explanation_settings import strict_locale_chain
+
+        return strict_locale_chain(locale)
     if locale == BASE_LOCALE:
         return (locale,)
     language = db.session.get(ExplanationLocale, locale)
@@ -81,11 +92,13 @@ def word_translation_stamp(locale: str) -> str | None:
     return f'{count}:{latest.isoformat() if latest else ""}'
 
 
-def word_translation_rows(word_ids: Iterable[int], locale: str) -> dict[int, WordTranslation]:
+def word_translation_rows(word_ids: Iterable[int], locale: str, *, strict: bool = False) -> dict[int, WordTranslation]:
     ids = set(word_ids)
     if locale == BASE_LOCALE or not ids:
         return {}
-    locales = word_locale_chain(locale)
+    locales = word_locale_chain(locale, strict=strict)
+    if not locales:
+        return {}
     rows = db.session.scalars(select(WordTranslation).where(WordTranslation.word_id.in_(ids), *_published(locales)))
     result = {}
     for row in rows:
@@ -94,11 +107,11 @@ def word_translation_rows(word_ids: Iterable[int], locale: str) -> dict[int, Wor
     return result
 
 
-def word_translations(words: Iterable[CollectionWords], locale: str) -> dict[int, str]:
+def word_translations(words: Iterable[CollectionWords], locale: str, *, strict: bool = False) -> dict[int, str]:
     if locale == BASE_LOCALE:
         return {word.id: word.russian_word for word in words if (word.russian_word or '').strip()}
     return {word_id: row.translation for word_id, row in word_translation_rows(
-        (word.id for word in words), locale,
+        (word.id for word in words), locale, strict=strict,
     ).items()}
 
 

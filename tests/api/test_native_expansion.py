@@ -454,17 +454,29 @@ def test_self_assessment_and_writing_do_not_invent_an_exam_score(c, kind, conten
     assert c.db.query(Attempt).count() == 0
 
 
-def test_writing_no_checked_items_still_completes(c):
+@pytest.mark.parametrize("checklist", [{}, {"checked": []}], ids=["omitted", "empty"])
+def test_writing_no_checked_items_still_completes(c, checklist: dict) -> None:
     c.lesson.type = "writing_prompt"
     c.lesson.content = {
         "prompt": "Introduce yourself",
         "min_words": 2,
         "checklist": ["Greeting", "Name"],
     }
-    response = submit(c, fetch(c), {"0": json.dumps({"text": "Hello. I am Anna.", "checked": []})})
+    document = fetch(c)
+    assert document["questions"][0]["min_checklist"] == 0
+    response = submit(c, document, {"0": json.dumps({"text": "Hello. I am Anna.", **checklist})})
     assert response.status_code == 200 and response.json["completed"]
     assert c.db.query(Progress).one().status == "completed"
     assert c.telemetry[0][0] == "writing"
+
+
+@pytest.mark.parametrize("checked", [None, "Greeting", {"item": "Greeting"}, 0])
+def test_writing_checked_rejects_non_array_without_saving(c, checked: object) -> None:
+    c.lesson.type = "writing_prompt"
+    c.lesson.content = {"prompt": "Introduce yourself", "min_words": 2, "checklist": ["Greeting"]}
+    response = submit(c, fetch(c), {"0": json.dumps({"text": "Hello. I am Anna.", "checked": checked})})
+    assert response.status_code == 400 and response.json["error"] == "invalid_input"
+    assert c.db.query(Progress).count() == 0 and not c.telemetry
 
 
 def test_failed_storage_rolls_back_progress_attempt_and_xp(c, monkeypatch):

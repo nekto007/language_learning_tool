@@ -362,3 +362,199 @@ def test_global_round_reports_audio_preference_on_resume_and_grade_replay(contex
     assert first['autoplay_audio'] is False
     assert grade(context, run).get_json() == first
     assert len(context.grades) == 1
+
+
+@pytest.mark.parametrize(('locale', 'target'), [
+    ('fr-FR', 'Un livre.'), ('es-ES', 'Un libro.'), ('pt-BR', 'Um livro.'), ('ru', None),
+])
+def test_structured_examples_preserve_existing_text(context, monkeypatch, locale, target) -> None:
+    from unittest.mock import Mock
+    from flask import g
+    import app.study.models as models
+
+    query = Mock()
+    query.join.return_value = query
+    query.filter.return_value = query
+    query.all.return_value = []
+    monkeypatch.setattr(models, 'UserCardDirection', SimpleNamespace(query=query))
+    with context.app.test_request_context('/api/native/srs/session'):
+        g._login_user = context.learner
+        queue = context.pack_function([{
+            'word_id': 42, 'direction': 'rus-eng', 'word': 'книга', 'translation': 'book',
+            'examples': 'A book.\n' + (target or ''), 'example_en': 'A book.', 'example_ru': target,
+            'translation_locale': locale, 'state': 'review', 'audio_url': None,
+        }])
+    assert queue[0]['examples'] == ('A book.\n' + target if target else 'A book.')
+    assert queue[0]['example_pairs'] == [{
+        'english': 'A book.', 'translation': target, 'translation_locale': locale if target else None,
+    }]
+
+
+@pytest.mark.parametrize(('locale', 'base', 'target'), [
+    ('fr-FR', 'fr-FR', None), ('es-419', 'es-ES', 'La librería abre.'), ('pt-PT', 'pt-BR', 'A livraria abre.'),
+])
+def test_native_srs_examples_use_actual_translation_locale(
+    authenticated_client, test_user, db_session, monkeypatch, locale, base, target,
+) -> None:
+    from app.api import native_srs
+    from app.curriculum.models import ExplanationLocale
+    from app.utils.jwt_auth import create_tokens_for_user
+    from app.words.models import CollectionWords, WordTranslation
+
+    monkeypatch.setattr(native_srs, '_guard', lambda: None)
+    db_session.add(ExplanationLocale(code=base, name=base, enabled=True))
+    db_session.flush()
+    if locale != base:
+        db_session.add(ExplanationLocale(code=locale, name=locale, enabled=True, base_locale=base))
+        db_session.flush()
+    test_user.explanation_locale = locale
+    word = CollectionWords(english_word='bookshop', russian_word='книжный магазин',
+                           sentences='[{"en":"The bookshop opens.","ru":"Книжный магазин открывается."}]')
+    db_session.add(word)
+    db_session.flush()
+    db_session.add(WordTranslation(word_id=word.id, locale=base, status='published',
+                                   translation='books in locale', example_translation=target))
+    db_session.flush()
+    token = create_tokens_for_user(test_user)['access_token']
+    response = authenticated_client.post('/api/native/srs/session', json={'request_id': str(uuid4())},
+                                         headers={'Authorization': 'Bearer ' + token})
+    assert response.status_code == 200, response.json
+    card = response.json['card']
+    assert card['word_id'] == word.id and card['translation_locale'] == base
+    assert card['example_pairs'] == [{'english': 'The bookshop opens.', 'translation': target,
+                                      'translation_locale': base if target else None}]
+    assert card['examples'] == ('The bookshop opens.\n' + target if target else 'The bookshop opens.')
+
+
+def test_strict_srs_uses_french_in_both_directions_and_replays_committed_grade(
+    authenticated_client, test_user, db_session, monkeypatch,
+) -> None:
+    from app.api import native_srs
+    from app.curriculum.models import ExplanationLocale
+    from app.study.models import CardGradeEvent
+    from app.utils.jwt_auth import create_tokens_for_user
+    from app.words.models import CollectionWords, WordTranslation
+
+    monkeypatch.setattr(native_srs, '_guard', lambda: None)
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    test_user.strict_course_locale = True
+    test_user.explanation_locale = 'fr-FR'
+    word = CollectionWords(english_word='bookshop', russian_word='книжный магазин',
+                           sentences='[{"en":"The bookshop opens.","ru":"Книжный магазин открывается."}]')
+    db_session.add(word)
+    db_session.flush()
+    db_session.add(WordTranslation(word_id=word.id, locale='fr-FR', status='published', translation='librairie'))
+    db_session.flush()
+
+    headers = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
+    body = {'request_id': str(uuid4())}
+    path = '/api/native/srs/session'
+    assert authenticated_client.post(path, json=body, headers=headers).json['error'] == 'native_vocab_upgrade_required'
+    body['capabilities'] = [native_srs.STRICT_VOCAB_CAPABILITY, native_srs.READER_PHRASE_CAPABILITY]
+    started = authenticated_client.post(path, json=body, headers=headers)
+    assert started.status_code == 200 and started.json['native_vocab_mode'] == 'strict_v1', started.json
+    state = started.json
+    fronts = {'eng-rus': ('bookshop', 'librairie'), 'rus-eng': ('librairie', 'bookshop')}
+    directions = set()
+    for _ in range(2):
+        card = state['card']
+        directions.add(card['direction'])
+        assert (card['front'], card['back']) == fronts[card['direction']]
+        assert card['translation'] == 'librairie' and card['translation_locale'] == 'fr-FR'
+        assert card['examples'] == 'The bookshop opens.'
+        assert card['example_pairs'] == [{'english': 'The bookshop opens.', 'translation': None,
+                                          'translation_locale': None}]
+        assert 'книжный' not in str(card) and 'Книжный' not in str(card)
+        grade_body = {'session_id': state['session_id'], 'step': state['step'], 'rating': 3}
+        grade = authenticated_client.post('/api/native/srs/grade', json=grade_body, headers=headers)
+        assert grade.status_code == 200, grade.json
+        state = grade.json
+    assert directions == set(fronts) and state['complete']
+    test_user.explanation_locale = 'ru'
+    db_session.flush()
+    repeated = authenticated_client.post('/api/native/srs/grade', json=grade_body, headers=headers)
+    assert repeated.json == state
+    assert CardGradeEvent.query.filter_by(user_id=test_user.id).count() == 2
+
+
+def test_strict_srs_unavailable_phrases_do_not_create_round_or_award_xp(
+    authenticated_client, test_user, db_session, monkeypatch,
+) -> None:
+    from app.achievements.models import StreakEvent
+    from app.api import native_srs
+    from app.curriculum.models import ExplanationLocale
+    from app.daily_plan.linear.xp import is_srs_slot_completed_today
+    from app.srs.counting import plan_srs_workload, strict_srs_locale_gap
+    from app.study.models import ReaderPhrase, StudySession, UserCardDirection
+    from app.utils.db import db
+    from app.utils.jwt_auth import create_tokens_for_user
+
+    monkeypatch.setattr(native_srs, '_guard', lambda: None)
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    test_user.explanation_locale = 'fr-FR'
+    test_user.strict_course_locale = True
+    phrase = ReaderPhrase(user_id=test_user.id, identity='0' * 64, english_word='in a hurry',
+                          russian_word='в спешке', contexts=[])
+    db_session.add(phrase)
+    db_session.flush()
+    db_session.add(UserCardDirection(None, reader_phrase_id=phrase.id, direction='eng-rus', state='new'))
+    db_session.flush()
+
+    headers = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
+    started = authenticated_client.post('/api/native/srs/session', headers=headers, json={
+        'request_id': str(uuid4()), 'capabilities': [native_srs.STRICT_VOCAB_CAPABILITY, native_srs.READER_PHRASE_CAPABILITY],
+    })
+    assert started.status_code == 409 and started.json['error'] == 'srs_locale_unavailable', started.json
+    assert started.json['reason'] == 'reader_phrase_locale_unverified'
+    assert plan_srs_workload(test_user.id, db) == (0, 0, 0)
+    assert strict_srs_locale_gap(test_user.id, db) == 'reader_phrase_locale_unverified'
+    assert not is_srs_slot_completed_today(test_user.id, db)
+    assert StudySession.query.filter_by(user_id=test_user.id).count() == 0
+    assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').count() == 0
+    assert db_session.get(ReaderPhrase, phrase.id).russian_word == 'в спешке'
+    daily = authenticated_client.get('/api/daily-status', headers=headers)
+    assert daily.status_code == 200, daily.json
+    assert daily.json['plan']['srs_locale_gap'] == {
+        'explanation_locale': 'fr-FR', 'reason': 'reader_phrase_locale_unverified',
+    }
+    assert not any(item['id'] == 'srs:global' for item in daily.json['plan']['required'])
+    assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').count() == 0
+
+
+
+def test_strict_vocab_region_only_inherits_its_enabled_declared_base(
+    authenticated_client, test_user, db_session,
+) -> None:
+    from app.curriculum.models import ExplanationLocale
+    from app.srs.counting import strict_new_srs_words
+    from app.utils.db import db
+    from app.words.models import CollectionWords, WordTranslation
+    from app.words.translations import word_locale_chain, word_translation_rows
+
+    base = ExplanationLocale(code='es-ES', name='Español', enabled=True)
+    region = ExplanationLocale(code='es-419', name='Español (Latinoamérica)', enabled=True, base_locale='es-ES')
+    db_session.add(base)
+    db_session.flush()
+    db_session.add(region)
+    test_user.strict_course_locale = True
+    db_session.flush()
+    test_user.explanation_locale = 'es-419'
+    word = CollectionWords(english_word='peach', russian_word='персик', sentences='A peach.\nПерсик.')
+    db_session.add(word)
+    db_session.flush()
+    db_session.add(WordTranslation(word_id=word.id, locale='es-ES', status='published', translation='melocotón'))
+    db_session.flush()
+    chain = word_locale_chain('es-419', strict=True)
+    assert strict_new_srs_words(test_user.id, db, chain).count() == 1
+    assert word_translation_rows([word.id], 'es-419', strict=True)[word.id].locale == 'es-ES'
+    db_session.add(WordTranslation(word_id=word.id, locale='es-419', status='published', translation='durazno'))
+    db_session.flush()
+    assert word_translation_rows([word.id], 'es-419', strict=True)[word.id].translation == 'durazno'
+    base.enabled = False
+    db_session.flush()
+    chain = word_locale_chain('es-419', strict=True)
+    assert chain == () and strict_new_srs_words(test_user.id, db, chain).count() == 0
+    assert not word_translation_rows([word.id], 'es-419', strict=True)
+    assert word_translation_rows([word.id], 'es-419')[word.id].translation == 'durazno'

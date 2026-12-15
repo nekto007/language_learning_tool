@@ -322,3 +322,95 @@ def test_real_dictionary_br_example_is_normalized_without_changing_srs_identity(
         assert all(c["practice_only"] is False for c in cards)
         assert UserWord.query.filter_by(user_id=user.id, word_id=word.id).count() == 1
     db.session.rollback()
+
+
+def test_profile_switch_finishes_pinned_round_and_carries_only_confirmed_ratings(round_case, monkeypatch) -> None:
+    from app.api import native_cards
+    from app.curriculum.models import LessonProgress
+    from app.study.models import NativeSRSState, StudySession
+    from app.utils.db import db
+
+    case = round_case
+    monkeypatch.setattr(native_cards, 'lesson_available', lambda *_: True)
+    monkeypatch.setattr(native_cards, 'learner_lesson', lambda lesson, *_args, **_kwargs: lesson)
+
+    def queue(lesson):
+        is_french = case.user.explanation_locale == 'fr-FR'
+        cards = deck()
+        for row in cards:
+            row['translation_locale'] = 'fr-FR' if is_french else 'ru'
+            english = f"word {row['word_id']}"
+            translation = f"{'mot' if is_french else 'слово'} {row['word_id']}"
+            row['front'], row['back'] = (english, translation) if row['direction'] == 'eng-rus' else (translation, english)
+        return cards
+
+    monkeypatch.setattr(native_cards, '_queue', queue)
+    original = case.start()
+    current = case.grade(original)
+    # Represent a queue written before the compatibility fingerprints existed.
+    prior = NativeSRSState.query.filter_by(user_id=case.user.id).one()
+    prior.state = {k: v for k, v in prior.state.items() if k not in ('source_revision', 'roster')}
+    progress = LessonProgress.query.filter_by(lesson_id=case.lesson.id, user_id=case.user.id).one()
+    saved = progress.data['native_card_rounds']
+    progress.data = {**progress.data, 'native_card_rounds': {
+        k: v for k, v in saved.items() if k not in ('source_revision', 'roster')
+    }}
+    from app.curriculum.models import ExplanationLocale
+
+    if db.session.get(ExplanationLocale, 'fr-FR') is None:
+        db.session.add(ExplanationLocale(code='fr-FR', name='French', enabled=True))
+        db.session.flush()
+    case.user.explanation_locale = 'fr-FR'
+    db.session.commit()
+
+    def open_profile() -> dict:
+        response = case.client.post(case.base + '/session?card_locale=profile', headers=case.headers,
+                                    json={'request_id': str(uuid4()), 'continue_round': True})
+        assert response.status_code == 200, response.json
+        return response.json
+
+    resumed = open_profile()
+    assert resumed['session_id'] == original['session_id'] and resumed['step'] == current['step']
+    assert resumed['card']['translation_locale'] == 'ru'
+    assert case.grade(original) == current
+    while not resumed['complete']:
+        resumed = case.grade(resumed)
+    assert not resumed['lesson_complete']
+    french = open_profile()
+    assert french['session_id'] != original['session_id']
+    assert french['card']['word_id'] == 6 and french['card']['translation_locale'] == 'fr-FR'
+    assert StudySession.query.filter_by(user_id=case.user.id).count() == 2
+    assert case.awards == []
+    while not french['complete']:
+        french = case.grade(french)
+    assert french['lesson_complete'] and case.awards == [100]
+
+
+def test_profile_switch_next_study_day_skips_previously_confirmed_card(round_case, monkeypatch) -> None:
+    from app.api import native_cards
+    from app.utils.db import db
+
+    case = round_case
+    monkeypatch.setattr(native_cards, 'lesson_available', lambda *_: True)
+    monkeypatch.setattr(native_cards, 'learner_lesson', lambda lesson, *_args, **_kwargs: lesson)
+    monkeypatch.setattr(native_cards.srs, '_day', lambda: '2026-12-15')
+    original = case.start()
+    current = case.grade(original)
+    from app.curriculum.models import ExplanationLocale
+
+    if db.session.get(ExplanationLocale, 'fr-FR') is None:
+        db.session.add(ExplanationLocale(code='fr-FR', name='French', enabled=True))
+        db.session.flush()
+    case.user.explanation_locale = 'fr-FR'
+    db.session.commit()
+    monkeypatch.setattr(native_cards.srs, '_day', lambda: '2026-12-16')
+
+    started = case.client.post(case.base + '/session?card_locale=profile', headers=case.headers,
+                               json={'request_id': str(uuid4()), 'continue_round': True})
+    assert started.status_code == 200, started.json
+    assert started.json['session_id'] != original['session_id']
+    assert started.json['card']['word_id'] == current['card']['word_id']
+    stale = case.client.post(case.base + '/grade', headers=case.headers, json={
+        'session_id': original['session_id'], 'step': current['step'], 'rating': 3,
+    })
+    assert stale.status_code == 409 and case.awards == []

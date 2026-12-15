@@ -5,6 +5,7 @@ import logging
 import re
 from datetime import datetime, UTC
 from html.parser import HTMLParser
+from pathlib import Path
 from uuid import uuid4
 from functools import wraps
 from typing import TYPE_CHECKING
@@ -12,7 +13,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from app.curriculum.models import LessonProgress, Lessons
 
-from flask import Blueprint, Response, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request, send_file, url_for
 from flask_login import current_user
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
@@ -24,11 +25,13 @@ api_native_lessons = Blueprint('api_native_lessons', __name__)
 logger = logging.getLogger(__name__)
 MAX_QUESTIONS = 100
 COURSE_SESSION_SECONDS = 6 * 60 * 60
+PROFILE_LOCALE_CAPABILITY = 'native_lesson_profile_v1'
+PROFILE_LOCALE_MODE = 'profile_v1'
 
 
 class NativeLessonError(Exception):
-    def __init__(self, code, status=400):
-        self.code, self.status = code, status
+    def __init__(self, code, status=400, **detail):
+        self.code, self.status, self.detail = code, status, detail
 
 
 class _PlainText(HTMLParser):
@@ -114,9 +117,10 @@ def _session_type_matches(sealed: dict[str, object], lesson: 'Lessons') -> bool:
     return sealed.get('lesson_type', fallback) == lesson.type
 
 
-def project_questions(lesson):
+def project_questions(lesson, *, pronunciation_exercises: bool = False):
     from app.api.native_content import is_extended, project
-    if is_extended(lesson): return project(lesson)
+    if is_extended(lesson):
+        return project(lesson, pronunciation_exercises=pronunciation_exercises)
     content = _content(lesson)
     if lesson.type not in ('grammar', 'quiz'):
         raise NativeLessonError('unsupported_lesson', 422)
@@ -193,6 +197,7 @@ def require_visible_native_lesson(view):
 
 def _lesson_and_progress(
     lesson_id: int, *, locale: str | None = None, correction_attempt: str | None = None,
+    native_profile: bool = False,
 ) -> tuple['Lessons', 'LessonProgress | None']:
     from app.api.quiz_corrections import pending_state
     from app.curriculum.explanation_settings import LEGACY_NATIVE_LOCALES, is_native_lesson_request
@@ -207,7 +212,7 @@ def _lesson_and_progress(
     if not check_lesson_access(lesson_id, **access_options):
         raise NativeLessonError('lesson_locked', 403)
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).populate_existing().first()
-    if is_native_lesson_request() and (correction := pending_state(progress)):
+    if not native_profile and is_native_lesson_request() and (correction := pending_state(progress)):
         if (correction.get('explanation_locale', 'ru') not in LEGACY_NATIVE_LOCALES
                 and issued_correction_lesson(lesson, progress) is not None):
             # Opening a new Russian round here could overwrite the existing
@@ -224,6 +229,10 @@ def session_lesson_and_progress(
 
     locale = sealed.get('explanation_locale', 'ru')
     if is_native_lesson_request():
+        if sealed.get('native_locale_mode') == PROFILE_LOCALE_MODE:
+            # Check structural access independently of the current profile.
+            # The verified presentation is resolved separately from these claims.
+            return _lesson_and_progress(lesson_id, locale='ru', native_profile=True)
         if locale not in LEGACY_NATIVE_LOCALES:
             raise NativeLessonError('access_denied', 403)
         return _lesson_and_progress(lesson_id)
@@ -278,12 +287,20 @@ def _guard_plan(lesson_id):
 
 def guard_session_plan(lesson_id: int, sealed: dict) -> str:
     from app.curriculum.explanation_settings import (
-        is_native_lesson_request, issued_plan_locale, learner_locale, spine_lesson_available,
+        is_native_lesson_request, issued_plan_locale, learner_locale, spine_lesson_available, user_locale,
     )
 
-    if is_native_lesson_request() or sealed.get('correction_attempt'):
-        return _guard_plan(lesson_id)
     locale = sealed.get('explanation_locale', 'ru')
+    if is_native_lesson_request():
+        if sealed.get('native_locale_mode') == PROFILE_LOCALE_MODE:
+            from app.utils.db import db
+
+            if locale != user_locale(current_user.id, db):
+                with issued_plan_locale(current_user.id, locale):
+                    return _guard_plan(lesson_id)
+        return _guard_plan(lesson_id)
+    if sealed.get('correction_attempt'):
+        return _guard_plan(lesson_id)
     issued_lesson_id = None
     if locale != 'ru':
         from app.curriculum.localizations import has_current_translation
@@ -306,7 +323,7 @@ def private_response(response):
 
 @api_native_lessons.errorhandler(NativeLessonError)
 def native_error(error):
-    return jsonify(success=False, error=error.code), error.status
+    return jsonify(success=False, error=error.code, **error.detail), error.status
 
 
 @api_native_lessons.route('/lessons/<int:lesson_id>', methods=['GET'])
@@ -320,7 +337,8 @@ def get_native_lesson(lesson_id: int) -> Response:
     value = course_document(lesson_id, weighted_client=True, track_open=True).get_json()
     if not value['lesson'].get('quiz_family'):
         raise NativeLessonError('not_found', 404)
-    attach_round(value, lesson_id)
+    resume = _profile_locale_requested() and bool(request.headers.get('X-LLT-Lesson-Session'))
+    attach_round(value, lesson_id, resume=resume)
     return jsonify(value)
 
 
@@ -356,6 +374,77 @@ def open_native_quiz_audio(lesson_id: int) -> Response:
     from app.curriculum.web_practice_round import open_quiz_audio
 
     return jsonify(success=True, receipt=open_quiz_audio(lesson_id, request.get_json(silent=True), native=True))
+
+
+def _pronunciation_audio_signer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.secret_key, salt='native-pronunciation-audio-v1')
+
+
+def _pronunciation_clips(lesson: 'Lessons', index: int) -> list[str]:
+    from app.api.native_content import media_url
+
+    content = _content(lesson)
+    if index == 0:
+        # The authored first question names these two utterances by text.
+        items = {_word.casefold(): row for row in content.get('items', [])
+                 if isinstance(row, dict) and (_word := plain(row.get('word')))}
+        rows = [items.get(word, {}) for word in ('hello', 'hi')]
+    else:
+        exercises = content.get('exercises') or []
+        rows = exercises[index:index + 1]
+    return [source for row in rows
+            if (source := media_url(row.get('audio_url') or row.get('audio')))
+            and source.startswith('/static/audio/') and source.endswith('.mp3')]
+
+
+def _attach_pronunciation_audio(lesson: 'Lessons', questions: list[dict]) -> None:
+    from app.curriculum.localizations import canonical_lesson
+
+    base = canonical_lesson(lesson)
+    revision = lesson_revision(base)
+    signer = _pronunciation_audio_signer()
+    for index, question in enumerate(q for q in questions if q['input'] != 'speech'):
+        clips = [
+            {'audio_url': url_for('.pronunciation_audio', lesson_id=lesson.id, question=index, clip=clip,
+                                  token=signer.dumps([lesson.id, revision, index, clip]))}
+            for clip in range(len(_pronunciation_clips(base, index)))
+        ]
+        if index == 0 and clips:
+            question['audio_clips'] = clips
+        elif clips:
+            question['audio_url'] = clips[0]['audio_url']
+
+
+@api_native_lessons.get('/lessons/<int:lesson_id>/pronunciation-audio/<int:question>/<int:clip>/<token>')
+@limiter.limit('120 per minute')
+def pronunciation_audio(lesson_id: int, question: int, clip: int, token: str) -> Response:
+    from app.api.native_content import starter_pronunciation
+    from app.curriculum.models import Lessons
+    from app.utils.db import db
+
+    try:
+        signed_lesson, revision, signed_question, signed_clip = _pronunciation_audio_signer().loads(
+            token, max_age=COURSE_SESSION_SECONDS,
+        )
+    except (BadSignature, TypeError, ValueError):
+        raise NativeLessonError('not_found', 404) from None
+    if (lesson_id, question, clip) != (signed_lesson, signed_question, signed_clip):
+        raise NativeLessonError('not_found', 404)
+    lesson = db.session.get(Lessons, lesson_id)
+    if (lesson is None or not lesson.module.is_published or not starter_pronunciation(lesson)
+            or lesson_revision(lesson) != revision):
+        raise NativeLessonError('not_found', 404)
+    sources = _pronunciation_clips(lesson, question)
+    if not 0 <= clip < len(sources):
+        raise NativeLessonError('not_found', 404)
+    root = (Path(current_app.static_folder) / 'audio').resolve()
+    path = (root / sources[clip].removeprefix('/static/audio/')).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise NativeLessonError('not_found', 404)
+    # send_file adds an inline filename for a path; it would expose the recording's label.
+    response = send_file(path, mimetype='audio/mpeg', conditional=True, etag=False)
+    response.headers.pop('Content-Disposition', None)
+    return response
 
 
 def project_course_document(lesson: 'Lessons', questions: list[dict], content: dict, *,
@@ -395,18 +484,46 @@ def project_course_document(lesson: 'Lessons', questions: list[dict], content: d
     return payload
 
 
+def _profile_locale_requested() -> bool:
+    return request.blueprint == api_native_lessons.name and request.args.get('lesson_locale') == 'profile'
+
+
+def _read_profile_resume(token: str, lesson_id: int, *, weighted: bool) -> dict:
+    from app.curriculum.web_practice_round import FLOW
+
+    try:
+        sealed = _signer().loads(token, max_age=COURSE_SESSION_SECONDS)
+    except BadSignature:
+        raise NativeLessonError('lesson_changed', 409) from None
+    if not isinstance(sealed, dict) or sealed.get('user') != current_user.id or sealed.get('lesson') != lesson_id:
+        raise NativeLessonError('access_denied', 403)
+    if (sealed.get('native_locale_mode') != PROFILE_LOCALE_MODE or sealed.get('web_course')
+            or sealed.get('final_exam_v1') or (sealed.get('web_round') == FLOW) != weighted):
+        raise NativeLessonError('lesson_changed', 409)
+    return sealed
+
+
 def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool = False,
                     weighted_client: bool = False, final_exam_v1: bool = False, track_open: bool = False) -> Response:
-    from app.api.native_content import NATIVE_PROJECTION_VERSION
+    from app.api.native_content import NATIVE_PROJECTION_VERSION, PRONUNCIATION_FLOW, starter_pronunciation
     from app.curriculum.constants import QUIZ_FAMILY, is_objective_practice
     from app.grammar_lab.guided_learning import lesson_reference
-    from app.curriculum.explanation_settings import english_offer
+    from app.curriculum.explanation_settings import english_offer, spine_lesson_available, user_locale
     from app.curriculum.localizations import learner_lesson, lesson_locale, lesson_text, presentation_claims
     from app.api.quiz_corrections import FLOW, eligible, pending_state, project_correction
     from app.daily_plan.quiz_corrections import issued_correction_lesson
 
+    profile = _profile_locale_requested()
+    strict = getattr(current_user, 'strict_course_locale', False) is True
+    if strict and request.blueprint == api_native_lessons.name and not profile:
+        raise NativeLessonError('native_lesson_profile_required', 409)
+    token = request.headers.get('X-LLT-Lesson-Session') if profile and not final_exam_v1 else None
+    resume = _read_profile_resume(token, lesson_id, weighted=weighted_client) if token else None
     try:
-        lesson, progress = _lesson_and_progress(lesson_id)
+        if profile:
+            lesson, progress = _lesson_and_progress(lesson_id, locale='ru', native_profile=True)
+        else:
+            lesson, progress = _lesson_and_progress(lesson_id)
     except NativeLessonError as error:
         if not deferred or error.code != 'lesson_locked':
             raise
@@ -424,12 +541,44 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
     if web_course and lesson.type != 'final_test' and not is_objective_practice(lesson):
         raise NativeLessonError('not_found', 404)
     issued_correction = issued_correction_lesson(lesson, progress)
-    lesson = issued_correction if issued_correction is not None else learner_lesson(lesson)
+    if resume is not None:
+        lesson = session_lesson(lesson, resume)
+        if (lesson_revision(lesson) != resume.get('revision')
+                or _version(progress) != resume.get('version')
+                or NATIVE_PROJECTION_VERSION != resume.get('projection_version')):
+            raise NativeLessonError('lesson_changed', 409)
+    elif issued_correction is not None:
+        lesson = issued_correction
+    elif profile:
+        from app.utils.db import db
+
+        locale = user_locale(current_user.id, db)
+        available = (spine_lesson_available(lesson, locale, strict=True) if strict
+                     else spine_lesson_available(lesson, locale))
+        if not available:
+            raise NativeLessonError('lesson_locale_unavailable', 404, explanation_locale=locale)
+        lesson = learner_lesson(lesson, locale)
+        if lesson is None or lesson_locale(lesson) != locale:
+            raise NativeLessonError('lesson_locale_unavailable', 404)
+    else:
+        lesson = learner_lesson(lesson)
     if lesson is None:
         raise NativeLessonError('lesson_locked', 403)
+    locale_claims = {'native_locale_mode': PROFILE_LOCALE_MODE,
+                     'explanation_locale': lesson_locale(lesson)} if profile else {}
     admin_preview = getattr(current_user, 'is_admin', False) and not lesson.module.is_published
-    lesson._native_challenge = not (web_course or admin_preview) and _guard_plan(lesson_id) == "challenge"
-    questions = project_questions(lesson)
+    challenge = False
+    if not (web_course or admin_preview):
+        plan_kind = guard_session_plan(lesson_id, locale_claims) if profile else _guard_plan(lesson_id)
+        challenge = plan_kind == 'challenge'
+    lesson._native_challenge = challenge
+    pronunciation_flow = resume.get('pronunciation_flow') if resume is not None else request.args.get('pronunciation_flow')
+    pronunciation_exercises = (
+        not web_course and pronunciation_flow == PRONUNCIATION_FLOW
+        and lesson.type == 'pronunciation' and starter_pronunciation(lesson)
+    )
+    questions = (project_questions(lesson, pronunciation_exercises=True) if pronunciation_exercises
+                 else project_questions(lesson))
     content = _content(lesson)
     web_sentence = deferred and lesson.type == 'sentence_completion'
     payload = project_course_document(lesson, questions, content, module_reference=not web_sentence)
@@ -437,7 +586,15 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
               'revision': payload['content_revision'], 'version': _version(progress),
               'projection_version': NATIVE_PROJECTION_VERSION,
               'nonce': uuid4().hex, 'started_at': datetime.now(UTC).isoformat()}
-    sealed.update(presentation_claims(lesson))
+    sealed.update(presentation_claims(lesson), **locale_claims)
+    payload.update(locale_claims)
+    if pronunciation_exercises:
+        from app.curriculum.final_exam import public_questions
+
+        sealed['pronunciation_flow'] = PRONUNCIATION_FLOW
+        payload.update(pronunciation_flow=PRONUNCIATION_FLOW, immediate_feedback=True,
+                       questions=public_questions(lesson_id, questions), theory=[])
+        _attach_pronunciation_audio(lesson, payload['questions'])
     if not web_course:
         payload.update(english_offer(current_user, lesson.module))
     if web_course:
@@ -486,7 +643,11 @@ def course_document(lesson_id: int, *, deferred: bool = False, web_course: bool 
             sealed['draft_revision'] = payload['exam']['draft_revision']
         else:
             payload.update(questions=public_questions(lesson_id, questions), theory=[])
-    payload['session_token'] = _signer().dumps(sealed)
+    if resume is not None:
+        # Keep the issued nonce and expiry, and reject a switch of grading phase.
+        if any(resume.get(key) != sealed.get(key) for key in ('lesson_type', 'quiz_flow', 'quiz_phase', 'correction_attempt')):
+            raise NativeLessonError('lesson_changed', 409)
+    payload['session_token'] = token if resume is not None else _signer().dumps(sealed)
     if track_open and request.method == 'GET' and (not weighted_client or lesson.type in QUIZ_FAMILY):
         from app.curriculum.lesson_observation import record_course_lesson_open
         from app.utils.db import db
@@ -507,7 +668,7 @@ def check_native_learning_answer(lesson_id: int) -> Response:
     body = request.get_json(silent=True)
     lesson, question, answer, feedback, sealed = checked_course_answer(lesson_id, body=body)
     response = {'success': True, 'feedback': feedback}
-    if feedback['correct'] is False:
+    if feedback['correct'] is False and not sealed.get('pronunciation_flow'):
         token = issue_quiz_dispute_receipt(lesson, question, answer, sealed, body['session_token'])
         if token is not None:
             response['dispute_token'] = token
@@ -537,7 +698,7 @@ def checked_course_answer(
     allow_web_course: bool = False,
 ) -> tuple['Lessons', dict, str, dict, dict]:
     """Check a session-bound answer without writing attempts or progress."""
-    from app.api.native_content import NATIVE_PROJECTION_VERSION, rows_for
+    from app.api.native_content import NATIVE_PROJECTION_VERSION, PRONUNCIATION_FLOW, rows_for
 
     if body is None:
         body = request.get_json(silent=True)
@@ -558,7 +719,8 @@ def checked_course_answer(
         raise NativeLessonError('access_denied', 403)
     lesson, progress = session_lesson_and_progress(lesson_id, sealed)
     lesson = session_lesson(lesson, sealed)
-    if not web_course:
+    profile = sealed.get('native_locale_mode') == PROFILE_LOCALE_MODE
+    if not web_course and not profile:
         guard_session_plan(lesson_id, sealed)
     content = _content(lesson)
     from app.curriculum.dispute_credit import course_revision_matches
@@ -572,8 +734,22 @@ def checked_course_answer(
     if sealed.get('version') != _version(progress):
         error = 'dispute_session_closed' if strict_dispute_revision else 'lesson_changed'
         raise NativeLessonError(error, 409)
+    if not web_course and profile:
+        guard_session_plan(lesson_id, sealed)
     if lesson_types is not None and lesson.type not in lesson_types:
         raise NativeLessonError('not_found', 404)
+    if lesson.type == 'pronunciation' and sealed.get('pronunciation_flow') == PRONUNCIATION_FLOW:
+        from app.api.native_content import pronunciation_exercise_feedback
+        from app.curriculum.final_exam import decode_answers
+
+        questions = project_questions(lesson, pronunciation_exercises=True)
+        question = next((q for q in questions if q['id'] == body['question_id']), None)
+        answer = body['answer']
+        if (question is None or question['input'] == 'speech' or 'help_level' in body
+                or not isinstance(answer, str) or not 1 <= len(answer) <= 20000):
+            raise NativeLessonError('invalid_input')
+        decoded = decode_answers(lesson_id, questions, {question['id']: answer}, complete=True)
+        return lesson, question, answer, pronunciation_exercise_feedback(lesson, question, decoded[question['id']]), sealed
     questions = project_questions(lesson)
     from app.curriculum.constants import is_objective_practice
     if not is_objective_practice(lesson):
@@ -632,7 +808,7 @@ def submit_native_lesson(lesson_id):
 
 
 def course_submission(lesson_id: int, *, allow_web_course: bool = False, require_final_exam_v1: bool = False) -> Response | tuple[Response, int]:
-    from app.api.native_content import NATIVE_PROJECTION_VERSION
+    from app.api.native_content import NATIVE_PROJECTION_VERSION, PRONUNCIATION_FLOW
     from app.curriculum.constants import QUIZ_FAMILY, get_lesson_passing_score
     from app.curriculum.grading import process_grammar_submission, process_quiz_submission
     from app.curriculum.services.progress_service import ProgressService, _lock_progress_writer
@@ -732,7 +908,13 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
             sealed['revision'] = revision
         if plan_error is not None:
             raise plan_error
-        questions = edition.snapshot['questions'] if edition is not None else project_questions(lesson)
+        pronunciation_exercises = lesson.type == 'pronunciation' and sealed.get('pronunciation_flow') == PRONUNCIATION_FLOW
+        if edition is not None:
+            questions = edition.snapshot['questions']
+        elif pronunciation_exercises:
+            questions = project_questions(lesson, pronunciation_exercises=True)
+        else:
+            questions = project_questions(lesson)
         if sealed.get('quiz_phase') == 'correction':
             from app.api.quiz_corrections import check_correction
             correction = check_correction(lesson, progress, sealed)
@@ -745,10 +927,10 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
             answer = answers[q['id']]
             if not isinstance(answer, str) or not answer.strip() or len(answer) > (50000 if q.get('input') in ('essay','long_text') else 20000 if q.get('input') in ('match','order','translation_review') else 2000):
                 raise NativeLessonError('invalid_input')
-        if lesson.type == 'final_test' and sealed.get('final_opaque') is True:
+        if pronunciation_exercises or (lesson.type == 'final_test' and sealed.get('final_opaque') is True):
             from app.curriculum.final_exam import decode_answers
 
-            answers = decode_answers(lesson_id, questions, answers, edition=edition, complete=final_exam_v1)
+            answers = decode_answers(lesson_id, questions, answers, edition=edition, complete=final_exam_v1 or pronunciation_exercises)
         for q in questions:
             if q['options'] and q.get('input') in (None, 'choice') and answers[q['id']] not in {o['value'] for o in q['options']}:
                 raise NativeLessonError('invalid_input')
@@ -773,8 +955,9 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
         from app.curriculum.explanation_settings import learner_locale
 
         issued_locale = sealed.get('explanation_locale', 'ru')
+        use_issued_locale = sealed.get('native_locale_mode') == PROFILE_LOCALE_MODE or allow_web_course
         access_options = ({'access_locale': issued_locale}
-                          if allow_web_course and not (issued_locale == learner_locale(current_user) == 'ru') else {})
+                          if use_issued_locale and not (issued_locale == learner_locale(current_user) == 'ru') else {})
         content = keyed_content(lesson, _content(lesson))
         rows = content.get('exercises' if lesson.type == 'grammar' else 'questions', [])
         if not questions:

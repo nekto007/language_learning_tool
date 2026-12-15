@@ -355,7 +355,8 @@ def learner_lesson(lesson, locale=None, *, pinned=False, fallback=False):
     if presentation is not None:
         return LearnerLesson(lesson, presentation, locale, fallback)
     level = getattr(getattr(lesson, 'module', None), 'level', None)
-    if not pinned and russian_fallback_allowed(level, locale):
+    if (not pinned and getattr(current_user, 'strict_course_locale', False) is not True
+            and russian_fallback_allowed(level, locale)):
         return LearnerLesson(lesson, localized_lesson_content(lesson, BASE_LOCALE), BASE_LOCALE, True)
     return lesson if admin_preview else None
 
