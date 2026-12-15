@@ -30,6 +30,7 @@ def _preference(user_id: int) -> PlacementPreference:
 
 def _completed_levels(user_id: int) -> list[tuple[str, datetime]]:
     from app.curriculum.models import CEFRLevel, Module, Lessons, LessonProgress
+    from app.curriculum.progression import learner_route_by_id
 
     rows = (
         db.session.query(
@@ -42,7 +43,7 @@ def _completed_levels(user_id: int) -> list[tuple[str, datetime]]:
         .join(Module)
         .join(Lessons)
         .outerjoin(LessonProgress, (LessonProgress.lesson_id == Lessons.id) & (LessonProgress.user_id == user_id))
-        .filter(CEFRLevel.code.in_(LEVELS), Module.is_published)
+        .filter(CEFRLevel.code.in_(LEVELS), Module.is_published, learner_route_by_id(user_id, db))
         .group_by(CEFRLevel.id)
         .order_by(CEFRLevel.order.desc())
         .all()

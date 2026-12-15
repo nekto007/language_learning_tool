@@ -23,6 +23,42 @@
     </div>
     {% endif %}
 {% endif %}
+{% if side_by_side %}
+{# D40: a level with v1 is published side by side; v1 learners keep v1, there is no transfer. #}
+<section aria-labelledby="side-by-side-heading" data-side-by-side>
+    <h2 class="h5" id="side-by-side-heading">Публикация v2 рядом с v1</h2>
+    <p>v1 этого уровня остаётся у {{ side_by_side.v1_learners }} учеников v1. Новые ученики и все,
+       кто не занимался v1 до запуска A0, видят только v2.</p>
+    {% if side_by_side.v2_published %}
+    <p class="alert alert-success">v2 {{ level.code }} опубликован.</p>
+    {% else %}
+    <form method="post" action="{{ url_for('.transfer_apply', level_id=level.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-check mb-3">
+            <input class="form-check-input" id="confirm-side" type="checkbox" name="confirm" value="yes" required>
+            <label class="form-check-label" for="confirm-side">Подтверждаю публикацию v2 {{ level.code }}; v1 остаётся опубликованным</label>
+        </div>
+        <button class="btn btn-primary" type="submit">Опубликовать v2 {{ level.code }}</button>
+    </form>
+    {% endif %}
+    {% if side_by_side.v1_published and side_by_side.v2_published %}
+    <h3 class="h6 mt-4">Снять v1 {{ level.code }} с публикации</h3>
+    {% if side_by_side.unfinished %}
+    <p class="alert alert-warning">Нельзя: v1 {{ level.code }} ещё нужен ученикам v1 — {{ side_by_side.unfinished|length }}.</p>
+    <ul>{% for user in side_by_side.unfinished[:50] %}<li>{{ user.username }}</li>{% endfor %}</ul>
+    {% else %}
+    <form method="post" action="{{ url_for('.level_unpublish_v1', level_id=level.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-check mb-3">
+            <input class="form-check-input" id="confirm-retire" type="checkbox" name="confirm" value="yes" required>
+            <label class="form-check-label" for="confirm-retire">Подтверждаю снятие v1 {{ level.code }}: незавершённого v1 у учеников нет</label>
+        </div>
+        <button class="btn btn-outline-danger" type="submit">Снять v1 {{ level.code }}</button>
+    </form>
+    {% endif %}
+    {% endif %}
+</section>
+{% else %}
 {% for problem in preview.problems %}<p class="alert alert-warning">{{ problem }}</p>{% endfor %}
 {% if preview.unpinned %}
 <p class="alert alert-warning">
@@ -84,6 +120,7 @@
     <button class="btn btn-primary" type="button" disabled>Опубликовать A0</button>
     {% endif %}
 </form>
+{% endif %}
 {% else %}
 <p><a href="{{ url_for('.transfer_preview', level_id=level.id) }}">Открыть предпросмотр</a></p>
 {% endif %}

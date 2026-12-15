@@ -63,7 +63,8 @@ def test_published_spine_and_queue_switch_at_the_same_position(published_route, 
     assert find_next_lesson_state(test_user.id, db) == (second.lessons[0], None)
     assert get_spine_upcoming(test_user.id, anchor, db) == second.lessons[:3]
     assert not get_module_upcoming(test_user.id, draft.lessons[0], db)
-    assert get_user_level_progress(test_user.id, db).lessons_remaining_in_level == 15
+    # D40: the v2 module on a v1 level is not on a v1 learner's route.
+    assert get_user_level_progress(test_user.id, db).lessons_remaining_in_level == 10
     queue = build_curriculum_queue(test_user.id, db, anchor_lesson=anchor, limit=8)
     assert queue[0].data['lesson_id'] == second.lessons[0].id
     assert all(item.data['module_id'] != draft.id for item in queue)
@@ -73,6 +74,13 @@ def test_published_spine_and_queue_switch_at_the_same_position(published_route, 
     draft.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
     db.session.flush()
     _get_cache().clear()
+    # A v1 learner never switches to the v2 module at the same position (D40)...
+    assert find_next_lesson_state(test_user.id, db) == (_third.lessons[0], None)
+    assert get_spine_upcoming(test_user.id, anchor, db) == _third.lessons[:3]
+    # ...a v2 learner follows the v2 modules only.
+    test_user.curriculum_version = 2
+    db.session.flush()
+    _get_cache().clear()
     assert find_next_lesson_state(test_user.id, db) == (draft.lessons[0], None)
     assert get_spine_upcoming(test_user.id, anchor, db) == draft.lessons[:3]
     assert get_spine_upcoming(test_user.id, second.lessons[-1], db) == draft.lessons[:3]
@@ -80,6 +88,11 @@ def test_published_spine_and_queue_switch_at_the_same_position(published_route, 
 
 def test_v2_final_gates_the_next_level_even_with_existing_progress(app, published_route, test_user):
     modules, _, final_module, following = published_route
+    # The v2 final gate applies on the v2 route (D40): a v2 learner whose
+    # v1 history on the shared level stays open for review.
+    test_user.curriculum_version = 2
+    following.curriculum_version = 2
+    db.session.flush()
     with app.test_request_context():
         login_user(test_user)
         for module in (*modules, final_module):
@@ -205,6 +218,9 @@ def test_draft_ids_are_hidden_before_redirects_and_writes(authenticated_client, 
             assert response.is_json, url
     assert LessonProgress.query.filter_by(user_id=test_user.id).count() == 0
 
+    # Test-out of a published v2 module, seen by a v2 learner.
+    test_user.curriculum_version = 2
+    db.session.flush()
     response = authenticated_client.post(f'/curriculum/api/module/{final_module.id}/test-out', json={})
     assert response.status_code == 403
     assert response.json['error'] == 'test_out_unavailable_for_v2'
@@ -282,11 +298,15 @@ def test_catalogues_resolve_published_position_and_hide_empty_a0(authenticated_c
     assert client.get('/learn/a1/module-2').status_code == 404
     assert client.get('/learn/a1/module-2/').status_code == 404
     draft.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+    # A v2 learner sees the v2 module at the position; v1 is not their edition (D40).
+    test_user.curriculum_version = 2
     db.session.flush()
+    _get_cache().clear()
     assert_position(draft, second)
 
     a0_lesson = Lessons(number=1, title='Pre-A1 first lesson', type='text', content={'text': 'Sample lesson'})
-    db.session.add(Module(level=a0, number=1, title='Pre-A1 first module', lessons=[a0_lesson]))
+    db.session.add(Module(level=a0, number=1, curriculum_version=2, title='Pre-A1 first module',
+                          lessons=[a0_lesson]))
     db.session.flush()
     _get_cache().clear()
     assert find_next_lesson_state(test_user.id, db) == (a0_lesson, None)

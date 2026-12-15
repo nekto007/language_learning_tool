@@ -13,7 +13,9 @@ from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_pins import (
     learners_with_course_progress, lock_course_progress, lock_course_transfer, lock_transfer_users,
 )
-from app.admin.services.curriculum_publication import PublicationError, change_level_publication
+from app.admin.services.curriculum_publication import (
+    PublicationError, change_level_publication, has_legacy_modules, unpublish_level_v1,
+)
 from app.admin.services.curriculum_transfer_metrics import capture_transfer_baseline
 from app.admin.services.curriculum_v2_import import lock_curriculum_level
 from app.auth.models import User
@@ -241,6 +243,9 @@ def apply_level_transfer(level_id, admin_id, preview_token, overrides):
     """Stage the switch. The caller commits and invalidates the process cache."""
     lock_course_transfer()
     level = lock_curriculum_level(level_id)
+    if has_legacy_modules(level_id):
+        # D40: v1 learners finish v1; a level with v1 is published side by side.
+        raise PublicationError('Ученики v1 не переносятся (D40): опубликуйте v2 рядом с v1.')
     if batch := active_transfer(level_id):
         return batch
     # The preview also classifies existing learners outside the moved cohort.
@@ -334,3 +339,23 @@ def rollback_level_transfer(batch_id, admin_id):
     _stage_publication_audit(admin_id, 'curriculum.transfer.rollback', batch.level_id, publication)
     clear_request_cache()
     return batch
+
+
+def publish_level_beside_v1(level_id, admin_id):
+    """Publish a level's v2 next to its v1 without a transfer batch (D40). The caller commits."""
+    lock_course_transfer()
+    publication = change_level_publication(level_id)
+    if publication['before'] == publication['after']:
+        raise PublicationError('v2 этого уровня уже опубликован.')
+    _stage_publication_audit(admin_id, 'curriculum.level.publish_v2', level_id, publication)
+    clear_request_cache()
+    return publication
+
+
+def retire_level_v1(level_id, admin_id):
+    """Unpublish a level's v1 once no v1 learner still needs it. The caller commits."""
+    lock_course_transfer()
+    publication = unpublish_level_v1(level_id)
+    _stage_publication_audit(admin_id, 'curriculum.level.unpublish_v1', level_id, publication)
+    clear_request_cache()
+    return publication

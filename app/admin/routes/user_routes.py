@@ -324,6 +324,17 @@ def update_user_settings(user_id):
     user.notify_in_app_weekly = 'notify_in_app_weekly' in request.form
     user.streak_shield_active = 'streak_shield_active' in request.form
 
+    # D40/D41: the course edition is changed by hand only here, and the change is
+    # audited separately; `flask recompute-course-version` keeps manual choices.
+    edition = (request.form.get('curriculum_version') or '').strip()
+    if edition in {'1', '2'} and int(edition) != user.curriculum_version:
+        user.curriculum_version = int(edition)
+        user.curriculum_assignment_reason = User.CURRICULUM_ASSIGNMENT_REASON_ADMIN
+        user.curriculum_assigned_at = datetime.now(UTC).replace(tzinfo=None)
+        log_admin_action(current_user.id, 'user.curriculum_version', target_type='user', target_id=user.id)
+        from app.utils.request_cache import clear_request_cache
+        clear_request_cache()
+
     log_admin_action(current_user.id, 'user.update_settings', target_type='user', target_id=user.id)
     db.session.commit()
     flash('Настройки пользователя сохранены.', 'success')

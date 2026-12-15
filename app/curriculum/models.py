@@ -138,8 +138,9 @@ class Module(db.Model):
     __table_args__ = (
         CheckConstraint('curriculum_version IN (1, 2)', name='ck_modules_curriculum_version'),
         CheckConstraint("publication_status IN ('draft', 'published')", name='ck_modules_publication_status'),
+        # v1 and v2 stay published side by side (D40): one module per edition and position.
         Index(
-            'idx_modules_published_level_number', 'level_id', 'number', unique=True,
+            'idx_modules_published_version_level_number', 'curriculum_version', 'level_id', 'number', unique=True,
             postgresql_where=publication_status == PUBLICATION_STATUS_PUBLISHED,
             sqlite_where=publication_status == PUBLICATION_STATUS_PUBLISHED,
         ),
@@ -199,10 +200,26 @@ class Module(db.Model):
             )
         }
 
+        if course_floor is None:
+            from app.auth.models import User
+            from app.curriculum.progression import module_on_learner_route
+
+            learner = db.session.get(User, user_id)
+
+            def off_route(candidate):
+                return not module_on_learner_route(candidate, learner, db)
+        else:
+            def off_route(candidate):
+                return not course_floor.on_route(candidate)
+
         # Check each prerequisite using pre-loaded modules
         for prereq in module_prereqs:
             prereq_module = prereq_modules.get(prereq['id'])
             if prereq_module is None:
+                continue
+            # A prerequisite outside the learner's edition (v1 for a v2
+            # learner and vice versa) is satisfied, like an unpublished one.
+            if off_route(prereq_module):
                 continue
 
             # Placement-aware skip: a C1 student shouldn't be told to

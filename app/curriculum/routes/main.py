@@ -7,6 +7,7 @@ from urllib.parse import urlencode, urlsplit
 from flask_babel import gettext
 from flask import Blueprint, Response, abort, flash, g, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
@@ -438,11 +439,16 @@ def learn_by_level(level_code):
 def learn_by_module(level_code, module_number):
     """Страница модуля: /learn/a1/module-1/ - показывает список уроков модуля"""
     level_code_upper = level_code.upper()
+    from app.curriculum.progression import learner_route
+
     modules = visible_modules(Module.query, current_user)
+    # v1 and v2 can both be published at one position (D40): the learner's own
+    # edition wins; the other one is reachable only through their own history.
+    own_edition = case((learner_route(current_user, db), 0), else_=1)
     module = (
         modules.options(joinedload(Module.lessons)).join(CEFRLevel)
         .filter(CEFRLevel.code == level_code_upper, Module.number == module_number)
-        .order_by(Module.is_published.desc(), Module.id)
+        .order_by(Module.is_published.desc(), own_edition, Module.id)
         .first_or_404()
     )
 
@@ -484,13 +490,15 @@ def learn_by_module(level_code, module_number):
         from app.curriculum.progression import CourseProgression
 
         route = CourseProgression(current_user.id, db)
-        placed_past_module = route.floor.entry is not None and route.floor.skips(module)
+        placed_past_module = (route.floor.entry is not None and route.floor.on_route(module)
+                              and route.floor.below_floor(module))
         reasons = route.blockers(module)
         if reasons:
             module_lock_reason = ' '.join(reasons)
         elif module.number > 1 and not route.allows(module):
             prev_module = Module.query.filter(
-                Module.is_published, Module.level_id == module.level_id, Module.number < module.number,
+                Module.is_published, route.floor.route(),
+                Module.level_id == module.level_id, Module.number < module.number,
             ).order_by(Module.number.desc()).first()
             if prev_module is not None:
                 progress = prev_module._get_module_completion(current_user.id, prev_module.id)

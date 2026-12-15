@@ -950,6 +950,26 @@ def _register_cli_commands(app):
             for e in report.errors:
                 click.echo(f'    - {e}')
 
+    @app.cli.command('recompute-course-version')
+    @click.option('--dry-run', is_flag=True, default=False, help='Report changes without writing them')
+    def recompute_course_version_cmd(dry_run):
+        """Reapply the D41 rule to users.curriculum_version. Idempotent.
+
+        Run after each release: old code serving requests during a rolling
+        deploy may still create a learner with curriculum_version=1.
+        Manual admin assignments are left as they are.
+        """
+        from app.curriculum.learner_version import recompute_course_versions
+        from app.utils.db import db
+        cutoff, changes = recompute_course_versions(db.session, dry_run=dry_run)
+        if not dry_run:
+            db.session.commit()
+        mode = 'dry-run' if dry_run else 'applied'
+        click.echo(f'v2 launch cutoff (UTC): {cutoff.isoformat()}')
+        for change in changes:
+            click.echo(f'  user {change.user_id} {change.username}: v{change.before} -> v{change.after}')
+        click.echo(f'Changed ({mode}): {len(changes)}')
+
     from app.cli.content_commands import register_content_commands
     register_content_commands(app)
     from app.cli.grammar_supplements import register_grammar_supplements

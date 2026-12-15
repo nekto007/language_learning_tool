@@ -25,7 +25,8 @@ def api_get_levels():
     try:
         levels = CEFRLevel.query
         if not current_user.is_admin:
-            levels = levels.filter(CEFRLevel.modules.any(Module.is_published))
+            from app.curriculum.progression import learner_route
+            levels = levels.filter(CEFRLevel.modules.any(Module.is_published & learner_route(current_user, db)))
         levels = levels.order_by(CEFRLevel.order).all()
 
         # Batch: total lessons per level (2 queries instead of 2*N)
@@ -163,7 +164,7 @@ def api_get_module_lessons(module_id):
         from app.curriculum.progression import user_course_floor
 
         floor = user_course_floor(current_user.id, db)
-        placed_past_module = floor.entry is not None and floor.skips(module)
+        placed_past_module = floor.entry is not None and floor.on_route(module) and floor.below_floor(module)
 
         result = []
         for i, lesson in enumerate(lessons):

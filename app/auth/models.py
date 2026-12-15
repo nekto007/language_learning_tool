@@ -57,7 +57,8 @@ class User(db.Model, UserMixin):
     placement_pending_on = Column(Date, nullable=True)
     onboarding_focus = Column(String(100), nullable=True)  # Study focus chosen during onboarding
 
-    curriculum_version = Column(SmallInteger, nullable=False, default=1, server_default='1')
+    # 1 = v1 learner finishing the legacy course, 2 = v2 learner (D40/D41).
+    curriculum_version = Column(SmallInteger, nullable=False, default=2, server_default='2')
     curriculum_assigned_at = Column(DateTime(timezone=False), nullable=True)  # Naive UTC
     curriculum_assignment_reason = Column(String(32), nullable=True)
     course_entry_module_id = Column(

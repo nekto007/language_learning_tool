@@ -154,7 +154,8 @@ def _check_unfinished_lesson(user_id: int, db) -> Optional[NextStep]:
     if lesson is None:
         following = (
             db.session.query(Module)
-            .filter(Module.is_published, Module.level_id == module.level_id, Module.number > module.number)
+            .filter(Module.is_published, route.floor.route(),
+                    Module.level_id == module.level_id, Module.number > module.number)
             .order_by(Module.number).first()
         )
         if following is not None:
@@ -226,6 +227,7 @@ def _check_writing_suggestion(user_id: int, db) -> Optional[NextStep]:
         LessonProgress.user_id == user_id,
         LessonProgress.status == 'completed',
     ).subquery()
+    from app.curriculum.progression import learner_route_by_id
 
     # NB (audit E-025): this picks the globally-first incomplete writing lesson
     # by id and does not re-apply module prerequisite / level gating. The route
@@ -237,6 +239,7 @@ def _check_writing_suggestion(user_id: int, db) -> Optional[NextStep]:
         .join(Module, Module.id == Lessons.module_id)
         .filter(
             Module.is_published,
+            learner_route_by_id(user_id, db),
             Lessons.type.in_(list(_WRITING_LESSON_TYPES)),
             Lessons.id.notin_(db.session.query(completed_lesson_ids.c.lesson_id)),
         )

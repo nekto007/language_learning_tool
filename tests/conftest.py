@@ -54,6 +54,27 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch, MagicMock
 from pathlib import Path
 
+
+# D40/D41: production gives every new account curriculum_version=2 (v2 learner,
+# v2 modules only). Test fixtures build modules with the model default
+# curriculum_version=1, so the legacy suite describes v1 learners. Users that
+# a test creates without an explicit edition stay v1 learners here; tests of
+# the v2 route set curriculum_version=2 explicitly. Set
+# ``LEGACY_LEARNER_DEFAULT[0] = False`` to observe the production default.
+LEGACY_LEARNER_DEFAULT = [True]
+
+
+def _legacy_learner_default(mapper, connection, target):
+    if LEGACY_LEARNER_DEFAULT[0] and target.curriculum_version is None:
+        target.curriculum_version = 1
+
+
+def _install_legacy_learner_default():
+    from app.auth.models import User
+    if not sqlalchemy.event.contains(User, 'before_insert', _legacy_learner_default):
+        sqlalchemy.event.listen(User, 'before_insert', _legacy_learner_default)
+
+
 # Sequential unique 2-char code generator for CEFRLevel in tests.
 # Uses base-36 chars. Starts at offset 50 to skip low-value hex codes.
 _CEFR_CODE_COUNTER = itertools.count(50)
@@ -90,6 +111,9 @@ for key, value in DEFAULT_ENV_VARS.items():
 # Flag testing mode early so config can relax requirements
 os.environ.setdefault('TESTING', 'true')
 os.environ.setdefault('SQLALCHEMY_DATABASE_URI', os.environ['DATABASE_URL'])
+
+# Installed at import so standalone test apps (their own create_app) get it too.
+_install_legacy_learner_default()
 
 # Не даём интеграционным тестам ходить в реальный SMTP из локального .env:
 # Пустые SMTP hosts блокируют отправку и не перезаписываются load_dotenv().
@@ -213,6 +237,7 @@ def app(worker_id):
     # The app factory also creates tables in TESTING mode after importing its models.
     with patch.object(db, 'create_all', new=create_tables):
         test_app = create_app(config_class=TestConfig)
+    _install_legacy_learner_default()
 
     # VERIFY we're using test database, not production!
     db_uri = test_app.config.get('SQLALCHEMY_DATABASE_URI', '')

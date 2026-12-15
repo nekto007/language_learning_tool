@@ -210,9 +210,13 @@ def check_lesson_access(
     from app.curriculum.progression import user_course_floor
     from app.utils.db import db
 
+    floor = user_course_floor(current_user.id, db)
+    if not floor.on_route(lesson.module):
+        # Another edition: lesson_is_visible already required the learner's own
+        # progress on this lesson, so this is review of their history.
+        return True
     if getattr(current_user, 'course_entry_module_id', None) is not None:
-        floor = user_course_floor(current_user.id, db)
-        if floor.entry is not None and floor.skips(lesson.module):
+        if floor.entry is not None and floor.below_floor(lesson.module):
             return True
 
     # Already completed lessons are always accessible (for review)
@@ -283,12 +287,42 @@ def check_module_access(module_id: int) -> bool:
     return CourseProgression(current_user.id, db).allows(db.session.get(Module, module_id))
 
 
+def _has_module_history(user, module_id) -> bool:
+    user_id = getattr(user, 'id', None)
+    return user_id is not None and LessonProgress.query.join(Lessons).filter(
+        LessonProgress.user_id == user_id, Lessons.module_id == module_id,
+    ).first() is not None
+
+
 def module_is_visible(module, user):
-    return module is not None and (getattr(user, 'is_admin', False) or module.is_published)
+    """Published and on the learner's edition, or holding their own history (D40)."""
+    if module is None:
+        return False
+    if getattr(user, 'is_admin', False):
+        return True
+    if not module.is_published:
+        return False
+    if getattr(user, 'id', None) is None:
+        # Anonymous callers have no edition; every lesson route requires login anyway.
+        return True
+    from app.curriculum.progression import module_on_learner_route
+    from app.utils.db import db
+
+    return module_on_learner_route(module, user, db) or _has_module_history(user, module.id)
 
 
 def lesson_is_visible(lesson, user):
-    return lesson is not None and module_is_visible(lesson.module, user)
+    """A lesson of another edition stays visible only where the learner has their own progress."""
+    if lesson is None or not module_is_visible(lesson.module, user):
+        return False
+    if getattr(user, 'is_admin', False) or getattr(user, 'id', None) is None:
+        return True
+    from app.curriculum.progression import module_on_learner_route
+    from app.utils.db import db
+
+    if module_on_learner_route(lesson.module, user, db):
+        return True
+    return LessonProgress.query.filter_by(user_id=getattr(user, 'id', None), lesson_id=lesson.id).first() is not None
 
 
 def reload_lesson(lesson_id):
@@ -339,7 +373,22 @@ def lesson_or_404(lesson_id):
 
 
 def visible_modules(query, user):
-    return query if getattr(user, 'is_admin', False) else query.filter(Module.is_published)
+    """Filter a query joined to ``Module`` to what the learner may browse.
+
+    Published modules of the learner's edition, plus modules of the other
+    edition where they have their own history (review stays open, D40).
+    """
+    if getattr(user, 'is_admin', False):
+        return query
+    if getattr(user, 'id', None) is None:
+        return query.filter(Module.is_published)
+    from app.curriculum.progression import learner_route
+    from app.utils.db import db
+
+    history = db.session.query(LessonProgress.id).join(Lessons, Lessons.id == LessonProgress.lesson_id).filter(
+        Lessons.module_id == Module.id, LessonProgress.user_id == getattr(user, 'id', None),
+    ).exists()
+    return query.filter(Module.is_published, learner_route(user, db) | history)
 
 
 def _is_api_request() -> bool:

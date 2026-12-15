@@ -582,6 +582,7 @@ def maybe_award_linear_perfect_day(
     if not (plan.get('required') or []) and not (
         plan_meta.get('graduated')
         or plan_meta.get('blocked_module_id') is not None
+        or plan_meta.get('coming_soon_level') is not None
         or plan_meta.get('required_self_healed')
     ):
         return None

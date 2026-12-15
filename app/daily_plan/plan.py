@@ -549,9 +549,17 @@ def get_daily_plan(
     # level-entry gates to the end of the catalogue — reading that as "course
     # finished" would congratulate a mid-course learner and hand them infinite
     # practice with nothing naming the blocker.
+    # «Продолжение совсем скоро» (D40): the route reached a course level
+    # whose edition is not published yet. Like a blocked spine, it is not
+    # graduation: required stays empty and the day closes on activity.
+    coming_soon = None
+    if next_lesson is None and blocking_module_id is None:
+        from app.curriculum.progression import coming_soon_level
+        coming_soon = coming_soon_level(user_id, session)
     graduated = (
         next_lesson is None
         and blocking_module_id is None
+        and coming_soon is None
         and has_completed_history(user_id, session)
     )
     spine_blocked = next_lesson is None and blocking_module_id is not None
@@ -571,6 +579,19 @@ def get_daily_plan(
             }
         else:
             blocked_module = _describe_blocking_module(user_id, session, blocking_module_id)
+    elif coming_soon is not None:
+        from app.curriculum.learner_messages import coming_soon_messages
+
+        heading, body = coming_soon_messages(locale, coming_soon.code)
+        logger.info("unified_plan_assemble user=%s coming soon level=%s", user_id, coming_soon.code)
+        blocked_module = {
+            'module_id': None, 'module_number': None, 'module_title': None, 'level_code': coming_soon.code,
+            'coming_soon': True, 'locale_message': heading,
+            # iOS 1.1 prints locale_message and then each reason on its own line.
+            'reasons': [body],
+        }
+        # Downstream this is a blocked spine: empty required, open optional.
+        spine_blocked = True
 
     required_self_healed = False
     if graduated:
@@ -718,6 +739,7 @@ def get_daily_plan(
         'has_more_optional': has_more_optional,
         'graduated': graduated,
         'blocked_module': blocked_module,
+        'coming_soon_level': coming_soon.code if coming_soon is not None else None,
         **({'locale_gap': locale_gap.api_payload()} if locale_gap else {}),
         'required_self_healed': required_self_healed,
     }

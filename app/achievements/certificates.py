@@ -78,10 +78,16 @@ def get_completed_levels(user_id: int, db: Any = _db) -> list:
     """
     from sqlalchemy import func
 
+    from app.curriculum.progression import learner_route_by_id
+
+    # Only the learner's own edition counts toward a level (D40): v1 learners
+    # finish v1, v2 learners finish v2; the other edition's drafts never block it.
+    route = learner_route_by_id(user_id, db)
     totals = dict(
         db.session.query(CEFRLevel.id, func.count(Lessons.id))
         .join(Module, Module.level_id == CEFRLevel.id)
         .join(Lessons, Lessons.module_id == Module.id)
+        .filter(route)
         .group_by(CEFRLevel.id)
         .all()
     )
@@ -102,6 +108,7 @@ def get_completed_levels(user_id: int, db: Any = _db) -> list:
             & (LessonProgress.user_id == user_id)
             & (LessonProgress.status == 'completed'),
         )
+        .filter(route)
         .group_by(CEFRLevel.id, CEFRLevel.code, CEFRLevel.name, CEFRLevel.order)
         .all()
     )

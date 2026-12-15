@@ -1339,7 +1339,8 @@ def _next_launched_course_lesson(user_id: int, *, stay_in_module: bool = False) 
         )
         if following is None and not stay_in_module:
             next_module = Module.query.filter(
-                Module.is_published, Module.level_id == module.level_id, Module.number == module.number + 1,
+                Module.is_published, route.floor.route(),
+                Module.level_id == module.level_id, Module.number == module.number + 1,
             ).first()
             if next_module is not None:
                 following = Lessons.query.filter_by(module_id=next_module.id).order_by(Lessons.number, Lessons.id).first()

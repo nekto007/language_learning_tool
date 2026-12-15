@@ -306,7 +306,12 @@ def _apply_course_level(user: User, level: str) -> None:
         if entry is None or entry.level.code != level:
             # Keep an existing learner anchored for future rollouts while
             # allowing them to study from the boundary of the chosen level.
-            anchor = (Module.query.join(CEFRLevel).filter(CEFRLevel.code == level)
+            from app.curriculum.progression import learner_route
+
+            # Anchor on the learner's own edition (D40). A v2 learner placed on
+            # a level whose v2 is not published yet anchors on the v2 draft: the
+            # plan shows «скоро» and starts from it once the level opens.
+            anchor = (Module.query.join(CEFRLevel).filter(CEFRLevel.code == level, learner_route(user, db))
                       .order_by(Module.is_published.desc(), Module.number, Module.id).first())
             user.course_entry_module_id = anchor.id if anchor else None
             user.course_entry_is_pin = anchor is not None

@@ -46,11 +46,15 @@ def get_user_level_progress(user_id: int) -> Dict[int, Dict[str, Any]]:
     from app.curriculum.models import CEFRLevel
 
     # Получаем все уровни
-    levels = CEFRLevel.query.filter(CEFRLevel.modules.any(Module.is_published)).all()
+    from app.curriculum.progression import learner_route_by_id
+
+    # Only the learner's own edition (D40).
+    route = learner_route_by_id(user_id, db)
+    levels = CEFRLevel.query.filter(CEFRLevel.modules.any(Module.is_published & route)).all()
     level_ids = [level.id for level in levels]
 
     # Получаем все модули для этих уровней
-    modules = query_by_ids(Module.query.filter(Module.is_published), Module.level_id, level_ids)
+    modules = query_by_ids(Module.query.filter(Module.is_published, route), Module.level_id, level_ids)
     module_ids = [module.id for module in modules]
 
     # Получаем все уроки для этих модулей

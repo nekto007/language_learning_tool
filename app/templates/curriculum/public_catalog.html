@@ -58,6 +58,9 @@
       <h2 class="pcat-card__name">{{ item.level.name }}</h2>
       <p class="pcat-card__desc">{{ item.level.description or '' }}</p>
       <div class="pcat-card__stats">
+        {% if not item.modules %}
+        <span class="pcat-card__stat">{{ _('Скоро') }}</span>
+        {% else %}
         <span class="pcat-card__stat">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
           {{ item.modules }} {{ _('модулей') }}
@@ -66,6 +69,7 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
           {{ item.lessons }} {{ _('уроков') }}
         </span>
+        {% endif %}
       </div>
     </a>
     {% endfor %}

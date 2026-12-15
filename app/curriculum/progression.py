@@ -1,6 +1,6 @@
 """Placement and module transition rules for the published course spine."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any
 
@@ -8,6 +8,7 @@ from sqlalchemy import and_, case, func, or_, true, tuple_
 
 from app.auth.models import User
 from app.curriculum.constants import PASSING_SCORE_FINAL_TEST
+from app.curriculum.learner_version import LEARNER_V1, LEARNER_V2
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption
 from app.utils.request_cache import request_memoize
@@ -21,12 +22,77 @@ def spine_position():
     return tuple_(func.coalesce(CEFRLevel.order, 0), Module.number, Module.id)
 
 
+@request_memoize(lambda db: None)
+def legacy_level_ids(db: Any) -> frozenset[int]:
+    """Levels where the v1 course has content: a v1 module with lessons, published or archived."""
+    return frozenset(
+        level_id for (level_id,) in db.session.query(Module.level_id)
+        .filter(Module.curriculum_version == 1, Module.lessons.any()).distinct()
+    )
+
+
+def learner_version_of(user: Any) -> int:
+    """Return the edition a learner follows; anyone not marked v1 is a v2 learner."""
+    version = getattr(user, 'curriculum_version', None)
+    if version not in (LEARNER_V1, LEARNER_V2) and isinstance(getattr(user, 'id', None), int):
+        # Proxies and stand-ins that carry only an id resolve the stored edition.
+        from app.utils.db import db
+        version = db.session.query(User.curriculum_version).filter_by(id=user.id).scalar()
+    return LEARNER_V1 if version == LEARNER_V1 else LEARNER_V2
+
+
+def route_clause(version: int, legacy_levels: frozenset[int]):
+    """SQL filter for the modules of one learner edition (D40/D41).
+
+    A v2 learner sees only v2 modules. A v1 learner sees v1 and the v2
+    levels where v1 has no modules at all (A0 below their floor, C2 after C1).
+    """
+    if version == LEARNER_V2:
+        return Module.curriculum_version == 2
+    if not legacy_levels:
+        return true()
+    return or_(Module.curriculum_version == 1, Module.level_id.notin_(legacy_levels))
+
+
+def module_on_route(module: Module, version: int, legacy_levels: frozenset[int]) -> bool:
+    if version == LEARNER_V2:
+        return module.curriculum_version == 2
+    return module.curriculum_version == 1 or module.level_id not in legacy_levels
+
+
+def learner_route(user: Any, db: Any):
+    """SQL filter for the modules on a learner's edition, without the placement floor."""
+    return route_clause(learner_version_of(user), legacy_level_ids(db))
+
+
+def module_on_learner_route(module: Module | None, user: Any, db: Any) -> bool:
+    if module is None:
+        return False
+    version = learner_version_of(user)
+    if version == LEARNER_V2 or module.curriculum_version == 1:
+        # No catalogue lookup needed: hot path of every lesson visibility check.
+        return module.curriculum_version == version
+    return module.level_id not in legacy_level_ids(db)
+
+
 @dataclass(frozen=True)
 class CourseFloor:
     level_order: int
     entry: tuple[int, int, int] | None = None
     v2_level_order: int | None = None
     v2_exempt_levels: frozenset[int] = frozenset()
+    # Defaults keep a hand-built floor edition-neutral; user_course_floor fills them.
+    learner_version: int = LEARNER_V1
+    legacy_levels: frozenset[int] = frozenset()
+    # The first level of the route without published modules («скоро»). The
+    # spine stops there instead of jumping over a level that is not ready.
+    ceiling: tuple[int, int] | None = None
+
+    def route(self):
+        return route_clause(self.learner_version, self.legacy_levels)
+
+    def on_route(self, module: Module) -> bool:
+        return module_on_route(module, self.learner_version, self.legacy_levels)
 
     def includes(self, *, respect_onboarding=True):
         order = func.coalesce(CEFRLevel.order, 0)
@@ -38,9 +104,13 @@ class CourseFloor:
             floor &= or_(Module.curriculum_version == 1, order >= self.v2_level_order)
         if self.v2_exempt_levels:
             floor &= or_(Module.curriculum_version == 1, Module.level_id.notin_(self.v2_exempt_levels))
+        floor &= self.route()
+        if self.ceiling is not None:
+            floor &= tuple_(order, CEFRLevel.id) < self.ceiling
         return floor
 
-    def skips(self, module: Module) -> bool:
+    def below_floor(self, module: Module) -> bool:
+        """The learner was placed or moved past this module."""
         if module.curriculum_version == 2 and module.level_id in self.v2_exempt_levels:
             return True
         if self.entry is not None:
@@ -49,6 +119,10 @@ class CourseFloor:
         return order < self.level_order or (
             self.v2_level_order is not None and module.curriculum_version == 2 and order < self.v2_level_order
         )
+
+    def skips(self, module: Module) -> bool:
+        """The module is not part of the learner's route: off their edition or below the floor."""
+        return not self.on_route(module) or self.below_floor(module)
 
 
 def published_course_entry(user: User | None, db: Any) -> Module | None:
@@ -96,14 +170,46 @@ def user_course_floor(user_id: int, db: Any) -> CourseFloor:
         activate_pending(user)
 
     exempt = _exempt_levels(user_id, db) if user is not None else frozenset()
+    edition = {'learner_version': learner_version_of(user), 'legacy_levels': legacy_level_ids(db)}
     entry = published_course_entry(user, db)
     if entry is not None:
-        return CourseFloor(entry.level.order or 0, module_position(entry), v2_exempt_levels=exempt)
+        floor = CourseFloor(entry.level.order or 0, module_position(entry), v2_exempt_levels=exempt, **edition)
+    else:
+        _, order = onboarding_course_level(user, db)
+        pin = course_pin(user, db)
+        floor = CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None,
+                            v2_exempt_levels=exempt, **edition)
+    level = _coming_soon_level(user_id, floor, db)
+    return replace(floor, ceiling=(level.order or 0, level.id)) if level is not None else floor
 
-    _, order = onboarding_course_level(user, db)
-    pin = course_pin(user, db)
-    return CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None,
-                       v2_exempt_levels=exempt)
+
+@request_memoize(lambda user_id, floor, db: (user_id, floor))
+def _coming_soon_level(user_id: int, floor: CourseFloor, db: Any) -> CEFRLevel | None:
+    """First course level at or above the floor where the learner's route has nothing published.
+
+    A level belongs to the course once any edition has modules there: for a
+    v2 learner that is A1–C1 until v2 is published, for a v1 learner it is
+    C2 once v2 C2 is imported. Empty placeholder levels do not count.
+    """
+    order = func.coalesce(CEFRLevel.order, 0)
+    published = dict(
+        db.session.query(Module.level_id, func.count(Module.id)).join(CEFRLevel)
+        .filter(Module.is_published, floor.includes()).group_by(Module.level_id)
+    )
+    levels = (
+        db.session.query(CEFRLevel).filter(order >= floor.level_order, CEFRLevel.modules.any())
+        .order_by(order, CEFRLevel.id)
+    )
+    return next((level for level in levels
+                 if level.id not in floor.v2_exempt_levels and not published.get(level.id)), None)
+
+
+def coming_soon_level(user_id: int, db: Any) -> CEFRLevel | None:
+    """The level the learner waits for when the route reaches an unpublished level («скоро»)."""
+    floor = user_course_floor(user_id, db)
+    if floor.ceiling is None:
+        return None
+    return _coming_soon_level(user_id, replace(floor, ceiling=None), db)
 
 
 class CourseProgression:
@@ -141,7 +247,7 @@ class CourseProgression:
 
     def prerequisite_blockers(self, module: Module) -> list[tuple[Module, str]]:
         # A course entry grants review access to the modules the learner was placed past.
-        if self.floor.entry is not None and self.floor.skips(module):
+        if self.floor.entry is not None and self.floor.on_route(module) and self.floor.below_floor(module):
             return []
         preceding = self.first_unfinished_v2
         if preceding is not None and module_position(preceding) < module_position(module):
@@ -152,15 +258,26 @@ class CourseProgression:
             )]
         return module.prerequisite_blockers(self.user_id, course_floor=self.floor)
 
+    def has_history(self, module: Module) -> bool:
+        return self.db.session.query(LessonProgress.id).join(Lessons).filter(
+            LessonProgress.user_id == self.user_id, Lessons.module_id == module.id,
+        ).first() is not None
+
     def allows(self, module: Module | None) -> bool:
-        if module is None or not module.is_published or self.blockers(module):
+        if module is None or not module.is_published:
             return False
-        if self.floor.entry is not None and self.floor.skips(module):
+        if not self.floor.on_route(module):
+            # Another edition: only the learner's own history stays open for review.
+            return self.has_history(module)
+        if self.blockers(module):
+            return False
+        if self.floor.entry is not None and self.floor.below_floor(module):
             return True
 
         previous = (
             self.db.session.query(Module)
-            .filter(Module.is_published, Module.level_id == module.level_id, Module.number < module.number)
+            .filter(Module.is_published, self.floor.route(),
+                    Module.level_id == module.level_id, Module.number < module.number)
             .order_by(Module.number.desc())
             .first()
         )
@@ -169,12 +286,7 @@ class CourseProgression:
         if self.floor.entry is not None and self.floor.skips(previous):
             return True
 
-        existing_progress = (
-            self.db.session.query(LessonProgress.id).join(Lessons)
-            .filter(LessonProgress.user_id == self.user_id, Lessons.module_id == module.id)
-            .first()
-        )
-        if existing_progress is not None:
+        if self.has_history(module):
             return True
 
         total, completed = (
@@ -189,3 +301,25 @@ class CourseProgression:
             .one()
         )
         return total > 0 and completed * 5 >= total * 4
+
+
+def learner_route_by_id(user_id: int, db: Any = None):
+    """:func:`learner_route` as one SQL expression for callers that hold only a user id.
+
+    Reads the edition inside the statement, so it costs no extra round trip.
+    """
+    from sqlalchemy import and_, exists, select
+    from sqlalchemy.orm import aliased
+
+    edition = func.coalesce(
+        select(User.curriculum_version).where(User.id == user_id).scalar_subquery(), LEARNER_V2,
+    )
+    legacy = aliased(Module)
+    legacy_level = exists().where(
+        legacy.level_id == Module.level_id, legacy.curriculum_version == 1,
+        exists().where(Lessons.module_id == legacy.id),
+    )
+    return or_(
+        and_(edition == LEARNER_V2, Module.curriculum_version == 2),
+        and_(edition == LEARNER_V1, or_(Module.curriculum_version == 1, ~legacy_level)),
+    )

@@ -533,7 +533,8 @@ def _get_browseable_lessons(
 
     try:
         floor = user_course_floor(user_id, db)
-        return query(floor.includes()) or query()
+        # The fallback drops the placement floor, never the learner's edition (D40).
+        return query(floor.includes()) or query(floor.route())
     except Exception:
         logger.warning('browseable_lessons: query failed', exc_info=True)
         return []

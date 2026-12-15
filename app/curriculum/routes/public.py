@@ -12,6 +12,8 @@ from app.utils.db import db
 courses_bp = Blueprint('courses', __name__)
 PUBLIC_CEFR_CODES = ('A1', 'A2', 'B1', 'B2', 'C1')
 PUBLIC_COURSE_CODES = ('A0', *PUBLIC_CEFR_CODES)
+# New learners follow v2 only (D40/D41); levels without published v2 are «скоро».
+NEW_LEARNER_EDITION = 2
 
 
 def public_course_levels():
@@ -35,7 +37,8 @@ def catalog():
             func.count(Lessons.id).label('lessons'),
         )
         .outerjoin(Lessons, Lessons.module_id == Module.id)
-        .filter(Module.is_published)
+        # The public catalogue shows what a new learner gets: v2 (D40).
+        .filter(Module.is_published, Module.curriculum_version == NEW_LEARNER_EDITION)
         .group_by(Module.level_id)
         .all()
     )
@@ -71,7 +74,8 @@ def level_detail(level_code: str):
 
     modules = (
         Module.query
-        .filter(Module.level_id == level.id, Module.is_published)
+        .filter(Module.level_id == level.id, Module.is_published,
+                Module.curriculum_version == NEW_LEARNER_EDITION)
         .order_by(Module.number)
         .all()
     )
@@ -103,6 +107,8 @@ def level_detail(level_code: str):
     meta_description = (
         f'Курс английского уровня {level.code} ({level.name}). '
         f'{len(modules)} модулей. Уроки, грамматика, словарь и практика.'
+        if modules else
+        f'Курс английского уровня {level.code} ({level.name}) скоро откроется. Уроки, грамматика, словарь и практика.'
     )
 
     return render_template(

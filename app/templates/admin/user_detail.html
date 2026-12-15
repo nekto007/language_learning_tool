@@ -137,6 +137,14 @@
               <input type="text" name="timezone" class="form-control" value="{{ detail.user.timezone or 'Europe/Moscow' }}" maxlength="50">
             </div>
             <div>
+              <label class="form-label" for="curriculum-version">Курс ученика</label>
+              <select name="curriculum_version" id="curriculum-version" class="form-select">
+                <option value="1" {% if detail.user.curriculum_version == 1 %}selected{% endif %}>v1 — доучивает v1</option>
+                <option value="2" {% if detail.user.curriculum_version == 2 %}selected{% endif %}>v2</option>
+              </select>
+              {% if detail.user.curriculum_assignment_reason == 'admin' %}<div class="form-text">Назначен вручную</div>{% endif %}
+            </div>
+            <div>
               <label class="form-label">Сложность плана</label>
               <select name="plan_difficulty" class="form-select">
                 <option value="light" {% if detail.user.plan_difficulty == 'light' %}selected{% endif %}>light</option>

@@ -215,9 +215,11 @@ def check_curriculum_milestones(user_id: int, lesson_id: int, db: Any) -> None:
         if level is None:
             return
 
+        from app.curriculum.progression import learner_route_by_id
+
         level_module_ids = [
             mid for (mid,) in db.session.query(Module.id)
-            .filter(Module.level_id == module.level_id)
+            .filter(Module.level_id == module.level_id, learner_route_by_id(user_id, db))
             .all()
         ]
         if not level_module_ids:

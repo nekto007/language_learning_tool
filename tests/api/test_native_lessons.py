@@ -15,6 +15,7 @@ class Learner(UserMixin):
     id = 7
     username = 'learner'
     active = True
+    curriculum_version = 1
 
     @property
     def is_active(self):
@@ -30,6 +31,19 @@ def native_context(monkeypatch):
     from app.api import decorators, native_lessons as native
     from app.curriculum.services.progress_service import ProgressService
     from app.utils.db import db
+    # Lessons.query configures every mapper. Load the models this standalone app
+    # does not import itself so the result does not depend on test order.
+    import importlib
+    import sqlalchemy.orm
+    for name in ('achievements.daily_race', 'achievements.models', 'admin.audit', 'auth.models', 'books.models',
+                 'books.reading_session', 'curriculum.book_courses', 'curriculum.daily_lessons',
+                 'curriculum.models', 'curriculum.transfer_models', 'curriculum.answer_disputes',
+                 'curriculum.writing_review_models', 'daily_plan.models', 'daily_plan.linear.models',
+                 'feedback.models', 'grammar_lab.models', 'modules.models', 'notifications.models',
+                 'auth.welcome_email', 'landing.analytics', 'reminders.models', 'reminders.mailing_models',
+                 'study.models', 'telegram.channel_models', 'telegram.models', 'words.models'):
+        importlib.import_module(f'app.{name}')
+    sqlalchemy.orm.configure_mappers()
     app = Flask(__name__)
     app.config.update(TESTING=True, SECRET_KEY='native-lesson-session-test-only',
                       JWT_SECRET_KEY='native-jwt-signing-key-test-only-32', WTF_CSRF_ENABLED=True,
@@ -41,7 +55,7 @@ def native_context(monkeypatch):
     login.user_loader(lambda key: user if key == '7' else None)
     monkeypatch.setattr(decorators, 'db_get_user', lambda uid: user if uid == 7 else None)
     lesson = SimpleNamespace(id=42, title='To be', type='grammar',
-        module=SimpleNamespace(level=SimpleNamespace(code='A1')),
+        module=SimpleNamespace(level=SimpleNamespace(code='A1'), curriculum_version=1),
         content={'description': '<p>I am / she is</p>', 'exercises': [
             {'type': 'fill_in_blank', 'prompt': 'I ___ here.', 'answer': 'am', 'explanation': 'I + am'},
             {'type': 'multiple_choice', 'question': 'She ___ a teacher.', 'options': ['are', 'is'], 'correct': 1}
@@ -61,6 +75,10 @@ def native_context(monkeypatch):
     session.return_value.get_nested_transaction.return_value = None
     session.query.return_value.join.return_value.filter.return_value.first.return_value = None
     monkeypatch.setattr(db, 'session', session)
+    # Grading unit tests: the stand-in lesson is on the learner's edition (D40 routing is
+    # covered in tests/curriculum/test_course_editions.py).
+    from app.curriculum import progression
+    monkeypatch.setattr(progression, 'module_on_learner_route', lambda module, user, db: module is not None)
     writes = []
 
     def save(uid, target, grade, passing_score, *, submission_nonce, submission_mistakes):

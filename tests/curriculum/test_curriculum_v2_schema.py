@@ -18,7 +18,8 @@ ENROLLMENT_FLAG = 'curriculum_v2_enrollment_enabled'
 VERSION_INDEX = 'idx_modules_curriculum_version_level_number'
 VERSION_COLUMNS = ['curriculum_version', 'level_id', 'number']
 LEGACY_INDEX = 'idx_modules_level_number'
-PUBLISHED_INDEX = 'idx_modules_published_level_number'
+PUBLISHED_INDEX = 'idx_modules_published_version_level_number'
+OLD_PUBLISHED_INDEX = 'idx_modules_published_level_number'
 PREVIOUS_REVISION = '20261213_sent_text_log'
 SCHEMA_REVISION = '20261213_curriculum_v2_schema'
 REVISION = '20261213_curriculum_v2_schema'
@@ -32,7 +33,7 @@ LEARNER_REVISION = '20261214_learner_locale_bases'
 WORD_TRANSLATIONS_REVISION = '20261214_word_translations'
 TRANSLATION_BATCH_REVISION = '20261214_translation_batch'
 LEVEL_GAP_REVISION = '20261214_level_gap'
-HEAD_REVISION = '20261214_course_audio_by_file'
+HEAD_REVISION = '20261215_course_side_by_side'
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
     'course_pin_checks', 'course_lesson_completions',
@@ -53,7 +54,8 @@ def test_legacy_inserts_use_server_defaults(db_session) -> None:
     """)).one()
 
     assert module == (1, 'published')
-    assert user == (1, None, None)
+    # D40/D41: a new account is a v2 learner even when old code inserts it.
+    assert user == (2, None, None)
 
 
 def test_orm_defaults_are_available_after_flush(db_session) -> None:
@@ -110,8 +112,9 @@ def test_create_all_has_unique_module_version_index(db_session) -> None:
     assert indexes[VERSION_INDEX]['unique']
     assert indexes[VERSION_INDEX]['column_names'] == VERSION_COLUMNS
     assert LEGACY_INDEX not in indexes
+    assert OLD_PUBLISHED_INDEX not in indexes
     assert indexes[PUBLISHED_INDEX]['unique']
-    assert indexes[PUBLISHED_INDEX]['column_names'] == ['level_id', 'number']
+    assert indexes[PUBLISHED_INDEX]['column_names'] == VERSION_COLUMNS
 
     level_id = db_session.scalar(sa.text("INSERT INTO cefr_levels (code, name) VALUES ('A1', 'A1') RETURNING id"))
     insert_module = sa.text("""
@@ -119,9 +122,11 @@ def test_create_all_has_unique_module_version_index(db_session) -> None:
         VALUES (:version, :level_id, 1, 'A1.01')
     """)
     db_session.execute(insert_module, {'version': 1, 'level_id': level_id})
-    for version in (1, 2):
-        with pytest.raises(IntegrityError), db_session.begin_nested():
-            db_session.execute(insert_module, {'version': version, 'level_id': level_id})
+    with pytest.raises(IntegrityError), db_session.begin_nested():
+        db_session.execute(insert_module, {'version': 1, 'level_id': level_id})
+    # v1 and v2 stay published side by side at one position (D40).
+    db_session.execute(insert_module, {'version': 2, 'level_id': level_id})
+    db_session.execute(sa.text('DELETE FROM modules WHERE curriculum_version = 2'))
     db_session.execute(sa.text("""
         INSERT INTO modules (curriculum_version, level_id, number, title, publication_status)
         VALUES (2, :level_id, 1, 'Draft A1.01', 'draft')
@@ -209,19 +214,25 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                     for table in ('lessons', 'lesson_attempts', 'final_exam_sessions'):
                         conn.execute(sa.text(f'CREATE TABLE {table} (id INTEGER PRIMARY KEY)'))
                         conn.execute(sa.text(f'INSERT INTO {table} (id) VALUES (1)'))
+                    conn.execute(sa.text('ALTER TABLE lessons ADD COLUMN module_id INTEGER'))
+                    conn.execute(sa.text('UPDATE lessons SET module_id = 1'))
                     conn.execute(sa.text('CREATE TABLE quiz_error_log (lesson_id INTEGER NOT NULL)'))
-                    conn.execute(sa.text('CREATE TABLE admin_audit_log (id INTEGER PRIMARY KEY)'))
+                    conn.execute(sa.text(
+                        'CREATE TABLE admin_audit_log (id INTEGER PRIMARY KEY, target_type TEXT, '
+                        'target_id INTEGER, created_at TIMESTAMP)',
+                    ))
                     conn.execute(sa.text("""
                         CREATE TABLE lesson_progress (
                             user_id INTEGER, lesson_id INTEGER, status TEXT, completed_at TIMESTAMP,
+                            started_at TIMESTAMP, last_activity TIMESTAMP,
                             PRIMARY KEY (user_id, lesson_id)
                         )
                     """))
                     conn.execute(sa.text("""
                         INSERT INTO lesson_progress VALUES
-                            (1, 1, 'completed', '2026-12-01 10:00'),
-                            (1, 2, 'in_progress', '2026-12-01 11:00'),
-                            (1, 3, 'completed', NULL)
+                            (1, 1, 'completed', '2026-12-01 10:00', '2026-12-01 09:00', NULL),
+                            (1, 2, 'in_progress', '2026-12-01 11:00', NULL, NULL),
+                            (1, 3, 'completed', NULL, NULL, NULL)
                     """))
 
                 with engine.begin() as conn:
@@ -241,6 +252,17 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         inspector = sa.inspect(conn)
                         indexes = {index['name'] for index in inspector.get_indexes('modules')}
                         assert indexes == {PUBLISHED_INDEX, VERSION_INDEX}
+                        # User 1 studied v1 lesson 1 before the v2 launch: a v1 learner (D41).
+                        assert conn.execute(sa.text('SELECT id, curriculum_version FROM users ORDER BY id')).all() == [
+                            (1, 1),
+                        ]
+                        assert 'DEFAULT 2' in str(next(
+                            column['default'] for column in inspector.get_columns('users')
+                            if column['name'] == 'curriculum_version'
+                        )).upper() or next(
+                            column['default'] for column in inspector.get_columns('users')
+                            if column['name'] == 'curriculum_version'
+                        ) == "'2'::smallint"
                         (entry_fk,) = inspector.get_foreign_keys('users')
                         assert entry_fk['constrained_columns'] == ['course_entry_module_id']
                         assert entry_fk['options'] == {'ondelete': 'SET NULL'}
@@ -308,6 +330,23 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                                 'SELECT id, explanation_locale, strict_course_locale FROM users ORDER BY id',
                             )).all() == [(1, 'ru', False), (9, 'fr-FR', False)]
                             conn.execute(sa.text('DELETE FROM users WHERE id = 9'))
+                        with engine.begin() as conn:
+                            conn.execute(sa.text("""
+                                INSERT INTO modules (id, level_id, number, curriculum_version, publication_status)
+                                VALUES (3, 1, 1, 2, 'published')
+                            """))
+                        with pytest.raises(sa.exc.DBAPIError, match='published on the same level positions'):
+                            downgrade(directory=MIGRATIONS, revision=LEVEL_GAP_REVISION)
+                        with engine.begin() as conn:
+                            conn.execute(sa.text('DELETE FROM modules WHERE id = 3'))
+                        downgrade(directory=MIGRATIONS, revision=LEVEL_GAP_REVISION)
+                        with engine.connect() as conn:
+                            inspector = sa.inspect(conn)
+                            assert {index['name'] for index in inspector.get_indexes('modules')} == {
+                                OLD_PUBLISHED_INDEX, VERSION_INDEX,
+                            }
+                            assert conn.scalar(sa.text('SELECT curriculum_version FROM users')) == 1
+                        upgrade(directory=MIGRATIONS, revision='head')
                         downgrade(directory=MIGRATIONS, revision=TRANSLATION_BATCH_REVISION)
                         with engine.connect() as conn:
                             assert not sa.inspect(conn).has_table('level_translation_interest')

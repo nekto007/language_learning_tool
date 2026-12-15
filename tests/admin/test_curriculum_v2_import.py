@@ -310,20 +310,22 @@ def _publication_audit(action):
 def _apply_level(client, level_id):
     url = f'/admin/curriculum/transfer/levels/{level_id}'
     preview = BeautifulSoup(client.get(url).text, 'html.parser')
-    return client.post(url, data={'confirm': 'yes', 'preview_token': preview.select_one('[name=preview_token]')['value']})
+    # A level with v1 is published side by side and its form carries no transfer token (D40).
+    token = preview.select_one('[name=preview_token]')
+    return client.post(url, data={'confirm': 'yes', 'preview_token': token['value'] if token else ''})
 
 
-def test_single_publication_refuses_a_free_position_on_a_v1_level(admin_client, admin_user):
+def test_single_publication_on_a_v1_level_keeps_v1_published(admin_client, admin_user):
+    # D40: v2 is published next to v1; the v1 module stays for v1 learners.
     level = CEFRLevel(code='A1', name='Beginner', order=1)
     old = _module_in(level, 1)
     db.session.add(old)
     db.session.flush()
-    draft = import_v2_draft(authored_module(number=22), admin_id=admin_user.id)['module']
+    draft = _module_in(level, 1, version=2)
 
     response = admin_client.post(f'/admin/curriculum/modules/{draft.id}/publish-v2')
-    assert response.status_code == 409
-    assert 'Используйте замену уровня' in response.text
-    assert old.is_published and not draft.is_published
+    assert response.status_code == 302
+    assert old.is_published and draft.is_published
 
 
 def test_level_publication_lists_all_invalid_final_tests_without_switching(admin_client):
@@ -388,52 +390,57 @@ def test_single_publication_requires_a_passable_final_test(admin_client, problem
     assert not module.is_published and CoursePublicationAudit.query.count() == 0
 
 
-def test_level_switch_requires_entries_coursewide_and_rolls_back_without_progress_loss(
+def test_level_publication_keeps_v1_for_v1_learners_without_pins_or_batch(
     admin_client, admin_user, test_user,
 ):
+    """D40: publishing v2 of a v1 level needs no pins, makes no batch and keeps v1 for v1 learners."""
+    from app.auth.models import User
+    from app.curriculum.transfer_models import CourseTransferBatch
     from app.daily_plan.linear.progression import find_next_lesson_state
+    from app.utils.request_cache import clear_request_cache
 
     admin_user.onboarding_completed = True
     level = CEFRLevel(code='A1', name='Beginner', order=0)
     old = _module_in(level, 1, title='Legacy A1')
     old.lessons.append(Lessons(number=2, order=2, title='Next lesson', type='text', content={'text': 'V1'}))
     new = _module_in(level, 1, version=2, title='Replacement A1')
+    newcomer = User(username='v2-newcomer', email='v2-newcomer@example.com', curriculum_version=2,
+                    onboarding_completed=True)
+    newcomer.set_password('Sufficient-Pass-91')
     lower_progress = LessonProgress(user_id=test_user.id, lesson=old.lessons[0], status='completed', score=90)
-    db.session.add(lower_progress)
+    db.session.add_all([lower_progress, newcomer])
     db.session.commit()
     progress_before = (lower_progress.id, lower_progress.lesson_id, lower_progress.score, lower_progress.status)
+    assert test_user.curriculum_version == 1
     assert find_next_lesson_state(test_user.id, db)[0].id == old.lessons[1].id
-    for response, message in [
-        (_apply_level(admin_client, level.id), 'Сначала закрепите позиции'),
-        (admin_client.post(f'/admin/curriculum/modules/{new.id}/publish-v2'), 'Используйте замену уровня'),
-    ]:
-        assert response.status_code == 409
-        assert message in response.text
-        assert old.is_published and not new.is_published
-    assert AdminAuditLog.query.filter_by(action='curriculum.transfer.apply').count() == 0
+    assert find_next_lesson_state(newcomer.id, db) == (None, None)
 
-    pins = '/admin/curriculum/transfer/pins'
-    assert 'Ожидают проверки — 1' in admin_client.get(pins).text
-    assert 'Готовы к закреплению — 1' in admin_client.post(pins + '/check', follow_redirects=True).text
-    assert admin_client.post(pins, data={'confirm': 'yes'}).status_code == 302
+    page = admin_client.get(f'/admin/curriculum/transfer/levels/{level.id}').text
+    assert 'v1 этого уровня остаётся у' in page
     response = _apply_level(admin_client, level.id)
     assert response.status_code == 302
-    assert 'Всего по партии' in admin_client.get(response.location).text
-    assert new.is_published and not old.is_published
-    assert find_next_lesson_state(test_user.id, db)[0].id == new.lessons[0].id
-    assert 'Replacement A1' in admin_client.get('/courses/A1').text
-    audit = _publication_audit('curriculum.transfer.apply')
-    assert (audit.published_before, audit.published_after) == ([old.id], [new.id])
-
-    assert admin_client.post(response.location + '/rollback', data={'confirm': 'yes'}).status_code == 302
-    assert old.is_published and not new.is_published
+    assert old.is_published and new.is_published
+    assert CourseTransferBatch.query.count() == 0
+    clear_request_cache()
     assert find_next_lesson_state(test_user.id, db)[0].id == old.lessons[1].id
-    assert 'Legacy A1' in admin_client.get('/courses/A1').text
-    audit = _publication_audit('curriculum.transfer.rollback')
-    assert (audit.published_before, audit.published_after) == ([new.id], [old.id])
+    assert find_next_lesson_state(newcomer.id, db)[0].id == new.lessons[0].id
+    audit = _publication_audit('curriculum.level.publish_v2')
+    assert (audit.published_before, sorted(audit.published_after)) == ([old.id], sorted([old.id, new.id]))
     assert (lower_progress.id, lower_progress.lesson_id, lower_progress.score, lower_progress.status) == progress_before
-    assert test_user.course_entry_module_id == old.id
-    assert test_user.course_entry_is_pin
+    assert test_user.course_entry_module_id is None
+
+    # v1 cannot be retired while a v1 learner still needs it.
+    retire = f'/admin/curriculum/transfer/levels/{level.id}/unpublish-v1'
+    response = admin_client.post(retire, data={'confirm': 'yes'})
+    assert response.status_code == 409
+    assert test_user.username in response.text
+    assert old.is_published
+    for lesson in old.lessons[1:]:
+        db.session.add(LessonProgress(user_id=test_user.id, lesson=lesson, status='completed', score=90))
+    db.session.commit()
+    assert admin_client.post(retire, data={'confirm': 'yes'}).status_code == 302
+    assert not old.is_published and new.is_published
+    assert _publication_audit('curriculum.level.unpublish_v1').published_after == [new.id]
 
 
 def test_level_switch_is_atomic_on_gap_and_failure_after_flush(admin_client, monkeypatch):
@@ -453,13 +460,13 @@ def test_level_switch_is_atomic_on_gap_and_failure_after_flush(admin_client, mon
     db.session.commit()
 
     def fail_after_status_updates():
-        assert not old.is_published and first.is_published and third.is_published
+        assert old.is_published and first.is_published and third.is_published
         raise RuntimeError('injected failure after the status writes')
 
     monkeypatch.setattr(CurriculumCacheService, 'stage_course_revision', fail_after_status_updates)
     assert _apply_level(admin_client, level.id).status_code == 500
     assert old.is_published and not first.is_published and not third.is_published
-    assert AdminAuditLog.query.filter_by(action='curriculum.transfer.apply').count() == 0
+    assert AdminAuditLog.query.filter_by(action='curriculum.level.publish_v2').count() == 0
 
 
 def test_first_a0_publication_and_cache_revision(admin_client, admin_user, monkeypatch):

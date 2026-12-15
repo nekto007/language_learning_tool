@@ -141,6 +141,10 @@ def resolve_snapshot_for_today(
 
         lesson, blocking_module_id = find_next_lesson_state(user_id, db)
         spine_blocked = lesson is None and blocking_module_id is not None
+        if lesson is None and not spine_blocked:
+            # A level that is not published yet («скоро», D40) freezes no plan either.
+            from app.curriculum.progression import coming_soon_level
+            spine_blocked = coming_soon_level(user_id, db) is not None
     if spine_blocked:
         # No new plan to freeze yet. Once the prerequisite is met, an
         # ordinary build can resume without persisting a blocked rollover.
@@ -339,7 +343,11 @@ def overlay_completion(
                     # Missing or unpublished lessons also disappear from the live spine.
                     # A published lesson missing its translation is still a prerequisite.
                     if lesson is not None and lesson.module is not None and lesson.module.is_published:
-                        translation_gap = True
+                        from app.auth.models import User
+                        from app.curriculum.progression import module_on_learner_route
+
+                        if module_on_learner_route(lesson.module, db.session.get(User, user_id), db):
+                            translation_gap = True
                     continue
             elif not completed and (merged['kind'] != 'srs' or merged['id'] == 'srs:deck_quiz'):
                 continue
@@ -466,8 +474,13 @@ def _curriculum_lesson_unreachable(
     try:
         from app.curriculum.models import Lessons
 
+        from app.auth.models import User
+        from app.curriculum.progression import module_on_learner_route
+
         lesson = db.session.get(Lessons, lesson_id_int)
-        if lesson is not None and lesson.module is not None and lesson.module.is_published:
+        # A lesson of the other edition (D40) is as unreachable as an unpublished one.
+        if (lesson is not None and lesson.module is not None and lesson.module.is_published
+                and module_on_learner_route(lesson.module, db.session.get(User, user_id), db)):
             return False
     except Exception:
         logger.warning(
