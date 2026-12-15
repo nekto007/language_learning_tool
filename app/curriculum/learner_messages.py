@@ -116,3 +116,12 @@ def coming_soon_messages(locale: str, level: str) -> tuple[str, str]:
     """Heading and body for a level whose edition is not published yet (D40)."""
     strings = _COMING_SOON.get(locale) or _COMING_SOON.get(locale.split('-')[0], _COMING_SOON['en'])
     return strings[0].format(level=level), strings[1]
+
+
+_SOON = {'ru': 'Скоро', 'en': 'Coming soon', 'fr': 'Bientôt', 'es': 'Muy pronto', 'pt': 'Em breve'}
+
+
+def coming_soon_label(locale: str | None) -> str:
+    """Short «скоро» badge for catalogue cards, in every course language."""
+    locale = str(locale or 'ru')
+    return _SOON.get(locale) or _SOON.get(locale.split('-')[0].split('_')[0], _SOON['en'])

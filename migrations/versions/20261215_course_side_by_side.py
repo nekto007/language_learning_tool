@@ -8,7 +8,20 @@ published without unpublishing v1.
 Rolling deploy: the old code keeps working with both indexes in place of
 each other — it never publishes a second module on a position by itself.
 Old code may still create users with curriculum_version=1 (ORM default);
-``flask recompute-course-version`` corrects them after the release.
+the route resolver ignores a stored 1 for accounts created after the launch,
+and ``flask recompute-course-version`` corrects the stored value after the release.
+
+D42 adds the assignment reason 'inactive_v1' (a long-idle v1 learner
+restarted on v2).
+
+Notes:
+- the new partial index duplicates the unconditional unique
+  idx_modules_curriculum_version_level_number on the same columns; it is kept
+  because the publication rule (D40) is stated on it, and dropping either is
+  a separate cleanup;
+- downgrade resets every learner to 1 and clears 'inactive_v1', so manual
+  admin assignments and D42 restarts are lost: before this revision the
+  column was not read at all.
 """
 
 import sqlalchemy as sa
@@ -44,7 +57,16 @@ CLASSIFY = """
 """
 
 
+REASON_CHECK = 'ck_users_curriculum_assignment_reason'
+OLD_REASONS = "('signup', 'zero_lessons_batch', 'admin')"
+NEW_REASONS = "('signup', 'zero_lessons_batch', 'admin', 'inactive_v1')"
+
+
 def upgrade() -> None:
+    op.drop_constraint(REASON_CHECK, 'users', type_='check')
+    op.create_check_constraint(
+        REASON_CHECK, 'users', f'curriculum_assignment_reason IS NULL OR curriculum_assignment_reason IN {NEW_REASONS}',
+    )
     op.alter_column('users', 'curriculum_version', server_default='2')
     op.execute(CLASSIFY)
     op.create_index(
@@ -73,5 +95,11 @@ def downgrade() -> None:
     )
     op.drop_index(NEW_INDEX, table_name='modules')
     # Before this revision the flag was never read for routing and every row held the default 1.
+    op.execute("UPDATE users SET curriculum_version = 1, curriculum_assignment_reason = NULL "
+               "WHERE curriculum_assignment_reason = 'inactive_v1'")
     op.execute('UPDATE users SET curriculum_version = 1')
     op.alter_column('users', 'curriculum_version', server_default='1')
+    op.drop_constraint(REASON_CHECK, 'users', type_='check')
+    op.create_check_constraint(
+        REASON_CHECK, 'users', f'curriculum_assignment_reason IS NULL OR curriculum_assignment_reason IN {OLD_REASONS}',
+    )

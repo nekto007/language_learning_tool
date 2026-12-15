@@ -116,7 +116,7 @@
       <p class="learn-section__subtitle">Выберите уровень для продолжения</p>
     </div>
 
-    {% if levels_data %}
+    {% if levels_data or coming_soon_levels %}
       <div class="levels-grid">
         {% for level_data in levels_data %}
           {% set level = level_data.level %}
@@ -182,6 +182,18 @@
                 <path d="M5 12h14M12 5l7 7-7 7"/>
               </svg>
             </div>
+          </a>
+        {% endfor %}
+        {# D40: levels the learner's edition has not published yet. #}
+        {% for level in coming_soon_levels or [] %}
+          <a href="/learn/{{ level.code|lower }}/" class="level-card level-card--{{ level.code[0]|lower }}" data-coming-soon-level="{{ level.code }}">
+            <div class="level-card__header">
+              <div class="level-card__badge">
+                <span class="level-card__code">{{ level.code }}</span>
+              </div>
+            </div>
+            <h3 class="level-card__title">{{ level.name or level.code }}</h3>
+            <p class="level-card__desc">{{ coming_soon_label }}</p>
           </a>
         {% endfor %}
       </div>

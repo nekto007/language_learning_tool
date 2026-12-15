@@ -1,6 +1,7 @@
 """Placement and module transition rules for the published course spine."""
 
 from dataclasses import dataclass, replace
+from datetime import datetime
 from functools import cached_property
 from typing import Any
 
@@ -32,13 +33,37 @@ def legacy_level_ids(db: Any) -> frozenset[int]:
 
 
 def learner_version_of(user: Any) -> int:
-    """Return the edition a learner follows; anyone not marked v1 is a v2 learner."""
+    """Return the edition a learner follows; anyone not marked v1 is a v2 learner.
+
+    Self-healing for rolling deploys (D41): the previous release's ORM default
+    still writes 1 for accounts created while it serves requests. A stored 1
+    counts only for an account created before the v2 launch, or one an admin
+    assigned by hand.
+    """
     version = getattr(user, 'curriculum_version', None)
+    created_at = getattr(user, 'created_at', None)
+    reason = getattr(user, 'curriculum_assignment_reason', None)
     if version not in (LEARNER_V1, LEARNER_V2) and isinstance(getattr(user, 'id', None), int):
         # Proxies and stand-ins that carry only an id resolve the stored edition.
         from app.utils.db import db
-        version = db.session.query(User.curriculum_version).filter_by(id=user.id).scalar()
-    return LEARNER_V1 if version == LEARNER_V1 else LEARNER_V2
+        row = db.session.query(
+            User.curriculum_version, User.created_at, User.curriculum_assignment_reason,
+        ).filter_by(id=user.id).first()
+        version, created_at, reason = row if row is not None else (None, None, None)
+    if version != LEARNER_V1:
+        return LEARNER_V2
+    if reason == User.CURRICULUM_ASSIGNMENT_REASON_ADMIN or not isinstance(created_at, datetime):
+        return LEARNER_V1
+    from app.curriculum.learner_version import naive_utc
+    from app.utils.db import db
+
+    return LEARNER_V1 if naive_utc(created_at) < _launch_cutoff(db) else LEARNER_V2
+
+
+@request_memoize(lambda db: None)
+def _launch_cutoff(db: Any) -> datetime:
+    from app.curriculum.learner_version import v2_launch_cutoff
+    return v2_launch_cutoff(db.session)
 
 
 def route_clause(version: int, legacy_levels: frozenset[int]):
@@ -84,9 +109,11 @@ class CourseFloor:
     # Defaults keep a hand-built floor edition-neutral; user_course_floor fills them.
     learner_version: int = LEARNER_V1
     legacy_levels: frozenset[int] = frozenset()
-    # The first level of the route without published modules («скоро»). The
-    # spine stops there instead of jumping over a level that is not ready.
-    ceiling: tuple[int, int] | None = None
+    # Where the route stops for «скоро»: (level order, level id, module number).
+    # Number None — the whole level has nothing published on the route; a
+    # number — the level is published only up to that v2 draft. The spine
+    # stops there instead of jumping over content that is not ready.
+    ceiling: tuple[int, int, int | None] | None = None
 
     def route(self):
         return route_clause(self.learner_version, self.legacy_levels)
@@ -106,7 +133,11 @@ class CourseFloor:
             floor &= or_(Module.curriculum_version == 1, Module.level_id.notin_(self.v2_exempt_levels))
         floor &= self.route()
         if self.ceiling is not None:
-            floor &= tuple_(order, CEFRLevel.id) < self.ceiling
+            level_order, level_id, number = self.ceiling
+            before = tuple_(order, CEFRLevel.id) < (level_order, level_id)
+            if number is not None:
+                before |= (Module.level_id == level_id) & (Module.number < number)
+            floor &= before
         return floor
 
     def below_floor(self, module: Module) -> bool:
@@ -168,6 +199,10 @@ def user_course_floor(user_id: int, db: Any) -> CourseFloor:
     if isinstance(user, User) and user.placement_pending_level and user.placement_pending_on:
         from app.onboarding.placement_engine import activate_pending
         activate_pending(user)
+    if isinstance(user, User) and user.curriculum_version == LEARNER_V1:
+        # D42: a v1 learner returning after a long break restarts on v2 of their level.
+        from app.curriculum.learner_version import switch_on_return
+        switch_on_return(user, db)
 
     exempt = _exempt_levels(user_id, db) if user is not None else frozenset()
     edition = {'learner_version': learner_version_of(user), 'legacy_levels': legacy_level_ids(db)}
@@ -179,37 +214,72 @@ def user_course_floor(user_id: int, db: Any) -> CourseFloor:
         pin = course_pin(user, db)
         floor = CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None,
                             v2_exempt_levels=exempt, **edition)
-    level = _coming_soon_level(user_id, floor, db)
-    return replace(floor, ceiling=(level.order or 0, level.id)) if level is not None else floor
+    return replace(floor, ceiling=_coming_soon(user_id, floor, db))
+
+
+def _level_key(level: CEFRLevel) -> tuple[int, int]:
+    return level.order or 0, level.id
 
 
 @request_memoize(lambda user_id, floor, db: (user_id, floor))
-def _coming_soon_level(user_id: int, floor: CourseFloor, db: Any) -> CEFRLevel | None:
-    """First course level at or above the floor where the learner's route has nothing published.
+def _coming_soon(user_id: int, floor: CourseFloor, db: Any) -> tuple[int, int, int | None] | None:
+    """Where the learner's route reaches content that is not published yet («скоро»).
 
-    A level belongs to the course once any edition has modules there: for a
-    v2 learner that is A1–C1 until v2 is published, for a v1 learner it is
-    C2 once v2 C2 is imported. Empty placeholder levels do not count.
+    1. A course level at or above the floor where the route has nothing
+       published. A level belongs to the course once any edition has modules
+       there: for a v2 learner that is A1–C1 until v2 is published, for a v1
+       learner C2 once v2 C2 is imported. Empty placeholders do not count, and
+       neither does a v1 level whose v1 was retired: retirement is allowed
+       only after every v1 learner finished it, so for v1 it is passed.
+    2. A v2 draft after the last published module of a partly published level,
+       unless the learner already studied past it.
     """
     order = func.coalesce(CEFRLevel.order, 0)
     published = dict(
         db.session.query(Module.level_id, func.count(Module.id)).join(CEFRLevel)
         .filter(Module.is_published, floor.includes()).group_by(Module.level_id)
     )
-    levels = (
-        db.session.query(CEFRLevel).filter(order >= floor.level_order, CEFRLevel.modules.any())
-        .order_by(order, CEFRLevel.id)
+    candidates = []
+    for level in (db.session.query(CEFRLevel).filter(order >= floor.level_order, CEFRLevel.modules.any())
+                  .order_by(order, CEFRLevel.id)):
+        if level.id in floor.v2_exempt_levels or published.get(level.id):
+            continue
+        if floor.learner_version == LEARNER_V1 and level.id in floor.legacy_levels:
+            continue
+        candidates.append((*_level_key(level), None))
+        break
+
+    drafts = (
+        db.session.query(Module, CEFRLevel).join(CEFRLevel)
+        .filter(~Module.is_published, Module.curriculum_version == 2, floor.route(), order >= floor.level_order,
+                Module.level_id.in_(list(published) or [-1]))
+        .order_by(order, CEFRLevel.id, Module.number)
     )
-    return next((level for level in levels
-                 if level.id not in floor.v2_exempt_levels and not published.get(level.id)), None)
+    studied = (
+        db.session.query(order, CEFRLevel.id, Module.number).select_from(LessonProgress)
+        .join(Lessons, Lessons.id == LessonProgress.lesson_id).join(Module).join(CEFRLevel)
+        .filter(LessonProgress.user_id == user_id, LessonProgress.status == 'completed', floor.route())
+        .order_by(order.desc(), CEFRLevel.id.desc(), Module.number.desc()).first()
+    )
+    last_published = dict(
+        db.session.query(Module.level_id, func.max(Module.number))
+        .filter(Module.is_published, floor.route()).group_by(Module.level_id)
+    )
+    for module, level in drafts:
+        if floor.entry is not None and module_position(module) < floor.entry:
+            continue
+        position = (*_level_key(level), module.number)
+        if module.number < last_published.get(level.id, 0) or (studied is not None and tuple(studied) >= position):
+            continue
+        candidates.append(position)
+        break
+    return min(candidates, key=lambda key: (key[0], key[1], -1 if key[2] is None else key[2])) if candidates else None
 
 
 def coming_soon_level(user_id: int, db: Any) -> CEFRLevel | None:
-    """The level the learner waits for when the route reaches an unpublished level («скоро»)."""
+    """The level the learner waits for when the route reaches unpublished content («скоро»)."""
     floor = user_course_floor(user_id, db)
-    if floor.ceiling is None:
-        return None
-    return _coming_soon_level(user_id, replace(floor, ceiling=None), db)
+    return db.session.get(CEFRLevel, floor.ceiling[1]) if floor.ceiling is not None else None
 
 
 class CourseProgression:
@@ -264,8 +334,13 @@ class CourseProgression:
         ).first() is not None
 
     def allows(self, module: Module | None) -> bool:
-        if module is None or not module.is_published:
+        if module is None:
             return False
+        if not module.is_published:
+            # A retired v1 module stays open for review of what the learner finished (3.6).
+            from app.curriculum.security import retired_with_history
+            return self.floor.learner_version == LEARNER_V1 and retired_with_history(
+                module, self.db.session.get(User, self.user_id))
         if not self.floor.on_route(module):
             # Another edition: only the learner's own history stays open for review.
             return self.has_history(module)
@@ -323,3 +398,20 @@ def learner_route_by_id(user_id: int, db: Any = None):
         and_(edition == LEARNER_V2, Module.curriculum_version == 2),
         and_(edition == LEARNER_V1, or_(Module.curriculum_version == 1, ~legacy_level)),
     )
+
+
+def unpublished_route_levels(user: Any, db: Any) -> list[CEFRLevel]:
+    """Course levels the learner's edition has not published yet («скоро» in the catalogue, D40)."""
+    from app.curriculum.routes.public import PUBLIC_COURSE_CODES
+
+    version = learner_version_of(user)
+    legacy = legacy_level_ids(db)
+    route = route_clause(version, legacy)
+    levels = (
+        db.session.query(CEFRLevel)
+        .filter(CEFRLevel.code.in_(PUBLIC_COURSE_CODES), CEFRLevel.modules.any(),
+                ~CEFRLevel.modules.any(Module.is_published & route))
+        .order_by(func.coalesce(CEFRLevel.order, 0), CEFRLevel.id).all()
+    )
+    # A retired v1 level was finished by every v1 learner: it is not «coming».
+    return [level for level in levels if not (version == LEARNER_V1 and level.id in legacy)]

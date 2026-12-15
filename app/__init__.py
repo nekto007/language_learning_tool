@@ -959,9 +959,13 @@ def _register_cli_commands(app):
         deploy may still create a learner with curriculum_version=1.
         Manual admin assignments are left as they are.
         """
-        from app.curriculum.learner_version import recompute_course_versions
+        from app.curriculum.learner_version import (
+            inactive_days, recompute_course_versions, switch_inactive_learners,
+        )
         from app.utils.db import db
         cutoff, changes = recompute_course_versions(db.session, dry_run=dry_run)
+        # D42: long-idle v1 learners restart on v2 of their level where it is published.
+        switches = switch_inactive_learners(db.session, dry_run=dry_run, source='recompute')
         if not dry_run:
             db.session.commit()
         mode = 'dry-run' if dry_run else 'applied'
@@ -969,6 +973,11 @@ def _register_cli_commands(app):
         for change in changes:
             click.echo(f'  user {change.user_id} {change.username}: v{change.before} -> v{change.after}')
         click.echo(f'Changed ({mode}): {len(changes)}')
+        click.echo(f'D42: v1 learners idle over {inactive_days(db.session)} days restarting on v2 ({mode}):')
+        for switch in switches:
+            click.echo(f'  user {switch.user_id} {switch.username}: v1 -> v2 at {switch.level} '
+                       f'(idle {switch.idle_days} days)')
+        click.echo(f'Restarted ({mode}): {len(switches)}')
 
     from app.cli.content_commands import register_content_commands
     register_content_commands(app)

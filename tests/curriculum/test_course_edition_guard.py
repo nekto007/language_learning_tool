@@ -13,7 +13,7 @@ APP = Path(__file__).resolve().parents[2] / 'app'
 PUBLISHED = re.compile(r'Module\.is_published|module\.is_published|Module\.query\.filter_by\([^)]*is_published')
 ROUTE = re.compile(
     r'includes\(|\.route\(\)|learner_route|module_on_learner_route|visible_modules|on_route\(|'
-    r'NEW_LEARNER_EDITION|curriculum_version == 2|skips\('
+    r'NEW_LEARNER_EDITION|curriculum_version == (?:1|2|LEARNER_V[12])\b|skips\(|& route\)'
 )
 WINDOW = 6
 
@@ -49,8 +49,6 @@ ALLOWED = {
         'anchor position of an already chosen lesson',
     ('onboarding/study_start.py', 'not lesson.module.is_published'):
         'lesson of a plan item, already chosen through the route',
-    ('reminders/mailing_content.py', 'Module.is_published'):
-        "the learner's own in-progress lesson: history",
     ('curriculum/progression.py', 'module.is_published else None'):
         "published course entry: the learner's own placement anchor",
     ('curriculum/models.py', 'Module.is_published'):

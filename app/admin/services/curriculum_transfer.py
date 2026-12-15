@@ -349,6 +349,9 @@ def publish_level_beside_v1(level_id, admin_id):
         raise PublicationError('v2 этого уровня уже опубликован.')
     _stage_publication_audit(admin_id, 'curriculum.level.publish_v2', level_id, publication)
     clear_request_cache()
+    # D42: v1 learners idle longer than the threshold restart on the v2 just published.
+    from app.curriculum.learner_version import switch_inactive_learners
+    publication['inactive_switched'] = len(switch_inactive_learners(db.session, level_id=level_id, source='publication'))
     return publication
 
 

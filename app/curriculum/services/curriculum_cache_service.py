@@ -85,6 +85,9 @@ class CurriculumCacheService:
                         if lesson.id in progress_map and progress_map[lesson.id].status == 'completed'
                     )
 
+                    # Another edition is visible only through own history (D40):
+                    # lessons without the learner's own progress stay locked.
+                    history_only = route is not None and not route.floor.on_route(module)
                     # Prepare lessons data with status
                     lessons_data = []
                     for lesson in sorted(module.lessons, key=lambda row: (row.number, row.id)):
@@ -98,6 +101,8 @@ class CurriculumCacheService:
                                 lesson_status = 'in_progress'
                             else:
                                 lesson_status = 'available'
+                        elif history_only:
+                            lesson_status = 'locked'
                         else:
                             # First lesson or next after completed
                             if not lessons_data:  # First lesson
@@ -112,7 +117,7 @@ class CurriculumCacheService:
                         })
 
                     module_progress_percent = round((module_completed / module_total * 100) if module_total > 0 else 0)
-                    is_module_available = admin or not route.blockers(module)
+                    is_module_available = admin or (route.allows(module) if history_only else not route.blockers(module))
                     if is_module_available and route and modules_data and module.number > 1:
                         previous = modules_data[-1]
                         prev_module = previous['module']

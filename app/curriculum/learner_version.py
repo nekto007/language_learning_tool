@@ -1,18 +1,24 @@
-"""Which course edition a learner follows (owner decisions D40/D41).
+"""Which course edition a learner follows (owner decisions D40/D41/D42).
 
 A v1 learner studied the legacy course before the v2 A0 launch and finishes
-v1 to the end; everyone else is a v2 learner and never enters v1. The flag is
+v1 to the end; everyone else is a v2 learner and never enters v1. A v1
+learner who has not studied the course for longer than
+``curriculum_v1_inactive_days`` (site setting, default 30) restarts at the
+beginning of v2 of their level once that v2 is published (D42). The flag is
 ``users.curriculum_version``; the route itself lives in
 :mod:`app.curriculum.progression`.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func
+
+logger = logging.getLogger(__name__)
 
 LEARNER_V1 = 1
 LEARNER_V2 = 2
@@ -20,22 +26,32 @@ LEARNER_V2 = 2
 # Used when the audit log has no A0 publication (fresh databases, tests).
 DEFAULT_V2_LAUNCH = datetime(2026, 12, 14)
 
+INACTIVE_DAYS_SETTING = 'curriculum_v1_inactive_days'
+DEFAULT_INACTIVE_DAYS = 30
+# Assignment reason written by D42; the recompute command leaves these learners on v2.
+REASON_INACTIVE = 'inactive_v1'
+MANUAL_REASONS = ('admin', REASON_INACTIVE)
+
+
+def naive_utc(value: datetime) -> datetime:
+    """``created_at`` and friends are read back aware or naive depending on the column."""
+    return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo is not None else value
+
 
 def v2_launch_cutoff(session: Any) -> datetime:
     """Return the first publication of the v2 A0 level (naive UTC)."""
     from app.admin.audit import AdminAuditLog, CoursePublicationAudit
     from app.curriculum.models import CEFRLevel
 
-    first = (
-        session.query(func.min(AdminAuditLog.created_at))
+    rows = (
+        session.query(AdminAuditLog.created_at, CoursePublicationAudit.published_after)
         .join(CoursePublicationAudit, CoursePublicationAudit.audit_id == AdminAuditLog.id)
         .join(CEFRLevel, CEFRLevel.id == AdminAuditLog.target_id)
-        .filter(
-            AdminAuditLog.target_type == 'level', CEFRLevel.code == 'A0',
-            func.cardinality(CoursePublicationAudit.published_after) > 0,
-        )
-        .scalar()
+        .filter(AdminAuditLog.target_type == 'level', CEFRLevel.code == 'A0')
+        .order_by(AdminAuditLog.created_at)
     )
+    # Checked in Python: the column is an ARRAY on PostgreSQL and JSON on SQLite.
+    first = next((created_at for created_at, published in rows if published), None)
     return first or DEFAULT_V2_LAUNCH
 
 
@@ -54,6 +70,164 @@ def v1_learner_ids(session: Any, cutoff: datetime | None = None) -> set[int]:
     }
 
 
+# ---------------------------------------------------------------- D42
+
+def inactive_days(session: Any) -> int:
+    from app.admin.site_settings import get_site_setting
+
+    try:
+        value = int(get_site_setting(INACTIVE_DAYS_SETTING, DEFAULT_INACTIVE_DAYS, db_session=session))
+    except (TypeError, ValueError):
+        value = DEFAULT_INACTIVE_DAYS
+    return max(value, 1)
+
+
+def _activity():
+    from app.curriculum.models import LessonProgress
+
+    # «Inactive» = no course lesson opened or finished. Words, books and the
+    # grammar lab do not count: D42 is about where the learner is in the
+    # course, and the restart only changes the course route.
+    # last_activity is refreshed on every visit and save; older rows may have only the other two.
+    return func.coalesce(LessonProgress.last_activity, LessonProgress.completed_at, LessonProgress.started_at)
+
+
+def last_course_activity(user_id: int, session: Any) -> datetime | None:
+    from app.curriculum.models import LessonProgress
+
+    return session.query(func.max(_activity())).filter(LessonProgress.user_id == user_id).scalar()
+
+
+def current_v1_level(user_id: int, session: Any):
+    """The level the v1 learner is on: where they last studied, or the next v1 level once that one is done."""
+    from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+
+    last = (
+        session.query(Module.level_id).select_from(LessonProgress)
+        .join(Lessons, Lessons.id == LessonProgress.lesson_id).join(Module, Module.id == Lessons.module_id)
+        .filter(LessonProgress.user_id == user_id, Module.curriculum_version == LEARNER_V1)
+        .order_by(_activity().desc().nullslast(), LessonProgress.id.desc()).first()
+    )
+    if last is None:
+        return None
+    level = session.get(CEFRLevel, last[0])
+    lessons = [lesson_id for (lesson_id,) in session.query(Lessons.id).join(Module).filter(
+        Module.level_id == level.id, Module.curriculum_version == LEARNER_V1, Module.is_published,
+    )]
+    done = session.query(func.count(func.distinct(LessonProgress.lesson_id))).filter(
+        LessonProgress.user_id == user_id, LessonProgress.status == 'completed',
+        LessonProgress.lesson_id.in_(lessons or [-1]),
+    ).scalar()
+    if lessons and done >= len(lessons):
+        order = func.coalesce(CEFRLevel.order, 0)
+        following = (
+            session.query(CEFRLevel).filter(
+                order > (level.order or 0),
+                CEFRLevel.modules.any((Module.curriculum_version == LEARNER_V1) & Module.is_published),
+            ).order_by(order, CEFRLevel.id).first()
+        )
+        return following or level
+    return level
+
+
+def v2_entry_module(level_id: int, session: Any):
+    from app.curriculum.models import Module
+
+    return (session.query(Module).filter(Module.level_id == level_id, Module.curriculum_version == LEARNER_V2,
+                                         Module.is_published)
+            .order_by(Module.number, Module.id).first())
+
+
+@dataclass(frozen=True)
+class InactiveSwitch:
+    user_id: int
+    username: str
+    level: str
+    entry_id: int
+    idle_days: int
+
+
+def inactive_switch(user: Any, session: Any, *, now: datetime | None = None,
+                    level_id: int | None = None) -> InactiveSwitch | None:
+    """The D42 restart a v1 learner qualifies for now, if any.
+
+    A manual admin assignment wins. On levels without published v2 the
+    learner stays on v1 so that they get lessons, not «скоро».
+    """
+    from app.curriculum.progression import learner_version_of
+
+    if (getattr(user, 'curriculum_version', None) != LEARNER_V1
+            or getattr(user, 'curriculum_assignment_reason', None) in MANUAL_REASONS
+            or learner_version_of(user) != LEARNER_V1):
+        return None
+    last = last_course_activity(user.id, session)
+    now = now or datetime.now(UTC).replace(tzinfo=None)
+    if last is None or naive_utc(last) > now - timedelta(days=inactive_days(session)):
+        return None
+    level = current_v1_level(user.id, session)
+    if level is None or (level_id is not None and level.id != level_id):
+        return None
+    entry = v2_entry_module(level.id, session)
+    if entry is None:
+        return None
+    return InactiveSwitch(user.id, user.username, level.code, entry.id, (now - naive_utc(last)).days)
+
+
+def apply_inactive_switch(user: Any, switch: InactiveSwitch, session: Any, *, source: str) -> None:
+    """Move the learner to the start of v2 of their level. Flush only; the caller commits."""
+    from app.admin.audit import AdminAuditLog
+    from app.utils.request_cache import clear_request_cache
+
+    user.curriculum_version = LEARNER_V2
+    user.curriculum_assignment_reason = REASON_INACTIVE
+    user.curriculum_assigned_at = datetime.now(UTC).replace(tzinfo=None)
+    user.course_entry_module_id = switch.entry_id
+    user.course_entry_is_pin = False
+    # A system entry in the audit log: who moved, when and why (no admin acted).
+    session.add(AdminAuditLog(admin_id=None, action=f'curriculum.learner.inactive_to_v2.{source}',
+                              target_type='user', target_id=user.id))
+    session.flush()
+    clear_request_cache()
+    logger.info(
+        'curriculum D42 user=%s moved to v2 %s (entry module %s) after %s idle days, source=%s',
+        user.id, switch.level, switch.entry_id, switch.idle_days, source,
+    )
+
+
+def switch_on_return(user: Any, db: Any) -> None:
+    """Apply D42 when a long-idle v1 learner comes back, before their route is read."""
+    from app.utils.request_cache import _get_cache
+
+    cache = _get_cache()
+    key = ('d42_switch_checked', user.id)
+    if cache is not None:
+        if key in cache:
+            return
+        cache[key] = True
+    switch = inactive_switch(user, db.session)
+    if switch is not None:
+        apply_inactive_switch(user, switch, db.session, source='return')
+        if cache is not None:
+            cache[key] = True
+
+
+def switch_inactive_learners(session: Any, *, level_id: int | None = None, dry_run: bool = False,
+                             source: str = 'recompute') -> list[InactiveSwitch]:
+    """D42 for every qualifying v1 learner (optionally only those on one level)."""
+    from app.auth.models import User
+
+    switches = []
+    for user in (session.query(User).filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True))
+                 .order_by(User.id)):
+        switch = inactive_switch(user, session, level_id=level_id)
+        if switch is None:
+            continue
+        switches.append(switch)
+        if not dry_run:
+            apply_inactive_switch(user, switch, session, source=source)
+    return switches
+
+
 @dataclass(frozen=True)
 class VersionChange:
     user_id: int
@@ -63,10 +237,11 @@ class VersionChange:
 
 
 def recompute_course_versions(session: Any, *, dry_run: bool = False) -> tuple[datetime, list[VersionChange]]:
-    """Apply the D41 rule to every learner except manual admin assignments.
+    """Apply the D41 rule to every learner except manual and D42 assignments.
 
     Idempotent. Old code running during a rolling deploy may still write 1
-    for a new learner; this restores the rule after the release.
+    for a new learner; this restores the rule after the release (the route
+    resolver already ignores such a 1, see ``learner_version_of``).
     """
     from app.auth.models import User
 
@@ -75,7 +250,7 @@ def recompute_course_versions(session: Any, *, dry_run: bool = False) -> tuple[d
     changes = []
     rows = (
         session.query(User)
-        .filter(User.curriculum_assignment_reason.is_distinct_from(User.CURRICULUM_ASSIGNMENT_REASON_ADMIN))
+        .filter(db_reason_not_manual(User))
         .order_by(User.id)
     )
     for user in rows:
@@ -87,3 +262,10 @@ def recompute_course_versions(session: Any, *, dry_run: bool = False) -> tuple[d
     if not dry_run:
         session.flush()
     return cutoff, changes
+
+
+def db_reason_not_manual(user_model):
+    from sqlalchemy import or_
+
+    return or_(user_model.curriculum_assignment_reason.is_(None),
+               user_model.curriculum_assignment_reason.notin_(MANUAL_REASONS))

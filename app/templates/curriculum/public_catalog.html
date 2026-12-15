@@ -59,7 +59,7 @@
       <p class="pcat-card__desc">{{ item.level.description or '' }}</p>
       <div class="pcat-card__stats">
         {% if not item.modules %}
-        <span class="pcat-card__stat">{{ _('Скоро') }}</span>
+        <span class="pcat-card__stat">{{ coming_soon_label }}</span>
         {% else %}
         <span class="pcat-card__stat">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>

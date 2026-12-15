@@ -586,9 +586,10 @@ def get_daily_plan(
         logger.info("unified_plan_assemble user=%s coming soon level=%s", user_id, coming_soon.code)
         blocked_module = {
             'module_id': None, 'module_number': None, 'module_title': None, 'level_code': coming_soon.code,
-            'coming_soon': True, 'locale_message': heading,
-            # iOS 1.1 prints locale_message and then each reason on its own line.
-            'reasons': [body],
+            # No locale_message: iOS 1.1 titles any block with one as «Язык курса».
+            # It prints module_title and then each reason on its own line, so the
+            # localized heading goes first; the web partial renders the same lines.
+            'coming_soon': True, 'reasons': [heading, body],
         }
         # Downstream this is a blocked spine: empty required, open optional.
         spine_blocked = True

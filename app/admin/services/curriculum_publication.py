@@ -167,7 +167,8 @@ def unfinished_v1_learners(level_id) -> list[User]:
     from app.curriculum.learner_version import LEARNER_V1
     from app.curriculum.progression import user_course_floor
 
-    legacy = Module.query.filter_by(level_id=level_id, curriculum_version=1).all()
+    # Only published v1 counts: archived v1 modules are not something to finish.
+    legacy = Module.query.filter_by(level_id=level_id, curriculum_version=1).filter(Module.is_published).all()
     lesson_ids = [lesson.id for module in legacy for lesson in module.lessons]
     if not lesson_ids:
         return []
@@ -177,7 +178,11 @@ def unfinished_v1_learners(level_id) -> list[User]:
         .group_by(LessonProgress.user_id)
     )
     learners = []
+    from app.curriculum.progression import learner_version_of
+
     for user in User.query.filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True)).order_by(User.id):
+        if learner_version_of(user) != LEARNER_V1:
+            continue
         if done.get(user.id, 0) >= len(lesson_ids):
             continue
         floor = user_course_floor(user.id, db)

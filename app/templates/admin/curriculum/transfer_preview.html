@@ -29,6 +29,8 @@
     <h2 class="h5" id="side-by-side-heading">Публикация v2 рядом с v1</h2>
     <p>v1 этого уровня остаётся у {{ side_by_side.v1_learners }} учеников v1. Новые ученики и все,
        кто не занимался v1 до запуска A0, видят только v2.</p>
+    <p>Ученики v1 этого уровня, не проходившие уроки больше {{ side_by_side.idle_days }} дней (D42):
+       {{ side_by_side.idle_switch }} — {{ 'перейдут на v2 с начала уровня при публикации' if not side_by_side.v2_published else 'перейдут на v2 при возвращении' }}.</p>
     {% if side_by_side.v2_published %}
     <p class="alert alert-success">v2 {{ level.code }} опубликован.</p>
     {% else %}

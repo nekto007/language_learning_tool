@@ -211,7 +211,7 @@ def check_lesson_access(
     from app.utils.db import db
 
     floor = user_course_floor(current_user.id, db)
-    if not floor.on_route(lesson.module):
+    if not lesson.module.is_published or not floor.on_route(lesson.module):
         # Another edition: lesson_is_visible already required the learner's own
         # progress on this lesson, so this is review of their history.
         return True
@@ -287,11 +287,24 @@ def check_module_access(module_id: int) -> bool:
     return CourseProgression(current_user.id, db).allows(db.session.get(Module, module_id))
 
 
-def _has_module_history(user, module_id) -> bool:
+def _has_module_history(user, module_id, *, completed=False) -> bool:
     user_id = getattr(user, 'id', None)
-    return user_id is not None and LessonProgress.query.join(Lessons).filter(
+    query = LessonProgress.query.join(Lessons).filter(
         LessonProgress.user_id == user_id, Lessons.module_id == module_id,
-    ).first() is not None
+    )
+    if completed:
+        query = query.filter(LessonProgress.status == 'completed')
+    return user_id is not None and query.first() is not None
+
+
+def retired_with_history(module, user) -> bool:
+    """A retired (unpublished) v1 module the learner finished lessons in: review stays open (D40, 3.6).
+
+    v1 of a level is retired only after every v1 learner finished it; drafts of
+    v2 never qualify.
+    """
+    return (module is not None and not module.is_published and module.curriculum_version == 1
+            and _has_module_history(user, module.id, completed=True))
 
 
 def module_is_visible(module, user):
@@ -301,7 +314,7 @@ def module_is_visible(module, user):
     if getattr(user, 'is_admin', False):
         return True
     if not module.is_published:
-        return False
+        return getattr(user, 'id', None) is not None and retired_with_history(module, user)
     if getattr(user, 'id', None) is None:
         # Anonymous callers have no edition; every lesson route requires login anyway.
         return True
@@ -320,9 +333,13 @@ def lesson_is_visible(lesson, user):
     from app.curriculum.progression import module_on_learner_route
     from app.utils.db import db
 
+    own = LessonProgress.query.filter_by(user_id=getattr(user, 'id', None), lesson_id=lesson.id)
+    if not lesson.module.is_published:
+        # Retired v1: only the lessons the learner finished stay open for review.
+        return own.filter_by(status='completed').first() is not None
     if module_on_learner_route(lesson.module, user, db):
         return True
-    return LessonProgress.query.filter_by(user_id=getattr(user, 'id', None), lesson_id=lesson.id).first() is not None
+    return own.first() is not None
 
 
 def reload_lesson(lesson_id):
@@ -387,8 +404,10 @@ def visible_modules(query, user):
 
     history = db.session.query(LessonProgress.id).join(Lessons, Lessons.id == LessonProgress.lesson_id).filter(
         Lessons.module_id == Module.id, LessonProgress.user_id == getattr(user, 'id', None),
-    ).exists()
-    return query.filter(Module.is_published, learner_route(user, db) | history)
+    )
+    finished = history.filter(LessonProgress.status == 'completed').exists()
+    retired = ~Module.is_published & (Module.curriculum_version == 1) & finished
+    return query.filter((Module.is_published & (learner_route(user, db) | history.exists())) | retired)
 
 
 def _is_api_request() -> bool:

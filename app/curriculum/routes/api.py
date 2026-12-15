@@ -165,6 +165,9 @@ def api_get_module_lessons(module_id):
 
         floor = user_course_floor(current_user.id, db)
         placed_past_module = floor.entry is not None and floor.on_route(module) and floor.below_floor(module)
+        # Another edition is visible only through the learner's own history (D40):
+        # only lessons with their own progress open; the rest would 404.
+        history_only = not current_user.is_admin and not floor.on_route(module)
 
         result = []
         for i, lesson in enumerate(lessons):
@@ -173,6 +176,8 @@ def api_get_module_lessons(module_id):
             # Inline access check using pre-loaded data
             if current_user.is_admin or placed_past_module:
                 accessible = True
+            elif history_only:
+                accessible = progress is not None
             elif progress and progress.status == 'completed':
                 accessible = True
             elif i == 0:

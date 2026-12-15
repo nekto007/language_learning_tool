@@ -115,6 +115,14 @@ os.environ.setdefault('SQLALCHEMY_DATABASE_URI', os.environ['DATABASE_URL'])
 # Installed at import so standalone test apps (their own create_app) get it too.
 _install_legacy_learner_default()
 
+# The route trusts a stored v1 only for accounts created before the v2 launch
+# (self-healing for rolling deploys). Legacy test users are created «now», so the
+# suite lives before the launch; tests of the rule pass an explicit cutoff.
+import app.curriculum.learner_version as _learner_version  # noqa: E402
+
+LEGACY_V2_LAUNCH = _learner_version.DEFAULT_V2_LAUNCH
+_learner_version.DEFAULT_V2_LAUNCH = datetime(2100, 1, 1)
+
 # Не даём интеграционным тестам ходить в реальный SMTP из локального .env:
 # Пустые SMTP hosts блокируют отправку и не перезаписываются load_dotenv().
 # Юнит-тесты email_utils подставляют свой EMAIL_HOST через patch.dict.

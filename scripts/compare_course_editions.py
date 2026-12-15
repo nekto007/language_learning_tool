@@ -43,6 +43,7 @@ def _learner_route(app, user, db) -> dict:
     from app.utils.request_cache import clear_request_cache
 
     clear_request_cache()
+    idle = _idle_state(user, db)
     with app.test_request_context():
         login_user(user)
         lesson, blocking = find_next_lesson_state(user.id, db)
@@ -56,7 +57,9 @@ def _learner_route(app, user, db) -> dict:
         except ImportError:  # the previous release has no «скоро» state
             soon = None
         row = {
-            'edition': getattr(user, 'curriculum_version', None),
+            'edition': idle.pop('edition_before', getattr(user, 'curriculum_version', None)),
+            'edition_after': getattr(user, 'curriculum_version', None),
+            **idle,
             'next_lesson': lesson.id if lesson else None,
             'next_version': lesson.module.curriculum_version if lesson else None,
             'next_level': lesson.module.level.code if lesson else None,
@@ -71,6 +74,27 @@ def _learner_route(app, user, db) -> dict:
         logout_user()
     clear_request_cache()
     return row
+
+
+def _idle_state(user, db) -> dict:
+    """D42, read before the route: the route itself restarts an idle v1 learner (rolled back here)."""
+    try:
+        from app.curriculum.learner_version import (
+            current_v1_level, inactive_days, inactive_switch, last_course_activity, naive_utc,
+        )
+    except ImportError:  # the previous release has no D42
+        return {}
+    from datetime import UTC, datetime, timedelta
+
+    state = {'edition_before': user.curriculum_version, 'idle_level': None, 'd42_switch': None}
+    last = last_course_activity(user.id, db.session)
+    border = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=inactive_days(db.session))
+    if user.curriculum_version == 1 and last is not None and naive_utc(last) <= border:
+        level = current_v1_level(user.id, db.session)
+        state['idle_level'] = level.code if level else None
+        switch = inactive_switch(user, db.session)
+        state['d42_switch'] = switch.level if switch else None
+    return state
 
 
 def dump(path: str, publish: list[str]) -> None:
@@ -115,6 +139,9 @@ def compare(old_path: str, new_path: str, published_path: str | None) -> int:
     v1 = {uid for uid, row in new['learners'].items() if row['edition'] == 1}
     v2 = {uid for uid, row in new['learners'].items() if row['edition'] == 2}
     print(f'learners: {len(new["learners"])} · v1 {len(v1)} · v2 {len(v2)}')
+    idle = Counter(row.get('idle_level') for uid, row in new['learners'].items() if uid in v1 and row.get('idle_level'))
+    if idle:
+        print(f'D42: idle v1 learners by current level: {dict(sorted(idle.items()))} (total {sum(idle.values())})')
     problems = 0
 
     print('\n1. Before v2 A1–B1 is published: v1 learners must see exactly the old route')
@@ -151,12 +178,21 @@ def compare(old_path: str, new_path: str, published_path: str | None) -> int:
     if published_path:
         published = _load(published_path)
         print(f'\n2. Simulated publication of v2 {", ".join(published["publish"])} (rolled back)')
-        changed_v1 = [uid for uid in v1 if any(new['learners'][uid][key] != published['learners'][uid][key]
-                                               for key in ('next_lesson', 'blocking_module', 'next_access'))]
+        switched = {uid for uid in v1 if published['learners'][uid].get('d42_switch')}
+        changed_v1 = [uid for uid in v1 - switched
+                      if any(new['learners'][uid][key] != published['learners'][uid][key]
+                             for key in ('next_lesson', 'blocking_module', 'next_access'))]
         for uid in sorted(changed_v1, key=int):
             problems += 1
             print(f'   ! v1 {uid} {published["learners"][uid]["username"]}: route changed after publication')
-        print(f'   v1 learners whose next lesson or access changed: {len(changed_v1)}')
+        print(f'   v1 learners whose next lesson or access changed (D42 restarts excluded): {len(changed_v1)}')
+        print(f'   D42 restarts on publication: {len(switched)} — '
+              f'{dict(Counter(published["learners"][uid]["d42_switch"] for uid in switched))}')
+        for uid in sorted(switched, key=int):
+            row = published['learners'][uid]
+            problems += _check_v2(uid, row, pub_modules := {int(k): v for k, v in published['modules'].items()})
+            print(f'   · D42 {uid} {row["username"]}: v1 -> v2 {row["d42_switch"]}, next {row["next_level"]} '
+                  f'v{row["next_version"]}')
         pub_modules = {int(key): value for key, value in published['modules'].items()}
         outcome = Counter()
         for uid in sorted(v2, key=int):

@@ -518,9 +518,30 @@ def _side_by_side(level):
         return None
     published = {version for (version,) in db.session.query(Module.curriculum_version)
                  .filter(Module.level_id == level.id, Module.is_published).distinct()}
+    from app.curriculum.learner_version import inactive_days, inactive_switch
+    from app.auth.models import User
+
+    idle = 0
+    if 2 not in published:
+        # Preview: who would restart on v2 if it were published now (D42). The
+        # entry module does not exist yet, so count learners idle on this level.
+        from app.curriculum.learner_version import current_v1_level, last_course_activity, naive_utc
+        from datetime import UTC, datetime, timedelta
+        border = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=inactive_days(db.session))
+        for user in User.query.filter(User.curriculum_version == 1, User.is_admin.is_not(True)):
+            if user.curriculum_assignment_reason in ('admin', 'inactive_v1'):
+                continue
+            last = last_course_activity(user.id, db.session)
+            if last is not None and naive_utc(last) <= border:
+                current = current_v1_level(user.id, db.session)
+                idle += current is not None and current.id == level.id
+    else:
+        idle = sum(inactive_switch(user, db.session, level_id=level.id) is not None
+                   for user in User.query.filter(User.curriculum_version == 1, User.is_admin.is_not(True)))
     return {
         'v1_published': 1 in published, 'v2_published': 2 in published,
         'v1_learners': v1_learners_count(),
+        'idle_days': inactive_days(db.session), 'idle_switch': idle,
         'unfinished': unfinished_v1_learners(level.id) if 1 in published and 2 in published else [],
     }
 
@@ -532,7 +553,7 @@ def _render_transfer_preview(level, *, errors=(), overrides=None):
 
 def _publish_side_by_side(level):
     try:
-        publish_level_beside_v1(level.id, current_user.id)
+        publication = publish_level_beside_v1(level.id, current_user.id)
         db.session.commit()
     except PublicationError as error:
         db.session.rollback()
@@ -546,7 +567,8 @@ def _publish_side_by_side(level):
         logger.exception('Could not publish course level %s', level.id)
         return _render_transfer_error(level, ['Не удалось опубликовать уровень.'], 500)
     CurriculumCacheService.invalidate_course_cache()
-    flash(f'v2 {level.code} опубликован. v1 этого уровня остаётся у учеников v1.', 'success')
+    flash(f'v2 {level.code} опубликован. v1 этого уровня остаётся у учеников v1. '
+          f'Перешли на v2 после долгого перерыва (D42): {publication["inactive_switched"]}.', 'success')
     return redirect(url_for('.transfer_preview', level_id=level.id))
 
 

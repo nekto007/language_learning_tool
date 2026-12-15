@@ -57,9 +57,14 @@ def catalog():
             'lessons': stats['lessons'],
         })
 
+    from flask_babel import get_locale
+
+    from app.curriculum.learner_messages import coming_soon_label
+
     return render_template(
         'curriculum/public_catalog.html',
         levels_data=levels_data,
+        coming_soon_label=coming_soon_label(get_locale()),
     )
 
 

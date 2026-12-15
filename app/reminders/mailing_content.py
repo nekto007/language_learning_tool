@@ -124,9 +124,14 @@ def validate_content(values: dict, channels: tuple[str, ...]) -> dict:
 
 
 def snapshot(user: User) -> dict:
+    from app.curriculum.progression import learner_route
+    from app.utils.db import db
+
     stats = UserStatistics.query.filter_by(user_id=user.id).first()
     progress = (LessonProgress.query.join(Lessons).join(Module).filter(
                     LessonProgress.user_id == user.id, LessonProgress.status == 'in_progress', Module.is_published,
+                    # The edition the learner follows (D40): a v2 learner is never invited back to v1.
+                    learner_route(user, db),
                 )
                 .order_by(LessonProgress.last_activity.desc(), LessonProgress.lesson_id).first())
     lesson = Lessons.query.get(progress.lesson_id) if progress else None

@@ -134,7 +134,11 @@ def learn_index():
 
                 return unavailable_lesson_response()
 
-        if not levels_data:
+        from app.curriculum.learner_messages import coming_soon_label
+        from app.curriculum.progression import unpublished_route_levels
+
+        coming_soon_levels = [] if current_user.is_admin else unpublished_route_levels(current_user, db)
+        if not levels_data and not coming_soon_levels:
             flash(gettext('Учебные материалы еще не загружены. Обратитесь к администратору.'), 'info')
             return render_template('curriculum/index.html',
                                  levels_data=[],
@@ -160,6 +164,8 @@ def learn_index():
 
         return render_template('curriculum/index.html',
                              levels_data=levels_data,
+                             coming_soon_levels=coming_soon_levels,
+                             coming_soon_label=coming_soon_label(locale),
                              recent_activity=recent_activity,
                              total_stats=total_stats,
                              gamification=gamification)
@@ -373,7 +379,23 @@ def learn_by_level(level_code):
         flash(gettext('Уровень не найден'), 'error')
         return redirect(url_for('learn.learn_index'))
     levels = visible_modules(CEFRLevel.query.join(Module), current_user)
-    level = levels.filter(CEFRLevel.code == level_code_upper).first_or_404()
+    level = levels.filter(CEFRLevel.code == level_code_upper).first()
+    if level is None:
+        # D40: a level the learner's edition has not published yet is «скоро», not 404.
+        from app.curriculum.progression import unpublished_route_levels
+
+        waiting = None if current_user.is_admin else next(
+            (row for row in unpublished_route_levels(current_user, db) if row.code == level_code_upper), None,
+        )
+        if waiting is None:
+            abort(404)
+        if not request.path.endswith('/'):
+            return _learn_slash_redirect()
+        from app.curriculum.explanation_settings import learner_locale
+        from app.curriculum.learner_messages import coming_soon_messages
+
+        heading, body = coming_soon_messages(learner_locale(current_user), waiting.code)
+        return render_template('curriculum/level_coming_soon.html', level=waiting, heading=heading, body=body)
     from app.curriculum.explanation_settings import learner_locale, level_available
     from app.curriculum.security import unavailable_lesson_response
 

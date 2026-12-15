@@ -20,6 +20,15 @@ from app.utils.request_cache import clear_request_cache
 LESSONS = 3
 
 
+@pytest.fixture(autouse=True)
+def forget_logged_in_user():
+    """Test clients share flask.g with the suite: drop the user they logged in (see CLAUDE.md, CSRF notes)."""
+    yield
+    from flask import g, has_app_context
+    if has_app_context():
+        g.pop('_login_user', None)
+
+
 def _module(level, number, version, *, published=True, title=None):
     module = Module(
         level=level, number=number, curriculum_version=version,
@@ -139,7 +148,7 @@ def test_new_v2_learner_studies_a0_then_waits_for_a1(app, course):
     assert plan['graduated'] is False
     assert plan['required'] == []
     assert plan['blocked_module']['coming_soon'] is True
-    assert 'A1' in plan['blocked_module']['locale_message']
+    assert 'A1' in plan['blocked_module']['reasons'][0] and 'locale_message' not in plan['blocked_module']
     assert all((item.get('data') or {}).get('lesson_id') not in
                {lesson.id for module in mods['A1v1'] for lesson in module.lessons}
                for item in plan['optional'])
