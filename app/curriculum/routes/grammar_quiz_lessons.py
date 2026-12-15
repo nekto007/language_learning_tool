@@ -15,6 +15,7 @@ from marshmallow import ValidationError
 from app.curriculum.localizations import canonical_lesson, learner_lesson, lesson_locale, lesson_text
 from app.curriculum.answer_keys import keyed_rows
 from app.curriculum.blank_answers import BLANK_TYPES, legacy_blank_row
+from app.curriculum.content_fields import omit_audio_declarations
 from app.curriculum.constants import PASSING_SCORE_DEFAULT, get_lesson_passing_score
 from app.curriculum.grammar_theory import grammar_audio_url, guided_grammar_theory
 from app.curriculum.grading import _quiz_option_index, check_final_test_attempts_exhausted, choice_keys
@@ -315,7 +316,8 @@ def _final_test_display_questions(
         labels = {}
 
     seen: set[int] = set()
-    for question in questions:
+    for index, question in enumerate(questions):
+        question = questions[index] = omit_audio_declarations(question)
         _shuffle_question_options(question)
         pairs = question.get('pairs')
         if question.get('type') == 'matching' and isinstance(pairs, list) and len(pairs) > 1:
@@ -662,7 +664,9 @@ def _sanitize_quiz_questions(cleaned_content: dict, lesson=None, *, shuffle_blan
     if lesson_locale(lesson) != 'ru' and lesson.type == 'listening_quiz' and shuffle_blanks:
         content = canonical_lesson(lesson).content
         source_rows = content.get('questions') or content.get('exercises') or []
-    for index, question in enumerate(cleaned_content['questions']):
+    questions = cleaned_content['questions']
+    for index, question in enumerate(questions):
+        question = questions[index] = omit_audio_declarations(question)
         if source_rows and question.get('type') == 'listening_choice':
             source_row = source_rows[index]
             if _listening_spoken_prompt(source_row, _prompt(source_row)):

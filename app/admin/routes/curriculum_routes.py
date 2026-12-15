@@ -15,7 +15,8 @@ from sqlalchemy.orm import contains_eager, load_only, selectinload
 
 from app.admin.audit import CoursePublicationAudit, log_admin_action
 from app.admin.services.curriculum_audio import (
-    change_audio_binding, check_published_audio_change, course_audio_report, load_audio_script, stage_audio_batch,
+    AudioReport, change_audio_binding, check_published_audio_change, course_audio_report, load_audio_script,
+    stage_audio_batch,
 )
 from app.admin.services.curriculum_import_service import CurriculumImportService
 from app.admin.services.curriculum_localizations import (
@@ -338,6 +339,17 @@ def edit_course_localization(module_id, locale):
     return render_template('admin/curriculum/localizations.html', module=module, language=language, document=document)
 
 
+def missing_audio_download(module: Module, audio: AudioReport) -> Response:
+    if not audio.file_mode:
+        abort(404)
+    module_code = f'{module.level.code}.{module.number:02d}'
+    text = '\n\n'.join(f'{name}\n{place.text}' for name, place in audio.missing_files.items())
+    return Response(text + ('\n' if text else ''), mimetype='text/plain', headers={
+        'Content-Disposition': f'attachment; filename="{module_code}-missing-audio.txt"',
+        'Cache-Control': 'private, no-store',
+    })
+
+
 @curriculum_bp.route('/curriculum/modules/<int:module_id>/audio-v2', methods=['GET', 'POST'])
 @admin_required
 def module_v2_audio(module_id):
@@ -380,11 +392,17 @@ def module_v2_audio(module_id):
             logger.exception('Could not save course audio for module %s', module_id)
             errors.append('Не удалось сохранить аудио.')
         else:
-            flash(f'Загружены слоты {", ".join(f"{slot:02d}" for slot in slots)}.', 'success')
+            if isinstance(slots[0], str):
+                flash(f'Загружено файлов: {len(slots)}.', 'success')
+            else:
+                flash(f'Загружены слоты {", ".join(f"{slot:02d}" for slot in slots)}.', 'success')
             return redirect(url_for('admin_curriculum.module_v2_audio', module_id=module_id))
+    audio = course_audio_report(module, include_choices=True)
+    if request.method == 'GET' and request.args.get('download') == 'missing':
+        return missing_audio_download(module, audio)
     return render_template(
         'admin/curriculum/audio_v2.html', module=module, module_id=module_id,
-        audio=course_audio_report(module, include_choices=True), errors=errors,
+        audio=audio, errors=errors,
         final_test_blocker=final_test_publication_blocker(module),
     ), 400 if errors else 200
 

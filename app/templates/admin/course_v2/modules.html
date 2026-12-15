@@ -23,6 +23,7 @@
     </ul>
     {% endif %}
 </section>
+{% include 'admin/course_v2/_audio_archives.html' %}
 <h2 class="h4" id="module-list">Модули</h2>
 <nav class="course-v2-levels mb-3" aria-label="Фильтр по уровню">
     <a class="btn btn-sm btn-outline-primary" href="{{ url_for('course_v2_admin.import_v2_modules', _anchor='module-list') }}"{% if not level_filter %} aria-current="page"{% endif %}>Все</a>
@@ -49,7 +50,7 @@
                 <td role="cell" data-label="Уроки">{{ row.module.lessons|length }}</td>
                 <td role="cell" data-label="Загрузка JSON, UTC">{{ row.imported_at.strftime('%d.%m.%Y %H:%M') if row.imported_at else '—' }}</td>
                 <td role="cell" data-label="Аудио"><a href="{{ url_for('course_v2_admin.module_detail', module_id=row.module.id, tab='audio') }}">
-                    {{ row.audio_ready }} из {{ row.audio_total }} мест</a></td>
+                    {% if row.check.audio.file_mode %}объявлено {{ row.audio_total }}, загружено {{ row.audio_ready }}{% else %}{{ row.audio_ready }} из {{ row.audio_total }} мест{% endif %}</a></td>
                 <td role="cell" data-label="Готовность"><a class="{{ 'text-success' if not row.check.blockers else 'text-danger' }}"
                         href="{{ url_for('course_v2_admin.module_detail', module_id=row.module.id, tab='readiness') }}">
                     {{ '✓ Готов' if not row.check.blockers else '✗ Есть блокеры' }}</a></td>
@@ -61,4 +62,9 @@
     {% else %}<p class="text-muted">Для {{ level.code }} ещё нет модулей v2.</p>{% endif %}
 </section>
 {% else %}<p class="text-muted">Загрузите первый JSON модуля v2.</p>{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script src="{{ url_for('static', filename='js/admin-course-audio-archives.js', v='1') }}" defer></script>
 {% endblock %}

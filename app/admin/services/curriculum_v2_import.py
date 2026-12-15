@@ -4,6 +4,7 @@ from marshmallow import ValidationError
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.admin.services.curriculum_audio import course_audio_report
+from app.admin.services.curriculum_audio_files import declared_audio_files
 from app.admin.services.curriculum_import_service import ALLOWED_CEFR_LEVELS, CurriculumImportService
 from app.curriculum.answer_disputes import preserve_approved_answers
 from app.curriculum.answer_keys import reconcile_choice_bindings
@@ -195,6 +196,7 @@ def import_v2_draft(data, *, admin_id):
     code = f'{level_code}.{number:02d}'
     title = _title(source.get('title'), code)
     authored = _authored_lessons(source)
+    declared_audio_files(code, ((number, kind, content) for number, (_, kind, content, _) in authored.items()))
     slots = source.get('audio_todo', [])
     if not isinstance(slots, list) or any(
         not isinstance(slot, dict)
@@ -258,6 +260,10 @@ def import_v2_draft(data, *, admin_id):
         set_source_bindings(lesson, keyed)
         _sync_vocabulary(lesson, level_code, admin_id)
     db.session.flush()
+    if existing:
+        # Import keeps lessons omitted from the upload. Their declarations
+        # still share the filename namespace of the full module.
+        declared_audio_files(code, ((lesson.number, lesson.type, lesson.content) for lesson in module.lessons))
     return {
         'module': module,
         'code': code,

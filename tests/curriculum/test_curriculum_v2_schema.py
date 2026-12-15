@@ -32,7 +32,7 @@ LEARNER_REVISION = '20261214_learner_locale_bases'
 WORD_TRANSLATIONS_REVISION = '20261214_word_translations'
 TRANSLATION_BATCH_REVISION = '20261214_translation_batch'
 LEVEL_GAP_REVISION = '20261214_level_gap'
-HEAD_REVISION = '20261215_strict_course_locale'
+HEAD_REVISION = '20261214_course_audio_by_file'
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
     'course_pin_checks', 'course_lesson_completions',

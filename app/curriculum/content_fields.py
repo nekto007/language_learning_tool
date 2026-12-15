@@ -9,6 +9,12 @@ SHARED = 'shared'
 TRANSLATABLE = 'translatable'
 ADAPTATION = 'adaptation'
 INTERNAL = 'internal'
+AUDIO_FILE_FIELDS = {
+    'audio_url': 'audio_file',
+    'audio_clip_url': 'audio_clip_file',
+    'review_audio_url': 'review_audio_file',
+}
+AUDIO_DECLARATION_FIELDS = frozenset(AUDIO_FILE_FIELDS.values())
 LOCALIZABLE = frozenset({TRANSLATABLE, ADAPTATION})
 CONTENT_KEY = 'content_key'
 CORRECT_OPTION_KEY = 'correct_option_key'
@@ -19,6 +25,17 @@ KEY_PATTERN = re.compile(r'[a-z][a-z0-9-]{0,63}\Z')
 RUSSIAN_REFERENCE = re.compile(r'по[-‑– ]русски|русск[а-яё]+|кириллиц[а-яё]*', re.IGNORECASE)
 
 V2_TYPES = frozenset(LessonContentValidator.SCHEMAS)
+
+
+def omit_audio_declarations(value: object) -> object:
+    """Copy JSON for learner rendering without author-only recording names."""
+    if isinstance(value, dict):
+        return {key: omit_audio_declarations(item) for key, item in value.items()
+                if key not in AUDIO_DECLARATION_FIELDS}
+    if isinstance(value, list):
+        return [omit_audio_declarations(item) for item in value]
+    return value
+
 
 # Field names have the same policy across types unless overridden by path.
 _SHARED = frozenset("""
@@ -41,7 +58,7 @@ _TRANSLATABLE = frozenset("""
     translation_after_attempt usage witness_response_translation
 """.split())
 _INTERNAL = frozenset("""
-    audio_note card_id cards delayed_recall delayed_retrieval delayed_return delayed_review direction
+    audio_file audio_clip_file review_audio_file audio_note card_id cards delayed_recall delayed_retrieval delayed_return delayed_review direction
     encounters error_type external_key first_deck first_introduction first_recall id in_course_modules level
     lexical_line mode name next_encounter note pause_direction previous_exposure practice production
     prompt_role recall recall_id recall_task recognition_return recording_note recording_ref

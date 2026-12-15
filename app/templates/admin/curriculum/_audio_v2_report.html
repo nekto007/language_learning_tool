@@ -1,4 +1,9 @@
+{% if audio.file_mode %}
+{% set missing_download = url_for('admin_curriculum.module_v2_audio', module_id=module_id, download='missing') %}
+{% include 'admin/course_v2/_audio_file_summary.html' %}
+{% else %}
 <p>Сопоставлено слотов: {{ audio.matched|length }} из {{ audio.slots|length }}. Файлов на диске: {{ audio.assets|length }}.</p>
+{% endif %}
 {% if audio.blockers or final_test_blocker %}
 <div class="alert alert-warning">
     <p class="mb-1">Блокеры публикации</p>
@@ -7,6 +12,23 @@
         {% if final_test_blocker %}<li>{{ final_test_blocker }}</li>{% endif %}
     </ul>
 </div>
+{% endif %}
+{% if audio.file_mode %}
+<ul>
+    {% for name, place in audio.declarations.items() %}
+    <li>
+        {{ place.label }} · <strong>{{ name }}</strong>
+        <p>{{ place.text }}</p>
+        {% if name in audio.assets %}
+        <audio controls preload="none" src="{{ audio.assets[name].url|course_audio_src }}" aria-label="{{ name }}"></audio>
+        {% elif name in audio.stale_files %}
+        <span class="text-warning">⚠ Записан для старого текста</span>
+        {% else %}
+        <span class="text-danger">✗ Нет файла</span>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
 {% endif %}
 {% if audio.slots %}
 <details class="mb-3" {% if show_slots %}open{% endif %}>

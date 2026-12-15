@@ -5,6 +5,11 @@
 <h3 class="h5">Готовность к публикации</h3>
 {% if row.check.blockers %}
 <ul class="course-v2-blockers">
+    {% if audio.file_mode %}
+        {% for problem in audio.file_blockers %}
+        <li>{{ problem }}. <a href="{{ audio_page }}">Открыть аудио модуля</a></li>
+        {% endfor %}
+    {% else %}
     {% for index in audio.missing_slots %}
         <li>Нет файла <strong>{{ '%02d_%s.mp3'|format(index, audio.slots[index].kind) }}</strong>.
             <a href="{{ audio_page }}#upload-audio">Загрузить файл</a></li>
@@ -17,6 +22,7 @@
         <li>В уроке {{ place.lesson_number }} отсутствует обязательная запись.
             <a href="{{ audio_page }}#audio-lesson-{{ place.lesson_number }}">Открыть аудио урока</a></li>
     {% endfor %}
+    {% endif %}
     {% for link in audio.broken_links %}
         <li>Не удаётся открыть файл <strong>{{ link.rsplit('(', 1)[-1]|trim(')') }}</strong>.
             <a href="{{ audio_page }}#upload-audio">Открыть аудио модуля</a>

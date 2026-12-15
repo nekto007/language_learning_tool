@@ -294,7 +294,8 @@ class CourseAudioAsset(db.Model):
 
     id = Column(Integer, primary_key=True)
     module_id = Column(Integer, ForeignKey('modules.id', ondelete='CASCADE'), nullable=False)
-    slot = Column(Integer, nullable=False)
+    slot = Column(Integer)
+    file_name = Column(String(80))
     slot_signature = Column(String(64), nullable=False)
     spoken_text = Column(Text)
     url = Column(String(255), nullable=False, unique=True)
@@ -309,6 +310,9 @@ class CourseAudioAsset(db.Model):
     __table_args__ = (
         UniqueConstraint('module_id', 'slot', name='uq_course_audio_assets_module_slot'),
         CheckConstraint('slot > 0', name='ck_course_audio_assets_slot'),
+        CheckConstraint('(slot IS NULL) <> (file_name IS NULL)', name='ck_course_audio_assets_locator'),
+        Index('uq_course_audio_assets_module_file_name', 'module_id', 'file_name', unique=True,
+              postgresql_where=file_name.is_not(None), sqlite_where=file_name.is_not(None)),
     )
 
 
