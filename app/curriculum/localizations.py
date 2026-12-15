@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from flask_babel import force_locale, lazy_gettext
 
 from app.curriculum.answer_keys import binding_matches
-from app.curriculum.content_fields import ANSWER_MIRRORS, INTERNAL, LOCALIZABLE, ROW_ANCHORS
+from app.curriculum.content_fields import ANSWER_MIRRORS, AUDIO_FILE_FIELDS, INTERNAL, LOCALIZABLE, ROW_ANCHORS
 
 if TYPE_CHECKING:
     from app.curriculum.models import ExplanationLocale, LessonLocalization, Lessons
@@ -105,6 +105,12 @@ def _source_shape(document, fields, *, revision_bindings=None):
             for key, child in value.items():
                 child_path = (*path, key)
                 if child_path in internal_paths or (choice and key in ANSWER_MIRRORS):
+                    continue
+                if key in AUDIO_FILE_FIELDS and (
+                    isinstance(value.get(AUDIO_FILE_FIELDS[key]), str)
+                    or key == 'audio_clip_url' and isinstance(value.get('audio_file'), str)
+                ):
+                    # Replacing a managed recording preserves the authored source and translations.
                     continue
                 if revision_bindings is None and (
                     key == 'audio' or key.endswith(('_audio_url', '_audio_id', '_audio_ref'))

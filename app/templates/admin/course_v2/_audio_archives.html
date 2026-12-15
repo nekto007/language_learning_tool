@@ -1,0 +1,29 @@
+<section id="upload-audio-archives" class="card card-body mb-4">
+    <h2 class="h5">Загрузить аудио нескольких модулей</h2>
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('course_v2_admin.upload_audio_archive') }}" data-course-audio-archives>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label" for="module-audio-archives">ZIP-архивы с кодом модуля в имени</label>
+        <input class="form-control mb-2" id="module-audio-archives" type="file" name="file" accept=".zip,application/zip" multiple required aria-describedby="module-audio-archive-help">
+        <p id="module-audio-archive-help" class="form-text">Например, A2.14.zip. До 16 МБ на запрос. Без JavaScript загружайте по одному архиву.</p>
+        <div class="course-v2-upload-meta mb-3">
+            <div><label class="form-label" for="archives-audio-source">Источник</label>
+                <input class="form-control" name="source" id="archives-audio-source" value="{{ request.form.get('source', '') }}" maxlength="200" required></div>
+            <div><label class="form-label" for="archives-audio-license">Лицензия</label>
+                <input class="form-control" name="license" id="archives-audio-license" value="{{ request.form.get('license', '') }}" maxlength="200" required></div>
+            <div><label class="form-label" for="archives-audio-source-url">Ссылка на источник (необязательно)</label>
+                <input class="form-control" type="url" name="source_url" id="archives-audio-source-url" value="{{ request.form.get('source_url', '') }}" maxlength="2048"></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Загрузить архивы</button>
+    </form>
+    <ol class="mt-3 mb-0" aria-label="Результаты загрузки аудио" aria-live="polite" data-course-audio-results>
+        {% if audio_result %}
+        <li>
+            {% if audio_result.error %}
+                {{ audio_result.module or 'Архив' }} — ошибка: {{ audio_result.error }}
+            {% else %}
+                <a href="{{ audio_result.url }}">{{ audio_result.module }}</a> — загружено файлов: {{ audio_result.uploaded }}, не хватает {{ audio_result.missing }}
+            {% endif %}
+        </li>
+        {% endif %}
+    </ol>
+</section>

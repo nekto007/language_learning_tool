@@ -14,6 +14,7 @@
 </a>
 {% endset %}
 {{ page_header('Modules', 'Manage curriculum modules', actions=actions) }}
+{% include 'admin/course_v2/_audio_archives.html' %}
 
 {% if publication_errors %}
 <div class="alert alert-danger" role="alert">
@@ -111,7 +112,7 @@
                             {% if module.id in audio_reports %}
                             {% set audio = audio_reports[module.id] %}
                             <a href="{{ url_for('admin_curriculum.module_v2_audio', module_id=module.id) }}">
-                                {{ 'Готово' if not audio.blockers and not final_test_blockers[module.id] else 'Проверить' }} · {{ audio.assets|length }}/{{ audio.slots|length }}
+                                {% if audio.file_mode %}объявлено {{ audio.declarations|length }}, загружено {{ audio.assets|length }}{% else %}{{ 'Готово' if not audio.blockers and not final_test_blockers[module.id] else 'Проверить' }} · {{ audio.assets|length }}/{{ audio.slots|length }}{% endif %}
                             </a>
                             {% if final_test_blockers[module.id] %}
                             <div class="text-danger">{{ final_test_blockers[module.id] }}</div>
@@ -260,4 +261,9 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script src="{{ url_for('static', filename='js/admin-course-audio-archives.js', v='1') }}" defer></script>
 {% endblock %}

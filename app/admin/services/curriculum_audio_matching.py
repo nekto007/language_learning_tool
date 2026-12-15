@@ -6,6 +6,8 @@ from difflib import SequenceMatcher
 import re
 import unicodedata
 
+from app.curriculum.content_fields import AUDIO_DECLARATION_FIELDS
+
 
 URL_FIELDS = ('audio_url', 'audio_clip_url', 'review_audio_url')
 ROOT_RECORDINGS = {'listening_immersion', 'dictation', 'shadow_reading', 'audio_fill_blank', 'listening_quiz'}
@@ -56,24 +58,45 @@ def content_nodes(value, path='content'):
             yield from content_nodes(child, f'{path}[{index}]')
 
 
-def _lines(value):
+def _spoken_line(line: str | dict, *, speakers: bool) -> str:
+    if not isinstance(line, dict):
+        return line if isinstance(line, str) else ''
+    keys = ('audio_text', 'transcript', 'text', 'english', 'sentence', 'example') if speakers else (
+        'text', 'english', 'sentence', 'example', 'audio_text',
+    )
+    text = next((line[key] for key in keys
+                 if isinstance(line.get(key), str) and line[key].strip()), '')
+    return _with_speaker(text, line.get('speaker')) if speakers else text
+
+
+def _with_speaker(text: str, speaker: object) -> str:
+    if text.strip() and isinstance(speaker, str) and speaker.strip():
+        return f'{speaker.strip()}: {text}'
+    return text
+
+
+def _lines(value: object, *, speakers: bool = False) -> str:
     if isinstance(value, str):
         return value
     if isinstance(value, dict):
         value = value.get('lines') or value.get('paragraphs')
     if not isinstance(value, list):
         return ''
-    lines = [
-        next((line[key] for key in ('text', 'english', 'sentence', 'example', 'audio_text')
-              if isinstance(line.get(key), str) and line[key].strip()), '')
-        if isinstance(line, dict) else line
-        for line in value
-    ]
-    return '\n'.join(lines) if lines and all(isinstance(line, str) and line.strip() for line in lines) else ''
+    lines = [_spoken_line(line, speakers=speakers) for line in value]
+    return '\n'.join(lines) if lines and all(line.strip() for line in lines) else ''
 
 
 def _texts(node, *keys):
-    return tuple(dict.fromkeys(text for key in keys if (text := _lines(node.get(key))).strip()))
+    speakers = not AUDIO_DECLARATION_FIELDS.isdisjoint(node)
+    texts = []
+    for key in keys:
+        value = node.get(key)
+        text = _lines(value, speakers=speakers)
+        if speakers and isinstance(value, str):
+            text = _with_speaker(text, node.get('speaker'))
+        if text.strip():
+            texts.append(text)
+    return tuple(dict.fromkeys(texts))
 
 
 @dataclass
@@ -113,14 +136,16 @@ class AudioPlace:
 
 def _dialogue_places(number, path, node):
     lines = node.get('dialogue')
+    speakers = not AUDIO_DECLARATION_FIELDS.isdisjoint(node)
     if isinstance(lines, list):
         lines = [
-            line if not isinstance(line, dict) or not line.get('blank') or _PAUSE.search(line.get('text') or '') else '___'
+            line if not isinstance(line, dict) or not line.get('blank') or _PAUSE.search(line.get('text') or '')
+            else ({'speaker': line.get('speaker'), 'text': '___'} if speakers else '___')
             for line in lines if not (
                 isinstance(line, dict) and str(line.get('speaker', '')).strip().casefold() in _SCENE_LABELS
             )
         ]
-    dialogue = _lines(lines)
+    dialogue = _lines(lines, speakers=speakers)
     authored = _texts(node, 'audio_text', 'transcript')
     if _PAUSE.search(dialogue):
         answer = next((node[key] for key in ('correct', 'correct_answer', 'answer', 'correct_index')
@@ -138,7 +163,7 @@ def _dialogue_places(number, path, node):
         prompts = tuple(dict.fromkeys((dialogue, *authored)))
         yield AudioPlace(number, path, node, 'audio_url', prompts, node.get('prompt_role') == 'audio',
                          dialogue_role='prompt', gap_answer=answer if isinstance(answer, str) else '')
-    elif authored or dialogue or 'audio_url' in node or 'audio' in node:
+    elif authored or dialogue or 'audio_url' in node or 'audio' in node or 'audio_file' in node:
         yield AudioPlace(number, path, node, 'audio_url', authored or (dialogue,), bool(authored))
 
 
@@ -151,13 +176,15 @@ def audio_places(lesson_number, lesson_type, content):
         shape = _INDEX.sub('[]', path)
         field = 'audio_url'
         required = phrase_only = False
-        declared = any(key in node for key in ('audio_text', 'audio_url', 'audio'))
+        declared = any(key in node for key in ('audio_text', 'audio_url', 'audio', 'audio_file'))
         if shape == 'content' and (
             lesson_type in ROOT_RECORDINGS or lesson_type == 'reading' and (declared or _has_reading_passage(content))
             or lesson_type in QUIZ_LESSONS | {'text'} and declared
         ):
             required = lesson_type in ROOT_RECORDINGS
             texts = _texts(node, 'audio_text', 'transcript', 'dialogue', 'text', 'sentences')
+            if not texts and lesson_type in ('reading', 'text') and 'audio_file' in node:
+                texts = _texts(node, 'content')
             if lesson_type == 'audio_fill_blank' and not texts:
                 texts = _texts(node, 'items')
         elif lesson_type == 'audio_fill_blank' and shape == 'content.items[]':
@@ -202,7 +229,7 @@ def audio_places(lesson_number, lesson_type, content):
         } and (declared or shape.endswith('.lines[]')):
             texts = _texts(node, 'audio_text', 'transcript', 'english', 'sentence', 'text', 'lines')
         elif lesson_type == 'sentence_completion' and shape == 'content.items[]' and declared:
-            required = bool(node.get('audio_text') or 'audio_url' in node)
+            required = bool(node.get('audio_text') or 'audio_url' in node or 'audio_file' in node)
             texts = _texts(node, 'audio_text', 'transcript', 'example', 'text')
         else:
             continue

@@ -7,7 +7,7 @@
 <h2 class="h4 mb-3">{{ module_code }} · {{ module.title }}</h2>
 <nav class="course-v2-module-tabs mb-4" aria-label="Карточка модуля">
     {% for tab_key, label, status in [
-        ('lessons', 'Уроки', lessons|length), ('audio', 'Аудио', row.audio_ready ~ ' из ' ~ row.audio_total ~ ' мест'),
+        ('lessons', 'Уроки', lessons|length), ('audio', 'Аудио', row.audio_ready ~ ' из ' ~ row.audio_total ~ (' файлов' if row.check.audio.file_mode else ' мест')),
         ('readiness', 'Готовность', row.check.blockers|length ~ ' блок.')
     ] %}
     <a href="{{ url_for('course_v2_admin.module_detail', module_id=module.id, tab=tab_key) }}"{% if tab == tab_key %} aria-current="page"{% endif %}>

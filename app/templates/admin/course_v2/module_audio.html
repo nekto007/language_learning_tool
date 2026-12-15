@@ -55,6 +55,11 @@
 
 {% set audio_action = url_for('course_v2_admin.update_audio', module_id=module.id) %}
 {% block module_content %}
+{% if report.file_mode %}
+    {% set audio = report %}
+    {% set missing_download = url_for('course_v2_admin.module_detail', module_id=module.id, tab='audio', download='missing') %}
+    {% include 'admin/course_v2/_audio_file_summary.html' %}
+{% endif %}
 <section class="card card-body mb-4" id="upload-audio">
     <h3 class="h5">Загрузить аудио</h3>
     {% if audio_error %}<p class="alert alert-danger" role="alert">{{ audio_error }}</p>{% endif %}
@@ -64,7 +69,7 @@
         <div class="mb-3">
             <label class="form-label" for="audio-files">ZIP-архив или MP3-файлы</label>
             <input class="form-control" id="audio-files" type="file" name="file" accept=".zip,.mp3,audio/mpeg,application/zip" multiple required aria-describedby="audio-filenames">
-            <div class="form-text" id="audio-filenames">Имена MP3 берите из списка записей модуля, например <code>03_text.mp3</code>.</div>
+            <div class="form-text" id="audio-filenames">{% if report.file_mode %}Имена MP3 должны совпадать с именами в JSON модуля.{% else %}Имена MP3 берите из списка записей модуля, например <code>03_text.mp3</code>.{% endif %}</div>
         </div>
         <div class="course-v2-upload-meta mb-3">
             <div><label class="form-label" for="source">Источник</label>
@@ -77,8 +82,8 @@
             <div class="course-v2-upload-meta mt-3">
                 <div><label class="form-label" for="source-url">Ссылка на источник</label>
                     <input class="form-control" type="url" name="source_url" id="source-url" value="{{ source_url }}" maxlength="2048"></div>
-                <div><label class="form-label" for="tts-script">TTS-сценарий (JSON)</label>
-                    <input class="form-control" type="file" name="tts_script" id="tts-script" accept=".json,application/json"></div>
+                {% if not report.file_mode %}<div><label class="form-label" for="tts-script">TTS-сценарий (JSON)</label>
+                    <input class="form-control" type="file" name="tts_script" id="tts-script" accept=".json,application/json"></div>{% endif %}
             </div>
         </details>
         <button type="submit" class="btn btn-primary">Загрузить аудио</button>
@@ -94,10 +99,18 @@
         <li>
             <h5 class="h6 mb-1">{{ entry.label }}</h5>
             <p class="course-v2-preserve-lines mb-2">{{ entry.text or 'Текст записи не указан.' }}</p>
-            {% if entry.url %}
+            {% if report.file_mode and entry.file %}<p class="mb-1"><strong>{{ entry.file }}</strong></p>{% endif %}
+            {% if report.file_mode and entry.required %}
+                <p class="text-danger mb-0">✗ В JSON не указан файл</p>
+                {% if entry.url %}{{ player(entry.url, entry.file, entry.asset) }}{% endif %}
+            {% elif entry.url %}
                 <p class="text-success small mb-1">▶ Файл доступен</p>
                 {{ player(entry.url, entry.file, entry.asset) }}
                 {% if entry.review %}<p class="text-muted small mb-1">Привязано автоматически. Сверьте запись с текстом.</p>{% endif %}
+            {% elif entry.stale %}
+                <p class="text-warning mb-0">⚠ Записан для старого текста</p>
+            {% elif report.file_mode and entry.file %}
+                <p class="text-danger mb-0">✗ Нет файла</p>
             {% elif entry.required or entry.broken %}
                 <p class="text-danger mb-0">✗ Нет файла{% if entry.required %} · обязательно{% endif %}{% if entry.file %} · {{ entry.file }}{% endif %}</p>
             {% else %}
@@ -109,6 +122,7 @@
 </section>
 {% else %}<p class="text-muted">В уроках этого модуля нет мест для аудио.</p>{% endfor %}
 
+{% if not report.file_mode %}
 {% if report.missing_slots %}
 <section class="mb-4" id="missing-files">
     <h3 class="h5">Файлы из JSON, которые ещё нужно загрузить</h3>
@@ -183,5 +197,6 @@
     </div>
     {% endfor %}
 </section>
+{% endif %}
 {% endif %}
 {% endblock %}

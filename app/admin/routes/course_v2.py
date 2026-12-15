@@ -7,7 +7,7 @@ from dataclasses import asdict
 from hashlib import sha256
 from typing import Any
 
-from flask import Blueprint, Response, abort, current_app, flash, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy.orm import selectinload
@@ -20,7 +20,7 @@ from app.admin.services.course_v2_workspace import (
     module_rows, place_label, workspace_levels,
 )
 from app.admin.services.curriculum_audio import (
-    change_audio_binding, check_published_audio_change, course_audio_report, load_audio_script,
+    archive_module_code, change_audio_binding, check_published_audio_change, course_audio_report, load_audio_script,
     mark_unbound_audio_unused, stage_audio_batch,
 )
 from app.admin.services.curriculum_pins import preview_course_pins
@@ -32,7 +32,7 @@ from app.admin.services.curriculum_translation_batch import apply_translation_ba
 from app.admin.services.curriculum_v2_import import lock_curriculum_level
 from app.admin.utils.decorators import admin_required
 from app.curriculum.localizations import BASE_LOCALE
-from app.curriculum.models import CourseAudioAsset, ExplanationLocale, LevelTranslationInterest, Module
+from app.curriculum.models import CEFRLevel, CourseAudioAsset, ExplanationLocale, LevelTranslationInterest, Module
 from app.curriculum.transfer_models import CourseTransferBatch
 from app.utils.db import db
 
@@ -136,13 +136,13 @@ def observation() -> Response:
     return response
 
 
-def render_modules(*, results: list, errors: list) -> str:
+def render_modules(*, results: list, errors: list, audio_result: dict | None = None) -> str:
     level_code = request.args.get('level') if request.method == 'GET' else None
     levels = workspace_levels(level_code)
     if level_code and not levels:
         abort(404)
     return render_template('admin/course_v2/modules.html', levels=levels, level_filter=level_code,
-                           level_codes=LEVEL_CODES, results=results, errors=errors, workspace_step='modules')
+                           level_codes=LEVEL_CODES, results=results, errors=errors, audio_result=audio_result, workspace_step='modules')
 
 
 def _module(module_id: int) -> Module:
@@ -187,7 +187,55 @@ def module_detail(module_id: int) -> str:
     tab = request.args.get('tab', 'lessons')
     if tab not in ('lessons', 'audio', 'readiness'):
         abort(404)
-    return _render_module(_module(module_id), tab)
+    module = _module(module_id)
+    if tab == 'audio' and request.args.get('download') == 'missing':
+        return curriculum.missing_audio_download(module, course_audio_report(module))
+    return _render_module(module, tab)
+
+
+@course_v2_bp.post('/modules/audio-archives')
+@admin_required
+def upload_audio_archive() -> Response | tuple[str, int]:
+    files = [file for file in request.files.getlist('file') if file.filename]
+    code = None
+    status = 200
+    try:
+        if len(files) != 1 or not files[0].filename.lower().endswith('.zip'):
+            raise ValueError('Выберите один ZIP-архив за отправку при отключённом JavaScript.')
+        code = archive_module_code(files[0].filename)
+        if not code:
+            raise ValueError('Укажите код модуля в имени архива, например A2.14.zip.')
+        level_code, number = code.split('.')
+        level = CEFRLevel.query.filter_by(code=level_code).one_or_none()
+        if level is None:
+            raise ValueError(f'Модуль {code} v2 не найден. Сначала загрузите его JSON.')
+        lock_curriculum_level(level.id)
+        module = (Module.query.filter_by(level_id=level.id, number=int(number), curriculum_version=2)
+                  .populate_existing().with_for_update().one_or_none())
+        if module is None:
+            raise ValueError(f'Модуль {code} v2 не найден. Сначала загрузите его JSON.')
+        previous = set(course_audio_report(module).blockers) if module.is_published else set()
+        with stage_audio_batch(
+            module, files, source=request.form.get('source', ''), license_name=request.form.get('license', ''),
+            source_url=request.form.get('source_url', ''), admin_id=current_user.id,
+        ) as uploaded:
+            check_published_audio_change(module, previous)
+            report = course_audio_report(module)
+            result = {'module': code, 'uploaded': len(uploaded),
+                      'missing': len(report.missing_files) if report.file_mode else len(report.missing_slots),
+                      'url': url_for('.module_detail', module_id=module.id, tab='audio')}
+            log_admin_action(current_user.id, 'curriculum.v2.upload_audio', 'module', module.id, required=True)
+            db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        result, status = {'module': code, 'error': str(exc)}, 400
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Could not upload course audio archive for %s', code)
+        result, status = {'module': code, 'error': 'Не удалось сохранить аудио.'}, 500
+    if request.accept_mimetypes.best == 'application/json':
+        return jsonify(result), status
+    return render_modules(results=[], errors=[], audio_result=result), status
 
 
 @course_v2_bp.post('/modules/<int:module_id>/audio')

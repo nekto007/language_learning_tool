@@ -8,7 +8,7 @@ from datetime import datetime
 from functools import cached_property
 
 from sqlalchemy import or_
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.admin.audit import AdminAuditLog
 from app.admin.services.curriculum_audio import AudioReport, course_audio_file_exists
@@ -53,7 +53,10 @@ class ModuleRow:
 
     @cached_property
     def audio_counts(self) -> tuple[int, int]:
-        groups = audio_places_by_lesson(self.module.lessons, self.check.audio)
+        audio = self.check.audio
+        if audio.file_mode:
+            return len(audio.assets), len(audio.declarations)
+        groups = audio_places_by_lesson(self.module.lessons, audio)
         entries = [entry for group in groups for entry in group['entries']]
         return sum(bool(entry['url']) for entry in entries), len(entries)
 
@@ -121,7 +124,7 @@ def workspace_levels(level_code: str | None = None) -> list[LevelRow]:
         else:
             a0_rollback = True
     modules = (Module.query.filter(Module.curriculum_version == 2, Module.level_id.in_(level_ids))
-               .options(selectinload(Module.lessons), selectinload(Module.audio_assets))
+               .options(joinedload(Module.level), selectinload(Module.lessons), selectinload(Module.audio_assets))
                .order_by(Module.number, Module.id).all())
     by_level = defaultdict(list)
     for row in module_rows(modules):
@@ -183,6 +186,7 @@ def audio_places_by_lesson(lessons: list[Lessons], report: AudioReport) -> list[
     checked = {place.key for place in report.places}
     related = {place.key: index for index, places in report.matched.items() for place in places}
     assets = {asset.url: asset for asset in report.assets.values()}
+    declared = {place.key: name for name, place in report.declarations.items()}
     groups = []
     for lesson in lessons:
         entries = []
@@ -191,11 +195,13 @@ def audio_places_by_lesson(lessons: list[Lessons], report: AudioReport) -> list[
             playable = place.key not in missing if place.key in checked else course_audio_file_exists(place.url)
             asset = assets.get(place.url) if playable else None
             slot = report.slots.get(index)
+            name = declared.get(place.key)
             entries.append({
                 'label': place_label(place, lesson),
                 'text': place.text or (asset and asset.spoken_text) or (slot and slot['text']) or place.preview,
                 'url': place.url if playable else None, 'broken': bool(place.url and not playable),
-                'file': expected_filename(index, slot) if slot else None,
+                'file': name or (expected_filename(index, slot) if slot else None),
+                'stale': name in report.stale_files,
                 'required': place.key in required, 'asset': asset,
                 'review': index in report.fuzzy, 'index': index,
             })

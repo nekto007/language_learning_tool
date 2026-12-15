@@ -423,6 +423,7 @@ def test_authored_audio_decision_manual_precedence_and_bulk_exclusion(admin_clie
 def test_workspace_urls_and_csrf(app, admin_client, admin_user, monkeypatch):
     module = import_v2_draft(authored_module(), admin_id=admin_user.id)['module']
     mappings = {
+        ('POST', f'{ROOT}/modules/audio-archives'): 'upload_audio_archive',
         ('GET', ROOT): 'overview', ('GET', f'{ROOT}/modules'): 'import_v2_modules',
         ('POST', f'{ROOT}/modules'): 'import_v2_modules',
         ('GET', f'{ROOT}/modules/{module.id}'): 'module_detail',
