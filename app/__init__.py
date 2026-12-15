@@ -357,6 +357,8 @@ def create_app(config_class=Config):
     app.jinja_env.globals.update(lesson_text=lesson_text)
     from app.curriculum.grammar_digest import grammar_digest_for_template
     app.jinja_env.globals.update(grammar_digest_for=grammar_digest_for_template)
+    from app.curriculum.url_helpers import module_page_url
+    app.jinja_env.globals.update(module_page_url=module_page_url)
 
     # CSRF token refresh endpoint (for long-lived pages like quizzes)
     from flask import jsonify as _jsonify

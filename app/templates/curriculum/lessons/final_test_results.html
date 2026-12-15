@@ -91,7 +91,7 @@
      урок другого модуля (или отсутствует) — переключаем CTA на завершение
      модуля. #}
   {% set _is_module_end = (not next_lesson) or (next_lesson.module_id != lesson.module_id) %}
-  {% set _module_url = url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) if lesson.module and lesson.module.level else '/learn/' %}
+  {% set _module_url = module_page_url(lesson.module) if lesson.module and lesson.module.level else '/learn/' %}
 
   {# Сводка ошибок: автоматически показывается, если в тесте есть
      неправильные ответы. Цель — сразу подсказать, что повторить, не
@@ -153,7 +153,7 @@
     {# Соберём пары (qtype, label) для кликабельных чипов: ссылка ведёт
        на список уроков модуля, где пользователь может перепройти
        соответствующие практические уроки. #}
-    {% set _module_overview_url = url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) if lesson.module and lesson.module.level else '/learn/' %}
+    {% set _module_overview_url = module_page_url(lesson.module) if lesson.module and lesson.module.level else '/learn/' %}
     {% set _topics_for_review = [] %}
     {% set _seen = [] %}
     {% for t in topic_set %}

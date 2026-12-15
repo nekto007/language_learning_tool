@@ -209,7 +209,7 @@
               <a class="lesson-result__primary" href="{{ url_for('learn.lesson_by_id', lesson_id=next_lesson.id) }}">{{ _('Следующий урок') }}</a>
             {% endcall %}
           {% endif %}
-          <a class="lesson-result__return" href="{{ url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) if lesson.module and lesson.module.level else url_for('learn.learn_index') }}">{{ _('К списку уроков') }}</a>
+          <a class="lesson-result__return" href="{{ module_page_url(lesson.module) if lesson.module and lesson.module.level else url_for('learn.learn_index') }}">{{ _('К списку уроков') }}</a>
         {% endif %}
         {% if errors|length > 0 and not planned %}
         <button type="button" class="lesson-result__return" data-action="retry-errors-only">

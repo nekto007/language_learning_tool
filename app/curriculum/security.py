@@ -510,11 +510,8 @@ def require_lesson_access(f):
         flash('Модуль заблокирован: выполните предыдущие задания, чтобы открыть урок.', 'warning')
         module = lesson.module
         if module and module.level:
-            return redirect(url_for(
-                'learn.learn_by_module',
-                level_code=module.level.code.lower(),
-                module_number=module.number,
-            ))
+            from app.curriculum.url_helpers import module_page_url
+            return redirect(module_page_url(module))
         return redirect(url_for('learn.learn_index'))
 
     return decorated_function

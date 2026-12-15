@@ -146,6 +146,12 @@
           {% set is_available = false %}
           {% if admin_preview|default(false) or placed_past_module|default(false) %}
             {% set is_available = true %}
+          {% elif history_access == 'completed' %}
+            {# Retired v1: review of finished lessons only #}
+            {% set is_available = is_completed %}
+          {% elif history_access == 'own' %}
+            {# Another edition: only lessons with the learner's own progress #}
+            {% set is_available = lesson.id in user_lesson_progress %}
           {% elif module_lock_reason %}
             {% set is_available = false %}
           {% elif loop.first %}

@@ -430,3 +430,30 @@ def test_first_page_after_return_already_shows_the_v2_restart(app, course):
     assert mods['A1v2'][0].lessons[0].title in text
     clear_request_cache()
     assert find_next_lesson_state(user.id, db) == (mods['A1v2'][0].lessons[0], None)
+
+
+def test_history_card_opens_its_own_module(app, course):
+    levels, mods = course
+    user = _learner(2)
+    _publish(*mods['A1v2'])
+    v1, v2 = mods['A1v1'][0], mods['A1v2'][0]
+    _complete(user, *mods['A0v2'], v1)
+    db.session.commit()
+    clear_request_cache()
+
+    client = _login(app, user)
+    level_page = client.get('/learn/a1/').get_data(as_text=True)
+    history_url = f'/learn/a1/module-1/?module_id={v1.id}'
+    assert history_url in level_page
+    page = client.get(history_url).get_data(as_text=True)
+    assert v1.title in page and v1.lessons[0].title in page
+    assert 'ml-lesson--locked' not in page  # completed history lessons all reviewable
+    plain = client.get('/learn/a1/module-1/').get_data(as_text=True)
+    assert v2.title in plain and v1.title not in plain
+
+    stranger = _learner(2)
+    db.session.commit()
+    clear_request_cache()
+    from flask import g
+    g.pop('_login_user', None)
+    assert _login(app, stranger).get(history_url).status_code == 404

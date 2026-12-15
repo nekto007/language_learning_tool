@@ -18,6 +18,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from werkzeug.exceptions import HTTPException
 
 from app import limiter
+from app.curriculum.url_helpers import module_page_url
 from app.curriculum.localizations import learner_lesson, lesson_locale, pinned_lesson
 from app.curriculum.answer_keys import keyed_content
 from app.curriculum.constants import (
@@ -2135,11 +2136,7 @@ def sentence_correction_lesson(lesson_id: int):
 
     module_url = '/learn/'
     if lesson.module and lesson.module.level:
-        module_url = url_for(
-            'learn.learn_by_module',
-            level_code=lesson.module.level.code.lower(),
-            module_number=lesson.module.number,
-        )
+        module_url = module_page_url(lesson.module)
 
     display_progress = retry_display_progress(progress)
     is_completed = bool(display_progress and display_progress.status == 'completed')
@@ -2544,11 +2541,7 @@ def sentence_completion_lesson(lesson_id: int):
 
     module_url = '/learn/'
     if lesson.module and lesson.module.level:
-        module_url = url_for(
-            'learn.learn_by_module',
-            level_code=lesson.module.level.code.lower(),
-            module_number=lesson.module.number,
-        )
+        module_url = module_page_url(lesson.module)
 
     display_progress = retry_display_progress(progress)
     is_completed = bool(display_progress and display_progress.status == 'completed')
@@ -2703,11 +2696,7 @@ def collocation_matching_lesson(lesson_id: int):
     # the curriculum index, one level too high.
     module_url = '/learn/'
     if lesson.module and lesson.module.level:
-        module_url = url_for(
-            'learn.learn_by_module',
-            level_code=lesson.module.level.code.lower(),
-            module_number=lesson.module.number,
-        )
+        module_url = module_page_url(lesson.module)
 
     return render_template(
         'curriculum/lessons/collocation_matching.html',

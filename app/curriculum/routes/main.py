@@ -464,15 +464,18 @@ def learn_by_module(level_code, module_number):
     from app.curriculum.progression import learner_route
 
     modules = visible_modules(Module.query, current_user)
-    # v1 and v2 can both be published at one position (D40): the learner's own
-    # edition wins; the other one is reachable only through their own history.
-    own_edition = case((learner_route(current_user, db), 0), else_=1)
-    module = (
-        modules.options(joinedload(Module.lessons)).join(CEFRLevel)
-        .filter(CEFRLevel.code == level_code_upper, Module.number == module_number)
-        .order_by(Module.is_published.desc(), own_edition, Module.id)
-        .first_or_404()
-    )
+    candidates = (modules.options(joinedload(Module.lessons)).join(CEFRLevel)
+                  .filter(CEFRLevel.code == level_code_upper, Module.number == module_number))
+    requested = request.args.get('module_id', type=int)
+    if requested is not None:
+        # A history card names its module: another edition or a retired v1 module
+        # the learner studied (visible_modules applies those rules), 404 otherwise.
+        module = candidates.filter(Module.id == requested).first_or_404()
+    else:
+        # v1 and v2 can both be published at one position (D40): the learner's own
+        # edition wins; the other one is reachable only through their own history.
+        own_edition = case((learner_route(current_user, db), 0), else_=1)
+        module = candidates.order_by(Module.is_published.desc(), own_edition, Module.id).first_or_404()
 
     if not request.path.endswith('/'):
         return _learn_slash_redirect()
@@ -508,10 +511,18 @@ def learn_by_module(level_code, module_number):
     # Resolve module locks once for the page, including a final at a level boundary.
     module_lock_reason = None
     placed_past_module = False
+    history_access = None
     if not current_user.is_admin:
         from app.curriculum.progression import CourseProgression
 
         route = CourseProgression(current_user.id, db)
+        # History of a retired v1 module: only finished lessons; of the other
+        # edition: lessons with the learner's own progress (D40, 3.6).
+        if not module.is_published:
+            history_access = 'completed'
+        elif not route.floor.on_route(module):
+            history_access = 'own'
+    if not current_user.is_admin and history_access is None:
         placed_past_module = (route.floor.entry is not None and route.floor.on_route(module)
                               and route.floor.below_floor(module))
         reasons = route.blockers(module)
@@ -534,7 +545,8 @@ def learn_by_module(level_code, module_number):
     # прогресса, вопросы из eager-loaded уроков, +1 query на попытки —
     # страница модуля держит бюджет запросов (test_n1_performance).
     test_out_available = False
-    if locale == 'ru' and module_lock_reason is None and module.curriculum_version == 1:
+    if (locale == 'ru' and module_lock_reason is None and module.curriculum_version == 1
+            and history_access is None):
         try:
             from app.curriculum.services.test_out import (
                 TEST_OUT_MIN_QUESTIONS,
@@ -573,6 +585,7 @@ def learn_by_module(level_code, module_number):
         user_lesson_progress=user_lesson_progress,
         module_lock_reason=module_lock_reason,
         placed_past_module=placed_past_module,
+        history_access=history_access,
         admin_preview=getattr(current_user, 'is_admin', False),
         test_out_available=test_out_available,
         rehearsal_available=rehearsal_available,
