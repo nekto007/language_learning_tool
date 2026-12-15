@@ -135,7 +135,7 @@ def compare(old_path: str, new_path: str, published_path: str | None) -> int:
     states = Counter()
     for uid in sorted(v2, key=int):
         before, after = old['learners'][uid], new['learners'][uid]
-        problems += _check_v2(uid, after, modules)
+        problems += _check_v2(uid, after, modules, before)
         if before['next_lesson'] == after['next_lesson']:
             states['same next lesson'] += 1
             continue
@@ -161,7 +161,7 @@ def compare(old_path: str, new_path: str, published_path: str | None) -> int:
         outcome = Counter()
         for uid in sorted(v2, key=int):
             row = published['learners'][uid]
-            problems += _check_v2(uid, row, pub_modules)
+            problems += _check_v2(uid, row, pub_modules, old['learners'][uid])
             outcome[f'«скоро» {row["coming_soon"]}' if row['coming_soon'] and not row['next_lesson']
                     else f'v2 {row["next_level"]}' if row['next_lesson'] else 'other'] += 1
         for state, count in outcome.most_common():
@@ -171,7 +171,7 @@ def compare(old_path: str, new_path: str, published_path: str | None) -> int:
     return 1 if problems else 0
 
 
-def _check_v2(uid: str, row: dict, modules: dict) -> int:
+def _check_v2(uid: str, row: dict, modules: dict, before: dict | None = None) -> int:
     """A v2 learner never gets a v1 lesson or module and never sees v1 outside their own history."""
     problems = 0
     if row['next_lesson'] and row['next_version'] != 2:
@@ -181,8 +181,13 @@ def _check_v2(uid: str, row: dict, modules: dict) -> int:
         problems += 1
         print(f'   ! v2 {uid} {row["username"]}: v1 lessons in the queue')
     if row['next_lesson'] and not row['next_access']:
-        problems += 1
-        print(f'   ! v2 {uid} {row["username"]}: next lesson is not accessible')
+        if before and before['next_lesson'] == row['next_lesson'] and not before['next_access']:
+            # Same lesson, same answer under the previous release (e.g. a deactivated
+            # account cannot log in): not a change of this release.
+            print(f'   · v2 {uid} {row["username"]}: next lesson closed before this release too')
+        else:
+            problems += 1
+            print(f'   ! v2 {uid} {row["username"]}: next lesson is not accessible')
     if not row['next_lesson'] and not row['coming_soon'] and not row['blocking_module']:
         print(f'   · v2 {uid} {row["username"]}: route finished (graduate if it has history)')
     return problems
