@@ -383,12 +383,22 @@ def learner_route_by_id(user_id: int, db: Any = None):
 
     Reads the edition inside the statement, so it costs no extra round trip.
     """
-    from sqlalchemy import and_, exists, select
+    from sqlalchemy import and_, exists
     from sqlalchemy.orm import aliased
 
-    edition = func.coalesce(
-        select(User.curriculum_version).where(User.id == user_id).scalar_subquery(), LEARNER_V2,
+    from app.utils.db import db as app_db
+
+    # Same rule as learner_version_of: a stored 1 counts only for an account
+    # created before the v2 launch or assigned by an admin, so the SQL readers
+    # (level progress, certificates, ...) agree with routing for accounts a
+    # previous release wrote as 1 during a rolling deploy.
+    account = aliased(User)
+    effective_v1 = exists().where(
+        account.id == user_id, account.curriculum_version == LEARNER_V1,
+        or_(account.curriculum_assignment_reason == User.CURRICULUM_ASSIGNMENT_REASON_ADMIN,
+            account.created_at.is_(None), account.created_at < _launch_cutoff(app_db)),
     )
+    edition = case((effective_v1, LEARNER_V1), else_=LEARNER_V2)
     legacy = aliased(Module)
     legacy_level = exists().where(
         legacy.level_id == Module.level_id, legacy.curriculum_version == 1,

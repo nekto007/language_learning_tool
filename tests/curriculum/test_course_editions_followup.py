@@ -341,3 +341,40 @@ def test_learner_moved_to_v2_keeps_review_of_a_retired_v1_module(app, course):
         login_user(stranger)
         assert not check_lesson_access(done.id)
         logout_user()
+
+
+def test_sql_edition_helper_applies_the_launch_cutoff(course):
+    from app.achievements.certificates import get_completed_levels
+    from app.curriculum import learner_version
+    from app.curriculum.models import Lessons
+    from app.curriculum.progression import learner_route_by_id
+    from app.daily_plan.linear.progression import get_user_level_progress
+    from tests.conftest import LEGACY_V2_LAUNCH
+
+    levels, mods = course
+    late = _learner(1)  # a previous release wrote 1 for an account created after the launch
+    manual = _learner(1, curriculum_assignment_reason='admin')
+    _complete(late, *mods['A0v2'], *mods['A1v1'])
+    original = learner_version.DEFAULT_V2_LAUNCH
+    learner_version.DEFAULT_V2_LAUNCH = LEGACY_V2_LAUNCH
+    try:
+        clear_request_cache()
+
+        def editions(user):
+            return {version for (version,) in db.session.query(Module.curriculum_version).join(CEFRLevel)
+                    .filter(learner_route_by_id(user.id, db), CEFRLevel.code == 'A1').distinct()}
+
+        assert editions(late) == {2}
+        assert editions(manual) == {1}
+        assert learner_version_of(late) == 2
+        # v1 A1 is done, but the account follows v2: only A0 is complete.
+        assert {row['code'] for row in get_completed_levels(late.id, db)} == {'A0'}
+        a1_v2 = db.session.query(Lessons).filter(
+            Lessons.module_id.in_([module.id for module in mods['A1v2']])).count()
+        progress = get_user_level_progress(late.id, db)
+        assert progress.level in {'A0', 'A1'}
+        if progress.level == 'A1':
+            assert progress.lessons_remaining_in_level == a1_v2
+    finally:
+        learner_version.DEFAULT_V2_LAUNCH = original
+        clear_request_cache()
