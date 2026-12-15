@@ -168,13 +168,17 @@ def api_get_module_lessons(module_id):
         # Another edition is visible only through the learner's own history (D40):
         # only lessons with their own progress open; the rest would 404.
         history_only = not current_user.is_admin and not floor.on_route(module)
+        # A retired (unpublished) v1 module opens only the lessons the learner finished (3.6).
+        retired = not current_user.is_admin and not module.is_published
 
         result = []
         for i, lesson in enumerate(lessons):
             progress = progress_by_lesson.get(lesson.id)
 
             # Inline access check using pre-loaded data
-            if current_user.is_admin or placed_past_module:
+            if retired:
+                accessible = progress is not None and progress.status == 'completed'
+            elif current_user.is_admin or placed_past_module:
                 accessible = True
             elif history_only:
                 accessible = progress is not None

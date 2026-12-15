@@ -378,3 +378,36 @@ def test_sql_edition_helper_applies_the_launch_cutoff(course):
     finally:
         learner_version.DEFAULT_V2_LAUNCH = original
         clear_request_cache()
+
+
+def test_retired_v1_module_advertises_only_finished_lessons(app, course):
+    from app.curriculum.learner_version import apply_inactive_switch, inactive_switch
+    from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
+
+    levels, mods = course
+    module = mods['A1v1'][0]
+    done, started = module.lessons[0], module.lessons[1]
+    user = _learner(1, level='A1')
+    _idle(user, module)
+    long_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=45)
+    db.session.add(LessonProgress(user_id=user.id, lesson_id=started.id, status='in_progress',
+                                  started_at=long_ago, last_activity=long_ago))
+    _publish(*mods['A1v2'])
+    apply_inactive_switch(user, inactive_switch(user, db.session), db.session, source='return')
+    _retire_v1(*mods['A1v1'])
+    db.session.commit()
+
+    client = _login(app, user)
+    rows = {row['id']: row['is_accessible'] for row in
+            client.get(f'/curriculum/api/module/{module.id}/lessons').json['lessons']}
+    assert rows[done.id] is True and rows[started.id] is False and rows[module.lessons[2].id] is False
+
+    clear_request_cache()
+    statuses = {item['lesson'].id: item['status']
+                for level in CurriculumCacheService.get_levels_with_progress(user.id)
+                for row in level['modules'] if row['module'].id == module.id for item in row['lessons']}
+    assert statuses == {done.id: 'completed', started.id: 'locked', module.lessons[2].id: 'locked'}
+    with app.test_request_context():
+        login_user(user)
+        assert check_lesson_access(done.id) and not check_lesson_access(started.id)
+        logout_user()

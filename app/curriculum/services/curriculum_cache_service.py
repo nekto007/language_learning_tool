@@ -88,13 +88,18 @@ class CurriculumCacheService:
                     # Another edition is visible only through own history (D40):
                     # lessons without the learner's own progress stay locked.
                     history_only = route is not None and not route.floor.on_route(module)
+                    # A retired (unpublished) v1 module opens only finished lessons (3.6).
+                    retired = not admin and not module.is_published
                     # Prepare lessons data with status
                     lessons_data = []
                     for lesson in sorted(module.lessons, key=lambda row: (row.number, row.id)):
                         progress = progress_map.get(lesson.id)
                         lesson_status = 'locked'  # default
 
-                        if progress:
+                        if retired:
+                            completed = progress is not None and progress.status == 'completed'
+                            lesson_status = 'completed' if completed else 'locked'
+                        elif progress:
                             if progress.status == 'completed':
                                 lesson_status = 'completed'
                             elif progress.status == 'in_progress':
@@ -117,7 +122,8 @@ class CurriculumCacheService:
                         })
 
                     module_progress_percent = round((module_completed / module_total * 100) if module_total > 0 else 0)
-                    is_module_available = admin or (route.allows(module) if history_only else not route.blockers(module))
+                    is_module_available = admin or (
+                        route.allows(module) if history_only or retired else not route.blockers(module))
                     if is_module_available and route and modules_data and module.number > 1:
                         previous = modules_data[-1]
                         prev_module = previous['module']
