@@ -411,3 +411,22 @@ def test_retired_v1_module_advertises_only_finished_lessons(app, course):
         login_user(user)
         assert check_lesson_access(done.id) and not check_lesson_access(started.id)
         logout_user()
+
+
+def test_first_page_after_return_already_shows_the_v2_restart(app, course):
+    levels, mods = course
+    user = _learner(1, level='A1')
+    _idle(user, mods['A1v1'][0])
+    _publish(*mods['A1v2'])
+    db.session.commit()
+    clear_request_cache()
+
+    page = _login(app, user).get('/learn/a1/')
+    assert page.status_code == 200
+    text = page.get_data(as_text=True)
+    assert user.curriculum_version == 2
+    assert mods['A1v2'][0].title in text and mods['A1v2'][1].title in text
+    assert mods['A1v1'][1].title not in text  # no history there: not shown after the restart
+    assert mods['A1v2'][0].lessons[0].title in text
+    clear_request_cache()
+    assert find_next_lesson_state(user.id, db) == (mods['A1v2'][0].lessons[0], None)

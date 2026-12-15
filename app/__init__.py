@@ -498,6 +498,28 @@ def create_app(config_class=Config):
     app.before_request(deletion_access_guard)
 
     @app.before_request
+    def restart_idle_v1_learner():
+        """D42 at the start of the request, before any page reads the catalogue.
+
+        user_course_floor keeps the same idempotent call as a safety net.
+        """
+        from flask import request
+        from flask_login import current_user
+
+        if request.endpoint in (None, 'static', 'health') or request.path.startswith('/static/'):
+            return None
+        try:
+            if (not current_user.is_authenticated or getattr(current_user, 'is_admin', False)
+                    or getattr(current_user, 'curriculum_version', None) != 1):
+                return None
+            from app.curriculum.learner_version import switch_on_return
+            switch_on_return(current_user._get_current_object(), db)
+        except Exception:
+            db.session.rollback()
+            logger.exception('D42 return check failed')
+        return None
+
+    @app.before_request
     def update_last_active():
         """Update user's last_login every 12 hours on activity"""
         from datetime import UTC, datetime, timedelta
