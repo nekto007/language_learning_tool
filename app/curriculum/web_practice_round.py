@@ -160,25 +160,31 @@ def _quiz_initial_state(lesson_id: int, sealed: dict, questions: list[dict],
     return state
 
 
-def attach_round(value: dict, lesson_id: int) -> None:
+def attach_round(value: dict, lesson_id: int, *, resume: bool = False) -> None:
     """Opt in only the current web renderer. Earlier documents remain valid."""
     lesson = value['lesson']
     if not lesson.get('immediate_feedback') or not lesson.get('questions') or lesson.get('quiz_phase') != 'first':
+        if resume:
+            raise NativeLessonError('lesson_changed', 409)
         return
     sealed = _signer().loads(lesson['session_token'])
     if not sealed.get('web_course') and guard_session_plan(lesson_id, sealed) == 'challenge':
+        if resume:
+            raise NativeLessonError('lesson_changed', 409)
         return
-    requested = request.args.get('round')
-    retry = not sealed.get('correction_attempt') and (
+    requested = sealed['nonce'] if resume else request.args.get('round')
+    retry = not resume and not sealed.get('correction_attempt') and (
         request.args.get('retry') == 'true' or request.args.get('reset') == 'true'
     )
     audio_blank = lesson['type'] == 'audio_fill_blank'
     retryable = lesson.get('quiz_family') or audio_blank
-    retry_started = (not sealed.get('correction_attempt') and request.args.get('resume_retry') == '1'
+    retry_started = (not resume and not sealed.get('correction_attempt') and request.args.get('resume_retry') == '1'
                      and bool(requested) and retryable)
     row = _find_round(requested, lesson_id) if requested and len(requested) == 32 else None
     if row and (row.revision != sealed['revision'] or row.web_course != bool(sealed.get('web_course'))
                 or (not row.completed and row.progress_version != sealed['version'])):
+        if resume:
+            raise NativeLessonError('lesson_changed', 409)
         row = None
     if row and row.completed:
         if retry:
@@ -187,7 +193,11 @@ def attach_round(value: dict, lesson_id: int) -> None:
             user_id=current_user.id, lesson_id=lesson_id, status='completed',
         ).first():
             row = None
-    row = row or _active_round(lesson_id, sealed)
+    if row is None:
+        active = _active_round(lesson_id, sealed)
+        if resume and active is not None:
+            raise NativeLessonError('lesson_changed', 409)
+        row = active
     if row is None and not requested and not retry:
         progress = LessonProgress.query.filter_by(
             user_id=current_user.id, lesson_id=lesson_id, status='completed',
@@ -204,7 +214,10 @@ def attach_round(value: dict, lesson_id: int) -> None:
         state = row.state
     elif retryable:
         progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).first()
-        state = _quiz_initial_state(lesson_id, sealed, lesson['questions'], progress, retry=retry or retry_started)
+        state = _quiz_initial_state(
+            lesson_id, sealed, lesson['questions'], progress,
+            retry=sealed.get('quiz_retry', False) if resume else retry or retry_started,
+        )
     else:
         state = _initial([q['id'] for q in lesson['questions']])
     sealed.update(web_round=FLOW, nonce=round_id)
@@ -218,13 +231,14 @@ def attach_round(value: dict, lesson_id: int) -> None:
                 sealed['translation_dispute'] = True
     if lesson['type'] in TRANSLATION_TYPES and request.args.get('translation_help') == '1':
         sealed['translation_help'] = True
-    if retryable:
+    if retryable and not resume:
         sealed['quiz_retry'] = bool(retry or retry_started)
     if row:
         sealed['started_at'] = state['started_at']
     if row and row.completed:
         sealed['version'] = row.progress_version
-    lesson['session_token'] = _signer().dumps(sealed)
+    if not resume:
+        lesson['session_token'] = _signer().dumps(sealed)
     dictation = sealed['lesson_type'] == 'dictation'
     lesson['web_round'] = (
         _saved_round_view(row, dictation=dictation, audio_blank=audio_blank)

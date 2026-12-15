@@ -308,19 +308,25 @@ def add_exam_document(lesson: Lessons, payload: dict, questions: list[dict]) -> 
 
 def _pin_edition(lesson: Lessons, sealed: dict) -> dict:
     from app.api.native_content import NATIVE_PROJECTION_VERSION
-    from app.api.native_lessons import _content, lesson_revision, project_course_document, project_questions
+    from app.api.native_lessons import (
+        PROFILE_LOCALE_MODE, _content, lesson_revision, project_course_document, project_questions,
+    )
     from app.curriculum.answer_disputes import _question_evidence, _question_revision
     from app.curriculum.answer_keys import keyed_content
 
+    profile = sealed.get('native_locale_mode') == PROFILE_LOCALE_MODE
+    changed = 'lesson_changed' if profile else 'edition_unavailable'
     content = _content(lesson)
     if sealed.get('revision') != lesson_revision(lesson, content) or sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
-        raise NativeLessonError('edition_unavailable', 409)
+        raise NativeLessonError(changed, 409)
     questions = project_questions(lesson)
     rows = authored_rows(lesson, keyed_content(lesson, content))
     payload = project_course_document(lesson, questions, content)
+    if profile:
+        payload.update(native_locale_mode=PROFILE_LOCALE_MODE, explanation_locale=sealed['explanation_locale'])
     add_exam_document(lesson, payload, questions)
     if sealed.get('draft_revision', payload['exam']['draft_revision']) != payload['exam']['draft_revision']:
-        raise NativeLessonError('edition_unavailable', 409)
+        raise NativeLessonError(changed, 409)
     web_questions = [question.copy() for question in payload['questions']]
     web_translation_instructions(lesson, web_questions, rows=rows)
     revisions = {}
@@ -382,10 +388,13 @@ def _edition_claims(lesson_id: int, body: object, *, start: bool) -> dict:
 
 
 def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) -> Response | tuple[Response, int]:
-    from app.api.native_lessons import _signer, _version, guard_session_plan, session_lesson_and_progress
+    from app.api.native_lessons import (
+        PROFILE_LOCALE_MODE, _signer, _version, guard_session_plan, session_lesson_and_progress,
+    )
     from app.auth.models import User
 
     sealed = _edition_claims(lesson_id, body, start=start)
+    changed = 'lesson_changed' if sealed.get('native_locale_mode') == PROFILE_LOCALE_MODE else 'edition_unavailable'
     if start:
         db.session.query(User.id).filter_by(id=current_user.id).with_for_update().one()
     receipt = _receipt_query(current_user.id, lesson_id).filter(FinalExamReceipt.id == sealed['nonce']).one_or_none()
@@ -404,7 +413,7 @@ def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) ->
         return jsonify(success=False, error='attempts_exhausted', **limits), 429
     edition = _get_edition(lesson_id, sealed)
     if sealed.get('version') != _version(progress):
-        raise NativeLessonError('edition_unavailable', 409)
+        raise NativeLessonError(changed, 409)
     if edition is None and start and not sealed.pop('start_expired', False):
         if sealed.get('edition'):
             raise NativeLessonError('edition_unavailable', 409)
@@ -413,7 +422,7 @@ def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) ->
         challenge = lesson._native_challenge
         lesson = pinned_lesson(lesson, sealed)
         if lesson is None:
-            raise NativeLessonError('edition_unavailable', 409)
+            raise NativeLessonError(changed, 409)
         lesson._native_challenge = challenge
         now = datetime.now(UTC)
         FinalExamSession.query.filter(

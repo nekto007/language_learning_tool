@@ -363,3 +363,36 @@ def test_migration_keeps_existing_pending_requests_and_completion_mail(tmp_path)
             assert connection.exec_driver_sql("SELECT id FROM account_deletion_requests").scalar() == "legacy"
             assert connection.exec_driver_sql("SELECT id FROM users").scalar() == 1
     engine.dispose()
+
+
+def test_native_deletion_start_pins_mail_language_without_request(native_app, monkeypatch) -> None:
+    from app.auth import mobile_mail
+    from app.auth.account_deletion import AccountDeletionRequest
+    from app.auth.mobile_models import MobileAuthChallenge, MobileAuthThrottle
+    from app.utils.db import db
+    from app.utils.email_utils import MailSubmission
+
+    client = native_app.test_client()
+    user, headers = original.learner(native_app)
+    sent = []
+
+    def send(subject, to_email, context, **kwargs):
+        if to_email == user.email:
+            sent.append((subject, context['mail_locale'], context['code_intro']))
+        return MailSubmission(True, kwargs.get('message_id'))
+
+    monkeypatch.setattr(mobile_mail.email_sender, 'submit_email', send)
+    first = client.post(PREFIX + '/start', headers=headers, json={'ui_locale': 'fr-FR'})
+    assert first.status_code == 200, first.json
+    row = db.session.get(MobileAuthChallenge, first.json['challenge_id'])
+    assert row.payload['ui_locale'] == 'fr-FR'
+    refused = client.post(PREFIX + '/start', headers=headers, json={'ui_locale': 'fr'})
+    assert refused.status_code == 400 and row.used_at is None
+    MobileAuthThrottle.query.delete()
+    db.session.commit()
+    second = client.post(PREFIX + '/start', headers=headers, json={'ui_locale': 'es-419'})
+    assert second.status_code == 200, second.json
+    assert db.session.get(MobileAuthChallenge, row.id).used_at is not None
+    mobile_mail.process_auth_mail(batch_size=100, maintenance=False)
+    assert sent == [('Tu código de LLT English', 'es-419', 'Código para confirmar tu solicitud de eliminación de cuenta:')]
+    assert AccountDeletionRequest.query.filter_by(user_id=user.id).count() == 0

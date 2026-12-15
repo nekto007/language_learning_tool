@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, request, current_app
 from flask_login import current_user
 from app import csrf, limiter
 from app.api.decorators import api_bearer_required
-from app.api.native_lessons import NativeLessonError, native_error, private_response
+from app.api.native_lessons import PROFILE_LOCALE_CAPABILITY, NativeLessonError, native_error, private_response
 from app.utils.db import db
 from app.utils.rate_limit_helpers import get_authenticated_user_key
 
@@ -20,9 +20,12 @@ def _body(keys):
 
 
 def _study_settings():
+    from app.api.native_srs import STRICT_VOCAB_CAPABILITY
     from app.curriculum.explanation_settings import locale_choices
 
+    strict = getattr(current_user, 'strict_course_locale', False) is True
     return jsonify(success=True, explanation_locale=current_user.explanation_locale,
+                   strict_course_locale=strict, capabilities=[PROFILE_LOCALE_CAPABILITY, STRICT_VOCAB_CAPABILITY],
                    explanation_locales=[{'code': code, 'name': name} for code, name in locale_choices(current_user)])
 
 

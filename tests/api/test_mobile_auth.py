@@ -924,3 +924,85 @@ def test_retry_deadline_is_explicit_and_invalid_unicode_does_not_create_a_challe
     assert response.status_code == 429
     assert 1 <= response.json["retry_after"] <= 60
     assert int(response.headers["Retry-After"]) == response.json["retry_after"]
+
+
+def test_a0_email_and_new_social_signup_require_published_starter(native_app) -> None:
+    from app.api.mobile_auth import make_challenge
+    from app.auth.models import User
+    from app.curriculum.models import CEFRLevel, Lessons, Module
+    from app.utils.db import db
+
+    client = native_app.test_client()
+    assert "A0" not in client.get(PREFIX + "/config").json["registration_levels"]
+    level = CEFRLevel(code="A0", name="Pre-A1", order=-1)
+    module = Module(level=level, number=1, title="Starter", curriculum_version=2, publication_status="published")
+    module.lessons.append(Lessons(number=1, order=1, title="Greetings", type="vocabulary", content={"vocabulary": [
+        {"english": "hello", "russian": "привет"},
+    ]}))
+    db.session.add(module)
+    db.session.commit()
+    assert client.get(PREFIX + "/config").json["registration_levels"][0] == "A0"
+    challenge, original = start(client, level="A0")
+    identifier = challenge["challenge_id"]
+    request = {"challenge_id": identifier, "code": code(identifier)}
+    module.publication_status = "draft"
+    db.session.commit()
+    blocked = client.post(PREFIX + "/register/verify", json=request)
+    assert blocked.status_code == 400 and blocked.json["error"] == "invalid_level"
+    assert User.query.filter_by(email=original["email"]).first() is None
+    module.publication_status = "published"
+    db.session.commit()
+    verified = client.post(PREFIX + "/register/verify", json=request)
+    assert verified.status_code == 200, verified.json
+    assert db.session.get(User, verified.json["user"]["id"]).onboarding_level == "A0"
+    for provider in ("apple", "google"):
+        ticket = make_challenge(
+            "social_join", email=address(), payload={"provider": provider, "subject": uuid4().hex},
+        )
+        db.session.commit()
+        joined = client.post(PREFIX + "/social/profile", json={
+            "ticket": ticket.id, "level": "A0", "terms_accepted": True, "username": "starter" + uuid4().hex[:8],
+        })
+        assert joined.status_code == 200, joined.json
+        user = db.session.get(User, joined.json["user"]["id"])
+        assert user.onboarding_level == "A0" and user.id != verified.json["user"]["id"]
+    module.publication_status = "draft"
+    db.session.commit()
+
+
+def test_localized_auth_mail_uses_explicit_language_and_keeps_reset_neutral(native_app, monkeypatch) -> None:
+    import re
+    from app.utils.email_utils import canonical_external_url
+    from app.auth import mobile_mail
+    from app.auth.mobile_models import MobileAuthChallenge, MobileAuthMail
+    from app.utils.email_utils import MailSubmission
+
+    client = native_app.test_client()
+    owner, _ = learner(native_app)
+    from app.utils.db import db
+
+    owner.email = address()
+    db.session.commit()
+    seen = []
+
+    def submit_email(subject, template_name, context, **options):
+        if options['to_email'] == owner.email:
+            seen.append((subject, template_name, context))
+        return MailSubmission(True, options.get('message_id'))
+
+    monkeypatch.setattr(mobile_mail.email_sender, 'submit_email', submit_email)
+    known = client.post(PREFIX + '/password/start', json={'email': owner.email, 'ui_locale': 'pt-PT'})
+    unknown = client.post(PREFIX + '/password/start', json={'email': address(), 'ui_locale': 'fr-FR'})
+    assert known.status_code == unknown.status_code == 200
+    assert set(known.json) == set(unknown.json)
+    assert MobileAuthMail.query.filter_by(challenge_id=unknown.json['challenge_id']).count() == 0
+    assert MobileAuthChallenge.query.get(known.json['challenge_id']).payload['ui_locale'] == 'pt-PT'
+    mobile_mail.process_auth_mail(batch_size=100, maintenance=False)
+    assert len(seen) == 1
+    subject, template, context = seen[0]
+    render_context = {'email_url': canonical_external_url, **context}
+    html = native_app.jinja_env.get_template(f'emails/{template}.html').render(**render_context)
+    text = native_app.jinja_env.get_template(f'emails/{template}.txt').render(**render_context)
+    assert subject == 'O seu código do LLT English'
+    assert 'palavra-passe' in html and 'palavra-passe' in text and 'lang="pt-PT"' in html
+    assert not re.search('[А-Яа-яЁё]', subject + html + text)

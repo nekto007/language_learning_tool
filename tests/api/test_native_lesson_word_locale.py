@@ -295,3 +295,44 @@ def test_practice_coverage_survives_publishing_another_cards_translation(native_
     assert next_round.status_code == 200, next_round.json
     state = NativeSRSState.query.filter_by(user_id=test_user.id).one().state
     assert [card['front'] for card in state['queue'] if card['practice_only']] == ['foxtrot']
+
+
+def test_strict_course_cards_keep_language_and_do_not_reduce_required_roster(
+    native_lesson, db_session, test_user,
+) -> None:
+    from app.api.native_srs import STRICT_VOCAB_CAPABILITY
+
+    lesson, client, headers = native_lesson
+    test_user.is_admin = True
+    test_user.onboarding_completed = True
+    test_user.strict_course_locale = True
+    first = CollectionWords(english_word='account', russian_word='учётная запись',
+                            sentences='[{"en":"My account is active.","ru":"Моя учётная запись активна."}]')
+    other = CollectionWords(english_word='loan', russian_word='заём')
+    db_session.add_all([first, other])
+    db_session.flush()
+    lesson.content = {'cards': [{'word_id': first.id}, {'word_id': other.id}]}
+    _publish_french_lesson(lesson, db_session)
+    db_session.add(WordTranslation(word_id=first.id, locale='fr-FR', status='published', translation='compte'))
+    db_session.commit()
+    path = f'/api/native/lessons/{lesson.id}/cards/session?card_locale=profile'
+    assert _start(lesson, client, headers, localized=True).json['error'] == 'native_vocab_upgrade_required'
+    body = {'request_id': str(uuid4()), 'capabilities': [STRICT_VOCAB_CAPABILITY]}
+    missing = client.post(path, headers=headers, json=body)
+    assert missing.status_code == 404 and missing.json['error'] == 'lesson_locale_unavailable'
+    assert StudySession.query.filter_by(user_id=test_user.id).count() == 0
+    assert UserWord.query.filter_by(user_id=test_user.id).count() == 0
+    db_session.add(WordTranslation(word_id=other.id, locale='fr-FR', status='published', translation='prêt'))
+    db_session.commit()
+    started = client.post(path, headers=headers, json=body)
+    assert started.status_code == 200 and started.json['native_vocab_mode'] == 'strict_v1', started.json
+    card = started.json['card']
+    assert (card['front'], card['back']) == ('account', 'compte')
+    assert card['examples'] == 'My account is active.'
+    assert card['example_pairs'] == [{'english': 'My account is active.', 'translation': None,
+                                      'translation_locale': None}]
+    test_user.explanation_locale = 'ru'
+    db_session.commit()
+    resumed = client.post(path, headers=headers, json=body)
+    assert resumed.status_code == 200 and resumed.json['card'] == card
+    assert _grade(lesson, client, headers, resumed.json).status_code == 200

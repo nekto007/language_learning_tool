@@ -23,6 +23,7 @@ from app.api.mobile_auth import (
     proof,
     response_for,
     create_user,
+    registration_presentation,
     username,
     email_address,
 )
@@ -417,14 +418,12 @@ def social_exchange():
 @csrf.exempt
 @limiter.limit("20 per hour")
 def social_profile():
-    data = body(["ticket", "username", "level", "terms_accepted"])
+    data = body(["ticket", "username", "level", "terms_accepted", "explanation_locale"])
     row = proof(data.get("ticket"), "social_join")
     name = username(data.get("username"))
-    level = data.get("level", "A1")
-    if level not in ["A1", "A2", "B1", "B2", "C1"]:
-        raise AuthProblem("invalid_level", "Выберите уровень английского.")
     if data.get("terms_accepted") is not True:
         raise AuthProblem("consent_required", "Прими политику конфиденциальности.")
+    level, explanation_locale = registration_presentation(data)
     temporary = User()
     temporary.set_password(secrets.token_urlsafe(64))
     identity = row.payload
@@ -438,6 +437,7 @@ def social_profile():
                 "method": identity["provider"],
             },
             level,
+            explanation_locale=explanation_locale,
         )
         _attach(user, identity)
         row.used_at = utcnow()

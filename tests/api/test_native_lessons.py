@@ -314,3 +314,248 @@ def test_oversized_theory_is_rejected_without_silent_truncation(native_context):
     response = c.client.get('/api/native/lessons/42', headers=c.headers)
     assert response.status_code == 422
     assert not c.writes
+
+
+def test_starter_pronunciation_optin_media_and_feedback(app, db_session, test_user, monkeypatch, tmp_path) -> None:
+    import json
+    from itsdangerous import TimestampSigner
+    from app.api.native_lessons import COURSE_SESSION_SECONDS, _pronunciation_audio_signer, _signer
+    from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+    from app.utils.jwt_auth import create_tokens_for_user
+
+    level = CEFRLevel(code='A0', name='Pre-A1', order=-1)
+    module = Module(level=level, number=1, title='Starter', curriculum_version=2, publication_status='published')
+    files = {name: f'/static/audio/{name}.mp3' for name in ('hello', 'hi', 'reveals_the_answer')}
+    audio = tmp_path / 'audio'
+    audio.mkdir()
+    for name in files:
+        (audio / f'{name}.mp3').write_bytes(bytes(range(128)))
+    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
+    lesson = Lessons(module=module, number=2, order=2, title='Sounds', type='pronunciation', content={
+        'external_key': 'curriculum:v2:A0:01:pronunciation',
+        'items': [{'word': name, 'audio_url': files[name]} for name in ('hello', 'hi')]
+                 + [{'word': f'Word {n}'} for n in range(3)],
+        'exercises': [
+            {'type': 'multiple_choice', 'question': 'Which letter?', 'options': ['H', 'N'],
+             'correct': 'H', 'explanation': 'Hidden explanation.'},
+            {'type': 'multiple_choice', 'question': 'Which sound?', 'options': ['/n/', '/h/'],
+             'correct': '/n/', 'audio_url': files['reveals_the_answer']},
+            {'type': 'matching', 'question': 'Upper and lower case', 'pairs': [
+                {'left': label, 'right': label.lower()} for label in 'AEHIMNOSTY'
+            ]},
+            {'type': 'multiple_choice', 'question': 'Which keyboard?', 'options': ['RU', 'EN'], 'correct': 'EN'},
+        ],
+    })
+    db_session.add(module)
+    db_session.flush()
+    monkeypatch.setattr('app.api.native_lessons._guard_plan', lambda *_: 'curriculum')
+    monkeypatch.setattr('app.curriculum.security.check_lesson_access', lambda *_: True)
+    client = app.test_client()
+    headers = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
+    path = f'/api/native/lessons/{lesson.id}'
+    legacy = client.get(path, headers=headers).json['lesson']
+    assert len(legacy['questions']) == 5 and not legacy['immediate_feedback']
+    result = client.get(path + '?pronunciation_flow=exercises_v1', headers=headers)
+    assert result.status_code == 200, result.json
+    document = result.json['lesson']
+    questions = document['questions']
+    assert document['immediate_feedback'] and document['pronunciation_flow'] == 'exercises_v1'
+    assert [q['input'] for q in questions] == ['speech'] * 5 + ['choice', 'choice', 'match', 'choice']
+    assert 'Hidden explanation.' not in json.dumps(document)
+    assert 'reveals_the_answer' not in json.dumps(document)
+    assert _signer().loads(document['session_token'])['pronunciation_flow'] == 'exercises_v1'
+    assert 'correct' not in str(_signer().loads(document['session_token']))
+
+    clips = [item['audio_url'] for item in questions[5]['audio_clips']] + [questions[6]['audio_url']]
+    assert len(set(clips)) == 3
+    for url in clips:
+        head = client.head(url)
+        assert head.status_code == 200 and head.data == b'' and 'Content-Disposition' not in head.headers
+        audio_response = client.get(url, headers={'Range': 'bytes=12-49'})
+        assert audio_response.status_code == 206 and audio_response.data == bytes(range(12, 50))
+        assert audio_response.headers['Cache-Control'] == 'private, no-store'
+    wrong_lesson = clips[0].replace(path, f'/api/native/lessons/{lesson.id + 100}')
+    assert client.get(wrong_lesson).status_code == 404
+    assert client.get(clips[0].replace('/0/0/', '/0/1/')).status_code == 404
+    media_token = clips[0].rsplit('/', 1)[1]
+    signer = _pronunciation_audio_signer()
+    verified = signer.loads(media_token)
+    assert len(verified) == 4 and verified[0] == lesson.id and verified[2:] == [0, 0]
+    assert not any(name in str(verified) for name in files)
+    with monkeypatch.context() as clock:
+        original = TimestampSigner.get_timestamp
+        clock.setattr(TimestampSigner, 'get_timestamp', lambda self: original(self) - COURSE_SESSION_SECONDS - 1)
+        expired = signer.dumps(verified)
+    assert client.get(clips[0].replace(media_token, expired)).status_code == 404
+    content = deepcopy(lesson.content)
+    lesson.content = {**content, 'instruction': 'Updated content.'}
+    db_session.flush()
+    assert client.get(clips[0]).status_code == 404
+    lesson.content = content
+    db_session.flush()
+
+    token = document['session_token']
+    choice, listening, match, keyboard = questions[5:]
+    option = lambda q, label: next(row['value'] for row in q['options'] if row['label'] == label)
+    wrong = {'session_token': token, 'question_id': choice['id'], 'answer': option(choice, 'N')}
+    feedback = client.post(path + '/check', headers=headers, json=wrong)
+    assert feedback.status_code == 200 and feedback.json['feedback']['expected'] == 'H'
+    assert feedback.json['feedback']['explanation'] == 'Hidden explanation.'
+    assert not feedback.json['feedback']['correct']
+    assert LessonProgress.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).count() == 0
+    assert client.post(path + '/check', headers=headers, json={**wrong, 'question_id': match['id'],
+                                                               'answer': '{}'}).status_code == 400
+    assert {row['value'] for row in match['left_options']}.isdisjoint(row['value'] for row in match['options'])
+    answers = {q['id']: '{"self_assessed":true}' for q in questions[:5]}
+    answers |= {
+        choice['id']: wrong['answer'],
+        listening['id']: option(listening, '/n/'),
+        match['id']: json.dumps({row['value']: option(match, row['label'].lower()) for row in match['left_options']}),
+        keyboard['id']: option(keyboard, 'EN'),
+    }
+    body = {'session_token': token, 'answers': answers}
+    submitted = client.post(path + '/submit', headers=headers, json=body)
+    assert submitted.status_code == 200, submitted.json
+    assert submitted.json['completed'] and submitted.json['total_count'] == 9
+    assert submitted.json['feedback'][7]['correct']
+    assert client.post(path + '/submit', headers=headers, json=body).json == submitted.json
+
+
+def publish_profile_translation(lesson, database, locale: str, title: str) -> None:
+    from app.curriculum.content_fields import read_authored_lesson
+    from app.curriculum.localizations import lesson_document, set_source_bindings, source_rows, translations_match
+    from app.curriculum.models import ExplanationLocale, LessonLocalization
+    from scripts.add_curriculum_v2_keys import add_keys
+
+    if database.get(ExplanationLocale, 'ru') is None:
+        database.add(ExplanationLocale(code='ru', name='Русский', enabled=True))
+        database.flush()
+    if database.get(ExplanationLocale, locale) is None:
+        database.add(ExplanationLocale(code=locale, name=locale, enabled=True,
+                                       fallback_locale='ru' if locale == 'en' else None))
+        database.flush()
+    if not lesson.source_revision:
+        document = {'type': lesson.type, **deepcopy(lesson_document(lesson))}
+        add_keys(document)
+        authored = read_authored_lesson(document)
+        lesson.content = authored.content
+        set_source_bindings(lesson, authored)
+    translations = {}
+    rows = source_rows(lesson)
+    for row in rows:
+        value = title if row['field'] == 'lesson.title' else row['source']
+        translations.setdefault(row['key'], {})[row['field']] = value
+    assert translations_match(rows, translations, complete=True)
+    database.add(LessonLocalization(lesson_id=lesson.id, locale=locale, status='published',
+                                    source_revision=lesson.source_revision, translations=translations))
+
+
+@pytest.fixture
+def profile_lesson(app, db_session, test_user):
+    from app.curriculum.models import CEFRLevel, Lessons, Module
+    from app.utils.jwt_auth import create_tokens_for_user
+
+    level = CEFRLevel(code='A1', name='A1', order=10)
+    module = Module(level=level, number=1, title='Profile QA', curriculum_version=2, publication_status='published')
+    lesson = Lessons(module=module, number=1, order=1, type='translation_quiz',
+                     title='Русский оригинал', description='Практика', content={'questions': [
+                         {'type': 'multiple_choice', 'question': 'I ___ here.', 'options': ['am', 'is'], 'correct': 0},
+                         {'type': 'multiple_choice', 'question': 'She ___ here.', 'options': ['are', 'is'], 'correct': 1},
+                     ]})
+    db_session.add(lesson)
+    db_session.flush()
+    test_user.onboarding_completed = True
+    test_user.onboarding_level = 'A1'
+    test_user.course_entry_module_id = module.id
+    test_user.course_entry_is_pin = True
+    db_session.flush()
+    headers = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
+    return app.test_client(), headers, lesson
+
+
+@pytest.mark.parametrize('locale,title', [('fr-FR', 'Version française'), ('en', 'English version')])
+def test_profile_lesson_resumes_exact_signed_revision_and_does_not_change_legacy(
+    profile_lesson, db_session, test_user, second_user, locale: str, title: str,
+) -> None:
+    from app.api.native_lessons import _signer
+    from app.curriculum.models import LessonAttempt, LessonLocalization
+    from app.utils.jwt_auth import create_tokens_for_user
+
+    client, headers, lesson = profile_lesson
+    publish_profile_translation(lesson, db_session, locale, title)
+    test_user.explanation_locale = locale
+    db_session.flush()
+    endpoint = f'/api/native/lessons/{lesson.id}'
+    url = endpoint + '?lesson_locale=profile'
+    legacy = client.get(endpoint, headers=headers)
+    assert legacy.status_code == 200, legacy.json
+    assert legacy.json['lesson']['title'] == (title if locale == 'en' else 'Русский оригинал')
+    assert 'native_locale_mode' not in legacy.json['lesson']
+    assert 'native_locale_mode' not in _signer().loads(legacy.json['lesson']['session_token'])
+    if locale == 'en':
+        assert legacy.json['lesson']['explanation_locale'] == 'en'
+    response = client.get(url, headers=headers | {'Accept-Language': 'pt-PT'})
+    assert response.status_code == 200, response.json
+    opened = response.json['lesson']
+    assert (opened['native_locale_mode'], opened['explanation_locale'], opened['title']) == (
+        'profile_v1', locale, title,
+    )
+    assert all(not {'correct', 'answer', 'explanation'} & question.keys() for question in opened['questions'])
+    token = opened['session_token']
+    resume_headers = headers | {'X-LLT-Lesson-Session': token}
+    assert client.get(url, headers={'Authorization': 'Bearer ' + create_tokens_for_user(second_user)['access_token'],
+                                    'X-LLT-Lesson-Session': token}).status_code == 403
+    assert client.get(url, headers=headers | {'X-LLT-Lesson-Session': 'invalid'}).json['error'] == 'lesson_changed'
+    assert client.put('/api/native/settings', headers=headers, json={'explanation_locale': 'ru'}).status_code == 200
+    fresh = client.get(url, headers=headers).json['lesson']
+    assert (fresh['native_locale_mode'], fresh['explanation_locale'], fresh['title']) == (
+        'profile_v1', 'ru', 'Русский оригинал',
+    )
+    resumed = client.get(url, headers=resume_headers)
+    assert resumed.status_code == 200, resumed.json
+    restored = resumed.json['lesson']
+    for field in ('session_token', 'content_revision', 'native_locale_mode', 'explanation_locale', 'questions'):
+        assert restored[field] == opened[field]
+
+    question = opened['questions'][0]
+    feedback = client.post(endpoint + '/check', headers=headers,
+                           json={'session_token': token, 'question_id': question['id'], 'answer': '0'})
+    assert feedback.status_code == 200 and feedback.json['feedback']['correct'], feedback.json
+    translation = db_session.get(LessonLocalization, (lesson.id, locale))
+    translation.status = 'draft'
+    db_session.flush()
+    stale = client.get(url, headers=resume_headers)
+    assert stale.status_code == 409 and stale.json['error'] == 'lesson_changed'
+    assert LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).count() == 0
+    translation.status = 'published'
+    db_session.flush()
+    answers = {q['id']: str(i) for i, q in enumerate(opened['questions'])}
+    body = {'session_token': token, 'answers': answers}
+    receipt = client.post(endpoint + '/submit', headers=headers, json=body)
+    assert receipt.status_code == 200 and receipt.json['passed'], receipt.json
+    assert client.post(endpoint + '/submit', headers=headers, json=body).json == receipt.json
+    assert LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one().explanation_locale == locale
+
+
+def test_native_profile_uses_published_regional_projection(profile_lesson, db_session, test_user) -> None:
+    from app.curriculum.models import ExplanationLocale, LessonLocalization
+    from app.curriculum.localizations import source_rows
+
+    client, headers, lesson = profile_lesson
+    publish_profile_translation(lesson, db_session, 'pt-BR', 'Título brasileiro')
+    db_session.add(ExplanationLocale(code='pt-PT', name='Português', enabled=True, base_locale='pt-BR'))
+    db_session.flush()
+    title = next(row for row in source_rows(lesson) if row['field'] == 'lesson.title')
+    base = db_session.get(LessonLocalization, (lesson.id, 'pt-BR'))
+    db_session.add(LessonLocalization(
+        lesson_id=lesson.id, locale='pt-PT', status='published', base_locale='pt-BR',
+        base_translation_version=base.translation_version, source_revision=lesson.source_revision,
+        translations={title['key']: {title['field']: 'Título português'}},
+    ))
+    test_user.explanation_locale = 'pt-PT'
+    db_session.flush()
+    response = client.get(f'/api/native/lessons/{lesson.id}?lesson_locale=profile', headers=headers)
+    assert response.status_code == 200, response.json
+    assert (response.json['lesson']['explanation_locale'], response.json['lesson']['title']) == (
+        'pt-PT', 'Título português',
+    )

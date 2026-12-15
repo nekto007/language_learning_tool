@@ -16,6 +16,7 @@ from app.daily_plan.items.curriculum import _lesson_meets_passing
 from app.daily_plan.linear.models import QuizErrorLog
 from app.utils.db import db
 from tests.api.test_course_receipt_expiry import receipt, sign_in
+from tests.api.test_native_lessons import profile_lesson  # noqa: F401
 
 
 @pytest.fixture
@@ -599,3 +600,51 @@ def test_quiz_result_restores_without_browser_cursor_and_retry_can_start_fresh(w
     passed = send(web_round, before_check, 0, '0', '0').json['round']
     assert passed['result']['score'] == 100 and passed['result']['xp_awarded'] == 0
     assert document(web_round)['web_round'] == passed
+
+
+def test_native_profile_weighted_resume_keeps_exact_round_and_draft(
+    profile_lesson, db_session, test_user,
+) -> None:
+    from tests.api.test_native_lessons import publish_profile_translation
+
+    client, headers, lesson = profile_lesson
+    publish_profile_translation(lesson, db_session, 'fr-FR', 'Exercices')
+    test_user.explanation_locale = 'fr-FR'
+    db_session.flush()
+    endpoint = f'/api/native/lessons/{lesson.id}'
+    url = endpoint + '?lesson_locale=profile&quiz_flow=weighted_web_v1'
+    opened = client.get(url, headers=headers)
+    assert opened.status_code == 200, opened.json
+    doc = opened.json['lesson']
+    current = doc['web_round']
+    body = {'session_token': doc['session_token'], 'step': current['step'],
+            'question_id': current['question_id'], 'answer': '0'}
+    checked = client.post(endpoint + '/round-check', headers=headers, json=body)
+    assert checked.status_code == 200 and checked.json['feedback']['correct'], checked.json
+    current = checked.json['round']
+    draft = {'session_token': doc['session_token'], 'step': current['step'],
+             'question_id': current['question_id'], 'answer': '1'}
+    assert client.post(endpoint + '/round-draft', headers=headers, json=draft).status_code == 200
+    assert client.put('/api/native/settings', headers=headers, json={'explanation_locale': 'ru'}).status_code == 200
+    assert client.get(url, headers=headers).json['lesson']['explanation_locale'] == 'ru'
+    restored = client.get(url + '&round=' + '0' * 32 + '&retry=true',
+                          headers=headers | {'X-LLT-Lesson-Session': doc['session_token']})
+    assert restored.status_code == 200, restored.json
+    reopened = restored.json['lesson']
+    assert doc['native_locale_mode'] == reopened['native_locale_mode'] == 'profile_v1'
+    assert (reopened['explanation_locale'], reopened['session_token'], reopened['content_revision']) == (
+        'fr-FR', doc['session_token'], doc['content_revision'],
+    )
+    assert reopened['web_round']['id'] == current['id']
+    assert reopened['web_round']['step'] == current['step'] == 1
+    assert reopened['web_round']['draft_answer'] == '1'
+    replay = client.post(endpoint + '/round-check', headers=headers, json=body)
+    assert replay.json['feedback'] == checked.json['feedback']
+    assert replay.json['round']['step'] == current['step']
+    body.update(step=current['step'], question_id=current['question_id'], answer='1')
+    completed = client.post(endpoint + '/round-check', headers=headers, json=body)
+    assert completed.status_code == 200 and completed.json['round']['result']['score'] == 100, completed.json
+    assert client.post(endpoint + '/round-check', headers=headers, json=body).json == completed.json
+    assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').count() == 1
+    attempt = LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
+    assert attempt.explanation_locale == 'fr-FR'

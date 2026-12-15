@@ -4,6 +4,7 @@ import base64
 import hashlib
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import timedelta
 from cryptography.fernet import Fernet
 from flask import current_app
@@ -11,6 +12,84 @@ from sqlalchemy import and_, or_
 from app.auth.mobile_models import MobileAuthChallenge, MobileAuthMail, utcnow
 from app.utils.db import db
 from app.utils.email_utils import auth_email_sender as email_sender
+
+AUTH_MAIL_LOCALES = {
+    'ru': 'Русский', 'en': 'English', 'fr-FR': 'Français', 'es-ES': 'Español (España)',
+    'es-419': 'Español (Latinoamérica)', 'pt-BR': 'Português (Brasil)', 'pt-PT': 'Português (Portugal)',
+}
+
+
+@dataclass(frozen=True)
+class AuthMailCopy:
+    subject: str
+    registration: str
+    password: str
+    deletion: str
+    expiry: str
+    unsolicited: str
+
+
+_AUTH_MAIL_COPY = {
+    'ru': AuthMailCopy(
+        'Код для LLT English',
+        'Код для подтверждения почты:', 'Код для смены пароля:', 'Код для подтверждения заявки на удаление аккаунта:',
+        'Действует 10 минут. Не сообщайте этот код другим людям.',
+        'Если вы не запрашивали код, просто проигнорируйте письмо.',
+    ),
+    'en': AuthMailCopy(
+        'Your LLT English code',
+        'Your email verification code:', 'Your password reset code:', 'Your code to confirm your account deletion request:',
+        'This code expires in 10 minutes. Do not share it with anyone.',
+        'If you did not request this code, you can ignore this email.',
+    ),
+    'fr-FR': AuthMailCopy(
+        'Votre code LLT English',
+        'Votre code de vérification de l’adresse e-mail :', 'Votre code de réinitialisation du mot de passe :',
+        'Votre code de confirmation de la demande de suppression de compte :',
+        'Ce code expire dans 10 minutes. Ne le communiquez à personne.',
+        'Si vous n’avez pas demandé ce code, vous pouvez ignorer cet e-mail.',
+    ),
+    'es-ES': AuthMailCopy(
+        'Tu código de LLT English',
+        'Código para verificar tu correo electrónico:', 'Código para restablecer tu contraseña:',
+        'Código para confirmar tu solicitud de eliminación de cuenta:',
+        'El código caduca en 10 minutos. No lo compartas con nadie.',
+        'Si no has solicitado este código, puedes ignorar este correo.',
+    ),
+    'es-419': AuthMailCopy(
+        'Tu código de LLT English',
+        'Código para verificar tu correo electrónico:', 'Código para restablecer tu contraseña:',
+        'Código para confirmar tu solicitud de eliminación de cuenta:',
+        'El código vence en 10 minutos. No lo compartas con nadie.',
+        'Si no solicitaste este código, puedes ignorar este correo.',
+    ),
+    'pt-BR': AuthMailCopy(
+        'Seu código do LLT English',
+        'Código para verificar seu e-mail:', 'Código para redefinir sua senha:',
+        'Código para confirmar sua solicitação de exclusão da conta:',
+        'O código expira em 10 minutos. Não o compartilhe com ninguém.',
+        'Se você não solicitou este código, pode ignorar este e-mail.',
+    ),
+    'pt-PT': AuthMailCopy(
+        'O seu código do LLT English',
+        'Código para verificar o seu e-mail:', 'Código para redefinir a sua palavra-passe:',
+        'Código para confirmar o seu pedido de eliminação da conta:',
+        'O código expira em 10 minutos. Não o partilhe com ninguém.',
+        'Se não pediu este código, pode ignorar este e-mail.',
+    ),
+}
+
+
+def auth_mail_presentation(locale: str, kind: str) -> tuple[str, dict[str, str]]:
+    if not isinstance(locale, str) or locale not in _AUTH_MAIL_COPY:
+        locale = 'ru'
+    copy = _AUTH_MAIL_COPY[locale]
+    intro = {'reset': copy.password, 'account_deletion': copy.deletion}.get(kind, copy.registration)
+    return copy.subject, dict(
+        mail_locale=locale, code_intro=intro, code_expiry=copy.expiry,
+        code_unsolicited=copy.unsolicited, email_title=copy.subject,
+    )
+
 
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="llt-auth-mail")
 _running = threading.Lock()
@@ -105,28 +184,24 @@ def process_auth_mail(batch_size=20, *, maintenance=True):
             row.message_id = email_sender.message_id()
         row.locked_at = now
         row.attempts += 1
-        identifier, attempt, address, encrypted, purpose, message_id = (
+        identifier, attempt, address, encrypted, purpose, ui_locale, message_id = (
             row.id,
             row.attempts,
             row.email,
             row.encrypted_code,
             proof.kind,
+            (proof.payload or {}).get("ui_locale", "ru"),
             row.message_id,
         )
         db.session.commit()
         try:
             code = cipher().decrypt(encrypted.encode()).decode()
+            subject, presentation = auth_mail_presentation(ui_locale, purpose)
             outcome = email_sender.submit_email(
-                subject="Код для LLT English",
+                subject=subject,
                 to_email=address,
                 template_name="mobile_auth_code",
-                context={
-                    "code": code,
-                    "purpose": (
-                        "смены пароля" if purpose == "reset" else
-                        "подтверждения заявки на удаление аккаунта" if purpose == "account_deletion" else "подтверждения почты"
-                    ),
-                },
+                context={**presentation, "code": code},
                 timeout=8,
                 standalone=True,
                 message_id=message_id,

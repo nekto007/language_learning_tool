@@ -541,7 +541,7 @@ class SRSService:
         from app.srs.counting import count_due_cards, count_new_cards_today, count_pending_new, get_new_card_budget
 
         from app.curriculum.localizations import BASE_LOCALE
-        from app.words.translations import learner_word_locale, published_word_filter, word_locale_chain
+        from app.words.translations import learner_word_locale, published_word_filter, uses_strict_vocabulary, word_locale_chain
 
         locale = learner_word_locale(user_id) if deck_word_ids is None and deck is None else BASE_LOCALE
         dictionary_condition = (published_word_filter(CollectionWords.id, word_locale_chain(locale))
@@ -553,7 +553,12 @@ class SRSService:
         # Passing word_ids restricts to the deck when provided; None = all cards.
         due_count = count_due_cards(user_id, now_utc=now, word_ids=deck_word_ids)
 
-        if deck_word_ids is not None:
+        if deck_word_ids is None and deck is None and uses_strict_vocabulary(user_id):
+            from app.srs.counting import strict_new_srs_words
+
+            new_count = 2 * strict_new_srs_words(user_id, db, word_locale_chain(locale, strict=True)).count()
+            new_count += count_pending_new(user_id, now_utc=now)
+        elif deck_word_ids is not None:
             # Any UserWord record, including an excluded one, means the word
             # must not be offered as new again.
             existing_words = db.session.query(UserWord.word_id).filter(

@@ -37,7 +37,12 @@ from app.study.models import ReaderPhrase, StudySettings, UserCardDirection, Use
 from app.utils.db import db as _db
 from app.utils.db_utils import chunk_ids
 from app.utils.time_utils import day_to_naive_utc
-from app.words.translations import BASE_LOCALE, dictionary_word_filter, learner_word_locale, word_locale_chain
+from app.utils.db_utils import not_blank
+from app.words.models import CollectionWords
+from app.words.translations import (
+    BASE_LOCALE, dictionary_word_filter, learner_word_locale, published_word_filter, uses_strict_vocabulary,
+    word_locale_chain,
+)
 
 
 # Kept as a module-local alias: the normalisation itself now lives next to the
@@ -54,6 +59,8 @@ def count_personal_cards(
     include_phrases: bool = True, phrases_only: bool = False, servable: bool = False,
 ) -> int:
     """Apply card filters in each owner branch before summing the counts."""
+    strict = servable and uses_strict_vocabulary(user_id)
+    include_phrases = include_phrases and not strict
     if phrases_only and not include_phrases:
         return 0
     count = select(func.count(UserCardDirection.id).label('card_count')).filter(*conditions)
@@ -63,7 +70,7 @@ def count_personal_cards(
         return int(db.session.execute(_sum_owned_card_counts(count, user_id)).scalar_one())
     words, phrases = personal_card_branches(count, user_id)
     if servable:
-        locales = word_locale_chain(learner_word_locale(user_id))
+        locales = word_locale_chain(learner_word_locale(user_id), strict=strict)
         words = words.filter(dictionary_word_filter(UserWord.word_id, locales))
     if not include_phrases:
         return int(db.session.execute(words).scalar_one())
@@ -129,7 +136,7 @@ def count_due_cards(
     actually serve. ``None`` counts all due cards the user has.
     """
     now = _naive_utc_now(now_utc)
-    if word_ids is None and learner_word_locale(user_id) != BASE_LOCALE:
+    if word_ids is None and (learner_word_locale(user_id) != BASE_LOCALE or uses_strict_vocabulary(user_id)):
         return count_personal_cards(
             user_id, db, *_due_card_conditions(now, forward_only), phrases_only=phrases_only, servable=True,
         )
@@ -498,6 +505,31 @@ def count_pending_new(
 _LEARNING_STATES = (CardState.LEARNING.value, CardState.RELEARNING.value)
 
 
+def strict_new_srs_words(user_id: int, db: Any, locales: tuple[str, ...]):
+    """The eligible new-word query shared by the strict queue and new-card count."""
+    owner_words = db.session.query(UserWord.word_id).join(UserCardDirection).filter(
+        UserWord.user_id == user_id,
+    ).scalar_subquery()
+    available = (not_blank(CollectionWords.russian_word) if locales == (BASE_LOCALE,)
+                 else published_word_filter(CollectionWords.id, locales))
+    ranked = (
+        db.session.query(
+            CollectionWords.id.label('word_id'),
+            func.row_number().over(
+                partition_by=func.coalesce(CollectionWords.base_word_id, CollectionWords.id),
+                order_by=(CollectionWords.frequency_rank.asc().nullslast(), CollectionWords.level.asc(),
+                          CollectionWords.id.asc()),
+            ).label('position'),
+        )
+        .outerjoin(UserWord, and_(CollectionWords.id == UserWord.word_id, UserWord.user_id == user_id))
+        .filter(or_(UserWord.id.is_(None), and_(UserWord.srs_excluded.is_(False),
+                                              ~CollectionWords.id.in_(owner_words))),
+                available)
+        .subquery()
+    )
+    return CollectionWords.query.join(ranked, ranked.c.word_id == CollectionWords.id).filter(ranked.c.position == 1)
+
+
 def plan_srs_workload(
     user_id: int, db: Any = _db, now_utc: datetime | None = None, *, include_phrases: bool = True,
 ) -> tuple[int, int, int]:
@@ -511,7 +543,12 @@ def plan_srs_workload(
         review_due=count_due_by_states(user_id, db, states=(CardState.REVIEW.value,), now_utc=now, **scope),
         due_budget=get_due_card_budget(user_id, db, now_utc=now), remaining_reviews=review_budget,
     )
-    return min(count_pending_new(user_id, db, now_utc=now, **scope), new_budget), learning, reviews
+    pending = count_pending_new(user_id, db, now_utc=now, **scope)
+    if pending < new_budget and uses_strict_vocabulary(user_id):
+        locales = word_locale_chain(learner_word_locale(user_id), strict=True)
+        # Each previously unseen dictionary word supplies two directions.
+        pending += 2 * strict_new_srs_words(user_id, db, locales).limit(new_budget - pending).count()
+    return min(pending, new_budget), learning, reviews
 
 
 
@@ -544,11 +581,45 @@ def plan_srs_waiting_until(
     return None
 
 
+def strict_srs_locale_gap(user_id: int, db: Any = _db) -> str | None:
+    if not uses_strict_vocabulary(user_id) or any(workload := plan_srs_workload(user_id, db)):
+        return None
+    if plan_srs_waiting_until(user_id, db, workload=workload) is not None:
+        return None
+    now = _naive_utc_now()
+    end = day_to_naive_utc(user_id, db, days_ahead=1, now_utc=now)
+    new_budget, review_budget = get_new_card_budget(user_id, db, now_utc=now)
+    due_budget = get_due_card_budget(user_id, db, now_utc=now)
+    review_capacity = (get_review_batch_budget(
+        user_id, db, now_utc=now, remaining_reviews=review_budget, due_budget_left=due_budget,
+    ) if due_budget > 0 else 0)
+    due = or_(
+        and_(new_budget > 0, UserCardDirection.state == CardState.NEW.value,
+             or_(UserCardDirection.next_review.is_(None), UserCardDirection.next_review < end)),
+        and_(due_budget > 0, UserCardDirection.next_review <= now,
+             or_(UserCardDirection.state.in_(_LEARNING_STATES),
+                 and_(review_capacity > 0, or_(UserCardDirection.state.is_(None),
+                                             UserCardDirection.state == CardState.REVIEW.value)))),
+    )
+    blocked_words, blocked_phrases = personal_card_branches(
+        select(func.count(UserCardDirection.id)).filter(due, not_buried_filter(now)), user_id,
+    )
+    locales = word_locale_chain(learner_word_locale(user_id), strict=True)
+    if db.session.execute(blocked_words.filter(~dictionary_word_filter(UserWord.word_id, locales))).scalar_one():
+        return 'missing_gloss'
+    if db.session.execute(blocked_phrases).scalar_one():
+        return 'reader_phrase_locale_unverified'
+    return None
+
+
 def localized_srs_unreachable(user_id: int, db: Any = _db) -> bool:
     """Drop a frozen slot if a locale change removed its entire actionable pool."""
     from app.study.services.srs_service import SRSService
 
     try:
+        if uses_strict_vocabulary(user_id):
+            workload = plan_srs_workload(user_id, db)
+            return not any(workload) and plan_srs_waiting_until(user_id, db, workload=workload) is None
         if learner_word_locale(user_id) == BASE_LOCALE or any(plan_srs_workload(user_id, db)):
             return False
         counts = SRSService.get_card_counts(user_id)
@@ -588,7 +659,10 @@ def next_card_review_at(
     words, phrases = personal_card_branches(minimum, user_id)
     if word_locale is None:
         word_locale = learner_word_locale(user_id) if word_ids is None else BASE_LOCALE
-    words = words.filter(dictionary_word_filter(UserWord.word_id, word_locale_chain(word_locale)))
+    strict = word_ids is None and uses_strict_vocabulary(user_id)
+    words = words.filter(dictionary_word_filter(UserWord.word_id, word_locale_chain(word_locale, strict=strict)))
+    if strict:
+        return db.session.execute(words).scalar_one()
     if word_ids is not None:
         return db.session.execute(words.filter(UserWord.word_id.in_(word_ids))).scalar_one()
     minima = union_all(words, phrases).subquery()

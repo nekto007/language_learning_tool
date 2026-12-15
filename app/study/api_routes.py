@@ -41,8 +41,8 @@ from app.utils.rate_limit_helpers import get_authenticated_user_key
 from app.words.models import CollectionWords, WordTranslation
 from app.words.translations import (
     BASE_LOCALE,
-    available_word_ids, dictionary_word_filter, localized_word_example_parts, published_word_filter, word_locale_chain,
-    word_translation_rows,
+    available_word_ids, dictionary_word_filter, extract_word_example, localized_word_example_parts, published_word_filter, word_locale_chain,
+    uses_strict_vocabulary, word_translation_rows,
 )
 
 logger = logging.getLogger(__name__)
@@ -156,10 +156,11 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
                 else:
                     deck_word_ids = []
 
+    strict = deck_word_ids is None and uses_strict_vocabulary(current_user.id)
     locale = round_word_locale(current_user.id, {'source': word_source, 'deck_id': deck_id})
-    locales = word_locale_chain(locale)
+    locales = word_locale_chain(locale, strict=strict)
     localized = locale != BASE_LOCALE
-    include_phrases = deck_word_ids is None and (not native_plan or native_phrases)
+    include_phrases = not strict and deck_word_ids is None and (not native_plan or native_phrases)
     dictionary_condition = (published_word_filter(CollectionWords.id, locales) if localized
                             else not_blank(CollectionWords.russian_word))
     available = dictionary_word_filter(UserWord.word_id, locales)
@@ -257,7 +258,15 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
 
     def example_fields(word: CollectionWords | ReaderPhrase, row: WordTranslation | None) -> dict[str, str | None]:
         if row is None:
-            return {'examples': word.sentences}
+            if strict:
+                english, translation = extract_word_example(word)
+                return {'examples': '\n'.join(filter(None, (english, translation))) or None,
+                        'example_en': english, 'example_ru': translation}
+            result = {'examples': word.sentences}
+            if native_plan:
+                english, translation = extract_word_example(word)
+                result.update(example_en=english, example_ru=translation)
+            return result
         english, translation = localized_word_example_parts(word, row)
         return {
             'examples': '\n'.join(filter(None, (english, translation))) or None,
@@ -500,7 +509,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         ).all()
         directions_by_id = {direction.id: direction for direction in selected}
         translations = word_translation_rows(
-            (direction.user_word.word_id for direction in selected if direction.user_word), locale,
+            (direction.user_word.word_id for direction in selected if direction.user_word), locale, strict=strict,
         )
         for card_id in ordered_ids:
             direction = directions_by_id.get(card_id)
@@ -516,7 +525,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             translation = row.translation if row else word.russian_word
             if not translation:
                 continue
-            display = (word.russian_word or translation) if native_plan else translation
+            display = (word.russian_word or translation) if native_plan and not strict else translation
             item = format_card(direction, word, display, example_fields(word, row))
             if row:
                 item['translation_locale'] = row.locale
@@ -548,7 +557,11 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             dictionary_condition,
         )
 
-        if deck_word_ids is not None:
+        if strict:
+            from app.srs.counting import strict_new_srs_words
+
+            new_words_query = strict_new_srs_words(current_user.id, db, locales)
+        elif deck_word_ids is not None:
             new_words_query = new_words_query.filter(CollectionWords.id.in_(deck_word_ids))
 
         new_words = new_words_query.order_by(
@@ -557,20 +570,21 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             func.random()
         ).limit(words_to_fetch).all()
 
-        selected_base_ids = set()
-        filtered_words = []
-        for word in new_words:
-            base = word.base_word_id
-            if base and base in selected_base_ids:
-                continue
-            filtered_words.append(word)
-            if base:
-                selected_base_ids.add(base)
-        new_words = filtered_words
+        if not strict:
+            selected_base_ids = set()
+            filtered_words = []
+            for word in new_words:
+                base = word.base_word_id
+                if base and base in selected_base_ids:
+                    continue
+                if base:
+                    selected_base_ids.add(base)
+                filtered_words.append(word)
+            new_words = filtered_words
 
         RUS_ENG_PROBABILITY = 0.7
 
-        translations = word_translation_rows((word.id for word in new_words), locale)
+        translations = word_translation_rows((word.id for word in new_words), locale, strict=strict)
         new_cards_added = 0
         for word in new_words:
             if new_cards_added >= remaining_new:
@@ -579,7 +593,7 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
             row = translations.get(word.id)
             if localized and row is None:
                 continue
-            translation = (word.russian_word or row.translation) if native_plan and row else (
+            translation = (word.russian_word or row.translation) if native_plan and not strict and row else (
                 row.translation if row else word.russian_word
             )
             audio_url = get_audio_url_for_word(word)
@@ -1066,6 +1080,7 @@ def _complete_empty_plan_round(session: StudySession) -> Response:
         has_plan_srs_activity_today,
         plan_srs_waiting_until,
         plan_srs_workload,
+        strict_srs_locale_gap,
     )
 
     user_id = current_user.id
@@ -1077,6 +1092,8 @@ def _complete_empty_plan_round(session: StudySession) -> Response:
     next_url = navigation.next_slot_url or navigation.dashboard_url
     if completed:
         return jsonify(success=True, plan_srs_state='completed', next_url=next_url)
+    if strict_srs_locale_gap(user_id, db) is not None:
+        return jsonify(success=True, plan_srs_state='unavailable', next_url=next_url)
 
     from app.utils.time_utils import day_to_naive_utc
 
@@ -1189,7 +1206,7 @@ def complete_session():
 
                 new_remaining, learning_remaining, review_remaining = plan_srs_workload(current_user.id, db)
                 total_remaining = new_remaining + learning_remaining + review_remaining
-                if total_remaining <= 0:
+                if total_remaining <= 0 and (not uses_strict_vocabulary(current_user.id) or session.words_studied):
                     with db.session.begin_nested():
                         slot_award = maybe_award_srs_global_xp(current_user.id, db_session=db)
                         perfect = (maybe_award_linear_perfect_day(current_user.id, db_session=db)

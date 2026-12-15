@@ -6,7 +6,7 @@ from flask_login import current_user
 from app import csrf, limiter
 from app.api.decorators import api_bearer_required
 from app.api.mobile_auth import (
-    AuthProblem, body, check_code, code_mail, digest, make_challenge, proof, text, throttle,
+    AuthProblem, auth_ui_locale, body, check_code, code_mail, digest, make_challenge, proof, text, throttle,
 )
 from app.auth.mobile_mail import nudge_auth_mail
 from app.auth.mobile_models import MobileAuthChallenge, utcnow
@@ -22,11 +22,11 @@ def _user():
 @api_bearer_required
 @limiter.limit("10 per minute")
 def deletion_start():
-    body([])
-    return jsonify(start_verification(_user()))
+    ui_locale = auth_ui_locale(body(["ui_locale"]))
+    return jsonify(start_verification(_user(), ui_locale=ui_locale))
 
 
-def start_verification(user):
+def start_verification(user: User, *, ui_locale: str = "ru") -> dict:
     from app.auth.account_deletion import AccountDeletionRequest
     throttle("account:" + str(user.id), channel="account_deletion")
     MobileAuthChallenge.query.filter_by(user_id=user.id, kind="account_deletion").filter(
@@ -37,7 +37,8 @@ def start_verification(user):
     binding = (pending.id + "|" + pending.reconfirmation_requested_at.isoformat()
         if pending and pending.status == "pending" and pending.requires_reconfirmation else None)
     row = make_challenge("account_deletion", email=user.email, user_id=user.id,
-        payload={"auth_version": user.auth_version(), "method": method, "reconfirmation_for": binding})
+        payload={"auth_version": user.auth_version(), "method": method, "reconfirmation_for": binding,
+                 "ui_locale": ui_locale})
     if method == "email_code":
         code_mail(row)
     db.session.commit()

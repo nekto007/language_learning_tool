@@ -176,15 +176,20 @@ def check_lesson_access(
     if not lesson_is_visible(lesson, current_user):
         return False
 
-    from app.curriculum.explanation_settings import learner_locale, lesson_available, russian_fallback_allowed
+    from app.curriculum.explanation_settings import learner_locale, lesson_available, russian_fallback_allowed, spine_lesson_available
     from app.curriculum.localizations import has_current_translation
 
     # Explicit locales come from verified presentations. Their callers check
     # the issued revision before using the lesson content.
-    available = lesson_available(lesson, learner_locale(current_user)) if locale is None else (
-        russian_fallback_allowed(lesson.module.level, locale)
-        or has_current_translation(lesson, locale, require_enabled=False)
-    )
+    if locale is None:
+        preference = learner_locale(current_user)
+        if getattr(current_user, 'strict_course_locale', False) is True:
+            available = spine_lesson_available(lesson, preference, strict=True)
+        else:
+            available = lesson_available(lesson, preference)
+    else:
+        available = (russian_fallback_allowed(lesson.module.level, locale)
+                     or has_current_translation(lesson, locale, require_enabled=False))
     own_progress = None
     if not available:
         if not correction_attempt:

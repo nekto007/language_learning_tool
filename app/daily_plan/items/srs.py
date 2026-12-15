@@ -265,9 +265,11 @@ def build_srs_item(
         get_due_card_budget,
         get_new_card_budget,
         old_debt_quota,
+        plan_srs_workload,
         split_due_budget,
     )
     from app.study.services import SRSService
+    from app.words.translations import uses_strict_vocabulary
 
     # Three-bucket model (Раздел 5 of docs/srs-fix-plan.md):
     #   NEW       — capped by new_words_per_day × tier_pct (own budget)
@@ -293,6 +295,8 @@ def build_srs_item(
         learning_due=learning_due, review_due=review_due,
         due_budget=due_budget, remaining_reviews=remaining_reviews,
     )
+    if uses_strict_vocabulary(user_id):
+        new_show, learning_show, review_show = plan_srs_workload(user_id, db)
     total_show = new_show + learning_show + review_show
     # Item 13: the review batch is fresh-overdue first plus a quota of old debt;
     # mirror the queue's composition so the subtitle can say «из них N давних».
