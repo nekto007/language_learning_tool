@@ -315,3 +315,29 @@ def test_placement_of_a_new_account_waits_for_v2(course, production_default):
     assert user.onboarding_level == 'C1'
     assert find_next_lesson_state(user.id, db) == (None, None)
     assert coming_soon_level(user.id, db).code == 'C1'
+
+
+def test_learner_moved_to_v2_keeps_review_of_a_retired_v1_module(app, course):
+    from app.curriculum.learner_version import apply_inactive_switch, inactive_switch
+
+    levels, mods = course
+    module = mods['A1v1'][0]
+    user = _learner(1, level='A1')
+    _idle(user, module)
+    _publish(*mods['A1v2'])
+    switch = inactive_switch(user, db.session)
+    assert switch is not None
+    apply_inactive_switch(user, switch, db.session, source='return')
+    _retire_v1(*mods['A1v1'])
+    done, pending = module.lessons[0], module.lessons[1]
+    with app.test_request_context():
+        login_user(user)
+        assert user.curriculum_version == 2
+        assert check_lesson_access(done.id)
+        assert not check_lesson_access(pending.id)
+        logout_user()
+    stranger = _learner(2)
+    with app.test_request_context():
+        login_user(stranger)
+        assert not check_lesson_access(done.id)
+        logout_user()

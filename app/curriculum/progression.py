@@ -337,10 +337,10 @@ class CourseProgression:
         if module is None:
             return False
         if not module.is_published:
-            # A retired v1 module stays open for review of what the learner finished (3.6).
+            # A retired v1 module stays open for review of what the learner finished (3.6),
+            # whatever edition they follow now: a learner moved to v2 (D42, admin) keeps it too.
             from app.curriculum.security import retired_with_history
-            return self.floor.learner_version == LEARNER_V1 and retired_with_history(
-                module, self.db.session.get(User, self.user_id))
+            return retired_with_history(module, self.db.session.get(User, self.user_id))
         if not self.floor.on_route(module):
             # Another edition: only the learner's own history stays open for review.
             return self.has_history(module)
