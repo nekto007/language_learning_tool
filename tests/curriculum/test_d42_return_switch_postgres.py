@@ -10,6 +10,15 @@ from tests.api.test_native_grammar_progress_postgres import postgres_app as post
 LESSONS = 2
 
 
+@pytest.fixture(autouse=True)
+def forget_logged_in_user():
+    """Test clients share flask.g with the suite: drop the user they logged in."""
+    yield
+    from flask import g, has_app_context
+    if has_app_context():
+        g.pop('_login_user', None)
+
+
 @pytest.fixture
 def idle_v1_learner(postgres_app):
     from app.auth.models import User
