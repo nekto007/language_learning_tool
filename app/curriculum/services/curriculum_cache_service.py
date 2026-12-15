@@ -124,8 +124,15 @@ class CurriculumCacheService:
                     module_progress_percent = round((module_completed / module_total * 100) if module_total > 0 else 0)
                     is_module_available = admin or (
                         route.allows(module) if history_only or retired else not route.blockers(module))
-                    if is_module_available and route and modules_data and module.number > 1:
-                        previous = modules_data[-1]
+                    # The preceding module comes from the learner's route, never from a
+                    # history card of the other edition or a retired module (same rule as
+                    # CourseProgression.allows).
+                    previous = next((
+                        row for row in reversed(modules_data)
+                        if row['module'].is_published and route is not None and route.floor.on_route(row['module'])
+                    ), None)
+                    if (is_module_available and route and previous is not None and module.number > 1
+                            and not (history_only or retired)):
                         prev_module = previous['module']
                         is_module_available = (
                             prev_module.curriculum_version == 2

@@ -432,6 +432,22 @@ def test_first_page_after_return_already_shows_the_v2_restart(app, course):
     assert find_next_lesson_state(user.id, db) == (mods['A1v2'][0].lessons[0], None)
 
 
+def test_v2_module_availability_ignores_history_cards_of_the_other_edition(app, course):
+    levels, mods = course
+    user = _learner(2)
+    _publish(*mods['A1v2'])
+    _complete(user, *mods['A0v2'], mods['A1v2'][0])
+    db.session.add(LessonProgress(user_id=user.id, lesson_id=mods['A1v1'][1].lessons[0].id, status='in_progress'))
+    db.session.commit()
+    clear_request_cache()
+
+    text = _login(app, user).get('/learn/a1/').get_data(as_text=True)
+    assert mods['A1v1'][1].title in text  # the history card is shown...
+    second = mods['A1v2'][1]
+    assert '/learn/a1/module-2/"' in text  # ...and v2 module 2 is open with its plain action link
+    assert second.lessons[0].title in text  # the next lesson is the start of v2 module 2
+
+
 def test_history_card_opens_its_own_module(app, course):
     levels, mods = course
     user = _learner(2)
