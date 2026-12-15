@@ -103,6 +103,12 @@ def dump(path: str, publish: list[str]) -> None:
     from app.curriculum.models import CEFRLevel, Module
     from app.utils.db import db
 
+    try:
+        from app.curriculum import learner_version
+        # D42 on return normally commits in its own transaction; keep this run read-only.
+        learner_version.PERSIST_RETURN_SWITCH = False
+    except ImportError:
+        pass
     app = create_app()
     with app.app_context():
         try:

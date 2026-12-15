@@ -195,6 +195,9 @@ def apply_inactive_switch(user: Any, switch: InactiveSwitch, session: Any, *, so
 
 
 RETURN_SWITCH_LOCK_TIMEOUT = '2s'
+# Read-only tools (scripts/compare_course_editions.py) turn this off: the
+# switch then stays in their rolled-back transaction.
+PERSIST_RETURN_SWITCH = True
 
 
 def persist_return_switch(user_id: int, switch: InactiveSwitch, db: Any) -> bool:
@@ -213,7 +216,7 @@ def persist_return_switch(user_id: int, switch: InactiveSwitch, db: Any) -> bool
     from app.admin.audit import AdminAuditLog
     from app.auth.models import User
 
-    if db.engine.dialect.name != 'postgresql':
+    if not PERSIST_RETURN_SWITCH or db.engine.dialect.name != 'postgresql':
         return False  # SQLite would wait on the request's own write lock.
     users = User.__table__
     now = datetime.now(UTC).replace(tzinfo=None)
