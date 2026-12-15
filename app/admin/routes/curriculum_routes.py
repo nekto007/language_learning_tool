@@ -344,7 +344,13 @@ def missing_audio_download(module: Module, audio: AudioReport) -> Response:
     if not audio.file_mode:
         abort(404)
     module_code = f'{module.level.code}.{module.number:02d}'
-    text = '\n\n'.join(f'{name}\n{place.text}' for name, place in audio.missing_files.items())
+
+    def entry(name, place):
+        sharing = audio.shared_places.get(name)
+        note = f'\nОдна запись для {len(sharing) + 1} мест урока №{place.lesson_number}.' if sharing else ''
+        return f'{name}\n{place.text}{note}'
+
+    text = '\n\n'.join(entry(name, place) for name, place in audio.missing_files.items())
     return Response(text + ('\n' if text else ''), mimetype='text/plain', headers={
         'Content-Disposition': f'attachment; filename="{module_code}-missing-audio.txt"',
         'Cache-Control': 'private, no-store',

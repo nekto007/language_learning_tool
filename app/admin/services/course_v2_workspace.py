@@ -187,6 +187,8 @@ def audio_places_by_lesson(lessons: list[Lessons], report: AudioReport) -> list[
     related = {place.key: index for index, places in report.matched.items() for place in places}
     assets = {asset.url: asset for asset in report.assets.values()}
     declared = {place.key: name for name, place in report.declarations.items()}
+    owners = {place.key: report.declarations[name] for name, sharing in report.shared_places.items()
+              for place in sharing}
     groups = []
     for lesson in lessons:
         entries = []
@@ -195,10 +197,12 @@ def audio_places_by_lesson(lessons: list[Lessons], report: AudioReport) -> list[
             playable = place.key not in missing if place.key in checked else course_audio_file_exists(place.url)
             asset = assets.get(place.url) if playable else None
             slot = report.slots.get(index)
-            name = declared.get(place.key)
+            name = declared.get(place.key) or next(
+                (file for file, sharing in report.shared_places.items() if place in sharing), None)
             entries.append({
                 'label': place_label(place, lesson),
-                'text': place.text or (asset and asset.spoken_text) or (slot and slot['text']) or place.preview,
+                'text': (place.text or (place.key in owners and owners[place.key].text)
+                         or (asset and asset.spoken_text) or (slot and slot['text']) or place.preview),
                 'url': place.url if playable else None, 'broken': bool(place.url and not playable),
                 'file': name or (expected_filename(index, slot) if slot else None),
                 'stale': name in report.stale_files,

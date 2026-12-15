@@ -17,7 +17,9 @@ from zipfile import BadZipFile, ZipFile
 from flask import current_app
 from werkzeug.datastructures import FileStorage
 
-from app.admin.services.curriculum_audio_files import declared_audio_files, file_signature, has_audio_declarations
+from app.admin.services.curriculum_audio_files import (
+    audio_file_declarations, declared_audio_files, file_signature, has_audio_declarations,
+)
 from app.admin.services.curriculum_audio_matching import (
     URL_FIELDS, AudioPlace, allows_manual_binding, audio_places, audio_slots, content_nodes, match_audio_places,
     normalize_transcript, tts_transcripts,
@@ -120,6 +122,8 @@ class AudioReport:
     places: list
     projected_contents: dict
     declarations: dict[str, AudioPlace] = field(default_factory=dict)
+    # File name -> places without their own text that play the same recording.
+    shared_places: dict[str, list[AudioPlace]] = field(default_factory=dict)
     stale_files: set[str] = field(default_factory=set)
     file_blockers: list[str] = field(default_factory=list)
 
@@ -195,13 +199,13 @@ def course_audio_report(module: Module, *, bind: bool = False, project: bool = F
     if file_mode:
         module_code = f'{module.level.code}.{module.number:02d}'
         try:
-            declarations = declared_audio_files(module_code, documents, places=places)
+            declarations, shared = audio_file_declarations(module_code, documents, places=places)
         except ValueError as error:
             return AudioReport(
                 {}, {}, {}, set(), set(), set(), {}, [], [], [], [], [], {}, places,
                 contents if project else {}, file_blockers=[str(error)],
             )
-        report = _file_audio_report(module, contents, places, declarations, project=project)
+        report = _file_audio_report(module, contents, places, declarations, project=project, shared=shared)
         if bind:
             _bind_contents(lessons, contents)
         return report
@@ -297,35 +301,44 @@ def _bind_contents(lessons: list, contents: dict) -> None:
 
 
 def _file_audio_report(module: Module, contents: dict, places: list[AudioPlace],
-                       declarations: dict[str, AudioPlace], *, project: bool) -> AudioReport:
+                       declarations: dict[str, AudioPlace], *, project: bool,
+                       shared: dict[str, list[AudioPlace]] | None = None) -> AudioReport:
     prefix = _module_prefix(module.id)
     uploaded = {asset.file_name: asset for asset in module.audio_assets if asset.file_name in declarations}
     assets, stale, problems = {}, set(), []
+    shared = shared or {}
     names_by_place = {place.key: name for name, place in declarations.items()}
+    names_by_place.update({place.key: name for name, sharing in shared.items() for place in sharing})
     lessons = {lesson.number: lesson for lesson in module.lessons}
 
     def label(place: AudioPlace) -> str:
         lesson = lessons[place.lesson_number]
         return f'Урок {lesson.number} · {lesson.title} ({place.path}.{place.field})'
 
+    def file_label(name: str) -> str:
+        if sharing := shared.get(name):
+            return f'{label(declarations[name])}, общая запись для {len(sharing) + 1} мест'
+        return label(declarations[name])
+
     for name, place in declarations.items():
         asset = uploaded.get(name)
         if asset and asset.slot_signature != file_signature(name, place):
             stale.add(name)
-            problems.append(f'{label(place)}: файл {name} записан для старого текста')
+            problems.append(f'{file_label(name)}: файл {name} записан для старого текста')
         elif asset and course_audio_file_exists(asset.url, size=asset.size_bytes):
             assets[name] = asset
         else:
-            problems.append(f'{label(place)}: нет файла {name}')
+            problems.append(f'{file_label(name)}: нет файла {name}')
 
     _clear_managed_urls(contents, prefix)
-    for name, place in declarations.items():
-        # Native question players prefer a clip on the same node. A primary
-        # declaration must supersede an older clip, including a library URL.
-        if place.field == 'audio_url' and place.node.get('audio_clip_url'):
-            place.node['audio_clip_url'] = None
-        if asset := assets.get(name):
-            place.node[place.field] = asset.url
+    for name, owner in declarations.items():
+        for place in (owner, *shared.get(name, ())):
+            # Native question players prefer a clip on the same node. A primary
+            # declaration must supersede an older clip, including a library URL.
+            if place.field == 'audio_url' and place.node.get('audio_clip_url'):
+                place.node['audio_clip_url'] = None
+            if asset := assets.get(name):
+                place.node[place.field] = asset.url
 
     lesson_types = {lesson.number: lesson.type for lesson in module.lessons}
     undeclared = [place for place in places if place.key not in names_by_place]
@@ -352,7 +365,7 @@ def _file_audio_report(module: Module, contents: dict, places: list[AudioPlace],
         slots={}, assets=assets, matched={}, fuzzy=set(), ambiguous=set(), manual=set(), unused={},
         missing_slots=[], unbound_slots=[], missing_places=missing, required_places=required,
         broken_links=broken, choices={}, places=places, projected_contents=contents if project else {},
-        declarations=declarations, stale_files=stale, file_blockers=problems,
+        declarations=declarations, shared_places=shared, stale_files=stale, file_blockers=problems,
     )
 
 
