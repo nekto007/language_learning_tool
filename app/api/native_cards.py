@@ -20,7 +20,7 @@ from app.api.native_lessons import (
 )
 from app.api.native_content import media_url, _plain
 from app.api import native_srs as srs
-from app.curriculum.explanation_settings import learner_locale, lesson_available
+from app.curriculum.explanation_settings import issued_plan_locale, learner_locale, lesson_available
 from app.curriculum.localizations import FALLBACK_NOTICE, canonical_lesson, learner_lesson, pinned_lesson, presentation_claims
 from app.curriculum.services.progress_service import _lock_progress_writer
 from app.utils.db import db
@@ -126,6 +126,34 @@ def _issued_card_lesson(lesson, state: dict):
     if state.get("source_revision") and lesson_revision(canonical_lesson(lesson)) != state["source_revision"]:
         return None
     return issued
+
+
+def _issued_round_locale(state: dict) -> str | None:
+    """Profile language the in-flight round was issued under, when it has since changed."""
+    from app.utils.i18n import CATALOGS
+
+    issued = state.get("word_locale", BASE_LOCALE)
+    if issued == learner_word_locale(current_user.id):
+        return None
+    return issued if issued in CATALOGS else BASE_LOCALE
+
+
+def _guard_issued_round(lesson_id: int, state: dict, guard_error):
+    """Continuing, grading and finishing a round use the plan it was issued in.
+
+    Starting a new round is checked against the current profile. After a
+    profile-language switch the frozen plan may drop a lesson that is not
+    available in the new language, which must not strand the original queue.
+    """
+    locale = _issued_round_locale(state)
+    if locale is None:
+        return guard_error
+    try:
+        with issued_plan_locale(current_user.id, locale):
+            _guard_plan(lesson_id)
+    except NativeLessonError as error:
+        return error
+    return None
 
 
 def _coverage(progress, revision: str, locale: str, lesson, roster: dict, previous: dict, *, profile: bool) -> dict:
@@ -372,6 +400,8 @@ def start_cards(lesson_id):
                 )
             )
         )
+        if issued is not None:
+            guard_error = _guard_issued_round(lesson_id, previous, guard_error)
         if guard_error and guard_error.code == "lesson_locked" and completed_practice:
             guard_error = None
         if (
@@ -500,6 +530,8 @@ def grade_cards(lesson_id):
         state = deepcopy(run.state)
         if state.get("last_step") == body["step"]:
             return jsonify(state["last_response"])
+        if state.get("review_issued_locale"):
+            guard_error = _guard_issued_round(lesson_id, state, guard_error)
         if (
             guard_error
             and guard_error.code == "lesson_locked"
