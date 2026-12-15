@@ -22,6 +22,8 @@ def sample_level(db_session):
     module = Module(
         level_id=level.id,
         number=1,
+        # The public catalogue shows the edition a new learner gets: v2 (D40).
+        curriculum_version=2,
         title=f'Test Module {suffix}',
     )
     db_session.add(module)
