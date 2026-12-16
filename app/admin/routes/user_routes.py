@@ -329,6 +329,9 @@ def update_user_settings(user_id):
     edition = (request.form.get('curriculum_version') or '').strip()
     if edition in {'1', '2'} and int(edition) != user.curriculum_version:
         user.curriculum_version = int(edition)
+        # The course entry (or pin) must name a module of the chosen edition.
+        from app.curriculum.learner_version import align_course_entry
+        align_course_entry(user, int(edition), db.session)
         user.curriculum_assignment_reason = User.CURRICULUM_ASSIGNMENT_REASON_ADMIN
         user.curriculum_assigned_at = datetime.now(UTC).replace(tzinfo=None)
         log_admin_action(current_user.id, 'user.curriculum_version', target_type='user', target_id=user.id)

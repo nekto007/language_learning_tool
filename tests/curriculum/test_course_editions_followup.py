@@ -473,3 +473,55 @@ def test_history_card_opens_its_own_module(app, course):
     from flask import g
     g.pop('_login_user', None)
     assert _login(app, stranger).get(history_url).status_code == 404
+
+
+def _set_edition(admin_client, user, version):
+    response = admin_client.post(f'/admin/users/{user.id}/settings', data={
+        'curriculum_version': str(version), 'plan_difficulty': 'normal',
+    })
+    assert response.status_code == 302
+    clear_request_cache()
+
+
+def test_admin_return_to_v1_moves_the_d42_entry_back_to_v1(admin_client, course):
+    from app.curriculum.learner_version import apply_inactive_switch, inactive_switch
+
+    levels, mods = course
+    user = _learner(1, level='A1')
+    _idle(user, mods['A1v1'][0])
+    _publish(*mods['A1v2'])
+    apply_inactive_switch(user, inactive_switch(user, db.session), db.session, source='return')
+    assert user.course_entry_module_id == mods['A1v2'][0].id
+    assert mods['A1v1'][0].id < mods['A1v2'][0].id  # the id order that hid the v1 module
+
+    _set_edition(admin_client, user, 1)
+    assert (user.curriculum_version, user.course_entry_module_id, user.course_entry_is_pin) == (
+        1, mods['A1v1'][0].id, False)
+    # The unfinished lessons of v1 A1.01 are back on the route.
+    assert find_next_lesson_state(user.id, db) == (mods['A1v1'][0].lessons[1], None)
+
+
+def test_admin_move_to_v2_remaps_a_v1_pin(admin_client, course):
+    levels, mods = course
+    user = _learner(1, level='A0')
+    user.course_entry_module_id = mods['A1v1'][0].id
+    user.course_entry_is_pin = True
+    _complete(user, *mods['A0v2'])
+
+    _set_edition(admin_client, user, 2)
+    # v2 A1 is a draft: the entry becomes a pin on it and the route waits for A1.
+    assert (user.course_entry_module_id, user.course_entry_is_pin) == (mods['A1v2'][0].id, True)
+    assert coming_soon_level(user.id, db).code == 'A1'
+    _publish(*mods['A1v2'])
+    assert find_next_lesson_state(user.id, db) == (mods['A1v2'][0].lessons[0], None)
+
+
+def test_entry_without_a_counterpart_is_cleared(admin_client, course):
+    levels, mods = course
+    extra = _module(levels['B1'], 7, 1)
+    db.session.flush()
+    user = _learner(1, level='B1')
+    user.course_entry_module_id = extra.id
+    db.session.flush()
+    _set_edition(admin_client, user, 2)
+    assert (user.course_entry_module_id, user.course_entry_is_pin) == (None, False)

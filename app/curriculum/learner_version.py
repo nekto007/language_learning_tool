@@ -305,6 +305,48 @@ def switch_inactive_learners(session: Any, *, level_id: int | None = None, dry_r
     return switches
 
 
+def align_course_entry(user: Any, version: int, session: Any) -> None:
+    """Keep the learner's course entry on the edition they now follow.
+
+    The entry (or pin) names one module, and CourseFloor compares positions by
+    module id, so an entry left in the other edition can hide the module of
+    the new edition at the same number. The entry moves to the module at the
+    same level and number in the new edition: a published one keeps the
+    entry as it was (pin or not); an unpublished one is kept as a pin, which
+    holds the level without requiring publication (the route then shows
+    «скоро»). With no such module the entry is cleared and the floor falls
+    back to the onboarding level.
+    """
+    from app.curriculum.models import Module
+    from app.curriculum.progression import legacy_level_ids, module_on_route
+
+    entry = session.get(Module, user.course_entry_module_id) if user.course_entry_module_id else None
+    if entry is None:
+        return
+    if module_on_route(entry, version, legacy_level_ids(_DbShim(session))):
+        return
+    counterpart = (
+        session.query(Module)
+        .filter(Module.level_id == entry.level_id, Module.number == entry.number,
+                Module.curriculum_version == version)
+        .order_by(Module.publication_status.desc(), Module.id).first()
+    )
+    if counterpart is None:
+        user.course_entry_module_id = None
+        user.course_entry_is_pin = False
+        return
+    user.course_entry_module_id = counterpart.id
+    if not counterpart.is_published:
+        user.course_entry_is_pin = True
+
+
+class _DbShim:
+    """legacy_level_ids takes the Flask-SQLAlchemy object; callers here hold a session."""
+
+    def __init__(self, session: Any):
+        self.session = session
+
+
 @dataclass(frozen=True)
 class VersionChange:
     user_id: int
@@ -336,6 +378,7 @@ def recompute_course_versions(session: Any, *, dry_run: bool = False) -> tuple[d
             changes.append(VersionChange(user.id, user.username, user.curriculum_version, expected))
             if not dry_run:
                 user.curriculum_version = expected
+                align_course_entry(user, expected, session)
     if not dry_run:
         session.flush()
     return cutoff, changes
