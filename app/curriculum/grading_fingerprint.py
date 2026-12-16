@@ -52,7 +52,7 @@ DISPLAY_FIELDS = frozenset({
 _PRIVATE_KEPT = ('_option_keys', '_correct_option_key', '_selection_keys', '_content_key')
 
 
-def _row(row: Any) -> Any:
+def _row(row: Any, graders: tuple[str, ...] = ()) -> Any:
     if not isinstance(row, dict):
         return row
     keyed = '_option_keys' in row and '_correct_option_key' in row
@@ -74,8 +74,7 @@ def _row(row: Any) -> Any:
             [pair.get('phrase'), _pair_left(pair), _pair_right(pair), pair.get('translation')]
             if isinstance(pair, dict) else pair for pair in row['pairs']
         ]
-    completed = {name: list(values) for name, derive in _BLANK_GRADERS.items()
-                 if (values := derive(row))}
+    completed = {name: list(values) for name in graders if (values := _BLANK_GRADERS[name](row))}
     if completed:
         result['#completed'] = completed
     return result
@@ -112,6 +111,14 @@ _BLANK_GRADERS = {
     'guided': lambda row: _completed(row, row.get('correct_answer', ''), kind=_guided_kind(row),
                                      legacy_context=True),
 }
+
+
+def _graders(lesson_type: str, guided: bool, row: Any) -> tuple[str, ...]:
+    """The grade_blank_row call sites that grade this row in this lesson."""
+    names = ['gap', 'grammar' if lesson_type == 'grammar' else 'quiz']
+    if guided or (isinstance(row, dict) and row.get('guided_key')):
+        names.append('guided')
+    return tuple(names)
 
 
 def _quiz_key(row: dict) -> object:
@@ -184,7 +191,9 @@ def grading_fingerprint(lesson_type: str, content: Any, bindings: dict | None, l
                              title='', module=None)
     result: dict = {'type': lesson_type}
     try:
-        result['rows'] = [_row(row) for row in rows_for(lesson, _keyed_by_path(content, bindings))]
+        guided = lesson_type == 'grammar' and isinstance(content, dict) and bool(content.get('learning_steps'))
+        result['rows'] = [_row(row, _graders(lesson_type, guided, row))
+                          for row in rows_for(lesson, _keyed_by_path(content, bindings))]
     except (NativeLessonError, AttributeError, KeyError, IndexError, TypeError, ValueError) as error:
         result['rows'] = {'error': type(error).__name__}
     if lesson_type == 'pronunciation' and isinstance(content, dict) and content.get('exercises'):
@@ -192,7 +201,8 @@ def grading_fingerprint(lesson_type: str, content: Any, bindings: dict | None, l
         # rows through pronunciation_exercise_feedback, beside the spoken items
         # rows_for returns. Same keyed rows as pronunciation_exercise_rows.
         exercises = _keyed_by_path(content, bindings).get('exercises')
-        result['exercises'] = ([_row(row) for row in exercises] if isinstance(exercises, list)
+        # pronunciation_exercise_feedback -> check_answer(grammar=False) -> process_quiz_submission.
+        result['exercises'] = ([_row(row, ('quiz',)) for row in exercises] if isinstance(exercises, list)
                                else {'error': 'exercises'})
     if lesson_type == 'writing_prompt' and isinstance(content, dict):
         result['writing'] = _writing(content)
