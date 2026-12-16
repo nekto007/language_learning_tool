@@ -645,3 +645,40 @@ def test_v2_pin_on_a_draft_level_waits_for_that_level(course):
     user = _v2_pinned_at_b1(mods)
     assert coming_soon_level(user.id, db).code == 'B1'
     assert find_next_lesson_state(user.id, db) == (None, None)
+
+
+def test_history_review_offers_no_next_lesson_that_would_404(app, course):
+    from app.curriculum.service import get_next_lesson
+    from app.curriculum.services.progress_service import ProgressService
+
+    levels, mods = course
+    module = mods['A1v1'][0]
+    done, hidden = module.lessons[0], module.lessons[1]
+    done.type = 'quiz'
+    done.content = {'questions': [{'question': 'Pick one.', 'options': ['yes', 'no'], 'correct': 0}]}
+    user = _learner(2)
+    db.session.add(LessonProgress(user_id=user.id, lesson_id=done.id, status='completed', score=100))
+    db.session.commit()
+    clear_request_cache()
+
+    with app.test_request_context():
+        login_user(user)
+        assert lesson_is_visible(done, user) and not lesson_is_visible(hidden, user)
+        assert get_next_lesson(done.id) is None
+        following = ProgressService.get_next_lesson(done.id)
+        assert following is None or lesson_is_visible(following, user)
+        logout_user()
+
+    page = _login(app, user).get(f'/learn/{done.id}/', follow_redirects=True)
+    assert page.status_code == 200, page.request.path
+    assert f'/learn/{hidden.id}/' not in page.get_data(as_text=True)
+
+    # On the learner's own route the next lesson is still offered.
+    own = _learner(1, level='A1')
+    db.session.add(LessonProgress(user_id=own.id, lesson_id=done.id, status='completed', score=100))
+    db.session.flush()
+    clear_request_cache()
+    with app.test_request_context():
+        login_user(own)
+        assert get_next_lesson(done.id) == hidden
+        logout_user()

@@ -172,10 +172,14 @@ def get_next_lesson(current_lesson_id: int) -> Optional[Lessons]:
     if not lesson_is_visible(current_lesson, current_user):
         return None
 
-    return Lessons.query.filter(
+    following = Lessons.query.filter(
         Lessons.module_id == current_lesson.module_id,
         Lessons.follows(current_lesson),
     ).order_by(Lessons.number, Lessons.id).first()
+    # The same visibility as opening it: in history of another edition or a
+    # retired v1 module the next lesson may stay closed (D40). Then there is
+    # no next-lesson action at all, rather than one that skips ahead or 404s.
+    return following if following is not None and lesson_is_visible(following, current_user) else None
 
 
 def complete_lesson(user_id: int, lesson_id: int, score: float = 100.0) -> Optional[LessonProgress]:
