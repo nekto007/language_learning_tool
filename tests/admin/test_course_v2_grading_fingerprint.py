@@ -105,6 +105,7 @@ def _real_lessons() -> list:
     fixture = json.loads(FIXTURE.read_text())
     cases = [pytest.param('fixture', lesson['number'], id=f"A1.01-fixture-{lesson['number']}")
              for lesson in fixture['module']['lessons']]
+    cases.append(pytest.param('guided', 1, id='guided-grammar-learning-steps'))
     for code, number in (('A1.13', 11), ('A1.13', 8), ('A1.20', 3), ('A2.03', 2), ('A2.03', 5),
                          ('A2.03', 6), ('A2.03', 9), ('B1.02', 8), ('B1.10', 3), ('B1.14', 3),
                          ('B1.14', 6), ('B1.19', 4),
@@ -114,7 +115,38 @@ def _real_lessons() -> list:
     return cases
 
 
+def _guided_lesson() -> dict:
+    """A grammar lesson with learning_steps: graded by grade_guided_answers, not process_grammar_submission.
+
+    The v2 corpus has none yet (only 16 v1 A1 lessons do), so the shape is authored here.
+    """
+    lesson = {'number': 1, 'type': 'grammar', 'title': 'Глагол be', 'description': 'Am, is, are', 'content': {
+        'title': 'Теория',
+        'exercises': [
+            {'type': 'fill_in_blank', 'question': 'Заполните пропуск: I ___ at home.', 'correct_answer': 'am',
+             'explanation': 'После I нужен am.'},
+            {'type': 'multiple_choice', 'question': 'Выберите форму: She ___ a teacher.', 'options': ['is', 'are'],
+             'correct_answer': 'is', 'explanation': 'После she нужен is.'},
+            {'type': 'reorder', 'question': 'Соберите предложение.', 'words': ['We', 'are', 'friends'],
+             'correct_answer': 'We are friends', 'explanation': 'Сначала подлежащее.'},
+            {'type': 'translation', 'question': 'Переведите: Я дома.', 'correct_answer': 'I am at home',
+             'alternatives': ["I'm at home"], 'explanation': 'Am после I.'},
+        ],
+        'learning_steps': [
+            {'id': 'forms', 'title': 'Формы', 'theory': [{'title': 'Am', 'body': 'После I ставим am.'}],
+             'question_ids': ['0', '1']},
+            {'id': 'practice', 'title': 'Практика', 'theory': [{'title': 'Порядок', 'body': 'Подлежащее первым.'}],
+             'question_ids': ['2', '3']},
+        ],
+    }}
+    add_keys(lesson)
+    return {'module': {'level': 'A1', 'number': 13, 'curriculum_version': 2, 'title': 'Грамматика',
+                       'lessons': [lesson]}}
+
+
 def _load(code: str, number: int) -> dict:
+    if code == 'guided':
+        return _guided_lesson()
     if code == 'fixture':
         data = json.loads(FIXTURE.read_text())
         for lesson in data['module']['lessons']:
@@ -191,7 +223,19 @@ def _correct_answers(rows: list) -> list[tuple[int, object]]:
     return answers
 
 
-def _scores(lesson_type: str, rows: list, answers: list) -> list[int]:
+def _guided_answers(rows: list) -> list[tuple[int, object]]:
+    """Full-sentence answers GrammarExerciseGrader accepts with its own flags."""
+    from app.curriculum.grading_fingerprint import _BLANK_GRADERS
+
+    return [(index, completed[0]) for index, row in enumerate(rows)
+            if isinstance(row, dict) and (completed := _BLANK_GRADERS['guided'](row))]
+
+
+def _scores(lesson_type: str, rows: list, answers: list, *, guided: bool = False) -> list[int]:
+    if guided:
+        from app.grammar_lab.guided_learning import grade_guided_answers
+
+        return [grade_guided_answers([rows[index]], {'0': answer})['score'] for index, answer in answers]
     if lesson_type == 'dictation':
         if rows and rows[0].get('type') == 'dictation_gap':
             return [grade_dictation_gaps([row['answer'] for row in rows], rows)['score']]
@@ -209,9 +253,10 @@ def test_update_is_refused_exactly_when_the_grading_fingerprint_changes(admin_us
     module = _publish(data, admin_user)
     lesson_id = module.lessons[0].id
     lesson_type, before, old_rows = _projection(data, lesson_id)
-    old_answers = _correct_answers(old_rows)
-    assert all(score == 100 for score in _scores(lesson_type, old_rows, old_answers))
     content = data['module']['lessons'][0]['content']
+    guided = bool(content.get('learning_steps'))
+    old_answers = _correct_answers(old_rows) + (_guided_answers(old_rows) if guided else [])
+    assert all(score == 100 for score in _scores(lesson_type, old_rows, old_answers, guided=guided))
     bindings = _bindings(data)
     internal = reference_paths(bindings)
     localizable = {tuple(row['path']) for row in bindings['fields']}
@@ -247,7 +292,7 @@ def test_update_is_refused_exactly_when_the_grading_fingerprint_changes(admin_us
         assert refused == (before != after or reference), (path, refused, reason[-300:])
         assert not broken, (path, broken)
         if not refused:
-            assert all(score == 100 for score in _scores(lesson_type, new_rows, old_answers)), path
+            assert all(score == 100 for score in _scores(lesson_type, new_rows, old_answers, guided=guided)), path
     assert checked, 'no mutation was checked'
 
 
@@ -270,4 +315,24 @@ def test_starter_pronunciation_exercises_are_in_the_fingerprint(admin_user, db_s
     wording = deepcopy(data)
     wording['module']['lessons'][0]['content']['exercises'][index]['question'] += ' Начните с A.'
     assert stage_published_update(wording, lock=False).field_count == 1
+    db.session.rollback()
+
+
+def test_guided_grammar_blank_label_is_judged_with_the_guided_grader_flags(admin_user, db_session):
+    """Codex: grade_guided_answers accepts the labelled full sentence (legacy_context=True)."""
+    from app.grammar_lab.guided_learning import grade_guided_answers
+
+    data = _guided_lesson()
+    module = _publish(data, admin_user)
+    lesson = module.lessons[0]
+    row = rows_for(lesson, keyed_content(lesson))[0]
+    assert grade_guided_answers([row], {'0': 'Заполните пропуск: I am at home.'})['score'] == 100
+    edited = deepcopy(data)
+    edited['module']['lessons'][0]['content']['exercises'][0]['question'] = 'Вставьте пропуск: I ___ at home.'
+    with pytest.raises(PublishedUpdateError, match=r'content\.exercises\[0\]\.question: изменён ответ'):
+        stage_published_update(edited, lock=False)
+    db.session.rollback()
+    explanation = deepcopy(data)
+    explanation['module']['lessons'][0]['content']['exercises'][0]['explanation'] = 'После местоимения I нужен am.'
+    assert stage_published_update(explanation, lock=False).field_count == 1
     db.session.rollback()

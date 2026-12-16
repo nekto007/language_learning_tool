@@ -14,6 +14,10 @@ Grading entry points and what they read (audit 2026-12-17):
 - native ``grade``/``check_course_answer``, ``checked_course_answer``,
   web practice rounds, quiz corrections, collocation rounds, disputes and the
   final exam: ``rows_for`` (and ``keyed_content`` of the same content);
+  a grammar lesson with ``learning_steps`` and ``guided_key`` rows go through
+  ``GrammarExerciseGrader`` instead (``legacy_context=True``, ``exercise_type``
+  as kind, ``correct_answer`` as key) — each ``grade_blank_row`` call site and
+  its flags is fingerprinted separately in ``_BLANK_GRADERS``;
 - web ``_process_*`` handlers: reading/listening questions, dictation,
   audio gaps, translation, sentence correction/completion and collocations
   read the same fields ``rows_for`` projects; writing reads ``WritingPolicy``;
@@ -49,8 +53,6 @@ _PRIVATE_KEPT = ('_option_keys', '_correct_option_key', '_selection_keys', '_con
 
 
 def _row(row: Any) -> Any:
-    from app.curriculum.blank_answers import canonical_blank_key, completed_blank_answers
-
     if not isinstance(row, dict):
         return row
     keyed = '_option_keys' in row and '_correct_option_key' in row
@@ -72,12 +74,56 @@ def _row(row: Any) -> Any:
             [pair.get('phrase'), _pair_left(pair), _pair_right(pair), pair.get('translation')]
             if isinstance(pair, dict) else pair for pair in row['pairs']
         ]
-    canonical = canonical_blank_key(row)
-    # Course graders call grade_blank_row without legacy_context (only the
-    # grammar lab passes it), so this is exactly the set they accept.
-    if completed := completed_blank_answers(row, canonical):
-        result['#completed'] = list(completed)
+    completed = {name: list(values) for name, derive in _BLANK_GRADERS.items()
+                 if (values := derive(row))}
+    if completed:
+        result['#completed'] = completed
     return result
+
+
+def _grammar_key(row: dict) -> object:
+    # process_grammar_submission's canonical answer.
+    return next((row[field] for field in ('answer', 'correct_answer', 'correct', 'answers', 'correct_index')
+                 if field in row), None)
+
+
+def _guided_kind(row: dict) -> str:
+    # grade_guided_answers' exercise_type.
+    return 'matching' if row.get('type') == 'match' else row.get('type', '')
+
+
+def _completed(row: dict, canonical: object, **flags: Any) -> tuple:
+    from app.curriculum.blank_answers import completed_blank_answers
+
+    return completed_blank_answers(row, canonical, **flags)
+
+
+# Every grade_blank_row call site with the canonical key and flags it passes.
+# Two paths that grade the same row differently are both fingerprinted.
+_BLANK_GRADERS = {
+    # process_quiz_submission (quiz family, readings, final test, final_exam.grade_variant).
+    'quiz': lambda row: _completed(row, _quiz_key(row)),
+    # process_grammar_submission (course grammar lessons without guided steps).
+    'grammar': lambda row: _completed(row, _grammar_key(row)),
+    # check_legacy_gap and guided_practice's instruction choice.
+    'gap': lambda row: _completed(row, _canonical(row)),
+    # GrammarExerciseGrader._grade_fill_blank: grade_guided_answers (lessons with
+    # learning_steps), check_answer for guided_key rows and the grammar lab.
+    'guided': lambda row: _completed(row, row.get('correct_answer', ''), kind=_guided_kind(row),
+                                     legacy_context=True),
+}
+
+
+def _quiz_key(row: dict) -> object:
+    from app.curriculum.grading import quiz_answer_key
+
+    return quiz_answer_key(row)
+
+
+def _canonical(row: dict) -> object:
+    from app.curriculum.blank_answers import canonical_blank_key
+
+    return canonical_blank_key(row)
 
 
 def _writing(content: dict) -> dict:
