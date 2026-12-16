@@ -12,7 +12,7 @@ from app.curriculum.constants import PASSING_SCORE_FINAL_TEST
 from app.curriculum.learner_version import LEARNER_V1, LEARNER_V2
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.transfer_models import CourseTransferBatch, CourseTransferExemption
-from app.utils.request_cache import request_memoize
+from app.utils.request_cache import clear_request_cache, request_memoize
 
 
 def module_position(module: Module) -> tuple[int, int, int]:
@@ -189,12 +189,12 @@ def course_pin(user: User | None, db: Any) -> Module | None:
     return None
 
 
-def onboarding_course_level(user: User | None, db: Any) -> tuple[str, int | None]:
+def onboarding_course_level(user: User | None, db: Any, *, level_order=None) -> tuple[str, int | None]:
     from app.daily_plan.level_utils import _cefr_code_to_order
 
     code = (user.onboarding_level if user else None) or 'A0'
     pin = course_pin(user, db)
-    order = _cefr_code_to_order(code, db)
+    order = (level_order or _cefr_code_to_order)(code, db)
     if code == 'A0' and order is not None and pin is not None and order < (pin.level.order or 0):
         order = None
     return code, order
@@ -224,16 +224,74 @@ def user_course_floor(user_id: int, db: Any) -> CourseFloor:
         switch_on_return(user, db)
 
     exempt = _exempt_levels(user_id, db) if user is not None else frozenset()
+    floor = _placement_floor(user, db, exempt)
+    return replace(floor, ceiling=_coming_soon(user_id, floor, db))
+
+
+def _placement_floor(user: User | None, db: Any, exempt: frozenset[int], *, level_order=None) -> CourseFloor:
+    """The floor from the learner's entry, pin and onboarding level, without the «скоро» ceiling."""
     edition = {'learner_version': learner_version_of(user), 'legacy_levels': legacy_level_ids(db)}
     entry = published_course_entry(user, db)
     if entry is not None:
-        floor = CourseFloor(entry.level.order or 0, module_position(entry), v2_exempt_levels=exempt, **edition)
-    else:
-        _, order = onboarding_course_level(user, db)
-        pin = course_pin(user, db)
-        floor = CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None,
-                            v2_exempt_levels=exempt, **edition)
-    return replace(floor, ceiling=_coming_soon(user_id, floor, db))
+        return CourseFloor(entry.level.order or 0, module_position(entry), v2_exempt_levels=exempt, **edition)
+    _, order = onboarding_course_level(user, db, level_order=level_order)
+    pin = course_pin(user, db)
+    return CourseFloor(order or 0, v2_level_order=(pin.level.order or 0) if pin is not None else None,
+                       v2_exempt_levels=exempt, **edition)
+
+
+def placement_floors(users: list[User], db: Any) -> dict[int, CourseFloor]:
+    """The placement floor of many learners for read-only admin pages, in a fixed number of queries.
+
+    Same floor as :func:`user_course_floor` without the «скоро» ceiling and
+    without its writes: the D42 return switch is not applied (callers that
+    care read :func:`app.curriculum.learner_version.inactive_switches`), and a
+    due placement is applied only inside a savepoint that is rolled back.
+    """
+    from sqlalchemy.orm import joinedload
+
+    from app.daily_plan.level_utils import _cefr_code_to_order
+
+    if not users:
+        return {}
+    user_ids = [user.id for user in users]
+    exempt: dict[int, set[int]] = {}
+    for user_id, level_id in (
+        db.session.query(CourseTransferExemption.user_id, CourseTransferBatch.level_id)
+        .join(CourseTransferBatch, CourseTransferBatch.id == CourseTransferExemption.batch_id)
+        .filter(CourseTransferExemption.user_id.in_(user_ids), CourseTransferBatch.rolled_back_at.is_(None),
+                CourseTransferBatch.level_id.is_not(None))
+    ):
+        exempt.setdefault(user_id, set()).add(level_id)
+    # Entry and pin modules land in the identity map: published_course_entry/course_pin read them from there.
+    entry_ids = {user.course_entry_module_id for user in users if user.course_entry_module_id is not None}
+    entries = (Module.query.options(joinedload(Module.level)).filter(Module.id.in_(entry_ids)).all()
+               if entry_ids else [])
+    orders: dict[str, int | None] = {}
+
+    def level_order(code, db):
+        if code not in orders:
+            orders[code] = _cefr_code_to_order(code, db)
+        return orders[code]
+
+    floors = {}
+    for user in users:
+        levels = frozenset(exempt.get(user.id, ()))
+        if user.placement_pending_level and user.placement_pending_on:
+            from app.onboarding.placement_engine import activate_pending
+
+            savepoint = db.session.begin_nested()
+            try:
+                activate_pending(user)  # may drop an exemption: read them again, as user_course_floor does
+                clear_request_cache()
+                floors[user.id] = _placement_floor(user, db, _exempt_levels(user.id, db))
+            finally:
+                savepoint.rollback()
+                clear_request_cache()
+        else:
+            floors[user.id] = _placement_floor(user, db, levels, level_order=level_order)
+    del entries
+    return floors
 
 
 def _level_key(level: CEFRLevel) -> tuple[int, int]:

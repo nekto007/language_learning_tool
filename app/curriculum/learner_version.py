@@ -173,6 +173,117 @@ def inactive_switch(user: Any, session: Any, *, now: datetime | None = None,
     return InactiveSwitch(user.id, user.username, level.code, entry.id, (now - naive_utc(last)).days)
 
 
+def last_course_activities(session: Any, user_ids: list[int]) -> dict[int, datetime]:
+    """:func:`last_course_activity` for many learners in one query."""
+    from app.curriculum.models import LessonProgress
+
+    if not user_ids:
+        return {}
+    rows = (session.query(LessonProgress.user_id, func.max(_activity()))
+            .filter(LessonProgress.user_id.in_(user_ids)).group_by(LessonProgress.user_id))
+    return {user_id: last for user_id, last in rows if last is not None}
+
+
+def current_v1_levels(session: Any, user_ids: list[int]) -> dict[int, Any]:
+    """:func:`current_v1_level` for many learners in a fixed number of queries.
+
+    Same rule: the level of the learner's latest v1 progress row, or the next
+    level with published v1 once every published v1 lesson there is completed.
+    """
+    from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
+
+    if not user_ids:
+        return {}
+    rank = func.row_number().over(
+        partition_by=LessonProgress.user_id,
+        order_by=(_activity().desc().nullslast(), LessonProgress.id.desc()),
+    ).label('rank')
+    latest = (
+        session.query(LessonProgress.user_id.label('user_id'), Module.level_id.label('level_id'), rank)
+        .select_from(LessonProgress)
+        .join(Lessons, Lessons.id == LessonProgress.lesson_id).join(Module, Module.id == Lessons.module_id)
+        .filter(LessonProgress.user_id.in_(user_ids), Module.curriculum_version == LEARNER_V1)
+        .subquery()
+    )
+    last_level = dict(session.query(latest.c.user_id, latest.c.level_id).filter(latest.c.rank == 1))
+    if not last_level:
+        return {}
+    levels = {level.id: level for level in session.query(CEFRLevel)}
+    published_v1 = (Module.curriculum_version == LEARNER_V1) & Module.is_published
+    lessons_total = dict(
+        session.query(Module.level_id, func.count(Lessons.id)).select_from(Lessons).join(Module)
+        .filter(published_v1).group_by(Module.level_id)
+    )
+    done = {
+        (user_id, level_id): count for user_id, level_id, count in
+        session.query(LessonProgress.user_id, Module.level_id, func.count(func.distinct(LessonProgress.lesson_id)))
+        .join(Lessons, Lessons.id == LessonProgress.lesson_id).join(Module, Module.id == Lessons.module_id)
+        .filter(LessonProgress.user_id.in_(user_ids), LessonProgress.status == 'completed', published_v1)
+        .group_by(LessonProgress.user_id, Module.level_id)
+    }
+    with_v1 = sorted((levels[level_id] for (level_id,) in
+                      session.query(Module.level_id).filter(published_v1).distinct() if level_id in levels),
+                     key=lambda level: (level.order or 0, level.id))
+    current = {}
+    for user_id, level_id in last_level.items():
+        if (level := levels.get(level_id)) is None:
+            continue
+        total = lessons_total.get(level_id, 0)
+        if total and done.get((user_id, level_id), 0) >= total:
+            following = next((other for other in with_v1 if (other.order or 0) > (level.order or 0)), None)
+            level = following or level
+        current[user_id] = level
+    return current
+
+
+@dataclass(frozen=True)
+class IdleLearner:
+    user: Any
+    last_activity: datetime
+    level: Any  # CEFRLevel the learner is on (current_v1_level), or None
+
+
+def idle_v1_learners(session: Any, *, now: datetime | None = None) -> list[IdleLearner]:
+    """v1 learners without course activity for the D42 threshold, read-only and set-based.
+
+    Admins and manual or D42 assignments are left out, as in :func:`inactive_switch`.
+    The edition check (``learner_version_of``) and the v2 entry are left to the caller.
+    """
+    from app.auth.models import User
+
+    now = now or datetime.now(UTC).replace(tzinfo=None)
+    border = now - timedelta(days=inactive_days(session))
+    users = (session.query(User)
+             .filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True), db_reason_not_manual(User))
+             .order_by(User.id).all())
+    last = last_course_activities(session, [user.id for user in users])
+    idle = [user for user in users if user.id in last and naive_utc(last[user.id]) <= border]
+    levels = current_v1_levels(session, [user.id for user in idle])
+    return [IdleLearner(user, last[user.id], levels.get(user.id)) for user in idle]
+
+
+def inactive_switches(session: Any, *, level_id: int | None = None,
+                      now: datetime | None = None) -> list[InactiveSwitch]:
+    """:func:`inactive_switch` for every v1 learner at once; reads only, never switches."""
+    from app.curriculum.progression import learner_version_of
+
+    now = now or datetime.now(UTC).replace(tzinfo=None)
+    entries: dict[int, Any] = {}
+    switches = []
+    for row in idle_v1_learners(session, now=now):
+        if row.level is None or (level_id is not None and row.level.id != level_id):
+            continue
+        if learner_version_of(row.user) != LEARNER_V1:
+            continue
+        if row.level.id not in entries:
+            entries[row.level.id] = v2_entry_module(row.level.id, session)
+        if (entry := entries[row.level.id]) is None:
+            continue
+        switches.append(InactiveSwitch(row.user.id, row.user.username, row.level.code, entry.id,
+                                       (now - naive_utc(row.last_activity)).days))
+    return switches
+
+
 def apply_inactive_switch(user: Any, switch: InactiveSwitch, session: Any, *, source: str) -> None:
     """Move the learner to the start of v2 of their level. Flush only; the caller commits."""
     from app.admin.audit import AdminAuditLog
@@ -309,18 +420,17 @@ def maybe_switch_on_return(user: Any) -> None:
 
 def switch_inactive_learners(session: Any, *, level_id: int | None = None, dry_run: bool = False,
                              source: str = 'recompute') -> list[InactiveSwitch]:
-    """D42 for every qualifying v1 learner (optionally only those on one level)."""
+    """D42 for every qualifying v1 learner (optionally only those on one level).
+
+    The candidates are read in a fixed number of queries; only the learners
+    who actually switch cost a write each.
+    """
     from app.auth.models import User
 
-    switches = []
-    for user in (session.query(User).filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True))
-                 .order_by(User.id)):
-        switch = inactive_switch(user, session, level_id=level_id)
-        if switch is None:
-            continue
-        switches.append(switch)
-        if not dry_run:
-            apply_inactive_switch(user, switch, session, source=source)
+    switches = inactive_switches(session, level_id=level_id)
+    if not dry_run:
+        for switch in switches:
+            apply_inactive_switch(session.get(User, switch.user_id), switch, session, source=source)
     return switches
 
 

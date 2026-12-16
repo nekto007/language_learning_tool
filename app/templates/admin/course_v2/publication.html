@@ -3,7 +3,8 @@
 {% block workspace_content %}
 <h2 class="h4 mb-3">Публикация и перенос</h2>
 <div class="course-v2-callout mb-4">
-    <p>Порядок выкладки: закрепите позиции учеников, опубликуйте A0, перенесите A2 и B1 отдельными партиями. Изучите результаты этих партий перед переносом A1.</p>
+    <p>Порядок выкладки (D40): опубликуйте A0, затем v2 каждого уровня рядом с v1. Ученики, занимавшиеся v1 до запуска A0, продолжают v1 своего уровня; новые ученики видят только v2. Переноса учеников между версиями нет.</p>
+    <p>Ученик v1, не проходивший уроки дольше заданного срока, начинает v2 своего уровня с начала — при публикации уровня или при возвращении (D42). v1 уровня снимается с публикации, когда он больше не нужен ни одному ученику v1. Закрепление позиций нужно только перед публикацией уровня без v1 (A0).</p>
     <p class="mb-2">{% if needs_pins %}Есть ученики, чьи позиции нужно закрепить.
        {% elif pins_count %}Позиции учеников закреплены.
        {% else %}Ученики с курсовым прогрессом пока отсутствуют.{% endif %}</p>
@@ -29,7 +30,7 @@
                     <button class="btn btn-primary" type="button" disabled>Опубликовать A0</button>
                 {% endif %}
             {% elif level.drafts and level.versions == 'v1' %}
-                <a class="btn btn-outline-primary" href="{{ url_for('course_v2_admin.transfer_preview', level_id=level.level_id) }}">Предпросмотр переноса</a>
+                <a class="btn btn-outline-primary" href="{{ url_for('course_v2_admin.transfer_preview', level_id=level.level_id) }}">Предпросмотр публикации</a>
             {% endif %}
         </div>
         {% if not level.can_publish and level.versions != 'v2' and (not level.modules or level.sequence_blocker) %}

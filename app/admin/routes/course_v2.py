@@ -25,7 +25,6 @@ from app.admin.services.curriculum_audio import (
 )
 from app.admin.services.curriculum_pins import preview_course_pins
 from app.admin.services.curriculum_publication import level_sequence_blocker, module_publication_check
-from app.admin.services.curriculum_transfer import TransferPreview
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.admin.services.curriculum_translation_archive import MAX_UPLOAD, read_translation_package
 from app.admin.services.curriculum_translation_batch import apply_translation_batch, plan_translation_batch
@@ -69,7 +68,7 @@ def _next_action(row: LevelRow, *, needs_pins: bool) -> tuple[str, str]:
         if needs_pins and not row.a0_rollback:
             return url_for('.transfer_pins'), 'Проверьте и закрепите позиции учеников.'
         return (url_for('.transfer_preview', level_id=row.level_id),
-                'Проверьте публикацию A0.' if row.code == 'A0' else f'Откройте предпросмотр переноса {row.code}.')
+                'Проверьте публикацию A0.' if row.code == 'A0' else f'Откройте публикацию v2 {row.code}.')
     return url_for('.import_v2_modules', level=row.code), f'Проверьте список модулей {row.code}.'
 
 
@@ -297,9 +296,9 @@ def transfer_index() -> str:
                            needs_pins=needs_pins, pins_count=len(pins), workspace_step='publication')
 
 
-def _transfer_content_check(preview: TransferPreview) -> tuple[str | None, list[Module]]:
-    models = sorted(preview.entries, key=lambda module: module.number)
-    return (level_sequence_blocker(preview.level.code, models),
+def _transfer_content_check(level: CEFRLevel, entries: list[Module]) -> tuple[str | None, list[Module]]:
+    models = sorted(entries, key=lambda module: module.number)
+    return (level_sequence_blocker(level.code, models),
             [module for module in models if module_publication_check(module).blockers])
 
 
