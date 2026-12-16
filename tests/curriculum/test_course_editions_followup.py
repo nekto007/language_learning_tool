@@ -525,3 +525,46 @@ def test_entry_without_a_counterpart_is_cleared(admin_client, course):
     db.session.flush()
     _set_edition(admin_client, user, 2)
     assert (user.course_entry_module_id, user.course_entry_is_pin) == (None, False)
+
+
+def test_bearer_only_return_gets_the_v2_restart(app, course):
+    from flask import g
+
+    from tests.curriculum.test_course_editions import _bearer
+
+    levels, mods = course
+    user = _learner(1, level='A1')
+    _idle(user, mods['A1v1'][0])
+    _publish(*mods['A1v2'])
+    db.session.commit()
+    clear_request_cache()
+    g.pop('_login_user', None)
+    client = app.test_client()  # no session cookie: only the Bearer token authenticates
+
+    modules = client.get('/api/native/courses/A1/modules', headers=_bearer(user))
+    assert modules.status_code == 200
+    assert user.curriculum_version == 2
+    ids = {module['id'] for module in modules.json['modules']}
+    assert {module.id for module in mods['A1v2']} <= ids
+    assert mods['A1v1'][1].id not in ids  # no history there
+
+    clear_request_cache()
+    lesson = client.get(f"/api/native/lessons/{mods['A1v2'][0].lessons[0].id}", headers=_bearer(user))
+    assert lesson.status_code == 200, lesson.get_data(as_text=True)[:300]
+
+
+def test_bearer_only_first_request_can_open_the_v2_lesson(app, course):
+    from flask import g
+
+    from tests.curriculum.test_course_editions import _bearer
+
+    levels, mods = course
+    user = _learner(1, level='A1')
+    _idle(user, mods['A1v1'][0])
+    _publish(*mods['A1v2'])
+    db.session.commit()
+    clear_request_cache()
+    g.pop('_login_user', None)
+    lesson = app.test_client().get(f"/api/native/lessons/{mods['A1v2'][0].lessons[0].id}", headers=_bearer(user))
+    assert lesson.status_code == 200, lesson.get_data(as_text=True)[:300]
+    assert user.curriculum_version == 2

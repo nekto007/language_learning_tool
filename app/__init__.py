@@ -510,15 +510,11 @@ def create_app(config_class=Config):
 
         if request.endpoint in (None, 'static', 'health') or request.path.startswith('/static/'):
             return None
-        try:
-            if (not current_user.is_authenticated or getattr(current_user, 'is_admin', False)
-                    or getattr(current_user, 'curriculum_version', None) != 1):
-                return None
-            from app.curriculum.learner_version import switch_on_return
-            switch_on_return(current_user._get_current_object(), db)
-        except Exception:
-            db.session.rollback()
-            logger.exception('D42 return check failed')
+        if current_user.is_authenticated:
+            # Bearer-only API calls authenticate later, in api_auth_required,
+            # which runs the same check.
+            from app.curriculum.learner_version import maybe_switch_on_return
+            maybe_switch_on_return(current_user._get_current_object())
         return None
 
     @app.before_request

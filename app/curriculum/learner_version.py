@@ -288,6 +288,25 @@ def switch_on_return(user: Any, db: Any) -> None:
         cache[key] = True
 
 
+def maybe_switch_on_return(user: Any) -> None:
+    """D42 return check for an authenticated learner, safe to call from request hooks.
+
+    One entry point for the web before_request hook and the JWT decorator
+    (a Bearer-only request authenticates inside the view decorator, after
+    before_request has run). Admins and learners already on v2 exit at once.
+    """
+    from app.utils.db import db
+
+    if (user is None or getattr(user, 'is_admin', False)
+            or getattr(user, 'curriculum_version', None) != LEARNER_V1):
+        return
+    try:
+        switch_on_return(user, db)
+    except Exception:
+        db.session.rollback()
+        logger.exception('D42 return check failed for user %s', getattr(user, 'id', None))
+
+
 def switch_inactive_learners(session: Any, *, level_id: int | None = None, dry_run: bool = False,
                              source: str = 'recompute') -> list[InactiveSwitch]:
     """D42 for every qualifying v1 learner (optionally only those on one level)."""
