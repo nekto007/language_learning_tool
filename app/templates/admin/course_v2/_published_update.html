@@ -29,8 +29,8 @@
       {% set audio = plan.all_audio_texts %}
       {% if audio %}
         <div class="alert alert-warning">
-          <p class="mb-1">Изменился текст мест с аудио:</p>
-          <ul class="mb-0">{% for change in audio %}<li>{{ change.path }}: «{{ change.old }}» → «{{ change.new }}»</li>{% endfor %}</ul>
+          <p class="mb-1">Изменился текст мест с аудио. Ученики будут слышать прежнюю запись, пока не загружен новый файл:</p>
+          <ul class="mb-0">{% for change in audio %}<li>{{ change.path }}: «{{ change.old }}» → «{{ change.new }}» — запись устарела — перезалейте файл с тем же именем</li>{% endfor %}</ul>
         </div>
       {% else %}
         <p>Текст мест с аудио не меняется.</p>

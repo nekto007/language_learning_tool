@@ -297,12 +297,21 @@ def _grading_problems(lesson_type: str, lesson_id: int, changes: list[tuple], ol
 
 
 def _audio_texts(lesson: Lessons, old: dict, new: dict) -> list[FieldChange]:
+    """Audio places whose text changes, labelled with the declared recording to re-upload."""
+    from app.curriculum.content_fields import AUDIO_FILE_FIELDS
+
     before = {place.key: place.text for place in audio_places(lesson.number, lesson.type, old)}
-    after = {place.key: place.text for place in audio_places(lesson.number, lesson.type, new)}
-    return [
-        FieldChange(f'Урок №{lesson.number}, {key[1]}.{key[2]}', before.get(key, ''), after.get(key, ''))
-        for key in sorted(before.keys() | after.keys(), key=str) if before.get(key) != after.get(key)
-    ]
+    after = {place.key: place for place in audio_places(lesson.number, lesson.type, new)}
+    changes = []
+    for key in sorted(before.keys() | after.keys(), key=str):
+        place = after.get(key)
+        text = place.text if place else ''
+        if before.get(key) == text:
+            continue
+        name = place.node.get(AUDIO_FILE_FIELDS.get(key[2], '')) if place else None
+        label = f'Урок №{lesson.number}, {key[1]}.{key[2]}' + (f' · {name}' if isinstance(name, str) else '')
+        changes.append(FieldChange(label, before.get(key, ''), text))
+    return changes
 
 
 def _slot_texts(old_raw: Any, new_raw: Any) -> list[FieldChange]:

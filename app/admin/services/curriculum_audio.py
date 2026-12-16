@@ -324,7 +324,12 @@ def _file_audio_report(module: Module, contents: dict, places: list[AudioPlace],
         asset = uploaded.get(name)
         if asset and asset.slot_signature != file_signature(name, place):
             stale.add(name)
-            problems.append(f'{file_label(name)}: файл {name} записан для старого текста')
+            if module.is_published and course_audio_file_exists(asset.url, size=asset.size_bytes):
+                # A text fix in a published module: learners keep the old
+                # recording until a file with the same name is uploaded.
+                assets[name] = asset
+            else:
+                problems.append(f'{file_label(name)}: файл {name} записан для старого текста')
         elif asset and course_audio_file_exists(asset.url, size=asset.size_bytes):
             assets[name] = asset
         else:
