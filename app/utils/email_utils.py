@@ -17,6 +17,28 @@ from app.utils.url_helpers import canonical_external_url
 logger = logging.getLogger(__name__)
 
 
+def list_unsubscribe_headers(context: dict | None) -> dict[str, str]:
+    """RFC 2369/8058 headers for reminder mail that carries an unsubscribe link.
+
+    Gmail and Apple Mail show their own "Unsubscribe" button for these and file
+    bulk mail without them more readily as spam. Service mail (codes, password
+    reset) has no unsubscribe link and gets no headers.
+    """
+    from urllib.parse import parse_qs, urlsplit
+
+    url = (context or {}).get('unsubscribe_url')
+    token = (context or {}).get('unsubscribe_token')
+    if not token and isinstance(url, str):
+        token = (parse_qs(urlsplit(url).query).get('token') or [None])[0]
+    if not token:
+        return {}
+    one_click = canonical_external_url('auth.unsubscribe_one_click', token=token)
+    return {
+        'List-Unsubscribe': f'<{one_click}>',
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    }
+
+
 @dataclass(frozen=True)
 class MailSubmission:
     """SMTP handoff only. Acceptance never means inbox delivery."""
@@ -111,6 +133,8 @@ class EmailSender:
         msg['To'] = to_email
         msg['Date'] = formatdate(localtime=False, usegmt=True)
         msg['Message-ID'] = message_id
+        for name, value in list_unsubscribe_headers(context).items():
+            msg[name] = value
 
         try:
             def render(extension: str) -> str:

@@ -11,7 +11,7 @@ from flask_login import current_user, login_required, login_user, logout_user
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app import limiter
+from app import csrf, limiter
 from app.auth.forms import LoginForm, RegistrationForm, RequestResetForm, ResetPasswordForm
 from app.auth.models import PasswordResetToken, ReferralLog, User
 from app.auth.signup_failures import record_signup_failure
@@ -943,6 +943,25 @@ def unsubscribe():
         already_done=False,
     )
 
+
+
+@auth.route('/unsubscribe/one-click', methods=['POST'])
+@csrf.exempt
+def unsubscribe_one_click():
+    """RFC 8058 one-click opt-out posted by the mail client (Gmail, Apple Mail).
+
+    The client sends ``List-Unsubscribe=One-Click`` from its own servers, so no
+    CSRF token can exist here. The unguessable per-user token in the URL is the
+    credential, the only effect is opting this mailbox out of reminder emails,
+    and the answer is the same for an unknown token, so it reveals nothing.
+    """
+    token = request.args.get('token')
+    user = User.query.filter_by(email_unsubscribe_token=token).first() if token else None
+    if user is not None:
+        user.email_unsubscribe_token = None
+        user.email_opted_out = True
+        db.session.commit()
+    return 'OK', 200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'}
 
 from app.auth.account_deletion_web import register_account_deletion_web
 register_account_deletion_web(auth)
