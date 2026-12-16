@@ -52,7 +52,7 @@
         {% for group in lesson_groups %}
           <div class="search-module-group">
             <div class="search-module-group__header">
-              <a href="/learn/{{ group.level_code | lower }}/module-{{ group.module.number }}/"
+              <a href="{{ module_page_url(group.module) }}"
                  class="search-module-group__link">
                 <span class="search-module-group__level">{{ group.level_code }}</span>
                 Модуль {{ group.module.number }}: {{ group.module.title }}

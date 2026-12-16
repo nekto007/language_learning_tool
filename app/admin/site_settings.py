@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 SETTING_DEFAULTS: dict[str, str] = {
     # Feature flags
     'curriculum_v2_enrollment_enabled': 'false',
+    'curriculum_v1_inactive_days': '30',
     'daily_race_enabled': 'true',
     'sentence_translation_daily_limit': '50',
     'streak_shield_enabled': 'true',
@@ -79,6 +80,11 @@ SETTING_META: dict[str, dict[str, str]] = {
     'curriculum_v2_enrollment_enabled': {
         'type': 'bool',
         'description': 'Разрешает назначение новой версии курса ученикам.',
+    },
+    'curriculum_v1_inactive_days': {
+        'type': 'int', 'min': '1', 'max': '3650',
+        'description': 'D42: ученик v1, не проходивший уроки курса дольше этого числа дней, при возвращении '
+                       'или публикации v2 своего уровня переходит на v2 с начала уровня.',
     },
     'sentence_translation_daily_limit': {
         'type': 'int', 'min': '0',

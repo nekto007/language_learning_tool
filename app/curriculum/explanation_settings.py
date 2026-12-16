@@ -83,6 +83,10 @@ def russian_fallback_allowed(level: CEFRLevel | None, code: str) -> bool:
 def _level_content(level_id: int, code: str) -> tuple[int, int, set[int]]:
     modules = (Module.query.filter_by(level_id=level_id, is_published=True)
                .options(selectinload(Module.lessons)).all())
+    # Translations describe the edition new learners get (D40): once v2 is
+    # published next to v1, the Russian-only v1 must not hide the level.
+    if any(module.curriculum_version == 2 for module in modules):
+        modules = [module for module in modules if module.curriculum_version == 2]
     lessons = [lesson for module in modules for lesson in module.lessons]
     if code == BASE_LOCALE:
         translated = len(lessons)
@@ -268,9 +272,13 @@ def set_locale(user_id: int, code: str) -> None:
     user.explanation_locale = code
 
 
-def _level_edge(code, *, last=False):
+def _level_edge(code, user, *, last=False):
+    from app.curriculum.progression import learner_route
+
     order = (Module.number.desc(), Module.id.desc()) if last else (Module.number, Module.id)
-    return Module.query.join(CEFRLevel).filter(CEFRLevel.code == code, Module.is_published).order_by(*order).first()
+    return (Module.query.join(CEFRLevel)
+            .filter(CEFRLevel.code == code, Module.is_published, learner_route(user, db))
+            .order_by(*order).first())
 
 
 def english_offer(user, module, *, passed_final=False):
@@ -282,10 +290,10 @@ def english_offer(user, module, *, passed_final=False):
         return {}
     target = module
     if module.level.code == 'A2':
-        last_a2 = _level_edge('A2', last=True)
+        last_a2 = _level_edge('A2', user, last=True)
         if last_a2 is None or module.id != last_a2.id or not passed_final:
             return {}
-        target = _level_edge('B1')
+        target = _level_edge('B1', user)
         if target is None:
             return {}
     translated_lessons = Lessons.query.join(LessonLocalization).filter(

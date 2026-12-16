@@ -46,11 +46,15 @@ def get_user_level_progress(user_id: int) -> Dict[int, Dict[str, Any]]:
     from app.curriculum.models import CEFRLevel
 
     # Получаем все уровни
-    levels = CEFRLevel.query.filter(CEFRLevel.modules.any(Module.is_published)).all()
+    from app.curriculum.progression import learner_route_by_id
+
+    # Only the learner's own edition (D40).
+    route = learner_route_by_id(user_id, db)
+    levels = CEFRLevel.query.filter(CEFRLevel.modules.any(Module.is_published & route)).all()
     level_ids = [level.id for level in levels]
 
     # Получаем все модули для этих уровней
-    modules = query_by_ids(Module.query.filter(Module.is_published), Module.level_id, level_ids)
+    modules = query_by_ids(Module.query.filter(Module.is_published, route), Module.level_id, level_ids)
     module_ids = [module.id for module in modules]
 
     # Получаем все уроки для этих модулей
@@ -168,10 +172,14 @@ def get_next_lesson(current_lesson_id: int) -> Optional[Lessons]:
     if not lesson_is_visible(current_lesson, current_user):
         return None
 
-    return Lessons.query.filter(
+    following = Lessons.query.filter(
         Lessons.module_id == current_lesson.module_id,
         Lessons.follows(current_lesson),
     ).order_by(Lessons.number, Lessons.id).first()
+    # The same visibility as opening it: in history of another edition or a
+    # retired v1 module the next lesson may stay closed (D40). Then there is
+    # no next-lesson action at all, rather than one that skips ahead or 404s.
+    return following if following is not None and lesson_is_visible(following, current_user) else None
 
 
 def complete_lesson(user_id: int, lesson_id: int, score: float = 100.0) -> Optional[LessonProgress]:

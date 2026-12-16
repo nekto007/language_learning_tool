@@ -29,7 +29,8 @@ from app.admin.services.curriculum_publication import (
     PublicationError, final_test_publication_blocker, publish_v2_module,
 )
 from app.admin.services.curriculum_transfer import (
-    active_transfer, apply_level_transfer, preview_level_transfer, rollback_level_transfer,
+    active_transfer, apply_level_transfer, preview_level_transfer, publish_level_beside_v1, retire_level_v1,
+    rollback_level_transfer,
 )
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.admin.services.curriculum_v2_import import (
@@ -343,7 +344,13 @@ def missing_audio_download(module: Module, audio: AudioReport) -> Response:
     if not audio.file_mode:
         abort(404)
     module_code = f'{module.level.code}.{module.number:02d}'
-    text = '\n\n'.join(f'{name}\n{place.text}' for name, place in audio.missing_files.items())
+
+    def entry(name, place):
+        sharing = audio.shared_places.get(name)
+        note = f'\nОдна запись для {len(sharing) + 1} мест урока №{place.lesson_number}.' if sharing else ''
+        return f'{name}\n{place.text}{note}'
+
+    text = '\n\n'.join(entry(name, place) for name, place in audio.missing_files.items())
     return Response(text + ('\n' if text else ''), mimetype='text/plain', headers={
         'Content-Disposition': f'attachment; filename="{module_code}-missing-audio.txt"',
         'Cache-Control': 'private, no-store',
@@ -507,9 +514,68 @@ def transfer_pin_apply():
     return redirect(url_for('.transfer_pins'))
 
 
+def _side_by_side(level):
+    """Publication facts for a level that keeps v1 for v1 learners (D40)."""
+    from app.admin.services.curriculum_publication import (
+        has_legacy_modules, unfinished_v1_learners, v1_learners_count,
+    )
+
+    if not has_legacy_modules(level.id):
+        return None
+    published = {version for (version,) in db.session.query(Module.curriculum_version)
+                 .filter(Module.level_id == level.id, Module.is_published).distinct()}
+    from app.curriculum.learner_version import inactive_days, inactive_switch
+    from app.auth.models import User
+
+    idle = 0
+    if 2 not in published:
+        # Preview: who would restart on v2 if it were published now (D42). The
+        # entry module does not exist yet, so count learners idle on this level.
+        from app.curriculum.learner_version import current_v1_level, last_course_activity, naive_utc
+        from datetime import UTC, datetime, timedelta
+        border = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=inactive_days(db.session))
+        for user in User.query.filter(User.curriculum_version == 1, User.is_admin.is_not(True)):
+            if user.curriculum_assignment_reason in ('admin', 'inactive_v1'):
+                continue
+            last = last_course_activity(user.id, db.session)
+            if last is not None and naive_utc(last) <= border:
+                current = current_v1_level(user.id, db.session)
+                idle += current is not None and current.id == level.id
+    else:
+        idle = sum(inactive_switch(user, db.session, level_id=level.id) is not None
+                   for user in User.query.filter(User.curriculum_version == 1, User.is_admin.is_not(True)))
+    return {
+        'v1_published': 1 in published, 'v2_published': 2 in published,
+        'v1_learners': v1_learners_count(),
+        'idle_days': inactive_days(db.session), 'idle_switch': idle,
+        'unfinished': unfinished_v1_learners(level.id) if 1 in published and 2 in published else [],
+    }
+
+
 def _render_transfer_preview(level, *, errors=(), overrides=None):
     return render_template('admin/curriculum/transfer_preview.html', level=level, preview=preview_level_transfer(level),
-                           errors=errors, overrides=overrides or {})
+                           errors=errors, overrides=overrides or {}, side_by_side=_side_by_side(level))
+
+
+def _publish_side_by_side(level):
+    try:
+        publication = publish_level_beside_v1(level.id, current_user.id)
+        db.session.commit()
+    except PublicationError as error:
+        db.session.rollback()
+        clear_request_cache()
+        return _render_transfer_preview(level, errors=error.problems), 409
+    except Exception as error:
+        db.session.rollback()
+        clear_request_cache()
+        if _transfer_lock_busy(error):
+            return _render_transfer_error(level, [TRANSFER_BUSY])
+        logger.exception('Could not publish course level %s', level.id)
+        return _render_transfer_error(level, ['Не удалось опубликовать уровень.'], 500)
+    CurriculumCacheService.invalidate_course_cache()
+    flash(f'v2 {level.code} опубликован. v1 этого уровня остаётся у учеников v1. '
+          f'Перешли на v2 после долгого перерыва (D42): {publication["inactive_switched"]}.', 'success')
+    return redirect(url_for('.transfer_preview', level_id=level.id))
 
 
 def _render_transfer_error(level, errors, status=409):
@@ -530,6 +596,10 @@ def transfer_apply(level_id):
     level = CEFRLevel.query.get_or_404(level_id)
     if request.form.get('confirm') != 'yes':
         return _render_transfer_preview(level, errors=['Подтвердите публикацию уровня.']), 400
+    from app.admin.services.curriculum_publication import has_legacy_modules
+    if has_legacy_modules(level_id):
+        # D40: no transfer batch for a level with v1 — v2 is published next to it.
+        return _publish_side_by_side(level)
     overrides = {}
     try:
         for field in request.form:
@@ -560,6 +630,31 @@ def transfer_apply(level_id):
         return _render_transfer_error(level, ['Не удалось применить перенос.'], 500)
     CurriculumCacheService.invalidate_course_cache()
     return redirect(url_for('.transfer_batch', batch_id=batch.id))
+
+
+@curriculum_bp.post('/curriculum/transfer/levels/<int:level_id>/unpublish-v1')
+@admin_audit_required('curriculum.level.unpublish_v1', 'level', 'level_id', audit_in_view=True)
+def level_unpublish_v1(level_id):
+    level = CEFRLevel.query.get_or_404(level_id)
+    if request.form.get('confirm') != 'yes':
+        return _render_transfer_preview(level, errors=['Подтвердите снятие v1 с публикации.']), 400
+    try:
+        retire_level_v1(level_id, current_user.id)
+        db.session.commit()
+    except PublicationError as error:
+        db.session.rollback()
+        clear_request_cache()
+        return _render_transfer_preview(level, errors=error.problems), 409
+    except Exception as error:
+        db.session.rollback()
+        clear_request_cache()
+        if _transfer_lock_busy(error):
+            return _render_transfer_error(level, [TRANSFER_BUSY])
+        logger.exception('Could not unpublish v1 of level %s', level_id)
+        return _render_transfer_error(level, ['Не удалось снять v1 с публикации.'], 500)
+    CurriculumCacheService.invalidate_course_cache()
+    flash(f'v1 {level.code} снят с публикации.', 'success')
+    return redirect(url_for('.transfer_preview', level_id=level_id))
 
 
 def _render_transfer_batch(batch_id, *, errors=()):

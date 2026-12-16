@@ -275,7 +275,7 @@ def find_locale_gap(user_id: int, db: Any) -> LocaleGap | None:
         .join(Module).join(CEFRLevel)
         .outerjoin(LessonProgress, (LessonProgress.lesson_id == Lessons.id)
                    & (LessonProgress.user_id == user_id) & (LessonProgress.status == 'completed'))
-        .filter(Module.is_published, level_order <= (module.level.order or 0))
+        .filter(Module.is_published, user_course_floor(user_id, db).route(), level_order <= (module.level.order or 0))
         .options(joinedload(Lessons.module).joinedload(Module.level))
         .order_by(level_order, CEFRLevel.id)
     )

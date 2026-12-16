@@ -91,3 +91,37 @@ def review_unavailable(locale: str) -> str:
 
 def switch_language_message(locale: str) -> str:
     return _message(locale, 5)
+
+
+_COMING_SOON = {
+    'ru': ('Уровень {level} откроется совсем скоро — мы заканчиваем его подготовку.',
+           'А пока закрепите то, что уже знаете: слова и книги на сегодня ниже. '
+           'Как только уровень откроется, план сам продолжит с первого урока.'),
+    'en': ('Level {level} opens very soon — we are finishing it.',
+           'Meanwhile, practise what you already know: today’s words and books are below. '
+           'As soon as the level opens, your plan continues from its first lesson.'),
+    'fr': ('Le niveau {level} ouvre très bientôt — nous terminons sa préparation.',
+           'En attendant, consolidez ce que vous savez déjà : les mots et les livres du jour sont ci-dessous. '
+           'Dès l’ouverture du niveau, votre plan reprendra à sa première leçon.'),
+    'es': ('El nivel {level} abrirá muy pronto: estamos terminando de prepararlo.',
+           'Mientras tanto, repasa lo que ya sabes: las palabras y los libros de hoy están abajo. '
+           'En cuanto abra el nivel, tu plan seguirá desde su primera lección.'),
+    'pt': ('O nível {level} abre muito em breve — estamos a terminar a sua preparação.',
+           'Entretanto, consolide o que já sabe: as palavras e os livros de hoje estão abaixo. '
+           'Assim que o nível abrir, o plano continua a partir da primeira lição.'),
+}
+
+
+def coming_soon_messages(locale: str, level: str) -> tuple[str, str]:
+    """Heading and body for a level whose edition is not published yet (D40)."""
+    strings = _COMING_SOON.get(locale) or _COMING_SOON.get(locale.split('-')[0], _COMING_SOON['en'])
+    return strings[0].format(level=level), strings[1]
+
+
+_SOON = {'ru': 'Скоро', 'en': 'Coming soon', 'fr': 'Bientôt', 'es': 'Muy pronto', 'pt': 'Em breve'}
+
+
+def coming_soon_label(locale: str | None) -> str:
+    """Short «скоро» badge for catalogue cards, in every course language."""
+    locale = str(locale or 'ru')
+    return _SOON.get(locale) or _SOON.get(locale.split('-')[0].split('_')[0], _SOON['en'])

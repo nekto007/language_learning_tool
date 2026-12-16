@@ -21,6 +21,7 @@ from sqlalchemy import func
 from app.curriculum.explanation_settings import spine_lesson_available, strict_course_for, user_locale
 from app.curriculum.localizations import learner_lesson, lesson_locale
 from app.curriculum.models import LessonProgress, Lessons, Module
+from app.curriculum.progression import learner_route_by_id
 from app.daily_plan.items import PlanItem
 from app.daily_plan.linear.context import LinearSlotKind, build_slot_url
 from app.daily_plan.linear.progression import (
@@ -159,7 +160,9 @@ def _curriculum_done_today(user_id: int, db: Any) -> bool:
     rows = (
         db.session.query(LessonProgress.score, Lessons, LessonProgress.data)
         .join(Lessons, Lessons.id == LessonProgress.lesson_id)
+        .join(Module, Module.id == Lessons.module_id)
         .filter(
+            learner_route_by_id(user_id, db),
             LessonProgress.user_id == user_id,
             LessonProgress.status == 'completed',
             LessonProgress.completed_at.isnot(None),
@@ -267,7 +270,7 @@ def get_curriculum_lessons_completed_today(
     rows = (
         db.session.query(Lessons)
         .join(Module)
-        .filter(Lessons.id.in_(ordered_ids), Module.is_published)
+        .filter(Lessons.id.in_(ordered_ids), Module.is_published, learner_route_by_id(user_id, db))
         .all()
     )
     by_id = {row.id: row for row in rows}
@@ -450,11 +453,16 @@ def has_completed_history(user_id: int, db: Any) -> bool:
     between «genuinely course-complete» (emit milestone) and «no eligible
     content» (emit setup_level).
     """
+    # Only the learner's own edition counts (D40): v1 history does not make a
+    # v2 learner a graduate.
     return (
         db.session.query(LessonProgress.id)
+        .join(Lessons, Lessons.id == LessonProgress.lesson_id)
+        .join(Module, Module.id == Lessons.module_id)
         .filter(
             LessonProgress.user_id == user_id,
             LessonProgress.status == 'completed',
+            learner_route_by_id(user_id, db),
         )
         .first()
     ) is not None

@@ -40,6 +40,7 @@ class User(db.Model, UserMixin):
     CURRICULUM_ASSIGNMENT_REASON_SIGNUP = 'signup'
     CURRICULUM_ASSIGNMENT_REASON_ZERO_LESSONS_BATCH = 'zero_lessons_batch'
     CURRICULUM_ASSIGNMENT_REASON_ADMIN = 'admin'
+    CURRICULUM_ASSIGNMENT_REASON_INACTIVE_V1 = 'inactive_v1'  # D42: long-idle v1 learner restarted on v2
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     username = Column(String(64), unique=True, nullable=False)
@@ -57,7 +58,8 @@ class User(db.Model, UserMixin):
     placement_pending_on = Column(Date, nullable=True)
     onboarding_focus = Column(String(100), nullable=True)  # Study focus chosen during onboarding
 
-    curriculum_version = Column(SmallInteger, nullable=False, default=1, server_default='1')
+    # 1 = v1 learner finishing the legacy course, 2 = v2 learner (D40/D41).
+    curriculum_version = Column(SmallInteger, nullable=False, default=2, server_default='2')
     curriculum_assigned_at = Column(DateTime(timezone=False), nullable=True)  # Naive UTC
     curriculum_assignment_reason = Column(String(32), nullable=True)
     course_entry_module_id = Column(
@@ -146,7 +148,7 @@ class User(db.Model, UserMixin):
         CheckConstraint('curriculum_version IN (1, 2)', name='ck_users_curriculum_version'),
         CheckConstraint(
             "curriculum_assignment_reason IS NULL "
-            "OR curriculum_assignment_reason IN ('signup', 'zero_lessons_batch', 'admin')",
+            "OR curriculum_assignment_reason IN ('signup', 'zero_lessons_batch', 'admin', 'inactive_v1')",
             name='ck_users_curriculum_assignment_reason',
         ),
         Index('idx_user_username', 'username'),

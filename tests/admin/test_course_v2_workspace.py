@@ -433,6 +433,7 @@ def test_workspace_urls_and_csrf(app, admin_client, admin_user, monkeypatch):
         ('POST', f'{ROOT}/publication/pins/check'): 'transfer_pin_check',
         ('GET', f'{ROOT}/publication/levels/{module.level_id}'): 'transfer_preview',
         ('POST', f'{ROOT}/publication/levels/{module.level_id}'): 'transfer_apply',
+        ('POST', f'{ROOT}/publication/levels/{module.level_id}/unpublish-v1'): 'level_unpublish_v1',
         ('GET', f'{ROOT}/publication/batches/1'): 'transfer_batch',
         ('POST', f'{ROOT}/publication/batches/1/rollback'): 'transfer_rollback',
         ('POST', f'{ROOT}/publication/batches/1/metrics'): 'save_batch_metrics',

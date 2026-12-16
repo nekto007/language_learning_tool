@@ -46,6 +46,7 @@ for path, view, method in (
     ('/publication/pins', curriculum.transfer_pin_apply, ('POST',)),
     ('/publication/levels/<int:level_id>', curriculum.transfer_preview, ('GET',)),
     ('/publication/levels/<int:level_id>', curriculum.transfer_apply, ('POST',)),
+    ('/publication/levels/<int:level_id>/unpublish-v1', curriculum.level_unpublish_v1, ('POST',)),
     ('/publication/batches/<int:batch_id>', curriculum.transfer_batch, ('GET',)),
     ('/publication/batches/<int:batch_id>/rollback', curriculum.transfer_rollback, ('POST',)),
 ):

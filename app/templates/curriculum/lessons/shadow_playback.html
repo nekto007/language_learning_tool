@@ -17,7 +17,7 @@
 <section class="shadow-web practice-audio listening-playback-page" data-shadow-web
          data-endpoint="{{ url_for('curriculum_lessons.shadow_playback', lesson_id=lesson.id, from=request.args.get('from'), slot=request.args.get('slot')) }}"
          data-storage-key="llt:shadow:{{ current_user.id }}:{{ lesson.id }}:{{ recording.revision }}"
-         data-exit="{{ url_for('learn.learn_by_module', level_code=lesson.module.level.code|lower, module_number=lesson.module.number) }}"
+         data-exit="{{ module_page_url(lesson.module) }}"
          data-dashboard="{{ url_for('words.dashboard') }}"
          {% if next_lesson %}data-next="{{ url_for('learn.lesson_by_id', lesson_id=next_lesson.id) }}" data-next-title="{{ next_lesson.title }}" data-next-number="{{ next_lesson.number }}"{% endif %}>
   <div data-shadow-practice {% if shadow.completed %}hidden{% endif %}>

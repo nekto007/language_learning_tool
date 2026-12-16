@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{# D40: a level the learner's edition has not published yet. Text is localized on the server. #}
+{% block title %}{{ level.code }} · {{ heading }}{% endblock %}
+{% block content %}
+<section class="container py-4 daily-plan__empty-state" aria-labelledby="level-coming-soon-heading" data-coming-soon-level="{{ level.code }}">
+  <h1 class="h3" id="level-coming-soon-heading">{{ heading }}</h1>
+  <p>{{ body }}</p>
+  <p>
+    <a class="btn btn-primary" href="{{ url_for('study.word_sets') }}">{{ _('Наборы слов') }}</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('books.book_list') }}">{{ _('Книги') }}</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('words.dashboard') }}">{{ _('План на сегодня') }}</a>
+  </p>
+</section>
+{% endblock %}

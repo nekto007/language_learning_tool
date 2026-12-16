@@ -8,6 +8,7 @@ import bleach
 from flask import abort, flash, jsonify, make_response, redirect, request, url_for
 from flask_login import current_user
 from markupsafe import escape
+from sqlalchemy import true
 from sqlalchemy.orm import joinedload
 
 from app.curriculum.models import LessonProgress, Lessons, Module
@@ -210,9 +211,13 @@ def check_lesson_access(
     from app.curriculum.progression import user_course_floor
     from app.utils.db import db
 
+    floor = user_course_floor(current_user.id, db)
+    if not lesson.module.is_published or not floor.on_route(lesson.module):
+        # Another edition: lesson_is_visible already required the learner's own
+        # progress on this lesson, so this is review of their history.
+        return True
     if getattr(current_user, 'course_entry_module_id', None) is not None:
-        floor = user_course_floor(current_user.id, db)
-        if floor.entry is not None and floor.skips(lesson.module):
+        if floor.entry is not None and floor.below_floor(lesson.module):
             return True
 
     # Already completed lessons are always accessible (for review)
@@ -283,12 +288,59 @@ def check_module_access(module_id: int) -> bool:
     return CourseProgression(current_user.id, db).allows(db.session.get(Module, module_id))
 
 
+def _has_module_history(user, module_id, *, completed=False) -> bool:
+    user_id = getattr(user, 'id', None)
+    query = LessonProgress.query.join(Lessons).filter(
+        LessonProgress.user_id == user_id, Lessons.module_id == module_id,
+    )
+    if completed:
+        query = query.filter(LessonProgress.status == 'completed')
+    return user_id is not None and query.first() is not None
+
+
+def retired_with_history(module, user) -> bool:
+    """A retired (unpublished) v1 module the learner finished lessons in: review stays open (D40, 3.6).
+
+    v1 of a level is retired only after every v1 learner finished it; drafts of
+    v2 never qualify.
+    """
+    return (module is not None and not module.is_published and module.curriculum_version == 1
+            and _has_module_history(user, module.id, completed=True))
+
+
 def module_is_visible(module, user):
-    return module is not None and (getattr(user, 'is_admin', False) or module.is_published)
+    """Published and on the learner's edition, or holding their own history (D40)."""
+    if module is None:
+        return False
+    if getattr(user, 'is_admin', False):
+        return True
+    if not module.is_published:
+        return getattr(user, 'id', None) is not None and retired_with_history(module, user)
+    if getattr(user, 'id', None) is None:
+        # Anonymous callers have no edition; every lesson route requires login anyway.
+        return True
+    from app.curriculum.progression import module_on_learner_route
+    from app.utils.db import db
+
+    return module_on_learner_route(module, user, db) or _has_module_history(user, module.id)
 
 
 def lesson_is_visible(lesson, user):
-    return lesson is not None and module_is_visible(lesson.module, user)
+    """A lesson of another edition stays visible only where the learner has their own progress."""
+    if lesson is None or not module_is_visible(lesson.module, user):
+        return False
+    if getattr(user, 'is_admin', False) or getattr(user, 'id', None) is None:
+        return True
+    from app.curriculum.progression import module_on_learner_route
+    from app.utils.db import db
+
+    own = LessonProgress.query.filter_by(user_id=getattr(user, 'id', None), lesson_id=lesson.id)
+    if not lesson.module.is_published:
+        # Retired v1: only the lessons the learner finished stay open for review.
+        return own.filter_by(status='completed').first() is not None
+    if module_on_learner_route(lesson.module, user, db):
+        return True
+    return own.first() is not None
 
 
 def reload_lesson(lesson_id):
@@ -338,8 +390,43 @@ def lesson_or_404(lesson_id):
     return lesson
 
 
+def _module_history(user):
+    from app.utils.db import db
+
+    return db.session.query(LessonProgress.id).join(Lessons, Lessons.id == LessonProgress.lesson_id).filter(
+        Lessons.module_id == Module.id, LessonProgress.user_id == getattr(user, 'id', None),
+    )
+
+
+def retired_history_clause(user):
+    """A retired (unpublished) v1 module where the learner finished lessons (3.6)."""
+    finished = _module_history(user).filter(LessonProgress.status == 'completed').exists()
+    return ~Module.is_published & (Module.curriculum_version == 1) & finished
+
+
+def visible_module_clause(user):
+    """SQL predicate on ``Module`` for what the learner may browse (D40).
+
+    Published modules of the learner's edition, modules of the other edition
+    where they have their own history, and retired v1 modules where they
+    finished lessons. Also usable inside ``CEFRLevel.modules.any(...)``.
+    """
+    if getattr(user, 'is_admin', False):
+        return true()
+    if getattr(user, 'id', None) is None:
+        return Module.is_published
+    from app.curriculum.progression import learner_route
+    from app.utils.db import db
+
+    return ((Module.is_published & (learner_route(user, db) | _module_history(user).exists()))
+            | retired_history_clause(user))
+
+
 def visible_modules(query, user):
-    return query if getattr(user, 'is_admin', False) else query.filter(Module.is_published)
+    """Filter a query joined to ``Module`` to what the learner may browse (see visible_module_clause)."""
+    if getattr(user, 'is_admin', False):
+        return query
+    return query.filter(visible_module_clause(user))
 
 
 def _is_api_request() -> bool:
@@ -442,11 +529,8 @@ def require_lesson_access(f):
         flash('Модуль заблокирован: выполните предыдущие задания, чтобы открыть урок.', 'warning')
         module = lesson.module
         if module and module.level:
-            return redirect(url_for(
-                'learn.learn_by_module',
-                level_code=module.level.code.lower(),
-                module_number=module.number,
-            ))
+            from app.curriculum.url_helpers import module_page_url
+            return redirect(module_page_url(module))
         return redirect(url_for('learn.learn_index'))
 
     return decorated_function

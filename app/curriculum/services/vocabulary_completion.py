@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from flask import url_for
 from marshmallow import ValidationError
 
+from app.curriculum.url_helpers import module_page_url
 from app.auth.models import User
 from app.curriculum.models import LessonProgress, Lessons
 from app.curriculum.security import check_lesson_access
@@ -88,8 +89,7 @@ def completion_result(
             'deck': study_url,
             'next_lesson': url_for('learn.lesson_by_id', lesson_id=next_lesson.id)
             if can_open_next else None,
-            'module': url_for('learn.learn_by_module', level_code=module.level.code.lower(),
-                              module_number=module.number) if module and module.level else url_for('learn.learn_index'),
+            'module': module_page_url(module) if module and module.level else url_for('learn.learn_index'),
         },
     }
 

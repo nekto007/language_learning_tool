@@ -43,6 +43,13 @@ from app.utils.db import db
 from app.utils.time_utils import get_user_local_date, get_user_local_day_bounds
 
 
+# D40 (owner, 15.12): v1 learners are never transferred. A level that has v1
+# modules is published side by side (tests/admin/test_curriculum_v2_import.py,
+# tests/curriculum/test_course_editions.py); the v1 -> v2 transfer batch below
+# is refused. Kept until the owner decides whether to delete that machinery.
+V1_TRANSFER_RETIRED = pytest.mark.skip(reason='D40: v1 learners are not transferred; level published side by side')
+
+
 def level(code, order):
     row = CEFRLevel(code=code, name=code, order=order)
     db.session.add(row)
@@ -333,6 +340,7 @@ def test_pin_check_applies_due_placement_before_saving_fingerprint(db_session, a
     assert user.course_entry_module_id == a2.id
 
 
+@V1_TRANSFER_RETIRED
 @pytest.mark.parametrize('timing', ['due', 'future', 'already-studied'])
 def test_transfer_classifies_after_activating_due_placement(admin_client, admin_user, timing):
     a2 = level('A2', 1)
@@ -369,6 +377,7 @@ def test_transfer_classifies_after_activating_due_placement(admin_client, admin_
         assert old.is_published and not new.is_published
 
 
+@V1_TRANSFER_RETIRED
 @pytest.mark.parametrize('activate_before_preview', [False, True])
 def test_transfer_honors_a_new_starting_level_below_existing_progress(
     db_session, admin_user, activate_before_preview,
@@ -415,6 +424,7 @@ def test_transfer_honors_a_new_starting_level_below_existing_progress(
     assert LessonProgress.query.filter_by(user_id=user.id, status='completed').count() == 2
 
 
+@V1_TRANSFER_RETIRED
 @pytest.mark.parametrize('activity', ['progress', 'completion', 'attempt'])
 def test_transfer_exempts_a_learner_who_studied_above_an_old_placement(db_session, admin_user, activity):
     a2 = level('A2', 1)
@@ -450,6 +460,7 @@ def test_transfer_exempts_a_learner_who_studied_above_an_old_placement(db_sessio
     assert new.is_published
 
 
+@V1_TRANSFER_RETIRED
 @pytest.mark.parametrize('deferred', [False, True])
 def test_placement_reanchors_learner_at_a_transferred_level(db_session, admin_user, deferred):
     a1 = level('A1', 0)
@@ -486,6 +497,7 @@ def test_placement_reanchors_learner_at_a_transferred_level(db_session, admin_us
     assert {row.id for row in LessonProgress.query.filter_by(user_id=user.id)} == progress_ids
 
 
+@V1_TRANSFER_RETIRED
 def test_transfer_refuses_preview_after_reimport_and_lesson_edit(admin_client, admin_user):
     from scripts.add_curriculum_v2_keys import add_keys
     from tests.admin.test_curriculum_v2_import import authored_module, final_lesson
@@ -522,6 +534,7 @@ def test_transfer_refuses_preview_after_reimport_and_lesson_edit(admin_client, a
     assert admin_client.post(url, data=form).status_code == 302
 
 
+@V1_TRANSFER_RETIRED
 def test_transfer_locks_both_course_versions_before_preview_and_until_commit(app, monkeypatch):
     from app.admin.services import curriculum_transfer
 
@@ -571,6 +584,7 @@ def test_transfer_locks_both_course_versions_before_preview_and_until_commit(app
         g.pop('_request_cache', None)
 
 
+@V1_TRANSFER_RETIRED
 @pytest.mark.parametrize('operation', ['apply', 'rollback', 'pin'])
 def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, operation):
     engine = db.engine
@@ -665,6 +679,7 @@ def test_transfer_yields_to_a_learner_submitting_progress(app, monkeypatch, oper
         g.pop('_request_cache', None)
 
 
+@V1_TRANSFER_RETIRED
 @pytest.mark.parametrize('operation', ['progress', 'submit', 'read'])
 def test_submission_waiting_for_transfer_rejects_the_archived_lesson(app, monkeypatch, operation):
     engine = db.engine
@@ -742,6 +757,7 @@ def test_submission_waiting_for_transfer_rejects_the_archived_lesson(app, monkey
         g.pop('_request_cache', None)
 
 
+@V1_TRANSFER_RETIRED
 def test_transfer_notification_uses_the_new_route_in_the_preview_request(app, db_session, admin_user, monkeypatch):
     # Notification navigation depends on staged data, independently of the course revision update.
     monkeypatch.setattr(CurriculumCacheService, 'stage_course_revision', lambda: None)
@@ -764,6 +780,7 @@ def test_transfer_notification_uses_the_new_route_in_the_preview_request(app, db
         )
 
 
+@V1_TRANSFER_RETIRED
 def test_completed_legacy_level_still_counts_after_transfer(db_session, admin_user):
     a1 = module(level('A1', 0), 1, lesson_count=1)
     a2 = level('A2', 1)
@@ -791,6 +808,7 @@ def ordered(row):
     return sorted(row.lessons, key=lambda lesson: lesson.number)
 
 
+@V1_TRANSFER_RETIRED
 def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_client, admin_user):
     a1 = module(level('A1', 0), 1, lesson_count=2)
     a2 = level('A2', 1)
@@ -895,6 +913,7 @@ def test_transfer_a2_maps_existing_learners_and_keeps_a1_and_b1_entries(admin_cl
     assert expired_link.status_code == 404 and BeautifulSoup(expired_link.text, 'html.parser').get_text(strip=True)
 
 
+@V1_TRANSFER_RETIRED
 def test_transfer_rolls_back_after_one_notification_has_been_staged(admin_client, admin_user, monkeypatch):
     from app.admin.services import curriculum_transfer
     from app.admin.site_settings import get_site_setting
@@ -929,6 +948,7 @@ def test_transfer_rolls_back_after_one_notification_has_been_staged(admin_client
     assert CourseTransferExemption.query.count() == 0
 
 
+@V1_TRANSFER_RETIRED
 def test_learner_who_passes_the_level_after_pinning_is_not_sent_back(admin_client, admin_user):
     a2 = level('A2', 1)
     old, new = module(a2, 1), module(a2, 1, version=2)
@@ -960,6 +980,7 @@ def test_learner_who_passes_the_level_after_pinning_is_not_sent_back(admin_clien
     assert not CourseProgression(finished.id, db).floor.v2_exempt_levels
 
 
+@V1_TRANSFER_RETIRED
 def test_transfer_drops_unreachable_snapshot_items_preserving_credit(admin_client, admin_user):
     a2 = level('A2', 1)
     old, new = module(a2, 1), module(a2, 1, version=2)
@@ -1051,6 +1072,7 @@ def test_transfer_metrics_compare_seven_days_and_only_count_feedback_after(db_se
     assert full['totals'] == (2, 2, 1, 6, 4, 1, 1) and full['after_complete']
 
 
+@V1_TRANSFER_RETIRED
 def test_transfer_snapshots_survive_retries_and_late_events(admin_client, admin_user, monkeypatch):
     a2 = level('A2', 1)
     old, new = module(a2, 1), module(a2, 1, version=2)

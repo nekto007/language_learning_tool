@@ -10,6 +10,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import tuple_
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.curriculum.url_helpers import module_page_url
 from app.curriculum.localizations import BASE_LOCALE, canonical_lesson, learner_lesson, lesson_locale
 from app.curriculum.card_service import apply_lesson_card_context, get_audio_filename
 from app.curriculum.lesson_preview import is_admin_lesson_preview
@@ -650,11 +651,7 @@ def render_card_lesson(lesson):
         # Якорная версия осталась с тех времён, когда уровень-страница
         # была одной длинной лентой со скроллом до anchor'а; сейчас у
         # каждого модуля своя страница.
-        back_url = url_for(
-            'learn.learn_by_module',
-            level_code=lesson.module.level.code.lower(),
-            module_number=lesson.module.number,
-        )
+        back_url = module_page_url(lesson.module)
     else:
         back_url = '/learn/'
 
@@ -781,11 +778,7 @@ def card_lesson(lesson_id):
         # Якорная версия осталась с тех времён, когда уровень-страница
         # была одной длинной лентой со скроллом до anchor'а; сейчас у
         # каждого модуля своя страница.
-        back_url = url_for(
-            'learn.learn_by_module',
-            level_code=lesson.module.level.code.lower(),
-            module_number=lesson.module.number,
-        )
+        back_url = module_page_url(lesson.module)
     else:
         back_url = '/learn/'
 

@@ -120,8 +120,12 @@ def api_auth_required(f):
             request.environ['llt.learner_failure_actor'] = user_id
             if 'family_link' not in claims:
                 from app.api.app_usage import note_native_usage
+                from app.curriculum.learner_version import maybe_switch_on_return
 
                 note_native_usage(user_id, getattr(user, 'timezone', None))
+                # D42 before the view reads the catalogue or a lesson. A parent's
+                # delegated family session is not the learner coming back.
+                maybe_switch_on_return(user)
             try:
                 return f(*args, **kwargs)
             finally:

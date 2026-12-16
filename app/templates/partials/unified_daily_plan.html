@@ -275,6 +275,15 @@
         </form>
       {% endif %}
     </section>
+  {% elif u_blocked_module.get('coming_soon') %}
+    {# D40: the learner's edition has not published this level yet. Same
+       markup as the language-gap message; never an error or «course ended». #}
+    <section class="daily-plan__empty-state" aria-labelledby="coming-soon-heading" data-coming-soon-level="{{ u_blocked_module.get('level_code') }}">
+      {# Localized on the server (learner_messages.coming_soon_messages) for every course language. #}
+      {% set coming_soon_lines = u_blocked_module.get('reasons') or [] %}
+      <h2 class="h4" id="coming-soon-heading">{{ coming_soon_lines[0] if coming_soon_lines else u_blocked_module.get('level_code') }}</h2>
+      {% for line in coming_soon_lines[1:] %}<p>{{ line }}</p>{% endfor %}
+    </section>
   {% elif u_blocked_module %}
     <section class="daily-plan__empty-state" aria-labelledby="blocked-module-heading" data-blocked-plan>
       {% if u_blocked_module.get('locale_message') %}

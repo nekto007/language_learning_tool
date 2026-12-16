@@ -18,6 +18,7 @@
     {% for name, place in audio.declarations.items() %}
     <li>
         {{ place.label }} · <strong>{{ name }}</strong>
+        {% if audio.shared_places.get(name) %} · общая запись для {{ audio.shared_places[name]|length + 1 }} мест{% endif %}
         <p>{{ place.text }}</p>
         {% if name in audio.assets %}
         <audio controls preload="none" src="{{ audio.assets[name].url|course_audio_src }}" aria-label="{{ name }}"></audio>

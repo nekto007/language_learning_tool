@@ -714,11 +714,19 @@ class ProgressService:
             if next_lesson:
                 return next_lesson
 
-            # If no next lesson in module, try next module
+            # If no next lesson in module, try next module on the learner's own
+            # edition (D40); history of the other edition is not a way forward.
+            from app.curriculum.progression import learner_route
+
+            def forward_modules():
+                if getattr(current_user, 'is_admin', False) or getattr(current_user, 'id', None) is None:
+                    return visible_modules(Module.query, current_user)
+                return Module.query.filter(Module.is_published, learner_route(current_user, db))
+
             current_module = current_lesson.module
             next_module = None
             if current_module.number is not None:
-                next_module = visible_modules(Module.query, current_user).filter(
+                next_module = forward_modules().filter(
                     Module.level_id == current_module.level_id,
                     Module.number > current_module.number
                 ).order_by(Module.number).first()
@@ -735,12 +743,12 @@ class ProgressService:
             if current_level.order is not None:
                 next_level = CEFRLevel.query.filter(
                     CEFRLevel.order > current_level.order,
-                    CEFRLevel.modules.any(Module.is_published),
+                    CEFRLevel.modules.any(Module.is_published & learner_route(current_user, db)),
                 ).order_by(CEFRLevel.order).first()
 
             if next_level:
                 # Get first module of next level
-                first_module = visible_modules(Module.query, current_user).filter_by(
+                first_module = forward_modules().filter_by(
                     level_id=next_level.id
                 ).order_by(Module.number).first()
 

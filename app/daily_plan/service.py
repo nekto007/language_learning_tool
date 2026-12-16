@@ -63,7 +63,8 @@ def compute_day_secured_from_activity(
         required = plan.get('required') or []
         if not required:
             graduated = plan_meta.get('graduated', False)
-            spine_blocked = plan_meta.get('blocked_module_id') is not None
+            spine_blocked = (plan_meta.get('blocked_module_id') is not None
+                             or plan_meta.get('coming_soon_level') is not None)
             self_healed = plan_meta.get('required_self_healed', False)
             if not (graduated or spine_blocked or self_healed):
                 return False
@@ -159,6 +160,7 @@ def _with_plan_meta(
     user_id: Optional[int] = None,
     blocked_module_id: Optional[int] = None,
     required_self_healed: bool = False,
+    coming_soon_level: Optional[str] = None,
 ) -> dict[str, Any]:
     enriched = dict(payload)
     enriched['_plan_meta'] = {
@@ -168,6 +170,7 @@ def _with_plan_meta(
         'graduated': graduated,
         'user_id': user_id,
         'blocked_module_id': blocked_module_id,
+        'coming_soon_level': coming_soon_level,
         'required_self_healed': required_self_healed,
     }
     return enriched
@@ -218,6 +221,7 @@ def get_daily_plan_unified(user_id: int, tz: Optional[str] = None) -> dict[str, 
             payload, effective_mode='unified', graduated=graduated, user_id=user_id,
             blocked_module_id=blocked_module_id,
             required_self_healed=bool(payload.get('required_self_healed', False)),
+            coming_soon_level=payload.get('coming_soon_level'),
         )
     except Exception:
         logger.exception(

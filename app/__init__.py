@@ -357,6 +357,8 @@ def create_app(config_class=Config):
     app.jinja_env.globals.update(lesson_text=lesson_text)
     from app.curriculum.grammar_digest import grammar_digest_for_template
     app.jinja_env.globals.update(grammar_digest_for=grammar_digest_for_template)
+    from app.curriculum.url_helpers import module_page_url
+    app.jinja_env.globals.update(module_page_url=module_page_url)
 
     # CSRF token refresh endpoint (for long-lived pages like quizzes)
     from flask import jsonify as _jsonify
@@ -496,6 +498,24 @@ def create_app(config_class=Config):
     from app.family.security import family_session_guard
     app.before_request(family_session_guard)
     app.before_request(deletion_access_guard)
+
+    @app.before_request
+    def restart_idle_v1_learner():
+        """D42 at the start of the request, before any page reads the catalogue.
+
+        user_course_floor keeps the same idempotent call as a safety net.
+        """
+        from flask import request
+        from flask_login import current_user
+
+        if request.endpoint in (None, 'static', 'health') or request.path.startswith('/static/'):
+            return None
+        if current_user.is_authenticated:
+            # Bearer-only API calls authenticate later, in api_auth_required,
+            # which runs the same check.
+            from app.curriculum.learner_version import maybe_switch_on_return
+            maybe_switch_on_return(current_user._get_current_object())
+        return None
 
     @app.before_request
     def update_last_active():
@@ -949,6 +969,35 @@ def _register_cli_commands(app):
             click.echo(f'\n  Errors ({len(report.errors)}):')
             for e in report.errors:
                 click.echo(f'    - {e}')
+
+    @app.cli.command('recompute-course-version')
+    @click.option('--dry-run', is_flag=True, default=False, help='Report changes without writing them')
+    def recompute_course_version_cmd(dry_run):
+        """Reapply the D41 rule to users.curriculum_version. Idempotent.
+
+        Run after each release: old code serving requests during a rolling
+        deploy may still create a learner with curriculum_version=1.
+        Manual admin assignments are left as they are.
+        """
+        from app.curriculum.learner_version import (
+            inactive_days, recompute_course_versions, switch_inactive_learners,
+        )
+        from app.utils.db import db
+        cutoff, changes = recompute_course_versions(db.session, dry_run=dry_run)
+        # D42: long-idle v1 learners restart on v2 of their level where it is published.
+        switches = switch_inactive_learners(db.session, dry_run=dry_run, source='recompute')
+        if not dry_run:
+            db.session.commit()
+        mode = 'dry-run' if dry_run else 'applied'
+        click.echo(f'v2 launch cutoff (UTC): {cutoff.isoformat()}')
+        for change in changes:
+            click.echo(f'  user {change.user_id} {change.username}: v{change.before} -> v{change.after}')
+        click.echo(f'Changed ({mode}): {len(changes)}')
+        click.echo(f'D42: v1 learners idle over {inactive_days(db.session)} days restarting on v2 ({mode}):')
+        for switch in switches:
+            click.echo(f'  user {switch.user_id} {switch.username}: v1 -> v2 at {switch.level} '
+                       f'(idle {switch.idle_days} days)')
+        click.echo(f'Restarted ({mode}): {len(switches)}')
 
     from app.cli.content_commands import register_content_commands
     register_content_commands(app)

@@ -81,7 +81,9 @@ def _require_course_entries():
 
 
 def _apply_publication(level, modules, publish):
-    duplicates = sorted(number for number, count in Counter(m.number for m in publish).items() if count > 1)
+    # One published module per edition and position: v1 and v2 stay side by side (D40).
+    counts = Counter((m.curriculum_version, m.number) for m in publish)
+    duplicates = sorted(number for (_, number), count in counts.items() if count > 1)
     if duplicates:
         positions = ', '.join(f'{number:02d}' for number in duplicates)
         raise PublicationError(f'На позициях {positions} уже есть опубликованный модуль. Используйте замену уровня.')
@@ -119,10 +121,12 @@ def level_sequence_blocker(level_code: str, modules: list[Module]) -> str | None
 
 
 def change_level_publication(level_id, *, restore_v1=False, restore_module_ids=None):
-    """Stage an entire level switch in the caller's transaction.
+    """Stage the v2 publication of a level in the caller's transaction.
 
-    PR4 can set course entry points in this same transaction before calling
-    this function. The caller stages its audit and commits or rolls back.
+    D40: publishing v2 keeps the level's v1 modules published for v1 learners;
+    the route resolver shows each learner only their own edition. With
+    ``restore_v1`` the publication returns to the given v1 modules (rollback
+    of a pre-D40 transfer). The caller stages its audit and commits or rolls back.
     """
     level = lock_curriculum_level(level_id)
     modules = _locked_modules(level_id)
@@ -141,8 +145,68 @@ def change_level_publication(level_id, *, restore_v1=False, restore_module_ids=N
     if blocker := level_sequence_blocker(level.code, v2):
         raise PublicationError(blocker)
     _require_publication_content(level, v2)
-    _require_course_entries()
-    return _apply_publication(level, modules, v2)
+    legacy = [module for module in modules if module.curriculum_version == 1]
+    if not legacy:
+        # A level without v1 (A0) still anchors existing learners before it opens.
+        _require_course_entries()
+    return _apply_publication(level, modules, [*(m for m in legacy if m.is_published), *v2])
+
+
+def has_legacy_modules(level_id) -> bool:
+    return db.session.query(Module.id).filter_by(level_id=level_id, curriculum_version=1).first() is not None
+
+
+def v1_learners_count() -> int:
+    from app.curriculum.learner_version import LEARNER_V1
+
+    return User.query.filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True)).count()
+
+
+def unfinished_v1_learners(level_id) -> list[User]:
+    """v1 learners who still need this level's v1 (D40): not finished and not placed past it."""
+    from app.curriculum.learner_version import LEARNER_V1
+    from app.curriculum.progression import user_course_floor
+
+    # Only published v1 counts: archived v1 modules are not something to finish.
+    legacy = Module.query.filter_by(level_id=level_id, curriculum_version=1).filter(Module.is_published).all()
+    lesson_ids = [lesson.id for module in legacy for lesson in module.lessons]
+    if not lesson_ids:
+        return []
+    done = dict(
+        db.session.query(LessonProgress.user_id, db.func.count(db.distinct(LessonProgress.lesson_id)))
+        .filter(LessonProgress.lesson_id.in_(lesson_ids), LessonProgress.status == 'completed')
+        .group_by(LessonProgress.user_id)
+    )
+    learners = []
+    from app.curriculum.progression import learner_version_of
+
+    for user in User.query.filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True)).order_by(User.id):
+        if learner_version_of(user) != LEARNER_V1:
+            continue
+        if done.get(user.id, 0) >= len(lesson_ids):
+            continue
+        floor = user_course_floor(user.id, db)
+        if all(floor.below_floor(module) for module in legacy):
+            continue
+        learners.append(user)
+    return learners
+
+
+def unpublish_level_v1(level_id):
+    """Stage the retirement of a level's v1 once no v1 learner still needs it."""
+    level = lock_curriculum_level(level_id)
+    modules = _locked_modules(level_id)
+    if not any(module.curriculum_version == 1 and module.is_published for module in modules):
+        raise PublicationError('v1 этого уровня уже снят с публикации.')
+    if not any(module.curriculum_version == 2 and module.is_published for module in modules):
+        raise PublicationError('Сначала опубликуйте v2 этого уровня.')
+    if learners := unfinished_v1_learners(level_id):
+        names = ', '.join(user.username for user in learners[:20])
+        more = f' и ещё {len(learners) - 20}' if len(learners) > 20 else ''
+        raise PublicationError(
+            f'v1 {level.code} ещё нужен ученикам v1 ({len(learners)}): {names}{more}.'
+        )
+    return _apply_publication(level, modules, [m for m in modules if m.curriculum_version == 2 and m.is_published])
 
 
 def publish_v2_module(module_id):
@@ -155,9 +219,10 @@ def publish_v2_module(module_id):
     module = next((candidate for candidate in modules if candidate.id == module_id), None)
     if module is None:
         raise NotFound()
-    if level.code == 'A0' or any(candidate.curriculum_version == 1 for candidate in modules):
+    if level.code == 'A0':
         raise PublicationError('Используйте замену уровня в разделе «Перенос на v2».')
     _require_publication_content(level, [module])
-    _require_course_entries()
+    if not any(candidate.curriculum_version == 1 for candidate in modules):
+        _require_course_entries()
     publish = [candidate for candidate in modules if candidate.is_published or candidate.id == module_id]
     return level_id, _apply_publication(level, modules, publish)

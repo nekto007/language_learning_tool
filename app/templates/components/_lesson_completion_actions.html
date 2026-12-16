@@ -55,9 +55,7 @@ Catalog flow (default, no plan context):
   {% if not hide_standalone_back|default(false) %}
     {% set _back_url = back_url %}
     {% if not _back_url and lesson and lesson.module and lesson.module.level %}
-      {% set _back_url = url_for('learn.learn_by_module',
-                                 level_code=lesson.module.level.code|lower,
-                                 module_number=lesson.module.number) %}
+      {% set _back_url = module_page_url(lesson.module) %}
     {% endif %}
     {% set _back_url = _back_url or '/learn/' %}
     <a href="{{ _back_url }}"

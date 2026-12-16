@@ -34,11 +34,8 @@ _REASON_MESSAGES = {
 
 
 def _module_page_url(module: Module) -> str:
-    return url_for(
-        'learn.learn_by_module',
-        level_code=module.level.code.lower(),
-        module_number=module.number,
-    )
+    from app.curriculum.url_helpers import module_page_url
+    return module_page_url(module)
 
 
 @lessons_bp.route('/module/<int:module_id>/test-out')

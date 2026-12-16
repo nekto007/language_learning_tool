@@ -25,7 +25,11 @@ def api_get_levels():
     try:
         levels = CEFRLevel.query
         if not current_user.is_admin:
-            levels = levels.filter(CEFRLevel.modules.any(Module.is_published))
+            # The same rule as the module list: a level stays in the catalogue
+            # while the learner can browse any of its modules, including
+            # completed history of a retired v1 level (D40, 3.6).
+            from app.curriculum.security import visible_module_clause
+            levels = levels.filter(CEFRLevel.modules.any(visible_module_clause(current_user)))
         levels = levels.order_by(CEFRLevel.order).all()
 
         # Batch: total lessons per level (2 queries instead of 2*N)
@@ -163,15 +167,24 @@ def api_get_module_lessons(module_id):
         from app.curriculum.progression import user_course_floor
 
         floor = user_course_floor(current_user.id, db)
-        placed_past_module = floor.entry is not None and floor.skips(module)
+        placed_past_module = floor.entry is not None and floor.on_route(module) and floor.below_floor(module)
+        # Another edition is visible only through the learner's own history (D40):
+        # only lessons with their own progress open; the rest would 404.
+        history_only = not current_user.is_admin and not floor.on_route(module)
+        # A retired (unpublished) v1 module opens only the lessons the learner finished (3.6).
+        retired = not current_user.is_admin and not module.is_published
 
         result = []
         for i, lesson in enumerate(lessons):
             progress = progress_by_lesson.get(lesson.id)
 
             # Inline access check using pre-loaded data
-            if current_user.is_admin or placed_past_module:
+            if retired:
+                accessible = progress is not None and progress.status == 'completed'
+            elif current_user.is_admin or placed_past_module:
                 accessible = True
+            elif history_only:
+                accessible = progress is not None
             elif progress and progress.status == 'completed':
                 accessible = True
             elif i == 0:

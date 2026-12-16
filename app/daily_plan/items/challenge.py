@@ -80,13 +80,17 @@ def build_challenge_item(user_id: int, db: Any) -> Optional[PlanItem]:
         except Exception:
             logger.exception("challenge_item user=%s lesson resolution failed", user_id)
             lesson_id = None
+    from app.auth.models import User
     from app.curriculum.explanation_settings import spine_lesson_available, user_locale
     from app.curriculum.models import Lessons
+    from app.curriculum.progression import module_on_learner_route
 
     locale = user_locale(user_id, db)
     if locale != 'ru':
         lesson = db.session.get(Lessons, lesson_id) if lesson_id is not None else None
-        if lesson is None or not lesson.module.is_published or not spine_lesson_available(lesson, locale):
+        if (lesson is None or not lesson.module.is_published
+                or not module_on_learner_route(lesson.module, db.session.get(User, user_id), db)
+                or not spine_lesson_available(lesson, locale)):
             return None
     if lesson_id is None and not is_completed:
         return None
@@ -157,6 +161,7 @@ def _resolve_target_lesson(user_id: int, db: Any, category: str) -> tuple[int | 
 def _last_passed_graded_lesson(user_id: int, db: Any):
     """Most recently completed server-graded lesson — the accuracy retake target."""
     from app.curriculum.models import LessonProgress, Lessons, Module
+    from app.curriculum.progression import learner_route_by_id
 
     return (
         db.session.query(Lessons)
@@ -165,6 +170,7 @@ def _last_passed_graded_lesson(user_id: int, db: Any):
             LessonProgress.user_id == user_id,
             LessonProgress.status == 'completed',
             Module.is_published,
+            learner_route_by_id(user_id, db),
             Lessons.type.in_(list(CHALLENGE_GRADED_LESSON_TYPES)),
         )
         .order_by(LessonProgress.completed_at.desc().nullslast(), LessonProgress.id.desc())

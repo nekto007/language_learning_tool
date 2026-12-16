@@ -6,7 +6,7 @@ from flask_login import current_user
 from sqlalchemy.orm import Query
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-from app.curriculum.progression import user_course_floor
+from app.curriculum.progression import learner_route, user_course_floor
 from app.curriculum.routes.public import PUBLIC_CEFR_CODES, PUBLIC_COURSE_CODES
 from app.curriculum.security import check_lesson_access, check_module_access
 from app.utils.db import db
@@ -37,7 +37,8 @@ def _course_continuation(first_module: Module) -> tuple[dict, Module | None]:
     modules = (db.session.query(Module, db.func.count(Lessons.id), db.func.count(LessonProgress.id))
                .outerjoin(Lessons, Lessons.module_id == Module.id)
                .outerjoin(LessonProgress, completed_progress)
-               .filter(Module.is_published, Module.level_id == first_module.level_id, Module.number >= first_module.number)
+               .filter(Module.is_published, learner_route(current_user, db),
+                       Module.level_id == first_module.level_id, Module.number >= first_module.number)
                .group_by(Module.id).order_by(Module.number, Module.id))
     lesson = None
     destination = None
@@ -77,8 +78,14 @@ def _unfinished_lessons() -> Query:
 
 
 def _complete_catalog() -> bool:
+    from app.curriculum.security import retired_history_clause
+
+    # A v1 level retired after its learners finished it still counts for them:
+    # its completed history stands in for the published modules (3.6).
+    on_route = Module.is_published & learner_route(current_user, db)
     levels = (db.session.query(CEFRLevel.code).join(Module).join(Lessons)
-              .filter(CEFRLevel.code.in_(PUBLIC_CEFR_CODES), Module.is_published).distinct().all())
+              .filter(CEFRLevel.code.in_(PUBLIC_CEFR_CODES), on_route | retired_history_clause(current_user))
+              .distinct().all())
     return {entry.code for entry in levels} == set(PUBLIC_CEFR_CODES)
 
 
@@ -89,6 +96,7 @@ def navigation(lesson: Lessons, passed: bool, next_module: dict | None) -> dict 
     target = _module_target(next_module)
     last_module = Module.query.filter(
         Module.is_published,
+        learner_route(current_user, db),
         Module.level_id == level.id,
         db.or_(Module.number > module.number, db.and_(Module.number == module.number, Module.id > module.id)),
     ).first() is None
