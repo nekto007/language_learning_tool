@@ -25,8 +25,11 @@ def api_get_levels():
     try:
         levels = CEFRLevel.query
         if not current_user.is_admin:
-            from app.curriculum.progression import learner_route
-            levels = levels.filter(CEFRLevel.modules.any(Module.is_published & learner_route(current_user, db)))
+            # The same rule as the module list: a level stays in the catalogue
+            # while the learner can browse any of its modules, including
+            # completed history of a retired v1 level (D40, 3.6).
+            from app.curriculum.security import visible_module_clause
+            levels = levels.filter(CEFRLevel.modules.any(visible_module_clause(current_user)))
         levels = levels.order_by(CEFRLevel.order).all()
 
         # Batch: total lessons per level (2 queries instead of 2*N)

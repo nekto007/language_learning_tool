@@ -8,6 +8,7 @@ import bleach
 from flask import abort, flash, jsonify, make_response, redirect, request, url_for
 from flask_login import current_user
 from markupsafe import escape
+from sqlalchemy import true
 from sqlalchemy.orm import joinedload
 
 from app.curriculum.models import LessonProgress, Lessons, Module
@@ -389,25 +390,43 @@ def lesson_or_404(lesson_id):
     return lesson
 
 
-def visible_modules(query, user):
-    """Filter a query joined to ``Module`` to what the learner may browse.
+def _module_history(user):
+    from app.utils.db import db
 
-    Published modules of the learner's edition, plus modules of the other
-    edition where they have their own history (review stays open, D40).
+    return db.session.query(LessonProgress.id).join(Lessons, Lessons.id == LessonProgress.lesson_id).filter(
+        Lessons.module_id == Module.id, LessonProgress.user_id == getattr(user, 'id', None),
+    )
+
+
+def retired_history_clause(user):
+    """A retired (unpublished) v1 module where the learner finished lessons (3.6)."""
+    finished = _module_history(user).filter(LessonProgress.status == 'completed').exists()
+    return ~Module.is_published & (Module.curriculum_version == 1) & finished
+
+
+def visible_module_clause(user):
+    """SQL predicate on ``Module`` for what the learner may browse (D40).
+
+    Published modules of the learner's edition, modules of the other edition
+    where they have their own history, and retired v1 modules where they
+    finished lessons. Also usable inside ``CEFRLevel.modules.any(...)``.
     """
     if getattr(user, 'is_admin', False):
-        return query
+        return true()
     if getattr(user, 'id', None) is None:
-        return query.filter(Module.is_published)
+        return Module.is_published
     from app.curriculum.progression import learner_route
     from app.utils.db import db
 
-    history = db.session.query(LessonProgress.id).join(Lessons, Lessons.id == LessonProgress.lesson_id).filter(
-        Lessons.module_id == Module.id, LessonProgress.user_id == getattr(user, 'id', None),
-    )
-    finished = history.filter(LessonProgress.status == 'completed').exists()
-    retired = ~Module.is_published & (Module.curriculum_version == 1) & finished
-    return query.filter((Module.is_published & (learner_route(user, db) | history.exists())) | retired)
+    return ((Module.is_published & (learner_route(user, db) | _module_history(user).exists()))
+            | retired_history_clause(user))
+
+
+def visible_modules(query, user):
+    """Filter a query joined to ``Module`` to what the learner may browse (see visible_module_clause)."""
+    if getattr(user, 'is_admin', False):
+        return query
+    return query.filter(visible_module_clause(user))
 
 
 def _is_api_request() -> bool:

@@ -568,3 +568,51 @@ def test_bearer_only_first_request_can_open_the_v2_lesson(app, course):
     lesson = app.test_client().get(f"/api/native/lessons/{mods['A1v2'][0].lessons[0].id}", headers=_bearer(user))
     assert lesson.status_code == 200, lesson.get_data(as_text=True)[:300]
     assert user.curriculum_version == 2
+
+
+def test_catalogue_keeps_a_retired_level_with_finished_history(app, course):
+    from flask import g
+
+    from tests.curriculum.test_course_editions import _bearer
+
+    levels, mods = course
+    user = _learner(1, level='A1')
+    stranger = _learner(1, level='B1')
+    _complete(user, *mods['A1v1'])
+    _publish(*mods['A1v2'])
+    _retire_v1(*mods['A1v1'])
+    db.session.commit()
+    clear_request_cache()
+    g.pop('_login_user', None)
+
+    def codes(learner):
+        response = app.test_client().get('/api/native/courses', headers=_bearer(learner))
+        assert response.status_code == 200
+        g.pop('_login_user', None)
+        clear_request_cache()
+        return [level['code'] for level in response.json['levels']]
+
+    assert 'A1' in codes(user)  # review of the finished retired level stays reachable
+    assert 'A1' not in codes(stranger)  # no history there, and v2 A1 is not their edition
+    web = _login(app, user).get('/curriculum/api/levels')
+    assert web.status_code == 200 and 'A1' in web.get_data(as_text=True)
+
+
+def test_programme_completion_counts_a_retired_finished_level(app, db_session):
+    from app.curriculum.final_exam_navigation import _complete_catalog
+
+    programme = {}
+    for order, code in enumerate(('A1', 'A2', 'B1', 'B2', 'C1')):
+        programme[code] = _module(CEFRLevel(code=code, name=code, order=order), 1, 1)
+    db.session.flush()
+    finished = _learner(1, level='A1')
+    _complete(finished, programme['A1'])
+    newcomer = _learner(1, level='A2')
+    _retire_v1(programme['A1'])
+    with app.test_request_context():
+        login_user(finished)
+        assert _complete_catalog() is True
+        logout_user()
+        login_user(newcomer)
+        assert _complete_catalog() is False  # A1 was never part of their finished history
+        logout_user()

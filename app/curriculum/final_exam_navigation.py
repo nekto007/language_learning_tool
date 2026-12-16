@@ -78,8 +78,13 @@ def _unfinished_lessons() -> Query:
 
 
 def _complete_catalog() -> bool:
+    from app.curriculum.security import retired_history_clause
+
+    # A v1 level retired after its learners finished it still counts for them:
+    # its completed history stands in for the published modules (3.6).
+    on_route = Module.is_published & learner_route(current_user, db)
     levels = (db.session.query(CEFRLevel.code).join(Module).join(Lessons)
-              .filter(CEFRLevel.code.in_(PUBLIC_CEFR_CODES), Module.is_published, learner_route(current_user, db))
+              .filter(CEFRLevel.code.in_(PUBLIC_CEFR_CODES), on_route | retired_history_clause(current_user))
               .distinct().all())
     return {entry.code for entry in levels} == set(PUBLIC_CEFR_CODES)
 
