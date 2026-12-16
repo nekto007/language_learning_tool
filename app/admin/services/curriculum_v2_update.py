@@ -46,6 +46,9 @@ GRADED_LISTS = frozenset({
     'tokens', 'words', 'pairs', 'options', 'acceptable_answers', 'alternatives', 'alternative_answers',
     'answers', 'blanks', 'target_words',
 })
+# English roles of a writing task that no grader reads.
+WRITING_TEXT = frozenset({'prompt', 'example_response', 'model_response', 'sample', 'sample_after_attempt',
+                          'example'})
 # Recording URLs belong to the audio workflow, not to the authored text.
 _AUDIO_URL_KEYS = frozenset({'audio', 'audio_url', 'audio_clip_url', 'review_audio_url', 'audio_id', 'audio_ref'})
 STATUS_NAMES = {'published': 'опубликованный', 'reviewed': 'проверенный', 'draft': 'черновик'}
@@ -176,10 +179,17 @@ def _binding_identity(bindings: dict | None) -> dict | None:
     }
 
 
+UNBOUND_MESSAGE = ('опубликованный урок не привязан к ключам исходника, поэтому нельзя проверить, '
+                   'что верный вариант ответа не меняется. Сначала загрузите опубликованный JSON без правок '
+                   'в «Переводы → Привязать исходник», затем повторите исправление')
+
+
 def _key_problems(live: dict | None, new: dict) -> list[str]:
     before, after = _binding_identity(live), _binding_identity(new)
     if before is None:
-        return []
+        # Without stored keys the live correct option cannot be identified, and
+        # a changed ``correct_option_key`` together with its mirror would pass.
+        return [UNBOUND_MESSAGE]
     problems = []
     if before['choices'] != after['choices']:
         problems.append('изменились задания с выбором: ключи вариантов, их порядок или верный вариант')
@@ -194,24 +204,83 @@ def _key_problems(live: dict | None, new: dict) -> list[str]:
     return problems
 
 
-def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple]) -> list[str]:
+def _live_choice_problems(lesson_type: str, content: Any, bindings: dict) -> list[str]:
+    """The stored keys may predate an edit of the live row: check the answer the live row grades."""
+    from app.curriculum.grading import legacy_choice_index
+
+    problems = []
+    for binding in bindings['choices']:
+        try:
+            row = _at(content, binding['path'])
+        except (KeyError, IndexError, TypeError):
+            row = None
+        options = row.get('options') if isinstance(row, dict) else None
+        if (not isinstance(options, list) or len(options) != len(binding['option_keys'])
+                or legacy_choice_index(row, grammar=lesson_type == 'grammar')
+                != binding['option_keys'].index(binding['correct_key'])):
+            problems.append(f"{_label(('content', *binding['path']))}: верный вариант в опубликованном уроке "
+                            'не совпадает с привязкой ключей. Сначала привяжите исходник заново '
+                            '(«Переводы → Привязать исходник»)')
+    return problems
+
+
+def _at(document: Any, path: Any) -> Any:
+    for part in path:
+        document = document[part]
+    return document
+
+
+def _dictation_gaps(document: dict) -> bool:
+    gaps = document['content'].get('gaps') if isinstance(document.get('content'), dict) else None
+    return isinstance(gaps, list) and any(isinstance(gap, dict) and str(gap.get('answer') or '').strip()
+                                          for gap in gaps)
+
+
+def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple],
+                     old_document: dict, new_document: dict) -> list[str]:
+    """Allow only text that no grader compares an answer with.
+
+    A whitelist, not a blacklist: Russian learner-facing text (translated
+    fields), the text of a choice question graded by its option key, and a few
+    English roles that no grader reads. Any other English (shared) text may be
+    an answer source and needs a new module version.
+    """
     choice_rows = {('content', *binding['path']) for binding in bindings['choices']}
+    localizable = {tuple(row['path']) for row in bindings['fields']}
     problems = []
     for path, old, new in changes:
         if not isinstance(old, str) or not isinstance(new, str):
             problems.append(f'{_label(path)}: изменено значение {_show(old)} → {_show(new)}')
             continue
         names = [part for part in path if isinstance(part, str)]
-        row = path[:-1]
-        if row in choice_rows and path[-1] in ANSWER_MIRRORS:
-            # The legacy mirror follows the wording of the same keyed correct option.
+        leaf = names[-1]
+        graded = leaf in GRADED_FIELDS or any(name in GRADED_LISTS for name in names[1:-1])
+        if any(path[:depth] in choice_rows for depth in range(1, len(path))):
+            # Inside a choice question the answer is the option key, checked
+            # against the live row. Option wording, its legacy mirror and the
+            # stimulus are text; tiles or pairs nested in it are not.
+            nested_graded = any(name in GRADED_LISTS - {'options'} for name in names[1:-1])
+            if not nested_graded:
+                continue
+        elif path[:1] in {('title',), ('description',)}:
             continue
-        if len(path) >= 2 and path[:-2] in choice_rows and path[-2] == 'options':
-            # Wording of an option keyed by content_key. Grading and stored
-            # attempts use the key, which is checked separately.
+        elif lesson_type == 'translation' and leaf == 'russian':
+            # Accepted English variants are derived from the Russian reference.
+            pass
+        elif (lesson_type == 'translation_quiz' and leaf in {'russian', 'question', 'prompt'}
+              and isinstance(row := _at(new_document, path[:-1]), dict) and row.get('type') == 'translation'):
+            # Reviewed teacher variants are looked up by the Russian prompt.
+            pass
+        elif path in localizable and not graded:
             continue
-        if names[-1] in GRADED_FIELDS or any(name in GRADED_LISTS for name in names[1:-1]):
-            problems.append(f'{_label(path)}: изменён ответ или проверяемое поле')
+        elif lesson_type == 'writing_prompt' and leaf in WRITING_TEXT:
+            # Writing is self-checked against a checklist; no grader reads these.
+            continue
+        elif (lesson_type == 'dictation' and path == ('content', 'transcript')
+              and _dictation_gaps(old_document) and _dictation_gaps(new_document)):
+            # Gap dictations grade the authored gaps; the transcript is display only.
+            continue
+        problems.append(f'{_label(path)}: изменён ответ или текст, который может участвовать в проверке')
     return problems
 
 
@@ -323,7 +392,10 @@ def stage_published_update(data: dict, *, lock: bool) -> ModuleUpdatePlan:
                             description=new_document['description'], content=new_content)
             set_source_bindings(probe, keyed)
             lesson_problems.extend(_key_problems(old_bindings, probe.content_keys))
-            lesson_problems.extend(_change_problems(lesson_type, probe.content_keys, raw))
+            if old_bindings:
+                lesson_problems.extend(_live_choice_problems(lesson_type, old_content, old_bindings))
+                lesson_problems.extend(_change_problems(lesson_type, probe.content_keys, raw,
+                                                        old_document, new_document))
             if old_bindings and lesson.source_revision and not probe.source_revision:
                 lesson_problems.append('ключи переводов не сходятся с исходником, '
                                        'урок потерял бы переводы')

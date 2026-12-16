@@ -350,3 +350,93 @@ def test_lesson_editor_text_fix_follows_the_same_staleness_rule(admin_client, pu
     assert presented.content['questions'][1]['explanation'] == 'FR: Goodbye — прощание.'
     clear_request_cache()
     assert level_available(module.level, 'fr-FR')
+
+
+def _answer_sources_module(admin_user) -> tuple[dict, Module]:
+    lessons = [
+        {'number': 1, 'type': 'dictation', 'title': 'Диктант целиком', 'description': 'Запишите фразу',
+         'content': {'transcript': 'We meet at six.', 'instruction': 'Запишите всё, что услышите.'}},
+        {'number': 2, 'type': 'audio_fill_blank', 'title': 'Пропуск', 'description': 'Впишите слово',
+         'content': {'audio_url': 'fixture.mp3',
+                     'items': [{'text_with_gap': 'Please ___ here.', 'answer': 'wait'}]}},
+        {'number': 3, 'type': 'translation', 'title': 'Перевод', 'description': 'Переведите',
+         'content': {'items': [{'english': 'Hello.', 'russian': 'Привет.'}]}},
+        {'number': 4, 'type': 'writing_prompt', 'title': 'Письмо', 'description': 'Напишите',
+         'content': {'prompt': 'Представьтесь.', 'template': 'I am ___.', 'hint_words': ['hello'],
+                     'min_words': 3}},
+    ]
+    for lesson in lessons:
+        add_keys(lesson)
+    source = {'module': {'level': 'A1', 'number': 9, 'curriculum_version': 2, 'title': 'Ответы',
+                         'lessons': lessons}}
+    module = import_v2_draft(deepcopy(source), admin_id=admin_user.id)['module']
+    module.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+    db.session.commit()
+    return source, module
+
+
+@pytest.mark.parametrize(('number', 'path', 'value', 'allowed'), [
+    # Without gaps the transcript is the dictation answer.
+    (1, ('transcript',), 'We meet at seven.', False),
+    (1, ('instruction',), 'Запишите фразу целиком.', True),
+    # A typed gap: the sentence around the answer is English material.
+    (2, ('items', 0, 'text_with_gap'), 'Please ___ there.', False),
+    # Accepted English variants are derived from the Russian reference.
+    (3, ('items', 0, 'russian'), 'Здравствуйте.', False),
+    # The writing template is checked by the writing policy, the prompt is not.
+    (4, ('template',), 'My name is ___.', False),
+    (4, ('prompt',), 'Представьтесь ведущему.', True),
+])
+def test_answer_sources_outside_answer_fields_are_protected(admin_client, admin_user, db_session,
+                                                            number, path, value, allowed):
+    source, _module = _answer_sources_module(admin_user)
+    edited = deepcopy(source)
+    target = edited['module']['lessons'][number - 1]['content']
+    for part in path[:-1]:
+        target = target[part]
+    target[path[-1]] = value
+    text = admin_client.post(f'{ROOT}/modules', data={'file': [
+        (BytesIO(json.dumps(edited).encode()), 'A1.09.json')]}).get_data(as_text=True)
+    assert ('Применить исправления' in text) is allowed, text[text.find('published-update'):][:2000]
+    if not allowed:
+        assert 'может участвовать в проверке' in text
+
+
+def test_gap_dictation_transcript_stays_editable(admin_client, published):
+    source, _module, _lessons = published
+    edited = deepcopy(source)
+    edited['module']['lessons'][2]['content']['transcript'] = 'I see my cat now.'
+    assert 'Применить исправления' in _upload(admin_client, edited).get_data(as_text=True)
+    edited['module']['lessons'][2]['content']['gaps'][0]['answer'] = 'saw'
+    assert 'Применить исправления' not in _upload(admin_client, edited).get_data(as_text=True)
+
+
+def test_unbound_published_lesson_must_be_bound_first(admin_client, published):
+    source, _module, lessons = published
+    quiz = db.session.get(Lessons, lessons[0].id)
+    quiz.content_keys = None
+    db.session.commit()
+    edited = deepcopy(source)
+    first = edited['module']['lessons'][0]['content']['questions'][0]
+    first[CORRECT_OPTION_KEY] = first['options'][1][CONTENT_KEY]
+    first['correct'] = 'Bye'
+    page = BeautifulSoup(_upload(admin_client, edited).data, 'html.parser')
+    section = page.select_one('#published-update')
+    text = section.get_text(' ', strip=True)
+    assert 'не привязан к ключам исходника' in text and 'Привязать исходник' in text
+    assert section.select_one('a[href$="#bind-source"]')
+    assert 'Применить исправления' not in text
+    db.session.expire_all()
+    assert db.session.get(Lessons, quiz.id).content['questions'][0]['correct'] == 'Hi'
+
+
+def test_live_answer_that_drifted_from_its_keys_is_refused(admin_client, published):
+    """An editor changed the live answer without refreshing keys: the upload cannot be trusted to keep it."""
+    source, _module, lessons = published
+    quiz = db.session.get(Lessons, lessons[0].id)
+    content = deepcopy(quiz.content)
+    content['questions'][0]['correct'] = 'Bye'
+    quiz.content = content
+    db.session.commit()
+    text = _upload(admin_client, _edit(source)).get_data(as_text=True)
+    assert 'не совпадает с привязкой ключей' in text and 'Применить исправления' not in text

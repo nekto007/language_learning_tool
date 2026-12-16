@@ -8,6 +8,9 @@
   {% for error in update_errors %}
     <div class="alert alert-danger" role="alert">
       {% for line in error.splitlines() %}<div>{{ line }}</div>{% endfor %}
+      {% if 'Привязать исходник' in error %}
+        <div class="mt-2"><a href="{{ url_for('admin_curriculum.course_localizations', _anchor='bind-source') }}">Открыть «Привязать исходник»</a></div>
+      {% endif %}
     </div>
   {% endfor %}
   {% for plan in update_plans %}
