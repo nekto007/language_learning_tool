@@ -101,6 +101,10 @@ CSRF_EXEMPT_ALLOWLIST = {
     'app.api.native_writing_reviews.create': 'Bearer-only; verified attempt ownership and explicit consent version required',
     'app.api.native_writing_reviews.read': 'Bearer-only; marks only the caller’s approved review notification',
     'app.health.health': 'unauthenticated liveness probe, GET only',
+    'app.auth.routes.unsubscribe_one_click': (
+        'RFC 8058 one-click POST from the mail provider: the per-user token in the URL is the '
+        'credential and the only effect is an email opt-out'
+    ),
     'app.telegram.routes.webhook': 'external caller (Telegram), gated by the webhook secret header',
     'app.api.auth.api_login': 'issues the JWT; no session exists yet to protect',
     'app.api.auth.refresh': 'refresh token travels in Authorization, no cookie auth involved',
@@ -180,6 +184,7 @@ SWEEP_MAY_REACH = {
     'app.api.native_writing_reviews.create',
     'app.api.native_writing_reviews.read',
     'app.telegram.routes.webhook',
+    'app.auth.routes.unsubscribe_one_click',
     'app.api.auth.api_login',
     'app.api.auth.refresh',
 }
