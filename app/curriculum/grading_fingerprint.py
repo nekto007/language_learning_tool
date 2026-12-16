@@ -79,17 +79,53 @@ def _writing(content: dict) -> dict:
     }
 
 
+def _keyed_by_path(content: Any, bindings: dict | None) -> Any:
+    """Attach option and item keys by address, like ``keyed_content`` once the bindings match.
+
+    The caller has already verified that the bindings match the live and the
+    uploaded rows; keying by address keeps a single-field variant comparable
+    when only that field is attributed.
+    """
+    from copy import deepcopy
+
+    if not bindings or not isinstance(content, dict):
+        return content
+    result = deepcopy(content)
+
+    def at(path):
+        node = result
+        for part in path:
+            node = node[part]
+        return node
+
+    for binding in bindings['choices']:
+        try:
+            row = at(binding['path'])
+        except (KeyError, IndexError, TypeError):
+            continue
+        if isinstance(row, dict) and len(row.get('options') or []) == len(binding['option_keys']):
+            row.update(_content_key=binding['key'], _option_keys=binding['option_keys'],
+                       _correct_option_key=binding['correct_key'])
+    for binding in bindings['selections']:
+        try:
+            row = at(binding['path'])
+        except (KeyError, IndexError, TypeError):
+            continue
+        if isinstance(row, dict):
+            row.update(_content_key=binding['key'], _selection_keys=binding['items'])
+    return result
+
+
 def grading_fingerprint(lesson_type: str, content: Any, bindings: dict | None, lesson_id: int | None) -> dict:
     """Return what graders accept, or ``{'error': ...}`` when the content cannot be projected."""
     from app.api.native_content import rows_for
     from app.api.native_lessons import NativeLessonError
-    from app.curriculum.answer_keys import keyed_content
 
     lesson = SimpleNamespace(id=lesson_id, type=lesson_type, content=content, content_keys=bindings,
                              title='', module=None)
     result: dict = {'type': lesson_type}
     try:
-        result['rows'] = [_row(row) for row in rows_for(lesson, keyed_content(lesson, content))]
+        result['rows'] = [_row(row) for row in rows_for(lesson, _keyed_by_path(content, bindings))]
     except (NativeLessonError, AttributeError, KeyError, IndexError, TypeError, ValueError) as error:
         result['rows'] = {'error': type(error).__name__}
     if lesson_type == 'writing_prompt' and isinstance(content, dict):
