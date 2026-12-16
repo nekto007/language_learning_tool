@@ -384,10 +384,12 @@ def _answer_sources_module(admin_user) -> tuple[dict, Module]:
     # Without gaps the transcript is the dictation answer.
     (1, ('transcript',), 'We meet at seven.', False),
     (1, ('instruction',), 'Запишите фразу целиком.', True),
-    # A typed gap: the sentence around the answer is English material.
-    (2, ('items', 0, 'text_with_gap'), 'Please ___ there.', False),
-    # Accepted English variants are derived from the Russian reference.
-    (3, ('items', 0, 'russian'), 'Здравствуйте.', False),
+    # A typed audio gap is graded by its answer alone: the sentence is display.
+    (2, ('items', 0, 'text_with_gap'), 'Please ___ there.', True),
+    (2, ('items', 0, 'answer'), 'stay', False),
+    # The Russian reference is display unless it changes the derived English variants.
+    (3, ('items', 0, 'russian'), 'Здравствуйте.', True),
+    (3, ('items', 0, 'english'), 'Hi.', False),
     # The writing template is read by the writing policy even when it is Russian
     # (localizable) text, and so are target phrases; the prompt is not.
     (4, ('template',), 'Заполните: My name is ___.', False),
@@ -434,7 +436,8 @@ def test_final_test_question_hidden_by_a_text_change_is_refused(admin_client, ad
     row['context'] = 'Я дома. (быть)'
     text = admin_client.post(f'{ROOT}/modules', data={'file': [
         (BytesIO(json.dumps(edited).encode()), 'A1.09.json')]}).get_data(as_text=True)
-    assert 'состав вопросов итогового теста' in text and 'Применить исправления' not in text
+    assert ('content.test_sections[0].exercises[0].context: изменён ответ или текст, который участвует в проверке'
+            in text and 'Применить исправления' not in text)
     row['context'] = 'I ___ at home today. (быть)'
     row['explanation'] = 'После местоимения I нужен am.'
     text = admin_client.post(f'{ROOT}/modules', data={'file': [

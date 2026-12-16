@@ -3,8 +3,9 @@
 The update keeps lesson ids, learner progress, attempts and SRS untouched.
 Anything learner data or grading depends on must stay the same: the lesson
 list and types, the JSON skeleton, every content key, option identities and
-the correct option, and answer-bearing fields. Text around them (Russian
-explanations, instructions, English stimuli, option wording) may change.
+the correct option, the fields graders dispatch on, and what the graders
+accept. The last one is decided by ``grading_fingerprint``, computed by the
+graders' own derivations, so any text that does not change it may change.
 
 The plan is staged on the live rows without flushing. The preview discards it
 with a rollback; the apply commits it with the audit entry, all modules of an
@@ -29,30 +30,12 @@ from app.admin.services.curriculum_v2_import import (
 from app.curriculum.answer_disputes import keeps_applied_course_decisions, preserve_approved_answers
 from app.curriculum.answer_keys import reconcile_choice_bindings
 from app.curriculum.content_fields import ANSWER_MIRRORS, LOCALIZABLE
+from app.curriculum.grading_fingerprint import grading_fingerprint
 from app.curriculum.localizations import set_source_bindings, source_revision
 from app.curriculum.models import CEFRLevel, LessonLocalization, Lessons, Module
 from app.curriculum.prerequisites import normalize_prerequisites
 from app.utils.db import db
 
-# Fields a grader compares a learner's answer with, or that identify a word for
-# SRS. Changing them is a new answer, not a text fix.
-# Grader and completion-policy inputs, whatever their language or localization
-# class: answers and accepted variants, tiles, pairs, the word of a card, and the
-# writing policy inputs (template patterns, target phrases). Collected from
-# grading.py, the native grade() and rows_for(), final_exam, blank_answers and
-# WritingPolicy. The writing checklist and construction labels are not inputs:
-# completion ignores them.
-GRADED_FIELDS = frozenset({
-    *ANSWER_MIRRORS, 'acceptable_answers', 'alternatives', 'alternative_answers', 'full_correct',
-    'exact_answer', 'correct_order', 'left_options', 'tokens', 'words', 'word', 'pairs', 'left', 'right',
-    'target_words', 'english', 'options', 'blanks', 'items_order', 'order', 'answer_key', 'template',
-    'target_phrases', 'variants',
-})
-# Lists whose members are themselves graded values (tiles, pairs, accepted variants).
-GRADED_LISTS = frozenset({
-    'tokens', 'words', 'pairs', 'options', 'acceptable_answers', 'alternatives', 'alternative_answers',
-    'answers', 'blanks', 'target_words', 'target_phrases', 'variants', 'left_options', 'correct_order',
-})
 # Fields graders dispatch on (question kind, input and checking mode, scoring).
 # Collected from process_quiz_submission / grading.py, the native grade() and
 # rows_for(), final_exam.eligible_row and the writing policy.
@@ -63,15 +46,6 @@ GRADING_SWITCHES = frozenset({
     'case_sensitive', 'scoring', 'partial_credit', 'weight', 'points', 'passing_score', 'min_words',
     'min_sentences', 'assessment', 'left_options', 'lesson_type',
 })
-# Display text of a choice question; the answer itself is the option key.
-CHOICE_DISPLAY = frozenset({
-    'question', 'question_ru', 'text', 'prompt', 'prompt_after', 'sentence', 'context', 'dialogue',
-    'explanation', 'instruction', 'hint', 'title', 'label', 'feedback', 'statement', 'translation',
-    'audio_translation', 'recording_translation',
-})
-# English roles of a writing task that no grader reads.
-WRITING_TEXT = frozenset({'prompt', 'example_response', 'model_response', 'sample', 'sample_after_attempt',
-                          'example'})
 # Recording URLs belong to the audio workflow, not to the authored text.
 _AUDIO_URL_KEYS = frozenset({'audio', 'audio_url', 'audio_clip_url', 'review_audio_url', 'audio_id', 'audio_ref'})
 STATUS_NAMES = {'published': 'опубликованный', 'reviewed': 'проверенный', 'draft': 'черновик'}
@@ -272,97 +246,54 @@ def _at(document: Any, path: Any) -> Any:
     return document
 
 
-def _dictation_gaps(document: dict) -> bool:
-    gaps = document['content'].get('gaps') if isinstance(document.get('content'), dict) else None
-    return isinstance(gaps, list) and any(isinstance(gap, dict) and str(gap.get('answer') or '').strip()
-                                          for gap in gaps)
-
-
-def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple],
-                     old_document: dict, new_document: dict, old_bindings: dict) -> list[str]:
-    """Allow only text that no grader compares an answer with.
-
-    A whitelist, not a blacklist: Russian learner-facing text (translated
-    fields), the text of a choice question graded by its option key, and a few
-    English roles that no grader reads. Any other English (shared) text may be
-    an answer source and needs a new module version.
-    """
-    choice_rows = {('content', *binding['path']) for binding in bindings['choices']}
-    localizable = {tuple(row['path']) for row in bindings['fields']}
-    was_localizable = {tuple(row['path']) for row in old_bindings['fields']}
-    prefixes = {tuple(row['path']): row['prefix'] for row in old_bindings['fields'] if row.get('prefix')}
-    new_prefixes = {tuple(row['path']): row['prefix'] for row in bindings['fields'] if row.get('prefix')}
+def _first_line_problems(changes: list[tuple], localizable: set, was_localizable: set) -> list[str]:
+    """Structural limits that hold before any grading comparison."""
     problems = []
     for path, old, new in changes:
-        names = [part for part in path if isinstance(part, str)]
-        leaf = names[-1]
+        leaf = [part for part in path if isinstance(part, str)][-1]
         if leaf in GRADING_SWITCHES and path[:1] == ('content',):
             # The grader dispatches on these: a different value is a different exercise.
             problems.append(f'{_label(path)}: изменён тип или режим проверки задания '
                             f'({_show(old)} → {_show(new)})')
-            continue
-        if old is MISSING or new is MISSING:
-            # Only Russian learner-facing text may appear or disappear: the
-            # skeleton graders and stored answers rely on stays the same.
-            graded = leaf in GRADED_FIELDS or any(name in GRADED_LISTS for name in names[1:-1])
-            if graded or path not in (was_localizable if new is MISSING else localizable):
+        elif old is MISSING or new is MISSING:
+            # Only Russian learner-facing text may appear or disappear.
+            if path not in (was_localizable if new is MISSING else localizable):
                 problems.append(f"{_label(path)}: поле {'удалено' if new is MISSING else 'добавлено'}")
-            continue
-        if not isinstance(old, str) or not isinstance(new, str):
+        elif not isinstance(old, str) or not isinstance(new, str):
             problems.append(f'{_label(path)}: изменено значение {_show(old)} → {_show(new)}')
-            continue
-        graded = leaf in GRADED_FIELDS or any(name in GRADED_LISTS for name in names[1:-1])
-        if path[:-1] in choice_rows and (leaf in CHOICE_DISPLAY or leaf in ANSWER_MIRRORS):
-            # A choice question is graded by its option key, checked against the
-            # live row: its display text and the legacy mirror of that option are text.
-            continue
-        if len(path) >= 2 and path[:-2] in choice_rows and path[-2] == 'options':
-            # Wording of an option keyed by content_key.
-            continue
-        if graded:
-            # Checked before any localization allowance: a Russian grader input
-            # is still a grader input.
-            problems.append(f'{_label(path)}: изменён ответ или текст, который участвует в проверке')
-            continue
-        if path[:1] in {('title',), ('description',)}:
-            continue
-        if path in prefixes and prefixes[path] != new_prefixes.get(path):
-            # A bilingual field: only its translated suffix is text, the shared
-            # English part before it is material.
-            pass
-        elif lesson_type == 'translation' and leaf == 'russian':
-            # Accepted English variants are derived from the Russian reference.
-            pass
-        elif (lesson_type == 'translation_quiz' and leaf in {'russian', 'question', 'prompt'}
-              and isinstance(row := _at(new_document, path[:-1]), dict) and row.get('type') == 'translation'):
-            # Reviewed teacher variants are looked up by the Russian prompt.
-            pass
-        elif path in localizable:
-            continue
-        elif lesson_type == 'writing_prompt' and leaf in WRITING_TEXT:
-            # Writing is self-checked against a checklist; no grader reads these.
-            continue
-        elif (lesson_type == 'dictation' and path == ('content', 'transcript')
-              and _dictation_gaps(old_document) and _dictation_gaps(new_document)):
-            # Gap dictations grade the authored gaps; the transcript is display only.
-            continue
-        problems.append(f'{_label(path)}: изменён ответ или текст, который может участвовать в проверке')
     return problems
 
 
-def _final_test_positions(lesson_id: int, content: Any) -> list[int] | None:
-    """Positions of the final-test questions a learner gets; text decides which cloze items are kept."""
-    from types import SimpleNamespace
+def _with_change(document: dict, path: tuple, value: Any) -> dict:
+    changed = deepcopy(document)
+    parent = _at(changed, path[:-1])
+    if value is MISSING:
+        del parent[path[-1]]
+    else:
+        parent[path[-1]] = value
+    return changed
 
-    from app.curriculum.final_exam import source_questions
 
-    if not isinstance(content, dict):
-        return None
-    sections = content.get('test_sections') or content.get('sections')
-    rows = ([item for section in sections for item in (section.get('exercises') or section.get('questions') or [])]
-            if sections else list(content.get('questions') or content.get('exercises') or []))
-    kept = {id(row) for row, _ in source_questions(SimpleNamespace(id=lesson_id), content)}
-    return [index for index, row in enumerate(rows) if id(row) in kept]
+def _grading_problems(lesson_type: str, lesson_id: int, changes: list[tuple], old_document: dict,
+                      new_document: dict, old_bindings: dict, new_bindings: dict) -> list[str]:
+    """Refuse when what the graders accept differs, naming the fields responsible.
+
+    The fingerprint is computed by the graders' own derivations, so a field is
+    judged by its effect on grading, whatever its name, language or
+    localization class.
+    """
+    before = grading_fingerprint(lesson_type, old_document['content'], old_bindings, lesson_id)
+    after = grading_fingerprint(lesson_type, new_document['content'], new_bindings, lesson_id)
+    if isinstance(before.get('rows'), dict) or isinstance(after.get('rows'), dict):
+        return ['не удалось проверить, как правка влияет на оценку ответов урока']
+    if before == after:
+        return []
+    named = [
+        path for path, _old, new in changes if path[:1] == ('content',)
+        and grading_fingerprint(lesson_type, _with_change(old_document, path, new)['content'],
+                                old_bindings, lesson_id) != before
+    ] or [path for path, _old, _new in changes]
+    return [f'{_label(path)}: изменён ответ или текст, который участвует в проверке' for path in named]
 
 
 def _audio_texts(lesson: Lessons, old: dict, new: dict) -> list[FieldChange]:
@@ -475,17 +406,14 @@ def stage_published_update(data: dict, *, lock: bool) -> ModuleUpdatePlan:
             lesson_problems.extend(_key_problems(old_bindings, probe.content_keys))
             if old_bindings:
                 lesson_problems.extend(_live_choice_problems(lesson_type, old_content, old_bindings))
-                lesson_problems.extend(_change_problems(lesson_type, probe.content_keys, raw,
-                                                        old_document, new_document, old_bindings))
+                first_line = _first_line_problems(
+                    raw, {tuple(row['path']) for row in probe.content_keys['fields']},
+                    {tuple(row['path']) for row in old_bindings['fields']})
+                lesson_problems.extend(first_line or _grading_problems(
+                    lesson_type, lesson.id, raw, old_document, new_document, old_bindings, probe.content_keys))
             if old_bindings and lesson.source_revision and not probe.source_revision:
                 lesson_problems.append('ключи переводов не сходятся с исходником, '
                                        'урок потерял бы переводы')
-            if lesson_type == 'final_test' and (
-                    _final_test_positions(lesson.id, old_content) != _final_test_positions(lesson.id, new_content)):
-                # A free-input cloze without a visible gap is hidden from learners,
-                # which renumbers the graded questions and their saved answers.
-                lesson_problems.append('правка меняет состав вопросов итогового теста, которые видит ученик: '
-                                       'вопрос с пропуском без видимого текста с «___» скрывается')
             if raw and not keeps_applied_course_decisions(lesson, new_content):
                 lesson_problems.append('правка затрагивает задание с применённым решением спора об ответе')
             if lesson_problems:
