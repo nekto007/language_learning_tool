@@ -208,7 +208,7 @@ def unpublish_level_v1(level_id):
         raise PublicationError('v1 этого уровня уже снят с публикации.')
     if not any(module.curriculum_version == 2 and module.is_published for module in modules):
         raise PublicationError('Сначала опубликуйте v2 этого уровня.')
-    switched = switch_before_v1_change('retirement')
+    switched = apply_before_v1_change('retirement')
     if learners := unfinished_v1_learners(level_id):
         names = ', '.join(user.username for user in learners[:20])
         more = f' и ещё {len(learners) - 20}' if len(learners) > 20 else ''
@@ -220,21 +220,38 @@ def unpublish_level_v1(level_id):
     return publication
 
 
-def switch_before_v1_change(source: str) -> int:
-    """Apply D42 to every qualifying v1 learner before published v1 content goes away. Flush only.
+def apply_before_v1_change(source: str) -> int:
+    """Persist what the «v1 нужен ученикам» check simulates, before published v1 goes away. Flush only.
 
-    A learner's D42 destination (``current_v1_level``) is computed from the
-    published v1 levels: once a level's v1 is retired or deleted, an idle
-    learner who waited for it is routed to a later level or back to the one
-    they finished (retiring A1 sends a learner who finished A1 and waits for
-    A2 back to A1). That is why every qualifying learner is switched, not
-    only those headed for this level; each of them would be switched on
-    their next visit anyway. Switching first keeps the destination they had. Every
-    POST that removes published v1 modules calls this before the change; a
-    GET never does.
+    :func:`unfinished_v1_learners` is read-only: it reads each learner's
+    floor as if a due placement were applied (``placement_floors``) and
+    leaves out learners D42 restarts (``inactive_switches``). A POST that
+    removes published v1 (retirement, module delete) calls this first, in its
+    own transaction, so the state that made the removal safe is stored, not
+    only simulated:
+
+    1. due placements (``activate_pending``, the same function the
+       simulation runs in a rolled-back savepoint) for every v1 learner;
+    2. D42 for every qualifying v1 learner. A learner's destination
+       (``current_v1_level``) is read from the published levels, so it
+       must be fixed before they change: switching only learners headed
+       for this level is not enough. Each of them would be switched on
+       their next visit anyway.
+
+    Returns the number of D42 switches. A GET never calls this.
     """
-    from app.curriculum.learner_version import switch_inactive_learners
+    from app.curriculum.learner_version import LEARNER_V1, switch_inactive_learners
+    from app.curriculum.progression import has_pending_placement
+    from app.onboarding.placement_engine import activate_pending
+    from app.utils.request_cache import clear_request_cache
 
+    for user in (User.query.filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True),
+                                   User.placement_pending_level.is_not(None))
+                 .order_by(User.id)):
+        if has_pending_placement(user):
+            activate_pending(user)
+    db.session.flush()
+    clear_request_cache()
     return len(switch_inactive_learners(db.session, source=source))
 
 

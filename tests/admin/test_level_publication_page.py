@@ -284,3 +284,21 @@ def test_next_level_with_only_published_v2_is_the_destination(course):
     db.session.flush()
     clear_request_cache()
     assert current_v1_level(user.id, db.session).code == 'B1'
+
+
+def test_retiring_v1_persists_a_due_placement_that_makes_it_safe(course, admin_user):
+    """Unfinished A1 but a due placement to B1: retiring A1 stores the placement, not only simulates it."""
+    from app.admin.services.curriculum_publication import unfinished_v1_learners
+    from app.admin.services.curriculum_transfer import retire_level_v1
+
+    levels, mods = course
+    yesterday = (datetime.now(UTC) - timedelta(days=1)).date()
+    user = _learner(1, level='A1', placement_pending_level='B1', placement_pending_on=yesterday)
+    _progress(user, mods['A1v1'][0], days_ago=5)  # recent: no D42, A1 unfinished
+    _publish(*mods['A1v2'])
+    assert user not in unfinished_v1_learners(levels['A1'].id)  # the preview applies the placement...
+    assert (user.onboarding_level, user.placement_pending_level) == ('A1', 'B1')  # ...without storing it
+
+    retire_level_v1(levels['A1'].id, admin_user.id)
+    assert (user.onboarding_level, user.placement_pending_level, user.placement_pending_on) == ('B1', None, None)
+    assert not any(module.is_published for module in mods['A1v1'])

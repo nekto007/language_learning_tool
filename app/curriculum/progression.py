@@ -240,6 +240,15 @@ def _placement_floor(user: User | None, db: Any, exempt: frozenset[int], *, leve
                        v2_exempt_levels=exempt, **edition)
 
 
+def has_pending_placement(user: User) -> bool:
+    """A chosen level waits for activation (``activate_pending`` decides whether it is due).
+
+    :func:`placement_floors` simulates it for read-only pages; a POST that
+    retires v1 persists it first (``apply_before_v1_change``). Both use this test.
+    """
+    return bool(user.placement_pending_level and user.placement_pending_on)
+
+
 def placement_floors(users: list[User], db: Any) -> dict[int, CourseFloor]:
     """The placement floor of many learners for read-only admin pages, in a fixed number of queries.
 
@@ -277,7 +286,7 @@ def placement_floors(users: list[User], db: Any) -> dict[int, CourseFloor]:
     floors = {}
     for user in users:
         levels = frozenset(exempt.get(user.id, ()))
-        if user.placement_pending_level and user.placement_pending_on:
+        if has_pending_placement(user):
             from app.onboarding.placement_engine import activate_pending
 
             savepoint = db.session.begin_nested()
