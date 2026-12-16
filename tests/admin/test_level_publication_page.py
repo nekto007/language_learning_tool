@@ -248,3 +248,39 @@ def test_deleting_a_published_v1_module_first_switches_waiting_learners(admin_cl
         assert admin_client.post(f'/admin/curriculum/modules/{module.id}/delete').status_code == 302
     db.session.expire_all()
     assert (user.curriculum_version, user.course_entry_module_id) == (2, mods['B1v2'][0].id)
+
+
+# ------------------------------------------------- a retired v1 level counts as passed (owner decision)
+
+def test_idle_learner_after_a_retired_level_restarts_at_the_next_level(course):
+    """Finished A1, waits for B1, A1 v1 retired, then goes idle: D42 restarts at B1 v2, not A1 v2."""
+    from app.curriculum.learner_version import current_v1_level, current_v1_levels, inactive_switch
+    from app.daily_plan.linear.progression import find_next_lesson_state
+
+    levels, mods = course
+    user = _finished_a1_long_ago(mods)
+    _publish(*mods['A1v2'], *mods['B1v2'])
+    for module in mods['A1v1']:  # retired while the learner was still active
+        module.publication_status = 'draft'
+    db.session.flush()
+    clear_request_cache()
+
+    assert current_v1_level(user.id, db.session).code == 'B1'
+    assert current_v1_levels(db.session, [user.id])[user.id].code == 'B1'
+    switch = inactive_switch(user, db.session)
+    assert (switch.level, switch.entry_id) == ('B1', mods['B1v2'][0].id)
+    assert find_next_lesson_state(user.id, db) == (mods['B1v2'][0].lessons[0], None)  # the return applies it
+
+
+def test_next_level_with_only_published_v2_is_the_destination(course):
+    """B1 v1 retired and B1 v2 published: a learner who finished A1 is headed for B1, not past it."""
+    from app.curriculum.learner_version import current_v1_level
+
+    levels, mods = course
+    user = _finished_a1_long_ago(mods)
+    _publish(*mods['B1v2'])
+    for module in mods['B1v1']:
+        module.publication_status = 'draft'
+    db.session.flush()
+    clear_request_cache()
+    assert current_v1_level(user.id, db.session).code == 'B1'

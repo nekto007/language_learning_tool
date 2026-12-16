@@ -99,35 +99,8 @@ def last_course_activity(user_id: int, session: Any) -> datetime | None:
 
 
 def current_v1_level(user_id: int, session: Any):
-    """The level the v1 learner is on: where they last studied, or the next v1 level once that one is done."""
-    from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-
-    last = (
-        session.query(Module.level_id).select_from(LessonProgress)
-        .join(Lessons, Lessons.id == LessonProgress.lesson_id).join(Module, Module.id == Lessons.module_id)
-        .filter(LessonProgress.user_id == user_id, Module.curriculum_version == LEARNER_V1)
-        .order_by(_activity().desc().nullslast(), LessonProgress.id.desc()).first()
-    )
-    if last is None:
-        return None
-    level = session.get(CEFRLevel, last[0])
-    lessons = [lesson_id for (lesson_id,) in session.query(Lessons.id).join(Module).filter(
-        Module.level_id == level.id, Module.curriculum_version == LEARNER_V1, Module.is_published,
-    )]
-    done = session.query(func.count(func.distinct(LessonProgress.lesson_id))).filter(
-        LessonProgress.user_id == user_id, LessonProgress.status == 'completed',
-        LessonProgress.lesson_id.in_(lessons or [-1]),
-    ).scalar()
-    if lessons and done >= len(lessons):
-        order = func.coalesce(CEFRLevel.order, 0)
-        following = (
-            session.query(CEFRLevel).filter(
-                order > (level.order or 0),
-                CEFRLevel.modules.any((Module.curriculum_version == LEARNER_V1) & Module.is_published),
-            ).order_by(order, CEFRLevel.id).first()
-        )
-        return following or level
-    return level
+    """The level the v1 learner is on (D42 destination); see :func:`current_v1_levels`."""
+    return current_v1_levels(session, [user_id]).get(user_id)
 
 
 def v2_entry_module(level_id: int, session: Any):
@@ -185,10 +158,15 @@ def last_course_activities(session: Any, user_ids: list[int]) -> dict[int, datet
 
 
 def current_v1_levels(session: Any, user_ids: list[int]) -> dict[int, Any]:
-    """:func:`current_v1_level` for many learners in a fixed number of queries.
+    """The level each v1 learner is on, in a fixed number of queries (the one D42 rule).
 
-    Same rule: the level of the learner's latest v1 progress row, or the next
-    level with published v1 once every published v1 lesson there is completed.
+    The level of the learner's latest v1 progress row, unless it is passed:
+    every published v1 lesson there is completed, or its v1 is retired (no
+    published v1 module). Retirement is allowed only once no v1 learner
+    needs the level, so it counts as passed — the same rule the route and
+    the «скоро» scan apply (``_coming_soon``, ``unpublished_route_levels``).
+    A passed level moves the learner to the next level with published v1
+    or published v2; with none, they stay on it.
     """
     from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 
@@ -221,16 +199,19 @@ def current_v1_levels(session: Any, user_ids: list[int]) -> dict[int, Any]:
         .filter(LessonProgress.user_id.in_(user_ids), LessonProgress.status == 'completed', published_v1)
         .group_by(LessonProgress.user_id, Module.level_id)
     }
-    with_v1 = sorted((levels[level_id] for (level_id,) in
-                      session.query(Module.level_id).filter(published_v1).distinct() if level_id in levels),
-                     key=lambda level: (level.order or 0, level.id))
+    with_v1 = {level_id for (level_id,) in session.query(Module.level_id).filter(published_v1).distinct()}
+    with_v2 = {level_id for (level_id,) in session.query(Module.level_id).filter(
+        Module.curriculum_version == LEARNER_V2, Module.is_published).distinct()}
+    open_levels = sorted((levels[level_id] for level_id in with_v1 | with_v2 if level_id in levels),
+                         key=lambda level: (level.order or 0, level.id))
     current = {}
     for user_id, level_id in last_level.items():
         if (level := levels.get(level_id)) is None:
             continue
         total = lessons_total.get(level_id, 0)
-        if total and done.get((user_id, level_id), 0) >= total:
-            following = next((other for other in with_v1 if (other.order or 0) > (level.order or 0)), None)
+        retired = level_id not in with_v1
+        if retired or (total and done.get((user_id, level_id), 0) >= total):
+            following = next((other for other in open_levels if (other.order or 0) > (level.order or 0)), None)
             level = following or level
         current[user_id] = level
     return current
