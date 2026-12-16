@@ -36,15 +36,22 @@ from app.utils.db import db
 
 # Fields a grader compares a learner's answer with, or that identify a word for
 # SRS. Changing them is a new answer, not a text fix.
+# Grader and completion-policy inputs, whatever their language or localization
+# class: answers and accepted variants, tiles, pairs, the word of a card, and the
+# writing policy inputs (template patterns, target phrases). Collected from
+# grading.py, the native grade() and rows_for(), final_exam, blank_answers and
+# WritingPolicy. The writing checklist and construction labels are not inputs:
+# completion ignores them.
 GRADED_FIELDS = frozenset({
     *ANSWER_MIRRORS, 'acceptable_answers', 'alternatives', 'alternative_answers', 'full_correct',
-    'tokens', 'words', 'word', 'pairs', 'left', 'right', 'target_words', 'english', 'options',
-    'blanks', 'items_order', 'order', 'answer_key',
+    'exact_answer', 'correct_order', 'left_options', 'tokens', 'words', 'word', 'pairs', 'left', 'right',
+    'target_words', 'english', 'options', 'blanks', 'items_order', 'order', 'answer_key', 'template',
+    'target_phrases', 'variants',
 })
 # Lists whose members are themselves graded values (tiles, pairs, accepted variants).
 GRADED_LISTS = frozenset({
     'tokens', 'words', 'pairs', 'options', 'acceptable_answers', 'alternatives', 'alternative_answers',
-    'answers', 'blanks', 'target_words',
+    'answers', 'blanks', 'target_words', 'target_phrases', 'variants', 'left_options', 'correct_order',
 })
 # Fields graders dispatch on (question kind, input and checking mode, scoring).
 # Collected from process_quiz_submission / grading.py, the native grade() and
@@ -283,6 +290,8 @@ def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple],
     choice_rows = {('content', *binding['path']) for binding in bindings['choices']}
     localizable = {tuple(row['path']) for row in bindings['fields']}
     was_localizable = {tuple(row['path']) for row in old_bindings['fields']}
+    prefixes = {tuple(row['path']): row['prefix'] for row in old_bindings['fields'] if row.get('prefix')}
+    new_prefixes = {tuple(row['path']): row['prefix'] for row in bindings['fields'] if row.get('prefix')}
     problems = []
     for path, old, new in changes:
         names = [part for part in path if isinstance(part, str)]
@@ -310,16 +319,25 @@ def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple],
         if len(path) >= 2 and path[:-2] in choice_rows and path[-2] == 'options':
             # Wording of an option keyed by content_key.
             continue
+        if graded:
+            # Checked before any localization allowance: a Russian grader input
+            # is still a grader input.
+            problems.append(f'{_label(path)}: изменён ответ или текст, который участвует в проверке')
+            continue
         if path[:1] in {('title',), ('description',)}:
             continue
-        if lesson_type == 'translation' and leaf == 'russian':
+        if path in prefixes and prefixes[path] != new_prefixes.get(path):
+            # A bilingual field: only its translated suffix is text, the shared
+            # English part before it is material.
+            pass
+        elif lesson_type == 'translation' and leaf == 'russian':
             # Accepted English variants are derived from the Russian reference.
             pass
         elif (lesson_type == 'translation_quiz' and leaf in {'russian', 'question', 'prompt'}
               and isinstance(row := _at(new_document, path[:-1]), dict) and row.get('type') == 'translation'):
             # Reviewed teacher variants are looked up by the Russian prompt.
             pass
-        elif path in localizable and not graded:
+        elif path in localizable:
             continue
         elif lesson_type == 'writing_prompt' and leaf in WRITING_TEXT:
             # Writing is self-checked against a checklist; no grader reads these.

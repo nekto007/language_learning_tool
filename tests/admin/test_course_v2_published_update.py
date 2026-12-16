@@ -362,8 +362,8 @@ def _answer_sources_module(admin_user) -> tuple[dict, Module]:
         {'number': 3, 'type': 'translation', 'title': 'Перевод', 'description': 'Переведите',
          'content': {'items': [{'english': 'Hello.', 'russian': 'Привет.'}]}},
         {'number': 4, 'type': 'writing_prompt', 'title': 'Письмо', 'description': 'Напишите',
-         'content': {'prompt': 'Представьтесь.', 'template': 'I am ___.', 'hint_words': ['hello'],
-                     'min_words': 3}},
+         'content': {'prompt': 'Представьтесь.', 'template': 'Заполните: I am ___.', 'hint_words': ['hello'],
+                     'target_phrases': ['I am'], 'min_words': 3}},
         {'number': 5, 'type': 'final_test', 'title': 'Итог', 'description': 'Итоговый тест',
          'content': {'test_sections': [{'title': 'Грамматика', 'exercises': [
              {'type': 'fill_in_blank', 'question': 'Впишите слово.', 'context': 'I ___ at home. (быть)',
@@ -388,8 +388,10 @@ def _answer_sources_module(admin_user) -> tuple[dict, Module]:
     (2, ('items', 0, 'text_with_gap'), 'Please ___ there.', False),
     # Accepted English variants are derived from the Russian reference.
     (3, ('items', 0, 'russian'), 'Здравствуйте.', False),
-    # The writing template is checked by the writing policy, the prompt is not.
-    (4, ('template',), 'My name is ___.', False),
+    # The writing template is read by the writing policy even when it is Russian
+    # (localizable) text, and so are target phrases; the prompt is not.
+    (4, ('template',), 'Заполните: My name is ___.', False),
+    (4, ('target_phrases', 0, 'value'), 'My name is', False),
     (4, ('prompt',), 'Представьтесь ведущему.', True),
 ])
 def test_answer_sources_outside_answer_fields_are_protected(admin_client, admin_user, db_session,
@@ -404,7 +406,24 @@ def test_answer_sources_outside_answer_fields_are_protected(admin_client, admin_
         (BytesIO(json.dumps(edited).encode()), 'A1.09.json')]}).get_data(as_text=True)
     assert ('Применить исправления' in text) is allowed, text[text.find('published-update'):][:2000]
     if not allowed:
-        assert 'может участвовать в проверке' in text
+        assert 'участв' in text and 'в проверке' in text
+
+
+def test_localizable_writing_template_cannot_unlock_a_rejected_response(admin_client, admin_user, db_session):
+    """Codex: a Cyrillic template is localizable, yet WritingPolicy builds its unfinished patterns from it."""
+    from app.curriculum.writing_policy import WritingPolicy
+
+    source, module = _answer_sources_module(admin_user)
+    lesson = Lessons.query.filter_by(module_id=module.id, number=4).one()
+    assert any(row['path'] == ['content', 'template'] for row in lesson.content_keys['fields'])
+    policy = WritingPolicy.from_content(lesson.content, words_required=False)
+    assert policy.evaluate('Заполните: I am ___. I am here.', [])['template_unfinished']
+    edited = deepcopy(source)
+    edited['module']['lessons'][3]['content']['template'] = 'Заполните: My name is ___.'
+    text = admin_client.post(f'{ROOT}/modules', data={'file': [
+        (BytesIO(json.dumps(edited).encode()), 'A1.09.json')]}).get_data(as_text=True)
+    assert 'content.template: изменён ответ или текст, который участвует в проверке' in text
+    assert 'Применить исправления' not in text
 
 
 def test_final_test_question_hidden_by_a_text_change_is_refused(admin_client, admin_user, db_session):
