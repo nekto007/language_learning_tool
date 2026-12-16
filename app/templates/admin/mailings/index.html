@@ -2,7 +2,7 @@
 {% from 'admin/components.html' import breadcrumb %}
 {% block title %}Рассылки 2.0{% endblock %}
 {% block breadcrumb %}{{ breadcrumb([('Главная', url_for('dashboard_admin.dashboard')), ('Рассылки 2.0', '')]) }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/mailings.css', v='3') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/mailings.css', v='4') }}">{% endblock %}
 {% block content %}
 <div class="mailings-page">
   <h1>Рассылки 2.0</h1>
@@ -48,12 +48,13 @@
 
     <h2>Сообщение</h2>
     <div class="mailings-grid">
-      <label>Готовый email-шаблон<select name="legacy" class="form-select"><option value="">Свой текст</option>{% for key, item in campaigns.items() %}<option value="{{ key }}">{{ item.label }}</option>{% endfor %}</select></label>
+      <label>Готовый email-шаблон<select name="legacy" class="form-select" data-legacy-select><option value="">Свой текст</option>{% for key, item in campaigns.items() %}<option value="{{ key }}" data-subject="{{ item.subject }}" data-cta="{{ item.cta }}" data-description="{{ item.description }}">{{ item.label }}</option>{% endfor %}</select></label>
       <label>Сохранённый шаблон<select class="form-select" data-template-select><option value="">Выбрать</option>{% for item in templates %}<option value="{{ item.id }}" data-template="{{ item.content|tojson|forceescape }}">{{ item.name }}</option>{% endfor %}</select></label>
       <label>Картинка для email и Telegram<select name="image" class="form-select">{% for key, label in images.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
-      <label>Тема письма<input class="form-control" name="subject" maxlength="180"></label>
-      <label>Текст письма<textarea class="form-control" name="email" rows="4" maxlength="6000"></textarea></label>
-      <label>Текст Telegram<textarea class="form-control" name="telegram" rows="4" maxlength="2000"></textarea></label>
+      <label class="mailings-wide">Тема письма<input class="form-control" name="subject" maxlength="180"></label>
+      <label class="mailings-wide">Текст письма<textarea class="form-control" name="email" rows="7" maxlength="6000"></textarea>
+        <small class="form-text" data-legacy-note hidden></small></label>
+      <label class="mailings-wide">Текст Telegram<textarea class="form-control" name="telegram" rows="5" maxlength="2000"></textarea></label>
       <label>Подпись кнопки<input class="form-control" name="cta" maxlength="50" value="Открыть план"></label>
       <label>Куда ведёт кнопка<select class="form-select" name="path">{% for path in paths %}<option value="{{ path }}">{{ {'/dashboard':'План дня','/books':'Книги','/study/':'Тренировки'}[path] }}</option>{% endfor %}</select></label>
       <label>Когда отправить (UTC)<input type="datetime-local" class="form-control" name="schedule"></label>
@@ -133,4 +134,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='4') }}" defer></script>{% endblock %}
+{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='js/admin/mailings.js', v='5') }}" defer></script>{% endblock %}

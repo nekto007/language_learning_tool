@@ -73,6 +73,24 @@ if (composer) {
         timer = setTimeout(refreshAudience, 350);
     });
     composer.querySelector('[data-refresh]').addEventListener('click', refreshAudience);
+    const legacy = composer.querySelector('[data-legacy-select]');
+    const legacyNote = composer.querySelector('[data-legacy-note]');
+    const applyLegacy = (fill) => {
+        // A ready email template supplies its own body: the text field is unused then.
+        const option = legacy.selectedOptions[0];
+        const body = composer.elements.namedItem('email');
+        const chosen = Boolean(legacy.value);
+        body.disabled = chosen;
+        legacyNote.hidden = !chosen;
+        legacyNote.textContent = chosen
+            ? `Текст письма берётся из шаблона «${option.textContent}». ${option.dataset.description || ''}`.trim()
+            : '';
+        if (chosen && fill) {
+            composer.elements.namedItem('subject').value = option.dataset.subject || '';
+            composer.elements.namedItem('cta').value = option.dataset.cta || '';
+        }
+    };
+    legacy.addEventListener('change', () => applyLegacy(true));
     composer.querySelector('[data-template-select]').addEventListener('change', (event) => {
         const option = event.target.selectedOptions[0];
         if (!option.dataset.template) return;
@@ -81,6 +99,9 @@ if (composer) {
             const field = composer.elements.namedItem(key);
             if (field) field.value = value;
         }
+        // A saved template keeps its own subject and button text.
+        applyLegacy(false);
     });
+    applyLegacy(false);
     refreshAudience();
 }
