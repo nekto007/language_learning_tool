@@ -372,6 +372,10 @@ def delete_module(module_id):
     lesson_count = len(module.lessons)
     module_title = module.title
 
+    if module.curriculum_version == 1 and module.is_published:
+        # D42 destinations are read from the published v1 levels: switch idle learners first.
+        from app.admin.services.curriculum_publication import switch_before_v1_change
+        switch_before_v1_change('module_delete')
     db.session.delete(module)
     log_admin_action(current_user.id, 'curriculum.module.delete', target_type='module', target_id=module_id)
     db.session.commit()

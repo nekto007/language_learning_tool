@@ -208,13 +208,34 @@ def unpublish_level_v1(level_id):
         raise PublicationError('v1 этого уровня уже снят с публикации.')
     if not any(module.curriculum_version == 2 and module.is_published for module in modules):
         raise PublicationError('Сначала опубликуйте v2 этого уровня.')
+    switched = switch_before_v1_change('retirement')
     if learners := unfinished_v1_learners(level_id):
         names = ', '.join(user.username for user in learners[:20])
         more = f' и ещё {len(learners) - 20}' if len(learners) > 20 else ''
         raise PublicationError(
             f'v1 {level.code} ещё нужен ученикам v1 ({len(learners)}): {names}{more}.'
         )
-    return _apply_publication(level, modules, [m for m in modules if m.curriculum_version == 2 and m.is_published])
+    publication = _apply_publication(level, modules, [m for m in modules if m.curriculum_version == 2 and m.is_published])
+    publication['inactive_switched'] = switched
+    return publication
+
+
+def switch_before_v1_change(source: str) -> int:
+    """Apply D42 to every qualifying v1 learner before published v1 content goes away. Flush only.
+
+    A learner's D42 destination (``current_v1_level``) is computed from the
+    published v1 levels: once a level's v1 is retired or deleted, an idle
+    learner who waited for it is routed to a later level or back to the one
+    they finished (retiring A1 sends a learner who finished A1 and waits for
+    A2 back to A1). That is why every qualifying learner is switched, not
+    only those headed for this level; each of them would be switched on
+    their next visit anyway. Switching first keeps the destination they had. Every
+    POST that removes published v1 modules calls this before the change; a
+    GET never does.
+    """
+    from app.curriculum.learner_version import switch_inactive_learners
+
+    return len(switch_inactive_learners(db.session, source=source))
 
 
 def publish_v2_module(module_id):

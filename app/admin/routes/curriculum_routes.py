@@ -641,7 +641,7 @@ def level_unpublish_v1(level_id):
     if request.form.get('confirm') != 'yes':
         return _render_transfer_preview(level, errors=['Подтвердите снятие v1 с публикации.']), 400
     try:
-        retire_level_v1(level_id, current_user.id)
+        publication = retire_level_v1(level_id, current_user.id)
         db.session.commit()
     except PublicationError as error:
         db.session.rollback()
@@ -655,7 +655,8 @@ def level_unpublish_v1(level_id):
         logger.exception('Could not unpublish v1 of level %s', level_id)
         return _render_transfer_error(level, ['Не удалось снять v1 с публикации.'], 500)
     CurriculumCacheService.invalidate_course_cache()
-    flash(f'v1 {level.code} снят с публикации.', 'success')
+    flash(f'v1 {level.code} снят с публикации. Перешли на v2 после долгого перерыва (D42): '
+          f'{publication["inactive_switched"]}.', 'success')
     return redirect(url_for('.transfer_preview', level_id=level_id))
 
 

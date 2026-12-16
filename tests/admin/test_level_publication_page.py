@@ -202,3 +202,49 @@ def test_page_query_count_does_not_grow_with_learners(app, admin_client, course,
     large = _queries(app, admin_client, url)
     assert large == small, (small, large)
     assert large <= 40, large
+
+
+# ------------------------------------------------- POSTs that retire v1 apply D42 first
+
+def _finished_a1_long_ago(mods):
+    """An idle v1 learner who finished A1 v1 and waits for B1: their D42 destination is B1."""
+    user = _learner(1, level='A1')
+    when = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=60)
+    for module in mods['A1v1']:
+        for lesson in module.lessons:
+            db.session.add(LessonProgress(user_id=user.id, lesson_id=lesson.id, status='completed', score=100,
+                                          started_at=when, last_activity=when, completed_at=when))
+    db.session.flush()
+    clear_request_cache()
+    return user
+
+
+def test_retiring_v1_first_switches_learners_waiting_for_that_level(course, admin_user):
+    from app.admin.services.curriculum_transfer import retire_level_v1
+    from app.curriculum.learner_version import current_v1_level
+    from app.daily_plan.linear.progression import find_next_lesson_state
+
+    levels, mods = course
+    user = _finished_a1_long_ago(mods)
+    assert current_v1_level(user.id, db.session).code == 'B1'
+    _publish(*mods['B1v2'])  # published while the learner was still active: nobody switched then
+
+    publication = retire_level_v1(levels['B1'].id, admin_user.id)
+    assert (user.curriculum_version, user.curriculum_assignment_reason) == (2, 'inactive_v1')
+    assert publication['inactive_switched'] == 1
+    assert user.course_entry_module_id == mods['B1v2'][0].id
+    assert not any(module.is_published for module in mods['B1v1'])
+    assert AdminAuditLog.query.filter_by(target_id=user.id,
+                                         action='curriculum.learner.inactive_to_v2.retirement').count() == 1
+    clear_request_cache()
+    assert find_next_lesson_state(user.id, db) == (mods['B1v2'][0].lessons[0], None)
+
+
+def test_deleting_a_published_v1_module_first_switches_waiting_learners(admin_client, course):
+    levels, mods = course
+    user = _finished_a1_long_ago(mods)
+    _publish(*mods['B1v2'])
+    for module in mods['B1v1']:
+        assert admin_client.post(f'/admin/curriculum/modules/{module.id}/delete').status_code == 302
+    db.session.expire_all()
+    assert (user.curriculum_version, user.course_entry_module_id) == (2, mods['B1v2'][0].id)
