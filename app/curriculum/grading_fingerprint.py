@@ -5,9 +5,22 @@ the native ``rows_for`` projection (the rows every web and native grader
 reads: quiz and grammar rows, the final-test questions a learner gets after
 the low-context filter, dictation items from gaps or the transcript,
 translation references and variants, sentence and matching items), the
-completed-blank answers ``grade_blank_row`` accepts, the writing policy, and
-the vocabulary terms a deck enrols. Two contents that produce the same
-fingerprint grade every submission the same way.
+completed-blank answers ``grade_blank_row`` accepts, the objective exercises of
+the starter pronunciation flow, the writing policy, and the vocabulary terms a
+deck enrols. Two contents that produce the same fingerprint grade every
+submission the same way.
+
+Grading entry points and what they read (audit 2026-12-17):
+- native ``grade``/``check_course_answer``, ``checked_course_answer``,
+  web practice rounds, quiz corrections, collocation rounds, disputes and the
+  final exam: ``rows_for`` (and ``keyed_content`` of the same content);
+- web ``_process_*`` handlers: reading/listening questions, dictation,
+  audio gaps, translation, sentence correction/completion and collocations
+  read the same fields ``rows_for`` projects; writing reads ``WritingPolicy``;
+- ``pronunciation_exercise_feedback``: ``content.exercises`` (added here);
+  spoken items: ``content.items[].word`` (in ``rows_for``);
+- shadow reading, idiom and passages without questions: confirmation only;
+  cards: self-rated SRS; the vocabulary starter builder is client-side.
 
 Display text of a row (question, explanation, hints, the stimulus) is left
 out unless a derivation reads it, in which case the derived value carries it.
@@ -128,6 +141,13 @@ def grading_fingerprint(lesson_type: str, content: Any, bindings: dict | None, l
         result['rows'] = [_row(row) for row in rows_for(lesson, _keyed_by_path(content, bindings))]
     except (NativeLessonError, AttributeError, KeyError, IndexError, TypeError, ValueError) as error:
         result['rows'] = {'error': type(error).__name__}
+    if lesson_type == 'pronunciation' and isinstance(content, dict) and content.get('exercises'):
+        # The starter pronunciation flow (exercises_v1) grades these objective
+        # rows through pronunciation_exercise_feedback, beside the spoken items
+        # rows_for returns. Same keyed rows as pronunciation_exercise_rows.
+        exercises = _keyed_by_path(content, bindings).get('exercises')
+        result['exercises'] = ([_row(row) for row in exercises] if isinstance(exercises, list)
+                               else {'error': 'exercises'})
     if lesson_type == 'writing_prompt' and isinstance(content, dict):
         result['writing'] = _writing(content)
     if lesson_type in ('vocabulary', 'card', 'flashcards') and isinstance(content, dict):

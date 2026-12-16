@@ -1,4 +1,5 @@
 """The grading fingerprint decides whether a published update changes accepted answers."""
+# ruff: noqa: RUF001 -- Russian copy in assertions.
 
 import json
 import re
@@ -106,7 +107,9 @@ def _real_lessons() -> list:
              for lesson in fixture['module']['lessons']]
     for code, number in (('A1.13', 11), ('A1.13', 8), ('A1.20', 3), ('A2.03', 2), ('A2.03', 5),
                          ('A2.03', 6), ('A2.03', 9), ('B1.02', 8), ('B1.10', 3), ('B1.14', 3),
-                         ('B1.14', 6), ('B1.19', 4)):
+                         ('B1.14', 6), ('B1.19', 4),
+                         *(('A0.01', number) for number in range(1, 7)), ('A0.02', 2), ('A0.02', 5),
+                         ('A0.03', 2), ('A0.03', 5), ('A0.04', 1), ('A0.04', 2)):
         cases.append(pytest.param(code, number, id=f'{code}-{number}'))
     return cases
 
@@ -246,3 +249,25 @@ def test_update_is_refused_exactly_when_the_grading_fingerprint_changes(admin_us
         if not refused:
             assert all(score == 100 for score in _scores(lesson_type, new_rows, old_answers)), path
     assert checked, 'no mutation was checked'
+
+
+def test_starter_pronunciation_exercises_are_in_the_fingerprint(admin_user, db_session):
+    """Codex: the A0.01 pronunciation flow grades content.exercises, which rows_for does not return."""
+    from app.api.native_content import pronunciation_exercise_rows
+
+    data = _load('A0.01', 2)
+    module = _publish(data, admin_user)
+    lesson = module.lessons[0]
+    rows = pronunciation_exercise_rows(lesson)
+    index = next(i for i, row in enumerate(rows) if row['type'] == 'matching')
+    edited = deepcopy(data)
+    pair = edited['module']['lessons'][0]['content']['exercises'][index]['pairs'][0]
+    assert (pair['left'], pair['right']) == ('A', 'a')
+    pair['right'] = 'z'
+    with pytest.raises(PublishedUpdateError, match=rf'content\.exercises\[{index}\]\.pairs\[0\]\.right: изменён ответ'):
+        stage_published_update(edited, lock=False)
+    db.session.rollback()
+    wording = deepcopy(data)
+    wording['module']['lessons'][0]['content']['exercises'][index]['question'] += ' Начните с A.'
+    assert stage_published_update(wording, lock=False).field_count == 1
+    db.session.rollback()
