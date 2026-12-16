@@ -206,3 +206,8 @@
   text-decoration: none;
 }
 .mailings-legacy-links .mailings-rule-chip:hover { text-decoration: underline; }
+
+/* Subject and message texts take the whole row: in a 14rem column they were unreadable. */
+.mailings-grid > .mailings-wide {
+  grid-column: 1 / -1;
+}
