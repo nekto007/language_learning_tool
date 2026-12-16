@@ -50,6 +50,15 @@ def _row(row: Any) -> Any:
         result[key] = value
     if keyed:
         result['#options'] = len(row.get('options') or [])
+    if isinstance(row.get('pairs'), list):
+        from app.curriculum.grading import _pair_left, _pair_right
+
+        # Matching graders compare only the two sides (collocations: phrase and
+        # translation); an example sentence in a pair is display.
+        result['pairs'] = [
+            [pair.get('phrase'), _pair_left(pair), _pair_right(pair), pair.get('translation')]
+            if isinstance(pair, dict) else pair for pair in row['pairs']
+        ]
     canonical = canonical_blank_key(row)
     # Course graders call grade_blank_row without legacy_context (only the
     # grammar lab passes it), so this is exactly the set they accept.

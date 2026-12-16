@@ -527,3 +527,65 @@ def test_russian_text_field_may_be_removed_or_added_but_english_may_not(admin_cl
     english['module']['lessons'][1]['content']['example'] = 'Welcome!'
     text = _upload(admin_client, english).get_data(as_text=True)
     assert 'content.example: поле добавлено' in text and 'Применить исправления' not in text
+
+
+def _guided_module() -> dict:
+    lesson = {'number': 1, 'type': 'grammar', 'title': 'Глагол be', 'description': 'Am, is, are',
+              'content': {'title': 'Теория', 'exercises': [
+                  {'type': 'multiple_choice', 'question': 'Выберите форму.', 'options': ['am', 'is'],
+                   'correct_index': 0, 'explanation': 'После I нужен am.'},
+              ], 'learning_steps': [
+                  {'id': 'introductions', 'title': 'Представьтесь',
+                   'theory': [{'title': 'Знакомство', 'body': 'После I ставим am.'}], 'question_ids': ['0']},
+              ]}}
+    add_keys(lesson)
+    return {'module': {'level': 'A1', 'number': 12, 'curriculum_version': 2, 'title': 'Грамматика',
+                       'lessons': [lesson]}}
+
+
+@pytest.mark.parametrize(('edit', 'allowed', 'message'), [
+    # Codex: a guided step pointing at a question that does not exist breaks the native lesson.
+    (lambda content: content['learning_steps'][0]['question_ids'][0].update(value='99'), False,
+     'content.learning_steps[0].question_ids[0]: изменена служебная ссылка'),
+    (lambda content: content['learning_steps'][0].update(id='greetings'), False,
+     'content.learning_steps[0].id: изменена служебная ссылка'),
+    (lambda content: content['learning_steps'][0]['theory'][0].update(body='После местоимения I ставим am.'),
+     True, None),
+])
+def test_guided_grammar_references_are_fixed_and_text_is_not(admin_client, admin_user, db_session,
+                                                             edit, allowed, message):
+    data = _guided_module()
+    module = import_v2_draft(deepcopy(data), admin_id=admin_user.id)['module']
+    module.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+    db_session.commit()
+    edited = deepcopy(data)
+    edit(edited['module']['lessons'][0]['content'])
+    response = admin_client.post(f'{ROOT}/modules', data={'file': [
+        (BytesIO(json.dumps(edited).encode()), 'A1.12.json')]})
+    text = response.get_data(as_text=True)
+    assert ('Применить исправления' in text) is allowed
+    if message:
+        assert message in text
+    else:
+        assert admin_client.post(f'{ROOT}/modules/published-update',
+                                 data=_confirm_form(response)).status_code == 302
+
+
+def test_update_that_stops_a_projection_is_refused(admin_client, published, monkeypatch):
+    """Any learner-facing projection that fails on the new content refuses the update."""
+    from app.api import native_lessons
+
+    original = native_lessons.project_course_document
+
+    def project(lesson, questions, content, **kwargs):
+        if 'сломано' in json.dumps(content, ensure_ascii=False):
+            raise native_lessons.NativeLessonError('unsupported_lesson', 422)
+        return original(lesson, questions, content, **kwargs)
+
+    monkeypatch.setattr(native_lessons, 'project_course_document', project)
+    source, _module, lessons = published
+    edited = deepcopy(source)
+    edited['module']['lessons'][0]['content']['questions'][1]['explanation'] = 'сломано'
+    text = _upload(admin_client, edited).get_data(as_text=True)
+    assert 'урок перестанет открываться: урок в мобильном приложении (unsupported_lesson)' in text
+    assert 'Применить исправления' not in text

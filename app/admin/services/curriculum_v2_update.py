@@ -46,6 +46,14 @@ GRADING_SWITCHES = frozenset({
     'case_sensitive', 'scoring', 'partial_credit', 'weight', 'points', 'passing_score', 'min_words',
     'min_sentences', 'assessment', 'left_options', 'lesson_type',
 })
+# Ids and references the projections resolve (guided steps, recall maps,
+# audio declarations): their internal paths come from the keyed source, and
+# these names cover the same roles in rows the keyed walk does not classify.
+REFERENCE_FIELDS = frozenset({
+    'id', 'ids', 'ref', 'refs', 'key', 'step', 'steps', 'target', 'anchor', 'anchors', 'question_ids',
+    'content_key', 'correct_option_key', 'external_key', 'guided_key', 'recording_ref', 'script_ref',
+})
+REFERENCE_SUFFIXES = ('_id', '_ids', '_key', '_keys', '_ref', '_refs', '_file')
 # Recording URLs belong to the audio workflow, not to the authored text.
 _AUDIO_URL_KEYS = frozenset({'audio', 'audio_url', 'audio_clip_url', 'review_audio_url', 'audio_id', 'audio_ref'})
 STATUS_NAMES = {'published': 'опубликованный', 'reviewed': 'проверенный', 'draft': 'черновик'}
@@ -246,7 +254,26 @@ def _at(document: Any, path: Any) -> Any:
     return document
 
 
-def _first_line_problems(changes: list[tuple], localizable: set, was_localizable: set) -> list[str]:
+def reference_paths(bindings: dict) -> set:
+    """Internal paths of a keyed lesson that act as references.
+
+    The legacy answer mirror of a keyed choice is internal too, but it follows
+    its option's wording and is checked by the option key instead.
+    """
+    mirrors = {('content', *binding['path'], name) for binding in bindings['choices'] for name in ANSWER_MIRRORS}
+    return {tuple(path) for path in bindings.get('internal_paths', [])} - mirrors
+
+
+def _is_reference(path: tuple, internal: set) -> bool:
+    """Ids, references, keys and file names: projections look them up, learners never read them."""
+    names = [part for part in path if isinstance(part, str)]
+    return path in internal or any(
+        name in REFERENCE_FIELDS or name.endswith(REFERENCE_SUFFIXES) for name in names[1:]
+    )
+
+
+def _first_line_problems(changes: list[tuple], localizable: set, was_localizable: set,
+                         internal: set) -> list[str]:
     """Structural limits that hold before any grading comparison."""
     problems = []
     for path, old, new in changes:
@@ -254,6 +281,9 @@ def _first_line_problems(changes: list[tuple], localizable: set, was_localizable
         if leaf in GRADING_SWITCHES and path[:1] == ('content',):
             # The grader dispatches on these: a different value is a different exercise.
             problems.append(f'{_label(path)}: изменён тип или режим проверки задания '
+                            f'({_show(old)} → {_show(new)})')
+        elif _is_reference(path, internal) and path not in localizable | was_localizable:
+            problems.append(f'{_label(path)}: изменена служебная ссылка или идентификатор '
                             f'({_show(old)} → {_show(new)})')
         elif old is MISSING or new is MISSING:
             # Only Russian learner-facing text may appear or disappear.
@@ -294,6 +324,50 @@ def _grading_problems(lesson_type: str, lesson_id: int, changes: list[tuple], ol
                                 old_bindings, lesson_id) != before
     ] or [path for path, _old, _new in changes]
     return [f'{_label(path)}: изменён ответ или текст, который участвует в проверке' for path in named]
+
+
+def _projections(lesson: Lessons) -> dict[str, str | None]:
+    """Run the learner-facing projections of a lesson; map each to its error, or None.
+
+    Works on the in-memory lesson, so the staged content is checked before
+    anything is written.
+    """
+    from app.admin.services.curriculum_audio_matching import audio_places as places
+    from app.api.native_content import EXTENDED, content_for, rows_for
+    from app.api.native_lessons import project_course_document, project_questions
+    from app.curriculum.localizations import localized_lesson_content, source_rows
+    from app.curriculum.validators import LessonContentValidator
+
+    def attempt(call) -> str | None:
+        try:
+            call()
+        except Exception as error:  # Any failure means the lesson will not open.
+            return getattr(error, 'code', None) or type(error).__name__
+        return None
+
+    def native() -> None:
+        if lesson.type in EXTENDED or lesson.type in ('grammar', 'quiz'):
+            questions = project_questions(lesson)
+            project_course_document(lesson, questions, content_for(lesson))
+
+    def translations() -> None:
+        for item in LessonLocalization.query.filter_by(lesson_id=lesson.id, status='published'):
+            localized_lesson_content(lesson, item.locale, require_enabled=False)
+
+    results = {
+        'проверка содержимого урока на сайте': attempt(
+            lambda: LessonContentValidator.validate(lesson.type, deepcopy(lesson.content))),
+        'урок в мобильном приложении': attempt(native),
+        'вопросы урока': attempt(lambda: rows_for(lesson)) if lesson.type in EXTENDED else None,
+        'места для аудио': attempt(lambda: list(places(lesson.number, lesson.type, lesson.content))),
+        'поля переводов': attempt(lambda: source_rows(lesson) if lesson.content_keys else None),
+        'переводы для учеников': attempt(translations),
+    }
+    if lesson.type == 'final_test':
+        from app.curriculum.final_exam import source_questions
+
+        results['вопросы итогового теста'] = attempt(lambda: source_questions(lesson, content_for(lesson)))
+    return results
 
 
 def _audio_texts(lesson: Lessons, old: dict, new: dict) -> list[FieldChange]:
@@ -417,7 +491,8 @@ def stage_published_update(data: dict, *, lock: bool) -> ModuleUpdatePlan:
                 lesson_problems.extend(_live_choice_problems(lesson_type, old_content, old_bindings))
                 first_line = _first_line_problems(
                     raw, {tuple(row['path']) for row in probe.content_keys['fields']},
-                    {tuple(row['path']) for row in old_bindings['fields']})
+                    {tuple(row['path']) for row in old_bindings['fields']},
+                    reference_paths(old_bindings))
                 lesson_problems.extend(first_line or _grading_problems(
                     lesson_type, lesson.id, raw, old_document, new_document, old_bindings, probe.content_keys))
             if old_bindings and lesson.source_revision and not probe.source_revision:
@@ -440,6 +515,7 @@ def stage_published_update(data: dict, *, lock: bool) -> ModuleUpdatePlan:
                                                   'и прогресс учеников. Оформите её новой версией модуля.',
                                                   *problems]))
 
+        before_projection = {lesson.id: _projections(lesson) for lesson, _document, _bindings in staged}
         now = datetime.now(UTC)
         for lesson, document, bindings in staged:
             lesson.title = document['title']
@@ -448,6 +524,15 @@ def stage_published_update(data: dict, *, lock: bool) -> ModuleUpdatePlan:
             lesson.content_keys = bindings
             lesson.source_revision = source_revision(lesson)
             lesson.updated_at = now
+        broken = [
+            f'Урок №{lesson.number} ({lesson.title}): урок перестанет открываться: {where} ({error})'
+            for lesson, _document, _bindings in staged
+            for where, error in _projections(lesson).items()
+            if error is not None and before_projection[lesson.id].get(where) is None
+        ]
+        if broken:
+            raise PublishedUpdateError('\n'.join([f'{code}: исправленный урок не собирается для учеников.',
+                                                  *broken]))
         audio_texts = _slot_texts(module.raw_content, data)
         if module_changes or staged:
             module.title = title

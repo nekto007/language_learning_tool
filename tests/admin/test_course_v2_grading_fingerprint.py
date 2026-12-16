@@ -12,7 +12,9 @@ import pytest
 from bs4 import BeautifulSoup
 
 from app.admin.services.curriculum_v2_import import _authored_lessons, import_v2_draft
-from app.admin.services.curriculum_v2_update import PublishedUpdateError, stage_published_update
+from app.admin.services.curriculum_v2_update import (
+    PublishedUpdateError, _is_reference, _projections, reference_paths, stage_published_update,
+)
 from app.api.native_content import rows_for
 from app.curriculum.answer_keys import keyed_content
 from app.curriculum.blank_answers import BLANK_TYPES, canonical_blank_key, completed_blank_answers
@@ -103,7 +105,8 @@ def _real_lessons() -> list:
     cases = [pytest.param('fixture', lesson['number'], id=f"A1.01-fixture-{lesson['number']}")
              for lesson in fixture['module']['lessons']]
     for code, number in (('A1.13', 11), ('A1.13', 8), ('A1.20', 3), ('A2.03', 2), ('A2.03', 5),
-                         ('A2.03', 6), ('A2.03', 9)):
+                         ('A2.03', 6), ('A2.03', 9), ('B1.02', 8), ('B1.10', 3), ('B1.14', 3),
+                         ('B1.14', 6), ('B1.19', 4)):
         cases.append(pytest.param(code, number, id=f'{code}-{number}'))
     return cases
 
@@ -133,6 +136,23 @@ def _strings(value, path=()):
             yield from _strings(child, (*path, index))
     elif isinstance(value, str) and value.strip():
         yield path
+
+
+def _bindings(data: dict) -> dict:
+    (entry, lesson_type, content, keyed), = _authored_lessons(data['module']).values()
+    probe = Lessons(type=lesson_type, title=entry['title'], description='', content=content)
+    set_source_bindings(probe, keyed)
+    return probe.content_keys
+
+
+def _projected_path(content: dict, path: tuple) -> tuple:
+    """The address of an authored string in the projected lesson (keyed scalars drop ``value``)."""
+    node = content
+    for part in path[:-1]:
+        node = node[part]
+    if path[-1] == 'value' and isinstance(node, dict) and set(node) == {'content_key', 'value'}:
+        path = path[:-1]
+    return ('content', *path)
 
 
 def _projection(data: dict, lesson_id: int):
@@ -188,7 +208,12 @@ def test_update_is_refused_exactly_when_the_grading_fingerprint_changes(admin_us
     lesson_type, before, old_rows = _projection(data, lesson_id)
     old_answers = _correct_answers(old_rows)
     assert all(score == 100 for score in _scores(lesson_type, old_rows, old_answers))
-    paths = list(_strings(data['module']['lessons'][0]['content']))
+    content = data['module']['lessons'][0]['content']
+    bindings = _bindings(data)
+    internal = reference_paths(bindings)
+    localizable = {tuple(row['path']) for row in bindings['fields']}
+    baseline = {where for where, error in _projections(db.session.get(Lessons, lesson_id)).items() if error}
+    paths = list(_strings(content))
     checked = 0
     for path in paths[::max(1, len(paths) // 40)]:
         mutated = deepcopy(data)
@@ -202,15 +227,22 @@ def test_update_is_refused_exactly_when_the_grading_fingerprint_changes(admin_us
         except ValueError:
             continue  # Not valid authored content (e.g. Cyrillic in a shared field).
         _, after, new_rows = _projection(mutated, lesson_id)
+        projected = _projected_path(content, path)
+        reference = _is_reference(projected, internal) and projected not in localizable
+        broken, reason = set(), ''
         try:
             stage_published_update(mutated, lock=False)
             refused = False
-        except PublishedUpdateError:
-            refused = True
+            # The staged lesson is in memory: every learner projection must still work.
+            broken = {where for where, error in _projections(db.session.get(Lessons, lesson_id)).items()
+                      if error} - baseline
+        except PublishedUpdateError as error:
+            refused, reason = True, str(error)
         finally:
             db.session.rollback()
         checked += 1
-        assert refused == (before != after), (path, refused)
+        assert refused == (before != after or reference), (path, refused, reason[-300:])
+        assert not broken, (path, broken)
         if not refused:
             assert all(score == 100 for score in _scores(lesson_type, new_rows, old_answers)), path
     assert checked, 'no mutation was checked'
