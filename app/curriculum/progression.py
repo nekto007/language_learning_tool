@@ -140,6 +140,25 @@ class CourseFloor:
             floor &= before
         return floor
 
+    def v2_start_order(self) -> int:
+        """Lowest level order where v2 modules pass the floor (onboarding level or a v2 pin)."""
+        if self.v2_level_order is None:
+            return self.level_order
+        return max(self.level_order, self.v2_level_order)
+
+    def level_in_scope(self, level: CEFRLevel) -> bool:
+        """Whether includes() can let any route module of this level through.
+
+        Below a pin only v1 modules pass, so a level whose route has only v2
+        modules there (every level for a v2 learner) is out of scope, as are
+        transfer-exempt levels. The «скоро» scan must use the same floor.
+        """
+        order = level.order or 0
+        if order < self.level_order or level.id in self.v2_exempt_levels:
+            return False
+        only_v2 = self.learner_version == LEARNER_V2 or level.id not in self.legacy_levels
+        return not (only_v2 and order < self.v2_start_order())
+
     def below_floor(self, module: Module) -> bool:
         """The learner was placed or moved past this module."""
         if module.curriculum_version == 2 and module.level_id in self.v2_exempt_levels:
@@ -242,7 +261,7 @@ def _coming_soon(user_id: int, floor: CourseFloor, db: Any) -> tuple[int, int, i
     candidates = []
     for level in (db.session.query(CEFRLevel).filter(order >= floor.level_order, CEFRLevel.modules.any())
                   .order_by(order, CEFRLevel.id)):
-        if level.id in floor.v2_exempt_levels or published.get(level.id):
+        if not floor.level_in_scope(level) or published.get(level.id):
             continue
         if floor.learner_version == LEARNER_V1 and level.id in floor.legacy_levels:
             continue
@@ -251,7 +270,8 @@ def _coming_soon(user_id: int, floor: CourseFloor, db: Any) -> tuple[int, int, i
 
     drafts = (
         db.session.query(Module, CEFRLevel).join(CEFRLevel)
-        .filter(~Module.is_published, Module.curriculum_version == 2, floor.route(), order >= floor.level_order,
+        .filter(~Module.is_published, Module.curriculum_version == 2, floor.route(),
+                order >= floor.v2_start_order(),
                 Module.level_id.in_(list(published) or [-1]))
         .order_by(order, CEFRLevel.id, Module.number)
     )

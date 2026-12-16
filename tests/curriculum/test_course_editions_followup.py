@@ -616,3 +616,32 @@ def test_programme_completion_counts_a_retired_finished_level(app, db_session):
         login_user(newcomer)
         assert _complete_catalog() is False  # A1 was never part of their finished history
         logout_user()
+
+
+def _v2_pinned_at_b1(mods):
+    user = _learner(2, level='A0')
+    user.course_entry_module_id = mods['B1v2'][0].id
+    user.course_entry_is_pin = True
+    db.session.flush()
+    clear_request_cache()
+    return user
+
+
+def test_v2_pin_floor_skips_levels_below_the_pin_in_the_coming_soon_scan(course):
+    from app.curriculum.progression import user_course_floor
+
+    levels, mods = course
+    _publish(*mods['A1v2'], *mods['B1v2'])
+    user = _v2_pinned_at_b1(mods)
+    floor = user_course_floor(user.id, db)
+    assert floor.level_order < (levels['B1'].order or 0) <= floor.v2_start_order()
+    assert floor.ceiling is None and coming_soon_level(user.id, db) is None
+    assert find_next_lesson_state(user.id, db) == (mods['B1v2'][0].lessons[0], None)
+
+
+def test_v2_pin_on_a_draft_level_waits_for_that_level(course):
+    levels, mods = course
+    _publish(*mods['A1v2'])
+    user = _v2_pinned_at_b1(mods)
+    assert coming_soon_level(user.id, db).code == 'B1'
+    assert find_next_lesson_state(user.id, db) == (None, None)
