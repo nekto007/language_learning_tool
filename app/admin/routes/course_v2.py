@@ -29,9 +29,11 @@ from app.admin.services.curriculum_transfer import TransferPreview
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.admin.services.curriculum_translation_archive import MAX_UPLOAD, read_translation_package
 from app.admin.services.curriculum_translation_batch import apply_translation_batch, plan_translation_batch
-from app.admin.services.curriculum_v2_import import lock_curriculum_level
+from app.admin.services.curriculum_v2_import import draft_key, lock_curriculum_level
+from app.admin.services.curriculum_v2_update import ModuleUpdatePlan, plan_fingerprint, stage_published_update
 from app.admin.utils.decorators import admin_required
 from app.curriculum.localizations import BASE_LOCALE
+from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
 from app.curriculum.models import CEFRLevel, CourseAudioAsset, ExplanationLocale, LevelTranslationInterest, Module
 from app.curriculum.transfer_models import CourseTransferBatch
 from app.utils.db import db
@@ -137,13 +139,96 @@ def observation() -> Response:
     return response
 
 
-def render_modules(*, results: list, errors: list, audio_result: dict | None = None) -> str:
+def render_modules(*, results: list, errors: list, audio_result: dict | None = None, **extra: Any) -> str:
     level_code = request.args.get('level') if request.method == 'GET' else None
     levels = workspace_levels(level_code)
     if level_code and not levels:
         abort(404)
     return render_template('admin/course_v2/modules.html', levels=levels, level_filter=level_code,
-                           level_codes=LEVEL_CODES, results=results, errors=errors, audio_result=audio_result, workspace_step='modules')
+                           level_codes=LEVEL_CODES, results=results, errors=errors, audio_result=audio_result,
+                           workspace_step='modules', **extra)
+
+
+def _update_signer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.secret_key, salt='course-v2-published-update')
+
+
+def _update_documents(uploads: list[tuple[str, dict]]) -> list[dict]:
+    documents = []
+    for filename, data in uploads:
+        text = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+        documents.append({'filename': filename, 'text': text, 'data': data,
+                          'digest': sha256(text.encode()).hexdigest()})
+    return sorted(documents, key=lambda document: draft_key(document['data']))
+
+
+def _stage_updates(documents: list[dict], *, lock: bool) -> tuple[list[ModuleUpdatePlan], list[str]]:
+    plans, errors = [], []
+    for document in documents:
+        try:
+            plans.append(stage_published_update(document['data'], lock=lock))
+        except ValueError as error:
+            errors.append(f"{document['filename']}: {error}")
+    return plans, errors
+
+
+def published_update_context(uploads: list[tuple[str, dict]], *, notice: str | None = None) -> dict:
+    """Preview the in-place update of published modules. Nothing is written."""
+    documents = _update_documents(uploads)
+    try:
+        plans, errors = _stage_updates(documents, lock=False)
+    finally:
+        db.session.rollback()
+    applicable = not errors and any(plan.field_count for plan in plans) and not any(
+        plan.audio_blocker for plan in plans)
+    token = _update_signer().dumps({
+        'admin': current_user.id, 'files': [document['digest'] for document in documents],
+        'plan': plan_fingerprint(plans),
+    }) if applicable else None
+    return {'update_plans': plans, 'update_errors': errors, 'update_documents': documents,
+            'update_token': token, 'update_notice': notice}
+
+
+@course_v2_bp.post('/modules/published-update')
+@admin_required
+def apply_published_update() -> Response | tuple[str, int]:
+    texts = request.form.getlist('module_json')
+    try:
+        uploads = [(name, json.loads(text)) for name, text in zip(
+            request.form.getlist('module_filename'), texts, strict=True)]
+        documents = _update_documents(uploads)
+    except (ValueError, TypeError):
+        abort(400)
+    if not documents:
+        abort(400)
+    try:
+        confirmed = _update_signer().loads(request.form.get('confirmation', ''), max_age=1800)
+    except BadData:
+        return render_modules(results=[], errors=[], **published_update_context(
+            uploads, notice='Предпросмотр истёк. Проверьте изменения и подтвердите ещё раз.')), 409
+    if (confirmed.get('admin') != current_user.id
+            or confirmed.get('files') != [document['digest'] for document in documents]):
+        abort(400)
+    try:
+        plans, errors = _stage_updates(documents, lock=True)
+        if errors or any(plan.audio_blocker for plan in plans) or plan_fingerprint(plans) != confirmed.get('plan'):
+            db.session.rollback()
+            return render_modules(results=[], errors=[], **published_update_context(
+                uploads, notice='Модуль изменился после предпросмотра. Проверьте обновлённые изменения.')), 409
+        for plan in plans:
+            if plan.field_count:
+                log_admin_action(current_user.id, 'curriculum.v2.update_published', 'module', plan.module_id,
+                                 required=True)
+        CurriculumCacheService.stage_course_revision()
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Could not update published course modules')
+        return render_modules(results=[], errors=['Не удалось сохранить исправления. Ничего не изменено.']), 500
+    for plan in plans:
+        flash(f'{plan.code}: исправлено полей {plan.field_count}, новая ревизия у уроков '
+              f'{len(plan.revised_lessons)}.', 'success')
+    return redirect(url_for('.import_v2_modules'))
 
 
 def _module(module_id: int) -> Module:

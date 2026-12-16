@@ -17,6 +17,10 @@ from app.utils.db import db
 from app.words.models import Collection, CollectionWordLink
 
 
+class PublishedModuleError(ValueError):
+    """The upload addresses a published module. The admin updates it in place instead."""
+
+
 def _number(data):
     number = data.get('number', data.get('order', data.get('id')))
     if type(number) is not int or not 1 <= number <= 2_147_483_647:
@@ -217,7 +221,7 @@ def import_v2_draft(data, *, admin_id):
         .populate_existing().with_for_update().one_or_none()
     )
     if module and module.is_published:
-        raise ValueError(f'{code} v2 уже опубликован. Импорт разрешён только в черновик.')
+        raise PublishedModuleError(f'{code} v2 уже опубликован. Импорт разрешён только в черновик.')
     prerequisites = normalize_prerequisites(
         source.get('prerequisites', []), level.id, curriculum_version=2,
     )

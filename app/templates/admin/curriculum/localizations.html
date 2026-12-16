@@ -36,6 +36,7 @@
             <td>{{ lesson.title }}</td>
             <td>
               {{ status_names[lesson.status] }}
+              {% if lesson.served_outdated %}<div>Ученикам показывается прежний перевод до публикации нового.</div>{% endif %}
               {% if lesson.translation_source == 'machine_draft' %}
                 <div>Машинный перевод{% if lesson.human_reviewed %} · Проверен человеком{% else %} · Без вычитки{% endif %}</div>
               {% endif %}
@@ -84,6 +85,7 @@
         <li>{{ item.level.code }}.{{ '%02d'|format(item.number) }} · {{ item.title }}
           {% for locale in locales %}
             <a href="{{ url_for('admin_curriculum.edit_course_localization', module_id=item.id, locale=locale.code) }}">{{ locale.name }}</a>
+            {%- set outdated = outdated_counts.get((item.id, locale.code), 0) %}{% if outdated %} (устарело: {{ outdated }}){% endif %}
           {% endfor %}
         </li>
       {% endfor %}

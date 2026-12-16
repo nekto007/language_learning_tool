@@ -5,6 +5,32 @@
 <p>Выберите язык и модуль, чтобы выгрузить тексты для перевода, загрузить перевод или проверить его перед публикацией.</p>
 <a class="btn btn-primary" href="{{ url_for('admin_curriculum.course_localizations') }}">Открыть переводы уроков v2</a>
 {% include 'admin/course_v2/_translation_batch.html' %}
+<section id="outdated-translations" class="mt-4">
+  <h2 class="h4">Устаревшие переводы</h2>
+  {% set outdated_rows = [] %}
+  {% for module in modules %}{% for locale in locales %}
+    {% set count = outdated_counts.get((module.id, locale.code), 0) %}
+    {% if count %}{% set _ = outdated_rows.append((module, locale, count)) %}{% endif %}
+  {% endfor %}{% endfor %}
+  {% if outdated_rows %}
+    <p>Исходник этих уроков исправлен после публикации перевода. Ученики видят прежний перевод,
+      пока не загружен и не опубликован перевод новой редакции.</p>
+    <table class="table table-sm">
+      <thead><tr><th scope="col">Модуль</th><th scope="col">Язык</th><th scope="col">Устаревших уроков</th></tr></thead>
+      <tbody>
+        {% for module, locale, count in outdated_rows %}
+          <tr>
+            <td>{{ module.level.code }}.{{ '%02d'|format(module.number) }} · {{ module.title }}</td>
+            <td><a href="{{ url_for('admin_curriculum.edit_course_localization', module_id=module.id, locale=locale.code) }}">{{ locale.name }} ({{ locale.code }})</a></td>
+            <td>{{ count }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="text-muted">Устаревших переводов нет.</p>
+  {% endif %}
+</section>
 {% include 'admin/curriculum/_explanation_locales.html' %}
 <section id="word-translations" class="mt-4">
   <h2 class="h4">Слова</h2>
