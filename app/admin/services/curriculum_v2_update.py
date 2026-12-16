@@ -46,6 +46,22 @@ GRADED_LISTS = frozenset({
     'tokens', 'words', 'pairs', 'options', 'acceptable_answers', 'alternatives', 'alternative_answers',
     'answers', 'blanks', 'target_words',
 })
+# Fields graders dispatch on (question kind, input and checking mode, scoring).
+# Collected from process_quiz_submission / grading.py, the native grade() and
+# rows_for(), final_exam.eligible_row and the writing policy.
+GRADING_SWITCHES = frozenset({
+    'type', 'input', 'input_mode', 'mode', 'kind', 'question_type', 'answer_type', 'exercise_type',
+    'prompt_role', 'order_terminal', 'exact_answer', 'correct_order', 'guided_key', 'target_construction',
+    'constraints', 'required_words', 'writing_mode', 'direction', 'multiple', 'multi_select',
+    'case_sensitive', 'scoring', 'partial_credit', 'weight', 'points', 'passing_score', 'min_words',
+    'min_sentences', 'assessment', 'left_options', 'lesson_type',
+})
+# Display text of a choice question; the answer itself is the option key.
+CHOICE_DISPLAY = frozenset({
+    'question', 'question_ru', 'text', 'prompt', 'prompt_after', 'sentence', 'context', 'dialogue',
+    'explanation', 'instruction', 'hint', 'title', 'label', 'feedback', 'statement', 'translation',
+    'audio_translation', 'recording_translation',
+})
 # English roles of a writing task that no grader reads.
 WRITING_TEXT = frozenset({'prompt', 'example_response', 'model_response', 'sample', 'sample_after_attempt',
                           'example'})
@@ -269,30 +285,34 @@ def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple],
     was_localizable = {tuple(row['path']) for row in old_bindings['fields']}
     problems = []
     for path, old, new in changes:
+        names = [part for part in path if isinstance(part, str)]
+        leaf = names[-1]
+        if leaf in GRADING_SWITCHES and path[:1] == ('content',):
+            # The grader dispatches on these: a different value is a different exercise.
+            problems.append(f'{_label(path)}: изменён тип или режим проверки задания '
+                            f'({_show(old)} → {_show(new)})')
+            continue
         if old is MISSING or new is MISSING:
             # Only Russian learner-facing text may appear or disappear: the
             # skeleton graders and stored answers rely on stays the same.
-            names = [part for part in path if isinstance(part, str)]
-            graded = names[-1] in GRADED_FIELDS or any(name in GRADED_LISTS for name in names[1:-1])
+            graded = leaf in GRADED_FIELDS or any(name in GRADED_LISTS for name in names[1:-1])
             if graded or path not in (was_localizable if new is MISSING else localizable):
                 problems.append(f"{_label(path)}: поле {'удалено' if new is MISSING else 'добавлено'}")
             continue
         if not isinstance(old, str) or not isinstance(new, str):
             problems.append(f'{_label(path)}: изменено значение {_show(old)} → {_show(new)}')
             continue
-        names = [part for part in path if isinstance(part, str)]
-        leaf = names[-1]
         graded = leaf in GRADED_FIELDS or any(name in GRADED_LISTS for name in names[1:-1])
-        if any(path[:depth] in choice_rows for depth in range(1, len(path))):
-            # Inside a choice question the answer is the option key, checked
-            # against the live row. Option wording, its legacy mirror and the
-            # stimulus are text; tiles or pairs nested in it are not.
-            nested_graded = any(name in GRADED_LISTS - {'options'} for name in names[1:-1])
-            if not nested_graded:
-                continue
-        elif path[:1] in {('title',), ('description',)}:
+        if path[:-1] in choice_rows and (leaf in CHOICE_DISPLAY or leaf in ANSWER_MIRRORS):
+            # A choice question is graded by its option key, checked against the
+            # live row: its display text and the legacy mirror of that option are text.
             continue
-        elif lesson_type == 'translation' and leaf == 'russian':
+        if len(path) >= 2 and path[:-2] in choice_rows and path[-2] == 'options':
+            # Wording of an option keyed by content_key.
+            continue
+        if path[:1] in {('title',), ('description',)}:
+            continue
+        if lesson_type == 'translation' and leaf == 'russian':
             # Accepted English variants are derived from the Russian reference.
             pass
         elif (lesson_type == 'translation_quiz' and leaf in {'russian', 'question', 'prompt'}
@@ -310,6 +330,21 @@ def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple],
             continue
         problems.append(f'{_label(path)}: изменён ответ или текст, который может участвовать в проверке')
     return problems
+
+
+def _final_test_positions(lesson_id: int, content: Any) -> list[int] | None:
+    """Positions of the final-test questions a learner gets; text decides which cloze items are kept."""
+    from types import SimpleNamespace
+
+    from app.curriculum.final_exam import source_questions
+
+    if not isinstance(content, dict):
+        return None
+    sections = content.get('test_sections') or content.get('sections')
+    rows = ([item for section in sections for item in (section.get('exercises') or section.get('questions') or [])]
+            if sections else list(content.get('questions') or content.get('exercises') or []))
+    kept = {id(row) for row, _ in source_questions(SimpleNamespace(id=lesson_id), content)}
+    return [index for index, row in enumerate(rows) if id(row) in kept]
 
 
 def _audio_texts(lesson: Lessons, old: dict, new: dict) -> list[FieldChange]:
@@ -427,6 +462,12 @@ def stage_published_update(data: dict, *, lock: bool) -> ModuleUpdatePlan:
             if old_bindings and lesson.source_revision and not probe.source_revision:
                 lesson_problems.append('ключи переводов не сходятся с исходником, '
                                        'урок потерял бы переводы')
+            if lesson_type == 'final_test' and (
+                    _final_test_positions(lesson.id, old_content) != _final_test_positions(lesson.id, new_content)):
+                # A free-input cloze without a visible gap is hidden from learners,
+                # which renumbers the graded questions and their saved answers.
+                lesson_problems.append('правка меняет состав вопросов итогового теста, которые видит ученик: '
+                                       'вопрос с пропуском без видимого текста с «___» скрывается')
             if raw and not keeps_applied_course_decisions(lesson, new_content):
                 lesson_problems.append('правка затрагивает задание с применённым решением спора об ответе')
             if lesson_problems:

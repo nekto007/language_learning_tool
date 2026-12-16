@@ -364,6 +364,11 @@ def _answer_sources_module(admin_user) -> tuple[dict, Module]:
         {'number': 4, 'type': 'writing_prompt', 'title': 'Письмо', 'description': 'Напишите',
          'content': {'prompt': 'Представьтесь.', 'template': 'I am ___.', 'hint_words': ['hello'],
                      'min_words': 3}},
+        {'number': 5, 'type': 'final_test', 'title': 'Итог', 'description': 'Итоговый тест',
+         'content': {'test_sections': [{'title': 'Грамматика', 'exercises': [
+             {'type': 'fill_in_blank', 'question': 'Впишите слово.', 'context': 'I ___ at home. (быть)',
+              'correct': 'am', 'explanation': 'После I нужен am.'},
+         ]}]}},
     ]
     for lesson in lessons:
         add_keys(lesson)
@@ -400,6 +405,40 @@ def test_answer_sources_outside_answer_fields_are_protected(admin_client, admin_
     assert ('Применить исправления' in text) is allowed, text[text.find('published-update'):][:2000]
     if not allowed:
         assert 'может участвовать в проверке' in text
+
+
+def test_final_test_question_hidden_by_a_text_change_is_refused(admin_client, admin_user, db_session):
+    """A free-input cloze without a visible ___ is dropped, which renumbers graded questions."""
+    source, _module = _answer_sources_module(admin_user)
+    edited = deepcopy(source)
+    row = edited['module']['lessons'][4]['content']['test_sections'][0]['exercises'][0]
+    row['context'] = 'Я дома. (быть)'
+    text = admin_client.post(f'{ROOT}/modules', data={'file': [
+        (BytesIO(json.dumps(edited).encode()), 'A1.09.json')]}).get_data(as_text=True)
+    assert 'состав вопросов итогового теста' in text and 'Применить исправления' not in text
+    row['context'] = 'I ___ at home today. (быть)'
+    row['explanation'] = 'После местоимения I нужен am.'
+    text = admin_client.post(f'{ROOT}/modules', data={'file': [
+        (BytesIO(json.dumps(edited).encode()), 'A1.09.json')]}).get_data(as_text=True)
+    assert 'Применить исправления' in text
+
+
+@pytest.mark.parametrize(('field', 'value'), [
+    ('type', 'true_false'), ('mode', 'strict'), ('case_sensitive', True), ('direction', 'en-ru'),
+])
+def test_grading_switches_of_a_choice_question_are_immutable(admin_client, published, field, value):
+    source, _module, lessons = published
+    edited = deepcopy(source)
+    first = edited['module']['lessons'][0]['content']['questions'][0]
+    first[field] = value
+    before = _snapshot(lessons)
+    text = _upload(admin_client, edited).get_data(as_text=True)
+    assert 'Применить исправления' not in text
+    assert 'изменён тип или режим проверки' in text or 'поле добавлено' in text
+    if field == 'type':
+        assert 'content.questions[0].type: изменён тип или режим проверки' in text
+    db.session.expire_all()
+    assert _snapshot(lessons) == before
 
 
 def test_gap_dictation_transcript_stays_editable(admin_client, published):
