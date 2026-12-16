@@ -45,6 +45,8 @@ def module_translation(module: Module, lessons: list[Lessons], locale: str) -> d
             'translation_version': translation.translation_version if translation is not None else 0,
             'status': ('stale' if stale else 'needs_review' if needs_review
                        else translation.status if translation is not None else 'missing'),
+            # Learners keep seeing the outdated published text until a new one is published.
+            'served_outdated': stale and translation.status == 'published',
             **({'base_translation_version': base_version} if base_locale else {}),
             'fields': [
                 {name: row[name] for name in ('key', 'field', 'class', 'source')}
@@ -58,6 +60,21 @@ def module_translation(module: Module, lessons: list[Lessons], locale: str) -> d
     return {'format': FORMAT, 'module_id': module.id, 'module_code': f'{module.level.code}.{module.number:02d}',
             'locale': locale, 'lessons': entries, 'unavailable_lessons': unavailable,
             **({'base_locale': base_locale} if base_locale else {})}
+
+
+def outdated_translation_counts() -> dict[tuple[int, str], int]:
+    """(module id, locale) -> lessons whose published translation predates their source.
+
+    SQL form of ``is_outdated_translation``: such translations stay visible to
+    learners until a translation of the current revision is published.
+    """
+    rows = db.session.query(Lessons.module_id, LessonLocalization.locale, db.func.count()).join(
+        LessonLocalization, LessonLocalization.lesson_id == Lessons.id,
+    ).filter(
+        LessonLocalization.status == 'published', Lessons.source_revision.isnot(None),
+        LessonLocalization.source_revision != Lessons.source_revision,
+    ).group_by(Lessons.module_id, LessonLocalization.locale).all()
+    return {(module_id, locale): count for module_id, locale, count in rows}
 
 
 def prepare_translation_upload(document, expected):
@@ -147,6 +164,13 @@ def save_translation_drafts(locale, prepared, admin_id):
             continue
         elif not base_locale and item.source_revision != revision and not values:
             continue
+        elif item.status == 'published' and item.source_revision != revision:
+            # Learners keep this outdated text until a translation of the new
+            # revision is published; a draft must not take it away from them.
+            raise ValueError(
+                f'Урок {lesson_id}: перевод прежней редакции опубликован и показывается ученикам. '
+                'Загрузите новый перевод пакетом в режиме публикации (Курс v2 → Переводы).'
+            )
         item.source_revision = revision
         item.translations = values
         item.base_locale = base_locale

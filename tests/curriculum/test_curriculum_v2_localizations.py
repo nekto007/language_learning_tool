@@ -211,7 +211,9 @@ def test_source_revision_tracks_shared_content_and_keyed_correct_answers(db_sess
     import_v2_draft(data, admin_id=admin_user.id)
     example_revision = lesson.source_revision
     assert example_revision and example_revision != original
-    assert localized_lesson_content(lesson, 'fr-FR') is None
+    # The published translation becomes outdated and keeps being served.
+    outdated = localized_lesson_content(lesson, 'fr-FR')
+    assert outdated is not None and outdated.content['questions'][0]['example'] == 'This is Ben.'
     choice['options'][0]['value'] = 'Three'
     import_v2_draft(data, admin_id=admin_user.id)
     option_revision = lesson.source_revision
@@ -1075,7 +1077,7 @@ def test_english_fallback_and_pinned_exam(admin_client, admin_user, db_session, 
         incomplete[adaptation['key']].pop(adaptation['field'])
         for status, revision, translations in (
             ('draft', correct_revision, saved_translations),
-            ('published', 'stale', saved_translations),
+            ('draft', 'stale', saved_translations),
             ('published', correct_revision, incomplete),
         ):
             en_quiz.status, en_quiz.source_revision, en_quiz.translations = status, revision, translations
@@ -1086,7 +1088,12 @@ def test_english_fallback_and_pinned_exam(admin_client, admin_user, db_session, 
             with force_locale('en'):
                 web_response = admin_client.get(web_url)
             assert 'This lesson is currently only available in Russian.' in web_response.get_data(as_text=True)
-        en_quiz.translations = saved_translations
+        # A published translation of an earlier source stays served until it is replaced.
+        en_quiz.status, en_quiz.source_revision, en_quiz.translations = 'published', 'stale', saved_translations
+        db_session.flush()
+        outdated = admin_client.get(api_url, headers=auth).json['lesson']
+        assert outdated['explanation_locale'] == 'en' and outdated['title'] == 'Greetings'
+        en_quiz.source_revision = correct_revision
         db_session.flush()
         assert 'Choose the badge.' in admin_client.get(web_url).get_data(as_text=True)
         english = admin_client.get(api_url, headers=auth).json['lesson']
@@ -2171,6 +2178,11 @@ def test_regional_level_access_batches_translation_reads_without_projecting(
         event.remove(db.engine, 'before_cursor_execute', record_statement)
     stale = db_session.get(LessonLocalization, (lessons[-1].id, 'pt-BR'))
     stale.source_revision = 'stale'
+    db_session.flush()
+    clear_request_cache()
+    # An outdated published base keeps the level open.
+    assert lesson_available(lesson, 'pt-PT')
+    stale.status = 'draft'
     db_session.flush()
     clear_request_cache()
     assert not lesson_available(lesson, 'pt-PT')

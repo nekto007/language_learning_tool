@@ -226,6 +226,48 @@ def _matches_published_translation(
     )
 
 
+def _well_formed(translations: object) -> bool:
+    return isinstance(translations, dict) and all(
+        isinstance(fields, dict) and fields
+        and all(isinstance(value, str) and value.strip() for value in fields.values())
+        for fields in translations.values()
+    )
+
+
+def is_outdated_translation(lesson: 'Lessons', item: 'LessonLocalization | None') -> bool:
+    """A published translation written for an earlier source revision of the lesson.
+
+    The single staleness rule for every source change (module update, lesson
+    editor, re-binding): learners keep the last published text until a
+    translation of the current revision is published.
+    """
+    return (item is not None and item.status == 'published' and bool(lesson.source_revision)
+            and item.source_revision != lesson.source_revision)
+
+
+def servable_translation_values(lesson: 'Lessons', item: 'LessonLocalization | None',
+                                rows: list[dict] | None) -> dict | None:
+    """Translated values learners may see, current or outdated, or None.
+
+    A current translation must be complete. An outdated one is served as is:
+    fields whose keys no longer exist are dropped, and fields it lacks keep the
+    source text, the same fallback regional translations use for their base.
+    """
+    if rows is None or item is None or item.status != 'published' or item.base_locale is not None:
+        return None
+    if item.source_revision == lesson.source_revision:
+        return item.translations if translations_match(rows, item.translations, complete=True) else None
+    if not is_outdated_translation(lesson, item) or not _well_formed(item.translations):
+        return None
+    expected = {(row['key'], row['field']) for row in rows}
+    values = {}
+    for key, fields in item.translations.items():
+        for field, text in fields.items():
+            if (key, field) in expected:
+                values.setdefault(key, {})[field] = text
+    return values or None
+
+
 def published_translation(lesson, locale, rows):
     """Return a complete current base translation, independent of its visibility."""
     from app.curriculum.models import LessonLocalization
@@ -235,8 +277,22 @@ def published_translation(lesson, locale, rows):
     return item if _matches_published_translation(lesson, item, rows) else None
 
 
+def served_translation(lesson: 'Lessons', locale: str,
+                       rows: list[dict] | None) -> 'tuple[LessonLocalization, dict] | None':
+    """Return the base translation learners get, current or outdated, with its usable values."""
+    from app.curriculum.models import LessonLocalization
+    from app.utils.db import db
+
+    item = db.session.get(LessonLocalization, (lesson.id, locale))
+    values = servable_translation_values(lesson, item, rows)
+    return (item, values) if values is not None else None
+
+
 def count_current_translations(lessons: list['Lessons'], base_locale: str) -> int:
-    """Check published base translations in bulk, without building lesson presentations."""
+    """Count lessons learners can open in a locale, without building presentations.
+
+    Outdated published translations count: a source fix must not close a level.
+    """
     from app.curriculum.models import LessonLocalization
 
     if not lessons:
@@ -248,15 +304,28 @@ def count_current_translations(lessons: list['Lessons'], base_locale: str) -> in
     )
     by_lesson = {item.lesson_id: item for item in translations}
     return sum(
-        item.source_revision == lesson.source_revision
-        and _matches_published_translation(lesson, item, _current_source_rows(lesson))
+        servable_translation_values(lesson, item, _current_source_rows(lesson)) is not None
         for lesson in lessons if (item := by_lesson.get(lesson.id)) is not None
     )
 
 
+def count_outdated_translations(lessons: list['Lessons'], locale: str) -> int:
+    """Lessons whose published translation in ``locale`` predates the current source."""
+    from app.curriculum.models import LessonLocalization
+
+    if not lessons:
+        return 0
+    items = LessonLocalization.query.filter(
+        LessonLocalization.lesson_id.in_([lesson.id for lesson in lessons]),
+        LessonLocalization.locale == locale, LessonLocalization.status == 'published',
+    )
+    by_id = {lesson.id: lesson for lesson in lessons}
+    return sum(is_outdated_translation(by_id[item.lesson_id], item) for item in items)
+
+
 def _translation_source(
     lesson: 'Lessons', locale: str, *, require_enabled: bool = True,
-) -> 'tuple[ExplanationLocale, list[dict], LessonLocalization] | None':
+) -> 'tuple[ExplanationLocale, list[dict], tuple[LessonLocalization, dict]] | None':
     from app.curriculum.models import ExplanationLocale
     from app.utils.db import db
 
@@ -268,7 +337,7 @@ def _translation_source(
     rows = _current_source_rows(lesson)
     if rows is None:
         return None
-    base = published_translation(lesson, language.base_locale or locale, rows)
+    base = served_translation(lesson, language.base_locale or locale, rows)
     return (language, rows, base) if base is not None else None
 
 
@@ -287,24 +356,34 @@ def localized_lesson_content(lesson, locale, *, require_enabled: bool = True):
     source = _translation_source(lesson, locale, require_enabled=require_enabled)
     if source is None:
         return None
-    language, rows, base = source
+    language, rows, (base, base_values) = source
     overrides = {}
     if language.base_locale:
         regional = db.session.get(LessonLocalization, (lesson.id, locale))
+        # Regional corrections follow the base text they were written over,
+        # including while that base is outdated.
         if (regional is not None and regional.status == 'published'
-                and regional.source_revision == lesson.source_revision
+                and regional.source_revision == base.source_revision
                 and regional.base_locale == language.base_locale
                 and regional.base_translation_version == base.translation_version
-                and translations_match(rows, regional.translations, complete=False)):
-            overrides = regional.translations
-    return assemble_presentation(lesson, rows, base.translations, overrides)
+                and _well_formed(regional.translations)):
+            overrides = {
+                key: kept for key, fields in regional.translations.items()
+                if (kept := {field: text for field, text in fields.items()
+                             if field in base_values.get(key, {})})
+            }
+    return assemble_presentation(lesson, rows, base_values, overrides)
 
 
 def assemble_presentation(lesson, rows: list[dict], translations: dict, overrides: dict) -> LessonPresentation:
     document = deepcopy(lesson_document(lesson))
     for row in rows:
         path = row['path']
-        translation = overrides.get(row['key'], {}).get(row['field'], translations[row['key']][row['field']])
+        translation = overrides.get(row['key'], {}).get(row['field'],
+                                                        translations.get(row['key'], {}).get(row['field']))
+        if translation is None:
+            # An outdated translation lacks a field added later: keep its source text.
+            continue
         _at(document, path[:-1])[path[-1]] = row.get('prefix', '') + translation
 
     # Rebuild legacy mirrors of a selected option from the same durable key.
