@@ -118,7 +118,19 @@ def _label(path: tuple) -> str:
     return text
 
 
+class _Missing:
+    """A field present on one side only."""
+
+    def __repr__(self) -> str:
+        return '<missing>'
+
+
+MISSING = _Missing()
+
+
 def _show(value: Any) -> str:
+    if value is MISSING:
+        return '(нет поля)'
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
@@ -145,10 +157,17 @@ def _diff(old: Any, new: Any, path: tuple, changes: list, problems: list) -> Non
                                            and not isinstance(old, bool) and not isinstance(new, bool)):
         problems.append(f'{_label(path)}: изменился тип значения')
     elif isinstance(old, dict):
+        # A text field added or removed is judged with the other text changes.
         for key in sorted(old.keys() - new.keys()):
-            problems.append(f'{_label((*path, key))}: поле удалено')
+            if isinstance(old[key], str):
+                changes.append(((*path, key), old[key], MISSING))
+            else:
+                problems.append(f'{_label((*path, key))}: поле удалено')
         for key in sorted(new.keys() - old.keys()):
-            problems.append(f'{_label((*path, key))}: поле добавлено')
+            if isinstance(new[key], str):
+                changes.append(((*path, key), MISSING, new[key]))
+            else:
+                problems.append(f'{_label((*path, key))}: поле добавлено')
         for key in old.keys() & new.keys():
             _diff(old[key], new[key], (*path, key), changes, problems)
     elif isinstance(old, list):
@@ -237,7 +256,7 @@ def _dictation_gaps(document: dict) -> bool:
 
 
 def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple],
-                     old_document: dict, new_document: dict) -> list[str]:
+                     old_document: dict, new_document: dict, old_bindings: dict) -> list[str]:
     """Allow only text that no grader compares an answer with.
 
     A whitelist, not a blacklist: Russian learner-facing text (translated
@@ -247,8 +266,17 @@ def _change_problems(lesson_type: str, bindings: dict, changes: list[tuple],
     """
     choice_rows = {('content', *binding['path']) for binding in bindings['choices']}
     localizable = {tuple(row['path']) for row in bindings['fields']}
+    was_localizable = {tuple(row['path']) for row in old_bindings['fields']}
     problems = []
     for path, old, new in changes:
+        if old is MISSING or new is MISSING:
+            # Only Russian learner-facing text may appear or disappear: the
+            # skeleton graders and stored answers rely on stays the same.
+            names = [part for part in path if isinstance(part, str)]
+            graded = names[-1] in GRADED_FIELDS or any(name in GRADED_LISTS for name in names[1:-1])
+            if graded or path not in (was_localizable if new is MISSING else localizable):
+                problems.append(f"{_label(path)}: поле {'удалено' if new is MISSING else 'добавлено'}")
+            continue
         if not isinstance(old, str) or not isinstance(new, str):
             problems.append(f'{_label(path)}: изменено значение {_show(old)} → {_show(new)}')
             continue
@@ -395,7 +423,7 @@ def stage_published_update(data: dict, *, lock: bool) -> ModuleUpdatePlan:
             if old_bindings:
                 lesson_problems.extend(_live_choice_problems(lesson_type, old_content, old_bindings))
                 lesson_problems.extend(_change_problems(lesson_type, probe.content_keys, raw,
-                                                        old_document, new_document))
+                                                        old_document, new_document, old_bindings))
             if old_bindings and lesson.source_revision and not probe.source_revision:
                 lesson_problems.append('ключи переводов не сходятся с исходником, '
                                        'урок потерял бы переводы')

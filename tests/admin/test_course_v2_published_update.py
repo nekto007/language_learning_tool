@@ -222,7 +222,7 @@ def test_structural_changes_are_refused(admin_client, published, change):
     elif change == 'english_answer':
         edited['module']['lessons'][2]['content']['gaps'][0]['answer'] = 'saw'
     elif change == 'new_field':
-        first['hint'] = 'Подсказка'
+        first['acceptable_answers'] = [{CONTENT_KEY: 'answer-extra', 'value': 'Hey'}]
     before = _snapshot(lessons)
     response = _upload(admin_client, edited)
     text = response.get_data(as_text=True)
@@ -440,3 +440,29 @@ def test_live_answer_that_drifted_from_its_keys_is_refused(admin_client, publish
     db.session.commit()
     text = _upload(admin_client, _edit(source)).get_data(as_text=True)
     assert 'не совпадает с привязкой ключей' in text and 'Применить исправления' not in text
+
+
+def test_russian_text_field_may_be_removed_or_added_but_english_may_not(admin_client, published):
+    """A2.01 L15: a reviewer drops a Russian ``context`` from a test question."""
+    source, _module, lessons = published
+    with_context = deepcopy(source)
+    with_context['module']['lessons'][0]['content']['questions'][1]['context'] = 'Вы уходите с занятия.'
+    response = _upload(admin_client, with_context)
+    assert 'content.questions[1].context' in response.get_data(as_text=True)
+    assert admin_client.post(f'{ROOT}/modules/published-update', data=_confirm_form(response)).status_code == 302
+    db.session.expire_all()
+    assert db.session.get(Lessons, lessons[0].id).content['questions'][1]['context'] == 'Вы уходите с занятия.'
+
+    response = _upload(admin_client, source)
+    text = response.get_data(as_text=True)
+    assert '(нет поля)' in text
+    assert admin_client.post(f'{ROOT}/modules/published-update', data=_confirm_form(response)).status_code == 302
+    db.session.expire_all()
+    quiz = db.session.get(Lessons, lessons[0].id)
+    assert 'context' not in quiz.content['questions'][1]
+    assert localized_lesson_content(quiz, 'fr-FR').content['questions'][1]['question'] == 'FR: Выберите прощание.'
+
+    english = deepcopy(source)
+    english['module']['lessons'][1]['content']['example'] = 'Welcome!'
+    text = _upload(admin_client, english).get_data(as_text=True)
+    assert 'content.example: поле добавлено' in text and 'Применить исправления' not in text
