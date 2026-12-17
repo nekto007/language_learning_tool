@@ -107,3 +107,14 @@ def stamp_signup_country(user) -> None:
         user.last_seen_country_at = study_day_date_for_tz(user.timezone or 'Europe/Moscow')
     except Exception:
         logger.warning('Signup country lookup failed', exc_info=True)
+
+
+def track_api_learner_country(user) -> None:
+    """Once-per-study-day country stamp for a bearer-authenticated learner. Never raises."""
+    try:
+        if not geoip_available():
+            return
+        record_learner_country(user, study_day_date_for_tz(user.timezone or 'UTC'))
+    except Exception:
+        db.session.rollback()
+        logger.warning('Country tracking failed on the API path', exc_info=True)

@@ -36,3 +36,58 @@ def test_default_database_path_is_on_the_shared_uploads_volume(app):
     with app.app_context():
         path = lookup.geoip_db_path().replace('\\', '/')
     assert path.endswith('uploads/feedback/_geoip/dbip-country-lite.mmdb')
+
+
+def _bearer_token(client, user):
+    response = client.post('/api/login', json={'username': user.username, 'password': 'testpass123'})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    return response.get_json()['access_token']
+
+
+def _api_get(client, token, ip):
+    return client.get('/api/words', headers={'Authorization': f'Bearer {token}', 'User-Agent': UA},
+                      environ_overrides={'REMOTE_ADDR': ip})
+
+
+def test_bearer_only_learner_is_stamped_once_per_study_day(app, geo, db_session, test_user):  # noqa: F811
+    from datetime import timedelta
+
+    from app.utils.time_utils import study_day_date_for_tz
+
+    test_user.timezone = 'UTC'
+    db_session.commit()
+    client = app.test_client()
+    token = _bearer_token(client, test_user)
+
+    _api_get(client, token, '95.213.0.1')
+    db_session.refresh(test_user)
+    assert test_user.last_seen_country == 'RU'
+    assert test_user.last_seen_country_at == study_day_date_for_tz('UTC')
+
+    _api_get(client, token, DE_IP)  # same day: no second write
+    db_session.refresh(test_user)
+    assert test_user.last_seen_country == 'RU'
+
+    test_user.last_seen_country_at = study_day_date_for_tz('UTC') - timedelta(days=1)
+    db_session.commit()
+    _api_get(client, token, DE_IP)
+    db_session.refresh(test_user)
+    assert test_user.last_seen_country == 'DE'
+
+
+def test_anonymous_api_requests_are_still_not_counted(app, geo, db_session):  # noqa: F811
+    from app.geoip.models import CountryVisitDaily
+
+    client = app.test_client()
+    client.get('/api/words', headers={'User-Agent': UA}, environ_overrides={'REMOTE_ADDR': DE_IP})
+    client.get('/api/anything', headers={'User-Agent': UA}, environ_overrides={'REMOTE_ADDR': DE_IP})
+    assert db_session.query(CountryVisitDaily).count() == 0
+
+
+def test_bearer_country_failure_does_not_break_the_request(app, geo, db_session, test_user):  # noqa: F811
+    from unittest.mock import patch
+
+    client = app.test_client()
+    token = _bearer_token(client, test_user)
+    with patch('app.geoip.tracking.record_learner_country', side_effect=RuntimeError('boom')):
+        assert _api_get(client, token, DE_IP).status_code == 200
