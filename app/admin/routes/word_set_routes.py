@@ -376,10 +376,13 @@ def word_set_import_preview():
     # The file itself travels on, not the normalized form: apply runs the same
     # parser, so both steps see byte-for-byte the same document.
     document = raw.decode('utf-8-sig') if isinstance(raw, bytes) else raw
+    from app.study.services.living_english import LIVING_ENGLISH_MIN_TRANSLATED_ENTRIES
+
     return render_template(
         'admin/word_sets/import.html',
         plan=plan,
         document=document,
+        min_translated=LIVING_ENGLISH_MIN_TRANSLATED_ENTRIES,
     )
 
 
