@@ -460,6 +460,14 @@ class SRSService:
         ``docs/srs-fix-plan.md`` Раздел 5.
         """
         adaptive_new, adaptive_reviews, _ = SRSService._compute_adaptive_state(user_id)
+        # Free-tier word limits (premium «srs_unlimited»; inert while premium is off).
+        from app.premium.gates import srs_free_caps
+
+        new_cap, review_cap = srs_free_caps(user_id)
+        if new_cap is not None:
+            adaptive_new = min(adaptive_new, new_cap)
+        if review_cap is not None:
+            adaptive_reviews = min(adaptive_reviews, review_cap)
         return (adaptive_new, adaptive_reviews)
 
     @staticmethod

@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block body_class %}acct-body{% endblock %}
+{% block title %}{{ _("Нужен премиум") }} | LLT English{% endblock %}
+{% block content %}
+<div class="prem-paywall" data-premium-paywall="{{ feature.code if feature else '' }}">
+  <section class="acct-card">
+    <h1 class="acct-card__heading">{{ _("Этот материал доступен с премиумом") }}</h1>
+    {% if feature %}
+    <p><strong>{{ feature.title }}</strong>: {{ feature.text }}</p>
+    {% endif %}
+    {% if features|length > 1 %}
+    <h2>{{ _("Премиум также открывает") }}</h2>
+    <ul>
+      {% for item in features if not feature or item.code != feature.code %}
+      <li>{{ item.title }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <p>{{ _("План дня, серия и пройденные уроки остаются с вами без премиума.") }}</p>
+    <p class="prem-paywall__actions">
+      <a class="acct-button acct-button--primary" href="{{ url_for('premium.premium_page') }}">{{ _("Подробнее о премиуме") }}</a>
+      <a class="acct-button" href="{{ url_for('words.dashboard') }}">{{ _("К плану дня") }}</a>
+    </p>
+  </section>
+</div>
+{% endblock %}

@@ -68,7 +68,30 @@ SETTING_DEFAULTS: dict[str, str] = {
     # Admin page reads it to detect a dead/missing scheduler. Updated by the
     # publisher itself, not editable in the settings UI.
     'telegram_channel_last_tick_iso': '',
+    # Paid access (premium). Off by default: with premium_enabled=false every
+    # gate below is inert and the whole site stays free. Edited on the admin
+    # «Премиум» page, not in the general settings form.
+    'premium_enabled': 'false',
+    'premium_free_levels': 'A0,A1,A2,B1,B2,C1,C2',
+    'premium_feature_grammar_lab_full': 'false',
+    'premium_grammar_free_topics_per_day': '3',
+    'premium_feature_srs_unlimited': 'false',
+    'premium_free_srs_new_per_day': '10',
+    'premium_free_srs_reviews_per_day': '0',
+    'premium_feature_certificates': 'false',
+    'premium_feature_books': 'false',
+    'premium_books_scope': 'licensed',
+    'premium_checkout_enabled': 'false',
+    'premium_price_days30': '',
+    'premium_price_days90': '',
+    'premium_price_days365': '',
+    'premium_offer_text': '',
 }
+
+# Keys owned by the premium admin page. The general settings form must never
+# submit them: an absent checkbox there would silently switch premium off.
+PREMIUM_SETTING_KEYS: tuple[str, ...] = tuple(key for key in SETTING_DEFAULTS if key.startswith('premium_'))
+CEFR_LEVEL_CODES: tuple[str, ...] = ('A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 
 
 # Metadata for each setting key — type and human-readable description.
@@ -213,6 +236,68 @@ SETTING_META: dict[str, dict[str, str]] = {
         'description': 'Время последнего тика APScheduler\'а (служебное, обновляется автоматически).',
         'max_length': '40',
     },
+    'premium_enabled': {
+        'type': 'bool',
+        'description': 'Главный выключатель платного доступа. Выключен — всё бесплатно, остальные настройки премиума не действуют.',
+    },
+    'premium_free_levels': {
+        'type': 'cefr_list',
+        'choices': ','.join(CEFR_LEVEL_CODES),
+        'description': 'Уровни курса (и грамматики), открытые без премиума, через запятую. Пусто — бесплатных уровней нет.',
+    },
+    'premium_feature_grammar_lab_full': {
+        'type': 'bool',
+        'description': 'Грамматическая лаборатория вне бесплатных уровней: без премиума — только ограниченное число новых тем в день. Повторение уже начатых тем всегда бесплатно.',
+    },
+    'premium_grammar_free_topics_per_day': {
+        'type': 'int', 'min': '0', 'max': '100',
+        'description': 'Сколько новых тем вне бесплатных уровней можно начать за учебный день без премиума.',
+    },
+    'premium_feature_srs_unlimited': {
+        'type': 'bool',
+        'description': 'Без премиума действуют дневные лимиты повторения слов ниже (карточки уроков курса не ограничиваются).',
+    },
+    'premium_free_srs_new_per_day': {
+        'type': 'int', 'min': '0', 'max': '1000',
+        'description': 'Новых слов в день без премиума. 0 — без ограничения.',
+    },
+    'premium_free_srs_reviews_per_day': {
+        'type': 'int', 'min': '0', 'max': '5000',
+        'description': 'Повторений в день без премиума. 0 — без ограничения.',
+    },
+    'premium_feature_certificates': {
+        'type': 'bool',
+        'description': 'Сертификаты уровней доступны только с премиумом.',
+    },
+    'premium_feature_books': {
+        'type': 'bool',
+        'description': 'Чтение книг требует премиума (какие книги — см. «Какие книги платные»).',
+    },
+    'premium_books_scope': {
+        'type': 'choice',
+        'choices': 'licensed,all',
+        'description': 'licensed — платные только лицензионные книги, общественное достояние бесплатно; all — все книги.',
+    },
+    'premium_checkout_enabled': {
+        'type': 'bool',
+        'description': 'Включает кнопку «Купить». Пока не подключён платёжный провайдер и не опубликована оферта, держите выключенным.',
+    },
+    'premium_price_days30': {
+        'type': 'str', 'max_length': '7', 'digits': 'true',
+        'description': 'Цена доступа на 30 дней, целые рубли. Пусто — тариф не показывается.',
+    },
+    'premium_price_days90': {
+        'type': 'str', 'max_length': '7', 'digits': 'true',
+        'description': 'Цена доступа на 90 дней, целые рубли. Пусто — тариф не показывается.',
+    },
+    'premium_price_days365': {
+        'type': 'str', 'max_length': '7', 'digits': 'true',
+        'description': 'Цена доступа на 365 дней, целые рубли. Пусто — тариф не показывается.',
+    },
+    'premium_offer_text': {
+        'type': 'str', 'max_length': '60000',
+        'description': 'Текст публичной оферты на русском (юридически значимая версия). Абзацы разделяйте пустой строкой. Пусто — страница /legal/offer сообщает, что оферта ещё не опубликована, и покупка недоступна.',
+    },
 }
 
 
@@ -247,6 +332,14 @@ def validate_setting_value(key: str, raw_value: str) -> str:
         raise SettingValidationError(
             f'{key}: ожидалось булево значение, получено {raw_value!r}'
         )
+
+    if value_type == 'cefr_list':
+        allowed = meta['choices'].split(',')
+        picked = {part.strip().upper() for part in raw.replace(';', ',').replace(' ', ',').split(',') if part.strip()}
+        unknown = sorted(picked - set(allowed))
+        if unknown:
+            raise SettingValidationError(f'{key}: неизвестные уровни {", ".join(unknown)}; допустимы {", ".join(allowed)}')
+        return ','.join(code for code in allowed if code in picked)
 
     if value_type == 'choice':
         choices = meta['choices'].split(',')

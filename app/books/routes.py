@@ -23,6 +23,7 @@ from app.books.access import (
     can_user_access_book,
 )
 from app.books.forms import BookContentForm
+from app.premium.gates import require_premium
 from app.books.chapter_indexing import chapter_index_status, enqueue_chapter_index
 from app.books.grammar_example import grammar_book_example
 from app.books.models import Book, Chapter, UserChapterProgress
@@ -249,6 +250,7 @@ def read_book(book_id):
     book = Book.query.get_or_404(book_id)
     if not book.is_published and not current_user.is_admin:
         abort(404)
+    require_premium(current_user, 'books', book=book)
     if not can_user_access_book(current_user, book):
         flash('У вас нет доступа к этой книге. Обратитесь к администратору.', 'error')
         abort(403)
@@ -272,6 +274,7 @@ def read_book_chapters(book_id=None, book_slug=None, chapter_num=None):
     if not book.is_published and not current_user.is_admin:
         abort(404)
 
+    require_premium(current_user, 'books', book=book)
     if not can_user_access_book(current_user, book):
         flash('У вас нет доступа к этой книге. Обратитесь к администратору.', 'error')
         abort(403)
@@ -441,6 +444,7 @@ def finish_book_reading(book_id):
     if not book.is_published and not current_user.is_admin:
         abort(404)
 
+    require_premium(current_user, 'books', book=book)
     if not can_user_access_book(current_user, book):
         flash('У вас нет доступа к этой книге. Обратитесь к администратору.', 'error')
         abort(403)
@@ -729,6 +733,7 @@ def book_details(book_id):
     if not book.is_published and not current_user.is_admin:
         abort(404)
 
+    require_premium(current_user, 'books', book=book)
     if not can_user_access_book(current_user, book):
         flash('У вас нет доступа к этой книге. Обратитесь к администратору.', 'error')
         abort(403)

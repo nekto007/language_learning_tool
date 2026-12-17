@@ -239,6 +239,9 @@ def practice(topic_id=None):
     return_url = canonical_lesson_url(get_safe_redirect_url(raw_return_url, fallback='grammar_lab.topics')) if raw_return_url else ''
 
     if topic_id:
+        from app.premium.gates import require_premium
+
+        require_premium(current_user, 'grammar_lab_full', topic=topic_id)
         session = grammar_service.start_topic_practice(topic_id, current_user.id, reset_session_attempts=False)
         topic = session.get('topic')
         if not topic:
@@ -330,6 +333,9 @@ def api_topic_exercises(topic_id):
 @login_required
 def api_start_practice(topic_id):
     """POST: Start practice session for a topic"""
+    from app.premium.gates import require_premium
+
+    require_premium(current_user, 'grammar_lab_full', topic=topic_id)
     result = grammar_service.start_topic_practice(topic_id, current_user.id)
     return jsonify(result)
 

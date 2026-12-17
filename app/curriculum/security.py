@@ -177,6 +177,13 @@ def check_lesson_access(
     if not lesson_is_visible(lesson, current_user):
         return False
 
+    # Paid levels (inert while premium is off). Callers that want to show the
+    # paywall instead of «locked» check lesson_premium_blocked first.
+    from app.premium.gates import lesson_premium_blocked
+
+    if lesson_premium_blocked(current_user, lesson):
+        return False
+
     from app.curriculum.explanation_settings import learner_locale, lesson_available, russian_fallback_allowed, spine_lesson_available
     from app.curriculum.localizations import has_current_translation
 
@@ -375,12 +382,23 @@ def require_fresh_lesson_access(lesson_id: int, *, locale: str | None = None) ->
     if locale is None and request.endpoint == 'curriculum_lessons.submit_lesson':
         if issued := legacy_presentation_claims(lesson_id):
             locale = issued.get('explanation_locale', 'ru')
+    _raise_if_premium_lesson(lesson)
     accessible = check_lesson_access(lesson_id) if locale is None else check_lesson_access(lesson_id, locale=locale)
     if not accessible:
         if _is_api_request():
             abort(make_response(jsonify(success=False, error='lesson_locked', message='Урок недоступен.'), 403))
         abort(403)
     return lesson
+
+
+def _raise_if_premium_lesson(lesson) -> None:
+    """Show the paywall (or a ``premium_required`` 403) for a paid-level lesson."""
+    if getattr(current_user, 'is_admin', False):
+        return
+    from app.premium.gates import PremiumRequired, lesson_premium_blocked
+
+    if lesson_premium_blocked(current_user, lesson):
+        raise PremiumRequired('curriculum')
 
 
 def lesson_or_404(lesson_id):
@@ -517,6 +535,7 @@ def require_lesson_access(f):
         access_options = {'locale': locale} if issued else {}
         if correction_attempt:
             access_options['correction_attempt'] = correction_attempt
+        _raise_if_premium_lesson(lesson)
         if check_lesson_access(lesson_id, **access_options):
             return f(*args, **kwargs)
 

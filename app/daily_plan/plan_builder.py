@@ -234,11 +234,17 @@ def _collect_curriculum_chain(
     past a hard-blocked module — the same as today's optional
     continuation queue.
     """
+    from app.premium.gates import lesson_premium_blocked
+
     excluded: set[int] = set()
     lessons: list[Any] = []
     for _ in range(max(count, 0)):
         nxt = find_next_lesson_linear(user_id, db, exclude_lesson_ids=excluded or None)
         if nxt is None:
+            break
+        # A paid-level lesson ends the chain for a free learner: a required
+        # item they cannot open would make day_secured unreachable.
+        if lesson_premium_blocked(user_id, nxt):
             break
         lessons.append(nxt)
         excluded.add(int(nxt.id))

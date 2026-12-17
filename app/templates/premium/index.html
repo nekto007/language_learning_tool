@@ -1,0 +1,70 @@
+{% extends 'public_base.html' %}
+{% block title %}{{ _("Премиум | LLT English") }}{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Что входит в премиум-доступ LLT English и сколько он стоит.")|forceescape }}">{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
+{% block og_tags %}
+<meta property="og:title" content="{{ _("Премиум | LLT English")|forceescape }}">
+<meta property="og:description" content="{{ _("Что входит в премиум-доступ LLT English и сколько он стоит.")|forceescape }}">
+<meta property="og:type" content="website">
+{% endblock %}
+{% block content %}
+{% set link_end %}</a>{% endset %}
+<article class="legal-page prem-page" data-premium-page>
+  <h1 class="legal-page__title">{{ _("Премиум") }}</h1>
+
+  {% if status %}
+  <section class="prem-status{{ ' prem-status--active' if status.active }}" data-premium-status="{{ 'active' if status.active else 'inactive' }}">
+    {% if status.active %}
+    <p>{{ _("Премиум активен до %(date)s.", date=status.until|local_date) }}</p>
+    {% else %}
+    <p>{{ _("Премиум не активен.") }}</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if not premium_on %}
+  <p data-premium-off>{{ _("Сейчас все материалы LLT English открыты бесплатно.") }}</p>
+  {% else %}
+  <h2>{{ _("Что входит") }}</h2>
+  {% if features %}
+  <ul class="prem-features" data-premium-features>
+    {% for item in features %}
+    <li data-feature="{{ item.code }}"><strong>{{ item.title }}</strong><br>{{ item.text }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>{{ _("Сейчас все материалы LLT English открыты бесплатно.") }}</p>
+  {% endif %}
+  <p>{{ _("Без премиума остаются бесплатными план дня, серия, достижения и всё, что не перечислено выше.") }}</p>
+
+  <h2>{{ _("Тарифы") }}</h2>
+  {% if offers %}
+  {% set offer_link %}<a href="{{ url_for('legal.offer') }}">{% endset %}
+  <div class="prem-plans" data-premium-plans>
+    {% for offer in offers %}
+    <form class="prem-plan" method="post" action="{{ url_for('premium.premium_checkout', plan_code=offer.plan.code) }}" data-plan="{{ offer.plan.code }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h3 class="prem-plan__name">{{ offer.plan.name }}</h3>
+      <p class="prem-plan__price">{{ _("%(price)s ₽", price=offer.price_rub|local_number) }}</p>
+      {% if checkout_ready and current_user.is_authenticated %}
+      <label class="prem-plan__consent">
+        <input type="checkbox" name="consent" value="1" required>
+        {{ _("Я принимаю условия %(offer_link)sпубличной оферты%(link_end)s. Доступ действует выбранный срок и не продлевается автоматически.", offer_link=offer_link, link_end=link_end) }}
+      </label>
+      <button type="submit" class="prem-plan__buy">{{ _("Купить") }}</button>
+      {% elif checkout_ready %}
+      <a class="prem-plan__buy" href="{{ url_for('auth.login', next=url_for('premium.premium_page')) }}">{{ _("Войдите, чтобы купить") }}</a>
+      {% else %}
+      <button type="button" class="prem-plan__buy" disabled aria-disabled="true">{{ _("Купить") }}</button>
+      <p class="prem-plan__note">{{ _("Оплата скоро появится.") }}</p>
+      {% endif %}
+    </form>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p data-premium-no-plans>{{ _("Тарифы появятся позже.") }}</p>
+  {% endif %}
+  <p class="legal-page__meta">{{ _("Доступ покупается на срок и не продлевается автоматически. Новая покупка продлевает уже оплаченный срок.") }}</p>
+  {% endif %}
+</article>
+{% endblock %}

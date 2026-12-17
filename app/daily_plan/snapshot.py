@@ -483,10 +483,19 @@ def _curriculum_lesson_unreachable(
         from app.curriculum.progression import module_on_learner_route
 
         lesson = db.session.get(Lessons, lesson_id_int)
+        user = db.session.get(User, user_id)
         # A lesson of the other edition (D40) is as unreachable as an unpublished one.
         if (lesson is not None and lesson.module is not None and lesson.module.is_published
-                and module_on_learner_route(lesson.module, db.session.get(User, user_id), db)):
-            return False
+                and module_on_learner_route(lesson.module, user, db)):
+            # A lesson that became paid mid-day (premium switched on, its level
+            # left the free set) cannot be finished by a free learner either.
+            from app.premium.gates import lesson_premium_blocked
+
+            if not lesson_premium_blocked(user, lesson):
+                return False
+            logger.info("snapshot curriculum slot dropped user=%s lesson=%s reason=premium_required",
+                        user_id, lesson_id_int)
+            return True
     except Exception:
         logger.warning(
             "snapshot curriculum lesson check failed user=%s lesson=%s",

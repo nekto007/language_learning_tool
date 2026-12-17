@@ -26,7 +26,7 @@ login_manager.login_message_category = 'info'
 
 # Endpoint prefixes that skip onboarding redirect
 _ONBOARDING_SKIP_PREFIXES = (
-    'onboarding.', 'auth.', 'static', 'legal.', 'seo.',
+    'onboarding.', 'auth.', 'static', 'legal.', 'seo.', 'premium.', 'premium_admin.',
     'grammar_lab.', 'landing.', 'telegram.',
     'api_auth.', 'api_words.', 'api_books.', 'api_books_catalog.',
     'api_anki.',
@@ -161,6 +161,7 @@ def create_app(config_class=Config):
     from app.grammar_lab import models as grammar_models  # noqa: F401
     from app.modules import models as modules_models  # noqa: F401
     from app.notifications import models as notifications_models  # noqa: F401
+    from app.premium import models as premium_models  # noqa: F401
     from app.auth import welcome_email as welcome_email_models  # noqa: F401
     from app.landing import analytics as landing_analytics_models  # noqa: F401
     from app.reminders import models as reminders_models  # noqa: F401
@@ -307,6 +308,17 @@ def create_app(config_class=Config):
     from app.legal import legal_bp
     app.register_blueprint(legal_bp)
 
+    from app.premium import premium_bp
+    app.register_blueprint(premium_bp)
+
+    from app.premium.gates import PremiumRequired
+
+    @app.errorhandler(PremiumRequired)
+    def handle_premium_required(error):
+        from app.premium.presentation import premium_required_response
+
+        return premium_required_response(error.feature)
+
     from app.race import race_bp
     app.register_blueprint(race_bp)
 
@@ -352,6 +364,8 @@ def create_app(config_class=Config):
     app.jinja_env.globals.update(has_module=has_module)
     app.jinja_env.globals.update(get_user_modules=get_user_modules)
     app.jinja_env.globals.update(books_nav_visible=books_nav_visible)
+    from app.premium.presentation import premium_status_for
+    app.jinja_env.globals.update(premium_status_for=premium_status_for)
     from app.curriculum.localizations import lesson_text
 
     app.jinja_env.globals.update(lesson_text=lesson_text)

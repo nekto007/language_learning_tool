@@ -154,6 +154,11 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
         topic = GrammarTopic.query.get(topic_id)
         if not _public_topic(topic):
             raise NativeLessonError("not_found", 404)
+        from app.premium.gates import premium_message, premium_required_for
+
+        if premium_required_for(current_user, "grammar_lab_full", topic=topic):
+            raise NativeLessonError("premium_required", 403, feature="grammar_lab_full",
+                                    message=premium_message("grammar_lab_full"))
         service = GrammarLabService()
         guided = (topic.content or {}).get("guided_exercise_ids") if kind == "grammar_topic" else None
         if guided:

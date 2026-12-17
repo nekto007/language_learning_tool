@@ -300,6 +300,9 @@
         {% for reason in u_blocked_module.get('reasons') %}<li>{{ reason }}</li>{% endfor %}
       </ul>
       {% endif %}
+      {% if u_blocked_module.get('premium_required') %}
+      <p data-blocked-premium><a href="{{ url_for('premium.premium_page') }}">{{ _("Уровень %(level)s открывается с премиумом", level=u_blocked_module.get('level_code') or '') }}</a></p>
+      {% endif %}
       {% endif %}
       {% set blocked_next = namespace(item=none) %}
       {% set available_steps = u_required + u_optional if not u_required_total or u_required_settled or u_day_secured else u_required %}
