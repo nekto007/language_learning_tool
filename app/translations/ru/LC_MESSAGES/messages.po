@@ -11299,3 +11299,86 @@ msgstr "Добавлено в изучение: %(count)s"
 
 msgid "Всё из этого набора уже в вашем списке"
 msgstr "Всё из этого набора уже в вашем списке"
+
+#: app/auth/routes.py:815
+#: app/auth/routes.py:848
+#: app/templates/achievements/public_streak.html:35
+#, python-format
+msgid "%(num)d день"
+msgid_plural "%(num)d дней"
+msgstr[0] "%(num)d день"
+msgstr[1] "%(num)d дня"
+msgstr[2] "%(num)d дней"
+
+#: app/templates/achievements/certificate_public.html:33
+#, python-format
+msgid "%(username)s завершил(а) %(num)d урок уровня %(level)s — %(name)s"
+msgid_plural "%(username)s завершил(а) все %(num)d уроков уровня %(level)s — %(name)s"
+msgstr[0] "%(username)s завершил(а) %(num)d урок уровня %(level)s — %(name)s"
+msgstr[1] "%(username)s завершил(а) все %(num)d урока уровня %(level)s — %(name)s"
+msgstr[2] "%(username)s завершил(а) все %(num)d уроков уровня %(level)s — %(name)s"
+
+#: app/templates/achievements/public_streak.html:6
+#, python-format
+msgid "%(username)s — Стрик %(num)d день | LLT English"
+msgid_plural "%(username)s — Стрик %(num)d дней | LLT English"
+msgstr[0] "%(username)s — Стрик %(num)d день | LLT English"
+msgstr[1] "%(username)s — Стрик %(num)d дня | LLT English"
+msgstr[2] "%(username)s — Стрик %(num)d дней | LLT English"
+
+#: app/templates/achievements/public_streak.html:61
+#, python-format
+msgid "%(username)s — стрик %(num)d день на LLT English! 🔥"
+msgid_plural "%(username)s — стрик %(num)d дней на LLT English! 🔥"
+msgstr[0] "%(username)s — стрик %(num)d день на LLT English! 🔥"
+msgstr[1] "%(username)s — стрик %(num)d дня на LLT English! 🔥"
+msgstr[2] "%(username)s — стрик %(num)d дней на LLT English! 🔥"
+
+#: app/templates/auth/public_profile.html:85
+#, python-format
+msgid "%(username)s — уровень %(level)s, стрик %(num)d день на LLT English"
+msgid_plural "%(username)s — уровень %(level)s, стрик %(num)d дн. на LLT English"
+msgstr[0] "%(username)s — уровень %(level)s, стрик %(num)d день на LLT English"
+msgstr[1] "%(username)s — уровень %(level)s, стрик %(num)d дн. на LLT English"
+msgstr[2] "%(username)s — уровень %(level)s, стрик %(num)d дн. на LLT English"
+
+#: app/templates/grammar_lab/index.html:279
+#: app/templates/grammar_lab/topics.html:92
+#, python-format
+msgid "%(num)d тема"
+msgid_plural "%(num)d тем"
+msgstr[0] "%(num)d тема"
+msgstr[1] "%(num)d темы"
+msgstr[2] "%(num)d тем"
+
+#: app/templates/grammar_lab/topic_detail.html:422
+#, python-format
+msgid "%(num)d упражнение"
+msgid_plural "%(num)d упражнений"
+msgstr[0] "%(num)d упражнение"
+msgstr[1] "%(num)d упражнения"
+msgstr[2] "%(num)d упражнений"
+
+#: app/templates/words/public_dictionary.html:99
+#, python-format
+msgid "%(num)d слово"
+msgid_plural "%(num)d слов"
+msgstr[0] "%(num)d слово"
+msgstr[1] "%(num)d слова"
+msgstr[2] "%(num)d слов"
+
+#: app/words/routes.py:208
+#, python-format
+msgid "Английские слова на букву %(letter)s: %(num)d перевод с примерами, уровни CEFR, произношение."
+msgid_plural "Английские слова на букву %(letter)s: %(num)d переводов с примерами, уровни CEFR, произношение."
+msgstr[0] "Английские слова на букву %(letter)s: %(num)d перевод с примерами, уровни CEFR, произношение."
+msgstr[1] "Английские слова на букву %(letter)s: %(num)d перевода с примерами, уровни CEFR, произношение."
+msgstr[2] "Английские слова на букву %(letter)s: %(num)d переводов с примерами, уровни CEFR, произношение."
+
+#: app/words/routes.py:215
+#, python-format
+msgid "Английские слова уровня %(level)s: %(num)d перевод на русский с примерами и произношением."
+msgid_plural "Английские слова уровня %(level)s: %(num)d переводов на русский с примерами и произношением."
+msgstr[0] "Английские слова уровня %(level)s: %(num)d перевод на русский с примерами и произношением."
+msgstr[1] "Английские слова уровня %(level)s: %(num)d перевода на русский с примерами и произношением."
+msgstr[2] "Английские слова уровня %(level)s: %(num)d переводов на русский с примерами и произношением."
