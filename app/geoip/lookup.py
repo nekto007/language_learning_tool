@@ -12,6 +12,8 @@ from typing import Any
 
 from flask import current_app, has_app_context
 
+from app.utils.file_security import UPLOAD_BASE_FOLDER
+
 logger = logging.getLogger(__name__)
 
 UNKNOWN_COUNTRY = 'ZZ'
@@ -26,7 +28,8 @@ def geoip_db_path() -> str | None:
     path = current_app.config.get('GEOIP_DB_PATH')
     if path:
         return str(path)
-    return os.path.join(current_app.instance_path, 'geoip', 'dbip-country-lite.mmdb')
+    # Inside the already-mounted, web/web2-shared uploads/feedback volume (no extra Docker mount).
+    return os.path.abspath(os.path.join(UPLOAD_BASE_FOLDER, 'feedback', '_geoip', 'dbip-country-lite.mmdb'))
 
 
 def _open_reader(path: str) -> Any | None:

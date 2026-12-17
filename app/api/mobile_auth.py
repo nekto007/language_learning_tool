@@ -363,6 +363,8 @@ def create_user(name, address, encoded_password, level="A1", *, explanation_loca
         "terms_accepted_at": utcnow().isoformat(),
         "method": encoded_password.get("method", "email"),
     }
+    from app.geoip.tracking import stamp_signup_country
+    stamp_signup_country(user)
     db.session.add(user)
     db.session.flush()
     for module in ModuleService.get_default_modules():
