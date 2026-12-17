@@ -218,17 +218,24 @@ def test_legacy_web_all_four_types_and_option_keys(
         assert response.status_code == 302
         active = client.get(response.location)
         assert active.status_code == 200 and 'completed_blanks' not in active.text
-        # The old renderer can grade archived forms, but production never
-        # serves its embedded keys on a final-test GET.
+        # The old handler only grades archived forms; even called directly on
+        # a GET it hands the learner to the guided exam instead of a page.
         with app.test_request_context(route):
             login_user(user)
-            source = render_final_test_lesson(lesson)
+            assert render_final_test_lesson(lesson).status_code == 302
     else:
         assert response.status_code == 200, response.text
-        source = response.text
-    assert source.count('"type": "fill_blank"') >= len(rows)
-    assert source.count('"completed_blanks": ["yes she is"]') == len(BLANK_TYPES)
-    assert 'curriculum-completed-blank.js' in source
+        # Written completions are accepted by the server check, not by a key
+        # list shipped to the page.
+        assert 'completed_blanks' not in response.text and 'yes she is' not in response.text
+        assert response.text.count('class="question-card') == len(rows)
+        check = f'/curriculum/api/lesson/{lesson.id}/check-item'
+        for index, row in enumerate(rows):
+            answer = ('Yes, she is.' if not row.get('options')
+                      else row['options'][row['correct_index']] if 'correct_index' in row else row['correct_answer'])
+            verdict = client.post(check, headers=headers, json={'index': index, 'answer': answer})
+            assert verdict.status_code == 200, verdict.text
+            assert verdict.json['correct'] is True
     if kind == 'quiz':
         answers['client_results'] = json.dumps(client_results)
     response = client.post(route, data=answers, headers={**headers, **XHR})

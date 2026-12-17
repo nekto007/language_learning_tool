@@ -555,10 +555,12 @@ def check_legacy_gap(lesson_id: int) -> Response | tuple[Response, int]:
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
 @require_lesson_access
 def check_sentence_completion_item(lesson_id):
-    """Server-side per-item validation for sentence_completion / audio_fill_blank.
+    """Server-side per-item validation for the legacy lesson pages.
 
-    The expected answer is NOT sent to the client in the page (no data-answer
-    attribute). The client posts {index, answer, final} on each blur/Enter and
+    Covers sentence_completion / audio_fill_blank / translation /
+    sentence_correction / collocation_matching, the reading pages and the
+    quiz page (``check_quiz_item``). The expected answer is NOT sent to the
+    client in the page (no data-answer attribute or key in the page script). The client posts {index, answer, final} on each blur/Enter and
     the endpoint returns the written verdict and its feedback. The legacy
     ``answer`` field still follows the solved or give-up contract.
     Rate-limited to blunt brute-force extraction via crafted requests.
@@ -566,6 +568,10 @@ def check_sentence_completion_item(lesson_id):
     lesson = _legacy_page_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type in READING_LESSON_TYPES:
         return _check_reading_item(lesson, request.get_json(silent=True) or {})
+    from app.curriculum.routes.grammar_quiz_lessons import QUIZ_PAGE_TYPES, check_quiz_item
+
+    if lesson.type in QUIZ_PAGE_TYPES:
+        return check_quiz_item(lesson, request.get_json(silent=True))
     if lesson.type not in ('sentence_completion', 'audio_fill_blank',
                            'translation', 'sentence_correction',
                            'collocation_matching'):

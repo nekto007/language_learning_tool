@@ -247,19 +247,6 @@ class TestAriaState:
             body = source.split(fn)[1].split('\nfunction ')[0]
             assert "setAttribute('aria-checked'" in body, fn
 
-    def test_final_test_matching_buttons_expose_selection(self):
-        source = _read(TPL / 'curriculum/lessons/final_test.html')
-        assert source.count("setAttribute('aria-pressed'") >= 4
-
-    def test_final_test_matching_buttons_ship_initial_aria_pressed(self):
-        # ARIA that only appears after the first click leaves the untouched
-        # board reading as plain buttons instead of toggles.
-        source = _read(TPL / 'curriculum/lessons/final_test.html')
-        for cls in ('final-test-matching-btn left-word',
-                    'final-test-matching-btn right-word'):
-            block = source.split(f'class="{cls}"')[1].split('>')[0]
-            assert 'aria-pressed="false"' in block, cls
-
 
 class TestSrsObserverRace:
     """UI-009 — scoped: the observer stays, the double-render does not."""
