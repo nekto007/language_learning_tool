@@ -20057,45 +20057,19 @@ body.feedback-modal-open { overflow: hidden; }
     text-align: right;
 }
 
-/* «Живой английский» (D46): catalogue section, filter chips, per-phrase note. */
-.wset-filter {
+/* «Живой английский» (D46): per-phrase note, the add-to-study action on the quiz result. */
+.quiz-add-to-study {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: center;
     gap: 0.5rem;
-    margin-top: 0.9rem;
-}
-
-.wset-filter__chip {
-    padding: 0.3rem 0.8rem;
-    border: 1px solid var(--llt-border-control);
-    border-radius: 999px;
-    color: var(--llt-text-primary);
-    font-size: var(--text-sm);
-    text-decoration: none;
-}
-
-.wset-filter__chip--active {
-    background: var(--llt-action-primary);
-    border-color: var(--llt-action-primary);
-    color: var(--llt-action-on-primary);
-}
-
-.wset-section {
-    margin-bottom: 2rem;
-}
-
-.wset-section__title {
-    font-size: var(--text-lg);
-    font-weight: 650;
-    color: var(--llt-text-primary);
-    margin: 0 0 0.35rem;
-}
-
-.wset-section__subtitle {
-    color: var(--llt-text-secondary);
-    font-size: var(--text-sm);
     margin: 0 0 1rem;
-    max-width: 46rem;
+}
+
+.quiz-add-to-study__message {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--llt-text-secondary);
 }
 
 .wset-word--noted {

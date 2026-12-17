@@ -348,11 +348,17 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
         if not ModuleService.is_module_enabled_for_user(current_user.id, "study"):
             raise NativeLessonError("access_denied", 403)
         slug = item_id.split(":", 1)[-1]
-        word_set = WordSetService.get_set(
-            slug, include_unpublished=bool(getattr(current_user, "is_admin", False))
-        )
+        is_admin = bool(getattr(current_user, "is_admin", False))
+        word_set = WordSetService.get_set(slug, include_unpublished=is_admin)
         if word_set is None:
             raise NativeLessonError("not_found", 404)
+        if not is_admin:
+            # Same gate as the web set pages: a «Живой английский» set opens
+            # only from today's plan or after it was finished today.
+            from app.study.services.living_english import living_english_set_accessible
+
+            if not living_english_set_accessible(current_user.id, word_set, db):
+                raise NativeLessonError("not_found", 404)
         words = WordSetService.get_words(word_set.id)
         rows = QuizService.generate_quiz_questions(
             words, min(20, len(words) * 2), distractor_pool=words

@@ -1,11 +1,10 @@
-"""The «Живой английский» plan item (D46, phase 0).
+"""The «Живой английский» plan item (D46).
 
-Optional only, one unit a day, opens at A2.05, never the minimum filler, never
-part of ``day_secured`` or the perfect-day predicate.
+Optional only, every other study day, opens at A2, offered in every
+explanation language that translates enough of a set, never the minimum
+filler, never part of ``day_secured`` or the perfect-day predicate.
 """
 from __future__ import annotations
-
-from datetime import datetime, timedelta, timezone, UTC
 
 import pytest
 
@@ -19,9 +18,20 @@ from app.daily_plan.plan import (
     get_daily_plan,
 )
 from app.study.models import LIVING_ENGLISH_COURSE
+from app.study.services.living_english import (
+    LIVING_ENGLISH_EVERY_N_DAYS,
+    LIVING_ENGLISH_MIN_TRANSLATED_ENTRIES,
+)
 from app.utils.db import db as real_db
 from tests.daily_plan.test_word_set_quiz_slot import _make_user
-from tests.study.test_living_english_sets import add_result, make_general_set, make_living_set
+from tests.study.test_living_english_sets import (
+    PHRASES,
+    add_result,
+    make_general_set,
+    make_living_set,
+    set_locale,
+    study_day,
+)
 
 
 @pytest.fixture
@@ -36,13 +46,21 @@ def locked(monkeypatch):
     monkeypatch.setattr(gate, 'living_english_unlocked', lambda user_id, db: False)
 
 
+class TestConstants:
+    def test_every_other_day(self):
+        assert LIVING_ENGLISH_EVERY_N_DAYS == 2
+
+    def test_minimum_translated_entries(self):
+        assert LIVING_ENGLISH_MIN_TRANSLATED_ENTRIES >= 8
+
+
 class TestBuilder:
     def test_none_without_living_sets(self, db_session, unlocked):
         user = _make_user(db_session)
         make_general_set(db_session)
         assert build_living_english_item(user.id, real_db) is None
 
-    def test_none_before_a2_05(self, db_session, locked):
+    def test_none_before_a2(self, db_session, locked):
         user = _make_user(db_session)
         make_living_set(db_session)
         assert build_living_english_item(user.id, real_db) is None
@@ -61,10 +79,16 @@ class TestBuilder:
         assert item.completion_signal == 'living_english_done'
         assert item.completed is False
         assert item.eta_minutes == 4
-        assert item.data['phrase_count'] == 4
-        assert item.subtitle.startswith('4 фразы')
+        assert item.data['phrase_count'] == len(PHRASES)
+        assert item.title == f'Живой английский: {first.name}'
+        assert item.subtitle == '10 фраз · новая тема'
 
-    def test_one_unit_a_day(self, db_session, unlocked):
+    def test_small_set_is_not_offered(self, db_session, unlocked):
+        user = _make_user(db_session)
+        make_living_set(db_session, phrases=PHRASES[:LIVING_ENGLISH_MIN_TRANSLATED_ENTRIES - 1])
+        assert build_living_english_item(user.id, real_db) is None
+
+    def test_unit_finished_today_stays_as_done(self, db_session, unlocked):
         user = _make_user(db_session)
         first, _ = make_living_set(db_session, sort_order=1)
         make_living_set(db_session, sort_order=2)
@@ -74,23 +98,40 @@ class TestBuilder:
         assert item.completed is True
         assert item.id == f'living_english:{first.slug}'
         assert item.eta_minutes == 0
+        assert item.subtitle.endswith('пройдено сегодня')
 
-    def test_next_day_moves_to_the_next_unit(self, db_session, unlocked):
+    def test_rest_day_after_a_finished_unit(self, db_session, unlocked):
+        user = _make_user(db_session)
+        first, _ = make_living_set(db_session, sort_order=1)
+        make_living_set(db_session, sort_order=2)
+
+        add_result(real_db.session, user.id, first.id, when=study_day(user.id, 1))
+        assert build_living_english_item(user.id, real_db) is None
+
+    def test_offered_again_the_day_after_the_rest_day(self, db_session, unlocked):
         user = _make_user(db_session)
         first, _ = make_living_set(db_session, sort_order=1)
         second, _ = make_living_set(db_session, sort_order=2)
 
-        yesterday = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=2)
-        add_result(real_db.session, user.id, first.id, when=yesterday)
+        add_result(real_db.session, user.id, first.id, when=study_day(user.id, 2))
         item = build_living_english_item(user.id, real_db)
         assert item.completed is False
         assert item.id == f'living_english:{second.slug}'
 
+    def test_finished_on_a_rest_day_still_shows_done(self, db_session, unlocked):
+        """A unit finished today shows as done even when yesterday was a unit day."""
+        user = _make_user(db_session)
+        first, _ = make_living_set(db_session, sort_order=1)
+        second, _ = make_living_set(db_session, sort_order=2)
+        add_result(real_db.session, user.id, first.id, when=study_day(user.id, 1))
+        add_result(real_db.session, user.id, second.id)
+        item = build_living_english_item(user.id, real_db)
+        assert item.completed is True and item.id == f'living_english:{second.slug}'
+
     def test_gone_once_every_unit_is_played(self, db_session, unlocked):
         user = _make_user(db_session)
         only, _ = make_living_set(db_session)
-        yesterday = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=2)
-        add_result(real_db.session, user.id, only.id, when=yesterday)
+        add_result(real_db.session, user.id, only.id, when=study_day(user.id, 3))
         assert build_living_english_item(user.id, real_db) is None
 
     def test_items_do_not_close_each_other(self, db_session, unlocked):
@@ -107,6 +148,52 @@ class TestBuilder:
         user = _make_user(db_session)
         make_living_set(db_session)
         assert build_word_set_quiz_item(user.id, real_db) is None
+
+
+class TestLocales:
+    def test_french_learner_gets_a_translated_unit(self, db_session, unlocked):
+        user = _make_user(db_session)
+        set_locale(db_session, user, 'fr-FR')
+        make_living_set(db_session, sort_order=1, fr=7)  # too thin in French
+        second, _ = make_living_set(db_session, sort_order=2, fr=8, fr_name='Expressions')
+
+        item = build_living_english_item(user.id, real_db)
+        assert item.id == f'living_english:{second.slug}'
+        assert item.title == 'Anglais vivant: Expressions'
+        assert item.subtitle == '8 expressions · nouveau thème'
+        assert item.data['phrase_count'] == 8
+
+    def test_untranslated_locale_gets_nothing(self, db_session, unlocked):
+        user = _make_user(db_session)
+        set_locale(db_session, user, 'pt-BR')
+        make_living_set(db_session, fr=10)
+        assert build_living_english_item(user.id, real_db) is None
+
+    def test_regional_locale_reads_its_base(self, db_session, unlocked):
+        from app.study.models import WordSetTranslation, WordSetWord, WordSetWordTranslation
+
+        user = _make_user(db_session)
+        set_locale(db_session, user, 'es-419')
+        living, _ = make_living_set(db_session)
+        real_db.session.add(WordSetTranslation(set_id=living.id, locale='es-ES', name='Modismos'))
+        for index, entry in enumerate(WordSetWord.query.filter_by(set_id=living.id)):
+            real_db.session.add(WordSetWordTranslation(
+                word_set_word_id=entry.id, locale='es-ES', translation=f'frase {index}',
+            ))
+        real_db.session.commit()
+
+        item = build_living_english_item(user.id, real_db)
+        assert item.title == 'Inglés vivo: Modismos'
+        assert item.data['phrase_count'] == 10
+
+    def test_non_russian_plan_carries_the_item(self, db_session, unlocked):
+        user = _make_user(db_session)
+        set_locale(db_session, user, 'fr-FR')
+        living, _ = make_living_set(db_session, fr=10)
+
+        plan = get_daily_plan(user.id, real_db)
+        optional = [item for item in plan.get('optional', []) if item['kind'] == 'living_english']
+        assert [item['id'] for item in optional] == [f'living_english:{living.slug}']
 
 
 class TestOptionalBudget:
@@ -129,6 +216,15 @@ class TestPlanIntegration:
         assert 'living_english' not in {item['kind'] for item in plan.get('required', [])}
         optional = [item for item in plan.get('optional', []) if item['kind'] == 'living_english']
         assert [item['id'] for item in optional] == [f'living_english:{living.slug}']
+
+    def test_rest_day_plan_has_no_item(self, db_session, unlocked):
+        user = _make_user(db_session)
+        first, _ = make_living_set(db_session, sort_order=1)
+        make_living_set(db_session, sort_order=2)
+        add_result(real_db.session, user.id, first.id, when=study_day(user.id, 1))
+
+        plan = get_daily_plan(user.id, real_db)
+        assert 'living_english' not in {item['kind'] for item in plan.get('optional', [])}
 
     def test_minimum_filler_never_picks_a_living_set(self, db_session, unlocked):
         from app.daily_plan.plan_builder import _minimum_filler_item_dict

@@ -318,17 +318,23 @@ def quiz_word_set(slug):
     words they never chose to study. It also carries ``word_set_id`` so the
     result lands on the set the run actually started from.
     """
+    from app.study.models import LIVING_ENGLISH_COURSE
     from app.study.services import WordSetService
+    from app.study.services.word_set_service import localized_set, set_locales_for
+    from app.study.word_set_routes import learner_visible_set
 
-    is_admin = bool(getattr(current_user, 'is_admin', False))
-    word_set = WordSetService.get_set(slug, include_unpublished=is_admin)
+    # A «Живой английский» set opens only from today's plan (or after it was
+    # finished today) — the same gate as its detail page.
+    word_set = learner_visible_set(slug)
     if word_set is None:
         abort(404)
 
-    words = WordSetService.get_words(word_set.id)
+    locales = set_locales_for(word_set, current_user.id)
+    words = WordSetService.get_words(word_set.id, locales)
     if not words:
         flash('В этом наборе пока нет слов', 'warning')
         return redirect(url_for('study.word_sets'))
+    title = localized_set(word_set, locales).name or word_set.name
 
     settings = StudySettings.get_settings(current_user.id)
     # The set id is pinned to the session here: completion reads it back from
@@ -345,8 +351,14 @@ def quiz_word_set(slug):
         word_source=WORD_SET_QUIZ_SOURCE,
         deck_id=None,
         set_slug=word_set.slug,
-        deck_title=word_set.name,
+        deck_title=title,
         word_limit=min(len(words), WORD_SET_QUIZ_DEFAULT_LIMIT),
+        # The detail page of a Living English set is not browsable, so the
+        # result screen carries «добавить фразы в изучение» itself.
+        add_to_study_url=(
+            url_for('study.add_word_set', slug=word_set.slug)
+            if word_set.course == LIVING_ENGLISH_COURSE else None
+        ),
     )
 
 
@@ -493,6 +505,8 @@ def get_quiz_questions():
     words = []
     distractor_pool = None
     usage_notes: dict = {}
+    quiz_locale = None
+    fallback_distractors = True
 
     class DeckWordAdapter:
         """Presents a deck row to the quiz generator as if it were a word.
@@ -518,11 +532,10 @@ def get_quiz_questions():
 
     if source == WORD_SET_QUIZ_SOURCE:
         from app.study.services import WordSetService
+        from app.study.services.word_set_service import RUSSIAN_CHAIN, set_locales_for
+        from app.study.word_set_routes import learner_visible_set
 
-        word_set = WordSetService.get_set(
-            request.args.get('set', ''),
-            include_unpublished=bool(getattr(current_user, 'is_admin', False)),
-        )
+        word_set = learner_visible_set(request.args.get('set', ''))
         if word_set is None:
             return jsonify({
                 'status': 'error',
@@ -530,7 +543,12 @@ def get_quiz_questions():
                 'questions': []
             }), 404
 
-        set_words = WordSetService.get_words(word_set.id)
+        locales = set_locales_for(word_set, current_user.id)
+        if locales != RUSSIAN_CHAIN:
+            # Answers, wrong options and labels all in the learner's language.
+            quiz_locale = locales[0] if locales else None
+            fallback_distractors = False
+        set_words = WordSetService.get_words(word_set.id, locales)
         if not set_words:
             return jsonify({
                 'status': 'error',
@@ -544,7 +562,7 @@ def get_quiz_questions():
         distractor_pool = set_words
         # Phrase sets («Живой английский») carry a usage note per entry; the
         # quiz shows it under the verdict. Ordinary sets return {} here.
-        usage_notes = WordSetService.get_entry_notes(word_set.id)
+        usage_notes = WordSetService.get_entry_notes(word_set.id, locales)
         words = (
             random.sample(set_words, question_count)
             if len(set_words) > question_count
@@ -659,8 +677,13 @@ def get_quiz_questions():
         })
 
     questions = QuizService.generate_quiz_questions(
-        words, question_count, get_audio_url_for_word, distractor_pool=distractor_pool
+        words, question_count, get_audio_url_for_word, distractor_pool=distractor_pool,
+        fallback_distractors=fallback_distractors,
     )
+    if quiz_locale:
+        from app.study.services.quiz_service import localize_quiz_questions
+
+        localize_quiz_questions(questions, quiz_locale)
     if usage_notes:
         for question in questions:
             note = usage_notes.get(question.get('word_id'))

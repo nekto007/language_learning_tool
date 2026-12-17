@@ -11341,3 +11341,117 @@ msgstr "C’est noté ! Dès que le niveau sera prêt, il apparaîtra ici, dans 
 #: app/templates/partials/unified_daily_plan.html:275
 msgid "Вернуть русские объяснения"
 msgstr "Revenir aux explications en russe"
+
+msgid "Режим квиза"
+msgstr "Mode quiz"
+
+msgid "Вернуться к чтению"
+msgstr "Retour à la lecture"
+
+msgid "Прогресс квиза"
+msgstr "Progression du quiz"
+
+msgid "Неправильных ответов"
+msgstr "Mauvaises réponses"
+
+msgid "Завершить квиз"
+msgstr "Terminer le quiz"
+
+msgid "Загрузка вопросов..."
+msgstr "Chargement des questions..."
+
+msgid "Прослушать произношение"
+msgstr "Écouter la prononciation"
+
+msgid "Варианты ответа"
+msgstr "Choix de réponse"
+
+msgid "Введите ваш ответ здесь..."
+msgstr "Écrivez votre réponse ici..."
+
+msgid "Квиз завершен"
+msgstr "Quiz terminé"
+
+msgid "правильно"
+msgstr "correct"
+
+msgid "Новые достижения:"
+msgstr "Nouveaux succès :"
+
+msgid "Еще раз"
+msgstr "Recommencer"
+
+msgid "Добавить фразы в изучение"
+msgstr "Ajouter les expressions à mes révisions"
+
+msgid "Повтор {attempt}/{max}: вопрос {current} из {total}"
+msgstr "Reprise {attempt}/{max} : question {current} sur {total}"
+
+msgid "Правильный ответ: {answer}"
+msgstr "Bonne réponse : {answer}"
+
+msgid "Нет доступных вопросов"
+msgstr "Aucune question disponible"
+
+msgid "Нет слов, соответствующих вашим критериям изучения."
+msgstr "Aucun mot ne correspond à vos réglages."
+
+msgid "Вернуться к панели изучения"
+msgstr "Retour aux révisions"
+
+msgid "Вы уверены, что хотите завершить квиз?"
+msgstr "Terminer le quiz maintenant ?"
+
+msgid "Не получилось добавить. Попробуйте ещё раз."
+msgstr "L’ajout a échoué. Réessayez."
+
+msgid "набор слов"
+msgstr "série de mots"
+
+msgid "Хлебные крошки"
+msgstr "Fil d’Ariane"
+
+msgid "Живой английский"
+msgstr "Anglais vivant"
+
+msgid "Фраз: %(n)s"
+msgstr "Expressions : %(n)s"
+
+msgid "пройден %(n)s раз"
+msgstr "joué %(n)s fois"
+
+msgid "лучший результат %(n)s%%"
+msgstr "meilleur score %(n)s %%"
+
+msgid "Пройти квиз"
+msgstr "Faire le quiz"
+
+msgid "Добавить в изучение"
+msgstr "Ajouter à mes révisions"
+
+msgid "нейтрально"
+msgstr "neutre"
+
+msgid "разговорное"
+msgstr "familier"
+
+msgid "переписка"
+msgstr "messagerie"
+
+msgid "британское"
+msgstr "britannique"
+
+msgid "американское"
+msgstr "américain"
+
+msgid "В наборе пока нет фраз"
+msgstr "Pas encore d’expressions dans cette série"
+
+msgid "Как только слова появятся, здесь можно будет пройти квиз."
+msgstr "Dès que des mots seront ajoutés, vous pourrez faire le quiz ici."
+
+msgid "Добавлено в изучение: %(count)s"
+msgstr "Ajouté à vos révisions : %(count)s"
+
+msgid "Всё из этого набора уже в вашем списке"
+msgstr "Tout ce que contient cette série est déjà dans votre liste"

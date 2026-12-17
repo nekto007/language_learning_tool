@@ -11276,3 +11276,117 @@ msgstr "Got it! The level will appear here in your plan as soon as it’s ready.
 #: app/templates/partials/unified_daily_plan.html:275
 msgid "Вернуть русские объяснения"
 msgstr "Switch back to Russian explanations"
+
+msgid "Режим квиза"
+msgstr "Quiz mode"
+
+msgid "Вернуться к чтению"
+msgstr "Back to reading"
+
+msgid "Прогресс квиза"
+msgstr "Quiz progress"
+
+msgid "Неправильных ответов"
+msgstr "Wrong answers"
+
+msgid "Завершить квиз"
+msgstr "End quiz"
+
+msgid "Загрузка вопросов..."
+msgstr "Loading questions..."
+
+msgid "Прослушать произношение"
+msgstr "Listen to the pronunciation"
+
+msgid "Варианты ответа"
+msgstr "Answer options"
+
+msgid "Введите ваш ответ здесь..."
+msgstr "Type your answer here..."
+
+msgid "Квиз завершен"
+msgstr "Quiz complete"
+
+msgid "правильно"
+msgstr "correct"
+
+msgid "Новые достижения:"
+msgstr "New achievements:"
+
+msgid "Еще раз"
+msgstr "Try again"
+
+msgid "Добавить фразы в изучение"
+msgstr "Add the phrases to my study list"
+
+msgid "Повтор {attempt}/{max}: вопрос {current} из {total}"
+msgstr "Retry {attempt}/{max}: question {current} of {total}"
+
+msgid "Правильный ответ: {answer}"
+msgstr "Correct answer: {answer}"
+
+msgid "Нет доступных вопросов"
+msgstr "No questions available"
+
+msgid "Нет слов, соответствующих вашим критериям изучения."
+msgstr "No words match your study settings."
+
+msgid "Вернуться к панели изучения"
+msgstr "Back to study"
+
+msgid "Вы уверены, что хотите завершить квиз?"
+msgstr "End the quiz now?"
+
+msgid "Не получилось добавить. Попробуйте ещё раз."
+msgstr "Could not add them. Please try again."
+
+msgid "набор слов"
+msgstr "word set"
+
+msgid "Хлебные крошки"
+msgstr "Breadcrumbs"
+
+msgid "Живой английский"
+msgstr "Living English"
+
+msgid "Фраз: %(n)s"
+msgstr "Phrases: %(n)s"
+
+msgid "пройден %(n)s раз"
+msgstr "played %(n)s times"
+
+msgid "лучший результат %(n)s%%"
+msgstr "best score %(n)s%%"
+
+msgid "Пройти квиз"
+msgstr "Take the quiz"
+
+msgid "Добавить в изучение"
+msgstr "Add to my study list"
+
+msgid "нейтрально"
+msgstr "neutral"
+
+msgid "разговорное"
+msgstr "informal"
+
+msgid "переписка"
+msgstr "texting"
+
+msgid "британское"
+msgstr "British"
+
+msgid "американское"
+msgstr "American"
+
+msgid "В наборе пока нет фраз"
+msgstr "No phrases in this set yet"
+
+msgid "Как только слова появятся, здесь можно будет пройти квиз."
+msgstr "Once words are added, you can take the quiz here."
+
+msgid "Добавлено в изучение: %(count)s"
+msgstr "Added to your study list: %(count)s"
+
+msgid "Всё из этого набора уже в вашем списке"
+msgstr "Everything from this set is already in your list"

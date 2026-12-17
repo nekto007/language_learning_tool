@@ -94,6 +94,13 @@ class TestGetWords:
 
 
 class TestLearnerSurfaces:
+    @pytest.fixture(autouse=True)
+    def _offered_today(self, monkeypatch):
+        # Living English pages open only for the unit today's plan offers;
+        # these tests are about what the page shows once it is open.
+        import app.study.services.living_english as gate
+        monkeypatch.setattr(gate, 'living_english_set_accessible', lambda user_id, word_set, db: True)
+
     def test_set_page_shows_the_set_translation(self, authenticated_client, db_session):
         word_set, _ = _make_set(db_session)
         html = authenticated_client.get(f'/study/sets/{word_set.slug}').get_data(as_text=True)

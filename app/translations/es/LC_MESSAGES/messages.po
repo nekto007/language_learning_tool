@@ -11342,3 +11342,117 @@ msgstr "¡Anotado! En cuanto el nivel esté listo, aparecerá aquí, en tu plan.
 #: app/templates/partials/unified_daily_plan.html:275
 msgid "Вернуть русские объяснения"
 msgstr "Volver a las explicaciones en ruso"
+
+msgid "Режим квиза"
+msgstr "Modo cuestionario"
+
+msgid "Вернуться к чтению"
+msgstr "Volver a la lectura"
+
+msgid "Прогресс квиза"
+msgstr "Progreso del cuestionario"
+
+msgid "Неправильных ответов"
+msgstr "Respuestas incorrectas"
+
+msgid "Завершить квиз"
+msgstr "Terminar el cuestionario"
+
+msgid "Загрузка вопросов..."
+msgstr "Cargando preguntas..."
+
+msgid "Прослушать произношение"
+msgstr "Escuchar la pronunciación"
+
+msgid "Варианты ответа"
+msgstr "Opciones de respuesta"
+
+msgid "Введите ваш ответ здесь..."
+msgstr "Escribe tu respuesta aquí..."
+
+msgid "Квиз завершен"
+msgstr "Cuestionario terminado"
+
+msgid "правильно"
+msgstr "correcto"
+
+msgid "Новые достижения:"
+msgstr "Nuevos logros:"
+
+msgid "Еще раз"
+msgstr "Otra vez"
+
+msgid "Добавить фразы в изучение"
+msgstr "Añadir las frases a mi estudio"
+
+msgid "Повтор {attempt}/{max}: вопрос {current} из {total}"
+msgstr "Repetición {attempt}/{max}: pregunta {current} de {total}"
+
+msgid "Правильный ответ: {answer}"
+msgstr "Respuesta correcta: {answer}"
+
+msgid "Нет доступных вопросов"
+msgstr "No hay preguntas disponibles"
+
+msgid "Нет слов, соответствующих вашим критериям изучения."
+msgstr "No hay palabras que coincidan con tus ajustes."
+
+msgid "Вернуться к панели изучения"
+msgstr "Volver al estudio"
+
+msgid "Вы уверены, что хотите завершить квиз?"
+msgstr "¿Terminar el cuestionario ahora?"
+
+msgid "Не получилось добавить. Попробуйте ещё раз."
+msgstr "No se pudo añadir. Inténtalo de nuevo."
+
+msgid "набор слов"
+msgstr "conjunto de palabras"
+
+msgid "Хлебные крошки"
+msgstr "Ruta de navegación"
+
+msgid "Живой английский"
+msgstr "Inglés vivo"
+
+msgid "Фраз: %(n)s"
+msgstr "Frases: %(n)s"
+
+msgid "пройден %(n)s раз"
+msgstr "completado %(n)s veces"
+
+msgid "лучший результат %(n)s%%"
+msgstr "mejor resultado %(n)s %%"
+
+msgid "Пройти квиз"
+msgstr "Hacer el cuestionario"
+
+msgid "Добавить в изучение"
+msgstr "Añadir a mi estudio"
+
+msgid "нейтрально"
+msgstr "neutro"
+
+msgid "разговорное"
+msgstr "coloquial"
+
+msgid "переписка"
+msgstr "mensajes"
+
+msgid "британское"
+msgstr "británico"
+
+msgid "американское"
+msgstr "estadounidense"
+
+msgid "В наборе пока нет фраз"
+msgstr "Aún no hay frases en este conjunto"
+
+msgid "Как только слова появятся, здесь можно будет пройти квиз."
+msgstr "Cuando se añadan palabras, podrás hacer el cuestionario aquí."
+
+msgid "Добавлено в изучение: %(count)s"
+msgstr "Añadido a tu estudio: %(count)s"
+
+msgid "Всё из этого набора уже в вашем списке"
+msgstr "Todo este conjunto ya está en tu lista"

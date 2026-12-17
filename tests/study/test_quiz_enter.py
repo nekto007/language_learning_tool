@@ -31,6 +31,9 @@ const hintText = element(), hintBtn = element();
 let answerSubmitted = false, selectedOption = null, timer = null, timeRemaining = 20;
 let currentQuestionIndex = 0;
 const sessionId = 42, csrfToken = 'test', MAX_RETRY_ATTEMPTS = 2;
+const QUIZ_TEXT = {correct: 'ok', incorrect: 'no', correct_answer: '{answer}',
+    verdict_correct: 'ok', verdict_incorrect: 'no'};
+const fillText = (template, values) => template.replace(/\\{(\\w+)\\}/g, (m, key) => values[key]);
 const sessionStats = {total: 0, correct: 0, incorrect: 0};
 const incorrectQuestions = [];
 const questions = [
