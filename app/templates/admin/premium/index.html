@@ -1,0 +1,129 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header, breadcrumb %}
+
+{% block title %}Премиум{% endblock %}
+
+{% block breadcrumb %}
+{{ breadcrumb([('Главная', url_for('dashboard_admin.dashboard')), ('Премиум', '')]) }}
+{% endblock %}
+
+{% macro bool_field(key, label) %}
+<div class="form-check form-switch mb-2">
+    <input class="form-check-input" type="checkbox" id="{{ key }}" name="{{ key }}" value="1"{{ ' checked' if settings.get(key) == 'true' }}>
+    <label class="form-check-label" for="{{ key }}"><strong>{{ label }}</strong>
+        <br><small class="text-muted">{{ setting_meta.get(key, {}).get('description', '') }}</small></label>
+</div>
+{% endmacro %}
+
+{% macro text_field(key, label, inputmode='text') %}
+<div class="mb-3">
+    <label class="form-label" for="{{ key }}">{{ label }}</label>
+    <input type="text" class="form-control" id="{{ key }}" name="{{ key }}" value="{{ settings.get(key, '') }}" inputmode="{{ inputmode }}"
+           aria-describedby="{{ key }}-help">
+    <div class="form-text" id="{{ key }}-help">{{ setting_meta.get(key, {}).get('description', '') }}</div>
+</div>
+{% endmacro %}
+
+{% block content %}
+{{ page_header('Премиум', 'Платный доступ: что платно, цены, оферта и выдача доступа вручную') }}
+
+{% if settings.premium_enabled != 'true' %}
+<div class="alert alert-info" role="status">Премиум выключен — всё на сайте и в приложении бесплатно. Остальные настройки ниже сохраняются, но не действуют, пока не включён главный выключатель.</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-12 col-xl-7">
+        <form class="card" method="POST" action="{{ url_for('premium_admin.save_settings') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="card-header"><h2 class="h5 mb-0">Настройки</h2></div>
+            <div class="card-body">
+                {{ bool_field('premium_enabled', 'Премиум включён') }}
+                <hr>
+                <h3 class="h6">Что платно</h3>
+                {{ text_field('premium_free_levels', 'Бесплатные уровни курса') }}
+                {{ bool_field('premium_feature_grammar_lab_full', 'Грамматика вне бесплатных уровней — платно') }}
+                {{ text_field('premium_grammar_free_topics_per_day', 'Новых тем грамматики в день без премиума', 'numeric') }}
+                {{ bool_field('premium_feature_srs_unlimited', 'Лимиты повторения слов без премиума') }}
+                <div class="row">
+                    <div class="col-sm-6">{{ text_field('premium_free_srs_new_per_day', 'Новых слов в день', 'numeric') }}</div>
+                    <div class="col-sm-6">{{ text_field('premium_free_srs_reviews_per_day', 'Повторений в день', 'numeric') }}</div>
+                </div>
+                {{ bool_field('premium_feature_certificates', 'Сертификаты — платно') }}
+                {{ bool_field('premium_feature_books', 'Книги — платно') }}
+                <div class="mb-3">
+                    <label class="form-label" for="premium_books_scope">Какие книги платные</label>
+                    <select class="form-select" id="premium_books_scope" name="premium_books_scope" aria-describedby="premium_books_scope-help">
+                        {% for value, label in [('licensed', 'Только лицензионные'), ('all', 'Все книги')] %}
+                        <option value="{{ value }}"{{ ' selected' if settings.premium_books_scope == value }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text" id="premium_books_scope-help">{{ setting_meta.premium_books_scope.description }}</div>
+                </div>
+                <hr>
+                <h3 class="h6">Тарифы и оплата</h3>
+                <div class="row">
+                    {% for plan in plans %}
+                    <div class="col-sm-4">{{ text_field(plan.price_setting_key, 'Цена, ' ~ plan.days ~ ' дн. (₽)', 'numeric') }}</div>
+                    {% endfor %}
+                </div>
+                {{ bool_field('premium_checkout_enabled', 'Кнопка «Купить» активна') }}
+                <div class="mb-3">
+                    <label class="form-label" for="premium_offer_text">Текст публичной оферты (русский)</label>
+                    <textarea class="form-control" id="premium_offer_text" name="premium_offer_text" rows="10" maxlength="60000"
+                              aria-describedby="premium_offer_text-help"
+                              placeholder="ЗАПОЛНИТЬ ВЛАДЕЛЬЦУ: исполнитель (ФИО, статус самозанятого, ИНН), предмет, стоимость и срок доступа, порядок оплаты и чек, возврат, отказ от доступа, контакты.">{{ settings.premium_offer_text }}</textarea>
+                    <div class="form-text" id="premium_offer_text-help">{{ setting_meta.premium_offer_text.description }}
+                        Страница: <a href="{{ url_for('legal.offer') }}" target="_blank" rel="noopener">/legal/offer</a>.</div>
+                </div>
+            </div>
+            <div class="card-footer d-flex gap-2 align-items-center">
+                <button type="submit" class="btn btn-primary">Сохранить</button>
+                <a href="{{ url_for('premium.premium_page') }}" target="_blank" rel="noopener">Открыть /premium</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-12 col-xl-5">
+        <section class="card mb-4" aria-labelledby="premium-find">
+            <div class="card-header"><h2 class="h5 mb-0" id="premium-find">Выдать или отозвать доступ</h2></div>
+            <div class="card-body">
+                <form method="GET" action="{{ url_for('premium_admin.index') }}" class="d-flex gap-2" role="search">
+                    <label class="visually-hidden" for="premium-q">Имя пользователя или email</label>
+                    <input class="form-control" id="premium-q" name="q" value="{{ query }}" placeholder="Имя пользователя или email">
+                    <button class="btn btn-outline-primary" type="submit">Найти</button>
+                </form>
+                {% if query %}
+                <ul class="list-unstyled mt-3 mb-0" data-premium-found>
+                    {% for user in found %}
+                    <li><a href="{{ url_for('premium_admin.user_detail', user_id=user.id) }}">{{ user.username }}</a> <small class="text-muted">{{ user.email }}</small></li>
+                    {% else %}
+                    <li class="text-muted">Никого не нашлось.</li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card" aria-labelledby="premium-active">
+            <div class="card-header"><h2 class="h5 mb-0" id="premium-active">Активный премиум ({{ active|length }})</h2></div>
+            {% if active %}
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle" data-premium-active>
+                    <thead><tr><th scope="col">Ученик</th><th scope="col">До (UTC)</th></tr></thead>
+                    <tbody>
+                    {% for user, until in active %}
+                    <tr>
+                        <td><a href="{{ url_for('premium_admin.user_detail', user_id=user.id) }}">{{ user.username }}</a></td>
+                        <td>{{ until.strftime('%d.%m.%Y %H:%M') if until else '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="card-body text-muted">Ни у кого нет активного премиума.</div>
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}
