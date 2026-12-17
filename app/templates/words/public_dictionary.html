@@ -117,8 +117,8 @@
                         else (url_for('words.public_dictionary', level=selected_level|lower) if selected_level
                         else url_for('words.public_dictionary')) %}
       {% set _pg_filters = [] %}
-      {% if selected_letter and selected_level %}{% set _ = _pg_filters.append('level=' ~ selected_level) %}{% endif %}
-      {% if search %}{% set _ = _pg_filters.append('q=' ~ (search | urlencode)) %}{% endif %}
+      {% if selected_letter and selected_level %}{% set _discard = _pg_filters.append('level=' ~ selected_level) %}{% endif %}
+      {% if search %}{% set _discard = _pg_filters.append('q=' ~ (search | urlencode)) %}{% endif %}
       <nav class="pdict-pagination" aria-label="{{ _("Страницы словаря") }}">
         {% if words_page.has_prev %}
           <a class="pdict-page-link" href="{{ _pg_path }}?{{ (_pg_filters + ['page=' ~ words_page.prev_num]) | join('&') }}">{{ _("Назад") }}</a>

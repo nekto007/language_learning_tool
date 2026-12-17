@@ -250,3 +250,31 @@ def test_database_content_pages_advertise_no_language_alternates(
 @pytest.mark.parametrize('script', ['words/word-check.js', 'grammar/topic-detail.js', 'rehearsal.js'])
 def test_scripts_of_public_pages_hold_no_interface_text(script: str) -> None:
     assert not CYRILLIC.findall((STATIC_JS / script).read_text(encoding='utf-8'))
+
+
+TEMPLATES = Path(__file__).resolve().parents[1] / 'app' / 'templates'
+
+
+@pytest.mark.parametrize('locale', ['ru', *LOCALES])
+def test_paginated_dictionary_search_renders_in_every_locale(client, db_session, locale: str) -> None:
+    token = f'pagecheck{suffix()}'
+    db_session.add_all([
+        CollectionWords(english_word=f'{token} {n}', russian_word=f'{DB_CONTENT}{n}', item_type='word',
+                        level='A1', frequency_rank=1000 + n)
+        for n in range(50)
+    ])
+    db_session.commit()
+    for path in (f'/dictionary?q={token}', f'/dictionary?q={token}&page=2',
+                 f'/dictionary/letter/p?level=a1&q={token}'):
+        response = fetch(client, path, locale)
+        assert response.status_code == 200, (path, locale)
+
+
+def test_templates_never_assign_to_the_gettext_underscore() -> None:
+    offenders = [
+        f'{path.relative_to(TEMPLATES)}:{number}'
+        for path in TEMPLATES.rglob('*.html')
+        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1)
+        if re.search(r'\{%-?\s*set\s+_\s*=', line)
+    ]
+    assert not offenders, offenders

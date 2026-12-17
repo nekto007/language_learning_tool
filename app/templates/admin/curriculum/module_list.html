@@ -186,9 +186,9 @@
             {% set level_stats = {} %}
             {% for module in modules %}
                 {% if module.level.code not in level_stats %}
-                    {% set _ = level_stats.update({module.level.code: {'name': module.level.name, 'count': 0, 'lessons': 0}}) %}
+                    {% set _discard = level_stats.update({module.level.code: {'name': module.level.name, 'count': 0, 'lessons': 0}}) %}
                 {% endif %}
-                {% set _ = level_stats[module.level.code].update({
+                {% set _discard = level_stats[module.level.code].update({
                     'count': level_stats[module.level.code]['count'] + 1,
                     'lessons': level_stats[module.level.code]['lessons'] + module.lesson_count
                 }) %}

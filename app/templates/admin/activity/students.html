@@ -38,8 +38,8 @@
   </tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-5">Нет учеников по выбранным условиям.</td></tr>{% endfor %}</tbody>
 </table></div>
 {% if result.pages > 1 %}<div class="card-footer d-flex justify-content-between align-items-center">
-  {% set prev_args = request.args.to_dict() %}{% set _ = prev_args.update({'page': result.page - 1}) %}
-  {% set next_args = request.args.to_dict() %}{% set _ = next_args.update({'page': result.page + 1}) %}
+  {% set prev_args = request.args.to_dict() %}{% set _discard = prev_args.update({'page': result.page - 1}) %}
+  {% set next_args = request.args.to_dict() %}{% set _discard = next_args.update({'page': result.page + 1}) %}
   <div>{% if result.page > 1 %}<a class="btn btn-outline-secondary" href="{{ url_for('activity_admin.activity_students', **prev_args) }}">Назад</a>{% endif %}</div>
   <span>Страница {{ result.page }} из {{ result.pages }}</span>
   <div>{% if result.page < result.pages %}<a class="btn btn-outline-secondary" href="{{ url_for('activity_admin.activity_students', **next_args) }}">Далее</a>{% endif %}</div>

@@ -10,7 +10,7 @@
   {% set outdated_rows = [] %}
   {% for module in modules %}{% for locale in locales %}
     {% set count = outdated_counts.get((module.id, locale.code), 0) %}
-    {% if count %}{% set _ = outdated_rows.append((module, locale, count)) %}{% endif %}
+    {% if count %}{% set _discard = outdated_rows.append((module, locale, count)) %}{% endif %}
   {% endfor %}{% endfor %}
   {% if outdated_rows %}
     <p>Исходник этих уроков исправлен после публикации перевода. Ученики видят прежний перевод,
