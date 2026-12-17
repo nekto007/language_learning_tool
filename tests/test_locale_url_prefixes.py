@@ -142,8 +142,28 @@ def test_language_switcher_links_to_prefixed_urls(client, db_session) -> None:
     assert {tag: link.path for tag, link in links.items()} == {
         'ru': '/login', **{tag: f'/{prefix}/login' for prefix, tag in PREFIXES.items()},
     }
+    # Russian lives at the root, so the explicit switch to it carries ?lang=ru to be remembered.
+    assert parse_qs(links.pop('ru').query) == {'next': ['/learn/'], 'lang': ['ru']}
     assert all(parse_qs(link.query) == {'next': ['/learn/']} for link in links.values())
     assert document.select_one('[data-web-language-switch] [aria-current=true]')['hreflang'] == 'es-ES'
+
+
+def test_switching_to_russian_is_remembered_for_registration(client, db_session, monkeypatch) -> None:
+    from app.curriculum.models import ExplanationLocale
+
+    db_session.add(ExplanationLocale(code='fr-FR', name='Français', enabled=True))
+    db_session.flush()
+    monkeypatch.setattr('app.curriculum.explanation_settings.starter_readiness', lambda code: (24, True))
+    guest = client.application.test_client()
+    french = page(get(guest, '/fr/register'))
+    assert french.select_one('[name=explanation_locale] [selected]')['value'] == 'fr-FR'
+    switch = french.select_one('[data-web-language-switch] a[hreflang=ru]')['href']
+    redirected = get(guest, switch)
+    assert redirected.status_code == 301 and urlsplit(redirected.location).path == '/register'
+    russian = page(get(guest, '/register'))
+    assert russian.html['lang'] == 'ru'
+    selected = russian.select_one('[name=explanation_locale] [selected]')
+    assert (selected['value'] if selected else 'ru') == 'ru'
 
 
 def test_links_inside_a_prefixed_page_stay_in_its_language(client, db_session) -> None:
