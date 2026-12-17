@@ -56,6 +56,11 @@ def submit_once(service: "GrammarLabService", user_id: int, exercise_id: int, da
         return _replay(attempt, digest, exercise, answer, revision, revision_current)
     if not revision_current:
         raise NativeLessonError('lesson_changed', 409)
+    # Before the claim: the claimed attempt would itself make the topic «started».
+    from app.premium.gates import premium_required_for
+
+    if premium_required_for(user_id, 'grammar_lab_full', topic=exercise.topic_id):
+        raise NativeLessonError('premium_required', 403)
 
     insert = {'postgresql': pg_insert, 'sqlite': sqlite_insert}[db.session.get_bind().dialect.name]
     claim = db.session.execute(insert(GrammarAttempt).values(

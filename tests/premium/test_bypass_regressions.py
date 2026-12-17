@@ -1,0 +1,144 @@
+"""Paths that used to reach paid grammar and word limits around the gates (review of PR #179)."""
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from app.grammar_lab.models import GrammarAttempt, GrammarExercise, GrammarTopic
+from app.premium.gates import premium_required_for
+from app.srs.constants import CardState
+from app.study.models import UserCardDirection
+from app.utils.db import db
+from tests.premium.conftest import configure_premium, login
+
+GRAMMAR_ON = dict(enabled='true', free_levels='A0,A1', feature_grammar_lab_full='true',
+                  grammar_free_topics_per_day='1')
+
+
+@pytest.fixture
+def lab(db_session):
+    """One free topic and two paid (B1) topics with two exercises each."""
+    topics = []
+    for index, level in enumerate(('A1', 'B1', 'B1')):
+        topic = GrammarTopic(slug=f'bypass-topic-{index}', title=f'Topic {index}', title_ru='Тема',
+                             level=level, order=950 + index, content={})
+        db_session.add(topic)
+        db_session.flush()
+        for order in (1, 2):
+            db_session.add(GrammarExercise(topic_id=topic.id, exercise_type='fill_blank', order=order, difficulty=1,
+                                           content={'question': 'I ___ here.', 'correct_answer': 'am'}))
+        topics.append(topic)
+    db_session.flush()
+    return topics
+
+
+def _attempt(user, topic):
+    exercise = GrammarExercise.query.filter_by(topic_id=topic.id).first()
+    db.session.add(GrammarAttempt(user_id=user.id, exercise_id=exercise.id, is_correct=True, user_answer='am',
+                                  created_at=datetime.now(UTC).replace(tzinfo=None)))
+    db.session.flush()
+
+
+def _topics_in(payload) -> set[int]:
+    return {item['topic_id'] for item in payload['exercises']}
+
+
+# 1. Mixed practice must not sample unstarted paid topics.
+
+
+def test_mixed_session_api_skips_new_exercises_of_unstarted_paid_topics(app, client, db_session, learner, lab):
+    free, started, unstarted = lab
+    _attempt(learner, started)
+    configure_premium(db_session, **GRAMMAR_ON)
+    login(app, client, learner)
+    response = client.post('/grammar-lab/api/practice/session',
+                           json={'topic_ids': [topic.id for topic in lab], 'count': 10})
+    assert response.status_code == 200
+    topics = _topics_in(response.get_json())
+    assert unstarted.id not in topics
+    assert {free.id, started.id} <= topics
+    # The bypass was permanent: a sampled exercise made the topic «started».
+    with app.test_request_context():
+        assert premium_required_for(learner, 'grammar_lab_full', topic=unstarted) is True
+
+
+def test_mixed_practice_page_skips_unstarted_paid_topics(app, client, db_session, learner, lab):
+    configure_premium(db_session, **{**GRAMMAR_ON, 'grammar_free_topics_per_day': '0'})
+    login(app, client, learner)
+    page = client.get('/grammar-lab/practice')
+    assert page.status_code == 200
+    for topic in lab[1:]:
+        assert f'"topic_id": {topic.id}' not in page.get_data(as_text=True)
+
+
+def test_mixed_session_is_unchanged_while_premium_is_off(app, client, db_session, learner, lab):
+    login(app, client, learner)
+    response = client.post('/grammar-lab/api/practice/session',
+                           json={'topic_ids': [topic.id for topic in lab], 'count': 10})
+    assert _topics_in(response.get_json()) == {topic.id for topic in lab}
+
+
+def test_first_answer_past_the_allowance_is_refused(app, client, db_session, learner, lab):
+    _, first_paid, second_paid = lab
+    configure_premium(db_session, **GRAMMAR_ON)
+    login(app, client, learner)
+    _attempt(learner, first_paid)  # the one paid topic allowed today
+    exercise = GrammarExercise.query.filter_by(topic_id=second_paid.id).first()
+    response = client.post(f'/grammar-lab/api/exercise/{exercise.id}/submit', json={'answer': 'am'})
+    assert response.status_code == 403
+    assert response.get_json()['error'] == 'premium_required'
+    assert GrammarAttempt.query.filter_by(user_id=learner.id, exercise_id=exercise.id).count() == 0
+
+
+# 3. The daily counter uses the same free-course exemption as the decision.
+
+
+def test_topic_taught_by_a_free_course_lesson_does_not_use_the_allowance(app, db_session, learner, lab, spine):
+    _, course_topic, other_paid = lab
+    spine[0].lessons[0].grammar_topic_id = course_topic.id  # an A1 course lesson teaches this B1 topic
+    db_session.flush()
+    configure_premium(db_session, **GRAMMAR_ON)
+    _attempt(learner, course_topic)
+    with app.test_request_context():
+        assert premium_required_for(learner, 'grammar_lab_full', topic=course_topic) is False
+        assert premium_required_for(learner, 'grammar_lab_full', topic=other_paid) is False
+
+
+# 2. Premium word limits hold through extra study.
+
+
+@pytest.fixture
+def cards(db_session, test_user, user_card_directions):
+    """test_user has NEW cards; one more card was first studied today."""
+    now = datetime.now(UTC).replace(tzinfo=None)
+    seen = next(row for row in user_card_directions if row.state == CardState.REVIEW.value)
+    seen.first_reviewed = now
+    seen.last_reviewed = now
+    for row in user_card_directions:  # no reviews due: the queue can only serve NEW cards
+        row.next_review = now - timedelta(hours=1) if row.state == CardState.NEW.value else now + timedelta(days=30)
+    db_session.commit()
+    return [row for row in user_card_directions if row.state == CardState.NEW.value]
+
+
+def test_extra_study_serves_no_new_cards_past_the_premium_limit(authenticated_client, db_session, cards):
+    configure_premium(db_session, enabled='true', feature_srs_unlimited='true', free_srs_new_per_day='1')
+    response = authenticated_client.get('/study/api/get-study-items?source=auto&extra_study=true')
+    assert response.status_code == 200
+    assert not [item for item in response.get_json().get('items', []) if item.get('is_new')]
+
+
+def test_extra_study_grade_of_a_new_card_is_refused_past_the_premium_limit(authenticated_client, db_session,
+                                                                            cards):
+    configure_premium(db_session, enabled='true', feature_srs_unlimited='true', free_srs_new_per_day='1')
+    card = cards[0]
+    response = authenticated_client.post('/study/api/update-study-item?extra_study=true', json={
+        'word_id': card.user_word.word_id, 'direction': card.direction, 'quality': 3, 'extra_study': True,
+    })
+    assert response.status_code == 403
+    assert response.get_json()['error'] == 'premium_required'
+    assert db.session.get(UserCardDirection, card.id).first_reviewed is None
+
+
+def test_extra_study_keeps_new_cards_while_premium_is_off(authenticated_client, db_session, cards):
+    response = authenticated_client.get('/study/api/get-study-items?source=auto&extra_study=true')
+    assert [item for item in response.get_json().get('items', []) if item.get('is_new')]
+

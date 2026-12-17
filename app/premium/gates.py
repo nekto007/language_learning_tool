@@ -144,26 +144,34 @@ def _level_code(value: Any) -> str | None:
     return code.upper() if isinstance(code, str) and code else None
 
 
-def _topic_needs_premium(user_id: int, topic: Any) -> bool:
-    """Grammar lab rule for a free user (premium state not checked here)."""
-    from app.grammar_lab.models import GrammarAttempt, GrammarExercise, GrammarTopic
+def _free_grammar_topic_clause() -> Any:
+    """SQL predicate on ``GrammarTopic``: free for everyone under the current settings.
 
-    if isinstance(topic, int):
-        topic = db.session.get(GrammarTopic, topic)
-    if topic is None:
-        return False
-    if _level_code(getattr(topic, 'level', None)) in free_levels():
-        return False
-    # Grammar of a free course level stays free wherever it is practised: the
-    # plan's pre-final-test review links the module's topic, and a required
-    # item must never end on a paywall.
+    A topic is free when its own level is free, or when a course lesson of a
+    free level teaches it — the plan's pre-final-test review links that topic,
+    and a required item must never end on a paywall. The per-topic decision
+    and the daily counter both use this one predicate.
+    """
     from app.curriculum.models import CEFRLevel, Lessons, Module
+    from app.grammar_lab.models import GrammarTopic
 
-    if free_levels() and db.session.query(Lessons.id).join(Module, Module.id == Lessons.module_id).join(
-        CEFRLevel, CEFRLevel.id == Module.level_id,
-    ).filter(Lessons.grammar_topic_id == topic.id, CEFRLevel.code.in_(sorted(free_levels()))).first() is not None:
-        return False
-    first_attempts = (
+    codes = sorted(free_levels())
+    if not codes:
+        return db.false()
+    taught_free = (
+        db.session.query(Lessons.grammar_topic_id)
+        .join(Module, Module.id == Lessons.module_id)
+        .join(CEFRLevel, CEFRLevel.id == Module.level_id)
+        .filter(Lessons.grammar_topic_id.isnot(None), CEFRLevel.code.in_(codes))
+    )
+    return db.or_(db.func.upper(db.func.coalesce(GrammarTopic.level, '')).in_(codes),
+                  GrammarTopic.id.in_(taught_free))
+
+
+def _first_attempts_subquery(user_id: int) -> Any:
+    from app.grammar_lab.models import GrammarAttempt, GrammarExercise
+
+    return (
         db.session.query(GrammarExercise.topic_id.label('topic_id'),
                          db.func.min(GrammarAttempt.created_at).label('first_at'))
         .join(GrammarExercise, GrammarExercise.id == GrammarAttempt.exercise_id)
@@ -171,26 +179,70 @@ def _topic_needs_premium(user_id: int, topic: Any) -> bool:
         .group_by(GrammarExercise.topic_id)
         .subquery()
     )
-    practised = db.session.query(first_attempts.c.topic_id).filter(
-        first_attempts.c.topic_id == topic.id).first()
-    if practised is not None:
-        return False  # a review of a topic already started is always free
-    limit = grammar_free_topics_per_day()
-    if limit <= 0:
-        return True
+
+
+def _unstarted_paid_topic_ids(user_id: int, topic_ids: Any) -> set[int]:
+    """Of ``topic_ids``, the paid topics this learner has never practised."""
+    from app.grammar_lab.models import GrammarTopic
+
+    ids = {int(topic_id) for topic_id in topic_ids if topic_id is not None}
+    if not ids:
+        return set()
+    first_attempts = _first_attempts_subquery(user_id)
+    started = db.session.query(first_attempts.c.topic_id)
+    rows = (db.session.query(GrammarTopic.id)
+            .filter(GrammarTopic.id.in_(ids), ~_free_grammar_topic_clause(), ~GrammarTopic.id.in_(started))
+            .all())
+    return {topic_id for topic_id, in rows}
+
+
+def _paid_topics_started_today(user_id: int) -> int:
+    from app.grammar_lab.models import GrammarTopic
     from app.utils.time_utils import get_user_local_day_bounds
 
     day_start, _ = get_user_local_day_bounds(user_id, db)
-    free_levels_now = free_levels()
-    started_today = (
+    first_attempts = _first_attempts_subquery(user_id)
+    return (
         db.session.query(db.func.count())
         .select_from(first_attempts)
         .join(GrammarTopic, GrammarTopic.id == first_attempts.c.topic_id)
-        .filter(first_attempts.c.first_at >= day_start)
-        .filter(~db.func.upper(db.func.coalesce(GrammarTopic.level, '')).in_(free_levels_now or ['']))
+        .filter(first_attempts.c.first_at >= day_start, ~_free_grammar_topic_clause())
         .scalar()
     ) or 0
-    return started_today >= limit
+
+
+def _topic_needs_premium(user_id: int, topic: Any) -> bool:
+    """Grammar lab rule for a free user (premium state not checked here).
+
+    Free and already-started topics pass; a new paid topic passes while fewer
+    than ``premium_grammar_free_topics_per_day`` paid topics were started today.
+    """
+    topic_id = getattr(topic, 'id', topic)
+    if topic_id is None or not _unstarted_paid_topic_ids(user_id, [topic_id]):
+        return False
+    limit = grammar_free_topics_per_day()
+    return limit <= 0 or _paid_topics_started_today(user_id) >= limit
+
+
+def grammar_new_topics_locked_for_mixed(user: Any, topic_ids: Any) -> set[int]:
+    """Topics whose NEW exercises a mixed (multi-topic) session must not sample.
+
+    A mixed session would start several unstarted paid topics at once and the
+    first answer would turn each into a free «review». New paid topics are
+    started only through topic practice, where the daily allowance applies.
+    Reviews of started topics are never filtered.
+    """
+    if not feature_is_premium('grammar_lab_full'):
+        return set()
+    user_id, is_admin = _resolve_user(user)
+    if user_id is None or is_admin:
+        return set()
+    locked = _unstarted_paid_topic_ids(user_id, topic_ids)
+    if not locked:
+        return set()
+    from app.premium.service import has_premium
+
+    return set() if has_premium(user_id) else locked
 
 
 def premium_required_for(user: Any, feature: str, **ctx: Any) -> bool:
@@ -269,3 +321,20 @@ def premium_message(feature: str) -> str:
 def premium_error_payload(feature: str) -> dict[str, Any]:
     return {'success': False, 'error': 'premium_required', 'feature': feature,
             'message': premium_message(feature), 'status': 403}
+
+
+def srs_premium_room(user_id: int | None) -> tuple[int | None, int | None]:
+    """What a free learner may still study today under the premium word limits.
+
+    ``(new_left, reviews_left)``; None means «no premium limit». Counted over
+    all of today's cards, so personal-limit bypasses (extra study, deck
+    limits) cannot reach past it. Course card lessons do not consult it.
+    """
+    new_cap, review_cap = srs_free_caps(user_id)
+    if new_cap is None and review_cap is None:
+        return None, None
+    from app.srs.counting import count_new_cards_today, count_reviews_today
+
+    new_left = max(0, new_cap - count_new_cards_today(user_id, db)) if new_cap is not None else None
+    reviews_left = max(0, review_cap - count_reviews_today(user_id, db)) if review_cap is not None else None
+    return new_left, reviews_left

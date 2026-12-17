@@ -379,6 +379,9 @@ def api_submit_answer(exercise_id: int) -> Response | tuple[Response, int]:
     if (exercise.content or {}).get('guided_retired'):
         return jsonify({'error': 'Упражнение обновлено. Открой актуальную практику.',
                         'code': 'lesson_changed'}), 409
+    from app.premium.gates import require_premium
+
+    require_premium(current_user, 'grammar_lab_full', topic=exercise.topic_id)
 
     answer = data['answer']
     # Capture the revision on the ORM instance used by the grader, before its
