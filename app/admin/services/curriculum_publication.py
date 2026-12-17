@@ -162,14 +162,24 @@ def v1_learners_count() -> int:
     return User.query.filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True)).count()
 
 
-def unfinished_v1_learners(level_id) -> list[User]:
-    """v1 learners who still need this level's v1 (D40): not finished and not placed past it."""
-    from app.curriculum.learner_version import LEARNER_V1
-    from app.curriculum.progression import user_course_floor
+def unfinished_v1_learners(level_id, *, switches=None) -> list[User]:
+    """v1 learners who still need this level's v1 (D40): not finished and not placed past it.
+
+    Read-only and set-based: an admin page renders it on GET. A learner the
+    D42 rule restarts on v2 at their next visit (:func:`inactive_switches`)
+    no longer needs v1 and is left out; nobody is switched here. ``switches``
+    takes an already computed ``inactive_switches(db.session)``.
+    """
+    from sqlalchemy.orm import joinedload
+
+    from app.curriculum.learner_version import LEARNER_V1, inactive_switches
+    from app.curriculum.progression import learner_version_of, placement_floors
 
     # Only published v1 counts: archived v1 modules are not something to finish.
-    legacy = Module.query.filter_by(level_id=level_id, curriculum_version=1).filter(Module.is_published).all()
-    lesson_ids = [lesson.id for module in legacy for lesson in module.lessons]
+    legacy = (Module.query.options(joinedload(Module.level))
+              .filter_by(level_id=level_id, curriculum_version=1).filter(Module.is_published).all())
+    lesson_ids = [lesson_id for (lesson_id,) in db.session.query(Lessons.id).filter(
+        Lessons.module_id.in_([module.id for module in legacy] or [-1]))]
     if not lesson_ids:
         return []
     done = dict(
@@ -177,19 +187,17 @@ def unfinished_v1_learners(level_id) -> list[User]:
         .filter(LessonProgress.lesson_id.in_(lesson_ids), LessonProgress.status == 'completed')
         .group_by(LessonProgress.user_id)
     )
-    learners = []
-    from app.curriculum.progression import learner_version_of
-
-    for user in User.query.filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True)).order_by(User.id):
-        if learner_version_of(user) != LEARNER_V1:
-            continue
-        if done.get(user.id, 0) >= len(lesson_ids):
-            continue
-        floor = user_course_floor(user.id, db)
-        if all(floor.below_floor(module) for module in legacy):
-            continue
-        learners.append(user)
-    return learners
+    candidates = [
+        user for user in
+        User.query.filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True)).order_by(User.id)
+        if learner_version_of(user) == LEARNER_V1 and done.get(user.id, 0) < len(lesson_ids)
+    ]
+    if switches is None:
+        switches = inactive_switches(db.session)
+    restarting = {switch.user_id for switch in switches}
+    candidates = [user for user in candidates if user.id not in restarting]
+    floors = placement_floors(candidates, db)
+    return [user for user in candidates if not all(floors[user.id].below_floor(module) for module in legacy)]
 
 
 def unpublish_level_v1(level_id):
@@ -200,13 +208,51 @@ def unpublish_level_v1(level_id):
         raise PublicationError('v1 этого уровня уже снят с публикации.')
     if not any(module.curriculum_version == 2 and module.is_published for module in modules):
         raise PublicationError('Сначала опубликуйте v2 этого уровня.')
+    switched = apply_before_v1_change('retirement')
     if learners := unfinished_v1_learners(level_id):
         names = ', '.join(user.username for user in learners[:20])
         more = f' и ещё {len(learners) - 20}' if len(learners) > 20 else ''
         raise PublicationError(
             f'v1 {level.code} ещё нужен ученикам v1 ({len(learners)}): {names}{more}.'
         )
-    return _apply_publication(level, modules, [m for m in modules if m.curriculum_version == 2 and m.is_published])
+    publication = _apply_publication(level, modules, [m for m in modules if m.curriculum_version == 2 and m.is_published])
+    publication['inactive_switched'] = switched
+    return publication
+
+
+def apply_before_v1_change(source: str) -> int:
+    """Persist what the «v1 нужен ученикам» check simulates, before published v1 goes away. Flush only.
+
+    :func:`unfinished_v1_learners` is read-only: it reads each learner's
+    floor as if a due placement were applied (``placement_floors``) and
+    leaves out learners D42 restarts (``inactive_switches``). A POST that
+    removes published v1 (retirement, module delete) calls this first, in its
+    own transaction, so the state that made the removal safe is stored, not
+    only simulated:
+
+    1. due placements (``activate_pending``, the same function the
+       simulation runs in a rolled-back savepoint) for every v1 learner;
+    2. D42 for every qualifying v1 learner. A learner's destination
+       (``current_v1_level``) is read from the published levels, so it
+       must be fixed before they change: switching only learners headed
+       for this level is not enough. Each of them would be switched on
+       their next visit anyway.
+
+    Returns the number of D42 switches. A GET never calls this.
+    """
+    from app.curriculum.learner_version import LEARNER_V1, switch_inactive_learners
+    from app.curriculum.progression import has_pending_placement
+    from app.onboarding.placement_engine import activate_pending
+    from app.utils.request_cache import clear_request_cache
+
+    for user in (User.query.filter(User.curriculum_version == LEARNER_V1, User.is_admin.is_not(True),
+                                   User.placement_pending_level.is_not(None))
+                 .order_by(User.id)):
+        if has_pending_placement(user):
+            activate_pending(user)
+    db.session.flush()
+    clear_request_cache()
+    return len(switch_inactive_learners(db.session, source=source))
 
 
 def publish_v2_module(module_id):

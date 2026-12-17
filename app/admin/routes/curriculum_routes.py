@@ -523,46 +523,48 @@ def transfer_pin_apply():
 
 
 def _side_by_side(level):
-    """Publication facts for a level that keeps v1 for v1 learners (D40)."""
+    """Publication facts for a level that keeps v1 for v1 learners (D40).
+
+    Read-only and set-based: a GET never switches a learner (D42 is only
+    counted here) and costs the same number of queries for any number of
+    v1 learners.
+    """
     from app.admin.services.curriculum_publication import (
         has_legacy_modules, unfinished_v1_learners, v1_learners_count,
     )
+    from app.curriculum.learner_version import idle_v1_learners, inactive_days, inactive_switches
 
     if not has_legacy_modules(level.id):
         return None
     published = {version for (version,) in db.session.query(Module.curriculum_version)
                  .filter(Module.level_id == level.id, Module.is_published).distinct()}
-    from app.curriculum.learner_version import inactive_days, inactive_switch
-    from app.auth.models import User
-
-    idle = 0
+    switches = []
     if 2 not in published:
         # Preview: who would restart on v2 if it were published now (D42). The
         # entry module does not exist yet, so count learners idle on this level.
-        from app.curriculum.learner_version import current_v1_level, last_course_activity, naive_utc
-        from datetime import UTC, datetime, timedelta
-        border = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=inactive_days(db.session))
-        for user in User.query.filter(User.curriculum_version == 1, User.is_admin.is_not(True)):
-            if user.curriculum_assignment_reason in ('admin', 'inactive_v1'):
-                continue
-            last = last_course_activity(user.id, db.session)
-            if last is not None and naive_utc(last) <= border:
-                current = current_v1_level(user.id, db.session)
-                idle += current is not None and current.id == level.id
+        idle = sum(row.level is not None and row.level.id == level.id for row in idle_v1_learners(db.session))
     else:
-        idle = sum(inactive_switch(user, db.session, level_id=level.id) is not None
-                   for user in User.query.filter(User.curriculum_version == 1, User.is_admin.is_not(True)))
+        switches = inactive_switches(db.session)
+        idle = sum(switch.level == level.code for switch in switches)  # codes are unique
     return {
         'v1_published': 1 in published, 'v2_published': 2 in published,
         'v1_learners': v1_learners_count(),
         'idle_days': inactive_days(db.session), 'idle_switch': idle,
-        'unfinished': unfinished_v1_learners(level.id) if 1 in published and 2 in published else [],
+        'unfinished': (unfinished_v1_learners(level.id, switches=switches)
+                       if 1 in published and 2 in published else []),
+        'entries': (Module.query.filter_by(level_id=level.id, curriculum_version=2)
+                    .order_by(Module.number, Module.id).all() if 2 not in published else []),
     }
 
 
 def _render_transfer_preview(level, *, errors=(), overrides=None):
+    # D40: a level with v1 is published next to it; the transfer preview (per-learner
+    # entry points, pins) does not apply there and is not built.
+    if side_by_side := _side_by_side(level):
+        return render_template('admin/curriculum/transfer_preview.html', level=level, errors=errors,
+                               side_by_side=side_by_side)
     return render_template('admin/curriculum/transfer_preview.html', level=level, preview=preview_level_transfer(level),
-                           errors=errors, overrides=overrides or {}, side_by_side=_side_by_side(level))
+                           errors=errors, overrides=overrides or {}, side_by_side=None)
 
 
 def _publish_side_by_side(level):
@@ -647,7 +649,7 @@ def level_unpublish_v1(level_id):
     if request.form.get('confirm') != 'yes':
         return _render_transfer_preview(level, errors=['Подтвердите снятие v1 с публикации.']), 400
     try:
-        retire_level_v1(level_id, current_user.id)
+        publication = retire_level_v1(level_id, current_user.id)
         db.session.commit()
     except PublicationError as error:
         db.session.rollback()
@@ -661,7 +663,8 @@ def level_unpublish_v1(level_id):
         logger.exception('Could not unpublish v1 of level %s', level_id)
         return _render_transfer_error(level, ['Не удалось снять v1 с публикации.'], 500)
     CurriculumCacheService.invalidate_course_cache()
-    flash(f'v1 {level.code} снят с публикации.', 'success')
+    flash(f'v1 {level.code} снят с публикации. Перешли на v2 после долгого перерыва (D42): '
+          f'{publication["inactive_switched"]}.', 'success')
     return redirect(url_for('.transfer_preview', level_id=level_id))
 
 
