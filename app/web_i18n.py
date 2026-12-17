@@ -21,6 +21,11 @@ WEB_LANGUAGES = {
 
 
 def language_switch_url(locale: str) -> str:
+    from app.utils.locale_urls import is_prefixable_page, localized_url
+
+    if is_prefixable_page():
+        # Translated public pages carry the language in the path, not in ?lang=.
+        return localized_url(locale)
     endpoint = request.endpoint or 'landing.index'
     path = url_for(endpoint, **(request.view_args or {}))
     query = [(key, value) for key, value in request.args.items(multi=True) if key != 'lang']

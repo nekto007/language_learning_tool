@@ -30,7 +30,18 @@ def browser_language() -> str | None:
 def get_locale() -> str | None:
     if not has_request_context():
         return None
-    if getattr(current_user, 'is_authenticated', False):
+    from app.utils.locale_urls import is_prefixable_page, url_locale
+
+    authenticated = getattr(current_user, 'is_authenticated', False)
+    # On translated public pages the URL decides: /en/login is English for everyone,
+    # /login is Russian for every anonymous visitor (no Accept-Language or session switching).
+    if locale := url_locale():
+        if not authenticated:
+            session['lang'] = next(code for code, catalog in CATALOGS.items() if catalog == locale)
+        return locale
+    if is_prefixable_page() and not authenticated:
+        return 'ru'
+    if authenticated:
         code = getattr(current_user, 'explanation_locale', None)
         return CATALOGS.get(code, 'ru') if isinstance(code, str) else 'ru'
 

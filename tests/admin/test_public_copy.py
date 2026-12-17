@@ -161,7 +161,11 @@ def test_default_home_keeps_published_russian_copy_with_production_babel_default
     assert register.status_code == 200
     assert _page(register).html['lang'] == 'ru'
     with app.app_context():
-        english = _page(guest.get('/', headers={**headers, 'Accept-Language': 'en'}))
+        root = _page(guest.get('/', headers={**headers, 'Accept-Language': 'en'}))
+    assert root.html['lang'] == 'ru'
+    assert root.select_one('[data-language-banner] a')['href'] == '/en/'
+    with app.app_context():
+        english = _page(guest.get('/en/', headers={**headers, 'Accept-Language': 'en'}))
     assert english.html['lang'] == 'en'
     assert headline not in english.h1.get_text()
     assert explanation not in str(english)
@@ -207,7 +211,7 @@ def test_published_legal_body_updates_in_every_interface_language(
 
     def public(language: str) -> BeautifulSoup:
         with app.app_context():
-            return _as_guest(guest, f'{url}?lang={language}')
+            return _as_guest(guest, url if language == 'ru' else f'/{language}{url}')
 
     before = {language: public(language) for language in ('ru', 'fr', 'en')}
     editor = f'{PAGES}/{page}'

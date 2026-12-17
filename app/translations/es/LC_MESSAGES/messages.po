@@ -13108,3 +13108,11 @@ msgstr "Aprendido"
 #: app/templates/words/_status_badge.html:5
 msgid "Не добавлено"
 msgstr "No añadido"
+
+#: app/utils/locale_urls.py
+msgid "Эта страница есть на вашем языке"
+msgstr "Esta página está disponible en español"
+
+#: app/utils/locale_urls.py
+msgid "Скрыть подсказку о языке"
+msgstr "Ocultar la sugerencia de idioma"

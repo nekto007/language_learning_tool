@@ -93,7 +93,8 @@ def test_localized_preview_signup_describes_both_starting_levels(
     db_session.flush()
     monkeypatch.setattr('app.curriculum.explanation_settings.starter_readiness', lambda code: (24, True))
     with client.application.app_context():
-        landing = client.get('/?lang=fr')
+        landing = client.get('/?lang=fr', follow_redirects=True)
+    assert landing.request.path == '/fr/'
     preview = BeautifulSoup(landing.data, 'html.parser').select_one('#landing-preview')
     link = preview.select_one('#preview-register')
     assert link.get_text(strip=True) == 'Commencer à apprendre'
