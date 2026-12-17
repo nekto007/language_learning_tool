@@ -948,3 +948,9 @@ msgstr "Responde al vendedor en inglés"
 #: app/templates/rehearsal/clothing.html:86
 msgid "Локальная озвучка недоступна. Прочитайте реплику продавца."
 msgstr "La voz local no está disponible. Lee la frase del vendedor."
+
+msgid "Я принимаю условия %(offer_link)sпубличной оферты%(link_end)s. Доступ действует выбранный срок и не продлевается автоматически."
+msgstr "Acepto las condiciones de la %(offer_link)soferta pública%(link_end)s. El acceso dura el período elegido y no se renueva automáticamente."
+
+msgid "Доступ покупается на срок и не продлевается автоматически. Новая покупка продлевает уже оплаченный срок."
+msgstr "El acceso se compra por un período fijo y no se renueva automáticamente. Una nueva compra extiende el período ya pagado."

@@ -13042,3 +13042,138 @@ msgstr "Learned"
 #: app/templates/words/_status_badge.html:5
 msgid "Не добавлено"
 msgstr "Not added"
+
+msgid "Этот материал недоступен для вашего аккаунта."
+msgstr "This material is not available for your account."
+
+msgid "Доступ на 30 дней"
+msgstr "30-day access"
+
+msgid "Доступ на 90 дней"
+msgstr "90-day access"
+
+msgid "Доступ на 365 дней"
+msgstr "365-day access"
+
+msgid "Все уровни курса"
+msgstr "All course levels"
+
+msgid "Уроки уровней %(levels)s."
+msgstr "Lessons of levels %(levels)s."
+
+msgid "Грамматическая лаборатория без ограничений"
+msgstr "Unlimited grammar lab"
+
+msgid "Новые темы уровней %(levels)s без дневного лимита."
+msgstr "New topics of levels %(levels)s with no daily limit."
+
+msgid "Повторение слов без дневных лимитов"
+msgstr "Word review with no daily limits"
+
+msgid "Столько новых слов и повторений в день, сколько вы выберете в настройках."
+msgstr "As many new words and reviews a day as you choose in the settings."
+
+msgid "Сертификаты уровней"
+msgstr "Level certificates"
+
+msgid "Сертификат о прохождении уровня с публичной ссылкой."
+msgstr "A certificate for each completed level, with a public link."
+
+msgid "Книги из библиотеки"
+msgstr "Library books"
+
+msgid "Чтение всех книг библиотеки."
+msgstr "Reading every book in the library."
+
+msgid "Чтение лицензионных книг. Книги из общественного достояния остаются бесплатными."
+msgstr "Reading licensed books. Public-domain books stay free."
+
+msgid "Этот тариф недоступен."
+msgstr "This plan is not available."
+
+msgid "Оплата скоро появится."
+msgstr "Payment is coming soon."
+
+msgid "Чтобы продолжить, примите условия оферты."
+msgstr "To continue, accept the terms of the offer."
+
+msgid "Премиум"
+msgstr "Premium"
+
+msgid "Премиум активен до %(date)s."
+msgstr "Premium is active until %(date)s."
+
+msgid "Премиум не активен."
+msgstr "Premium is not active."
+
+msgid "Подробнее о премиуме"
+msgstr "About Premium"
+
+msgid "Публичная оферта | LLT English"
+msgstr "Public offer | LLT English"
+
+msgid "Условия покупки премиум-доступа LLT English."
+msgstr "Terms for buying LLT English Premium access."
+
+msgid "Публичная оферта"
+msgstr "Public offer"
+
+msgid "Текст оферты ещё не опубликован. До его публикации покупка премиума недоступна."
+msgstr "The offer text has not been published yet. Premium cannot be bought until it is."
+
+msgid "Оферта опубликована на русском языке, и юридическую силу имеет русский текст."
+msgstr "The offer is published in Russian, and the Russian text is the legally binding one."
+
+msgid "О премиуме"
+msgstr "About Premium"
+
+msgid "Уровень %(level)s открывается с премиумом"
+msgstr "Level %(level)s opens with Premium"
+
+msgid "Премиум | LLT English"
+msgstr "Premium | LLT English"
+
+msgid "Что входит в премиум-доступ LLT English и сколько он стоит."
+msgstr "What LLT English Premium includes and what it costs."
+
+msgid "Сейчас все материалы LLT English открыты бесплатно."
+msgstr "All LLT English materials are currently free."
+
+msgid "Что входит"
+msgstr "What is included"
+
+msgid "Без премиума остаются бесплатными план дня, серия, достижения и всё, что не перечислено выше."
+msgstr "Without Premium, the daily plan, streak, achievements and everything not listed above stay free."
+
+msgid "Тарифы"
+msgstr "Plans"
+
+msgid "%(price)s ₽"
+msgstr "%(price)s ₽"
+
+msgid "Я принимаю условия %(offer_link)sпубличной оферты%(link_end)s. Доступ действует выбранный срок и не продлевается автоматически."
+msgstr "I accept the terms of the %(offer_link)spublic offer%(link_end)s. Access lasts for the chosen period and does not renew automatically."
+
+msgid "Купить"
+msgstr "Buy"
+
+msgid "Войдите, чтобы купить"
+msgstr "Sign in to buy"
+
+msgid "Тарифы появятся позже."
+msgstr "Plans will appear later."
+
+msgid "Доступ покупается на срок и не продлевается автоматически. Новая покупка продлевает уже оплаченный срок."
+msgstr "Access is bought for a fixed period and does not renew automatically. A new purchase extends the period already paid for."
+
+msgid "Нужен премиум"
+msgstr "Premium needed"
+
+msgid "Этот материал доступен с премиумом"
+msgstr "This material is available with Premium"
+
+msgid "Премиум также открывает"
+msgstr "Premium also unlocks"
+
+msgid "План дня, серия и пройденные уроки остаются с вами без премиума."
+msgstr "Your daily plan, streak and completed lessons stay with you without Premium."

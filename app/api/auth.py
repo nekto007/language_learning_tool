@@ -97,6 +97,7 @@ def api_login():
         # Create JWT tokens
         tokens = create_tokens_for_user(user)
         from app.api.app_usage import note_native_usage
+        from app.premium.service import premium_payload
 
         note_native_usage(user.id, getattr(user, 'timezone', None), success_only=True)
 
@@ -106,7 +107,8 @@ def api_login():
             'user': {
                 'id': user.id,
                 'username': user.username,
-                'is_admin': user.is_admin if hasattr(user, 'is_admin') else False
+                'is_admin': user.is_admin if hasattr(user, 'is_admin') else False,
+                'premium': premium_payload(user),
             }
         })
 

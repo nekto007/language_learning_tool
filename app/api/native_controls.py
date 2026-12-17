@@ -23,8 +23,11 @@ def _study_settings():
     from app.api.native_srs import STRICT_VOCAB_CAPABILITY
     from app.curriculum.explanation_settings import locale_choices
 
+    from app.premium.service import premium_payload
+
     strict = getattr(current_user, 'strict_course_locale', False) is True
     return jsonify(success=True, explanation_locale=current_user.explanation_locale,
+                   premium=premium_payload(current_user),
                    strict_course_locale=strict, capabilities=[PROFILE_LOCALE_CAPABILITY, STRICT_VOCAB_CAPABILITY],
                    explanation_locales=[{'code': code, 'name': name} for code, name in locale_choices(current_user)])
 

@@ -256,6 +256,8 @@ def response_for(user, provider=None):
     user.last_login = utcnow()
     tokens = create_tokens_for_user(user)
     note_native_usage(user.id, getattr(user, 'timezone', None), success_only=True)
+    from app.premium.service import premium_payload
+
     return {
         "success": True,
         "status": "authenticated",
@@ -264,6 +266,7 @@ def response_for(user, provider=None):
             "id": user.id,
             "username": user.username,
             "is_admin": bool(user.is_admin),
+            "premium": premium_payload(user),
         },
         "auth_provider": provider or "password",
     }
