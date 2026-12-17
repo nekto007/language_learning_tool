@@ -1,9 +1,7 @@
 import html
 import json
 import logging
-from collections import Counter
 import random
-import re
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
@@ -28,7 +26,6 @@ from app.curriculum.routes.lessons import (
     _locked_grammar_submission_lesson,
     _lock_final_test_submission,
     is_lesson_retry_requested,
-    legacy_gap_check_token,
     lessons_bp,
     retry_display_progress,
 )
@@ -53,7 +50,7 @@ _OPTION_ANSWER_TYPES = frozenset({
 def _collect_final_test_form(form) -> tuple[dict, dict]:
     """Split a final-test POST into ``answer_<i>`` values and ``pairs_<i>`` sidecars.
 
-    ``final_test.html`` posts matching questions twice: ``answer_<i>`` is a
+    The legacy final-test form posted matching questions twice: ``answer_<i>`` is a
     human-readable display string and ``pairs_<i>`` is the JSON the grader can
     actually validate. Reading only the former marks every matching question
     wrong (audit CNT-001), so both handlers share this collector.
@@ -249,91 +246,6 @@ def _shuffle_question_options(question: dict) -> None:
         ):
             question[key] = str(new_pos[int(value)])
     question['options'] = [options[i] for i in perm]
-
-
-_SECTION_TITLE_RE = re.compile(r'^\s*Раздел\s+\d+', re.IGNORECASE)
-
-
-def _final_test_display_questions(
-    cleaned_content: dict,
-    *,
-    lesson_id: int,
-    locale: str = 'ru',
-) -> tuple[list[dict], list[dict]]:
-    """Flatten ``test_sections`` into render copies and return (questions, sections).
-
-    Every question copy carries its section (``section_index``,
-    ``section_position`` among non-empty sections, ``section_label``,
-    ``section_count``, ``section_start`` on the first question of a section)
-    so the template can show a divider when the section changes — the old
-    flatten dropped the boundaries and the learner jumped from vocabulary to
-    listening without notice (audit B17). Options are shuffled per question
-    and a matching question gets ``right_order``, a permutation of pair
-    indices for its right column (the template used to merely REVERSE it).
-    ``lesson.content`` is never touched: the validator hands over loaded
-    copies and this builds ``dict`` copies on top of them.
-    """
-    sections_list = cleaned_content.get('test_sections') or cleaned_content.get('sections') or []
-    questions: list[dict] = []
-    sections_meta: list[dict] = []
-    if sections_list:
-        for s_idx, section in enumerate(sections_list):
-            raw_title = str(section.get('title') or section.get('section') or '').strip()
-            for question in section.get('exercises') or section.get('questions') or []:
-                copy = dict(question)
-                copy['section_index'] = s_idx
-                questions.append(copy)
-            sections_meta.append({'index': s_idx, 'title': raw_title, 'count': 0})
-    else:
-        questions_field = 'exercises' if 'exercises' in cleaned_content else 'questions'
-        questions = [dict(q) for q in (cleaned_content.get(questions_field) or [])]
-
-    questions = _filter_final_test_questions_for_student(questions, lesson_id=lesson_id)
-
-    if sections_meta:
-        counts = Counter(q.get('section_index') for q in questions)
-        sections_meta = [
-            {**meta, 'count': counts.get(meta['index'], 0)}
-            for meta in sections_meta if counts.get(meta['index'], 0) > 0
-        ]
-        position = {meta['index']: pos for pos, meta in enumerate(sections_meta, start=1)}
-        for pos, meta in enumerate(sections_meta, start=1):
-            meta['position'] = pos
-            # The auto-prefix numbers sections by their POSITION among the
-            # non-empty ones, so the kicker («Раздел 2 из 2») and the label
-            # never disagree after an empty section is dropped; an authored
-            # «Раздел N: …» title keeps its own number.
-            raw_title = meta.pop('title')
-            if _SECTION_TITLE_RE.match(raw_title):
-                meta['label'] = raw_title
-            elif raw_title:
-                meta['label'] = f'Раздел {pos}: {raw_title}'
-            else:
-                meta['label'] = f'Раздел {pos}'
-        labels = {meta['index']: meta['label'] for meta in sections_meta}
-    else:
-        position = {}
-        labels = {}
-
-    seen: set[int] = set()
-    for index, question in enumerate(questions):
-        question = questions[index] = omit_audio_declarations(question)
-        _shuffle_question_options(question)
-        pairs = question.get('pairs')
-        if question.get('type') == 'matching' and isinstance(pairs, list) and len(pairs) > 1:
-            order = list(range(len(pairs)))
-            random.shuffle(order)
-            question['right_order'] = order
-        s_idx = question.get('section_index')
-        if s_idx is not None:
-            question['section_label'] = labels.get(s_idx, '')
-            question['section_position'] = position.get(s_idx)
-            question['section_count'] = next(
-                (m['count'] for m in sections_meta if m['index'] == s_idx), 0,
-            )
-            question['section_start'] = s_idx not in seen
-            seen.add(s_idx)
-    return [legacy_blank_row(question, feedback=True, locale=locale) for question in questions], sections_meta
 
 
 def _submission_passed(
@@ -635,11 +547,7 @@ def _dialogue_lesson_instruction(questions: list[dict], lesson=None) -> tuple[st
 
 def _quiz_display_context(lesson, questions: list[dict]) -> dict:
     """Render-only extras for quiz.html shared by both quiz handlers."""
-    from app.utils.normalization import EXPECTED_ZERO_ARTICLE_MARKERS, ZERO_ARTICLE_MARKERS
-
     context: dict = {
-        'quiz_zero_article_markers': sorted(ZERO_ARTICLE_MARKERS),
-        'quiz_expected_zero_article_markers': sorted(EXPECTED_ZERO_ARTICLE_MARKERS),
         'ordering_translation_mode': _ordering_translation_mode(lesson),
         'lesson_instruction': None,
         'item_instructions': None,
@@ -647,8 +555,6 @@ def _quiz_display_context(lesson, questions: list[dict]) -> dict:
         'option_label': lambda value: localized_option(value, lesson),
         'boolean_option_labels': {value: localized_option(value, lesson) for value in ('true', 'false')},
     }
-    if any(row.get('type') in BLANK_TYPES and not row.get('options') for row in questions):
-        context['legacy_gap_token'] = legacy_gap_check_token(lesson)
     if lesson.type == 'dialogue_completion_quiz':
         lesson_instruction, item_instructions = _dialogue_lesson_instruction(questions, lesson)
         context['lesson_instruction'] = lesson_instruction
@@ -772,6 +678,137 @@ def _sanitize_quiz_questions(cleaned_content: dict, lesson=None, *, shuffle_blan
             question['options'] = shuffled_options
 
 
+QUIZ_PAGE_TYPES = frozenset({
+    'quiz', 'ordering_quiz', 'translation_quiz', 'listening_quiz', 'dialogue_completion_quiz',
+})
+
+
+def _quiz_client_questions(questions: list[dict], source_indices: list[int]) -> list[dict]:
+    """What quiz.html's script may know about each question before it is answered.
+
+    The markup already shows the prompt, options, word bank and matching
+    columns. The script needs only the question type (to drive its widgets) and
+    the position of the row in the lesson, which ``/check-item`` grades. Answer
+    keys, accepted alternatives, explanations and listening transcripts come
+    from the server only after the learner answers the item.
+    """
+    return [{'type': question.get('type'), 'source_index': index}
+            for question, index in zip(questions, source_indices, strict=True)]
+
+
+def _quiz_saved_draft(progress) -> dict | None:
+    """Resume fields for quiz.html; a graded attempt also stores every key."""
+    data = getattr(progress, 'data', None)
+    if not isinstance(data, dict):
+        return None
+    return {key: data[key] for key in ('current_question', 'answers', 'correct_answers') if key in data}
+
+
+def _quiz_check_rows(lesson) -> list[dict] | None:
+    """The rows quiz.html renders, prepared exactly as the submit grader sees them."""
+    try:
+        is_valid, _, cleaned_content = LessonContentValidator.validate('quiz', lesson.content)
+    except ValidationError:
+        return None
+    if not is_valid:
+        return None
+    cleaned_content['questions'] = keyed_rows(lesson, cleaned_content['questions'])
+    _sanitize_quiz_questions(cleaned_content, lesson, shuffle_blanks=False)
+    return cleaned_content['questions']
+
+
+def _quiz_expected_display(row: dict, question_type: str, feedback: dict):
+    """The answer to show after a check: a label, not an index or an alias list."""
+    from app.curriculum.grading import _pair_left, _pair_right, _strict_bool, quiz_answer_key
+
+    if question_type == 'matching':
+        return [{'left': _pair_left(pair), 'right': _pair_right(pair)}
+                for pair in row.get('pairs') or [] if isinstance(pair, dict)]
+    if question_type == 'true_false':
+        value = _strict_bool(quiz_answer_key(row))
+        return None if value is None else ('true' if value else 'false')
+    if _uses_option_answer_text(row):
+        return feedback.get('correct_answer')
+    key = quiz_answer_key(row)
+    if isinstance(key, list):
+        joiner = ' ' if question_type in ('reorder', 'ordering') else ' / '
+        return joiner.join(str(value) for value in key)
+    return None if key is None else str(key)
+
+
+def check_quiz_item(lesson, data: object) -> Response | tuple[Response, int]:
+    """Grade one quiz.html question with the submit grader and return its feedback.
+
+    The browser posts ``{index, answer}`` where ``index`` is the row's position
+    in the lesson and ``answer`` is the selected option label, ``true``/``false``,
+    the typed or assembled text, or a list of ``{left, right}`` pairs. Nothing
+    is saved; ``/submit`` re-grades every answer.
+    """
+    from app.curriculum.grading import _normalize_answer, _pair_left, _pair_right, choice_keys
+
+    if not isinstance(data, dict):
+        return jsonify(success=False, error='invalid_body'), 400
+    index = data.get('index')
+    if type(index) is not int:
+        return jsonify(success=False, error='bad_index'), 400
+    rows = _quiz_check_rows(lesson)
+    if rows is None:
+        return jsonify(success=False, error='invalid_content'), 400
+    if not 0 <= index < len(rows):
+        return jsonify(success=False, error='index_out_of_range'), 400
+    row = rows[index]
+    question_type = row.get('type', 'multiple_choice')
+    answer = data.get('answer')
+
+    if question_type == 'matching':
+        if (not isinstance(answer, list) or not answer or len(answer) > 50
+                or not all(isinstance(pair, dict) for pair in answer)):
+            return jsonify(success=False, error='invalid_answer'), 400
+        submitted = [{'left': str(pair.get('left', ''))[:200], 'right': str(pair.get('right', ''))[:200]}
+                     for pair in answer]
+        given = json.dumps(submitted)
+    elif not isinstance(answer, str) or not answer.strip() or len(answer) > 2000:
+        return jsonify(success=False, error='invalid_answer'), 400
+    elif _uses_option_answer_text(row):
+        selected = _quiz_option_index(row.get('options'), answer, prefer_literal=True)
+        if selected < 0:
+            return jsonify(success=False, error='invalid_answer'), 400
+        keys = choice_keys(row)
+        given = {'option_key': keys[selected]} if keys else selected
+    else:
+        given = answer
+
+    result = process_quiz_submission([row], {0: given})
+    feedback = result['feedback']['0']
+    response = {
+        'success': True,
+        'correct': feedback['status'] == 'correct',
+        'correct_answer': _quiz_expected_display(row, question_type, feedback),
+        **{key: feedback[key] for key in ('typo', 'expected', 'diff') if key in feedback},
+    }
+    if question_type == 'matching':
+        expected = {_normalize_answer(_pair_left(pair)): _normalize_answer(_pair_right(pair))
+                    for pair in row.get('pairs') or [] if isinstance(pair, dict)}
+        response['pair_results'] = [
+            {'left': pair['left'], 'right': pair['right'],
+             'correct': expected.get(_normalize_answer(pair['left'])) == _normalize_answer(pair['right'])}
+            for pair in submitted
+        ]
+    if explanation := row.get('explanation'):
+        response['explanation'] = str(explanation)
+    if question_type == 'listening_choice':
+        spoken = row.get('audio_text') or row.get('transcript')
+        if spoken and str(spoken).strip().lower() not in ('true', 'false'):
+            response['transcript'] = str(spoken)
+            meaning = row.get('audio_translation') or row.get('translation')
+            if meaning and language_support_mode(lesson) in ('inline', 'toggle'):
+                response['transcript_translation'] = str(meaning)
+    if question_type == 'dialogue_completion' and row.get('review_audio_url'):
+        # ``_sanitize_quiz_questions`` has already resolved it to a media URL.
+        response['review_audio_url'] = row['review_audio_url']
+    return jsonify(response)
+
+
 def render_quiz_lesson(lesson):
     """Рендер quiz урока"""
     quiz_types = ['quiz', 'ordering_quiz', 'translation_quiz', 'listening_quiz',
@@ -800,6 +837,7 @@ def render_quiz_lesson(lesson):
 
     reset_progress = is_lesson_retry_requested()
     retry_errors = request.args.get('retry_errors') == 'true'
+    source_indices = list(range(len(cleaned_content['questions'])))
 
     progress = LessonProgress.query.filter_by(
         user_id=current_user.id,
@@ -819,6 +857,7 @@ def render_quiz_lesson(lesson):
         ]
         if failed_indices:
             cleaned_content['questions'] = [all_qs[i] for i in failed_indices]
+            source_indices = failed_indices
             reset_progress = True
 
     if not progress:
@@ -888,14 +927,17 @@ def render_quiz_lesson(lesson):
 
     next_lesson = get_next_lesson(lesson.id)
 
+    display_progress = retry_display_progress(progress, force=reset_progress)
     return render_template(
         'curriculum/lessons/quiz.html',
         lesson=lesson,
         **_quiz_display_context(lesson, cleaned_content['questions']),
-        questions=[legacy_blank_row(row, feedback=True, locale=lesson_locale(lesson)) for row in cleaned_content['questions']],
+        questions=[legacy_blank_row(row, locale=lesson_locale(lesson)) for row in cleaned_content['questions']],
+        client_questions=_quiz_client_questions(cleaned_content['questions'], source_indices),
+        quiz_saved_draft=_quiz_saved_draft(display_progress),
         settings=cleaned_content,
         passing_score=get_lesson_passing_score(lesson),
-        progress=retry_display_progress(progress, force=reset_progress),
+        progress=display_progress,
         next_lesson=next_lesson
     )
 
@@ -946,13 +988,6 @@ def render_final_test_lesson(lesson):
 
         if 'answer' in question and 'correct_answer' not in question:
             question['correct_answer'] = question['answer']
-
-    reset_progress = is_lesson_retry_requested()
-
-    progress = LessonProgress.query.filter_by(
-        user_id=current_user.id,
-        lesson_id=lesson.id
-    ).first()
 
     if request.method == 'POST':
         lesson = _lock_final_test_submission(lesson.id)
@@ -1074,25 +1109,10 @@ def render_final_test_lesson(lesson):
             return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id, lesson_result=1,
                                     slot=request.args.get('slot'), **{'from': request.args.get('from')}))
 
-    next_lesson = get_next_lesson(lesson.id)
-
-    questions, sections_meta = _final_test_display_questions(
-        cleaned_content, lesson_id=lesson.id, locale=lesson_locale(lesson),
-    )
-
-    return render_template(
-        'curriculum/lessons/final_test.html',
-        lesson=lesson,
-        legacy_gap_token=legacy_gap_check_token(lesson),
-        questions=questions,
-        exercises=questions,
-        sections=sections_meta,
-        settings=cleaned_content,
-        passing_score=get_lesson_passing_score(lesson),
-        progress=retry_display_progress(progress, force=reset_progress),
-        next_lesson=next_lesson,
-        option_label=lambda value: localized_option(value, lesson),
-    )
+    # The exam is taken in the guided player, which never ships answer keys.
+    # This handler only grades forms posted by browsers opened before it.
+    return redirect(url_for('learn.lesson_by_id', lesson_id=lesson.id, slot=request.args.get('slot'),
+                            **{'from': request.args.get('from')}))
 
 
 @lessons_bp.route('/lesson/<int:lesson_id>/grammar', methods=['GET', 'POST'])
@@ -1418,14 +1438,17 @@ def quiz_lesson(lesson_id):
 
     next_lesson = get_next_lesson(lesson.id)
 
+    display_progress = retry_display_progress(progress, force=reset_progress)
     return render_template(
         'curriculum/lessons/quiz.html',
         lesson=lesson,
         **_quiz_display_context(lesson, cleaned_content['questions']),
-        questions=[legacy_blank_row(row, feedback=True, locale=lesson_locale(lesson)) for row in cleaned_content['questions']],
+        questions=[legacy_blank_row(row, locale=lesson_locale(lesson)) for row in cleaned_content['questions']],
+        client_questions=_quiz_client_questions(cleaned_content['questions'], list(range(len(cleaned_content['questions'])))),
+        quiz_saved_draft=_quiz_saved_draft(display_progress),
         settings=cleaned_content,
         passing_score=get_lesson_passing_score(lesson),
-        progress=retry_display_progress(progress, force=reset_progress),
+        progress=display_progress,
         next_lesson=next_lesson
     )
 

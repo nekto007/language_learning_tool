@@ -555,10 +555,12 @@ def check_legacy_gap(lesson_id: int) -> Response | tuple[Response, int]:
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
 @require_lesson_access
 def check_sentence_completion_item(lesson_id):
-    """Server-side per-item validation for sentence_completion / audio_fill_blank.
+    """Server-side per-item validation for the legacy lesson pages.
 
-    The expected answer is NOT sent to the client in the page (no data-answer
-    attribute). The client posts {index, answer, final} on each blur/Enter and
+    Covers sentence_completion / audio_fill_blank / translation /
+    sentence_correction / collocation_matching, the reading pages and the
+    quiz page (``check_quiz_item``). The expected answer is NOT sent to the
+    client in the page (no data-answer attribute or key in the page script). The client posts {index, answer, final} on each blur/Enter and
     the endpoint returns the written verdict and its feedback. The legacy
     ``answer`` field still follows the solved or give-up contract.
     Rate-limited to blunt brute-force extraction via crafted requests.
@@ -566,6 +568,10 @@ def check_sentence_completion_item(lesson_id):
     lesson = _legacy_page_lesson(Lessons.query.get_or_404(lesson_id))
     if lesson.type in READING_LESSON_TYPES:
         return _check_reading_item(lesson, request.get_json(silent=True) or {})
+    from app.curriculum.routes.grammar_quiz_lessons import QUIZ_PAGE_TYPES, check_quiz_item
+
+    if lesson.type in QUIZ_PAGE_TYPES:
+        return check_quiz_item(lesson, request.get_json(silent=True))
     if lesson.type not in ('sentence_completion', 'audio_fill_blank',
                            'translation', 'sentence_correction',
                            'collocation_matching'):
@@ -2319,11 +2325,24 @@ def writing_prompt_lesson(lesson_id: int):
         writing_context=writing_context,
         issued_writing_title=issued_title,
         writing_topic=issued_title.removeprefix('Письмо: ').removeprefix('Письменное задание: '),
-        issued_writing_content=content,
-        issued_writing_version=issued_version,
+        writing_draft_revision=_writing_draft_revision(issued_version, content),
         is_completed=is_completed,
         next_lesson=next_lesson,
     )
+
+
+def _writing_draft_revision(version: object, content: object) -> str:
+    """Identify the issued task for browser drafts without sending its content.
+
+    The draft key used to embed the whole lesson content, which carried the
+    accepted construction phrases. A digest changes exactly when it did.
+    """
+    import hashlib
+    import json
+
+    payload = json.dumps({'version': version or 0, 'content': content}, ensure_ascii=False, sort_keys=True,
+                         default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def _saved_writing_result(lesson_id: int, user_id: int, progress: LessonProgress) -> dict:
@@ -2341,6 +2360,41 @@ def _saved_writing_result(lesson_id: int, user_id: int, progress: LessonProgress
         words, sentences = writing_counts(text)
         result.update(response_text=text, word_count=words, sentence_count=sentences)
     return result
+
+
+@lessons_bp.post('/api/lesson/<int:lesson_id>/writing-check')
+@login_required
+@limiter.limit("120 per minute", key_func=get_authenticated_user_key)
+@require_lesson_access
+def check_writing_constructions(lesson_id: int) -> Response | tuple[Response, int]:
+    """Live hint for the writing editor: which required constructions are present.
+
+    The accepted phrase variants are the grader's answer key, so the page only
+    knows the construction labels. The editor posts its current text with the
+    signed context of the task it opened, and gets back labels and booleans.
+    Nothing is saved; ``/submit`` re-evaluates the text on its own.
+    """
+    from app.curriculum.writing_context import current_web_snapshot, verify_web_context
+    from app.curriculum.writing_policy import MAX_WRITING_LENGTH
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(success=False, error='invalid_body'), 400
+    text = body.get('response_text')
+    if not isinstance(text, str) or len(text) > MAX_WRITING_LENGTH:
+        return jsonify(success=False, error='invalid_input'), 400
+    context, error = verify_web_context(body.get('writing_context'), lesson_id, current_user.id)
+    if context is None:
+        return jsonify(success=False, error=error), 403 if error == 'access_denied' else 400
+    lesson = pinned_lesson(Lessons.query.get_or_404(lesson_id), context)
+    if lesson is None or lesson.type != 'writing_prompt':
+        return jsonify(success=False, error='lesson_changed'), 409
+    words_required = _writing_words_required(lesson)
+    if current_web_snapshot(context, lesson, words_required=words_required) is None:
+        return jsonify(success=False, error='lesson_changed'), 409
+    policy = WritingPolicy.from_content(lesson.content or {}, words_required=words_required,
+                                        locale=lesson_locale(lesson))
+    return jsonify(success=True, constructions=policy.construction_status(text))
 
 
 def _process_writing_prompt_submission(

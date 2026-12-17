@@ -140,14 +140,33 @@ class WritingPolicy:
             targets=_strings(content.get('target_phrases')),
         )
 
+    @property
+    def construction_labels(self) -> tuple[str, ...]:
+        """Human-readable names of the required constructions, safe for clients."""
+        return tuple(group['label'] for group in self.constructions)
+
+    def construction_status(self, value: object) -> list[dict[str, Any]]:
+        """Report each required construction as satisfied or not, by label only.
+
+        The accepted variants and their patterns are the answer key; callers
+        that answer a browser or an app get the labels and booleans, never the
+        phrase lists.
+        """
+        text = value[:MAX_WRITING_LENGTH].strip() if isinstance(value, str) else ''
+        phrase_text = re.sub(r"\bcan not\b", 'cannot', _normalized(text))
+        return [
+            {'label': group['label'],
+             'satisfied': any(re.search(pattern, phrase_text) for pattern in group['patterns'])}
+            for group in self.constructions
+        ]
+
     def evaluate(self, value: object, checked_items: object) -> dict[str, Any]:
         text = value[:MAX_WRITING_LENGTH].strip() if isinstance(value, str) else ''
         words, sentences = writing_counts(text)
         normal = _normalized(text)
         phrase_text = re.sub(r"\bcan not\b", 'cannot', normal)
         unfinished = any(re.search(pattern, normal) for pattern in self.template_patterns)
-        missing = [group['label'] for group in self.constructions
-                   if not any(re.search(pattern, phrase_text) for pattern in group['patterns'])]
+        missing = [group['label'] for group in self.construction_status(text) if not group['satisfied']]
         matched = [target for target in self.targets
                    if (pattern := _phrase(target)) and re.search(pattern, phrase_text)]
         checked = sorted(set(_strings(checked_items)).intersection(self.checklist))

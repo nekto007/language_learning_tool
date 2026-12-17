@@ -441,7 +441,7 @@
                   {% for pair in question.pairs %}
                     <button type="button" class="answer-option-btn rd-match__btn" aria-pressed="false"
                             data-action="match-left" data-question-index="{{ question_index }}"
-                            data-pair-id="{{ loop.index0 }}" data-word="{{ pair.english or pair.left }}">
+                            data-word="{{ pair.english or pair.left }}">
                       {{ (pair.english or pair.left)|sanitize }}
                     </button>
                   {% endfor %}
@@ -452,7 +452,7 @@
                     {% set pair = question.pairs[pair_id] %}
                     <button type="button" class="answer-option-btn rd-match__btn" aria-pressed="false"
                             data-action="match-right" data-question-index="{{ question_index }}"
-                            data-pair-id="{{ pair_id }}" data-word="{{ pair.russian or pair.right }}">
+                            data-word="{{ pair.russian or pair.right }}">
                       {{ (pair.russian or pair.right)|sanitize }}
                     </button>
                   {% endfor %}

@@ -584,92 +584,46 @@
   {% endif %}
 </div>
 
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/curriculum-completed-blank.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
-// Match the shared quiz punctuation policy: Unicode punctuation (including
-// underscores and apostrophes) never changes an otherwise complete answer.
-function normalizeQuizText(value) {
-  return String(value ?? '').toLowerCase().replace(/\u02bc/g, "'")
-    .replace(/\p{P}/gu, '').replace(/\s+/g, ' ').trim();
-}
-function quizTextCandidates(question, canonical) {
-  return [canonical].flat().concat(
-    question.alternatives || [], question.alternative_answers || [],
-    question.acceptable_answers || []
-  ).filter(value => value !== null && value !== undefined);
-}
-const quizZeroArticleMarkers = {{ quiz_zero_article_markers|default([])|tojson }};
-const quizExpectedZeroArticleMarkers = {{ quiz_expected_zero_article_markers|default([])|tojson }};
-function quizTextEquals(answer, question, canonical) {
-  if (quizTextCandidates(question, canonical).some(value =>
-      quizExpectedZeroArticleMarkers.includes(String(value).trim().toLowerCase())) &&
-      quizZeroArticleMarkers.includes(String(answer).trim().toLowerCase())) return true;
-  const normalized = normalizeQuizText(answer);
-  return !!normalized && quizTextCandidates(question, canonical)
-    .some(value => normalized === normalizeQuizText(value));
-}
-
-// Fisher-Yates shuffle algorithm
-function shuffleArray(array) {
-  const shuffled = [...array];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
-}
-
-// Shuffle options for questions that have them
-function shuffleQuestionOptions(questions) {
-  return questions.map(question => {
-    // Only shuffle if question has options and a correct answer
-    if (question.options && question.options.length > 0 &&
-        (question.type === 'multiple_choice' || question.type === 'listening_choice' ||
-         question.type === 'dialogue_completion' ||
-         (question.type === 'fill_blank' && question.options) ||
-         (question.type === 'fill_in_blank' && question.options))) {
-
-      // Store original correct answer
-      const correctAnswer = question.correct || question.correct_answer || question.answer;
-
-      // Create array of options with their original indices
-      const optionsWithIndices = question.options.map((opt, idx) => ({ option: opt, originalIndex: idx }));
-
-      // Shuffle the options
-      const shuffledOptions = shuffleArray(optionsWithIndices);
-
-      // Update the question with shuffled options
-      question.options = shuffledOptions.map(item => item.option);
-
-      // Update correct answer to match new position
-      if (typeof correctAnswer === 'number') {
-        // If correct answer was an index, find new position
-        const newIndex = shuffledOptions.findIndex(item => item.originalIndex === correctAnswer);
-        question.correct = newIndex;
-        question.correct_index = newIndex;
-      } else if (typeof correctAnswer === 'string') {
-        // If correct answer is text, find its new index
-        const newIndex = question.options.findIndex(opt =>
-          opt.toLowerCase().trim() === correctAnswer.toLowerCase().trim()
-        );
-        if (newIndex !== -1) {
-          question.correct_index = newIndex;
-        }
-        // Keep the text version as well
-        question.correct = correctAnswer;
-      }
-    }
-
-    return question;
-  });
-}
-
 window.quizData = {
-  questions: {{ questions|tojson|safe }},  // Options already shuffled on server
+  // Type and lesson position only: answer keys, aliases and explanations stay
+  // on the server and arrive from /check-item after each answer.
+  questions: {{ client_questions|tojson }},
   totalQuestions: {{ questions|length }},
   isCompleted: {{ is_completed|tojson|safe }},
   hasResults: {{ has_results|tojson|safe }}
 };
+
+const quizCheckUrl = {{ url_for('curriculum_lessons.check_sentence_completion_item', lesson_id=lesson.id)|tojson }};
+const quizPresentation = {{ legacy_page_token(lesson)|tojson }};
+
+async function checkQuizAnswer(questionIndex, answer) {
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const response = await fetch(quizCheckUrl, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': csrf,
+      'X-Lesson-Presentation': quizPresentation
+    },
+    body: JSON.stringify({index: window.quizData.questions[questionIndex].source_index, answer})
+  });
+  const data = response.ok ? await response.json() : null;
+  if (data?.success !== true || typeof data.correct !== 'boolean') throw new Error('answer_check_failed');
+  return data;
+}
+
+function reportQuizCheckFailure(input) {
+  const message = (window.I18N || {}).answer_check_failed || {{ _('Не удалось проверить ответ. Попробуйте ещё раз.')|tojson }};
+  if (input && typeof input.reportValidity === 'function') {
+    input.setCustomValidity(message);
+    input.reportValidity();
+    input.addEventListener('input', () => input.setCustomValidity(''), {once: true});
+  } else {
+    alert(message);
+  }
+}
 
 const quizBooleanLabels = {{ boolean_option_labels|default({})|tojson }};
 function displayQuizAnswer(value) {
@@ -736,36 +690,30 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 
-function submitReorderAnswer(questionIndex) {
+async function submitReorderAnswer(questionIndex) {
   const bank = window.LLTWordBank.legacy(document.getElementById(`word-bank-${questionIndex}`));
   if (!bank?.words.length) return;
   const sentence = bank.words.join(' ').trim() + bank.terminal;
-
-  // Store the answer in QuizApp state
-  QuizApp.state.answers[questionIndex] = {
-    value: sentence,
-    text: sentence,
-    correct: false // Will be determined in showFeedback
-  };
-  
-  // Get correct answer and check
-  const question = window.quizData.questions[questionIndex];
-  const correctAnswer = question.correct_answer || question.correct || question.answer || '';
-
-  const isCorrect = quizTextEquals(sentence, question, correctAnswer);
-
-  QuizApp.state.answers[questionIndex].correct = isCorrect;
-
-  bank.lock();
-
-  // Disable submit button
   const submitBtn = document.querySelector(`.reorder-submit-btn[data-question="${questionIndex}"]`);
+  if (submitBtn.disabled) return;
   submitBtn.disabled = true;
+
+  let result;
+  try {
+    result = await checkQuizAnswer(questionIndex, sentence);
+  } catch (_) {
+    submitBtn.disabled = false;
+    reportQuizCheckFailure(null);
+    return;
+  }
+
+  QuizApp.state.answers[questionIndex] = {value: sentence, text: sentence, correct: result.correct};
+  bank.lock();
 
   // B1+ keeps the translation behind a button while the learner works; once the
   // answer is in there is nothing left to spoil, so open it for the review.
   revealOrderingTranslation(questionIndex);
-  QuizApp.showFeedback(questionIndex, isCorrect, correctAnswer);
+  QuizApp.showFeedback(questionIndex, result);
 }
 
 const ORDERING_TRANSLATION_LABELS = {
@@ -853,9 +801,8 @@ function selectRightOption(questionIndex, value, element) {
   state.matches[leftValue] = value;
 }
 
-function submitMatchingAnswer(questionIndex) {
+async function submitMatchingAnswer(questionIndex) {
   const container = document.getElementById(`matching-${questionIndex}`);
-  const question = window.quizData.questions[questionIndex];
   const state = matchingState[questionIndex];
 
   if (!state) {
@@ -864,62 +811,48 @@ function submitMatchingAnswer(questionIndex) {
   }
 
   const rows = container.querySelectorAll('.matching-row');
-  const matchedCount = Object.keys(state.matches).length;
-
-  if (matchedCount < question.pairs.length) {
+  if (Object.keys(state.matches).length < rows.length) {
     alert({{ _("Сопоставьте все слова перед отправкой!")|tojson }});
     return;
   }
 
-  // Check correctness
-  let correctCount = 0;
+  const submitBtn = document.querySelector(`.matching-submit-btn[data-question="${questionIndex}"]`);
+  if (submitBtn.disabled) return;
+  submitBtn.disabled = true;
+  const pairs = Array.from(rows, row => ({left: row.dataset.left, right: state.matches[row.dataset.left]}));
 
+  let result;
+  try {
+    result = await checkQuizAnswer(questionIndex, pairs);
+  } catch (_) {
+    submitBtn.disabled = false;
+    reportQuizCheckFailure(null);
+    return;
+  }
+
+  const verdicts = Array.isArray(result.pair_results) ? result.pair_results : [];
   rows.forEach((row, index) => {
-    const leftValue = row.dataset.left;
-    const rightSlot = row.querySelector('.right');
-    const rightValue = rightSlot.dataset.value;
-    const correctPair = question.pairs.find(p => p.left === leftValue);
-
-    if (correctPair && rightValue === correctPair.right) {
-      correctCount++;
-      rightSlot.classList.add('correct');
-      row.querySelector('.left').classList.add('correct');
-    } else {
-      rightSlot.classList.add('incorrect');
-      row.querySelector('.left').classList.add('incorrect');
-    }
+    const ok = verdicts[index]?.correct === true;
+    row.querySelector('.right').classList.add(ok ? 'correct' : 'incorrect');
+    row.querySelector('.left').classList.add(ok ? 'correct' : 'incorrect');
   });
 
-  const isCorrect = correctCount === question.pairs.length;
-
-  // Store answer - format for display
-  const userMatchesFormatted = question.pairs.map(pair => {
-    const userRight = state.matches[pair.left] || '?';
-    return `${pair.left} → ${userRight}`;
-  }).join(', ');
-
-  // Store answer
   QuizApp.state.answers[questionIndex] = {
     value: JSON.stringify(state.matches),
-    text: userMatchesFormatted,
-    correct: isCorrect
+    text: pairs.map(pair => `${pair.left} → ${pair.right || '?'}`).join(', '),
+    correct: result.correct
   };
 
-  // Disable pool and submit button
+  // Disable the pool once the verdict is in.
   const pool = document.getElementById(`right-pool-${questionIndex}`);
   pool.style.pointerEvents = 'none';
   pool.style.opacity = '0.5';
 
-  const submitBtn = document.querySelector(`.matching-submit-btn[data-question="${questionIndex}"]`);
-  submitBtn.disabled = true;
-
-  // Show correct answer info
-  const correctAnswer = question.pairs.map(p => `${p.left} → ${p.right}`).join(', ');
-  QuizApp.showFeedback(questionIndex, isCorrect, correctAnswer);
+  QuizApp.showFeedback(questionIndex, result);
 }
 
 // Transformation question functions
-function submitTransformationAnswer(questionIndex) {
+async function submitTransformationAnswer(questionIndex) {
   const input = document.getElementById(`transformation-answer-${questionIndex}`);
   const answer = input.value.trim();
 
@@ -927,25 +860,23 @@ function submitTransformationAnswer(questionIndex) {
     input.classList.add('is-invalid');
     return;
   }
+  if (input.disabled) return;
 
   input.disabled = true;
   const submitBtn = document.querySelector(`.transformation-submit-btn[data-question="${questionIndex}"]`);
   submitBtn.disabled = true;
 
-  const question = window.quizData.questions[questionIndex];
+  let result;
+  try {
+    result = await checkQuizAnswer(questionIndex, answer);
+  } catch (_) {
+    input.disabled = submitBtn.disabled = false;
+    reportQuizCheckFailure(input);
+    return;
+  }
 
-  // Get correct answer
-  let correctAnswer = question.correct_answer || question.answer || question.correct;
-
-  const isCorrect = quizTextEquals(answer, question, correctAnswer);
-
-  QuizApp.state.answers[questionIndex] = {
-    value: answer,
-    text: answer,
-    correct: isCorrect
-  };
-
-  QuizApp.showFeedback(questionIndex, isCorrect, correctAnswer);
+  QuizApp.state.answers[questionIndex] = {value: answer, text: answer, correct: result.correct};
+  QuizApp.showFeedback(questionIndex, result);
 }
 
 // Приложение викторины
@@ -1002,7 +933,7 @@ window.QuizApp = {
     // debounced save and submit) would render "Вопрос N+1 из N" with no
     // question card on screen.
     {% if progress and progress.data and not is_completed %}
-      const savedData = {{ progress.data|tojson|safe }};
+      const savedData = {{ quiz_saved_draft|tojson }};
       if (savedData.current_question !== undefined) {
         const total = Number(window.quizData.totalQuestions || 0);
         const maxIdx = Math.max(0, total - 1);
@@ -1048,116 +979,34 @@ window.QuizApp = {
     }
   },
 
-  selectAnswer(button) {
+  async selectAnswer(button) {
     const questionIndex = parseInt(button.dataset.question);
     const value = button.dataset.value;
     const text = button.dataset.text || value;
+    const buttons = button.closest('.answer-options').querySelectorAll('.answer-option');
+    if (button.disabled) return;
+    buttons.forEach(btn => { btn.disabled = true; });
 
-    button.closest('.answer-options').querySelectorAll('.answer-option').forEach(btn => {
-      btn.disabled = true;
-    });
-
-    const question = window.quizData.questions[questionIndex];
-    
-    // Get correct answer from various possible fields
-    let correctAnswer = null;
-    if (question.correct_index !== undefined) {
-      correctAnswer = question.correct_index;
-    } else if (question.correct !== undefined) {
-      correctAnswer = question.correct;
-    } else if (question.answer !== undefined) {
-      correctAnswer = question.answer;
-    } else if (question.correct_answer !== undefined) {
-      correctAnswer = question.correct_answer;
+    let result;
+    try {
+      result = await checkQuizAnswer(questionIndex, text);
+    } catch (_) {
+      buttons.forEach(btn => { btn.disabled = false; });
+      reportQuizCheckFailure(null);
+      return;
     }
-    
-    // Debug logging (can be removed in production)
-    
-    let isCorrect = false;
-    
-    if (question.type === 'true_false') {
-      // For true/false questions
-      if (typeof correctAnswer === 'boolean') {
-        isCorrect = (value === 'true') === correctAnswer;
-      } else if (typeof correctAnswer === 'string') {
-        isCorrect = value === correctAnswer;
-      } else {
-        isCorrect = (value === 'true') === (correctAnswer == true);
-      }
-    } else if (question.type === 'multiple_choice' || question.type === 'listening_choice' || question.type === 'dialogue_completion' || (question.type === 'fill_blank' && question.options) || (question.type === 'fill_in_blank' && question.options)) {
-      // For multiple choice, listening_choice, dialogue_completion, and fill_blank with options
-      const userIndex = parseInt(value);
-      const userAnswerText = text; // This is the actual text from data-text attribute
 
-      // Normalize function for flexible string comparison - handles HTML entities, apostrophes and whitespace
-      const normalize = (str) => {
-        if (!str) return '';
-        // First decode HTML entities (&#39; → ', &quot; → ", etc.)
-        const txt = document.createElement('textarea');
-        txt.innerHTML = str;
-        const decoded = txt.value;
-
-        return decoded.toLowerCase()
-          .trim()
-          .replace(/['']/g, "'")  // Normalize curly apostrophes to straight
-          .replace(/\s+/g, ' ');   // Normalize multiple spaces to single space
-      };
-
-      // Get the correct answer text (not index)
-      let correctAnswerText = '';
-      if (typeof correctAnswer === 'string' && !correctAnswer.match(/^\d+$/)) {
-        // correctAnswer is already the text
-        correctAnswerText = correctAnswer;
-      } else {
-        // correctAnswer is an index - get the text from options
-        const correctIndex = typeof correctAnswer === 'string' ? parseInt(correctAnswer) : correctAnswer;
-        if (correctIndex >= 0 && correctIndex < question.options.length) {
-          correctAnswerText = question.options[correctIndex];
-        }
-      }
-
-      // Direct text comparison - simple and clear!
-      isCorrect = normalize(userAnswerText) === normalize(correctAnswerText);
-
-      console.log('Direct text comparison:', {
-        userAnswerText: userAnswerText,
-        normalizedUser: normalize(userAnswerText),
-        correctAnswerText: correctAnswerText,
-        normalizedCorrect: normalize(correctAnswerText),
-        isCorrect: isCorrect
+    button.classList.add('selected', result.correct ? 'correct' : 'incorrect');
+    if (!result.correct && result.correct_answer != null) {
+      // The server names the right option only after this answer.
+      const expected = String(result.correct_answer);
+      buttons.forEach(btn => {
+        if ((btn.dataset.text || btn.dataset.value) === expected) btn.classList.add('correct');
       });
-    } else {
-      // For other question types
-      isCorrect = parseInt(value) === correctAnswer;
     }
 
-
-    // Add visual classes based on correctness
-    button.classList.add('selected');
-    if (isCorrect) {
-      button.classList.add('correct');
-    } else {
-      button.classList.add('incorrect');
-
-      // Also highlight the correct answer
-      const normalize = (str) => str ? str.toLowerCase().trim() : '';
-      const correctIndex = typeof correctAnswer === 'string' && !correctAnswer.match(/^\d+$/)
-        ? question.options.findIndex(opt => normalize(opt) === normalize(correctAnswer))
-        : (typeof correctAnswer === 'string' ? parseInt(correctAnswer) : correctAnswer);
-
-      const correctButton = button.closest('.answer-options').querySelector(`.answer-option[data-value="${correctIndex}"]`);
-      if (correctButton) {
-        correctButton.classList.add('correct');
-      }
-    }
-
-    this.state.answers[questionIndex] = {
-      value: value,
-      text: text,
-      correct: isCorrect
-    };
-
-    this.showFeedback(questionIndex, isCorrect, correctAnswer);
+    this.state.answers[questionIndex] = {value: value, text: text, correct: result.correct};
+    this.showFeedback(questionIndex, result);
   },
 
   async submitTextAnswer(questionIndex) {
@@ -1170,51 +1019,35 @@ window.QuizApp = {
     const button = document.querySelector(`.text-submit-btn[data-question="${questionIndex}"]`);
     input.disabled = button.disabled = true;
 
-    const question = window.quizData.questions[questionIndex];
-    const correctAnswer = question.correct_answer ?? question.answer ?? question.correct;
-    let isCorrect, writtenFeedback;
-    if (['fill_blank', 'fill-blank', 'fill_in_blank', 'fill-in-blank'].includes(question.type) && !question.options?.length) {
-      try {
-        writtenFeedback = await window.AnswerDiff.checkLegacyGap(
-          {{ url_for('curriculum_lessons.check_legacy_gap', lesson_id=lesson.id)|tojson }},
-          {{ legacy_gap_token|default(none)|tojson }}, questionIndex, answer
-        );
-        isCorrect = writtenFeedback.correct;
-      } catch (_) {
-        input.disabled = button.disabled = false;
-        input.setCustomValidity(window.I18N.answer_check_failed);
-        input.reportValidity();
-        input.addEventListener('input', () => input.setCustomValidity(''), {once: true});
-        return;
-      }
-    } else {
-      isCorrect = quizTextEquals(answer, question, correctAnswer);
+    let result;
+    try {
+      result = await checkQuizAnswer(questionIndex, answer);
+    } catch (_) {
+      input.disabled = button.disabled = false;
+      reportQuizCheckFailure(input);
+      return;
     }
 
+    const question = window.quizData.questions[questionIndex];
+    const written = ['fill_blank', 'fill-blank', 'fill_in_blank', 'fill-in-blank'].includes(question.type)
+      && Array.isArray(result.diff);
     this.state.answers[questionIndex] = {
       value: answer,
       text: answer,
-      correct: isCorrect,
-      writtenFeedback
+      correct: result.correct,
+      writtenFeedback: written ? result : undefined
     };
 
-    this.showFeedback(questionIndex, isCorrect, correctAnswer);
+    this.showFeedback(questionIndex, result);
   },
 
-  showFeedback(questionIndex, isCorrect, correctAnswerParam) {
+  showFeedback(questionIndex, result) {
+    const isCorrect = result.correct;
     const feedbackEl = document.getElementById(`feedback-${questionIndex}`);
     const iconEl = feedbackEl.querySelector('.feedback-icon');
     const textEl = feedbackEl.querySelector('.feedback-text');
     const question = window.quizData.questions[questionIndex];
     const userAnswer = this.state.answers[questionIndex];
-
-    // Get the actual correct answer from the question object (after shuffling)
-    let correctAnswer = correctAnswerParam;
-    if (question.correct_index !== undefined) {
-      correctAnswer = question.correct_index;
-    } else if (question.correct !== undefined) {
-      correctAnswer = question.correct;
-    }
 
     // Save progress after each answer
     this.saveProgress();
@@ -1252,109 +1085,95 @@ window.QuizApp = {
     // Count total attempts for scoring
     this.state.totalAttempts++;
 
+    const line = (label, value) => {
+      const row = document.createElement('div');
+      row.append(label + ' ');
+      const strong = document.createElement('strong');
+      strong.textContent = value;
+      row.append(strong);
+      return row;
+    };
+
     {% if plain_quiz %}
     textEl.parentElement.dataset.verdict = isCorrect ? 'correct' : 'incorrect';
     {% endif %}
     if (isCorrect) {
       feedbackEl.className = 'question-feedback correct';
       iconEl.innerHTML = '<i class="fas fa-check-circle"></i>';
-      textEl.innerHTML = '<strong>{{ _("Правильно!") }}</strong>';
+      const verdict = document.createElement('strong');
+      verdict.textContent = {{ _("Правильно!")|tojson }};
+      textEl.replaceChildren(verdict);
     } else {
       feedbackEl.className = 'question-feedback incorrect';
       iconEl.innerHTML = '<i class="fas fa-times-circle"></i>';
+      const verdict = document.createElement('strong');
+      verdict.textContent = {{ pgettext("web", "Неправильно")|tojson }};
+      textEl.replaceChildren(verdict);
 
-      let correctText = '';
-      let userText = userAnswer ? userAnswer.text : '';
-
-      // For questions with options (multiple_choice, fill_blank, dialogue_completion, listening_choice)
-      if ((question.type === 'multiple_choice' || question.type === 'fill_blank' || question.type === 'fill_in_blank' || question.type === 'dialogue_completion' || question.type === 'listening_choice') && question.options) {
-        // Get the correct option text
-        if (typeof correctAnswer === 'number' && correctAnswer >= 0 && correctAnswer < question.options.length) {
-          correctText = question.options[correctAnswer];
-        } else if (typeof correctAnswer === 'string' && correctAnswer.match(/^\d+$/)) {
-          // correctAnswer is a string number
-          const index = parseInt(correctAnswer);
-          if (index >= 0 && index < question.options.length) {
-            correctText = question.options[index];
-          } else {
-            correctText = correctAnswer;
-          }
-        } else {
-          // correctAnswer is the actual text
-          correctText = correctAnswer;
-        }
-      } else if (question.type === 'true_false') {
-        // Convert boolean to text
-        if (typeof correctAnswer === 'boolean') {
-          correctText = correctAnswer ? '{{ _("Правда") }}' : '{{ _("Ложь") }}';
-        } else if (typeof correctAnswer === 'string') {
-          correctText = (correctAnswer === 'true' || correctAnswer === true) ? '{{ _("Правда") }}' : '{{ _("Ложь") }}';
-        } else {
-          correctText = correctAnswer ? '{{ _("Правда") }}' : '{{ _("Ложь") }}';
-        }
-      } else {
-        // For text questions (fill_in_blank, translation)
-        if (Array.isArray(correctAnswer)) {
-          correctText = correctAnswer.join(' / ');
-        } else {
-          correctText = correctAnswer || '{{ _("Ответ не указан") }}';
-        }
+      let correctText = result.correct_answer;
+      if (question.type === 'true_false') {
+        correctText = correctText === 'true' ? {{ _("Правда")|tojson }}
+          : correctText === 'false' ? {{ _("Ложь")|tojson }} : '';
+      } else if (Array.isArray(correctText)) {
+        correctText = correctText.map(pair => `${pair.left} → ${pair.right}`).join(', ');
       }
-
-      textEl.innerHTML = `<strong>{{ pgettext("web", "Неправильно") }}</strong><br>`;
+      if (correctText === null || correctText === undefined || correctText === '') {
+        correctText = {{ _("Ответ не указан")|tojson }};
+      }
 
       // Don't show user answer for matching, reorder, transformation - it's already visually shown
       const hideUserAnswer = ['matching', 'reorder', 'ordering', 'transformation'].includes(question.type);
+      const userText = userAnswer ? userAnswer.text : '';
 
       if (!userAnswer?.writtenFeedback) {
         if (userText && !hideUserAnswer) {
-          textEl.innerHTML += `{{ _("Ваш ответ:") }} <strong>${displayQuizAnswer(userText)}</strong><br>`;
+          textEl.append(line({{ _("Ваш ответ:")|tojson }}, displayQuizAnswer(userText)));
         }
-        textEl.innerHTML += `{{ _("Правильный ответ:") }} <strong>${displayQuizAnswer(correctText)}</strong>`;
+        textEl.append(line({{ _("Правильный ответ:")|tojson }}, displayQuizAnswer(correctText)));
       }
 
       // Add explanation if available
-      if (question.explanation) {
-        textEl.innerHTML += `<br><br><strong>{{ _("Объяснение:") }}</strong> ${question.explanation}`;
+      if (result.explanation) {
+        const label = document.createElement('strong');
+        label.textContent = {{ _("Объяснение:")|tojson }};
+        textEl.append(document.createElement('br'), label, ' ' + result.explanation);
       }
     }
 
     if (userAnswer?.writtenFeedback) window.AnswerDiff.append(textEl, userAnswer.writtenFeedback);
-    if (question.type === 'dialogue_completion' && question.review_audio_url) {
+    if (question.type === 'dialogue_completion' && result.review_audio_url) {
       const review = document.createElement('audio');
       review.controls = true;
       review.preload = 'none';
-      review.src = question.review_audio_url;
-      review.setAttribute('aria-label', '{{ _("Прослушать полный диалог") }}');
+      review.src = result.review_audio_url;
+      review.setAttribute('aria-label', {{ _("Прослушать полный диалог")|tojson }});
       textEl.appendChild(review);
     }
 
     // The spoken sentence is answer feedback, separate from the displayed
     // question/statement. Its meaning must not become a pre-answer hint.
     if (question.type === 'listening_choice') {
-      const spoken = question.audio_text || question.transcript || '';
-      if (spoken && !['true', 'false'].includes(String(spoken).trim().toLowerCase())) {
-        const line = document.createElement('p');
-        line.textContent = '{{ _("В записи:") }} ' + spoken;
-        textEl.appendChild(line);
+      if (result.transcript) {
+        const spokenLine = document.createElement('p');
+        spokenLine.textContent = {{ _("В записи:")|tojson }} + ' ' + result.transcript;
+        textEl.appendChild(spokenLine);
         {% if question_support_mode in ('inline', 'toggle') %}
-        const meaning = question.audio_translation || question.translation || '';
-        if (meaning) {
+        if (result.transcript_translation) {
           const translation = document.createElement('p');
-          translation.textContent = '{{ _("Перевод:") }} ' + meaning;
+          translation.textContent = {{ _("Перевод:")|tojson }} + ' ' + result.transcript_translation;
           textEl.appendChild(translation);
         }
         {% endif %}
       }
-      if (isCorrect && question.explanation) {
+      if (isCorrect && result.explanation) {
         const explanation = document.createElement('p');
-        explanation.textContent = '{{ _("Объяснение:") }} ' + question.explanation;
+        explanation.textContent = {{ _("Объяснение:")|tojson }} + ' ' + result.explanation;
         textEl.appendChild(explanation);
       }
     }
 
     const isLastQuestion = questionIndex >= window.quizData.totalQuestions - 1;
-    feedbackEl.querySelector('.btn-text').textContent = isLastQuestion ? '{{ _("Показать результаты") }}' : '{{ _("Следующий вопрос") }}';
+    feedbackEl.querySelector('.btn-text').textContent = isLastQuestion ? {{ _("Показать результаты")|tojson }} : {{ _("Следующий вопрос")|tojson }};
 
     feedbackEl.style.display = 'block';
     {% if plain_quiz %}
@@ -1657,7 +1476,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Auto-start quiz if there's saved progress (not completed and not showing results)
   {% if not has_results and progress and progress.data and not is_completed %}
-    const savedData = {{ progress.data|tojson|safe }};
+    const savedData = {{ quiz_saved_draft|tojson }};
     // Auto-start if there's any saved data (current_question or answers exist)
     if (savedData && (savedData.current_question !== undefined || (savedData.answers && savedData.answers.length > 0))) {
       console.log('Auto-starting quiz with saved progress:', savedData);

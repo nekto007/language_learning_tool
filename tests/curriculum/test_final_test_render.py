@@ -12,23 +12,12 @@ answering N rolled the learner back to N.
 from __future__ import annotations
 
 import json
-import os
-import re
-import shutil
-import subprocess
-import tempfile
 
 import pytest
 
 from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
-from app.curriculum.routes.grammar_quiz_lessons import (
-    _final_test_display_questions,
-    _shuffle_question_options,
-)
+from app.curriculum.routes.grammar_quiz_lessons import _shuffle_question_options
 from tests.conftest import unique_level_code
-
-TEMPLATE = 'app/templates/curriculum/lessons/final_test.html'
-
 
 @pytest.fixture(autouse=True)
 def isolated_final_projection(monkeypatch):
@@ -91,128 +80,6 @@ def _make_lesson(db_session, module) -> Lessons:
     db_session.add(lesson)
     db_session.commit()
     return lesson
-
-
-def _questions_json(html: str) -> list[dict]:
-    m = re.search(r'questions: (\[.*?\]),\n\s*totalQuestions', html, re.S)
-    assert m, 'finalTestData not found'
-    return json.loads(m.group(1))
-
-
-def _right_column_ids(html: str, question_index: int) -> list[int]:
-    block = html.split(f'id="matching-right-{question_index}"', 1)[1].split('</div>', 1)[0]
-    return [int(x) for x in re.findall(r'data-pair-id="(\d+)"', block)]
-
-
-def _run_resume_js(html: str, total: int) -> dict:
-    """Execute the rendered app against a tiny DOM and return its resume state."""
-    node = shutil.which('node')
-    if not node:
-        pytest.skip('node is required for the final-test resume regression')
-    scripts = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S)
-    app_script = next((s for s in scripts if 'window.FinalTestApp = {' in s), None)
-    assert app_script, 'rendered FinalTestApp script not found'
-
-    harness = f"""
-globalThis.window = globalThis;
-window.location = {{ href: '', search: '' }};
-window.matchMedia = () => ({{ matches: false }});
-globalThis.CSS = {{ escape: (value) => String(value) }};
-globalThis.alert = () => {{}};
-
-function classList() {{
-  return {{ add() {{}}, remove() {{}}, toggle() {{}} }};
-}}
-function plainElement() {{
-  return {{
-    style: {{}}, hidden: false, disabled: false, value: '', textContent: '',
-    innerHTML: '', className: '', classList: classList(), dataset: {{}},
-    addEventListener() {{}}, setAttribute() {{}}, focus() {{}}, scrollIntoView() {{}},
-    querySelectorAll() {{ return []; }}, querySelector() {{ return null; }}
-  }};
-}}
-
-const startScreen = plainElement();
-const testScreen = plainElement();
-const progressBar = plainElement();
-const currentNum = plainElement();
-const currentSection = plainElement();
-const cards = [];
-const feedback = [];
-for (let i = 0; i < {total}; i++) {{
-  const answerControl = plainElement();
-  const nextButton = plainElement();
-  nextButton.className = 'quiz-next-btn-full';
-  const icon = plainElement();
-  const text = plainElement();
-  const buttonText = plainElement();
-  const fb = plainElement();
-  fb.querySelector = (selector) => selector === '.feedback-icon' ? icon
-    : selector === '.feedback-text' ? text
-    : selector === '.btn-text' ? buttonText : null;
-  feedback.push(fb);
-
-  const card = plainElement();
-  card.answerControl = answerControl;
-  card.nextButton = nextButton;
-  card.dataset = {{ sectionLabel: '', sectionPosition: '' }};
-  card.querySelectorAll = (selector) => {{
-    if (selector === '.answer-option') return [answerControl];
-    if (selector === 'input, textarea, select') return [];
-    if (selector === 'button[type="button"]') return [answerControl, nextButton];
-    if (selector === 'button, input, textarea, select') return [answerControl, nextButton];
-    return [];
-  }};
-  card.querySelector = (selector) => selector === '.quiz-next-btn-full' ? nextButton : null;
-  cards.push(card);
-}}
-
-const domReady = [];
-globalThis.document = {{
-  addEventListener(event, callback) {{
-    if (event === 'DOMContentLoaded') domReady.push(callback);
-  }},
-  querySelectorAll(selector) {{
-    if (selector === '.question-card') return cards;
-    return [];
-  }},
-  querySelector() {{ return null; }},
-  createElement() {{ return plainElement(); }},
-  getElementById(id) {{
-    if (id === 'start-screen') return startScreen;
-    if (id === 'test-screen') return testScreen;
-    if (id === 'test-progress-bar') return progressBar;
-    if (id === 'current-num') return currentNum;
-    if (id === 'current-section') return currentSection;
-    if (id.startsWith('question-')) return cards[Number(id.slice(9))];
-    if (id.startsWith('feedback-')) return feedback[Number(id.slice(9))];
-    return plainElement();
-  }}
-}};
-
-{app_script}
-domReady.forEach((callback) => callback());
-const idx = FinalTestApp.state.currentQuestion;
-process.stdout.write(JSON.stringify({{
-  started: FinalTestApp.state.started,
-  startHidden: startScreen.style.display === 'none',
-  testVisible: testScreen.style.display === 'block',
-  currentQuestion: idx,
-  correctCount: FinalTestApp.state.correctCount,
-  answerLocked: cards[idx].answerControl.disabled,
-  nextEnabled: !cards[idx].nextButton.disabled,
-  nextText: feedback[idx].querySelector('.btn-text').textContent
-}}));
-"""
-    tmp = tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8')
-    tmp.write(harness)
-    tmp.close()
-    try:
-        result = subprocess.run([node, tmp.name], capture_output=True, text=True)
-        assert result.returncode == 0, result.stderr
-        return json.loads(result.stdout.strip().splitlines()[-1])
-    finally:
-        os.unlink(tmp.name)
 
 
 class TestOptionsShuffled:
@@ -294,47 +161,6 @@ class TestSectionDividers:
         _login(client, test_user)
         sections = [q['section'] for q in _practice_document(client, lesson)['questions']]
         assert sections == ['Раздел 1: Vocabulary'] * 6 + ['Listening'] * 4 + ['Раздел 3: Matching']
-
-    def test_flat_content_has_no_dividers(self):
-        questions, sections = _final_test_display_questions(
-            {'exercises': [{'type': 'true_false', 'question': 'x', 'correct': True}]}, lesson_id=1,
-        )
-        assert sections == [] and 'section_start' not in questions[0]
-
-    def test_empty_sections_are_skipped_in_numbering(self):
-        content = {'test_sections': [
-            {'title': 'A', 'exercises': [{'type': 'true_false', 'question': 'x', 'correct': True}]},
-            {'title': 'B', 'exercises': []},
-            {'title': 'C', 'exercises': [{'type': 'true_false', 'question': 'y', 'correct': False}]},
-        ]}
-        questions, sections = _final_test_display_questions(content, lesson_id=1)
-        assert [s['position'] for s in sections] == [1, 2]
-        assert [q['section_position'] for q in questions] == [1, 2]
-        # auto-prefix follows the position among non-empty sections (review note)
-        assert questions[1]['section_label'] == 'Раздел 2: C'
-        assert [s['label'] for s in sections] == ['Раздел 1: A', 'Раздел 2: C']
-
-
-class TestVerdictOnlyFeedbackSource:
-
-    def _src(self) -> str:
-        with open(TEMPLATE, encoding='utf-8') as f:
-            return f.read()
-
-    def test_feedback_no_longer_reveals_answers_mid_test(self):
-        src = self._src()
-        assert 'showFeedback(questionIndex, isCorrect) {' in src
-        assert 'showFeedback(questionIndex, isCorrect, ' not in src
-        assert '{{ _("Ответ не указан") }}' not in src  # D-2 / D-3 fallback is gone
-        assert "correctButton.classList.add('correct')" not in src
-        assert 'Правильный ответ и объяснение — на экране результатов.' in src
-        assert 'После каждого ответа вы увидите, верен ли он.' in src
-
-    def test_resume_uses_first_unanswered_and_recomputes_tally(self):
-        src = self._src()
-        assert "if (!this.state.answers[i]) { firstOpen = i; break; }" in src
-        assert 'this.state.answers[this.state.currentQuestion] = undefined;' not in src
-        assert "this.showFeedback(index, !!saved.correct);" in src
 
 
 class TestResumeAdversarial:

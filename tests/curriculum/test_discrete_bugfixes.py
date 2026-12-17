@@ -167,7 +167,6 @@ class TestAriaLiveResultRegions:
         ('dictation.html', 'id="dictation-results" role="status" aria-live="polite"'),
         ('quiz.html', 'class="quiz-results-compact lesson-result lesson-result--completion" role="status" aria-live="polite"'),
         ('grammar.html', 'class="results-summary warning" role="status" aria-live="polite" aria-atomic="true"'),
-        ('final_test.html', 'class="question-feedback" role="status" aria-live="polite"'),
         ('listening_immersion.html', 'id="listening-gate-hint" role="status" aria-live="polite"'),
     ])
     def test_lesson_result_region_aria_live(self, name, marker):
@@ -205,14 +204,6 @@ class TestBatch3StateAndA5Tail:
 
     def test_grammar_theory_checks_resp_ok(self):
         assert 'HTTP error! status:' in self._lsrc('grammar.html')
-
-    def test_final_test_resume_lands_on_first_unanswered(self):
-        """Lesson audit 2026-09-05 (B17): a reload after answering N resumes on
-        N+1 instead of wiping N and rolling the learner one question back."""
-        src = self._lsrc('final_test.html')
-        assert 'this.state.answers[this.state.currentQuestion] = undefined;' not in src
-        assert "if (!this.state.answers[i]) { firstOpen = i; break; }" in src
-        assert 'this.state.correctCount = this.state.answers.filter(a => a && a.correct).length;' in src
 
     def test_text_restore_single_source(self):
         s = self._lsrc('text.html')
@@ -821,23 +812,18 @@ class TestP3FunctionalFixes:
     def _src(self, name):
         return (LESSONS / name).read_text(encoding='utf-8')
 
-    def test_quiz_reorder_normalize_keeps_cyrillic(self):
-        # A9: the reorder in-session preview normalizer must not strip Cyrillic
-        # (bare \w is ASCII). Both reorder (757) + matching (910) now Cyrillic-aware.
-        s = self._src('quiz.html')
-        import json
-        fn = re.search(r'function normalizeQuizText\(value\) \{.*?\n\}', s, re.S)
-        assert fn is not None
-        result = subprocess.run(['node', '-e', fn.group(0) +
-            ';console.log(JSON.stringify([normalizeQuizText("ПРИВЕТ, мир!"), normalizeQuizText("Hello!")]));'],
-            capture_output=True, text=True, check=True)
-        assert json.loads(result.stdout) == ['привет мир', 'hello']
+    def test_quiz_reorder_is_graded_by_the_server_normalizer(self):
+        # A9: quiz.html no longer grades reorder answers in the browser; the
+        # server normalizer it now relies on keeps Cyrillic letters.
+        from app.utils.normalization import normalize_quiz_answer
 
-    def test_final_test_word_button_apostrophe_safe(self, app):
+        assert 'function normalizeQuizText' not in self._src('quiz.html')
+        assert [normalize_quiz_answer('ПРИВЕТ, мир!'), normalize_quiz_answer('Hello!')] == ['привет мир', 'hello']
+
+    def test_word_bank_button_apostrophe_safe(self, app):
         from bs4 import BeautifulSoup
         from flask import render_template_string
 
-        assert 'legacy_bank(question.words, question_index' in self._src('final_test.html')
         with app.app_context():
             html = render_template_string(
                 "{% from 'components/_word_bank.html' import legacy_bank %}{{ legacy_bank(words, 0) }}",
@@ -945,19 +931,6 @@ class TestP3Batch2:
         resp = authenticated_client.get(f'/learn/{lesson.id}/', follow_redirects=True)
         assert resp.status_code == 200
         _assert_inline_js_valid(resp.data.decode(), 'function revealMeaning')
-
-    # --- final_test: fetch submit instead of hidden-form navigation ---
-    def test_final_test_fetch_submit_source(self):
-        s = self._src('final_test.html')
-        assert "'X-Requested-With': 'XMLHttpRequest'" in s
-        assert '_showFinalTestNotice' in s
-        assert 'FINAL_TEST_RESULTS_URL' in s
-        assert 'attempts_exhausted' in s
-        assert "document.createElement('form')" not in s   # no more hidden-form navigation
-        # Re-entry guard: the page stays interactive during the fetch, so a
-        # double-click must not fire two POSTs (would burn the attempt quota).
-        assert 'if (this._submitting) return' in s
-        assert 'this._submitting = true' in s
 
     @patch('app.curriculum.security.check_module_access', return_value=True)
     @patch('app.curriculum.security.check_lesson_access', return_value=True)
