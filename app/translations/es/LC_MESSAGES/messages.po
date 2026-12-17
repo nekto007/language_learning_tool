@@ -13096,3 +13096,15 @@ msgstr "Formas relacionadas"
 #: app/templates/words/_word_profile.html:110
 msgid "Фразовые варианты"
 msgstr "Variantes preposicionales"
+
+#: app/templates/words/_status_badge.html:3
+msgid "Повторение"
+msgstr "Repaso"
+
+#: app/templates/words/_status_badge.html:4
+msgid "Выучено"
+msgstr "Aprendido"
+
+#: app/templates/words/_status_badge.html:5
+msgid "Не добавлено"
+msgstr "No añadido"

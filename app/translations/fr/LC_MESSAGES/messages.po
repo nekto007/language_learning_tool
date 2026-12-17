@@ -13095,3 +13095,15 @@ msgstr "Formes apparentées"
 #: app/templates/words/_word_profile.html:110
 msgid "Фразовые варианты"
 msgstr "Variantes à particule"
+
+#: app/templates/words/_status_badge.html:3
+msgid "Повторение"
+msgstr "Révision"
+
+#: app/templates/words/_status_badge.html:4
+msgid "Выучено"
+msgstr "Appris"
+
+#: app/templates/words/_status_badge.html:5
+msgid "Не добавлено"
+msgstr "Non ajouté"

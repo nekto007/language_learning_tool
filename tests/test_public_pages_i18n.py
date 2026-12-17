@@ -237,6 +237,16 @@ def test_privacy_policy_translations_point_to_the_authoritative_russian_text(cli
     assert 'Дата последнего обновления: 23 ноября 2026 г.' in russian.get_text()
 
 
+def test_database_content_pages_advertise_no_language_alternates(
+    client, public_user, grammar_pages, dictionary, level_with_lessons,  # noqa: F811
+) -> None:
+    paths = public_paths(public_user, grammar_pages, dictionary, level_with_lessons)
+    for name in ('grammar_index', 'grammar_topics', 'grammar_topic', 'dictionary', 'word', 'contrast'):
+        document = BeautifulSoup(fetch(client, paths[name], 'fr-FR').data, 'html.parser')
+        assert {link['hreflang'] for link in document.select('link[rel=alternate][hreflang]')} <= {'ru'}, name
+        assert '?lang=' not in document.select_one('link[rel=canonical]')['href'], name
+
+
 @pytest.mark.parametrize('script', ['words/word-check.js', 'grammar/topic-detail.js', 'rehearsal.js'])
 def test_scripts_of_public_pages_hold_no_interface_text(script: str) -> None:
     assert not CYRILLIC.findall((STATIC_JS / script).read_text(encoding='utf-8'))

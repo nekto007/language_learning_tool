@@ -13030,3 +13030,15 @@ msgstr "Related forms"
 #: app/templates/words/_word_profile.html:110
 msgid "Фразовые варианты"
 msgstr "Phrasal variants"
+
+#: app/templates/words/_status_badge.html:3
+msgid "Повторение"
+msgstr "Review"
+
+#: app/templates/words/_status_badge.html:4
+msgid "Выучено"
+msgstr "Learned"
+
+#: app/templates/words/_status_badge.html:5
+msgid "Не добавлено"
+msgstr "Not added"
