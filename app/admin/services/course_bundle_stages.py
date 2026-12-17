@@ -34,8 +34,7 @@ from werkzeug.datastructures import FileStorage
 from app.admin.audit import log_admin_action
 from app.admin.services.course_bundle import LEVELS, Bundle
 from app.admin.services.curriculum_audio import (
-    _SLOT_FILENAME, _audio_path, _signature, _sources, check_published_audio_change, course_audio_report,
-    stage_audio_batch,
+    _SLOT_FILENAME, _audio_path, _signature, _sources, course_audio_report, stage_audio_batch,
 )
 from app.admin.services.curriculum_audio_files import file_signature
 from app.admin.services.curriculum_audio_matching import audio_slots
@@ -47,13 +46,14 @@ from app.admin.services.curriculum_v2_import import (
 from app.admin.services.curriculum_v2_update import plan_fingerprint, stage_published_update
 from app.admin.services.word_management_service import WordManagementService
 from app.admin.services.word_translation_csv import COLUMNS, apply_csv, preview_csv
-from app.curriculum.models import CEFRLevel, ExplanationLocale, Module
+from app.curriculum.models import CEFRLevel, ExplanationLocale, Lessons, Module
 from app.curriculum.mp3_duration import mp3_duration_ms
 from app.curriculum.services.curriculum_cache_service import CurriculumCacheService
+from app.utils.audio import get_clean_audio_filename
 from app.utils.db import db
 from app.utils.file_security import check_audio_mime_type
 from app.words.course_vocabulary import course_modules, course_words
-from app.words.models import CollectionWords
+from app.words.models import CollectionWordLink, CollectionWords
 from app.words.translations import word_locale_chain
 
 STAGES = (
@@ -188,12 +188,18 @@ class BundleRun:
 
     @staticmethod
     def _dictionary_values(row: dict) -> tuple:
-        return (row['russian_translate'], row['english_sentence'], row['russian_sentence'], row['level'])
+        """Everything ``import_translations`` writes for a row; the audio name follows the word itself."""
+        values = (row['russian_translate'], row['english_sentence'], row['russian_sentence'], row['level'])
+        if not row.get('has_enrichment'):
+            return values
+        return (*values, (row.get('topic') or '').strip(), row.get('ipa_transcription'), row.get('synonyms'),
+                row.get('antonyms'), row.get('frequency_band'), row.get('etymology'))
 
     @staticmethod
     def _differs(word: CollectionWords, row: dict) -> bool:
         if (word.russian_word != row['russian_translate'] or (word.level or '') != row['level']
-                or (word.sentences or '') != f"{row['english_sentence']}<br>{row['russian_sentence']}"):
+                or (word.sentences or '') != f"{row['english_sentence']}<br>{row['russian_sentence']}"
+                or word.listening != get_clean_audio_filename(row['english_word'])):
             return True
         if not row.get('has_enrichment'):
             return False
@@ -232,8 +238,9 @@ class BundleRun:
                 if key in seen:
                     repeated.add(row['line_num'])
                     if seen[key][1] != values:
-                        self._fail(stage, f'«{row["english_word"]}» есть в {seen[key][0]} и {item.name} с разным '
-                                          'переводом, примером или уровнем. Оставьте одну версию.')
+                        self._fail(stage, f'«{row["english_word"]}» есть в {seen[key][0]} и {item.name} с разными '
+                                          'данными (перевод, пример, уровень, тема, транскрипция, синонимы, '
+                                          'антонимы, частотность или этимология). Оставьте одну версию.')
                     continue
                 seen[key] = (item.name, values)
                 self.dictionary_examples[key] = (row['english_sentence'], item.name)
@@ -281,7 +288,7 @@ class BundleRun:
 
     def _remember_audio(self, module: Module) -> None:
         if module.is_published and module.id not in self.audio_before:
-            self.audio_before[module.id] = (module, set(course_audio_report(module).blockers))
+            self.audio_before[module.id] = (module, _blocker_keys(course_audio_report(module, project=True)))
 
     def _modules(self) -> None:
         stage = 'modules'
@@ -298,6 +305,8 @@ class BundleRun:
         for (level_code, number), name, data in sorted(documents, key=lambda row: row[0]):
             code = f'{level_code}.{number:02d}'
             module = self._module_row(level_code, number, lock=self.apply)
+            # The state being replaced: apply must find the module as previewed.
+            before = _module_state(module) if module is not None else None
             if module is not None and module.is_published:
                 self._remember_audio(module)
                 try:
@@ -320,21 +329,30 @@ class BundleRun:
                                          required=True)
                 self.stages[stage].items.append(StageItem(
                     code, level_code, None, 'changed' if plan.field_count else 'unchanged',
-                    {'fields': plan.field_count}, notes, plan_fingerprint([plan]) if plan.field_count else None))
+                    {'fields': plan.field_count}, notes,
+                    [plan_fingerprint([plan]), _digest(before)] if plan.field_count else None))
                 db.session.flush()
                 continue
-            if module is not None and module.raw_content == data:
-                self.stages[stage].items.append(StageItem(code, level_code, None, 'unchanged', notes=['черновик']))
-                continue
+            # A draft is unchanged only if importing it again would write nothing: run the
+            # import itself in a savepoint and compare everything it writes.
+            savepoint = db.session.begin_nested()
             try:
                 result = import_v2_draft(data, admin_id=self.admin_id)
+                db.session.flush()
             except PublishedModuleError as error:
+                savepoint.rollback()
                 self._fail(stage, str(error))
                 continue
             except ValueError as error:
+                savepoint.rollback()
                 self.stages[stage].items.append(StageItem(code, level_code, None, 'error'))
                 self._fail(stage, f'{name}: {error}')
                 continue
+            if before is not None and _module_state(result['module']) == before:
+                savepoint.rollback()
+                self.stages[stage].items.append(StageItem(code, level_code, None, 'unchanged', notes=['черновик']))
+                continue
+            savepoint.commit()
             self.course_changed = True
             if self.apply:
                 log_admin_action(self.admin_id, 'curriculum.v2.import', 'module', result['module'].id, required=True)
@@ -342,7 +360,7 @@ class BundleRun:
                 code, level_code, None, 'new' if result['created'] else 'changed',
                 {'lessons_new': result['lessons_created'], 'lessons_updated': result['lessons_updated']},
                 ['черновик', *result['warnings']],
-                sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+                [_digest(data), _digest(before)],
             ))
 
     # --- 3. Audio --------------------------------------------------------------
@@ -353,6 +371,10 @@ class BundleRun:
             return
         meta = self.bundle.audio_meta
         sources = None
+        try:
+            declared = _sources(meta.get('source', ''), meta.get('license', ''), meta.get('source_url', ''))
+        except ValueError:
+            declared = None  # Reported below if a recording has to be uploaded.
         for code, entries in sorted(self.bundle.audio.items()):
             level_code, number = code[:2], int(code[3:])
             module = self._module_row(level_code, number, lock=self.apply)
@@ -386,7 +408,11 @@ class BundleRun:
                         continue
                     key, expected = int(match[1]), _signature(slot)
                 asset = assets.get(key)
-                if asset is not None and asset.slot_signature == expected and _same_file(asset.url, entry):
+                # Upload writes the provenance too and, for slots, clears a TTS transcript.
+                if (asset is not None and asset.slot_signature == expected and _same_file(asset.url, entry)
+                        and declared is not None
+                        and (asset.source, asset.license, asset.source_url) == declared
+                        and (file_mode or asset.spoken_text is None)):
                     counts['unchanged'] += 1
                     continue
                 problem = _mp3_problem(entry)
@@ -410,7 +436,8 @@ class BundleRun:
                                                       signature or None))
             if not changed:
                 continue
-            self.audio_uploads[module.id] = {entry.name for entry in changed}
+            self.audio_uploads[module.id] = {
+                entry.name if file_mode else int(_SLOT_FILENAME.fullmatch(entry.name)[1]) for entry in changed}
             self.course_changed = True
             if self.apply:
                 self._upload(module, changed, sources)
@@ -433,22 +460,25 @@ class BundleRun:
         log_admin_action(self.admin_id, 'curriculum.v2.upload_audio', 'module', module.id, required=True)
 
     def _audio_blockers(self) -> None:
-        """Published lessons must keep playing once the module text and its audio change."""
+        """Published lessons must keep playing once the module text and its audio change.
+
+        Problems are compared by identity (file name, slot, place), not by message
+        text: a lesson title fixed by the bundle must not turn an old problem into
+        a new one. Both sides are read as projected bindings (as an upload rebinds
+        them: links to recordings of an old text are cleared). The preview writes no
+        files, so it also projects the recordings the bundle uploads; the apply reads
+        the state after the real upload.
+        """
         for module, previous in self.audio_before.values():
             code = f'{module.level.code}.{module.number:02d}'
-            if self.apply:
-                try:
-                    check_published_audio_change(module, previous)
-                except ValueError as error:
-                    self._fail('audio', f'{code}: {error}')
-                continue
-            # The preview does not write files: problems with a file the bundle uploads are resolved by it.
-            uploads = self.audio_uploads.get(module.id, set())
-            new = [problem for problem in course_audio_report(module).blockers if problem not in previous
-                   and not any(f' {name}' in problem for name in uploads)]
+            report = course_audio_report(module, project=True)
+            current = _blocker_keys(report)
+            if not self.apply:
+                current = _project_uploads(report, current, self.audio_uploads.get(module.id, set()))
+            new = {key: text for key, text in current.items() if key not in previous}
             if new:
                 self._fail('audio', f'{code}: изменение нарушит воспроизведение опубликованного урока. '
-                                    + ' '.join(new))
+                                    + ' '.join(new.values()))
 
     # --- 4. Lesson translations ---------------------------------------------------
 
@@ -584,7 +614,8 @@ class BundleRun:
                 label, item.level, locale, _status(counts), dict(counts), [],
                 [[change.term.english, change.action, list(change.values),
                   [change.old.translation, change.old.example_translation, change.old.note, change.old.status]
-                  if change.old else None] for change in changes if change.action != 'unchanged'] or None,
+                  if change.old else None, change.term.word.sentences if change.term.word else None]
+                 for change in changes if change.action != 'unchanged'] or None,
             ))
             if errors or not any(change.action != 'unchanged' for change in changes):
                 continue
@@ -595,14 +626,81 @@ class BundleRun:
                                  modules[0].level_id, required=True)
 
 
+def _digest(value: object) -> str:
+    return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def _module_state(module: Module) -> list:
+    """Everything a module import or in-place update writes, read back from the database."""
+    db.session.flush()
+    lessons = Lessons.query.filter_by(module_id=module.id).order_by(Lessons.number, Lessons.id).all()
+    collections = {lesson.collection_id for lesson in lessons if lesson.collection_id}
+    links: dict[int, list[int]] = {}
+    for collection_id, word_id in db.session.query(CollectionWordLink.collection_id, CollectionWordLink.word_id).filter(
+            CollectionWordLink.collection_id.in_(collections)).order_by(CollectionWordLink.word_id):
+        links.setdefault(collection_id, []).append(word_id)
+    return [
+        module.title, module.description, module.input_mode, module.prerequisites, module.publication_status,
+        module.raw_content, module.course_audio_overrides,
+        [[lesson.id, lesson.number, lesson.title, lesson.type, lesson.description, lesson.order, lesson.content,
+          lesson.content_keys, lesson.source_revision, lesson.collection_id, links.get(lesson.collection_id, [])]
+         for lesson in lessons],
+    ]
+
+
 def _asset_state(asset) -> list:
     if asset is None:
         return []
-    return [asset.id, asset.url, asset.slot_signature, asset.size_bytes]
+    return [asset.id, asset.url, asset.slot_signature, asset.size_bytes, asset.source, asset.license,
+            asset.source_url, asset.spoken_text]
 
 
 def _word_state(word: CollectionWords | None) -> list:
-    return [word.russian_word, word.sentences, word.level] if word is not None else []
+    if word is None:
+        return []
+    return [word.russian_word, word.sentences, word.level, word.listening, word.ipa_transcription, word.synonyms,
+            word.antonyms, word.frequency_band, word.etymology,
+            sorted(topic.name for topic in getattr(word, 'topics', []))]
+
+
+def _blocker_keys(report) -> dict[tuple, str]:
+    """Playback problems of a module by identity, with the text shown to the owner."""
+    keys: dict[tuple, str] = {}
+    if report.file_mode:
+        if not report.declarations:
+            keys.update((('declaration', text), text) for text in report.file_blockers)
+        for name in report.declarations:
+            if name not in report.assets:
+                keys[('file', name)] = f'нет записи {name}'
+    else:
+        for index in report.missing_slots:
+            keys[('slot', index)] = f'Слот №{index:02d} ({report.slots[index]["kind"]}) без актуального файла'
+        for index in report.unbound_slots:
+            keys[('unbound', index)] = f'Слот №{index:02d}: файл есть, но не привязан к уроку'
+    for place in report.required_places:
+        keys[('required', place.key)] = f'{place.label}: обязательная запись отсутствует'
+    keys.update((('link', text), text) for text in report.broken_links)
+    return keys
+
+
+def _project_uploads(report, keys: dict[tuple, str], uploads: set) -> dict[tuple, str]:
+    """The problems left once the bundle's recordings are uploaded (file names or slot numbers)."""
+    projected = dict(keys)
+    if report.file_mode:
+        for name in uploads:
+            projected.pop(('file', name), None)
+        return projected
+    for index in uploads:
+        projected.pop(('slot', index), None)
+        places = report.matched.get(index) or []
+        if places:
+            # Upload binds a fresh recording to the places its slot matches.
+            projected.pop(('unbound', index), None)
+            for place in places:
+                projected.pop(('required', place.key), None)
+        else:
+            projected[('unbound', index)] = f'Слот №{index:02d}: файл есть, но не привязан к уроку'
+    return projected
 
 
 def _same_file(url: str | None, entry) -> bool:

@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 from app.admin.audit import AdminAuditLog
 from app.admin.services.course_bundle import BundleError, open_bundle
+from app.admin.services.curriculum_audio import course_audio_report
 from app.admin.services.curriculum_v2_import import import_v2_draft
 from app.admin.services.word_translation_csv import COLUMNS
 from app.curriculum.models import CourseAudioAsset, ExplanationLocale, Module
@@ -22,7 +23,7 @@ from scripts.build_course_bundle import build
 from tests.admin.test_course_audio_by_file import module_doc
 from tests.admin.test_course_v2_published_update import _edit, _snapshot, _source
 from tests.admin.test_curriculum_v2_import import course_media as course_media
-from tests.admin.test_curriculum_v2_import import mp3_frames
+from tests.admin.test_curriculum_v2_import import authored_module, final_lesson, mp3_frames
 
 ROOT = '/admin/course-v2/bundle'
 HEADER = 'english;russian;example_en;example_ru;level\n'
@@ -295,6 +296,107 @@ def test_word_named_by_id_and_by_english_is_one_word(admin_client, course, tmp_p
         [['', 'Apple', '', 'яблоко', 'I eat an apple.', 'la pomme', 'Je mange une pomme.', '']])
     text = _preview_errors(admin_client, tmp_path, files, dictionary, ('A1', 'A2'))
     assert 'в fr-FR/A1.csv и fr-FR/A2.csv разный перевод' in text
+
+
+ENRICHED = 'english;russian;example_en;example_ru;level;topic;ipa;synonyms;antonyms;frequency_band;etymology\n'
+
+
+def test_dictionary_rows_differing_only_in_enrichment_conflict(admin_client, course, tmp_path):
+    source, _module, _lessons = course
+    files, dictionary = _files(source)
+    row = 'apple;яблоко;I eat an apple.;Я ем яблоко.;A1;Еда;{ipa};;;high;\n'
+    files['dictionary/A1_existing.csv'] = (ENRICHED + row.format(ipa='ˈæpl')).encode()
+    files['dictionary/A2_existing.csv'] = (ENRICHED + row.format(ipa='ˈæpəl')).encode()
+    text = _preview_errors(admin_client, tmp_path, files,
+                           [*dictionary, {'file': 'A2_existing.csv', 'level': 'A1', 'add_new': False}])
+    assert '«apple» есть в A1_existing.csv и A2_existing.csv с разными данными' in text
+
+
+def test_word_audio_name_is_part_of_the_dictionary_comparison(admin_client, course, tmp_path):
+    source, _module, _lessons = course
+    files, dictionary = _files(source)
+    apple = CollectionWords.query.filter_by(english_word='apple').one()
+    apple.sentences, apple.listening = 'I eat an apple.<br>Я ем яблоко.', 'custom_apple.mp3'
+    db.session.commit()
+    parts = _build(tmp_path, {'dictionary/A1_existing.csv': files['dictionary/A1_existing.csv']}, dictionary[:1])
+    # The import rewrites the audio name too, so the row is a change, not «unchanged».
+    assert admin_client.post(f'{ROOT}/apply', data=_apply_form(_send(admin_client, parts))).status_code == 302
+    db.session.expire_all()
+    assert CollectionWords.query.filter_by(english_word='apple').one().listening == 'pronunciation_en_apple.mp3'
+
+
+def test_draft_edited_after_preview_is_not_overwritten(admin_client, admin_user, db_session, tmp_path):
+    document = module_doc()
+    import_v2_draft(deepcopy(document), admin_id=admin_user.id)
+    db_session.commit()
+    edited = deepcopy(document)
+    edited['module']['title'] = 'Обновлённый модуль'
+    form = _apply_form(_send(admin_client, _build(tmp_path, {'modules/A2.14.json': json.dumps(edited).encode()},
+                                                  [], ('A2',))))
+    # Another admin edits the draft between the preview and the apply.
+    module = Module.query.filter_by(number=14).one()
+    lesson = min(module.lessons, key=lambda item: item.number)
+    lesson.title = 'Правка другого администратора'
+    db_session.commit()
+
+    applied = admin_client.post(f'{ROOT}/apply', data=form)
+    assert applied.status_code == 409
+    db.session.expire_all()
+    module = Module.query.filter_by(number=14).one()
+    assert module.title == document['module']['title']
+    assert min(module.lessons, key=lambda item: item.number).title == 'Правка другого администратора'
+
+
+def test_unchanged_draft_is_found_by_what_the_import_writes(admin_client, admin_user, db_session, tmp_path):
+    document = module_doc()
+    import_v2_draft(deepcopy(document), admin_id=admin_user.id)
+    db_session.commit()
+    parts = _build(tmp_path, {'modules/A2.14.json': json.dumps(document).encode()}, [], ('A2',))
+    assert 'уже применено' in _send(admin_client, parts).get_data(as_text=True)
+    # The source is the same, but a lesson was edited in the admin: the bundle restores it.
+    module = Module.query.filter_by(number=14).one()
+    min(module.lessons, key=lambda item: item.number).title = 'Правка в админке'
+    db_session.commit()
+    _apply_form(_send(admin_client, parts))
+
+
+def test_published_slot_audio_replaced_by_the_bundle_passes_preview(admin_client, admin_user, db_session,
+                                                                    course_media, tmp_path):
+    def document(text: str) -> dict:
+        return authored_module(audio_todo=[{'kind': 'text', 'text': f'Mia: {text}.'}], lessons=[{
+            'number': 1, 'title': 'Listening', 'type': 'listening_immersion',
+            'content': {'text': f'{text}!', 'audio_url': None},
+        }, final_lesson()])
+
+    module = import_v2_draft(document('Nice to meet you'), admin_id=admin_user.id)['module']
+    assert admin_client.post(f'/admin/curriculum/modules/{module.id}/audio-v2', data={
+        **META, 'file': (io.BytesIO(mp3_frames()), '01_text.mp3')}).status_code == 302
+    module.publication_status = Module.PUBLICATION_STATUS_PUBLISHED
+    db_session.commit()
+
+    files = {'modules/A1.01.json': json.dumps(document('Nice to see you')).encode(),
+             'audio/A1.01/01_text.mp3': mp3_frames() * 2}
+    response = _send(admin_client, _build(tmp_path, files, []))
+    alerts = BeautifulSoup(response.data, 'html.parser').select('.alert-danger')
+    assert response.status_code == 200, [alert.get_text(' ', strip=True)[-1500:] for alert in alerts]
+    assert admin_client.post(f'{ROOT}/apply', data=_apply_form(response)).status_code == 302
+    db.session.expire_all()
+    asset = CourseAudioAsset.query.filter_by(slot=1).one()
+    assert asset.size_bytes == len(mp3_frames() * 2)
+    assert not course_audio_report(Module.query.get(module.id)).blockers
+
+
+def test_same_recording_with_new_provenance_is_uploaded(admin_client, db_session, course_media, tmp_path):
+    files = {'modules/A2.14.json': json.dumps(module_doc()).encode(),
+             'audio/A2.14/A2.14_shadow.mp3': mp3_frames(), 'audio/A2.14/A2.14_second.mp3': mp3_frames()}
+    parts = _build(tmp_path, files, [], ('A2',))
+    assert admin_client.post(f'{ROOT}/apply', data=_apply_form(_send(admin_client, parts))).status_code == 302
+    relicensed = build(files, [], ['A2'], tmp_path / 'license', max_part=14_000_000, source=META['source'],
+                       license_name='Записано диктором', source_url='')
+    response = _send(admin_client, relicensed)
+    assert 'загрузится: A2.14_second.mp3, A2.14_shadow.mp3' in response.get_data(as_text=True)
+    assert admin_client.post(f'{ROOT}/apply', data=_apply_form(response)).status_code == 302
+    assert {asset.license for asset in CourseAudioAsset.query} == {'Записано диктором'}
 
 
 def test_recording_replaced_after_preview_is_not_overwritten(admin_client, db_session, course_media, tmp_path):
