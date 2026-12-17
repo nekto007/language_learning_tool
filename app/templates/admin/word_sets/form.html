@@ -11,7 +11,9 @@
     'level': word_set.level if _is_edit else '',
     'sort_order': word_set.sort_order if _is_edit else 0,
     'is_published': word_set.is_published if _is_edit else True,
+    'course': word_set.course if _is_edit else none,
 } %}
+{% set _course_labels = {'living_english': 'Живой английский'} %}
 
 {% block title %}{% if _is_edit %}{{ word_set.name }}{% else %}Новый набор{% endif %} - Admin{% endblock %}
 
@@ -76,6 +78,17 @@
           <label class="form-label" for="ws-sort">Порядок</label>
           <input class="form-control" id="ws-sort" name="sort_order" type="number"
                  value="{{ _v.sort_order or 0 }}">
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="ws-course">Курс</label>
+          <select class="form-select" id="ws-course" name="course">
+            <option value="" {% if not _v.course %}selected{% endif %}>Общий каталог</option>
+            {% for course in courses or [] %}
+              <option value="{{ course }}" {% if _v.course == course %}selected{% endif %}>{{ _course_labels.get(course, course) }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Наборы курса показываются отдельным разделом и своим пунктом плана дня.</div>
         </div>
 
         <div class="col-12">

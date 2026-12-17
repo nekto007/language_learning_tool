@@ -492,6 +492,7 @@ def get_quiz_questions():
 
     words = []
     distractor_pool = None
+    usage_notes: dict = {}
 
     class DeckWordAdapter:
         """Presents a deck row to the quiz generator as if it were a word.
@@ -541,6 +542,9 @@ def get_quiz_questions():
         # questions — a «Цвета» question must be able to offer any colour as a
         # wrong option, not only the handful that got sampled.
         distractor_pool = set_words
+        # Phrase sets («Живой английский») carry a usage note per entry; the
+        # quiz shows it under the verdict. Ordinary sets return {} here.
+        usage_notes = WordSetService.get_entry_notes(word_set.id)
         words = (
             random.sample(set_words, question_count)
             if len(set_words) > question_count
@@ -657,6 +661,11 @@ def get_quiz_questions():
     questions = QuizService.generate_quiz_questions(
         words, question_count, get_audio_url_for_word, distractor_pool=distractor_pool
     )
+    if usage_notes:
+        for question in questions:
+            note = usage_notes.get(question.get('word_id'))
+            if note:
+                question['usage'] = note
 
     return jsonify({
         'status': 'success',
@@ -673,8 +682,11 @@ def _record_word_set_result(
     score: float,
     time_taken: int,
     session_already_completed: bool,
-) -> bool:
-    """Persist a finished themed quiz. Returns True when a row was written.
+) -> 'WordSet | None':  # noqa: F821 -- imported inside the function
+    """Persist a finished themed quiz. Returns the set when a row was written, else None.
+
+    The returned set is the one pinned to the session — the only attribution
+    the caller may build on (the «Живой английский» XP reads its ``course``).
 
     Which set the run belongs to is read off the session row (``word_set_id``,
     written when ``quiz_word_set`` opened it), never off the request body: the
@@ -704,12 +716,12 @@ def _record_word_set_result(
     # completion down with it before GameScore and XP were written.
     slug = set_slug.strip() if isinstance(set_slug, str) else ''
     if not slug or not session_id or total_questions <= 0:
-        return False
+        return None
 
     # A session this request did not close was closed by an earlier one: this
     # is a replay, and the first POST already filed the row.
     if session_already_completed:
-        return False
+        return None
 
     from app.study.models import WordSet, WordSetQuizResult
 
@@ -721,24 +733,24 @@ def _record_word_set_result(
         or session.user_id != current_user.id
         or session.session_type != WORD_SET_QUIZ_SESSION_TYPE
     ):
-        return False
+        return None
 
     # The only evidence the server owns that questions were actually answered.
     if int(session.words_studied or 0) <= 0:
-        return False
+        return None
 
     # Sessions opened before the `word_set_id` column existed carry NULL — they
     # simply cannot be attributed, and inventing an attribution from the body is
     # exactly what this guard exists to stop.
     if not session.word_set_id:
-        return False
+        return None
 
     word_set = db.session.get(WordSet, session.word_set_id)
     if word_set is None or slug != word_set.slug:
         # Mismatch means the client is reporting a different set than the one
         # the server started this session for. Drop the row rather than file it
         # anywhere: neither set has a truthful claim to it.
-        return False
+        return None
 
     # The insert lives in its own savepoint: the caller has already staged
     # `session.complete_session()` without committing it, and for a themed quiz
@@ -760,18 +772,49 @@ def _record_word_set_result(
             'word_set_quiz: failed to record result user=%s set=%s',
             current_user.id, slug, exc_info=True,
         )
-        return False
+        return None
 
     try:
         db.session.commit()
-        return True
+        return word_set
     except Exception:
         logger.warning(
             'word_set_quiz: failed to commit result user=%s set=%s',
             current_user.id, slug, exc_info=True,
         )
         db.session.rollback()
-        return False
+        return None
+
+
+def _award_living_english_xp(recorded_set: 'WordSet | None') -> int:  # noqa: F821
+    """Pay the day's «Живой английский» XP for a verified run. Returns the XP paid.
+
+    ``recorded_set`` comes from ``_record_word_set_result``, so every server
+    check has already passed: the session is this user's, of the themed-quiz
+    type, questions were really answered, it is not a replay, and the set is
+    the one pinned to the session at start. Anything else posted in the body
+    (slug, counts) never reaches this decision. Idempotent per study day;
+    best-effort — a failed award must not sink the finished quiz.
+    """
+    from app.study.models import LIVING_ENGLISH_COURSE
+
+    if recorded_set is None or recorded_set.course != LIVING_ENGLISH_COURSE:
+        return 0
+    try:
+        from app.daily_plan.linear.xp import maybe_award_living_english_xp
+
+        award = maybe_award_living_english_xp(
+            current_user.id, set_id=recorded_set.id, db_session=db,
+        )
+        db.session.commit()
+    except Exception:
+        logger.warning(
+            'living_english: XP award failed user=%s set=%s',
+            current_user.id, recorded_set.id, exc_info=True,
+        )
+        db.session.rollback()
+        return 0
+    return int(award.xp_awarded) if award is not None else 0
 
 
 @study.route('/api/submit-quiz-answer', methods=['POST'])
@@ -1362,7 +1405,7 @@ def complete_quiz():
 
             db.session.commit()
 
-    _record_word_set_result(
+    recorded_set = _record_word_set_result(
         session_id=session_id,
         set_slug=data.get('set_slug'),
         total_questions=total_questions,
@@ -1371,6 +1414,8 @@ def complete_quiz():
         time_taken=time_taken,
         session_already_completed=session_already_completed,
     )
+
+    living_english_xp = _award_living_english_xp(recorded_set)
 
     game_score = GameScore(
         user_id=current_user.id,
@@ -1489,7 +1534,8 @@ def complete_quiz():
     return jsonify({
         'success': True,
         'score': score,
-        'xp_earned': xp_award.xp_awarded if xp_award else 0,
+        'xp_earned': (xp_award.xp_awarded if xp_award else 0) + living_english_xp,
+        'living_english_xp': living_english_xp,
         'xp_breakdown': xp_breakdown,
         'total_xp': _quiz_total_xp,
         'level': _quiz_level,

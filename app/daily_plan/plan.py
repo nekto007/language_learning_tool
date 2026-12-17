@@ -40,7 +40,13 @@ from app.daily_plan.items.srs import build_srs_item
 
 logger = logging.getLogger(__name__)
 
-OPTIONAL_MAX = 15
+# Sized so the budget below never overflows by construction:
+#   phrase review (1) + one card per ``_OPTIONAL_PRIORITY`` source (7)
+#   + completed-today cards (``COMPLETED_TODAY_MAX`` = 2)
+#   + the queue floor (``CONTINUATION_QUEUE_MIN`` = 6) = 16.
+# Raised from 15 when ``living_english`` became the seventh source: lowering
+# the queue floor instead would cost the main course a visible lesson.
+OPTIONAL_MAX = 16
 
 # Ceiling of the Duolingo-style continuation queue of upcoming spine lessons
 # surfaced in the optional section after the required minimum. The queue is
@@ -187,6 +193,7 @@ _OPTIONAL_PRIORITY = (
     'error_review',
     'grammar_review',
     'word_set_quiz',
+    'living_english',
     'challenge',
 )
 
@@ -403,8 +410,8 @@ def build_optional(
 
     # Assemble in display order, then enforce the cap. With the default
     # constants the sum never exceeds ``OPTIONAL_MAX``: phrase review (1) +
-    # the six practice sources (the acute error review is one of them) +
-    # completed cards (2) + the queue floor (6) = 15. A smaller ``max_items``
+    # the seven practice sources (the acute error review is one of them) +
+    # completed cards (2) + the queue floor (6) = 16. A smaller ``max_items``
     # (tests) trims the least important tail first — queue down to its floor,
     # then completed cards, then practice sources, then the queue itself —
     # never the short items.
@@ -478,6 +485,9 @@ def _build_optional_candidate(
     if kind == 'word_set_quiz':
         from app.daily_plan.items.word_set_quiz import build_word_set_quiz_item
         return build_word_set_quiz_item(user_id, db, section='optional')
+    if kind == 'living_english':
+        from app.daily_plan.items.living_english import build_living_english_item
+        return build_living_english_item(user_id, db, section='optional')
     if kind == 'challenge':
         return build_challenge_item(user_id, db)
     return None

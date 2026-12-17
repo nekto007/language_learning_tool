@@ -55,6 +55,9 @@ LINEAR_XP: dict[str, int] = {
     'linear_book_reading': 15,
     'linear_error_review': 10,
     'linear_grammar_review': 10,
+    # «Живой английский» (D46): one companion-course unit a day, optional.
+    # Below a main-course lesson (12–18) on purpose.
+    'linear_living_english': 10,
 }
 
 # Streak multiplier: 1.0 + streak_days * 0.02, capped at 2.0

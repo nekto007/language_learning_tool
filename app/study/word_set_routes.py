@@ -11,16 +11,49 @@ from flask_login import current_user, login_required
 
 from app.modules.decorators import module_required
 from app.study.blueprint import study
+from app.study.models import LIVING_ENGLISH_COURSE
 from app.study.services import WordSetService
+from app.utils.db import db
+
+# Values of ``?course=`` on /study/sets. Anything else shows every section.
+_COURSE_FILTERS = ('general', LIVING_ENGLISH_COURSE)
 
 
 @study.route('/sets')
 @login_required
 @module_required('study')
 def word_sets():
-    """Grid of published sets with the user's best score on each."""
+    """Grid of published sets with the user's best score on each.
+
+    The general catalogue and «Живой английский» (D46) are separate sections;
+    ``?course=general|living_english`` narrows the page to one of them. The
+    companion section opens at module A2.05 of the main course — before that
+    it shows when it opens instead of its cards. Admins always see it.
+    """
     entries = WordSetService.list_published(current_user.id)
-    return render_template('study/word_sets.html', entries=entries)
+    general = [entry for entry in entries if entry['set'].course is None]
+    living = [entry for entry in entries if entry['set'].course == LIVING_ENGLISH_COURSE]
+
+    course_filter = request.args.get('course')
+    if course_filter not in _COURSE_FILTERS:
+        course_filter = None
+
+    living_unlocked = False
+    if living:
+        if getattr(current_user, 'is_admin', False):
+            living_unlocked = True
+        else:
+            from app.study.services.living_english import living_english_unlocked
+
+            living_unlocked = living_english_unlocked(current_user.id, db)
+
+    return render_template(
+        'study/word_sets.html',
+        entries=general,
+        living_entries=living,
+        living_unlocked=living_unlocked,
+        course_filter=course_filter,
+    )
 
 
 @study.route('/sets/<slug>')
@@ -35,12 +68,15 @@ def word_set_detail(slug):
 
     words = WordSetService.get_words(word_set.id)
     progress = WordSetService.get_progress(current_user.id, word_set.id)
+    notes = WordSetService.get_entry_notes(word_set.id)
 
     return render_template(
         'study/word_set_detail.html',
         word_set=word_set,
         words=words,
         progress=progress,
+        notes=notes,
+        is_living_english=word_set.course == LIVING_ENGLISH_COURSE,
     )
 
 

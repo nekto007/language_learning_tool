@@ -15,7 +15,7 @@ from flask import Blueprint, flash, jsonify, redirect, render_template, request,
 
 from app.admin.utils.decorators import admin_audit_required, admin_required
 from app.admin.utils.request_validators import escape_like
-from app.study.models import WORD_SET_ACCENTS, WordSet, WordSetWord
+from app.study.models import WORD_SET_ACCENTS, WORD_SET_COURSES, WordSet, WordSetWord
 from app.utils.db import db
 from app.words.models import CollectionWords
 
@@ -96,6 +96,7 @@ def _read_form(form) -> dict:
         'level': _clamp((form.get('level') or '').strip(), _MAX_LEVEL),
         'sort_order': _int_or_zero(form.get('sort_order')),
         'is_published': bool(form.get('is_published')),
+        'course': (form.get('course') or '').strip() or None,
     }
 
 
@@ -132,7 +133,7 @@ def word_set_create():
         if not data['name']:
             flash('Название обязательно', 'danger')
             return render_template(
-                'admin/word_sets/form.html', word_set=None, accents=WORD_SET_ACCENTS, data=data
+                'admin/word_sets/form.html', word_set=None, accents=WORD_SET_ACCENTS, courses=WORD_SET_COURSES, data=data
             ), 400
 
         slug = data['slug'] or _slugify(data['name'])
@@ -144,12 +145,12 @@ def word_set_create():
                 'danger',
             )
             return render_template(
-                'admin/word_sets/form.html', word_set=None, accents=WORD_SET_ACCENTS, data=data
+                'admin/word_sets/form.html', word_set=None, accents=WORD_SET_ACCENTS, courses=WORD_SET_COURSES, data=data
             ), 400
         if _slug_taken(slug):
             flash(f'Слаг «{slug}» уже занят', 'danger')
             return render_template(
-                'admin/word_sets/form.html', word_set=None, accents=WORD_SET_ACCENTS, data=data
+                'admin/word_sets/form.html', word_set=None, accents=WORD_SET_ACCENTS, courses=WORD_SET_COURSES, data=data
             ), 400
 
         word_set = WordSet(
@@ -161,6 +162,7 @@ def word_set_create():
             level=data['level'],
             sort_order=data['sort_order'],
             is_published=data['is_published'],
+            course=data['course'] if data['course'] in WORD_SET_COURSES else None,
         )
         db.session.add(word_set)
         db.session.commit()
@@ -168,7 +170,7 @@ def word_set_create():
         return redirect(url_for('word_set_admin.word_set_words', set_id=word_set.id))
 
     return render_template(
-        'admin/word_sets/form.html', word_set=None, accents=WORD_SET_ACCENTS, data=None
+        'admin/word_sets/form.html', word_set=None, accents=WORD_SET_ACCENTS, courses=WORD_SET_COURSES, data=None
     )
 
 
@@ -185,14 +187,14 @@ def word_set_edit(set_id):
             flash('Название обязательно', 'danger')
             return render_template(
                 'admin/word_sets/form.html', word_set=word_set,
-                accents=WORD_SET_ACCENTS, data=data,
+                accents=WORD_SET_ACCENTS, courses=WORD_SET_COURSES, data=data,
             ), 400
 
         if data['slug_raw'] and not data['slug']:
             flash('Слаг состоит из неподдерживаемых символов — задайте его латиницей', 'danger')
             return render_template(
                 'admin/word_sets/form.html', word_set=word_set,
-                accents=WORD_SET_ACCENTS, data=data,
+                accents=WORD_SET_ACCENTS, courses=WORD_SET_COURSES, data=data,
             ), 400
 
         slug = data['slug'] or word_set.slug
@@ -200,7 +202,7 @@ def word_set_edit(set_id):
             flash(f'Слаг «{slug}» уже занят', 'danger')
             return render_template(
                 'admin/word_sets/form.html', word_set=word_set,
-                accents=WORD_SET_ACCENTS, data=data,
+                accents=WORD_SET_ACCENTS, courses=WORD_SET_COURSES, data=data,
             ), 400
 
         word_set.slug = slug
@@ -211,12 +213,13 @@ def word_set_edit(set_id):
         word_set.level = data['level']
         word_set.sort_order = data['sort_order']
         word_set.is_published = data['is_published']
+        word_set.course = data['course'] if data['course'] in WORD_SET_COURSES else None
         db.session.commit()
         flash('Набор обновлён', 'success')
         return redirect(materials_return_url() or url_for('word_set_admin.word_set_list'))
 
     return render_template(
-        'admin/word_sets/form.html', word_set=word_set, accents=WORD_SET_ACCENTS, data=None
+        'admin/word_sets/form.html', word_set=word_set, accents=WORD_SET_ACCENTS, courses=WORD_SET_COURSES, data=None
     )
 
 
@@ -334,3 +337,92 @@ def word_set_word_search():
             for w in words
         ]
     })
+
+
+@word_set_bp.route('/word-sets/import', methods=['GET'])
+@admin_required
+def word_set_import():
+    """Upload form for a one-set JSON file (see ``word_set_import`` service)."""
+    return render_template('admin/word_sets/import.html', plan=None, document=None)
+
+
+@word_set_bp.route('/word-sets/import/preview', methods=['POST'])
+@admin_required
+def word_set_import_preview():
+    """Validate the file and show what applying it would change. Writes nothing.
+
+    The normalized document travels to the apply step in the form together
+    with a fingerprint of everything the plan read; apply recomputes the plan
+    and refuses when the fingerprint moved.
+    """
+    from app.admin.services.word_set_import import (
+        WordSetImportError,
+        parse_document,
+        plan_import,
+    )
+
+    upload = request.files.get('file')
+    raw = upload.read() if upload is not None and upload.filename else (request.form.get('document') or '')
+    if not raw:
+        flash('Выберите JSON-файл набора', 'danger')
+        return render_template('admin/word_sets/import.html', plan=None, document=None), 400
+    try:
+        doc = parse_document(raw)
+    except WordSetImportError as exc:
+        flash(str(exc), 'danger')
+        return render_template('admin/word_sets/import.html', plan=None, document=None), 422
+
+    plan = plan_import(doc)
+    # The file itself travels on, not the normalized form: apply runs the same
+    # parser, so both steps see byte-for-byte the same document.
+    document = raw.decode('utf-8-sig') if isinstance(raw, bytes) else raw
+    return render_template(
+        'admin/word_sets/import.html',
+        plan=plan,
+        document=document,
+    )
+
+
+@word_set_bp.route('/word-sets/import/apply', methods=['POST'])
+@admin_required
+def word_set_import_apply():
+    """Create or update the set in place from a previewed document."""
+    from flask_login import current_user
+
+    from app.admin.audit import log_admin_action
+    from app.admin.services.word_set_import import (
+        StaleImportError,
+        WordSetImportError,
+        apply_import,
+        parse_document,
+    )
+
+    try:
+        doc = parse_document(request.form.get('document') or '')
+        word_set, plan = apply_import(doc, request.form.get('fingerprint') or '')
+    except StaleImportError as exc:
+        db.session.rollback()
+        flash(str(exc), 'warning')
+        return redirect(url_for('word_set_admin.word_set_import'))
+    except WordSetImportError as exc:
+        db.session.rollback()
+        flash(str(exc), 'danger')
+        return redirect(url_for('word_set_admin.word_set_import'))
+
+    log_admin_action(
+        current_user.id,
+        'word_set.import',
+        target_type='word_set',
+        target_id=word_set.id,
+        required=True,
+    )
+    db.session.commit()
+
+    counts = plan['counts']
+    verb = 'создан' if plan['is_new'] else 'обновлён'
+    flash(
+        f'Набор «{word_set.name}» {verb}: добавлено {counts["add"]}, '
+        f'обновлено {counts["update"]}, убрано {counts["remove"]}',
+        'success',
+    )
+    return redirect(url_for('word_set_admin.word_set_words', set_id=word_set.id))
