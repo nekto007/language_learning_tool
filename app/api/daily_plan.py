@@ -10,6 +10,7 @@ from flask_login import current_user
 
 from app.api.book_policy import app_store_request, book_policy_endpoint, project_app_store_plan, project_app_store_summary
 from app.api.decorators import api_auth_required
+from app.api.native_plan import project_native_plan
 from app.api.errors import api_error
 from app.utils.db import db
 from config.settings import DEFAULT_TIMEZONE
@@ -546,6 +547,10 @@ def daily_status():
     if plan.get('mode') == 'paused':
         payload['plan_paused'] = True
         payload['paused_until'] = plan.get('paused_until')
+    # Kinds an old native build cannot open stay out of its plan (opt-in via
+    # ?supports=); the web plan is unchanged.
+    plan = project_native_plan(plan)
+    payload['plan'] = plan
     if app_store_request():
         payload['plan'] = project_app_store_plan(plan, current_user)
         payload['summary'] = project_app_store_summary(summary, current_user)
@@ -602,6 +607,7 @@ def daily_plan():
 
     from app.study.services import SRSService
     srs_limit_reason = SRSService.get_adaptive_limit_reason(user_id)
+    plan = project_native_plan(plan)
     if app_store_request():
         plan = project_app_store_plan(plan, current_user)
     payload = {'success': True, 'route_state': route_state, **plan, 'next_day': get_next_day(user_id, plan)}
@@ -766,7 +772,9 @@ def daily_plan_next_slot():
             from app.daily_plan.linear.lesson_context import build_lesson_context_from_plan
             from app.daily_plan.service import get_daily_plan_unified
 
-            plan = project_app_store_plan(get_daily_plan_unified(current_user.id), current_user)
+            plan = project_app_store_plan(
+                project_native_plan(get_daily_plan_unified(current_user.id)), current_user,
+            )
             required = plan.get('required') or []
             optional = plan.get('optional') or []
             selectable_slots = [item if item.get('url') else {**item, 'blocked': True}

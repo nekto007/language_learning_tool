@@ -58,7 +58,14 @@ def _guard(kind: str, item_id: str) -> dict[str, Any] | None:
     from app.telegram.queries import get_daily_summary
     from app.utils.time_utils import get_user_timezone_name
 
-    plan = get_daily_plan_unified(current_user.id, tz=get_user_timezone_name(current_user.id, db))
+    from app.api.native_plan import project_native_plan
+
+    # The same projection the client's plan went through: an item the app
+    # never saw must not count as the active optional item here, or every
+    # item behind it would answer lesson_locked.
+    plan = project_native_plan(
+        get_daily_plan_unified(current_user.id, tz=get_user_timezone_name(current_user.id, db))
+    )
     if plan.get("mode") == "paused":
         raise NativeLessonError("plan_paused", 403)
     completed, *_ = compute_plan_steps(
