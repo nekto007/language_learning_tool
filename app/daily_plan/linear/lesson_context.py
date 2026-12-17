@@ -294,6 +294,12 @@ def build_lesson_context(
         else:
             from app.daily_plan.plan import get_daily_plan
             plan = get_daily_plan(user_id, db) or {}
+        # A native client picks its next slot from the plan it was shown:
+        # kinds it did not opt in to (``?supports=``) are not in it. No-op on
+        # the web (cookie requests).
+        from app.api.native_plan import project_native_plan
+
+        plan = project_native_plan(plan)
     except Exception:
         # Defensive: if plan assembly fails, degrade to catalog flow
         # rather than 500'ing the lesson page.

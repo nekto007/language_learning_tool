@@ -211,3 +211,24 @@ class TestSrsGuard:
         finally:
             context.pop()
 
+
+class TestNextSlot:
+    """``/api/daily-plan/next-slot`` for a Bearer client without the App Store header (Codex P2)."""
+
+    def test_bearer_client_is_not_sent_to_a_hidden_kind(self, app, client, test_user, challenge_plan):
+        response = client.get(
+            '/api/daily-plan/next-slot?current=curriculum&lesson_id=1', headers=_bearer(app, test_user),
+        )
+        assert response.status_code == 200, response.get_json()
+        assert response.get_json()['next']['kind'] == 'challenge'
+
+    def test_capable_bearer_client_gets_it(self, app, client, test_user, challenge_plan):
+        response = client.get(
+            '/api/daily-plan/next-slot?current=curriculum&lesson_id=1&supports=living_english',
+            headers=_bearer(app, test_user),
+        )
+        assert response.get_json()['next']['kind'] == 'living_english'
+
+    def test_web_is_unchanged(self, authenticated_client, challenge_plan):
+        response = authenticated_client.get('/api/daily-plan/next-slot?current=curriculum&lesson_id=1')
+        assert response.get_json()['next']['kind'] == 'living_english'
