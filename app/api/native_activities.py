@@ -37,7 +37,13 @@ KINDS = {
     "phrase_review",
     "word_set_quiz",
     "deck_quiz",
+    "living_english",
 }
+
+# Quiz kinds over a curated word set. ``living_english`` is the same quiz over
+# a «Живой английский» unit, played in the learner's locale with a usage note
+# per phrase and paid with ``linear_living_english`` on top of the game XP.
+SET_QUIZ_KINDS = ("word_set_quiz", "living_english")
 
 
 def _signer():
@@ -64,7 +70,9 @@ def _guard(kind: str, item_id: str) -> dict[str, Any] | None:
     # never saw must not count as the active optional item here, or every
     # item behind it would answer lesson_locked.
     plan = project_native_plan(
-        get_daily_plan_unified(current_user.id, tz=get_user_timezone_name(current_user.id, db))
+        get_daily_plan_unified(current_user.id, tz=get_user_timezone_name(current_user.id, db)),
+        # Opening an opt-in kind is itself the proof the client can show it.
+        also_supported=frozenset({kind}),
     )
     if plan.get("mode") == "paused":
         raise NativeLessonError("plan_paused", 403)
@@ -341,8 +349,9 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
         )
         source = {"mode": "deck_quiz"}
         title = "Квиз по словам из колод"
-    elif kind == "word_set_quiz":
+    elif kind in SET_QUIZ_KINDS:
         from app.modules.service import ModuleService
+        from app.study.models import LIVING_ENGLISH_COURSE
         from app.study.services import WordSetService, QuizService
 
         if not ModuleService.is_module_enabled_for_user(current_user.id, "study"):
@@ -352,6 +361,8 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
         word_set = WordSetService.get_set(slug, include_unpublished=is_admin)
         if word_set is None:
             raise NativeLessonError("not_found", 404)
+        if kind == "living_english" and word_set.course != LIVING_ENGLISH_COURSE:
+            raise NativeLessonError("not_found", 404)
         if not is_admin:
             # Same gate as the web set pages: a «Живой английский» set opens
             # only from today's plan or after it was finished today.
@@ -359,12 +370,15 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
 
             if not living_english_set_accessible(current_user.id, word_set, db):
                 raise NativeLessonError("not_found", 404)
-        words = WordSetService.get_words(word_set.id)
-        rows = QuizService.generate_quiz_questions(
-            words, min(20, len(words) * 2), distractor_pool=words
-        )
-        source = {"set_id": word_set.id}
-        title = word_set.name
+        if kind == "living_english":
+            rows, source, title = _living_english_rows(word_set)
+        else:
+            words = WordSetService.get_words(word_set.id)
+            rows = QuizService.generate_quiz_questions(
+                words, min(20, len(words) * 2), distractor_pool=words
+            )
+            source = {"set_id": word_set.id}
+            title = word_set.name
     if not rows:
         raise NativeLessonError("not_found", 404)
     return {
@@ -376,6 +390,46 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
         "item_id": item_id,
         "day": _day(),
     }
+
+
+def _living_english_rows(word_set) -> tuple[list[dict], dict[str, Any], str]:
+    """The web set quiz for a Living English unit, in the learner's locale.
+
+    Mirrors ``/study/api/get-quiz-questions?source=word_set``: answers, wrong
+    options and labels follow the learner's set locale chain (no Russian
+    fallback outside Russian), and each row carries the entry's usage note,
+    shown with the verdict. The answer key stays in the stored run.
+    """
+    from app.study.services import WordSetService, QuizService
+    from app.study.services.quiz_service import localize_quiz_questions
+    from app.study.services.word_set_service import (
+        RUSSIAN_CHAIN, localized_set, set_locales_for,
+    )
+
+    locales = set_locales_for(word_set, current_user.id)
+    words = WordSetService.get_words(word_set.id, locales)
+    if not words:
+        raise NativeLessonError("not_found", 404)
+    russian = locales == RUSSIAN_CHAIN
+    rows = QuizService.generate_quiz_questions(
+        words, min(20, len(words) * 2), distractor_pool=words, fallback_distractors=russian,
+    )
+    locale = None if russian else (locales[0] if locales else None)
+    if locale:
+        localize_quiz_questions(rows, locale)
+    notes = WordSetService.get_entry_notes(word_set.id, locales)
+    for row in rows:
+        note = notes.get(row.get("word_id"))
+        if note:
+            row["usage"] = {key: _plain(value) or None for key, value in note.items()}
+    title = localized_set(word_set, locales).name or word_set.name
+    return rows, {"set_id": word_set.id, "locale": locale or "ru"}, title
+
+
+def _usage_fields(row: dict[str, Any]) -> dict[str, Any]:
+    """The usage note of a Living English row, for the client's verdict panel."""
+    usage = row.get("usage")
+    return {"usage": usage} if isinstance(usage, dict) else {}
 
 
 def _check_error_review_publication(run):
@@ -404,9 +458,17 @@ def _document(run):
         module=SimpleNamespace(level=SimpleNamespace(code=p.get("level", "A1"))),
         content={"exercises": p["rows"], "learning_steps": p["source"].get("learning_steps")},
     )
+    if run.kind == "living_english":
+        # Generic labels («Choose an answer») in the learner's language.
+        proxy.explanation_locale = p["source"].get("locale") or "ru"
     questions = p["source"].get("review_questions")
     if questions is None:
         questions = [_question(proxy, row, i) for i, row in enumerate(p["rows"])]
+        if run.kind == "living_english":
+            for row, question in zip(p["rows"], questions, strict=True):
+                label = _plain(row.get("question_label"))
+                if label:
+                    question["instruction"] = label
     token = _signer().dumps(
         {"user": current_user.id, "session": run.session_id, "kind": run.kind, "day": p["day"],
          "projection_version": NATIVE_PROJECTION_VERSION}
@@ -550,7 +612,7 @@ def start_activity_document(kind: str, body: Any) -> Any:
             user_id=current_user.id,
             session_type=(
                 "quiz_word_set"
-                if kind == "word_set_quiz"
+                if kind in SET_QUIZ_KINDS
                 else (
                     "quiz_linear_plan"
                     if kind == "deck_quiz"
@@ -803,6 +865,7 @@ def _grade_activity(run, answers):
                 "expected": _plain(expected),
                 "explanation": _plain(explanation),
                 **gap_feedback(checked),
+                **_usage_fields(row),
             }
         )
     if p['source'].get('placement_review_id'):
@@ -842,7 +905,7 @@ def _grade_activity(run, answers):
         from app.daily_plan.linear.xp import maybe_award_error_review_xp
 
         maybe_award_error_review_xp(current_user.id, db_session=db)
-    elif kind in ("word_set_quiz", "deck_quiz"):
+    elif kind in (*SET_QUIZ_KINDS, "deck_quiz"):
         from app.study.models import WordSetQuizResult, GameScore
         from app.study.game_routes import _calculate_quiz_xp
         from app.achievements.xp_service import award_game_xp_idempotent
@@ -853,7 +916,7 @@ def _grade_activity(run, answers):
         if started.tzinfo is None:
             started = started.replace(tzinfo=UTC)
         elapsed = max(0, int((now - started).total_seconds()))
-        if kind == "word_set_quiz":
+        if kind in SET_QUIZ_KINDS:
             db.session.add(
                 WordSetQuizResult(
                     user_id=current_user.id,
@@ -880,6 +943,15 @@ def _grade_activity(run, answers):
         award_game_xp_idempotent(
             current_user.id, run.session_id, "quiz", xp, get_user_local_date(current_user.id, db)
         )
+        if kind == "living_english":
+            from app.daily_plan.linear.xp import maybe_award_living_english_xp
+
+            # Once per study day (StreakEvent dedup); a second unit the same
+            # day still records its result but pays no course XP.
+            award = maybe_award_living_english_xp(
+                current_user.id, set_id=p["source"]["set_id"], db_session=db,
+            )
+            living_english_xp = int(award.xp_awarded) if award is not None else 0
         if kind == "deck_quiz":
             from app.daily_plan.linear.xp import (
                 record_deck_quiz_completion,
@@ -891,7 +963,11 @@ def _grade_activity(run, answers):
             maybe_award_srs_global_xp(current_user.id, db_session=db)
             maybe_award_linear_perfect_day(current_user.id, db_session=db)
     completed = kind != "error_review" or resolved_today > 0
+    extra = {}
+    if kind == "living_english":
+        extra = {"living_english_xp": living_english_xp, "can_add_to_study": True}
     return {
+        **extra,
         "success": True,
         "lesson_id": run.session_id,
         "score": score,
@@ -964,10 +1040,13 @@ def check_activity_document(kind: str, body: Any) -> Any:
         return jsonify(success=True, feedback={"id": questions[index]["id"], "prompt": questions[index]["prompt"],
             "correct": quiz_text_matches(answer, accepted),
             "answer": answer, "expected": item["answer"], "explanation": "Образец перевода: " + item["answer"]})
-    return jsonify(success=True, feedback=check_answer(
+    feedback = check_answer(
         run.payload["rows"][index], questions[index], body["answer"], exercise=exercise,
         grammar=kind in ("grammar_topic", "grammar_review") or (
-            kind == "error_review" and run.payload["source"]["sources"][index] == "grammar")))
+            kind == "error_review" and run.payload["source"]["sources"][index] == "grammar"))
+    if kind == "living_english":
+        feedback = {**feedback, **_usage_fields(run.payload["rows"][index])}
+    return jsonify(success=True, feedback=feedback)
 
 
 @api_native_activities.route("/activities/<kind>/submit", methods=["POST"])
@@ -1044,3 +1123,56 @@ def submit_activity_document(kind: str, body: Any) -> Any:
             "Native activity grade failed user=%s kind=%s", current_user.id, kind
         )
         return jsonify(success=False, error="grading_failed"), 500
+
+
+@api_native_activities.post("/activities/living_english/add-to-study")
+@csrf.exempt
+@api_bearer_required
+@limiter.limit("20 per minute", key_func=get_authenticated_user_key)
+def living_english_add_to_study():
+    """«Добавить фразы в изучение» for the unit of a native Living English run.
+
+    The set comes from the sealed run, never from the body, and passes the
+    same access gate as the web button (offered today or finished today), so
+    a stale token cannot add a unit the plan no longer offers. Repeating the
+    call adds nothing new and answers ``added_count: 0``.
+    """
+    from app.study.models import NativeLearningRun, WordSet
+    from app.study.services import WordSetService
+    from app.study.services.living_english import living_english_set_accessible
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or set(body) != {"session_token"} or not isinstance(
+        body["session_token"], str
+    ):
+        raise NativeLessonError("invalid_input")
+    try:
+        sealed = _signer().loads(body["session_token"], max_age=21600)
+    except (BadSignature, SignatureExpired, TypeError):
+        raise NativeLessonError("lesson_changed", 409) from None
+    if (
+        not isinstance(sealed, dict)
+        or sealed.get("user") != current_user.id
+        or sealed.get("kind") != "living_english"
+    ):
+        raise NativeLessonError("access_denied", 403)
+    run = NativeLearningRun.query.filter_by(
+        session_id=sealed.get("session"), user_id=current_user.id, kind="living_english"
+    ).first()
+    if run is None:
+        raise NativeLessonError("not_found", 404)
+    word_set = db.session.get(WordSet, run.payload["source"]["set_id"])
+    if word_set is None or not (
+        getattr(current_user, "is_admin", False)
+        or (word_set.is_published and living_english_set_accessible(current_user.id, word_set, db))
+    ):
+        raise NativeLessonError("not_found", 404)
+    try:
+        added = WordSetService.add_to_study(word_set.id, current_user.id)
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Native living_english add-to-study failed user=%s set=%s", current_user.id, word_set.id
+        )
+        return jsonify(success=False, error="server_error"), 500
+    return jsonify(success=True, added_count=added)
