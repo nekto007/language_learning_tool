@@ -15,7 +15,7 @@
     'new': ('bg-primary', 'новая запись словаря'),
     'existing': ('bg-light text-dark', 'есть в словаре'),
     'fill_translation': ('bg-info text-dark', 'в словаре без перевода — заполним'),
-    'translation_differs': ('bg-warning text-dark', 'в словаре другой перевод — оставим словарный'),
+    'translation_differs': ('bg-warning text-dark', 'в словаре другой перевод — в наборе свой'),
 } %}
 {% set _membership_labels = {
     'add': ('bg-success', 'добавится'),
@@ -59,18 +59,18 @@
   </div>
   <div class="card-body">
     <p class="mb-2">
-      Добавится: <strong>{{ plan.counts.add }}</strong> ·
-      обновится: <strong>{{ plan.counts.update }}</strong> ·
+      Добавится: <strong>{{ plan.counts.added }}</strong> ·
+      обновится: <strong>{{ plan.counts.updated }}</strong> ·
       без изменений: <strong>{{ plan.counts.unchanged }}</strong> ·
-      уберётся из набора: <strong>{{ plan.counts.remove }}</strong> ·
+      уберётся из набора: <strong>{{ plan.counts.removed }}</strong> ·
       новых записей словаря: <strong>{{ plan.counts.new_words }}</strong>
     </p>
 
     {% if plan.counts.translation_differs %}
       <div class="alert alert-warning py-2">
-        У {{ plan.counts.translation_differs }} фраз в словаре уже есть другой перевод. Словарная запись общая
-        (колоды, книги, темы), поэтому импорт её не меняет: в квизе будет словарный перевод.
-        Поменяйте его в редакторе слов, если файл прав.
+        У {{ plan.counts.translation_differs }} фраз в словаре другой перевод. Набор использует свой перевод
+        из файла (страница набора и квиз), а словарная запись общая (колоды, книги, темы) и остаётся без изменений.
+        Карточки в изучении по-прежнему показывают словарный перевод.
       </div>
     {% endif %}
 

@@ -1206,6 +1206,13 @@ class WordSetWord(db.Model):
     example_translation = db.Column(db.Text, nullable=True)
     register = db.Column(db.String(16), nullable=True)  # WORD_SET_REGISTERS
     region = db.Column(db.String(8), nullable=True)  # WORD_SET_REGIONS
+    # The set's own translation of this entry. Curated set files carry a
+    # translation reviewed to be distinct within the set (the quiz draws wrong
+    # options from the other entries), while the shared dictionary row often
+    # holds a longer, overlapping one that a course file must not rewrite.
+    # Learner-facing set readers prefer this column; NULL falls back to
+    # ``CollectionWords.russian_word``.
+    translation = db.Column(db.String(255), nullable=True)
 
     word_set = db.relationship('WordSet', back_populates='entries')
     word = db.relationship('CollectionWords')

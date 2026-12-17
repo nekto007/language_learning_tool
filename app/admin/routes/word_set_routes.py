@@ -421,8 +421,8 @@ def word_set_import_apply():
     counts = plan['counts']
     verb = 'создан' if plan['is_new'] else 'обновлён'
     flash(
-        f'Набор «{word_set.name}» {verb}: добавлено {counts["add"]}, '
-        f'обновлено {counts["update"]}, убрано {counts["remove"]}',
+        f'Набор «{word_set.name}» {verb}: добавлено {counts["added"]}, '
+        f'обновлено {counts["updated"]}, убрано {counts["removed"]}',
         'success',
     )
     return redirect(url_for('word_set_admin.word_set_words', set_id=word_set.id))

@@ -17,14 +17,19 @@ Re-uploading the same slug updates the set **in place**:
 * the ``word_sets`` row keeps its id, so ``WordSetQuizResult`` (best score,
   attempts, «what next») and study sessions pinned to it stay attached;
 * an entry whose phrase is still in the file keeps its ``word_set_words`` row
-  (id included) and only has its order and usage note rewritten;
+  (id included) and only has its order, translation and usage note rewritten;
 * an entry missing from the file loses its membership row only. Nothing a
   learner owns hangs off that row: ``UserWord``/SRS cards point at the
   dictionary row, which is never deleted or renamed here;
+* the file's ``russian`` is the set's own translation and is stored on the
+  membership row (``word_set_words.translation``); every learner-facing set
+  reader (set page, set quiz and its distractors) shows it. Set translations
+  are reviewed to be distinct within a set, while dictionary translations
+  are longer and overlap — the quiz needs the set's;
 * a phrase that already exists in the dictionary is reused as is. Its
   translation is filled only when the dictionary has none — the row is shared
   by decks, books and topics, so a course file must not rewrite it. A
-  different translation is reported in the preview instead.
+  different dictionary translation is only reported in the preview.
 
 The preview and the apply step see the same plan: apply recomputes it and
 refuses with ``StaleImportError`` when the database moved in between (the
@@ -69,6 +74,14 @@ _ALLOWED_AGES = ('all',)
 _SLUG_RE = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
 
 _NOTE_FIELDS = ('usage_note', 'example', 'example_translation', 'register', 'region')
+# Every per-entry column the file writes: the notes plus the set's own
+# translation (``russian`` in the file, ``translation`` on the row).
+_ENTRY_FIELDS = (*_NOTE_FIELDS, 'translation')
+
+
+def _entry_values(item: dict[str, Any]) -> dict[str, Any]:
+    """Values a file item writes onto its ``word_set_words`` row."""
+    return {**{field: item[field] for field in _NOTE_FIELDS}, 'translation': item['russian']}
 
 
 class WordSetImportError(ValueError):
@@ -270,8 +283,9 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
         if word is not None and word.id in existing_entries:
             entry = existing_entries[word.id]
             kept_word_ids.add(word.id)
+            values = _entry_values(item)
             changed = entry.order_index != index or any(
-                getattr(entry, field) != item[field] for field in _NOTE_FIELDS
+                getattr(entry, field) != values[field] for field in _ENTRY_FIELDS
             )
             membership = 'update' if changed else 'unchanged'
 
@@ -303,7 +317,7 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
             word_set.icon, word_set.accent, word_set.sort_order, word_set.is_published,
         ],
         'entries': sorted(
-            [entry.id, entry.word_id, entry.order_index, *[getattr(entry, f) for f in _NOTE_FIELDS]]
+            [entry.id, entry.word_id, entry.order_index, *[getattr(entry, f) for f in _ENTRY_FIELDS]]
             for entry in existing_entries.values()
         ),
         'words': fingerprint_words,
@@ -313,17 +327,20 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
         json.dumps(state, ensure_ascii=False, sort_keys=True, default=str).encode('utf-8')
     ).hexdigest()
 
+    # Key names must not shadow dict methods: the preview template reads them
+    # as ``plan.counts.<key>``, and Jinja resolves ``counts.update`` to the
+    # bound ``dict.update`` before the item («<built-in method update …>»).
     counts = {
-        'add': sum(1 for it in items if it['membership'] == 'add'),
-        'update': sum(1 for it in items if it['membership'] == 'update'),
+        'added': sum(1 for it in items if it['membership'] == 'add'),
+        'updated': sum(1 for it in items if it['membership'] == 'update'),
         'unchanged': sum(1 for it in items if it['membership'] == 'unchanged'),
-        'remove': len(removed),
+        'removed': len(removed),
         'new_words': sum(1 for it in items if it['dictionary'] == 'new'),
         'translation_differs': sum(1 for it in items if it['dictionary'] == 'translation_differs'),
     }
     has_changes = (
-        word_set is None or bool(set_changes) or counts['add'] or counts['update']
-        or counts['remove'] or any(it['dictionary'] in ('new', 'fill_translation') for it in items)
+        word_set is None or bool(set_changes) or counts['added'] or counts['updated']
+        or counts['removed'] or any(it['dictionary'] in ('new', 'fill_translation') for it in items)
     )
     return {
         'is_new': word_set is None,
@@ -393,8 +410,8 @@ def apply_import(doc: dict[str, Any], expected_fingerprint: str) -> tuple[WordSe
             entry = WordSetWord(set_id=word_set.id, word_id=word.id)
             db.session.add(entry)
         entry.order_index = item['order_index']
-        for field in _NOTE_FIELDS:
-            setattr(entry, field, item[field])
+        for field, value in _entry_values(item).items():
+            setattr(entry, field, value)
 
     # Whatever is left was dropped from the file: membership only.
     for entry in entries.values():
