@@ -43,7 +43,16 @@
         {% for entry, word in entries %}
         <tr>
           <td><strong>{{ word.english_word }}</strong></td>
-          <td class="text-muted">{{ word.russian_word }}</td>
+          <td class="text-muted">
+            {% if entry.translation and entry.translation.strip() %}
+              {{ entry.translation }}
+              {% if entry.translation != word.russian_word %}
+                <div class="small">в словаре: {{ word.russian_word or '—' }}</div>
+              {% endif %}
+            {% else %}
+              {{ word.russian_word }}
+            {% endif %}
+          </td>
           <td class="text-end">
             <form method="POST" class="d-inline"
                   action="{{ url_for('word_set_admin.word_set_remove_word', set_id=word_set.id, word_id=word.id) }}">

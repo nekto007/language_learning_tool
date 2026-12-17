@@ -79,7 +79,7 @@ class TestApply:
     def test_creates_a_draft_set_with_notes(self, db_session):
         doc = parse_document(json.dumps(_doc()))
         plan = plan_import(doc)
-        assert plan['is_new'] and plan['counts']['add'] == 2 and plan['counts']['new_words'] == 2
+        assert plan['is_new'] and plan['counts']['added'] == 2 and plan['counts']['new_words'] == 2
 
         word_set, _ = apply_import(doc, plan['fingerprint'])
         real_db.session.commit()
@@ -114,7 +114,7 @@ class TestApply:
         doc = parse_document(json.dumps(raw))
         plan = plan_import(doc)
         assert plan['counts'] == {
-            'add': 1, 'update': 1, 'unchanged': 0, 'remove': 1,
+            'added': 1, 'updated': 1, 'unchanged': 0, 'removed': 1,
             'new_words': 1, 'translation_differs': 0,
         }
         word_set, _ = apply_import(doc, plan['fingerprint'])
@@ -140,9 +140,66 @@ class TestApply:
         plan = plan_import(doc)
         assert plan['items'][0]['dictionary'] == 'translation_differs'
         assert plan['items'][0]['word_id'] == word.id
-        apply_import(doc, plan['fingerprint'])
+        word_set, _ = apply_import(doc, plan['fingerprint'])
         real_db.session.commit()
         assert real_db.session.get(CollectionWords, word.id).russian_word == 'прохладный'
+        # The set keeps the file's translation on its own row and serves it.
+        entry = WordSetWord.query.filter_by(set_id=word_set.id, word_id=word.id).one()
+        assert entry.translation == 'круто'
+        from app.study.services import WordSetService
+        assert [w.russian_word for w in WordSetService.get_words(word_set.id)] == ['круто']
+
+    def test_set_translation_is_written_on_add_and_update(self, db_session):
+        raw = _doc()
+        doc = parse_document(json.dumps(raw))
+        word_set, _ = apply_import(doc, plan_import(doc)['fingerprint'])
+        real_db.session.commit()
+        entries = WordSetWord.query.filter_by(set_id=word_set.id).order_by(WordSetWord.order_index).all()
+        assert [e.translation for e in entries] == ['проще простого', 'не моё']
+        entry_ids = [e.id for e in entries]
+
+        # Same file again: nothing to do.
+        plan = plan_import(doc)
+        assert plan['counts']['unchanged'] == 2 and not plan['has_changes']
+
+        # Only the set translation changes → one update, in place.
+        raw['items'][1]['russian'] = 'не в моём вкусе'
+        doc = parse_document(json.dumps(raw))
+        plan = plan_import(doc)
+        assert plan['counts']['updated'] == 1 and plan['counts']['unchanged'] == 1
+        assert [it['membership'] for it in plan['items']] == ['unchanged', 'update']
+        assert plan['has_changes']
+        apply_import(doc, plan['fingerprint'])
+        real_db.session.commit()
+
+        entries = WordSetWord.query.filter_by(set_id=word_set.id).order_by(WordSetWord.order_index).all()
+        assert [e.id for e in entries] == entry_ids
+        assert entries[1].translation == 'не в моём вкусе'
+        # A new dictionary row got the file's translation when created and
+        # keeps it: changing the set's translation does not touch it.
+        assert real_db.session.get(CollectionWords, entries[1].word_id).russian_word == 'не моё'
+
+    def test_entry_imported_before_translations_existed_is_updated(self, db_session):
+        raw = _doc()
+        doc = parse_document(json.dumps(raw))
+        word_set, _ = apply_import(doc, plan_import(doc)['fingerprint'])
+        real_db.session.commit()
+        WordSetWord.query.filter_by(set_id=word_set.id).update({'translation': None})
+        real_db.session.commit()
+
+        plan = plan_import(doc)
+        assert plan['counts']['updated'] == 2
+
+    def test_set_translation_change_invalidates_the_preview(self, db_session):
+        doc = parse_document(json.dumps(_doc()))
+        word_set, _ = apply_import(doc, plan_import(doc)['fingerprint'])
+        real_db.session.commit()
+        fingerprint = plan_import(doc)['fingerprint']
+
+        WordSetWord.query.filter_by(set_id=word_set.id, order_index=0).update({'translation': 'иное'})
+        real_db.session.commit()
+        with pytest.raises(StaleImportError):
+            apply_import(doc, fingerprint)
 
     def test_stale_preview_is_refused(self, db_session):
         raw = _doc()
@@ -184,6 +241,34 @@ class TestRoutes:
         assert AdminAuditLog.query.filter_by(
             action='word_set.import', target_type='word_set', target_id=word_set.id,
         ).count() == 1
+
+    def test_preview_prints_the_counts(self, admin_client, db_session):
+        # ``plan.counts.update`` used to resolve to ``dict.update`` in Jinja.
+        suffix = uuid.uuid4().hex[:8]
+        word = CollectionWords(english_word=f'spill the beans {suffix}',
+                               russian_word='рассыпать бобы, проболтаться', level='A2')
+        real_db.session.add(word)
+        real_db.session.commit()
+        raw = _doc()
+        doc = parse_document(json.dumps(raw))
+        apply_import(doc, plan_import(doc)['fingerprint'])
+        real_db.session.commit()
+
+        raw['items'][0]['usage'] = 'другая пометка'
+        raw['items'].append({'english': f'spill the beans {suffix}', 'russian': 'проболтаться'})
+        response = admin_client.post(
+            '/admin/word-sets/import/preview',
+            data={'file': (io.BytesIO(json.dumps(raw).encode('utf-8')), 'set.json')},
+            content_type='multipart/form-data',
+        )
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'built-in method' not in html
+        text = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', html))
+        assert 'Добавится: 1 · обновится: 1 · без изменений: 1 · уберётся из набора: 0' in text
+        assert 'Набор использует свой перевод' in text
+        assert 'в словаре: рассыпать бобы, проболтаться' in text
+        assert 'оставим словарный' not in text
 
     def test_invalid_file_is_rejected_without_writes(self, admin_client, db_session):
         raw = _doc(accent='neon')

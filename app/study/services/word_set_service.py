@@ -32,6 +32,49 @@ def _course_clause(course: Optional[str]):
     return WordSet.course == course
 
 
+def _usable(value: Optional[str]) -> bool:
+    return bool(value and value.strip())
+
+
+def _playable_entry_clause():
+    """SQL rule for an entry ``get_words`` serves (see there).
+
+    The Russian side is the set's translation when it has one, so a phrase
+    whose dictionary row has no translation is still playable.
+    """
+    return db.and_(
+        not_blank(CollectionWords.english_word),
+        db.or_(not_blank(WordSetWord.translation), not_blank(CollectionWords.russian_word)),
+    )
+
+
+class SetWord:
+    """A dictionary word as seen inside one set.
+
+    ``russian_word`` is the set entry's own translation when it has one and
+    the dictionary translation otherwise; ``dictionary_russian`` always holds
+    the dictionary's. Every other attribute (``id``, ``english_word``, audio
+    fields, ``level`` …) reads through to the ``CollectionWords`` row.
+
+    A wrapper rather than an in-place override: assigning ``russian_word`` on
+    the ORM row would mark the shared dictionary row dirty and the next
+    commit would write the set's translation into it.
+    """
+
+    __slots__ = ('dictionary_russian', 'russian_word', 'word')
+
+    def __init__(self, word: CollectionWords, translation: Optional[str] = None) -> None:
+        self.word = word
+        self.dictionary_russian = word.russian_word
+        self.russian_word = translation.strip() if _usable(translation) else word.russian_word
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.word, name)
+
+    def __repr__(self) -> str:
+        return f'<SetWord {self.word.id} {self.russian_word!r}>'
+
+
 class WordSetService:
     """Read-side queries for curated word sets."""
 
@@ -48,13 +91,21 @@ class WordSetService:
         return query.first()
 
     @staticmethod
-    def get_words(set_id: int) -> List[CollectionWords]:
+    def get_words(set_id: int) -> List[SetWord]:
         """Words of a set in curated order, ready for the quiz generator.
+
+        Each word comes wrapped in a :class:`SetWord` whose ``russian_word`` is
+        the set's own translation when the entry has one, else the dictionary
+        translation — so the set page, the quiz question, its answer and the
+        distractors drawn from the same list all show what the set's author
+        wrote.
 
         Words blank on either side are dropped here rather than downstream:
         they cannot become a question *or* a distractor, and letting them
-        through would silently shrink the quiz. Blank means blank after
-        trimming — that is the rule the quiz generator itself applies
+        through would silently shrink the quiz. "Either side" means the side
+        the learner sees: an entry with a set translation stays even when the
+        dictionary row has none. Blank means blank after trimming — that is
+        the rule the quiz generator itself applies
         (``russian_word.strip() == ''``), and a whitespace-only translation
         that survives here would come back as an empty question list.
         ``not_blank`` reproduces that rule for *every* whitespace character;
@@ -68,17 +119,13 @@ class WordSetService:
         character.
         """
         rows = (
-            db.session.query(CollectionWords)
+            db.session.query(CollectionWords, WordSetWord.translation)
             .join(WordSetWord, WordSetWord.word_id == CollectionWords.id)
-            .filter(
-                WordSetWord.set_id == set_id,
-                not_blank(CollectionWords.russian_word),
-                not_blank(CollectionWords.english_word),
-            )
+            .filter(WordSetWord.set_id == set_id, _playable_entry_clause())
             .order_by(WordSetWord.order_index, CollectionWords.english_word)
             .all()
         )
-        return rows
+        return [SetWord(word, translation) for word, translation in rows]
 
     @staticmethod
     def get_entry_notes(set_id: int) -> Dict[int, Dict[str, Optional[str]]]:
@@ -144,11 +191,7 @@ class WordSetService:
         counts = dict(
             db.session.query(WordSetWord.set_id, func.count(WordSetWord.id))
             .join(CollectionWords, CollectionWords.id == WordSetWord.word_id)
-            .filter(
-                WordSetWord.set_id.in_(set_ids),
-                not_blank(CollectionWords.russian_word),
-                not_blank(CollectionWords.english_word),
-            )
+            .filter(WordSetWord.set_id.in_(set_ids), _playable_entry_clause())
             .group_by(WordSetWord.set_id)
             .all()
         )
@@ -263,7 +306,15 @@ class WordSetService:
         from app.study.models import UserWord
         from app.study.services.srs_service import get_user_word_ids
 
-        words = WordSetService.get_words(set_id)
+        # Study cards and deck rows point at the dictionary row and render
+        # ``CollectionWords.russian_word`` at review time — they do not copy
+        # translation text, so a set's own translation does not reach them.
+        # A phrase whose dictionary row has no translation would therefore
+        # become a card with a blank back: it stays out of the study list.
+        words = [
+            word for word in WordSetService.get_words(set_id)
+            if _usable(word.dictionary_russian)
+        ]
         if not words:
             return 0
 
