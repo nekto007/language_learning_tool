@@ -24,7 +24,7 @@ existing login requirements already answer for them.
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from flask_babel import gettext
 
@@ -60,13 +60,10 @@ def premium_settings() -> dict[str, str]:
         if cached is not None:
             return cached
     values = {key: SETTING_DEFAULTS.get(key, '') for key in PREMIUM_SETTING_KEYS}
-    try:
-        rows = db.session.query(SiteSettings.key, SiteSettings.value).filter(
-            SiteSettings.key.in_(PREMIUM_SETTING_KEYS)).all()
-    except Exception:  # noqa: BLE001 — an unreadable setting must fail open (free)
-        logger.warning('premium settings unreadable; treating premium as off', exc_info=True)
-        db.session.rollback()
-        return {**values, 'premium_enabled': 'false'}
+    # No error handling on purpose: a rollback here would discard the caller's
+    # pending work (gates run inside grading and plan transactions).
+    rows = db.session.query(SiteSettings.key, SiteSettings.value).filter(
+        SiteSettings.key.in_(PREMIUM_SETTING_KEYS)).all()
     values.update({key: value if value is not None else '' for key, value in rows})
     if has_request_context():
         request.environ[_ENVIRON_KEY] = values
@@ -128,7 +125,7 @@ def grammar_free_topics_per_day() -> int:
     return _int_setting(premium_settings(), 'premium_grammar_free_topics_per_day')
 
 
-def _resolve_user(user: Any) -> tuple[Optional[int], bool]:
+def _resolve_user(user: Any) -> tuple[int | None, bool]:
     """``(user_id, is_admin)`` from a User, a current_user proxy or an id."""
     if user is None:
         return None, False
@@ -142,7 +139,7 @@ def _resolve_user(user: Any) -> tuple[Optional[int], bool]:
     return getattr(user, 'id', None), bool(getattr(user, 'is_admin', False))
 
 
-def _level_code(value: Any) -> Optional[str]:
+def _level_code(value: Any) -> str | None:
     code = getattr(value, 'code', value)
     return code.upper() if isinstance(code, str) and code else None
 
@@ -250,7 +247,7 @@ def require_premium(user: Any, feature: str, **ctx: Any) -> None:
         raise PremiumRequired(feature)
 
 
-def srs_free_caps(user_id: Optional[int]) -> tuple[Optional[int], Optional[int]]:
+def srs_free_caps(user_id: int | None) -> tuple[int | None, int | None]:
     """``(new_per_day, reviews_per_day)`` caps for a free learner, None = no cap."""
     if not feature_is_premium('srs_unlimited') or not premium_required_for(user_id, 'srs_unlimited'):
         return None, None

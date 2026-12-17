@@ -1,5 +1,5 @@
 """Entitlement service: grant extends, is idempotent, expires, handles time zones."""
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -89,7 +89,7 @@ def test_aware_datetimes_are_compared_in_utc(db_session, learner):
     moscow = timezone(timedelta(hours=3))
     grant(learner.id, 1, 'trial', now=datetime(2027, 1, 10, 15, 0, tzinfo=moscow))  # 12:00 UTC
     db_session.commit()
-    assert has_premium(learner.id, at=datetime(2027, 1, 11, 11, 59, tzinfo=timezone.utc)) is True
+    assert has_premium(learner.id, at=datetime(2027, 1, 11, 11, 59, tzinfo=UTC)) is True
     # 12:30 UTC on the 11th = 15:30 in Moscow: the day of access is over.
     assert has_premium(learner.id, at=datetime(2027, 1, 11, 15, 30, tzinfo=moscow)) is False
     assert premium_until(learner.id, at=datetime(2027, 1, 10, 13, 0)) == datetime(2027, 1, 11, 12, 0)
@@ -114,7 +114,7 @@ def test_chain_with_a_gap_ends_at_the_gap(db_session, learner):
 
 
 def test_active_user_ids_and_payload(app, db_session, learner):
-    real_now = datetime.now(timezone.utc).replace(tzinfo=None)
+    real_now = datetime.now(UTC).replace(tzinfo=None)
     grant(learner.id, 30, 'admin_grant')
     db_session.commit()
     assert learner.id in active_premium_user_ids()

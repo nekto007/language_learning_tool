@@ -7,7 +7,7 @@ plan without a price is not offered.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 from flask_babel import lazy_gettext as _l
 
@@ -33,5 +33,5 @@ PREMIUM_PLANS: tuple[PremiumPlan, ...] = (
 ADMIN_PLAN_CODE = 'admin'
 
 
-def get_plan(code: str) -> Optional[PremiumPlan]:
+def get_plan(code: str) -> PremiumPlan | None:
     return next((plan for plan in PREMIUM_PLANS if plan.code == code), None)

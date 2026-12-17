@@ -10,8 +10,8 @@ Every function here is flush-only; the caller commits.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy.exc import IntegrityError
 
@@ -24,15 +24,15 @@ _ENVIRON_KEY = 'llt.premium_active'
 MAX_GRANT_DAYS = 3660
 
 
-def _naive_utc(moment: Optional[datetime]) -> datetime:
+def _naive_utc(moment: datetime | None) -> datetime:
     if moment is None:
         return utcnow_naive()
     if moment.tzinfo is not None:
-        return moment.astimezone(timezone.utc).replace(tzinfo=None)
+        return moment.astimezone(UTC).replace(tzinfo=None)
     return moment
 
 
-def _request_cache() -> Optional[dict]:
+def _request_cache() -> dict | None:
     from flask import has_request_context, request
 
     if not has_request_context():
@@ -56,7 +56,7 @@ def _live_rows(user_id: int, after: datetime) -> list[Entitlement]:
     )
 
 
-def has_premium(user_id: Optional[int], at: Optional[datetime] = None) -> bool:
+def has_premium(user_id: int | None, at: datetime | None = None) -> bool:
     """True when an unrevoked entitlement covers ``at`` (default: now)."""
     if not user_id:
         return False
@@ -77,7 +77,7 @@ def has_premium(user_id: Optional[int], at: Optional[datetime] = None) -> bool:
     return bool(active)
 
 
-def premium_until(user_id: Optional[int], at: Optional[datetime] = None) -> Optional[datetime]:
+def premium_until(user_id: int | None, at: datetime | None = None) -> datetime | None:
     """End of the uninterrupted access that covers ``at``, or None.
 
     Back-to-back periods (a renewal bought before the previous one ended) are
@@ -86,7 +86,7 @@ def premium_until(user_id: Optional[int], at: Optional[datetime] = None) -> Opti
     if not user_id:
         return None
     moment = _naive_utc(at)
-    cursor: Optional[datetime] = None
+    cursor: datetime | None = None
     for row in _live_rows(user_id, moment):
         if cursor is None:
             if row.starts_at > moment:
@@ -122,11 +122,11 @@ def grant(
     user_id: int,
     days: int,
     source: str,
-    external_ref: Optional[str] = None,
-    notes: Optional[str] = None,
+    external_ref: str | None = None,
+    notes: str | None = None,
     *,
     plan_code: str = 'admin',
-    now: Optional[datetime] = None,
+    now: datetime | None = None,
 ) -> tuple[Entitlement, bool]:
     """Extend premium by ``days``. Returns ``(entitlement, created)``.
 
@@ -142,7 +142,7 @@ def grant(
     if external_ref is not None and len(external_ref) > 128:
         raise ValueError('external_ref is longer than 128 characters')
 
-    def existing() -> Optional[Entitlement]:
+    def existing() -> Entitlement | None:
         if external_ref is None:
             return None
         return Entitlement.query.filter_by(source=source, external_ref=external_ref).first()
@@ -177,7 +177,7 @@ def grant(
     return row, True
 
 
-def revoke(entitlement_id: int, *, now: Optional[datetime] = None) -> Optional[Entitlement]:
+def revoke(entitlement_id: int, *, now: datetime | None = None) -> Entitlement | None:
     """Revoke one entitlement. Returns it, or None when it does not exist."""
     row = db.session.get(Entitlement, entitlement_id)
     if row is None:
@@ -194,7 +194,7 @@ def entitlements_for(user_id: int) -> list[Entitlement]:
             .order_by(Entitlement.starts_at.desc(), Entitlement.id.desc()).all())
 
 
-def active_premium_user_ids(at: Optional[datetime] = None) -> list[int]:
+def active_premium_user_ids(at: datetime | None = None) -> list[int]:
     moment = _naive_utc(at)
     rows = (db.session.query(Entitlement.user_id)
             .filter(Entitlement.revoked_at.is_(None), Entitlement.starts_at <= moment,
@@ -212,7 +212,7 @@ def premium_payload(user: Any) -> dict[str, Any]:
     enabled = premium_enabled()
     return {
         'active': until is not None,
-        'until': until.replace(tzinfo=timezone.utc).isoformat().replace('+00:00', 'Z') if until else None,
+        'until': until.replace(tzinfo=UTC).isoformat().replace('+00:00', 'Z') if until else None,
         # Features that require premium right now. Empty while premium is off.
         'features': enabled_premium_features() if enabled else [],
     }

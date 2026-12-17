@@ -3,5 +3,5 @@ from flask import Blueprint
 
 premium_bp = Blueprint('premium', __name__)
 
-from app.premium import models as models  # noqa: E402, F401
-from app.premium import routes as routes  # noqa: E402, F401
+from app.premium import models as models
+from app.premium import routes as routes

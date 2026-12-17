@@ -112,10 +112,10 @@ def test_new_public_pages_have_no_russian_interface_text(client, db_session, loc
 
 def test_paywall_is_translated(app, client, db_session, learner):
     configure_premium(db_session, enabled='true', feature_certificates='true')
-    from app.premium.presentation import premium_required_response
-
     from flask_babel import force_locale
     from flask_login import login_user
+
+    from app.premium.presentation import premium_required_response
 
     with app.test_request_context('/u/x/certificate/A1'), force_locale('fr'):
         login_user(learner)

@@ -15,6 +15,8 @@ PUBLIC_URLS = [
     '/grammar-lab/topics',  # grammar_lab.topics
     '/dictionary',      # words.public_dictionary
     '/privacy',         # legal.privacy
+    '/legal/offer',     # legal.offer
+    '/premium',         # premium.premium_page
     '/login',           # auth.login
     '/register',        # auth.register
     '/reset_password',  # auth.reset_request

@@ -8,7 +8,7 @@ All datetimes are naive UTC, like the rest of the schema.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.utils.db import db
 
@@ -16,7 +16,7 @@ ENTITLEMENT_SOURCES = ('payment', 'admin_grant', 'promo', 'trial')
 
 
 def utcnow_naive() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class Entitlement(db.Model):

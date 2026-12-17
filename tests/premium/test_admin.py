@@ -1,5 +1,5 @@
 """Admin «Премиум»: settings, grant, revoke — every mutation audit-logged."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from bs4 import BeautifulSoup
 
@@ -42,7 +42,7 @@ def test_grant_and_revoke_are_audited(admin_client, admin_user, learner, db_sess
     row = Entitlement.query.filter_by(user_id=learner.id).one()
     assert (row.source, row.plan_code, row.external_ref) == ('promo', 'days30', 'NPD-1')
     assert (row.ends_at - row.starts_at).days == 30
-    assert has_premium(learner.id, at=datetime.now(timezone.utc))
+    assert has_premium(learner.id, at=datetime.now(UTC))
 
     # The same receipt twice does not extend access and is not audited again.
     admin_client.post(f'/admin/premium/users/{learner.id}/grant',
@@ -58,7 +58,7 @@ def test_grant_and_revoke_are_audited(admin_client, admin_user, learner, db_sess
         assert admin_client.post(f'/admin/premium/entitlements/{entitlement.id}/revoke').status_code == 302
     # Explicit ``at``: a fixture leaves a request context pushed, and the
     # per-request cache of that context would answer from before the revoke.
-    assert not has_premium(learner.id, at=datetime.now(timezone.utc))
+    assert not has_premium(learner.id, at=datetime.now(UTC))
     assert _actions(admin_user) == ['premium.grant', 'premium.grant', 'premium.revoke', 'premium.revoke']
     audit = AdminAuditLog.query.filter_by(admin_id=admin_user.id, action='premium.grant').first()
     assert (audit.target_type, audit.target_id) == ('user', learner.id)

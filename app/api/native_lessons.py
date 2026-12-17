@@ -206,14 +206,16 @@ def _lesson_and_progress(
     from app.daily_plan.quiz_corrections import issued_correction_lesson
 
     lesson = visible_native_lesson(lesson_id, refresh=True)
-    from app.premium.gates import lesson_premium_blocked, premium_message
-
-    if lesson_premium_blocked(current_user, lesson):
-        raise NativeLessonError('premium_required', 403, feature='curriculum', message=premium_message('curriculum'))
     access_options = {'locale': locale} if locale is not None else {}
     if correction_attempt is not None:
         access_options['correction_attempt'] = correction_attempt
     if not check_lesson_access(lesson_id, **access_options):
+        # check_lesson_access also refuses paid-level lessons; name that reason.
+        from app.premium.gates import lesson_premium_blocked, premium_message
+
+        if lesson_premium_blocked(current_user, lesson):
+            raise NativeLessonError('premium_required', 403, feature='curriculum',
+                                    message=premium_message('curriculum'))
         raise NativeLessonError('lesson_locked', 403)
     progress = LessonProgress.query.filter_by(user_id=current_user.id, lesson_id=lesson_id).populate_existing().first()
     if not native_profile and is_native_lesson_request() and (correction := pending_state(progress)):

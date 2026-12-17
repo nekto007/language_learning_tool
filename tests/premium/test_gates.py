@@ -1,5 +1,5 @@
 """premium_required_for and every gate that uses it — on, and off by default."""
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from flask_jwt_extended import create_access_token
@@ -8,7 +8,6 @@ from flask_login import login_user
 from app.admin.site_settings import SettingValidationError, validate_setting_value
 from app.books.access import accessible_books_filter, app_store_book_denial, can_user_access_book
 from app.books.models import Book
-from app.curriculum.models import CEFRLevel, LessonProgress, Lessons, Module
 from app.curriculum.security import check_lesson_access
 from app.grammar_lab.models import GrammarAttempt, GrammarExercise, GrammarTopic
 from app.premium.gates import (
@@ -20,35 +19,11 @@ from app.premium.gates import (
 from app.premium.service import grant
 from app.study.services import SRSService
 from app.utils.db import db
-from tests.premium.conftest import configure_premium, login
+from tests.premium.conftest import complete, configure_premium, login
 
 ALL_PAID = dict(free_levels='', feature_grammar_lab_full='true', feature_srs_unlimited='true',
                 feature_certificates='true', feature_books='true', books_scope='all',
                 free_srs_new_per_day='1', free_srs_reviews_per_day='1', grammar_free_topics_per_day='0')
-
-
-@pytest.fixture
-def spine(db_session):
-    """A1 (free when premium is on) then A2 (paid), two text lessons each."""
-    levels = {}
-    for code, order in (('A1', 0), ('A2', 1)):
-        levels[code] = CEFRLevel.query.filter_by(code=code).first() or CEFRLevel(code=code, name=code, order=order)
-    modules = []
-    for code in ('A1', 'A2'):
-        module = Module(level=levels[code], number=1, title=f'{code} module')
-        for number in (1, 2):
-            module.lessons.append(Lessons(number=number, order=number, title=f'{code} lesson {number}',
-                                          type='text', content={'text': 'Sample lesson'}))
-        modules.append(module)
-    db_session.add_all(modules)
-    db_session.flush()
-    return modules
-
-
-def complete(user, lesson):
-    db.session.add(LessonProgress(user_id=user.id, lesson_id=lesson.id, status='completed', score=100,
-                                  completed_at=datetime.now(timezone.utc)))
-    db.session.flush()
 
 
 def bearer(user):
@@ -144,7 +119,7 @@ def test_premium_learner_and_completed_review_pass(app, premium_on, learner, spi
 
 
 def test_expired_premium_closes_the_gate_again(app, premium_on, learner, spine):
-    grant(learner.id, 1, 'trial', now=datetime.now(timezone.utc) - timedelta(days=2))
+    grant(learner.id, 1, 'trial', now=datetime.now(UTC) - timedelta(days=2))
     premium_on.commit()
     with app.test_request_context():
         assert lesson_premium_blocked(learner, spine[1].lessons[0]) is True
@@ -209,7 +184,7 @@ def topics(db_session):
 def attempt(user, topic):
     exercise = GrammarExercise.query.filter_by(topic_id=topic.id).first()
     db.session.add(GrammarAttempt(user_id=user.id, exercise_id=exercise.id, is_correct=True, user_answer='am',
-                                  created_at=datetime.now(timezone.utc).replace(tzinfo=None)))
+                                  created_at=datetime.now(UTC).replace(tzinfo=None)))
     db.session.flush()
 
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 from flask import has_request_context, request
 from flask_babel import gettext
@@ -82,7 +82,7 @@ def checkout_ready() -> bool:
             and bool(offer_text()) and bool(plan_offers()))
 
 
-def premium_status_for(user: Any) -> Optional[dict[str, Any]]:
+def premium_status_for(user: Any) -> dict[str, Any] | None:
     """Account-page status, or None when there is nothing to show.
 
     Hidden while premium is off and the learner has no access period, so the

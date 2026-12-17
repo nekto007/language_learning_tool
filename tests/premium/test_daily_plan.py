@@ -5,8 +5,7 @@ from app.daily_plan.plan_builder import build_required_snapshot
 from app.daily_plan.service import compute_day_secured_from_activity, get_daily_plan_unified
 from app.premium.service import grant
 from app.utils.db import db
-from tests.premium.conftest import configure_premium
-from tests.premium.test_gates import complete, spine  # noqa: F401
+from tests.premium.conftest import complete, configure_premium
 
 
 def _lesson_ids(items):
@@ -21,7 +20,7 @@ def _close(plan) -> tuple[bool, bool]:
     return with_activity, without
 
 
-def test_paid_next_lesson_blocks_the_spine_not_the_day(app, db_session, learner, spine):  # noqa: F811
+def test_paid_next_lesson_blocks_the_spine_not_the_day(app, db_session, learner, spine):
     for lesson in spine[0].lessons:
         complete(learner, lesson)
     paid = spine[1].lessons
@@ -40,7 +39,7 @@ def test_paid_next_lesson_blocks_the_spine_not_the_day(app, db_session, learner,
         assert _close(plan) == (True, False)
 
 
-def test_same_learner_with_premium_gets_the_lesson(app, db_session, learner, spine):  # noqa: F811
+def test_same_learner_with_premium_gets_the_lesson(app, db_session, learner, spine):
     for lesson in spine[0].lessons:
         complete(learner, lesson)
     configure_premium(db_session, enabled='true', free_levels='A0,A1')
@@ -52,7 +51,7 @@ def test_same_learner_with_premium_gets_the_lesson(app, db_session, learner, spi
     assert not plan.get('blocked_module')
 
 
-def test_chain_stops_before_the_first_paid_lesson(app, db_session, learner, spine):  # noqa: F811
+def test_chain_stops_before_the_first_paid_lesson(app, db_session, learner, spine):
     complete(learner, spine[0].lessons[0])
     configure_premium(db_session, enabled='true', free_levels='A0,A1')
     learner.plan_difficulty = 'intensive'  # three lessons: A1-2, then A2-1, A2-2
@@ -64,7 +63,7 @@ def test_chain_stops_before_the_first_paid_lesson(app, db_session, learner, spin
     assert not ids & {lesson.id for lesson in spine[1].lessons}
 
 
-def test_snapshot_frozen_before_premium_drops_the_paid_lesson(app, db_session, learner, spine):  # noqa: F811
+def test_snapshot_frozen_before_premium_drops_the_paid_lesson(app, db_session, learner, spine):
     for lesson in spine[0].lessons:
         complete(learner, lesson)
     with app.test_request_context():
@@ -83,7 +82,7 @@ def test_snapshot_frozen_before_premium_drops_the_paid_lesson(app, db_session, l
         assert _close(plan) == (True, False)
 
 
-def test_plan_is_unchanged_while_premium_is_off(app, db_session, learner, spine):  # noqa: F811
+def test_plan_is_unchanged_while_premium_is_off(app, db_session, learner, spine):
     for lesson in spine[0].lessons:
         complete(learner, lesson)
     with app.test_request_context():
