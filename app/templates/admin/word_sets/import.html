@@ -37,8 +37,12 @@
           <div class="form-text">
             Ключи: <code>slug</code>, <code>name</code>, <code>description</code>, <code>level</code>,
             <code>course</code> (<code>living_english</code> или пусто), <code>icon</code>, <code>accent</code>,
-            <code>items</code> — список <code>{english, russian, usage, example, example_translation, register, region}</code>.
-            Новый набор создаётся черновиком.
+            <code>items</code> — список <code>{english, russian, usage, example, example_translation, register, region, translations}</code>.
+            Переводы на другие языки — необязательный <code>translations</code>: у набора
+            <code>{"en": {"name", "description"}, …}</code>, у фразы
+            <code>{"en": {"translation", "usage", "example_translation"}, …}</code>; локали
+            <code>en</code>, <code>fr-FR</code>, <code>es-ES</code>, <code>es-419</code>, <code>pt-BR</code>, <code>pt-PT</code>
+            (региональные — только отличия от базовой). Новый набор создаётся черновиком.
           </div>
         </div>
         <div class="col-md-4">
@@ -65,6 +69,49 @@
       уберётся из набора: <strong>{{ plan.counts.removed }}</strong> ·
       новых записей словаря: <strong>{{ plan.counts.new_words }}</strong>
     </p>
+
+    {% if plan.locale_counts %}
+      <h6>Языки</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle small" id="ws-import-locales">
+          <thead class="table-light">
+            <tr>
+              <th>Локаль</th><th>Название</th><th>Переведено фраз</th><th>Своих строк</th>
+              <th>Добавится</th><th>Обновится</th><th>Уберётся</th><th>В словарь</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in plan.locale_counts %}
+              <tr>
+                <td><code>{{ row.locale }}</code></td>
+                <td>{{ row.name or '—' }}</td>
+                <td>{{ row.translated }} / {{ plan['items']|length }}</td>
+                <td>{{ row.own }}</td>
+                <td>{{ row.added }}</td>
+                <td>{{ row.updated }}</td>
+                <td>{{ row.removed }}</td>
+                <td>{{ row.dictionary_fill }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="small text-muted">
+        Ученик видит набор на своём языке, если в нём переведено не меньше {{ min_translated }} фраз и есть название.
+        «В словарь» — перевод запишется в общий словарь только там, где для этого слова и языка перевода нет совсем
+        (нужен, чтобы карточка в изучении показала его).
+      </p>
+    {% endif %}
+
+    {% if plan.set_locale_changes %}
+      <h6>Переводы набора</h6>
+      <ul class="small">
+        {% for change in plan.set_locale_changes %}
+          <li><code>{{ change.locale }}</code>: {{ {'add': 'добавится', 'update': 'обновится', 'remove': 'уберётся'}[change.change] }}
+            {% if change.fields.name %}— «{{ change.fields.name }}»{% endif %}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
 
     {% if plan.counts.translation_differs %}
       <div class="alert alert-warning py-2">
@@ -113,6 +160,12 @@
                 {% if item.region %}<span class="badge bg-light text-dark">{{ item.region }}</span>{% endif %}
                 {% if item.usage_note %}<div>{{ item.usage_note }}</div>{% endif %}
                 {% if item.example %}<div><em>{{ item.example }}</em>{% if item.example_translation %} — {{ item.example_translation }}{% endif %}</div>{% endif %}
+                {% for code, fields in item.translations|dictsort %}
+                  <div><code>{{ code }}</code> {{ fields.translation or '↑' }}{% if fields.usage_note %} · {{ fields.usage_note }}{% endif %}</div>
+                {% endfor %}
+                {% for change in item.locale_changes %}
+                  <span class="badge bg-light text-dark">{{ change.locale }}: {{ {'add': 'добавится', 'update': 'обновится', 'remove': 'уберётся'}[change.change] }}</span>
+                {% endfor %}
               </td>
               <td><span class="badge {{ dict_label[0] }}">{{ dict_label[1] }}</span></td>
               <td><span class="badge {{ member_label[0] }}">{{ member_label[1] }}</span></td>

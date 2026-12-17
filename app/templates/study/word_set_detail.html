@@ -1,12 +1,16 @@
 {% extends 'base.html' %}
 
 
-{% block title %}{{ word_set.name }} — набор слов{% endblock %}
+{% block title %}{{ word_set.name }} — {{ _('набор слов') }}{% endblock %}
 
 {% block content %}
 <div class="wset-page wset-detail wset-detail--{{ word_set.accent }}">
-  <nav class="wset-breadcrumb" aria-label="Хлебные крошки">
-    <a href="{{ url_for('study.word_sets', course='living_english') if is_living_english else url_for('study.word_sets') }}">{{ 'Живой английский' if is_living_english else 'Наборы слов' }}</a>
+  <nav class="wset-breadcrumb" aria-label="{{ _('Хлебные крошки') }}">
+    {% if is_living_english %}
+      <a href="{{ url_for('words.dashboard') }}">{{ _('Живой английский') }}</a>
+    {% else %}
+      <a href="{{ url_for('study.word_sets') }}">Наборы слов</a>
+    {% endif %}
     <span aria-hidden="true">/</span>
     <span>{{ word_set.name }}</span>
   </nav>
@@ -19,9 +23,9 @@
         <p class="wset-detail__desc">{{ word_set.description }}</p>
       {% endif %}
       <p class="wset-detail__meta">
-        {{ words|length }} {{ 'фраз' if is_living_english else 'слов' }}
-        {%- if progress.attempts %} · пройден {{ progress.attempts }} раз{% endif %}
-        {%- if progress.best_score is not none %} · лучший результат {{ progress.best_score|round|int }}%{% endif %}
+        {% if is_living_english %}{{ _('Фраз: %(n)s', n=words|length) }}{% else %}{{ words|length }} слов{% endif %}
+        {%- if progress.attempts %} · {{ _('пройден %(n)s раз', n=progress.attempts) }}{% endif %}
+        {%- if progress.best_score is not none %} · {{ _('лучший результат %(n)s%%', n=progress.best_score|round|int) }}{% endif %}
       </p>
     </div>
 
@@ -29,12 +33,12 @@
       {% if words %}
         <a class="wset-btn wset-btn--primary"
            href="{{ url_for('study.quiz_word_set', slug=word_set.slug) }}">
-          Пройти квиз
+          {{ _('Пройти квиз') }}
         </a>
       {% endif %}
       <form method="POST" action="{{ url_for('study.add_word_set', slug=word_set.slug) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="wset-btn wset-btn--ghost">Добавить в изучение</button>
+        <button type="submit" class="wset-btn wset-btn--ghost">{{ _('Добавить в изучение') }}</button>
       </form>
     </div>
   </header>
@@ -48,8 +52,8 @@
           <span class="wset-word__ru">{{ word.russian_word }}</span>
           {% if note %}
             <div class="wset-word__note">
-              {% set register_labels = {'neutral': 'нейтрально', 'informal': 'разговорное', 'chat': 'переписка'} %}
-              {% set region_labels = {'UK': 'британское', 'US': 'американское'} %}
+              {% set register_labels = {'neutral': _('нейтрально'), 'informal': _('разговорное'), 'chat': _('переписка')} %}
+              {% set region_labels = {'UK': _('британское'), 'US': _('американское')} %}
               {% if note.register in register_labels or note.region in region_labels %}
                 <span class="wset-word__tags">
                   {%- if note.register in register_labels %}<span class="wset-tag">{{ register_labels[note.register] }}</span>{% endif -%}
@@ -68,8 +72,8 @@
     </ul>
   {% else %}
     <div class="wset-empty">
-      <p class="wset-empty__title">В наборе пока нет {{ 'фраз' if is_living_english else 'слов' }}</p>
-      <p class="wset-empty__text">Как только слова появятся, здесь можно будет пройти квиз.</p>
+      <p class="wset-empty__title">{{ _('В наборе пока нет фраз') if is_living_english else 'В наборе пока нет слов' }}</p>
+      <p class="wset-empty__text">{{ _('Как только слова появятся, здесь можно будет пройти квиз.') }}</p>
     </div>
   {% endif %}
 </div>

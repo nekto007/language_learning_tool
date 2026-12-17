@@ -4057,3 +4057,63 @@ msgstr "Já registámos! Assim que o nível estiver pronto, vai aparecer aqui no
 #: app/templates/partials/unified_daily_plan.html:275
 msgid "Вернуть русские объяснения"
 msgstr "Voltar às explicações em russo"
+
+msgid "Режим квиза"
+msgstr "Modo questionário"
+
+msgid "Прогресс квиза"
+msgstr "Progresso do questionário"
+
+msgid "Неправильных ответов"
+msgstr "Respostas incorretas"
+
+msgid "Завершить квиз"
+msgstr "Terminar o questionário"
+
+msgid "Загрузка вопросов..."
+msgstr "A carregar perguntas..."
+
+msgid "Введите ваш ответ здесь..."
+msgstr "Escreva aqui a sua resposta..."
+
+msgid "Далее"
+msgstr "Seguinte"
+
+msgid "Квиз завершен"
+msgstr "Questionário concluído"
+
+msgid "правильно"
+msgstr "correto"
+
+msgid "Еще раз"
+msgstr "Outra vez"
+
+msgid "Добавить фразы в изучение"
+msgstr "Adicionar as frases ao meu estudo"
+
+msgid "Неправильно."
+msgstr "Não está correto."
+
+msgid "Правильный ответ: {answer}"
+msgstr "Resposta correta: {answer}"
+
+msgid "Нет слов, соответствующих вашим критериям изучения."
+msgstr "Nenhuma palavra corresponde às suas definições."
+
+msgid "Вернуться к панели изучения"
+msgstr "Voltar ao estudo"
+
+msgid "Вы уверены, что хотите завершить квиз?"
+msgstr "Terminar o questionário agora?"
+
+msgid "Пройти квиз"
+msgstr "Fazer o questionário"
+
+msgid "Добавить в изучение"
+msgstr "Adicionar ao meu estudo"
+
+msgid "Как только слова появятся, здесь можно будет пройти квиз."
+msgstr "Quando forem adicionadas palavras, poderá fazer o questionário aqui."
+
+msgid "Добавлено в изучение: %(count)s"
+msgstr "Adicionado ao seu estudo: %(count)s"

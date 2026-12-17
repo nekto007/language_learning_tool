@@ -1173,6 +1173,13 @@ class WordSet(db.Model):
         lazy='dynamic',
         order_by='WordSetWord.order_index',
     )
+    # Name and description per learner locale; the Russian base stays on the
+    # columns above (see ``WordSetTranslation``).
+    translations = db.relationship(
+        'WordSetTranslation',
+        cascade='all, delete-orphan',
+        passive_deletes=True,
+    )
 
     __table_args__ = (
         Index('idx_word_set_published_order', 'is_published', 'sort_order'),
@@ -1216,6 +1223,11 @@ class WordSetWord(db.Model):
 
     word_set = db.relationship('WordSet', back_populates='entries')
     word = db.relationship('CollectionWords')
+    translations = db.relationship(
+        'WordSetWordTranslation',
+        cascade='all, delete-orphan',
+        passive_deletes=True,
+    )
 
     __table_args__ = (
         db.UniqueConstraint('set_id', 'word_id', name='uix_word_set_word'),
@@ -1225,6 +1237,57 @@ class WordSetWord(db.Model):
 
     def __repr__(self):
         return f'<WordSetWord set={self.set_id} word={self.word_id}>'
+
+
+class WordSetTranslation(db.Model):
+    """A set's name and description in one learner locale other than Russian.
+
+    Russian is the base and stays on ``word_sets.name``/``description``. A
+    regional locale (``es-419``, ``pt-PT``) may carry only what differs from
+    its base (``es-ES``, ``pt-BR``); readers merge field by field along the
+    learner's locale chain.
+    """
+
+    __tablename__ = 'word_set_translations'
+
+    id = db.Column(db.Integer, primary_key=True)
+    set_id = db.Column(
+        db.Integer, db.ForeignKey('word_sets.id', ondelete='CASCADE'), nullable=False
+    )
+    locale = db.Column(db.String(24), nullable=False)
+    name = db.Column(db.String(120), nullable=True)
+    description = db.Column(db.Text, nullable=True)
+
+    __table_args__ = (
+        db.UniqueConstraint('set_id', 'locale', name='uq_word_set_translation_locale'),
+    )
+
+
+class WordSetWordTranslation(db.Model):
+    """One set entry's translation, usage note and example translation in one locale.
+
+    Same rules as ``WordSetTranslation``: Russian stays on ``word_set_words``,
+    regional locales may carry only the fields that differ from their base.
+    An entry with no translation anywhere in the learner's chain is not shown
+    to that learner — neither as a question nor as a wrong option.
+    """
+
+    __tablename__ = 'word_set_word_translations'
+
+    id = db.Column(db.Integer, primary_key=True)
+    word_set_word_id = db.Column(
+        db.Integer, db.ForeignKey('word_set_words.id', ondelete='CASCADE'), nullable=False
+    )
+    locale = db.Column(db.String(24), nullable=False)
+    translation = db.Column(db.String(255), nullable=True)
+    usage_note = db.Column(db.Text, nullable=True)
+    example_translation = db.Column(db.Text, nullable=True)
+
+    __table_args__ = (
+        db.UniqueConstraint(
+            'word_set_word_id', 'locale', name='uq_word_set_word_translation_locale',
+        ),
+    )
 
 
 class WordSetQuizResult(db.Model):

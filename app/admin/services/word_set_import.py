@@ -10,7 +10,22 @@ rule). One file describes one set::
          "usage": "нейтрально, о задаче или экзамене",
          "example": "The test was a piece of cake.",
          "example_translation": "Тест оказался проще простого.",
-         "register": "neutral", "region": "both"}]}
+         "register": "neutral", "region": "both",
+         "translations": {
+            "en": {"translation": "very easy", "usage": "...",
+                   "example_translation": "..."},
+            "es-419": {"usage": "..."}}}],
+     "translations": {"en": {"name": "...", "description": "..."}}}
+
+``translations`` (optional, per set and per item) carries every learner
+locale other than Russian — Russian stays on the top-level fields. Allowed
+locales: ``LOCALES``. A base locale (``en``, ``fr-FR``, ``es-ES``, ``pt-BR``)
+names its entry's ``translation`` (and its set's ``name``); a regional locale
+(``es-419``, ``pt-PT``) may carry only the fields that differ from its base
+(``REGIONAL_BASES``). Within one set the effective translations of every
+locale (and the Russian ones) must be distinct: the quiz draws its wrong
+options from the same set, so two equal answers make a question with two
+right options.
 
 Re-uploading the same slug updates the set **in place**:
 
@@ -51,10 +66,21 @@ from app.study.models import (
     WORD_SET_REGIONS,
     WORD_SET_REGISTERS,
     WordSet,
+    WordSetTranslation,
     WordSetWord,
+    WordSetWordTranslation,
 )
 from app.utils.db import db
-from app.words.models import CollectionWords
+from app.words.models import CollectionWords, WordTranslation
+from app.words.translations import REGIONAL_BASES
+
+# Learner locales a file may translate into (Russian is the base fields).
+LOCALES = ('en', 'fr-FR', 'es-ES', 'es-419', 'pt-BR', 'pt-PT')
+_FILE_ITEM_LOCALE_FIELDS = {
+    'translation': 'translation', 'usage': 'usage_note', 'example_translation': 'example_translation',
+}
+_FILE_SET_LOCALE_FIELDS = ('name', 'description')
+_ENTRY_LOCALE_FIELDS = ('translation', 'usage_note', 'example_translation')
 
 MAX_FILE_BYTES = 512 * 1024
 MAX_ITEMS = 300
@@ -185,6 +211,7 @@ def parse_document(raw: bytes | str) -> dict[str, Any]:
                 ),
                 'register': _choice(item.get('register'), 'register', WORD_SET_REGISTERS),
                 'region': _choice(item.get('region'), 'region', WORD_SET_REGIONS),
+                'translations': _item_translations(item.get('translations')),
             }
         except WordSetImportError as exc:
             raise WordSetImportError(f'Элемент {position}: {exc}') from exc
@@ -194,7 +221,11 @@ def parse_document(raw: bytes | str) -> dict[str, Any]:
         seen.add(key)
         items.append(normalized)
 
+    set_translations = _set_translations(doc.get('translations'))
+    _check_distinct_translations(items)
+
     return {
+        'translations': set_translations,
         'slug': slug,
         'name': _text(doc.get('name'), 'name', limit=_MAX_NAME, required=True),
         'description': _text(doc.get('description'), 'description', limit=_MAX_NOTE),
@@ -206,6 +237,115 @@ def parse_document(raw: bytes | str) -> dict[str, Any]:
         'is_published': is_published,
         'items': items,
     }
+
+
+def _locale_objects(raw: Any, field: str) -> dict[str, dict[str, Any]]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise WordSetImportError(f'Поле «{field}» должно быть объектом {{локаль: {{…}}}}')
+    for locale, value in raw.items():
+        if locale == 'ru':
+            raise WordSetImportError(
+                f'«{field}»: русский текст — это основные поля, а не «translations.ru»'
+            )
+        if locale not in LOCALES:
+            raise WordSetImportError(f'«{field}»: локаль «{locale}» — допустимо {", ".join(LOCALES)}')
+        if not isinstance(value, dict):
+            raise WordSetImportError(f'«{field}.{locale}» должно быть объектом')
+    return raw
+
+
+def _item_translations(raw: Any) -> dict[str, dict[str, str | None]]:
+    """``{locale: {translation, usage_note, example_translation}}`` as given in the file."""
+    result: dict[str, dict[str, str | None]] = {}
+    for locale, value in _locale_objects(raw, 'translations').items():
+        unknown = set(value) - set(_FILE_ITEM_LOCALE_FIELDS)
+        if unknown:
+            raise WordSetImportError(
+                f'«translations.{locale}»: лишние ключи {", ".join(sorted(unknown))} — '
+                f'допустимо {", ".join(_FILE_ITEM_LOCALE_FIELDS)}'
+            )
+        fields = {
+            'translation': _text(value.get('translation'), f'translations.{locale}.translation', limit=_MAX_WORD),
+            'usage_note': _text(value.get('usage'), f'translations.{locale}.usage', limit=_MAX_NOTE),
+            'example_translation': _text(
+                value.get('example_translation'), f'translations.{locale}.example_translation', limit=_MAX_NOTE,
+            ),
+        }
+        if locale not in REGIONAL_BASES and not fields['translation']:
+            raise WordSetImportError(f'«translations.{locale}»: нужен «translation»')
+        if not any(fields.values()):
+            raise WordSetImportError(f'«translations.{locale}» пуст')
+        result[locale] = fields
+    # A regional locale inherits from its base; without either there is nothing to show.
+    for locale in result:
+        base = REGIONAL_BASES.get(locale)
+        if base and not result[locale]['translation'] and not (result.get(base) or {}).get('translation'):
+            raise WordSetImportError(
+                f'«translations.{locale}»: нет «translation» ни здесь, ни в «{base}»'
+            )
+    return result
+
+
+def _set_translations(raw: Any) -> dict[str, dict[str, str | None]]:
+    """``{locale: {name, description}}`` of the set as given in the file."""
+    result: dict[str, dict[str, str | None]] = {}
+    for locale, value in _locale_objects(raw, 'translations').items():
+        unknown = set(value) - set(_FILE_SET_LOCALE_FIELDS)
+        if unknown:
+            raise WordSetImportError(
+                f'«translations.{locale}» набора: лишние ключи {", ".join(sorted(unknown))} — '
+                f'допустимо name, description'
+            )
+        fields = {
+            'name': _text(value.get('name'), f'translations.{locale}.name', limit=_MAX_NAME),
+            'description': _text(value.get('description'), f'translations.{locale}.description', limit=_MAX_NOTE),
+        }
+        if locale not in REGIONAL_BASES and not fields['name']:
+            raise WordSetImportError(f'«translations.{locale}» набора: нужен «name»')
+        if not any(fields.values()):
+            raise WordSetImportError(f'«translations.{locale}» набора пуст')
+        result[locale] = fields
+    return result
+
+
+def effective_translation(item: dict[str, Any], locale: str) -> str | None:
+    """The translation a learner of ``locale`` sees for a parsed item (regional → base)."""
+    if locale == 'ru':
+        return item['russian']
+    own = (item['translations'].get(locale) or {}).get('translation')
+    if own:
+        return own
+    base = REGIONAL_BASES.get(locale)
+    return (item['translations'].get(base) or {}).get('translation') if base else None
+
+
+def _answer_key(text: str) -> str:
+    return ' '.join(text.casefold().split())
+
+
+def _check_distinct_translations(items: list[dict[str, Any]]) -> None:
+    """Every locale's translations are distinct within the set (quiz distractors)."""
+    locales = ['ru', *[code for code in LOCALES if any(code in item['translations'] for item in items)]]
+    # A regional locale inherits its base, so a base present in the file is
+    # also read through every regional locale of it.
+    for regional, base in REGIONAL_BASES.items():
+        if regional not in locales and any(base in item['translations'] for item in items):
+            locales.append(regional)
+    for locale in locales:
+        seen: dict[str, str] = {}
+        for item in items:
+            value = effective_translation(item, locale)
+            if not value:
+                continue
+            key = _answer_key(value)
+            if key in seen:
+                raise WordSetImportError(
+                    f'Перевод «{value}» ({locale}) повторяется у «{seen[key]}» и «{item["english"]}»: '
+                    'в квизе это два верных варианта ответа'
+                )
+            seen[key] = item['english']
 
 
 def _find_word(english: str) -> CollectionWords | None:
@@ -261,6 +401,20 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
         for entry in WordSetWord.query.filter(WordSetWord.set_id == word_set.id).all():
             existing_entries[entry.word_id] = entry
 
+    # Per-locale rows of the set and of its entries as they stand.
+    existing_set_locales: dict[str, WordSetTranslation] = {}
+    existing_entry_locales: dict[int, dict[str, WordSetWordTranslation]] = {}
+    if word_set is not None:
+        for row in WordSetTranslation.query.filter(WordSetTranslation.set_id == word_set.id):
+            existing_set_locales[row.locale] = row
+        entry_ids = [entry.id for entry in existing_entries.values()]
+        if entry_ids:
+            for row in WordSetWordTranslation.query.filter(
+                WordSetWordTranslation.word_set_word_id.in_(entry_ids),
+            ):
+                existing_entry_locales.setdefault(row.word_set_word_id, {})[row.locale] = row
+    configured_locales = _configured_locales()
+
     items = []
     fingerprint_words = []
     kept_word_ids: set[int] = set()
@@ -280,14 +434,36 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
             fingerprint_words.append([None, item['english']])
 
         membership = 'add'
+        current_locales: dict[str, WordSetWordTranslation] = {}
         if word is not None and word.id in existing_entries:
             entry = existing_entries[word.id]
             kept_word_ids.add(word.id)
+            current_locales = existing_entry_locales.get(entry.id, {})
             values = _entry_values(item)
             changed = entry.order_index != index or any(
                 getattr(entry, field) != values[field] for field in _ENTRY_FIELDS
             )
             membership = 'update' if changed else 'unchanged'
+
+        locale_changes = _locale_changes(item['translations'], current_locales, _ENTRY_LOCALE_FIELDS)
+        if membership == 'unchanged' and locale_changes:
+            membership = 'update'
+
+        # Dictionary gloss per locale: filled only where the dictionary has
+        # no row at all for that word and locale (same rule as Russian).
+        dictionary_fill = []
+        if word is not None:
+            have = {
+                row.locale: row for row in WordTranslation.query.filter(WordTranslation.word_id == word.id)
+            }
+            fingerprint_words.append(sorted(
+                [code, row.translation, row.status] for code, row in have.items()
+            ))
+        else:
+            have = {}
+        for code, fields in item['translations'].items():
+            if fields['translation'] and code in configured_locales and code not in have:
+                dictionary_fill.append(code)
 
         items.append({
             **item,
@@ -296,6 +472,8 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
             'dictionary_russian': word.russian_word if word is not None else None,
             'dictionary': dictionary,
             'membership': membership,
+            'locale_changes': locale_changes,
+            'dictionary_fill': dictionary_fill,
         })
 
     removed = []
@@ -311,7 +489,48 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
                 for wid in removed_ids
             ]
 
+    set_locale_changes = _locale_changes(doc['translations'], existing_set_locales, _FILE_SET_LOCALE_FIELDS)
+
+    # Per-locale counts: entries the locale translates (effective, so a
+    # regional locale counts what it inherits) and what the apply changes.
+    file_locales = sorted(
+        {code for item in doc['items'] for code in item['translations']} | set(doc['translations']),
+        key=LOCALES.index,
+    )
+    for regional, base in REGIONAL_BASES.items():
+        if regional not in file_locales and base in file_locales:
+            file_locales.append(regional)
+    locale_counts = []
+    for code in file_locales:
+        locale_counts.append({
+            'locale': code,
+            'translated': sum(1 for item in doc['items'] if effective_translation(item, code)),
+            'own': sum(1 for item in doc['items'] if code in item['translations']),
+            'added': sum(1 for it in items for ch in it['locale_changes'] if ch['locale'] == code and ch['change'] == 'add'),
+            'updated': sum(1 for it in items for ch in it['locale_changes'] if ch['locale'] == code and ch['change'] == 'update'),
+            'removed': sum(1 for it in items for ch in it['locale_changes'] if ch['locale'] == code and ch['change'] == 'remove'),
+            'dictionary_fill': sum(1 for it in items if code in it['dictionary_fill']),
+            'name': effective_set_name(doc, code),
+        })
+    # Locales present in the database but dropped from the file entirely.
+    for code in sorted({
+        ch['locale'] for it in items for ch in it['locale_changes'] if ch['change'] == 'remove'
+    } - set(file_locales)):
+        locale_counts.append({
+            'locale': code, 'translated': 0, 'own': 0, 'added': 0, 'updated': 0,
+            'removed': sum(1 for it in items for ch in it['locale_changes'] if ch['locale'] == code and ch['change'] == 'remove'),
+            'dictionary_fill': 0, 'name': None,
+        })
+
     state = {
+        'set_locales': sorted(
+            [row.locale, row.name, row.description] for row in existing_set_locales.values()
+        ),
+        'entry_locales': sorted(
+            [entry_id, row.locale, *[getattr(row, f) for f in _ENTRY_LOCALE_FIELDS]]
+            for entry_id, rows in existing_entry_locales.items() for row in rows.values()
+        ),
+        'configured_locales': sorted(configured_locales),
         'set': None if word_set is None else [
             word_set.id, word_set.name, word_set.description, word_set.level, word_set.course,
             word_set.icon, word_set.accent, word_set.sort_order, word_set.is_published,
@@ -341,6 +560,7 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
     has_changes = (
         word_set is None or bool(set_changes) or counts['added'] or counts['updated']
         or counts['removed'] or any(it['dictionary'] in ('new', 'fill_translation') for it in items)
+        or bool(set_locale_changes) or any(it['dictionary_fill'] for it in items)
     )
     return {
         'is_new': word_set is None,
@@ -348,12 +568,64 @@ def plan_import(doc: dict[str, Any]) -> dict[str, Any]:
         'slug': doc['slug'],
         'target': target,
         'set_changes': set_changes,
+        'set_locale_changes': set_locale_changes,
+        'locale_counts': locale_counts,
         'items': items,
         'removed': removed,
         'counts': counts,
         'has_changes': bool(has_changes),
         'fingerprint': fingerprint,
     }
+
+
+def effective_set_name(doc: dict[str, Any], locale: str) -> str | None:
+    own = (doc['translations'].get(locale) or {}).get('name')
+    base = REGIONAL_BASES.get(locale)
+    return own or ((doc['translations'].get(base) or {}).get('name') if base else None)
+
+
+def _configured_locales() -> set[str]:
+    """Locales the dictionary can hold (``word_translations.locale`` is a foreign key)."""
+    from app.curriculum.models import ExplanationLocale
+
+    return {code for (code,) in db.session.query(ExplanationLocale.code).filter(
+        ExplanationLocale.code.in_(LOCALES),
+    )}
+
+
+def _locale_changes(
+    wanted: dict[str, dict[str, Any]],
+    current: dict[str, Any],
+    fields: tuple[str, ...],
+) -> list[dict[str, Any]]:
+    """What applying ``wanted`` (locale → fields) does to the ``current`` rows."""
+    changes = []
+    for code in sorted(set(wanted) | set(current)):
+        new = wanted.get(code)
+        row = current.get(code)
+        if new is None:
+            changes.append({'locale': code, 'change': 'remove', 'fields': {}})
+        elif row is None:
+            changes.append({'locale': code, 'change': 'add', 'fields': new})
+        elif any(getattr(row, field) != new.get(field) for field in fields):
+            changes.append({'locale': code, 'change': 'update', 'fields': new})
+    return changes
+
+
+def _write_locale_rows(model: Any, parent_field: str, parent_id: int, wanted: dict[str, dict[str, Any]]) -> None:
+    """Make ``model`` rows of one parent equal to ``wanted`` (update in place, add, delete)."""
+    current = {
+        row.locale: row for row in model.query.filter(getattr(model, parent_field) == parent_id)
+    }
+    for code, fields in wanted.items():
+        row = current.pop(code, None)
+        if row is None:
+            row = model(**{parent_field: parent_id, 'locale': code})
+            db.session.add(row)
+        for field, value in fields.items():
+            setattr(row, field, value)
+    for row in current.values():
+        db.session.delete(row)
 
 
 def _new_item_type(english: str, course: str | None) -> str:
@@ -412,8 +684,23 @@ def apply_import(doc: dict[str, Any], expected_fingerprint: str) -> tuple[WordSe
         entry.order_index = item['order_index']
         for field, value in _entry_values(item).items():
             setattr(entry, field, value)
+        db.session.flush()
+        _write_locale_rows(WordSetWordTranslation, 'word_set_word_id', entry.id, item['translations'])
 
-    # Whatever is left was dropped from the file: membership only.
+        # The study card of a non-Russian learner shows the dictionary's gloss
+        # in their locale; fill it only where the dictionary has none.
+        for code in item['dictionary_fill']:
+            if db.session.get(WordTranslation, (word.id, code)) is None:
+                db.session.add(WordTranslation(
+                    word_id=word.id, locale=code,
+                    translation=item['translations'][code]['translation'],
+                    status='published',
+                ))
+
+    _write_locale_rows(WordSetTranslation, 'set_id', word_set.id, doc['translations'])
+
+    # Whatever is left was dropped from the file: membership only (its locale
+    # rows go with it, ON DELETE CASCADE).
     for entry in entries.values():
         db.session.delete(entry)
 

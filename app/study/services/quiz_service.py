@@ -19,6 +19,73 @@ from app.words.models import CollectionWords
 THEMED_DISTRACTOR_QUOTA = 2
 
 
+# Question labels and hint per learner locale, for quizzes whose translation
+# side is not Russian (translated «Живой английский» sets). Keys: the label of
+# a multiple-choice and a fill-in question in each direction, then the hint.
+# The «native» side of an English-explanations learner is an English gloss,
+# so their labels ask for the meaning rather than a translation.
+_QUIZ_COPY: Dict[str, Dict[str, str]] = {
+    'en': {
+        'mc_eng_to_rus': 'What does it mean?', 'mc_rus_to_eng': 'Which phrase means this?',
+        'fb_eng_to_rus': 'Type the meaning:', 'fb_rus_to_eng': 'Type the English phrase:',
+        'hint': 'Starts with: {first}... ({length} letters)', 'option': '[option {n}]',
+    },
+    'fr-FR': {
+        'mc_eng_to_rus': 'Traduisez en français :', 'mc_rus_to_eng': 'Traduisez en anglais :',
+        'fb_eng_to_rus': 'Écrivez la traduction en français :',
+        'fb_rus_to_eng': 'Écrivez la traduction en anglais :',
+        'hint': 'Commence par : {first}... ({length} lettres)', 'option': '[option {n}]',
+    },
+    'es-ES': {
+        'mc_eng_to_rus': 'Traduce al español:', 'mc_rus_to_eng': 'Traduce al inglés:',
+        'fb_eng_to_rus': 'Escribe la traducción al español:',
+        'fb_rus_to_eng': 'Escribe la traducción al inglés:',
+        'hint': 'Empieza por: {first}... ({length} letras)', 'option': '[opción {n}]',
+    },
+    'pt-BR': {
+        'mc_eng_to_rus': 'Traduza para o português:', 'mc_rus_to_eng': 'Traduza para o inglês:',
+        'fb_eng_to_rus': 'Digite a tradução em português:',
+        'fb_rus_to_eng': 'Digite a tradução em inglês:',
+        'hint': 'Começa com: {first}... ({length} letras)', 'option': '[opção {n}]',
+    },
+}
+_QUIZ_COPY['es-419'] = _QUIZ_COPY['es-ES']
+_QUIZ_COPY['pt-PT'] = {
+    **_QUIZ_COPY['pt-BR'],
+    'fb_eng_to_rus': 'Escreva a tradução em português:',
+    'fb_rus_to_eng': 'Escreva a tradução em inglês:',
+    'hint': 'Começa por: {first}... ({length} letras)',
+}
+
+
+def localize_quiz_questions(questions: List[Dict], locale: str) -> List[Dict]:
+    """Rewrite labels, hints and placeholder options for a non-Russian quiz.
+
+    ``eng_to_rus``/``rus_to_eng`` keep their names (the client and the SRS
+    grading read them); only the learner-facing copy changes. Russian and
+    unknown locales are returned untouched.
+    """
+    copy = _QUIZ_COPY.get(locale)
+    if copy is None:
+        return questions
+    for question in questions:
+        prefix = 'mc' if question.get('type') == 'multiple_choice' else 'fb'
+        label = copy.get(f"{prefix}_{question.get('direction')}")
+        if label:
+            question['question_label'] = label
+        answer = (question.get('answer') or '').split(',')[0].strip()
+        if answer:
+            question['hint'] = copy['hint'].format(first=answer[0], length=len(answer))
+        if question.get('options'):
+            question['options'] = [
+                copy['option'].format(n=option[len('[вариант '):-1])
+                if isinstance(option, str) and option.startswith('[вариант ') and option.endswith(']')
+                else option
+                for option in question['options']
+            ]
+    return questions
+
+
 def _is_usable(text: Optional[str]) -> bool:
     """Can this side of a word stand as a prompt or a graded answer?"""
     return bool(text and text.strip())
@@ -50,9 +117,14 @@ class QuizService:
         count: int,
         get_audio_url: Optional[Callable] = None,
         distractor_pool: Optional[Sequence[CollectionWords]] = None,
+        fallback_distractors: bool = True,
     ) -> List[Dict]:
         """
         Generate quiz questions from words.
+
+        ``fallback_distractors=False`` draws every wrong option from
+        ``distractor_pool`` alone: the wider vocabulary is Russian, so a quiz
+        whose translation side is another language must not borrow from it.
 
         Creates two questions per word (eng->rus and rus->eng) with
         a mix of multiple choice and fill-in-the-blank questions.
@@ -81,7 +153,7 @@ class QuizService:
         all_words = CollectionWords.query.filter(
             CollectionWords.russian_word != None,
             CollectionWords.russian_word != ''
-        ).limit(500).all()
+        ).limit(500).all() if fallback_distractors else []
 
         # Create two questions per word (eng->rus and rus->eng)
         for word in words:

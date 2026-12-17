@@ -4,14 +4,14 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/study/quiz.css', v='20261209-brand-7') }}">
 {% endblock %}
 
-{% block title %}Режим квиза{% endblock %}
+{% block title %}{{ _('Режим квиза') }}{% endblock %}
 
 {% block styles %}
 {{ super() }}
 {% endblock %}
 
 {% block content %}
-{% if reader_return %}<div class="container pt-2"><a href="{{ reader_return }}" class="btn btn-outline-secondary">Вернуться к чтению</a></div>{% endif %}
+{% if reader_return %}<div class="container pt-2"><a href="{{ reader_return }}" class="btn btn-outline-secondary">{{ _('Вернуться к чтению') }}</a></div>{% endif %}
 
 <div class="qz-page" id="quiz-app">
     <!-- Progress bar and stats -->
@@ -19,19 +19,19 @@
         <div class="progress-header">
             <div>
                 <h2 class="progress-title">
-                    Прогресс квиза
+                    {{ _('Прогресс квиза') }}
                     {% if deck_title %}
                     <span class="badge bg-primary ms-2">{{ deck_title }}</span>
                     {% endif %}
                 </h2>
-                <p class="question-counter" id="question-counter" aria-live="polite" aria-atomic="true">Вопрос 1 из 20</p>
+                <p class="question-counter" id="question-counter" aria-live="polite" aria-atomic="true"></p>
             </div>
             <div class="d-flex align-items-center gap-3">
                 <div class="progress-stats" aria-live="polite" aria-atomic="true">
-                    <span class="stat-counter stat-correct" id="correct-counter" aria-label="Правильных ответов">0</span>
-                    <span class="stat-counter stat-incorrect" id="incorrect-counter" aria-label="Неправильных ответов">0</span>
+                    <span class="stat-counter stat-correct" id="correct-counter" aria-label="{{ _('Правильных ответов') }}">0</span>
+                    <span class="stat-counter stat-incorrect" id="incorrect-counter" aria-label="{{ _('Неправильных ответов') }}">0</span>
                 </div>
-                <button id="end-session-btn" class="end-session-btn">Завершить квиз</button>
+                <button id="end-session-btn" class="end-session-btn">{{ _('Завершить квиз') }}</button>
             </div>
         </div>
         <div class="progress-bar">
@@ -42,9 +42,9 @@
     <!-- Loading spinner -->
     <div id="loading-spinner" class="text-center py-5">
         <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">Загрузка...</span>
+            <span class="visually-hidden">{{ _('Загрузка...') }}</span>
         </div>
-        <p class="mt-2 qz-muted">Загрузка вопросов...</p>
+        <p class="mt-2 qz-muted">{{ _('Загрузка вопросов...') }}</p>
     </div>
 
     <!-- Quiz container -->
@@ -65,7 +65,7 @@
             <div class="quiz-question-container">
                 <div class="quiz-word-row">
                     <h2 class="quiz-question-text" id="question-text"></h2>
-                    <button id="audio-btn" class="audio-btn-icon" style="display: none;" title="Прослушать" aria-label="Прослушать произношение">
+                    <button id="audio-btn" class="audio-btn-icon" style="display: none;" title="{{ _('Прослушать') }}" aria-label="{{ _('Прослушать произношение') }}">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
                     </button>
                 </div>
@@ -79,7 +79,7 @@
             </div>
 
             <!-- Multiple choice options (2x2 grid) -->
-            <div class="options-container quiz-options-grid" id="multiple-choice-container" role="radiogroup" aria-label="Варианты ответа" style="display: none;">
+            <div class="options-container quiz-options-grid" id="multiple-choice-container" role="radiogroup" aria-label="{{ _('Варианты ответа') }}" style="display: none;">
                 <button class="option-btn quiz-option-btn" role="radio" aria-checked="false" data-option="0">Option 1</button>
                 <button class="option-btn quiz-option-btn" role="radio" aria-checked="false" data-option="1">Option 2</button>
                 <button class="option-btn quiz-option-btn" role="radio" aria-checked="false" data-option="2">Option 3</button>
@@ -90,14 +90,14 @@
             <div class="quiz-fill-blank" id="fill-blank-container" style="display: none; justify-content: center;">
                 <input type="text" class="quiz-fill-input" id="fill-blank-input"
                        style="width: 300px; max-width: 100%; text-align: center;"
-                       placeholder="Введите ваш ответ здесь...">
+                       placeholder="{{ _('Введите ваш ответ здесь...') }}">
             </div>
 
             <!-- Buttons row - centered -->
             <div class="quiz-buttons-row" style="display: flex; justify-content: center; gap: 16px; margin: 24px 0;">
-                <button id="hint-btn" class="hint-btn" aria-expanded="false" aria-controls="hint-text">Подсказка</button>
-                <button id="submit-answer-btn" class="submit-answer-btn">Отправить</button>
-                <button id="next-btn" class="next-btn">Далее</button>
+                <button id="hint-btn" class="hint-btn" aria-expanded="false" aria-controls="hint-text">{{ _('Подсказка') }}</button>
+                <button id="submit-answer-btn" class="submit-answer-btn">{{ _('Отправить') }}</button>
+                <button id="next-btn" class="next-btn">{{ _('Далее') }}</button>
             </div>
 
             <!-- Hint text -->
@@ -109,12 +109,12 @@
         <!-- Session complete message - COMPACT VERSION with XP -->
         <div id="session-complete" class="quiz-session-complete" style="display: none;">
             <!-- Title -->
-            <h3 class="quiz-complete-title">Квиз завершен</h3>
+            <h3 class="quiz-complete-title">{{ _('Квиз завершен') }}</h3>
 
             <!-- Score display -->
             <div class="mb-3">
                 <div class="quiz-score" id="final-score">85%</div>
-                <div class="quiz-score-label">правильно</div>
+                <div class="quiz-score-label">{{ _('правильно') }}</div>
             </div>
 
             <!-- Compact stats - one line -->
@@ -133,36 +133,44 @@
 
             <!-- Achievements (hidden by default, shown if earned) -->
             <div id="achievements-earned" class="quiz-achievements" style="display: none;">
-                <div class="quiz-achievements-label">Новые достижения:</div>
+                <div class="quiz-achievements-label">{{ _('Новые достижения:') }}</div>
                 <div id="achievement-badges" class="quiz-achievement-badges">
                     <!-- Achievement badges will be inserted here by JavaScript -->
                 </div>
             </div>
 
+            {% if add_to_study_url %}
+            <form id="add-to-study-form" class="quiz-add-to-study" method="POST" action="{{ add_to_study_url }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-primary" id="add-to-study-btn">{{ _('Добавить фразы в изучение') }}</button>
+                <p class="quiz-add-to-study__message" id="add-to-study-message" role="status" hidden></p>
+            </form>
+            {% endif %}
+
             <!-- Action buttons - compact row -->
             <div id="action-buttons" class="quiz-action-buttons">
                 <a id="retry-quiz-btn" href="#" class="btn btn-primary">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;vertical-align:-1px"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Еще раз
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;vertical-align:-1px"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>{{ _('Еще раз') }}
                 </a>
                 {% if reader_return %}
-                    <a href="{{ reader_return }}" class="btn btn-outline-secondary">Вернуться к чтению</a>
+                    <a href="{{ reader_return }}" class="btn btn-outline-secondary">{{ _('Вернуться к чтению') }}</a>
                 {% elif daily_plan_ctx and daily_plan_ctx.is_daily_plan %}
                     {# Plan-aware completion: dashboard + next-slot, same pattern
                        as components/_lesson_completion_actions.html on lessons. #}
                     <a href="{{ daily_plan_ctx.dashboard_url }}{% if daily_plan_ctx.day_secured %}?day_secured=1{% endif %}"
                        class="btn btn-outline-secondary">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;vertical-align:-1px"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-                        {% if daily_plan_ctx.day_secured and not daily_plan_ctx.next_slot_url %}День завершён · на дашборд{% else %}На дашборд{% endif %}
+                        {% if daily_plan_ctx.day_secured and not daily_plan_ctx.next_slot_url %}{{ _('День завершён · на дашборд') }}{% else %}{{ _('На дашборд') }}{% endif %}
                     </a>
                     {% if daily_plan_ctx.next_slot_url %}
                         <a href="{{ daily_plan_ctx.next_slot_url }}" class="btn btn-success">
-                            Следующий урок плана
+                            {{ _('Следующий урок плана') }}
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:4px;vertical-align:-1px"><polyline points="9 18 15 12 9 6"/></svg>
                         </a>
                     {% endif %}
                 {% else %}
                     <a href="{{ url_for('study.index') }}" class="btn btn-outline-secondary">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;vertical-align:-1px"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Назад
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;vertical-align:-1px"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>{{ _('Назад') }}
                     </a>
                 {% endif %}
             </div>
@@ -253,6 +261,22 @@
         const showTranslations = {{ settings.include_translations|tojson }};
         const showExamples = {{ settings.include_examples|tojson }};
         const playAudio = {{ settings.include_audio|tojson }};
+
+        const QUIZ_TEXT = {{ {
+            'question': _('Вопрос {current} из {total}'),
+            'retry': _('Повтор {attempt}/{max}: вопрос {current} из {total}'),
+            'correct': _('Правильно!'),
+            'incorrect': _('Неправильно.'),
+            'correct_answer': _('Правильный ответ: {answer}'),
+            'verdict_correct': _('Верно'),
+            'verdict_incorrect': _('Неверно'),
+            'no_questions': _('Нет доступных вопросов'),
+            'no_words': _('Нет слов, соответствующих вашим критериям изучения.'),
+            'back_to_study': _('Вернуться к панели изучения'),
+            'confirm_end': _('Вы уверены, что хотите завершить квиз?'),
+            'add_failed': _('Не получилось добавить. Попробуйте ещё раз.'),
+        }|tojson }};
+        const fillText = (template, values) => template.replace(/\{(\w+)\}/g, (match, key) => (key in values ? values[key] : match));
 
         // Get CSRF token once
         const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
@@ -508,10 +532,10 @@
             progressFill.style.width = `${progress}%`;
 
             if (question.retryCount) {
-                questionCounter.textContent = `Повтор ${question.retryCount}/${MAX_RETRY_ATTEMPTS}: Вопрос ${index + 1} из ${questions.length}`;
+                questionCounter.textContent = fillText(QUIZ_TEXT.retry, {attempt: question.retryCount, max: MAX_RETRY_ATTEMPTS, current: index + 1, total: questions.length});
                 questionCounter.classList.add('qz-retry-counter');
             } else {
-                questionCounter.textContent = `Вопрос ${index + 1} из ${questions.length}`;
+                questionCounter.textContent = fillText(QUIZ_TEXT.question, {current: index + 1, total: questions.length});
                 questionCounter.classList.remove('qz-retry-counter');
             }
 
@@ -721,12 +745,10 @@
 
             feedbackContainer.style.display = 'block';
             feedbackContainer.classList.add(isCorrect ? 'feedback-correct' : 'feedback-incorrect');
-            feedbackText.textContent = isCorrect ?
-                "Правильно!" :
-                "Неправильно.";
+            feedbackText.textContent = isCorrect ? QUIZ_TEXT.correct : QUIZ_TEXT.incorrect;
 
             if (!isCorrect) {
-                correctAnswer.textContent = `Правильный ответ: ${question.answer}`;
+                correctAnswer.textContent = fillText(QUIZ_TEXT.correct_answer, {answer: question.answer});
                 correctAnswer.style.display = 'block';
             } else {
                 correctAnswer.style.display = 'none';
@@ -755,7 +777,7 @@
                         button.classList.add(verdict);
                         const label = document.createElement('span');
                         label.className = 'qz-option-verdict';
-                        label.textContent = verdict === 'correct' ? 'Верно' : 'Неверно';
+                        label.textContent = verdict === 'correct' ? QUIZ_TEXT.verdict_correct : QUIZ_TEXT.verdict_incorrect;
                         button.appendChild(label);
                     }
                 });
@@ -936,13 +958,15 @@
 
             const messageDiv = document.createElement('div');
             messageDiv.className = 'alert alert-info text-center';
-            messageDiv.innerHTML = `
-                <h4>Нет доступных вопросов</h4>
-                <p>Нет слов, соответствующих вашим критериям изучения.</p>
-                <a href="{{ url_for('study.index') }}" class="btn btn-primary mt-2">
-                    Вернуться к панели изучения
-                </a>
-            `;
+            const heading = document.createElement('h4');
+            heading.textContent = QUIZ_TEXT.no_questions;
+            const text = document.createElement('p');
+            text.textContent = QUIZ_TEXT.no_words;
+            const back = document.createElement('a');
+            back.href = {{ url_for('study.index')|tojson }};
+            back.className = 'btn btn-primary mt-2';
+            back.textContent = QUIZ_TEXT.back_to_study;
+            messageDiv.append(heading, text, back);
 
             document.querySelector('#quiz-app').appendChild(messageDiv);
         }
@@ -965,10 +989,34 @@
         });
 
         endSessionBtn.addEventListener('click', function() {
-            if (confirm("Вы уверены, что хотите завершить квиз?")) {
+            if (confirm(QUIZ_TEXT.confirm_end)) {
                 completeQuiz();
             }
         });
+
+        // «Добавить фразы в изучение» stays on the result screen.
+        const addToStudyForm = document.getElementById('add-to-study-form');
+        if (addToStudyForm) {
+            addToStudyForm.addEventListener('submit', async function(event) {
+                event.preventDefault();
+                const button = document.getElementById('add-to-study-btn');
+                const message = document.getElementById('add-to-study-message');
+                button.disabled = true;
+                try {
+                    const response = await fetch(addToStudyForm.action, {
+                        method: 'POST',
+                        headers: {'X-CSRFToken': csrfToken, 'X-Requested-With': 'XMLHttpRequest'},
+                    });
+                    if (!response.ok) throw new Error(String(response.status));
+                    const data = await response.json();
+                    message.textContent = data.message || '';
+                } catch (error) {
+                    message.textContent = QUIZ_TEXT.add_failed;
+                    button.disabled = false;
+                }
+                message.hidden = !message.textContent;
+            });
+        }
 
         // Initialize the quiz
         initQuiz();

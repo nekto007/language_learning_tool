@@ -51,8 +51,11 @@ def _guard():
     from app.utils.time_utils import get_user_timezone_name
     if not ModuleService.is_module_enabled_for_user(current_user.id, 'study'):
         raise NativeLessonError('access_denied', 403)
+    from app.api.native_plan import project_native_plan
+
     tz = get_user_timezone_name(current_user.id, db)
-    plan = get_daily_plan_unified(current_user.id, tz=tz)
+    # Same projection as the plan the client was shown (opt-in kinds).
+    plan = project_native_plan(get_daily_plan_unified(current_user.id, tz=tz))
     if plan.get('mode') == 'paused':
         raise NativeLessonError('plan_paused', 403)
     completed, *_ = compute_plan_steps(plan, get_daily_summary(current_user.id, tz=tz))

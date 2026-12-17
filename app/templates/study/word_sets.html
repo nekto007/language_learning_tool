@@ -3,7 +3,7 @@
 
 {% block title %}Наборы слов{% endblock %}
 
-{% macro set_card(entry, unit_label='слов') %}
+{% macro set_card(entry) %}
   {% set word_set = entry.set %}
   <article class="wset-card wset-card--{{ word_set.accent }}">
     <a class="wset-card__main" href="{{ url_for('study.word_set_detail', slug=word_set.slug) }}">
@@ -12,7 +12,7 @@
       {% if word_set.description %}
         <p class="wset-card__desc">{{ word_set.description }}</p>
       {% endif %}
-      <p class="wset-card__count">{{ entry.word_count }} {{ unit_label }}</p>
+      <p class="wset-card__count">{{ entry.word_count }} слов</p>
 
       {% if entry.best_score is not none %}
         {% set best = entry.best_score|round|int %}
@@ -48,59 +48,19 @@
       Тематические подборки — цвета, еда, одежда. Пройдите квиз по теме
       или добавьте её слова в изучение.
     </p>
-    {% if living_entries %}
-      <nav class="wset-filter" aria-label="Разделы наборов">
-        <a class="wset-filter__chip{% if not course_filter %} wset-filter__chip--active{% endif %}"
-           href="{{ url_for('study.word_sets') }}"
-           {% if not course_filter %}aria-current="page"{% endif %}>Все</a>
-        <a class="wset-filter__chip{% if course_filter == 'general' %} wset-filter__chip--active{% endif %}"
-           href="{{ url_for('study.word_sets', course='general') }}"
-           {% if course_filter == 'general' %}aria-current="page"{% endif %}>Тематические</a>
-        <a class="wset-filter__chip{% if course_filter == 'living_english' %} wset-filter__chip--active{% endif %}"
-           href="{{ url_for('study.word_sets', course='living_english') }}"
-           {% if course_filter == 'living_english' %}aria-current="page"{% endif %}>Живой английский</a>
-      </nav>
-    {% endif %}
   </header>
 
-  {% if living_entries and course_filter != 'general' %}
-    <section class="wset-section" id="living-english" aria-labelledby="living-english-title">
-      <h2 class="wset-section__title" id="living-english-title">Живой английский</h2>
-      <p class="wset-section__subtitle">
-        Идиомы, сокращения из переписки и фразы для разговора — то, что говорят
-        в жизни. По одной теме в день.
-      </p>
-      {% if living_unlocked %}
-        <div class="wset-grid">
-          {% for entry in living_entries %}
-            {{ set_card(entry, 'фраз') }}
-          {% endfor %}
-        </div>
-      {% else %}
-        <div class="wset-empty wset-empty--locked">
-          <p class="wset-empty__title">Откроется с модуля A2.05</p>
-          <p class="wset-empty__text">Пройдите модуль A2.04 основного курса — и здесь появятся новые темы.</p>
-        </div>
-      {% endif %}
-    </section>
-  {% endif %}
-
-  {% if course_filter != 'living_english' %}
-    {% if living_entries %}
-      <h2 class="wset-section__title">Тематические наборы</h2>
-    {% endif %}
-    {% if entries %}
-      <div class="wset-grid">
-        {% for entry in entries %}
-          {{ set_card(entry) }}
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="wset-empty">
-        <p class="wset-empty__title">Наборы ещё не готовы</p>
-        <p class="wset-empty__text">Загляните позже — тематические подборки скоро появятся.</p>
-      </div>
-    {% endif %}
+  {% if entries %}
+    <div class="wset-grid">
+      {% for entry in entries %}
+        {{ set_card(entry) }}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="wset-empty">
+      <p class="wset-empty__title">Наборы ещё не готовы</p>
+      <p class="wset-empty__text">Загляните позже — тематические подборки скоро появятся.</p>
+    </div>
   {% endif %}
 </div>
 {% endblock %}

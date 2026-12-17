@@ -340,7 +340,10 @@ def build_optional(
     # 2. Practice sources — each contributes at most one optional item.
     practice_items: list[PlanItem] = []
     for kind in _OPTIONAL_PRIORITY:
-        if not russian and kind not in {'srs', 'challenge'}:
+        # «Живой английский» is translated per locale and offered to every
+        # learner (owner decision 17.12.2026); the other practice sources are
+        # still Russian-only.
+        if not russian and kind not in {'srs', 'challenge', 'living_english'}:
             continue
         if kind == 'error_review':
             # Built once above so the acute tier can be hoisted; ``_accept_into``
