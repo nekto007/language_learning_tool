@@ -169,7 +169,13 @@ const lessonId = {{ lesson.id }};
 const minWords = {{ min_words | default(0) | int }};
 const minSentences = {{ min_sentences | default(0) | int }};
 const WP_TEMPLATE = {{ writing_policy.template_patterns | tojson }};
-const WP_CONSTRUCTIONS = {{ writing_policy.constructions | tojson }};
+// Only the construction names reach the page; the accepted phrases stay on
+// the server, which reports per construction whether the text has it.
+const WP_CONSTRUCTION_LABELS = {{ writing_policy.construction_labels | list | tojson }};
+const WP_CONSTRUCTION_CHECK_URL = {{ url_for('curriculum_lessons.check_writing_constructions', lesson_id=lesson.id) | tojson }};
+let writingConstructionCheck = {key: null, missing: WP_CONSTRUCTION_LABELS.slice(), failed: false};
+let writingConstructionRequest = null;
+let writingConstructionTimer = null;
 const WP_EDITOR = document.getElementById('writing-response');
 const WRITING_PREVIEW = {{ admin_lesson_preview | default(false) | tojson }};
 const WP_COMPLETED = {{ saved_writing | tojson }};
@@ -177,7 +183,7 @@ const WP_PLAN = {{ (daily_plan_ctx.to_dict() if daily_plan_ctx else {'is_daily_p
 let writingUndo = null;
 const WRITING_DRAFT_KEY = 'llt:writing:{{ current_user.id }}:{{ lesson.id }}';
 const WRITING_CONTEXT = {{ writing_context | default(none) | tojson }};
-const WRITING_DRAFT_REVISION = JSON.stringify({version: {{ issued_writing_version | default(lesson.content_version) | default(0, true) | tojson }}, content: {{ issued_writing_content | default(lesson.content) | tojson }}});
+const WRITING_DRAFT_REVISION = {{ writing_draft_revision | default('') | tojson }};
 // The lesson shell removes the one-shot retry query before DOMContentLoaded.
 const WRITING_RETRY_REQUESTED = new URLSearchParams(location.search).get('retry') === 'true';
 let writingDraftReady = false;
@@ -457,6 +463,7 @@ function updateWritingProgress() {
   renderWritingVolume(state);
   document.getElementById('writing-undo').hidden = !writingUndo;
   _autoCheckChecklist(text);
+  scheduleWritingConstructionCheck(text);
   renderWritingReadiness(state);
   saveWritingDraft();
 }
@@ -472,9 +479,54 @@ function _writingReadiness(text) {
     words: Math.max(0, minWords - words),
     sentences: Math.max(0, minSentences - sentences),
     template: WP_TEMPLATE.some(pattern => new RegExp(pattern).test(normalized)),
-    constructions: WP_CONSTRUCTIONS.filter(group =>
-      !group.patterns.some(pattern => new RegExp(pattern).test(phraseText))).map(group => group.label),
+    constructions: writingConstructionCheck.failed || !WRITING_CONTEXT ? [] : writingConstructionCheck.missing,
+    constructionsPending: !!WP_CONSTRUCTION_LABELS.length && !!WRITING_CONTEXT && !writingConstructionCheck.failed
+      && writingConstructionCheck.key !== phraseText,
   };
+}
+
+function scheduleWritingConstructionCheck(text) {
+  if (!WP_CONSTRUCTION_LABELS.length || !WRITING_CONTEXT) return;
+  const key = _normalizeWritingText(text).replace(/\bcan not\b/g, 'cannot');
+  clearTimeout(writingConstructionTimer);
+  if (key === writingConstructionCheck.key) {
+    // Back to a text with a known result: a reply for other text is now stale.
+    writingConstructionRequest = null;
+    return;
+  }
+  if (key === writingConstructionRequest) return;
+  if (!key) {
+    writingConstructionRequest = null;
+    writingConstructionCheck = {key, missing: WP_CONSTRUCTION_LABELS.slice(), failed: false};
+    return;
+  }
+  writingConstructionTimer = setTimeout(() => checkWritingConstructions(text, key), 400);
+}
+
+async function checkWritingConstructions(text, key) {
+  writingConstructionRequest = key;
+  let outcome;
+  try {
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const resp = await fetch(WP_CONSTRUCTION_CHECK_URL, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+      body: JSON.stringify({response_text: text, writing_context: WRITING_CONTEXT}),
+    });
+    const data = resp.ok ? await resp.json() : null;
+    if (data?.success !== true || !Array.isArray(data.constructions)) throw new Error('HTTP ' + resp.status);
+    outcome = {key, missing: data.constructions.filter(group => !group.satisfied).map(group => group.label), failed: false};
+  } catch (_) {
+    // The submit endpoint re-checks the text, so a failed hint never blocks saving.
+    outcome = {key, missing: [], failed: true};
+  }
+  if (writingConstructionRequest !== key) return;
+  writingConstructionRequest = null;
+  writingConstructionCheck = outcome;
+  if (_normalizeWritingText(WP_EDITOR.value).replace(/\bcan not\b/g, 'cannot') === key) {
+    renderWritingReadiness(_writingReadiness(WP_EDITOR.value));
+  }
 }
 
 function writingMessages(state) {
@@ -506,7 +558,7 @@ function renderWritingReadiness(state) {
   }));
   document.getElementById('submit-btn').disabled =
     WRITING_PREVIEW || state.empty || !!state.words || !!state.sentences || !!messages.length
-      || writingBusy || writingFinished || writingContextStale;
+      || state.constructionsPending || writingBusy || writingFinished || writingContextStale;
 }
 
 function writingStatus(message) {
@@ -536,7 +588,8 @@ function submissionId() {
 function submitWriting() {
   if (WRITING_PREVIEW || writingBusy || writingFinished || writingContextStale) return;
   const current = displayedWriting();
-  if (writingMessages(_writingReadiness(current.response_text)).length) return;
+  const readiness = _writingReadiness(current.response_text);
+  if (readiness.constructionsPending || writingMessages(readiness).length) return;
   if (writingPending) {
     if (matchesDisplayedWriting(writingPending)) return retryWritingSubmission();
     if (!confirm('{{ _("Исход прежней отправки неизвестен. Отправить изменённый ответ как новую работу?") }}')) return;
@@ -612,6 +665,12 @@ async function sendWritingSubmission(submission) {
       writingFinished = true;
       showResult({...data, response_text: data.response_text ?? submission.body.response_text});
     } else {
+      if (currentAnswer && Array.isArray(data.missing_constructions)) {
+        writingConstructionCheck = {
+          key: _normalizeWritingText(submission.body.response_text).replace(/\bcan not\b/g, 'cannot'),
+          missing: data.missing_constructions, failed: false,
+        };
+      }
       const feedback = writingMessages({
         empty: !data.word_count,
         words: data.meets_min_words ? 0 : minWords - data.word_count,

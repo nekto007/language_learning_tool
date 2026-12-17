@@ -616,7 +616,9 @@ def project(lesson, *, pronunciation_exercises: bool = False):
         from app.curriculum.writing_policy import WritingPolicy
 
         policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson), locale=lesson_locale(lesson))
-        requirement = "; ".join(" / ".join(group["variants"]) for group in policy.constructions)
+        # Name each required construction by its authored label. The accepted
+        # phrase variants are the grader's answer key and stay on the server.
+        requirement = "; ".join(_plain(group["label"]) for group in policy.constructions)
         q = {
             "id": "0",
             "prompt": _plain(c.get("prompt")) or lesson.title,
