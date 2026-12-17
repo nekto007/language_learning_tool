@@ -196,8 +196,9 @@ def plan_translation_batch(modules: list[TranslationModule], *, publish: bool, l
 
 
 def apply_translation_batch(
-    plans: list[LessonPlan], *, publish: bool, admin_id: int, digest: str, batch_id: int,
+    plans: list[LessonPlan], *, publish: bool, admin_id: int, digest: str, batch_id: int, commit: bool = True,
 ) -> list[LessonPlan]:
+    """Save the planned translations. ``commit=False`` leaves the commit to a caller's larger transaction."""
     saved = []
     for plan in plans:
         candidate = plan.candidate
@@ -256,5 +257,6 @@ def apply_translation_batch(
     ))
     if counts['published'] or counts['draft']:
         CurriculumCacheService.stage_course_revision()
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return saved

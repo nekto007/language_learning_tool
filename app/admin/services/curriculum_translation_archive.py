@@ -196,3 +196,8 @@ def read_translation_package(data: bytes, filename: str) -> list[TranslationModu
     if sum(len(module.lessons) for module in modules) > MAX_LESSONS:
         raise ValueError(f'В одном пакете должно быть не больше {MAX_LESSONS} уроков.')
     return modules
+
+
+def read_translation_module(data: bytes, filename: str, locale: str) -> TranslationModule:
+    """One module file of a package, read as if it were ``<locale>/<filename>`` in the ZIP."""
+    return _module(data, filename, locale)
