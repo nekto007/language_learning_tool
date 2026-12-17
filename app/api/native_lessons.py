@@ -258,8 +258,12 @@ def _guard_plan(lesson_id):
     from app.telegram.queries import get_daily_summary
     from app.utils.db import db
     from app.utils.time_utils import get_user_timezone_name
+    from app.api.native_plan import project_native_plan
+
     tz = get_user_timezone_name(current_user.id, db.session)
-    plan = get_daily_plan_unified(current_user.id, tz=tz)
+    # The plan the client was shown: an opt-in kind it never saw must not
+    # count as the active optional item, or the challenge behind it locks.
+    plan = project_native_plan(get_daily_plan_unified(current_user.id, tz=tz))
     if plan.get('mode') == 'paused':
         raise NativeLessonError('plan_paused', 403)
     completed, *_ = compute_plan_steps(plan, get_daily_summary(current_user.id, tz=tz))
