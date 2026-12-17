@@ -13,8 +13,10 @@ from app.admin.services.acquisition_metrics import (
     get_top_referrers,
 )
 from app.admin.services.activation_report import get_activation_report
+from app.admin.services.country_stats import get_country_stats
 from app.admin.services.landing_metrics import get_landing_overview
 from app.admin.utils.decorators import admin_required
+from app.geoip.lookup import geoip_available
 from app.utils.db import db
 
 acquisition_bp = Blueprint('acquisition_admin', __name__)
@@ -42,6 +44,8 @@ def acquisition_index():
         overview=overview,
         referrers=referrers,
         landing=landing,
+        country_stats=get_country_stats(db.session),
+        geoip_ready=geoip_available(),
         days=days,
         date_from=window[0].date(),
         date_to=window[1].date(),

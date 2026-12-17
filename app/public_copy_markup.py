@@ -200,7 +200,7 @@ def _home_groups(markup: _Markup) -> dict[str, dict[str, Field]]:
 
 _LEGAL_LAYOUT = {
     'support': (4, 2, 2, 2, 9),
-    'privacy': (2, 3, 4, 23, 3, 4, 3, 2, 9, 4, 10, 2),
+    'privacy': (2, 3, 4, 23, 3, 4, 4, 2, 9, 4, 10, 2),
 }
 
 

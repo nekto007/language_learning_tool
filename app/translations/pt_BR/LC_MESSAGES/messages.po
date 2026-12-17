@@ -12365,6 +12365,10 @@ msgstr "Quando as notificações são permitidas, são armazenados o token push 
 msgid "Для безопасности и работы сервиса обрабатываются IP-адрес, сведения о клиенте, время обращений и технические журналы. Поисковые запросы и параметры обращений могут попадать в серверные журналы. Мы не используем эти сведения для рекламного отслеживания между приложениями."
 msgstr "Para a segurança e o funcionamento do serviço, são tratados o endereço IP, as informações do cliente, o horário das requisições e os registros técnicos. As consultas de pesquisa e os parâmetros das requisições podem ficar nos registros do servidor. Não usamos essas informações para rastreamento publicitário entre aplicativos."
 
+#: app/templates/legal/privacy.html:55
+msgid "Страну мы определяем по IP-адресу в момент визита и сохраняем только страну, а не сам адрес."
+msgstr "Determinamos o país a partir do endereço IP no momento da visita e armazenamos apenas o país, não o endereço em si."
+
 #: app/templates/legal/privacy.html:56
 msgid "Данные нужны для входа, синхронизации, персонального плана обучения, проверки упражнений, напоминаний, поддержки и защиты аккаунта. Доступ к ним ограничен уполномоченными администраторами и поставщиками инфраструктуры в объёме, необходимом для работы сервиса: хостингом, почтовой доставкой, Apple для входа, уведомлений и системного распознавания, Google при выбранном вами входе через Google. Мы не продаём персональные данные. Передача может также требоваться по закону."
 msgstr "Os dados são necessários para o login, a sincronização, o plano de aprendizado personalizado, a correção dos exercícios, os lembretes, o suporte e a proteção da conta. O acesso a eles é limitado a administradores autorizados e a provedores de infraestrutura, na medida necessária para o funcionamento do serviço: hospedagem, envio de e-mails, a Apple para login, notificações e reconhecimento de fala do sistema, e o Google se você optar por entrar com o Google. Não vendemos dados pessoais. A transferência também pode ser exigida por lei."

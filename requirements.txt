@@ -9,6 +9,7 @@ Jinja2==3.1.6
 email-validator==2.2.0
 genanki==0.13.1
 requests~=2.34.2
+maxminddb==3.3.0
 Pillow==13.0.0
 babel==2.17.0
 python-dotenv==1.2.4

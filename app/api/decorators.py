@@ -126,6 +126,8 @@ def api_auth_required(f):
                 # D42 before the view reads the catalogue or a lesson. A parent's
                 # delegated family session is not the learner coming back.
                 maybe_switch_on_return(user)
+                from app.geoip.tracking import track_api_learner_country
+                track_api_learner_country(user)
             try:
                 return f(*args, **kwargs)
             finally:

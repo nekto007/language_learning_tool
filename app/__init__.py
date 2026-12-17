@@ -517,6 +517,9 @@ def create_app(config_class=Config):
             maybe_switch_on_return(current_user._get_current_object())
         return None
 
+    from app.geoip.tracking import init_country_tracking
+    init_country_tracking(app)
+
     @app.before_request
     def update_last_active():
         """Update user's last_login every 12 hours on activity"""
@@ -746,6 +749,8 @@ def _register_cli_commands(app):
     from app.grammar_lab.content_cli import register_content_commands
 
     register_content_commands(app)
+    from app.geoip.cli import geoip_update
+    app.cli.add_command(geoip_update)
     from app.cli.release import prepare_release
     app.cli.add_command(prepare_release)
     from app.cli.book_index import book_index_worker

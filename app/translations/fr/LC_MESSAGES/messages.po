@@ -12399,6 +12399,10 @@ msgstr "Lorsque les notifications sont autorisées, nous conservons le jeton pus
 msgid "Для безопасности и работы сервиса обрабатываются IP-адрес, сведения о клиенте, время обращений и технические журналы. Поисковые запросы и параметры обращений могут попадать в серверные журналы. Мы не используем эти сведения для рекламного отслеживания между приложениями."
 msgstr "Pour la sécurité et le fonctionnement du service, nous traitons l’adresse IP, les informations sur le client, l’heure des requêtes et les journaux techniques. Les requêtes de recherche et les paramètres des requêtes peuvent figurer dans les journaux du serveur. Nous n’utilisons pas ces informations pour le suivi publicitaire entre applications."
 
+#: app/templates/legal/privacy.html:55
+msgid "Страну мы определяем по IP-адресу в момент визита и сохраняем только страну, а не сам адрес."
+msgstr "Nous déterminons le pays à partir de l’adresse IP au moment de la visite et ne conservons que le pays, et non l’adresse elle-même."
+
 #: app/templates/legal/privacy.html:56
 msgid "Данные нужны для входа, синхронизации, персонального плана обучения, проверки упражнений, напоминаний, поддержки и защиты аккаунта. Доступ к ним ограничен уполномоченными администраторами и поставщиками инфраструктуры в объёме, необходимом для работы сервиса: хостингом, почтовой доставкой, Apple для входа, уведомлений и системного распознавания, Google при выбранном вами входе через Google. Мы не продаём персональные данные. Передача может также требоваться по закону."
 msgstr "Les données sont nécessaires à la connexion, à la synchronisation, au plan d’apprentissage personnalisé, à la correction des exercices, aux rappels, à l’assistance et à la protection du compte. L’accès y est limité aux administrateurs autorisés et aux fournisseurs d’infrastructure, dans la mesure nécessaire au fonctionnement du service : hébergement, envoi d’e-mails, Apple pour la connexion, les notifications et la reconnaissance vocale du système, Google si vous choisissez de vous connecter avec Google. Nous ne vendons pas les données personnelles. Leur communication peut aussi être exigée par la loi."
