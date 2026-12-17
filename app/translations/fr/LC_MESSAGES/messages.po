@@ -13111,3 +13111,11 @@ msgstr "Appris"
 #: app/templates/words/_status_badge.html:5
 msgid "Не добавлено"
 msgstr "Non ajouté"
+
+#: app/utils/locale_urls.py
+msgid "Эта страница есть на вашем языке"
+msgstr "Cette page est disponible en français"
+
+#: app/utils/locale_urls.py
+msgid "Скрыть подсказку о языке"
+msgstr "Masquer la suggestion de langue"

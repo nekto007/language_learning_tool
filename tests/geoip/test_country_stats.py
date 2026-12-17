@@ -278,17 +278,18 @@ def test_admin_page_requires_admin(app, db_session):
     assert client.get('/admin/acquisition').status_code in (302, 401, 403, 404)
 
 
-@pytest.mark.parametrize(('lang', 'needle'), [
+@pytest.mark.parametrize(('prefix', 'needle'), [
     ('en', 'store only the country'),
     ('fr', 'ne conservons que le pays'),
     ('es', 'guardamos solo el país'),
-    ('pt-BR', 'armazenamos apenas o país'),
-    ('pt-PT', 'guardamos apenas o país'),
+    ('pt-br', 'armazenamos apenas o país'),
+    ('pt-pt', 'guardamos apenas o país'),
     ('es-419', 'guardamos solo el país'),
 ])
-def test_privacy_page_states_country_only(app, lang, needle):
+def test_privacy_page_states_country_only(app, prefix, needle):
+    # Translated public pages live under a language prefix.
     with app.app_context():
-        html = app.test_client().get('/privacy', query_string={'lang': lang}).get_data(as_text=True)
+        html = app.test_client().get(f'/{prefix}/privacy').get_data(as_text=True)
     assert needle in html
 
 

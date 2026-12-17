@@ -13,7 +13,7 @@
   <h1 lang="{{ html_lang }}" class="legal-page__title">{{ _("Политика конфиденциальности") }}</h1>
   <p class="legal-page__meta">{{ _("Дата последнего обновления: 23 ноября 2026 г.") }}</p>
   {% if page_locale != 'ru' %}
-  {% set ru_link %}<a href="{{ url_for('legal.privacy', lang='ru') }}" lang="ru" hreflang="ru">{% endset %}
+  {% set ru_link %}<a href="{{ url_for('legal.privacy', url_lang=none) }}" lang="ru" hreflang="ru">{% endset %}
   <p class="legal-page__notice">{{ _("Юридическую силу имеет русская версия этой политики. При любых расхождениях между переводом и русским текстом применяется русский текст. %(ru_link)sОткрыть русскую версию%(link_end)s.", ru_link=ru_link, link_end=link_end) }}</p>
   {% endif %}
   <h2 lang="{{ html_lang }}">{{ _("1. Область действия") }}</h2>

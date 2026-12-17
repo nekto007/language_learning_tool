@@ -689,6 +689,10 @@ def create_app(config_class=Config):
     from app.utils.db_config import configure_database_engine
     configure_database_engine(app, db)
 
+    # Language prefixes for translated public pages; needs every route registered.
+    from app.utils.locale_urls import init_locale_urls
+    init_locale_urls(app)
+
     # Register CLI commands for startup jobs (seed, warm-cache, start-bot, start-email-scheduler)
     _register_cli_commands(app)
 

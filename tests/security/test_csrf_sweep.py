@@ -244,6 +244,8 @@ def test_no_mutating_handler_runs_without_token(app, authenticated_client, csrf_
             continue
         # A placeholder of "1" produces a router 404 for an any() converter.
         path = re.sub(r'<any\(([^,)]+)[^)]*\):[^>]+>', r'\1', rule.rule)
+        # Language-prefixed copies of public pages only match a real language prefix.
+        path = re.sub(r'<url_lang:[^>]+>', 'en', path)
         path = re.sub(r'<(?:[^:>]+:)?[^>]+>', '1', path)
         for method in methods:
             checked += 1

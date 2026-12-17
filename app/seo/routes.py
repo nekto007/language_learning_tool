@@ -36,13 +36,34 @@ def sitemap() -> Response:
 
     urlset = Element('urlset')
     urlset.set('xmlns', 'http://www.sitemaps.org/schemas/sitemap/0.9')
+    urlset.set('xmlns:xhtml', 'http://www.w3.org/1999/xhtml')
 
-    # Static pages
-    static_pages = [
+    # Translated public pages: one <url> per language version, each listing every
+    # version (and x-default = the Russian root) as xhtml:link alternates.
+    from app.utils.locale_urls import PREFIX_BY_LOCALE
+    from app.web_i18n import WEB_LANGUAGES
+
+    translated_pages = [
         ('/', '1.0', 'weekly'),
+        ('/privacy', '0.3', 'yearly'),
+    ]
+    versions = [(WEB_LANGUAGES[locale][0], f'/{PREFIX_BY_LOCALE[locale]}' if locale != 'ru' else '')
+                for locale in WEB_LANGUAGES]
+    for base_url in site_urls:
+        for path, priority, changefreq in translated_pages:
+            hrefs = [(tag, base_url + prefix + path) for tag, prefix in versions]
+            for _, loc in hrefs:
+                url_el = SubElement(urlset, 'url')
+                SubElement(url_el, 'loc').text = loc
+                SubElement(url_el, 'priority').text = priority
+                SubElement(url_el, 'changefreq').text = changefreq
+                for tag, href in [*hrefs, ('x-default', base_url + path)]:
+                    SubElement(url_el, 'xhtml:link', rel='alternate', hreflang=tag, href=href)
+
+    # Pages with Russian database content exist only at the root.
+    static_pages = [
         ('/grammar-lab/topics', '0.9', 'weekly'),
         ('/dictionary', '0.8', 'weekly'),
-        ('/privacy', '0.3', 'yearly'),
     ]
     for base_url in site_urls:
         for path, priority, changefreq in static_pages:
@@ -310,5 +331,9 @@ def robots() -> Response:
         'Disallow: /reset_password\n'
         'Disallow: /notifications/\n'
     )
+    # The same rules for the language-prefixed copies of the sign-in pages.
+    from app.utils.locale_urls import PREFIX_BY_LOCALE
+    for prefix in PREFIX_BY_LOCALE.values():
+        content += f'Disallow: /{prefix}/register?\nDisallow: /{prefix}/login?\nDisallow: /{prefix}/reset_password\n'
     content += f'\nSitemap: {site_url}/sitemap.xml\n'
     return Response(content, mimetype='text/plain')
