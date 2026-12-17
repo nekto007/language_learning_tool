@@ -253,7 +253,9 @@ class BundleRun:
                       if words[row['english_word']].russian_word != row['russian_translate']]
             self.stages[stage].items.append(StageItem(
                 item.name, item.level, None, _status(counts), dict(counts), notes,
-                [[row['english_word'], *self._dictionary_values(row)] for row in (*changed, *missing)],
+                # The values before the change too: apply must find the dictionary as previewed.
+                [[row['english_word'], *self._dictionary_values(row), *_word_state(words.get(row['english_word']))]
+                 for row in (*changed, *missing)],
             ))
             if changed or missing:
                 try:
@@ -565,8 +567,9 @@ class BundleRun:
                     f'{" · ".join(value for value in before if value)} → {after}')
             self.stages[stage].items.append(StageItem(
                 label, item.level, locale, _status(counts), dict(counts), [],
-                [[change.term.english, change.action, list(change.values)] for change in changes
-                 if change.action != 'unchanged'] or None,
+                [[change.term.english, change.action, list(change.values),
+                  [change.old.translation, change.old.example_translation, change.old.note, change.old.status]
+                  if change.old else None] for change in changes if change.action != 'unchanged'] or None,
             ))
             if errors or not any(change.action != 'unchanged' for change in changes):
                 continue
@@ -575,6 +578,10 @@ class BundleRun:
             if count and self.apply:
                 log_admin_action(self.admin_id, f'curriculum.v2.word_translations.{locale}', 'cefr_level',
                                  modules[0].level_id, required=True)
+
+
+def _word_state(word: CollectionWords | None) -> list:
+    return [word.russian_word, word.sentences, word.level] if word is not None else []
 
 
 def _same_file(url: str | None, entry) -> bool:

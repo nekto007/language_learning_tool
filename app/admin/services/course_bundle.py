@@ -318,8 +318,10 @@ def _add(bundle: Bundle, kind: str, match: re.Match, data: bytes, part: Path, na
 # --- Staged uploads ------------------------------------------------------------
 
 def _staging_root() -> Path:
+    # Parts arrive in separate requests that may reach different web containers:
+    # app/temp/import_translations is the import staging volume they share.
     configured = current_app.config.get('COURSE_BUNDLE_STAGING')
-    return Path(configured or Path(current_app.root_path) / 'temp' / 'course_bundles')
+    return Path(configured or Path(current_app.root_path) / 'temp' / 'import_translations' / 'course-bundles')
 
 
 def _upload_dir(upload_id: str, admin_id: int) -> Path | None:
