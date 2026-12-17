@@ -25,7 +25,7 @@ const element = () => ({style: {display: 'none', setProperty() {}},
     querySelectorAll() { return []; }});
 const submitAnswerBtn = element(), nextBtn = element(), fillBlankInput = element();
 const multipleChoiceContainer = element(), fillBlankContainer = element();
-const feedbackContainer = element(), feedbackText = element(), correctAnswer = element();
+const feedbackContainer = element(), feedbackText = element(), correctAnswer = element(), usageNote = element();
 const correctCounter = element(), incorrectCounter = element();
 const hintText = element(), hintBtn = element();
 let answerSubmitted = false, selectedOption = null, timer = null, timeRemaining = 20;

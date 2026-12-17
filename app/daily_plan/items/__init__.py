@@ -32,6 +32,7 @@ Kind = Literal[
     'grammar_review',
     'phrase_review',
     'word_set_quiz',
+    'living_english',
     'challenge',
     'setup_book',
     'setup_level',
@@ -48,6 +49,7 @@ CompletionSignal = Literal[
     'challenge_completed',
     'phrase_review_done',
     'word_set_quiz_done',
+    'living_english_done',
     'setup_action',
     'none',
 ]

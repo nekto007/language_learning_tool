@@ -392,7 +392,10 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
     * ``reading`` — book access (DP-033),
     * ``curriculum`` and pre-final review — the linked lesson is still published,
     * ``srs:deck_quiz`` — the decks still hold quizzable words (DP-044),
-    * ``word_set_quiz`` — the set is still published (item 15 filler).
+    * ``word_set_quiz`` — the set is still published (item 15 filler),
+    * ``living_english`` — the unit's set is still published. The item is
+      optional-only today, so this branch guards a future frozen copy (or a
+      hand-edited snapshot) rather than a live path.
 
     Deliberately one dispatcher and one call-site in ``overlay_completion``:
     a second pass over ``items`` would drift from the completion pass that
@@ -415,10 +418,12 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
         return localized_srs_unreachable(user_id, db)
     if kind == 'word_set_quiz':
         return _word_set_quiz_unreachable(item)
+    if kind == 'living_english':
+        return _word_set_quiz_unreachable(item, id_prefix='living_english:')
     return False
 
 
-def _word_set_quiz_unreachable(item: dict[str, Any]) -> bool:
+def _word_set_quiz_unreachable(item: dict[str, Any], *, id_prefix: str = 'word_set_quiz:') -> bool:
     """True when the frozen themed-quiz filler points at a set nobody can open.
 
     The minimum-floor filler (item 15) is chosen at 02:00 among published
@@ -427,7 +432,7 @@ def _word_set_quiz_unreachable(item: dict[str, Any]) -> bool:
     fire. Same contract as the other branches: an error keeps the item.
     """
     data = item.get('data') or {}
-    slug = data.get('set_slug') or str(item.get('id') or '').removeprefix('word_set_quiz:')
+    slug = data.get('set_slug') or str(item.get('id') or '').removeprefix(id_prefix)
     if not slug:
         return True
     try:
@@ -713,6 +718,17 @@ def _is_item_completed(user_id: int, item: dict[str, Any], db: Any) -> bool:
             return bool(WordSetService.completed_on(user_id))
         except Exception:
             logger.warning("word_set_quiz completion check failed user=%s", user_id, exc_info=True)
+            return False
+
+    if kind == 'living_english':
+        # One unit a day, set-agnostic within the course — the same signal the
+        # builder reads, so a frozen copy closes exactly when the live card does.
+        from app.study.models import LIVING_ENGLISH_COURSE
+        from app.study.services import WordSetService
+        try:
+            return bool(WordSetService.completed_on(user_id, course=LIVING_ENGLISH_COURSE))
+        except Exception:
+            logger.warning("living_english completion check failed user=%s", user_id, exc_info=True)
             return False
 
     return False

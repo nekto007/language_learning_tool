@@ -479,6 +479,30 @@ def maybe_award_grammar_review_xp(
     )
 
 
+def maybe_award_living_english_xp(
+    user_id: int,
+    set_id: Optional[int] = None,
+    for_date: Optional[date_cls] = None,
+    db_session: Any = None,
+) -> Optional[XPAward]:
+    """Award linear XP for finishing a «Живой английский» unit (D46).
+
+    Idempotent per (user, date) via StreakEvent source='linear_living_english'
+    — one paid unit a day, matching the plan item's «one unit a day» rule.
+    ``set_id`` is recorded in ``details`` for the audit trail only; it is not
+    part of the dedup key. Not part of ``day_secured`` or the perfect-day
+    predicate: both read the required section, which never holds this item.
+    The caller verifies the run server-side and owns the commit.
+    """
+    if not is_linear_user(user_id):
+        return None
+    extra = {'set_id': int(set_id)} if set_id is not None else None
+    return award_linear_slot_xp_idempotent(
+        user_id, 'linear_living_english', for_date, db_session,
+        extra_details=extra, credit_study_minutes=False,
+    )
+
+
 def maybe_award_listening_xp(
     user_id: int,
     lesson_id: Optional[int] = None,

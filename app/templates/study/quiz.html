@@ -75,6 +75,7 @@
             <div id="feedback-container" class="feedback-container quiz-feedback" role="status">
                 <p id="feedback-text"></p>
                 <p id="correct-answer" class="correct-answer"></p>
+                <p id="usage-note" class="quiz-usage-note" hidden></p>
             </div>
 
             <!-- Multiple choice options (2x2 grid) -->
@@ -294,6 +295,7 @@
         const feedbackContainer = document.getElementById('feedback-container');
         const feedbackText = document.getElementById('feedback-text');
         const correctAnswer = document.getElementById('correct-answer');
+        const usageNote = document.getElementById('usage-note');
         const audioBtn = document.getElementById('audio-btn');
         const wordAudio = document.getElementById('word-audio');
         const hintBtn = document.getElementById('hint-btn');
@@ -729,6 +731,17 @@
             } else {
                 correctAnswer.style.display = 'none';
             }
+
+            // Phrase sets («Живой английский») ship a usage note per entry.
+            const usage = question.usage || null;
+            const usageParts = usage ? [
+                usage.usage_note,
+                usage.example && usage.example_translation
+                    ? `${usage.example} — ${usage.example_translation}`
+                    : usage.example,
+            ].filter(Boolean) : [];
+            usageNote.textContent = usageParts.join(' · ');
+            usageNote.hidden = usageParts.length === 0;
 
             if (question.type === 'multiple_choice') {
                 const optionButtons = multipleChoiceContainer.querySelectorAll('.option-btn');
