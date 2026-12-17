@@ -306,8 +306,8 @@ class TestRender:
         html = client.get(f'/learn/{lesson.id}/').get_data(as_text=True)
         assert 'id="rd-match-4"' in html
         assert html.count('data-action="match-left"') == 3 and html.count('data-action="match-right"') == 3
-        right = html.split('aria-label="Перевод"', 1)[1].split('</div>', 1)[0]
-        assert sorted(int(x) for x in re.findall(r'data-pair-id="(\d+)"', right)) == [0, 1, 2]
+        # Both columns carry only their words: no shared ids that pair them up.
+        assert 'data-pair-id' not in html
         # no free-text input for the matching question
         block = html.split('data-question-index="4"', 1)[1].split('<div class="answer-feedback"', 1)[0]
         assert 'answer-input' not in block
