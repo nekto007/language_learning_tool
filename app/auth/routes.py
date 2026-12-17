@@ -408,6 +408,8 @@ def register():
         )
         user.set_password(form.password.data)
         user.acquisition_meta = acq_meta
+        from app.geoip.tracking import stamp_signup_country
+        stamp_signup_country(user)
 
         # Pre-fill onboarding level from param (validated against canonical CEFR codes)
         if selected_locale != 'ru':

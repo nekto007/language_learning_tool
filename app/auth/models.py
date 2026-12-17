@@ -84,6 +84,10 @@ class User(db.Model, UserMixin):
 
     # Profile settings
     timezone = Column(String(50), nullable=True, default='Europe/Moscow')
+    # ISO country code only (never an IP address); see app/geoip.
+    signup_country = Column(String(2), nullable=True)
+    last_seen_country = Column(String(2), nullable=True)
+    last_seen_country_at = Column(Date, nullable=True)
     explanation_locale = Column(String(24), nullable=False, default='ru', server_default='ru')
     strict_course_locale = Column(Boolean, nullable=False, default=False, server_default=false())
     english_explanations_accepted = Column(Boolean, nullable=True)

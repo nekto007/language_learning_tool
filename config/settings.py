@@ -279,6 +279,8 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = DEFAULT_SQLALCHEMY_ENGINE_OPTIONS
     SLOW_QUERY_MS: int = SLOW_QUERY_MS
     DEFAULT_TIMEZONE: str = DEFAULT_TIMEZONE
+    # DB-IP country database (mmdb); empty = <instance>/geoip/dbip-country-lite.mmdb. Missing file disables country stats.
+    GEOIP_DB_PATH: str = os.getenv('GEOIP_DB_PATH', '')
 
 
 class TestConfig(Config):
