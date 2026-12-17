@@ -3,15 +3,15 @@
 No IP address is stored anywhere. All new user columns are nullable without defaults,
 so the release can run while the previous code is still serving.
 
-Revision ID: 20261218_country_stats
-Revises: 20261115_landing_signup_flow
+Revision ID: 20261220_country_stats
+Revises: 20261219_word_set_locales
 """
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = '20261218_country_stats'
-down_revision = '20261115_landing_signup_flow'
+revision = '20261220_country_stats'
+down_revision = '20261219_word_set_locales'
 branch_labels = None
 depends_on = None
 

@@ -357,7 +357,7 @@ def test_migration_upgrade_and_downgrade(app, db_session):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
 
-    path = Path(__file__).resolve().parents[2] / 'migrations' / 'versions' / '20261218_country_stats.py'
+    path = Path(__file__).resolve().parents[2] / 'migrations' / 'versions' / '20261220_country_stats.py'
     spec = importlib.util.spec_from_file_location('country_stats_migration', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
