@@ -9,6 +9,9 @@
 
 {% block content %}
 {% set actions %}
+<a href="{{ url_for('word_set_admin.word_set_import') }}" class="btn btn-outline-primary me-2">
+    <i class="fas fa-file-import me-1"></i> Импорт JSON
+</a>
 <a href="{{ url_for('word_set_admin.word_set_create') }}" class="btn btn-primary">
     <i class="fas fa-plus me-1"></i> Создать набор
 </a>
@@ -40,7 +43,12 @@
                 <div class="text-muted small">{{ word_set.description }}</div>
               {% endif %}
             </td>
-            <td><code>{{ word_set.slug }}</code></td>
+            <td>
+              <code>{{ word_set.slug }}</code>
+              {% if word_set.course == 'living_english' %}
+                <span class="badge bg-info text-dark ms-1">Живой английский</span>
+              {% endif %}
+            </td>
             <td class="text-center">{{ counts.get(word_set.id, 0) }}</td>
             <td class="text-center">{{ word_set.sort_order }}</td>
             <td class="text-center">

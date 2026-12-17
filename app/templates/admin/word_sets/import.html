@@ -1,0 +1,147 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header, breadcrumb %}
+
+{% block title %}Импорт набора - Admin{% endblock %}
+
+{% block breadcrumb %}
+{{ breadcrumb([
+    ('Главная', url_for('dashboard_admin.dashboard')),
+    ('Наборы слов', url_for('word_set_admin.word_set_list')),
+    ('Импорт JSON', '')
+]) }}
+{% endblock %}
+
+{% set _dictionary_labels = {
+    'new': ('bg-primary', 'новая запись словаря'),
+    'existing': ('bg-light text-dark', 'есть в словаре'),
+    'fill_translation': ('bg-info text-dark', 'в словаре без перевода — заполним'),
+    'translation_differs': ('bg-warning text-dark', 'в словаре другой перевод — оставим словарный'),
+} %}
+{% set _membership_labels = {
+    'add': ('bg-success', 'добавится'),
+    'update': ('bg-info text-dark', 'обновится'),
+    'unchanged': ('bg-light text-dark', 'без изменений'),
+} %}
+
+{% block content %}
+{{ page_header('Импорт набора из JSON', 'Один файл — один набор. Повторная загрузка того же слага обновляет набор на месте, прогресс учащихся сохраняется.') }}
+
+<div class="card mb-4">
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('word_set_admin.word_set_import_preview') }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-8">
+          <label class="form-label" for="ws-import-file">JSON-файл</label>
+          <input class="form-control" type="file" id="ws-import-file" name="file" accept=".json,application/json" required>
+          <div class="form-text">
+            Ключи: <code>slug</code>, <code>name</code>, <code>description</code>, <code>level</code>,
+            <code>course</code> (<code>living_english</code> или пусто), <code>icon</code>, <code>accent</code>,
+            <code>items</code> — список <code>{english, russian, usage, example, example_translation, register, region}</code>.
+            Новый набор создаётся черновиком.
+          </div>
+        </div>
+        <div class="col-md-4">
+          <button type="submit" class="btn btn-primary">Проверить</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if plan %}
+<div class="card">
+  <div class="card-header">
+    <strong>Предпросмотр:</strong>
+    {% if plan.is_new %}новый набор{% else %}обновление набора{% endif %}
+    <code>{{ plan.slug }}</code> — «{{ plan.target.name }}»
+    {% if plan.target.course == 'living_english' %}<span class="badge bg-info text-dark ms-1">Живой английский</span>{% endif %}
+  </div>
+  <div class="card-body">
+    <p class="mb-2">
+      Добавится: <strong>{{ plan.counts.add }}</strong> ·
+      обновится: <strong>{{ plan.counts.update }}</strong> ·
+      без изменений: <strong>{{ plan.counts.unchanged }}</strong> ·
+      уберётся из набора: <strong>{{ plan.counts.remove }}</strong> ·
+      новых записей словаря: <strong>{{ plan.counts.new_words }}</strong>
+    </p>
+
+    {% if plan.counts.translation_differs %}
+      <div class="alert alert-warning py-2">
+        У {{ plan.counts.translation_differs }} фраз в словаре уже есть другой перевод. Словарная запись общая
+        (колоды, книги, темы), поэтому импорт её не меняет: в квизе будет словарный перевод.
+        Поменяйте его в редакторе слов, если файл прав.
+      </div>
+    {% endif %}
+
+    {% if plan.set_changes %}
+      <h6>Поля набора</h6>
+      <ul class="small">
+        {% for change in plan.set_changes %}
+          <li><code>{{ change.field }}</code>: «{{ change.old if change.old is not none else '—' }}» → «{{ change.new if change.new is not none else '—' }}»</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>#</th>
+            <th>Фраза</th>
+            <th>Перевод</th>
+            <th>Пометка и пример</th>
+            <th>Словарь</th>
+            <th>В наборе</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in plan['items'] %}
+            {% set dict_label = _dictionary_labels[item.dictionary] %}
+            {% set member_label = _membership_labels[item.membership] %}
+            <tr>
+              <td>{{ item.order_index + 1 }}</td>
+              <td><strong>{{ item.english }}</strong></td>
+              <td>
+                {{ item.russian }}
+                {% if item.dictionary == 'translation_differs' %}
+                  <div class="text-muted small">в словаре: {{ item.dictionary_russian }}</div>
+                {% endif %}
+              </td>
+              <td class="small">
+                {% if item.register %}<span class="badge bg-light text-dark">{{ item.register }}</span>{% endif %}
+                {% if item.region %}<span class="badge bg-light text-dark">{{ item.region }}</span>{% endif %}
+                {% if item.usage_note %}<div>{{ item.usage_note }}</div>{% endif %}
+                {% if item.example %}<div><em>{{ item.example }}</em>{% if item.example_translation %} — {{ item.example_translation }}{% endif %}</div>{% endif %}
+              </td>
+              <td><span class="badge {{ dict_label[0] }}">{{ dict_label[1] }}</span></td>
+              <td><span class="badge {{ member_label[0] }}">{{ member_label[1] }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if plan.removed %}
+      <h6>Уберутся из набора</h6>
+      <p class="small text-muted mb-1">Удаляется только членство в наборе. Запись словаря и карточки учащихся остаются.</p>
+      <ul class="small">
+        {% for item in plan.removed %}<li>{{ item.english }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+
+    {% if plan.has_changes %}
+      <form method="POST" action="{{ url_for('word_set_admin.word_set_import_apply') }}" class="mt-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="fingerprint" value="{{ plan.fingerprint }}">
+        <textarea name="document" hidden>{{ document }}</textarea>
+        <button type="submit" class="btn btn-success">Применить</button>
+        <a href="{{ url_for('word_set_admin.word_set_import') }}" class="btn btn-outline-secondary">Отмена</a>
+      </form>
+    {% else %}
+      <div class="alert alert-info mt-3 mb-0">Файл совпадает с набором — применять нечего.</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

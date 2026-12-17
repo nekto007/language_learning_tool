@@ -74,6 +74,9 @@ AUDIT_LOG_WHITELIST = frozenset({
     # parsed fields, and removes the file in `finally`. No DB mutation.
     'book_admin.extract_book_metadata',
     'book_admin.preview_book_passport',  # Signed editorial preview without writes.
+    # Validates an uploaded set file and renders the plan; writes nothing.
+    # The separate apply route logs word_set.import with the change.
+    'word_set_admin.word_set_import_preview',
 })
 
 ACTION_NAME_RE = re.compile(r'^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$')
