@@ -283,3 +283,39 @@ def test_parts_endpoint_rejects_a_foreign_upload(admin_client, client, tmp_path)
     assert response.status_code == 400 and 'не найдена' in response.json['error']
     response = admin_client.post(f'{ROOT}/parts', data={'file': (io.BytesIO(b'not a zip'), 'x.zip')})
     assert response.status_code == 400
+
+
+def test_word_named_by_id_and_by_english_is_one_word(admin_client, course, tmp_path):
+    source, _module, _lessons = course
+    files, dictionary = _files(source)
+    apple = CollectionWords.query.filter_by(english_word='apple').one()
+    files['words/fr-FR/A1.csv'] = _words_csv(
+        [[str(apple.id), 'apple', '', 'яблоко', 'I eat an apple.', 'pomme', 'Je mange une pomme.', '']])
+    files['words/fr-FR/A2.csv'] = _words_csv(
+        [['', 'Apple', '', 'яблоко', 'I eat an apple.', 'la pomme', 'Je mange une pomme.', '']])
+    text = _preview_errors(admin_client, tmp_path, files, dictionary, ('A1', 'A2'))
+    assert 'в fr-FR/A1.csv и fr-FR/A2.csv разный перевод' in text
+
+
+def test_recording_replaced_after_preview_is_not_overwritten(admin_client, db_session, course_media, tmp_path):
+    document = module_doc()
+    files = {'modules/A2.14.json': json.dumps(document).encode(),
+             'audio/A2.14/A2.14_shadow.mp3': mp3_frames(), 'audio/A2.14/A2.14_second.mp3': mp3_frames()}
+    first = _build(tmp_path, files, [], ('A2',))
+    assert admin_client.post(f'{ROOT}/apply', data=_apply_form(_send(admin_client, first))).status_code == 302
+
+    fixed = _build(tmp_path, {**files, 'audio/A2.14/A2.14_shadow.mp3': mp3_frames() * 2}, [], ('A2',), name='fix')
+    form = _apply_form(_send(admin_client, fixed))
+    module = Module.query.filter_by(number=14).one()
+    # Another admin uploads a different take of the same recording on the module page.
+    replaced = admin_client.post(f'/admin/course-v2/modules/{module.id}/audio', data={
+        'file': [(io.BytesIO(mp3_frames() * 3), 'A2.14_shadow.mp3')], 'operation': 'upload', **META})
+    assert replaced.status_code == 302
+    db.session.expire_all()
+    url = CourseAudioAsset.query.filter_by(file_name='A2.14_shadow.mp3').one().url
+
+    applied = admin_client.post(f'{ROOT}/apply', data=form)
+    assert applied.status_code == 409
+    db.session.expire_all()
+    take = CourseAudioAsset.query.filter_by(file_name='A2.14_shadow.mp3').one()
+    assert (take.url, take.size_bytes) == (url, len(mp3_frames() * 3))

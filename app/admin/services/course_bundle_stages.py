@@ -28,6 +28,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from sqlalchemy import func
 from werkzeug.datastructures import FileStorage
 
 from app.admin.audit import log_admin_action
@@ -395,7 +396,9 @@ class BundleRun:
                     continue
                 counts['new' if asset is None else 'changed'] += 1
                 changed.append(entry)
-                signature.append([entry.name, entry.sha256])
+                # The recording it replaces too: if someone uploads another one after the
+                # preview, apply must stop instead of overwriting it.
+                signature.append([entry.name, entry.sha256, *_asset_state(asset)])
             if changed and sources is None:
                 try:
                     sources = _sources(meta.get('source', ''), meta.get('license', ''), meta.get('source_url', ''))
@@ -496,28 +499,40 @@ class BundleRun:
     def _check_word_files(self) -> None:
         """Conflicts inside the bundle: one word translated differently, or examples that disagree."""
         stage = 'words'
-        seen: dict[tuple[str, str], tuple[str, tuple]] = {}
+        parsed = []
         for item in self.bundle.words:
-            name = f'{item.locale}/{item.level}.csv'
             try:
                 rows = list(csv.DictReader(io.StringIO(item.data.decode('utf-8-sig'), newline='')))
             except (UnicodeDecodeError, csv.Error):
                 continue  # Reported by preview_csv.
-            for row in rows:
-                if None in row or any(value is None for value in row.values()) or set(row) != set(COLUMNS):
-                    continue
-                english = row['english'].strip().removeprefix("'")
-                key = (row['word_id'].strip() or english.casefold(), item.locale)
-                values = tuple(row[column].strip() for column in COLUMNS[-3:])
-                if key in seen and seen[key][1] != values:
-                    self._fail(stage, f'{item.locale} · «{english}»: в {seen[key][0]} и {name} разный перевод, '
-                                      'перевод примера или примечание. Оставьте одну версию.')
-                seen.setdefault(key, (name, values))
-                dictionary = self.dictionary_examples.get(english.casefold())
-                example = row['example'].strip().removeprefix("'")
-                if dictionary and example != dictionary[0]:
-                    self._fail(stage, f'{name} · «{english}»: пример «{example}» отличается от примера '
-                                      f'«{dictionary[0]}», который ставит словарь ({dictionary[1]}).')
+            parsed.extend((item, row) for row in rows if None not in row and set(row) == set(COLUMNS)
+                          and not any(value is None for value in row.values()))
+        # A row may name its word by id or only by English, like preview_csv accepts:
+        # compare them as the same word, or a conflict passes and the later level wins.
+        unnamed = {row['english'].strip().removeprefix("'").casefold() for _item, row in parsed
+                   if not row['word_id'].strip()}
+        resolved: dict[str, int] = {}
+        if unnamed:
+            for word_id, english in db.session.query(CollectionWords.id, CollectionWords.english_word).filter(
+                    func.lower(func.trim(CollectionWords.english_word)).in_(unnamed)).order_by(CollectionWords.id):
+                resolved.setdefault(english.strip().casefold(), word_id)
+        seen: dict[tuple[str, str], tuple[str, tuple]] = {}
+        for item, row in parsed:
+            name = f'{item.locale}/{item.level}.csv'
+            english = row['english'].strip().removeprefix("'")
+            raw_id = row['word_id'].strip()
+            identity = raw_id if raw_id else str(resolved.get(english.casefold(), english.casefold()))
+            key = (identity, item.locale)
+            values = tuple(row[column].strip() for column in COLUMNS[-3:])
+            if key in seen and seen[key][1] != values:
+                self._fail(stage, f'{item.locale} · «{english}»: в {seen[key][0]} и {name} разный перевод, '
+                                  'перевод примера или примечание. Оставьте одну версию.')
+            seen.setdefault(key, (name, values))
+            dictionary = self.dictionary_examples.get(english.casefold())
+            example = row['example'].strip().removeprefix("'")
+            if dictionary and example != dictionary[0]:
+                self._fail(stage, f'{name} · «{english}»: пример «{example}» отличается от примера '
+                                  f'«{dictionary[0]}», который ставит словарь ({dictionary[1]}).')
 
     def _words(self) -> None:
         stage = 'words'
@@ -578,6 +593,12 @@ class BundleRun:
             if count and self.apply:
                 log_admin_action(self.admin_id, f'curriculum.v2.word_translations.{locale}', 'cefr_level',
                                  modules[0].level_id, required=True)
+
+
+def _asset_state(asset) -> list:
+    if asset is None:
+        return []
+    return [asset.id, asset.url, asset.slot_signature, asset.size_bytes]
 
 
 def _word_state(word: CollectionWords | None) -> list:
