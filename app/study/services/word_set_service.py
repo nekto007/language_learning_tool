@@ -20,6 +20,17 @@ from app.utils.db import db
 from app.utils.db_utils import not_blank
 from app.words.models import CollectionWords
 
+# ``course`` filter value meaning «every set, whatever course it belongs to».
+# A plain ``None`` already means «the general catalogue» (``course IS NULL``).
+ANY_COURSE = '*'
+
+
+def _course_clause(course: Optional[str]):
+    """SQL filter for one course; ``None`` is the general catalogue."""
+    if course is None:
+        return WordSet.course.is_(None)
+    return WordSet.course == course
+
 
 class WordSetService:
     """Read-side queries for curated word sets."""
@@ -70,19 +81,56 @@ class WordSetService:
         return rows
 
     @staticmethod
-    def list_published(user_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    def get_entry_notes(set_id: int) -> Dict[int, Dict[str, Optional[str]]]:
+        """Usage metadata per word of a set: ``{word_id: {usage_note, example, …}}``.
+
+        Only entries that carry at least one field are returned, so an ordinary
+        set costs one cheap query and yields an empty dict.
+        """
+        rows = (
+            WordSetWord.query
+            .filter(
+                WordSetWord.set_id == set_id,
+                db.or_(
+                    WordSetWord.usage_note.isnot(None),
+                    WordSetWord.example.isnot(None),
+                    WordSetWord.example_translation.isnot(None),
+                    WordSetWord.register.isnot(None),
+                    WordSetWord.region.isnot(None),
+                ),
+            )
+            .all()
+        )
+        return {
+            row.word_id: {
+                'usage_note': row.usage_note,
+                'example': row.example,
+                'example_translation': row.example_translation,
+                'register': row.register,
+                'region': row.region,
+            }
+            for row in rows
+        }
+
+    @staticmethod
+    def list_published(
+        user_id: Optional[int] = None,
+        *,
+        course: Optional[str] = ANY_COURSE,
+    ) -> List[Dict[str, Any]]:
         """All published sets with their word count and the user's best score.
 
         Counts come from two grouped queries, not from ``len(set.entries)`` per
         row: the page this feeds replaces one that issued a query per group and
         became unusable once the underlying table grew.
+
+        ``course`` narrows the list: ``ANY_COURSE`` (default) keeps every set,
+        ``None`` only the general catalogue, a name only that course's sets.
         """
-        sets = (
-            WordSet.query
-            .filter(WordSet.is_published.is_(True))
-            .order_by(WordSet.sort_order, WordSet.name)
-            .all()
-        )
+        query = WordSet.query.filter(WordSet.is_published.is_(True))
+        if course != ANY_COURSE:
+            query = query.filter(_course_clause(course))
+        sets = query.order_by(WordSet.sort_order, WordSet.name).all()
         if not sets:
             return []
 
@@ -155,8 +203,12 @@ class WordSetService:
         }
 
     @staticmethod
-    def completed_on(user_id: int) -> bool:
-        """True when the user finished any themed quiz during the current study day.
+    def completed_on(user_id: int, *, course: Optional[str] = None) -> bool:
+        """True when the user finished a themed quiz of ``course`` during the current study day.
+
+        ``course=None`` is the general catalogue: a «Живой английский» set has
+        its own plan item, and letting it also tick the ordinary themed-quiz
+        card would close two plan items with one quiz.
 
         Bounds come from ``get_user_local_day_bounds``, which returns them as
         naive UTC — the basis ``completed_at`` is actually stored in. Building
@@ -170,18 +222,29 @@ class WordSetService:
         "today" means one thing across the whole plan. ``end`` is the start of
         the next study day and is therefore exclusive.
         """
+        return WordSetService.set_completed_today(user_id, course=course) is not None
+
+    @staticmethod
+    def set_completed_today(user_id: int, *, course: Optional[str] = None) -> Optional[WordSet]:
+        """The set of ``course`` whose quiz the user finished most recently today, or None.
+
+        Same study-day window as ``completed_on`` (see there).
+        """
         from app.utils.time_utils import get_user_local_day_bounds
 
         start, end = get_user_local_day_bounds(user_id, db.session)
-        return db.session.query(
-            db.session.query(WordSetQuizResult.id)
+        return (
+            db.session.query(WordSet)
+            .join(WordSetQuizResult, WordSetQuizResult.set_id == WordSet.id)
             .filter(
                 WordSetQuizResult.user_id == user_id,
                 WordSetQuizResult.completed_at >= start,
                 WordSetQuizResult.completed_at < end,
+                _course_clause(course),
             )
-            .exists()
-        ).scalar()
+            .order_by(WordSetQuizResult.completed_at.desc())
+            .first()
+        )
 
     @staticmethod
     def add_to_study(set_id: int, user_id: int) -> int:
@@ -220,14 +283,18 @@ class WordSetService:
         return added
 
     @staticmethod
-    def suggest_for_user(user_id: int) -> Optional[Dict[str, Any]]:
+    def suggest_for_user(user_id: int, *, course: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """One set worth offering: never played first, then lowest best score.
 
         Returns None when no published set holds any words — an empty set has
         nothing to quiz, and offering it would dead-end the learner.
+
+        ``course=None`` is the general catalogue only: companion-course sets
+        («Живой английский») have their own plan item, and suggesting them here
+        too would put two cards for the same thing into one plan.
         """
         candidates = [
-            entry for entry in WordSetService.list_published(user_id)
+            entry for entry in WordSetService.list_published(user_id, course=course)
             if entry['word_count'] > 0
         ]
         if not candidates:
@@ -237,3 +304,17 @@ class WordSetService:
         if unplayed:
             return unplayed[0]
         return min(candidates, key=lambda entry: entry['best_score'] or 0)
+
+    @staticmethod
+    def next_unplayed(user_id: int, *, course: str) -> Optional[Dict[str, Any]]:
+        """The first published, non-empty set of ``course`` the user never finished.
+
+        Catalogue order (``sort_order``, then name) is the course order, so a
+        companion course hands out its units one after another. None once
+        every unit has been played — the plan item then simply goes away
+        until new content is published.
+        """
+        for entry in WordSetService.list_published(user_id, course=course):
+            if entry['word_count'] > 0 and not entry['attempts']:
+                return entry
+        return None

@@ -6,7 +6,7 @@
 {% block content %}
 <div class="wset-page wset-detail wset-detail--{{ word_set.accent }}">
   <nav class="wset-breadcrumb" aria-label="Хлебные крошки">
-    <a href="{{ url_for('study.word_sets') }}">Наборы слов</a>
+    <a href="{{ url_for('study.word_sets', course='living_english') if is_living_english else url_for('study.word_sets') }}">{{ 'Живой английский' if is_living_english else 'Наборы слов' }}</a>
     <span aria-hidden="true">/</span>
     <span>{{ word_set.name }}</span>
   </nav>
@@ -19,7 +19,7 @@
         <p class="wset-detail__desc">{{ word_set.description }}</p>
       {% endif %}
       <p class="wset-detail__meta">
-        {{ words|length }} слов
+        {{ words|length }} {{ 'фраз' if is_living_english else 'слов' }}
         {%- if progress.attempts %} · пройден {{ progress.attempts }} раз{% endif %}
         {%- if progress.best_score is not none %} · лучший результат {{ progress.best_score|round|int }}%{% endif %}
       </p>
@@ -42,15 +42,33 @@
   {% if words %}
     <ul class="wset-words">
       {% for word in words %}
-        <li class="wset-word">
+        {% set note = notes.get(word.id) if notes else none %}
+        <li class="wset-word{% if note %} wset-word--noted{% endif %}">
           <span class="wset-word__en">{{ word.english_word }}</span>
           <span class="wset-word__ru">{{ word.russian_word }}</span>
+          {% if note %}
+            <div class="wset-word__note">
+              {% set register_labels = {'neutral': 'нейтрально', 'informal': 'разговорное', 'chat': 'переписка'} %}
+              {% set region_labels = {'UK': 'британское', 'US': 'американское'} %}
+              {% if note.register in register_labels or note.region in region_labels %}
+                <span class="wset-word__tags">
+                  {%- if note.register in register_labels %}<span class="wset-tag">{{ register_labels[note.register] }}</span>{% endif -%}
+                  {%- if note.region in region_labels %}<span class="wset-tag">{{ region_labels[note.region] }}</span>{% endif -%}
+                </span>
+              {% endif %}
+              {% if note.usage_note %}<p class="wset-word__usage">{{ note.usage_note }}</p>{% endif %}
+              {% if note.example %}
+                <p class="wset-word__example" lang="en">{{ note.example }}</p>
+                {% if note.example_translation %}<p class="wset-word__example-tr">{{ note.example_translation }}</p>{% endif %}
+              {% endif %}
+            </div>
+          {% endif %}
         </li>
       {% endfor %}
     </ul>
   {% else %}
     <div class="wset-empty">
-      <p class="wset-empty__title">В наборе пока нет слов</p>
+      <p class="wset-empty__title">В наборе пока нет {{ 'фраз' if is_living_english else 'слов' }}</p>
       <p class="wset-empty__text">Как только слова появятся, здесь можно будет пройти квиз.</p>
     </div>
   {% endif %}

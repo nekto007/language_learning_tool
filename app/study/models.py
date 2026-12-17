@@ -1115,6 +1115,20 @@ WORD_SET_ACCENTS = (
 
 DEFAULT_WORD_SET_ACCENT = 'indigo'
 
+# Companion course a set may belong to. NULL is the general catalogue
+# («Цвета», «Еда»); a named course is shown as its own section on /study/sets
+# and gets its own plan item instead of competing with ``word_set_quiz``.
+# Phase 0 of «Живой английский» (D46) runs entirely on sets marked with
+# ``LIVING_ENGLISH_COURSE``; the real course replaces it after the January
+# course architecture.
+LIVING_ENGLISH_COURSE = 'living_english'
+WORD_SET_COURSES = (LIVING_ENGLISH_COURSE,)
+
+# Per-entry usage metadata of a phrase set. Stored as short codes so the
+# template, not the importer, owns the wording.
+WORD_SET_REGISTERS = ('neutral', 'informal', 'chat')
+WORD_SET_REGIONS = ('both', 'UK', 'US')
+
 
 class WordSet(db.Model):
     """A curated, themed group of words — «Цвета», «Одежда», «Еда».
@@ -1141,6 +1155,9 @@ class WordSet(db.Model):
 
     sort_order = db.Column(db.Integer, nullable=False, default=0)
     is_published = db.Column(db.Boolean, nullable=False, default=True)
+
+    # Companion course (``WORD_SET_COURSES``); NULL = the general catalogue.
+    course = db.Column(db.String(32), nullable=True, index=True)
 
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(
@@ -1178,6 +1195,17 @@ class WordSetWord(db.Model):
         db.Integer, db.ForeignKey('collection_words.id', ondelete='CASCADE'), nullable=False
     )
     order_index = db.Column(db.Integer, nullable=False, default=0)
+
+    # Usage metadata of THIS entry inside THIS set. Lives on the membership
+    # row, not on ``collection_words``: the dictionary row is shared by every
+    # deck, topic and book, while «нейтрально, о задаче или экзамене» is an
+    # editorial note of one course. All nullable — ordinary sets leave them
+    # empty, and rows written before the column existed stay valid.
+    usage_note = db.Column(db.Text, nullable=True)
+    example = db.Column(db.Text, nullable=True)
+    example_translation = db.Column(db.Text, nullable=True)
+    register = db.Column(db.String(16), nullable=True)  # WORD_SET_REGISTERS
+    region = db.Column(db.String(8), nullable=True)  # WORD_SET_REGIONS
 
     word_set = db.relationship('WordSet', back_populates='entries')
     word = db.relationship('CollectionWords')
