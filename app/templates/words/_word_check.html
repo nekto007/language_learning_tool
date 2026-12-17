@@ -1,14 +1,14 @@
 <section class="pubw-check" aria-labelledby="word-check-title">
-  <h2 class="pubw-check__title" id="word-check-title">Проверь себя за минуту</h2>
+  <h2 class="pubw-check__title" id="word-check-title">{{ _("Проверь себя за минуту") }}</h2>
 
   <form data-word-check hidden>
     {% for question in word_check %}
     {% set question_number = loop.index %}
     <fieldset class="pubw-check__question" hidden>
       <legend class="pubw-check__legend" tabindex="-1">
-        <span class="pubw-check__progress">Вопрос {{ question_number }} из {{ word_check|length }}</span>
-        {% if question.to_english %}Как по-английски «{{ question.prompt }}»?
-        {% else %}Как переводится <span lang="en">«{{ question.prompt }}»</span>?{% endif %}
+        <span class="pubw-check__progress">{{ _("Вопрос %(number)d из %(total)d", number=question_number, total=word_check|length) }}</span>
+        {% if question.to_english %}{{ _("Как по-английски «%(word)s»?", word=question.prompt) }}
+        {% else %}{% set prompt_html %}<span lang="en">«{{ question.prompt }}»</span>{% endset %}{{ _("Как переводится %(word)s?", word=prompt_html) }}{% endif %}
       </legend>
       <div class="pubw-check__choices">
         {% for option in question.options %}
@@ -22,11 +22,11 @@
     </fieldset>
     {% endfor %}
     <p class="pubw-check__feedback" data-word-check-feedback aria-live="polite"></p>
-    <button class="pubw-check__action" data-word-check-action type="submit" disabled>Проверить</button>
+    <button class="pubw-check__action" data-word-check-action type="submit" disabled>{{ _("Проверить") }}</button>
     <div data-word-check-result hidden>
       <p class="pubw-check__score" data-word-check-score tabindex="-1" aria-live="polite"></p>
       <a class="pubw-check__action" rel="nofollow" href="{{ url_for('auth.register', **word_auth_args) }}"
-         data-word-check-register>Повторять эти слова бесплатно</a>
+         data-word-check-register>{{ _("Повторять эти слова бесплатно") }}</a>
     </div>
   </form>
 

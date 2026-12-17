@@ -2,7 +2,7 @@ import logging
 import secrets
 from datetime import datetime, timezone
 
-from flask_babel import gettext
+from flask_babel import gettext, ngettext
 from flask import (
     Blueprint, Response, current_app, flash, make_response, redirect, render_template, request, session, url_for,
 )
@@ -808,10 +808,12 @@ def public_profile(username: str):
         user_id=user.id, status='completed'
     ).count()
 
-    meta_description = (
-        f'{user.username} — Level {level}, '
-        f'{streak}-day streak on LLT English. '
-        f'{lessons_completed} lessons completed.'
+    meta_description = gettext(
+        '%(username)s — уровень %(level)s, стрик: %(streak)s на LLT English. Пройдено уроков: %(lessons)s.',
+        username=user.username,
+        level=level,
+        streak=ngettext('%(num)d день', '%(num)d дней', streak),
+        lessons=lessons_completed,
     )
 
     return render_template(
@@ -840,9 +842,11 @@ def public_streak(username: str):
 
     calendar = get_streak_calendar(user.id, days=90, tz=get_user_timezone_name(user.id))
 
-    meta_description = (
-        f'{user.username} имеет стрик {calendar["current_streak"]} дней '
-        f'на LLT English! Всего {calendar["total_active_days"]} дней активности.'
+    meta_description = gettext(
+        '%(username)s: стрик — %(streak)s на LLT English! Дней активности всего: %(active)s.',
+        username=user.username,
+        streak=ngettext('%(num)d день', '%(num)d дней', calendar['current_streak']),
+        active=calendar['total_active_days'],
     )
 
     return render_template(
@@ -909,7 +913,7 @@ def unsubscribe():
     if not token:
         return render_template(
             'auth/unsubscribe_error.html',
-            message='Ссылка для отписки повреждена или отсутствует.',
+            message=gettext('Ссылка для отписки повреждена или отсутствует.'),
         ), 400
 
     user = User.query.filter_by(email_unsubscribe_token=token).first()

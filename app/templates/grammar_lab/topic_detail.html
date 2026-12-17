@@ -5,10 +5,11 @@
 {% set _title_ru = topic.title_ru or topic.title %}
 {% set _title_en = topic.title if topic.title and topic.title != _title_ru else '' %}
 
-{% block title %}{{ _title_ru }}{% if _title_en %} ({{ _title_en }}){% endif %} — правила, примеры, упражнения | Грамматика английского {{ topic.level }}{% endblock %}
+{% set _topic_name = _title_ru ~ (' (' ~ _title_en ~ ')' if _title_en else '') %}
+{% block title %}{{ _("%(name)s — правила, примеры, упражнения | Грамматика английского %(level)s", name=_topic_name, level=topic.level) }}{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="{{ _title_ru }}{% if _title_en %} ({{ _title_en }}){% endif %} — правила, примеры, упражнения | {{ topic.level }}">
+<meta property="og:title" content="{{ _("%(name)s — правила, примеры, упражнения | %(level)s", name=_topic_name, level=topic.level) }}">
 <meta property="og:description" content="{{ meta_description | default('') }}">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://llt-english.com/grammar-lab/topic/{{ topic.slug }}">
@@ -60,10 +61,10 @@
     {% for m in _faq_mistakes[:10] %}
     {
       "@type": "Question",
-      "name": {{ ('Как правильно: «' ~ (m.wrong or '') ~ '»?')|tojson }},
+      "name": {{ _("Как правильно: «%(wrong)s»?", wrong=m.wrong or '')|tojson }},
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": {{ (('Правильно: «' ~ (m.correct or '') ~ '». ' ~ (m.explanation or '')) | trim)|tojson }}
+        "text": {{ (_("Правильно: «%(correct)s». %(explanation)s", correct=m.correct or '', explanation=m.explanation or '') | trim)|tojson }}
       }
     }{{ ',' if not loop.last }}
     {% endfor %}
@@ -104,7 +105,7 @@
         <path d="M19 12H5M12 19l-7-7 7-7"/>
       </svg>
       <span class="topic-nav-adjacent__text">
-        <span class="topic-nav-adjacent__label">Предыдущая</span>
+        <span class="topic-nav-adjacent__label">{{ _("Предыдущая") }}</span>
         <span class="topic-nav-adjacent__title">{{ prev_topic.title }}</span>
       </span>
     </a>
@@ -114,7 +115,7 @@
     {% if next_topic %}
     <a href="{{ url_for('grammar_lab.topic_detail', slug=next_topic.slug) }}" class="topic-nav-adjacent__link topic-nav-adjacent__link--next">
       <span class="topic-nav-adjacent__text">
-        <span class="topic-nav-adjacent__label">Следующая</span>
+        <span class="topic-nav-adjacent__label">{{ _("Следующая") }}</span>
         <span class="topic-nav-adjacent__title">{{ next_topic.title }}</span>
       </span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -128,7 +129,7 @@
   {% endif %}
 
   {% if book_example_url %}
-  <p class="mb-3"><a href="{{ book_example_url }}" data-grammar-book-example>Пример в книге «{{ book_example_title }}»</a></p>
+  <p class="mb-3"><a href="{{ book_example_url }}" data-grammar-book-example>{{ _("Пример в книге «%(title)s»", title=book_example_title) }}</a></p>
   {% endif %}
 
   <!-- Hero -->
@@ -144,12 +145,12 @@
         <div class="topic-hero__badge">{{ topic.level }}</div>
         {% if topic.estimated_time %}
         <span class="topic-hero__meta-pill">
-          ≈ {{ topic.estimated_time }} мин
+          ≈ {{ _("%(count)s мин", count=topic.estimated_time) }}
         </span>
         {% endif %}
         {% if topic.difficulty %}
         <span class="topic-hero__meta-pill">
-          Сложность {{ topic.difficulty }}/5
+          {{ _("Сложность %(level)s/5", level=topic.difficulty) }}
         </span>
         {% endif %}
       </div>
@@ -161,21 +162,21 @@
       {% if topic.progress %}
       {% set topic_status = topic.progress.status|default('new') %}
       {% set status_pct = {'new': 0, 'theory_completed': 33, 'practicing': 66, 'mastered': 100} %}
-      {% set status_labels = {'new': 'Новая', 'theory_completed': 'Теория изучена', 'practicing': 'Практикуется', 'mastered': 'Освоена'} %}
+      {% set status_labels = {'new': _('Новая'), 'theory_completed': _('Теория изучена'), 'practicing': _('Практикуется'), 'mastered': _('Освоена')} %}
       <div class="topic-hero__progress">
-        {{ progress(status_pct.get(topic_status, 0), 'Прогресс темы', topic_status == 'mastered') }}
+        {{ progress(status_pct.get(topic_status, 0), _('Прогресс темы'), topic_status == 'mastered') }}
         <div class="topic-hero__stats">
           <div class="topic-hero__stat">
-            <span class="grammar-topic-state grammar-topic-state--{{ topic_status }}">{{ status_labels.get(topic_status, 'Новая') }}</span>
-            <span class="topic-hero__stat-label">Статус</span>
+            <span class="grammar-topic-state grammar-topic-state--{{ topic_status }}">{{ status_labels.get(topic_status, _('Новая')) }}</span>
+            <span class="topic-hero__stat-label">{{ _("Статус") }}</span>
           </div>
           <div class="topic-hero__stat">
             <span class="topic-hero__stat-value">{{ topic.progress.correct_attempts }}</span>
-            <span class="topic-hero__stat-label">Верно</span>
+            <span class="topic-hero__stat-label">{{ _("Верно") }}</span>
           </div>
           <div class="topic-hero__stat">
             <span class="topic-hero__stat-value">{{ topic.progress.total_attempts }}</span>
-            <span class="topic-hero__stat-label">Всего</span>
+            <span class="topic-hero__stat-label">{{ _("Всего") }}</span>
           </div>
         </div>
       </div>
@@ -213,14 +214,14 @@
                 <path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
               </svg>
             </div>
-            <h2 class="topic-card__title">Теория</h2>
+            <h2 class="topic-card__title">{{ _("Теория") }}</h2>
           </div>
           {% if topic.progress and topic.progress.theory_completed %}
           <span class="topic-card__badge topic-card__badge--success">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
               <path d="M20 6L9 17l-5-5"/>
             </svg>
-            Изучено
+            {{ _("Изучено") }}
           </span>
           {% endif %}
           {% if topic.exercise_count and topic.exercise_count > 0 %}
@@ -228,7 +229,7 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M7 13l5 5 5-5M7 6l5 5 5-5"/>
             </svg>
-            К упражнениям
+            {{ _("К упражнениям") }}
           </a>
           {% endif %}
         </div>
@@ -253,7 +254,7 @@
 
               <!-- Table -->
               {% if section_columns[loop.index0] %}
-              {{ theory_table(section.table, section_columns[loop.index0], section.subtitle or 'Таблица правил') }}
+              {{ theory_table(section.table, section_columns[loop.index0], section.subtitle or _('Таблица правил')) }}
               {% endif %}
 
               <!-- Rules -->
@@ -307,7 +308,7 @@
                   <line x1="12" y1="9" x2="12" y2="13"/>
                   <line x1="12" y1="17" x2="12.01" y2="17"/>
                 </svg>
-                Важно
+                {{ _("Важно") }}
               </div>
               <ul>
                 {% for note in topic.content.important_notes %}
@@ -325,7 +326,7 @@
                   <circle cx="12" cy="12" r="10"/>
                   <path d="M15 9l-6 6M9 9l6 6"/>
                 </svg>
-                Типичные ошибки
+                {{ _("Типичные ошибки") }}
               </div>
               {% for mistake in topic.content.common_mistakes %}
               <div class="theory-mistake">
@@ -351,12 +352,12 @@
                   <rect x="3" y="3" width="18" height="18" rx="2"/>
                   <path d="M3 9h18M9 21V9"/>
                 </svg>
-                {% if summary is mapping %}{{ summary.title or 'Сводная таблица' }}{% else %}Сводная таблица{% endif %}
+                {% if summary is mapping %}{{ summary.title or _('Сводная таблица') }}{% else %}{{ _("Сводная таблица") }}{% endif %}
               </div>
               {% if summary_columns %}
               {% set summary_rows = summary.table if summary is mapping else summary %}
               {% set summary_title = summary.title if summary is mapping else '' %}
-              {{ theory_table(summary_rows, summary_columns, summary_title or 'Сводная таблица') }}
+              {{ theory_table(summary_rows, summary_columns, summary_title or _('Сводная таблица')) }}
               {% elif summary is mapping and summary.rules %}
               {# DICT с rules: список правил #}
               <div class="theory-table-wrapper">
@@ -389,7 +390,7 @@
             </div>
             {% endif %}
           {% else %}
-            <p class="topic-card__empty">Теоретический материал скоро будет добавлен.</p>
+            <p class="topic-card__empty">{{ _("Теоретический материал скоро будет добавлен.") }}</p>
           {% endif %}
 
           {% if current_user.is_authenticated %}
@@ -399,7 +400,7 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M20 6L9 17l-5-5"/>
                 </svg>
-                Теория изучена (+20 XP)
+                {{ _("Теория изучена (+20 XP)") }}
               </button>
             </div>
             {% endif %}
@@ -416,9 +417,9 @@
                 <path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>
               </svg>
             </div>
-            <h2 class="topic-card__title">Практика</h2>
+            <h2 class="topic-card__title">{{ _("Практика") }}</h2>
           </div>
-          <span class="topic-card__badge">{{ topic.exercise_count }} упражнений</span>
+          <span class="topic-card__badge">{{ ngettext("%(num)d упражнение", "%(num)d упражнений", topic.exercise_count) }}</span>
         </div>
 
         <div class="topic-card__body">
@@ -431,25 +432,25 @@
               </svg>
             </div>
             {% if current_user.is_authenticated %}
-            <h3 class="practice-start__title">Готовы к практике?</h3>
-            <p class="practice-start__desc">За одно занятие можно пройти до 12 упражнений по этой теме.</p>
-            <p class="practice-start__note">Система подберёт задания на основе вашего прогресса</p>
+            <h3 class="practice-start__title">{{ _("Готовы к практике?") }}</h3>
+            <p class="practice-start__desc">{{ _("За одно занятие можно пройти до 12 упражнений по этой теме.") }}</p>
+            <p class="practice-start__note">{{ _("Система подберёт задания на основе вашего прогресса") }}</p>
             <a href="{{ practice_url }}" class="topic-btn topic-btn--primary topic-btn--large">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polygon points="5 3 19 12 5 21 5 3"/>
               </svg>
-              Начать практику
+              {{ _("Начать практику") }}
             </a>
             {% else %}
-            <p class="practice-start__desc">После входа откроются упражнения по этой теме.</p>
+            <p class="practice-start__desc">{{ _("После входа откроются упражнения по этой теме.") }}</p>
             <div class="practice-start__actions">
-              <a rel="nofollow" href="{{ url_for('auth.register', next=practice_url) }}" class="topic-btn topic-btn--primary">Создать аккаунт</a>
-              <a rel="nofollow" href="{{ url_for('auth.login', next=practice_url) }}" class="topic-btn topic-btn--secondary">Войти</a>
+              <a rel="nofollow" href="{{ url_for('auth.register', next=practice_url) }}" class="topic-btn topic-btn--primary">{{ _("Создать аккаунт") }}</a>
+              <a rel="nofollow" href="{{ url_for('auth.login', next=practice_url) }}" class="topic-btn topic-btn--secondary">{{ _("Войти") }}</a>
             </div>
             {% endif %}
           </div>
           {% else %}
-          <p class="topic-card__empty">Упражнения скоро будут добавлены.</p>
+          <p class="topic-card__empty">{{ _("Упражнения скоро будут добавлены.") }}</p>
           {% endif %}
         </div>
       </div>
@@ -466,7 +467,7 @@
               <path d="M18 20V10M12 20V4M6 20v-6"/>
             </svg>
           </div>
-          <h3 class="sidebar-card__title">Ваш прогресс</h3>
+          <h3 class="sidebar-card__title">{{ _("Ваш прогресс") }}</h3>
         </div>
 
         <div class="sidebar-card__body">
@@ -475,20 +476,20 @@
           {% set sidebar_labels = status_labels %}
           <div class="progress-mastery">
             <div class="progress-mastery__header">
-              <span>Статус</span>
-              <strong>{{ sidebar_labels.get(sidebar_status, 'Новая') }}</strong>
+              <span>{{ _("Статус") }}</span>
+              <strong>{{ sidebar_labels.get(sidebar_status, _('Новая')) }}</strong>
             </div>
-            {{ progress(sidebar_pct.get(sidebar_status, 0), 'Прогресс темы', sidebar_status == 'mastered') }}
+            {{ progress(sidebar_pct.get(sidebar_status, 0), _('Прогресс темы'), sidebar_status == 'mastered') }}
           </div>
 
           <div class="progress-stats">
             <div class="progress-stat progress-stat--success">
               <span class="progress-stat__value">{{ topic.progress.correct_attempts }}</span>
-              <span class="progress-stat__label">Верно</span>
+              <span class="progress-stat__label">{{ _("Верно") }}</span>
             </div>
             <div class="progress-stat progress-stat--primary">
               <span class="progress-stat__value">{{ topic.progress.total_attempts }}</span>
-              <span class="progress-stat__label">Всего</span>
+              <span class="progress-stat__label">{{ _("Всего") }}</span>
             </div>
           </div>
 
@@ -498,13 +499,13 @@
             <span class="progress-accuracy__value {% if accuracy >= 80 %}progress-accuracy__value--high{% elif accuracy >= 60 %}progress-accuracy__value--medium{% else %}progress-accuracy__value--low{% endif %}">
               {{ accuracy }}%
             </span>
-            <span class="progress-accuracy__label">Точность</span>
+            <span class="progress-accuracy__label">{{ _("Точность") }}</span>
           </div>
           {% endif %}
 
           {% if topic.progress.next_review %}
           <div class="progress-review">
-            <span class="progress-review__label">Следующее повторение</span>
+            <span class="progress-review__label">{{ _("Следующее повторение") }}</span>
             <span class="progress-review__date">{{ topic.progress.next_review[:10] }}</span>
           </div>
           {% endif %}
@@ -521,7 +522,7 @@
               <path d="M12 16v-4M12 8h.01"/>
             </svg>
           </div>
-          <h3 class="sidebar-card__title">О теме</h3>
+          <h3 class="sidebar-card__title">{{ _("О теме") }}</h3>
         </div>
 
         <div class="sidebar-card__body">
@@ -533,7 +534,7 @@
                 </svg>
               </div>
               <div class="info-item__content">
-                <span class="info-item__label">Уровень</span>
+                <span class="info-item__label">{{ _("Уровень") }}</span>
                 <strong class="info-item__value">{{ topic.level }}</strong>
               </div>
             </li>
@@ -546,8 +547,8 @@
                 </svg>
               </div>
               <div class="info-item__content">
-                <span class="info-item__label">Время изучения</span>
-                <strong class="info-item__value">{{ topic.estimated_time }} мин</strong>
+                <span class="info-item__label">{{ _("Время изучения") }}</span>
+                <strong class="info-item__value">{{ _("%(count)s мин", count=topic.estimated_time) }}</strong>
               </div>
             </li>
             {% endif %}
@@ -561,7 +562,7 @@
                 </svg>
               </div>
               <div class="info-item__content">
-                <span class="info-item__label">Сложность</span>
+                <span class="info-item__label">{{ _("Сложность") }}</span>
                 <strong class="info-item__value">
                   {% for i in range(difficulty_stars) %}<svg width="14" height="14" viewBox="0 0 24 24" fill="var(--warning-500)" stroke="var(--warning-500)" stroke-width="1"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>{% endfor %}{% for i in range(5 - difficulty_stars) %}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e2e8f0" stroke-width="1"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>{% endfor %}
                 </strong>
@@ -574,7 +575,7 @@
                 </svg>
               </div>
               <div class="info-item__content">
-                <span class="info-item__label">Упражнений</span>
+                <span class="info-item__label">{{ _("Упражнений") }}</span>
                 <strong class="info-item__value">{{ topic.exercise_count }}</strong>
               </div>
             </li>
@@ -587,7 +588,7 @@
   <!-- Related Topics -->
   {% if related_topics %}
   <div class="topic-related">
-    <h2 class="topic-related__title">Похожие темы уровня {{ topic.level }}</h2>
+    <h2 class="topic-related__title">{{ _("Похожие темы уровня %(level)s", level=topic.level) }}</h2>
     <div class="topic-related__grid">
       {% for rt in related_topics %}
       <a href="{{ url_for('grammar_lab.topic_detail', slug=rt.slug) }}" class="topic-related-card">
@@ -602,7 +603,7 @@
   <!-- Related Vocabulary -->
   {% if related_words %}
   <div class="topic-related">
-    <h2 class="topic-related__title">Словарь уровня {{ topic.level }}</h2>
+    <h2 class="topic-related__title">{{ _("Словарь уровня %(level)s", level=topic.level) }}</h2>
     <div class="topic-related__words">
       {% for w in related_words %}
       <a href="{{ url_for('words.public_word', word_slug=w.english_word|word_slug) }}" class="topic-related-word">
@@ -616,10 +617,10 @@
   <!-- Continue Learning -->
   <div class="topic-related__actions">
     <a href="{{ url_for('courses.level_detail', level_code=topic.level) }}" class="topic-related-cta">
-      <span class="topic-related__icon">🎓</span> Курс {{ topic.level }}
+      <span class="topic-related__icon">🎓</span> {{ _("Курс %(level)s", level=topic.level) }}
     </a>
     <a href="{{ url_for('grammar_lab.topics', level=topic.level|lower) }}" class="topic-related-cta">
-      <span class="topic-related__icon">🧠</span> Все темы {{ topic.level }}
+      <span class="topic-related__icon">🧠</span> {{ _("Все темы %(level)s", level=topic.level) }}
     </a>
   </div>
 </div>
@@ -630,6 +631,10 @@
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
 const topicId = {{ topic.id }};
+window.I18N = Object.assign(window.I18N || {}, {
+  topic_theory_done: {{ _("Изучено!")|tojson }},
+  topic_theory_error: {{ _("Не удалось отметить теорию изученной. Попробуйте ещё раз.")|tojson }}
+});
 </script>
-<script src="{{ url_for('static', filename='js/grammar/topic-detail.js', v='20261209-brand-4') }}"></script>
+<script src="{{ url_for('static', filename='js/grammar/topic-detail.js', v='20261217-i18n') }}"></script>
 {% endblock %}

@@ -8,7 +8,7 @@
 {% block meta_description %}<meta name="description" content="{{ meta_description | default('')}}">{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="{{ profile_user.username }} — Level {{ level }} | LLT English">
+<meta property="og:title" content="{{ _("%(username)s — уровень %(level)s | LLT English", username=profile_user.username, level=level) }}">
 <meta property="og:description" content="{{ meta_description | default('')}}">
 <meta property="og:type" content="profile">
 <meta property="og:url" content="{{ request.base_url }}">
@@ -35,20 +35,20 @@
 <div class="prof-page">
   {% if not profile_user.profile_is_public %}
   <div class="public-profile-preview" >
-    🔒 Профиль скрыт настройками приватности — его видите только вы.
-    <a href="{{ url_for('auth.profile') }}" class="public-profile-preview__link" >Изменить</a>
+    🔒 {{ _("Профиль скрыт настройками приватности — его видите только вы.") }}
+    <a href="{{ url_for('auth.profile') }}" class="public-profile-preview__link" >{{ _("Изменить") }}</a>
   </div>
   {% endif %}
   <div class="prof-hero">
     <div class="prof-hero__avatar">{{ profile_user.username[0]|upper }}</div>
     <h1 class="prof-hero__name">{{ profile_user.username }}</h1>
-    <p class="prof-hero__level">Level {{ level }} &middot; {{ total_xp }} XP</p>
+    <p class="prof-hero__level">{{ _("Уровень %(level)s", level=level) }} &middot; {{ total_xp }} XP</p>
   </div>
 
   <div class="prof-stats">
     <div class="prof-stat">
       <div class="prof-stat__value">{{ level }}</div>
-      <div class="prof-stat__label">Уровень</div>
+      <div class="prof-stat__label">{{ _("Уровень") }}</div>
     </div>
     <div class="prof-stat">
       <div class="prof-stat__value">{{ total_xp }}</div>
@@ -56,16 +56,16 @@
     </div>
     <div class="prof-stat">
       <div class="prof-stat__value">{{ streak }}</div>
-      <div class="prof-stat__label">Стрик</div>
+      <div class="prof-stat__label">{{ _("Стрик") }}</div>
     </div>
     <div class="prof-stat">
       <div class="prof-stat__value">{{ lessons_completed }}</div>
-      <div class="prof-stat__label">Уроков</div>
+      <div class="prof-stat__label">{{ _("Уроков") }}</div>
     </div>
   </div>
 
   <div class="prof-achievements">
-    <h2 class="prof-achievements__title">Достижения ({{ achievements|length }})</h2>
+    <h2 class="prof-achievements__title">{{ _("Достижения (%(count)d)", count=achievements|length) }}</h2>
     {% if achievements %}
     <div class="prof-badge-grid">
       {% for ach, earned_at in achievements %}
@@ -76,20 +76,20 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="prof-empty" role="status" aria-live="polite">Пока нет достижений</div>
+    <div class="prof-empty" role="status" aria-live="polite">{{ _("Пока нет достижений") }}</div>
     {% endif %}
   </div>
 
   <div class="prof-share">
     {% set share_url = url_for('auth.public_profile', username=profile_user.username, _external=True) %}
-    {% set share_text = profile_user.username ~ ' — уровень ' ~ level ~ ', стрик ' ~ streak ~ ' дн. на LLT English' %}
+    {% set share_text = ngettext("%(username)s — уровень %(level)s, стрик %(num)d день на LLT English", "%(username)s — уровень %(level)s, стрик %(num)d дн. на LLT English", streak, username=profile_user.username, level=level) %}
     {% include 'components/share_buttons.html' %}
   </div>
 
   {% if not current_user.is_authenticated %}
   <div class="prof-cta">
-    <p class="prof-cta__text">Присоединяйся и начни учить английский!</p>
-    <a rel="nofollow" href="{{ url_for('auth.register') }}" class="prof-cta__btn">Начать бесплатно</a>
+    <p class="prof-cta__text">{{ _("Присоединяйся и начни учить английский!") }}</p>
+    <a rel="nofollow" href="{{ url_for('auth.register') }}" class="prof-cta__btn">{{ _("Начать бесплатно") }}</a>
   </div>
   {% endif %}
 </div>

@@ -9,6 +9,7 @@
     const action = form.querySelector('[data-word-check-action]');
     const result = form.querySelector('[data-word-check-result]');
     const score = form.querySelector('[data-word-check-score]');
+    const labels = (window.I18N || {}).word_check || {};
     let index = 0;
     let correctCount = 0;
 
@@ -29,7 +30,7 @@
             questions[index].querySelector('legend').focus();
             feedback.textContent = '';
             delete feedback.dataset.state;
-            action.textContent = 'Проверить';
+            action.textContent = labels.check;
             action.disabled = true;
             return;
         }
@@ -42,17 +43,17 @@
         correct.closest('label').dataset.state = 'correct';
         if (!matched) selected.closest('label').dataset.state = 'incorrect';
         feedback.dataset.state = matched ? 'correct' : 'incorrect';
-        feedback.textContent = `${matched ? 'Верно.' : 'Неверно.'} Правильный ответ — ${correctAnswer}.`;
+        feedback.textContent = (matched ? labels.correct : labels.incorrect).replace('{answer}', correctAnswer);
 
         if (index === 0) window.lltMetrikaGoal?.('word_check_started');
         if (index === questions.length - 1) {
-            score.textContent = `${correctCount} из ${questions.length}`;
+            score.textContent = labels.score.replace('{correct}', correctCount).replace('{total}', questions.length);
             result.hidden = false;
             action.hidden = true;
             score.focus();
             window.lltMetrikaGoal?.('word_check_completed');
         } else {
-            action.textContent = 'Следующий вопрос';
+            action.textContent = labels.next;
         }
     });
 

@@ -1,13 +1,13 @@
 {% extends "base.html" if current_user.is_authenticated else "public_base.html" %}
 
 
-{% block title %}Грамматика английского языка A1–C1 | LLT English{% endblock %}
+{% block title %}{{ _("Грамматика английского языка A1–C1 | LLT English") }}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1. Бесплатная теория + упражнения для практики.">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1. Бесплатная теория + упражнения для практики.") }}">{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="Грамматика английского языка A1–C1 | LLT English">
-<meta property="og:description" content="Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1.">
+<meta property="og:title" content="{{ _("Грамматика английского языка A1–C1 | LLT English") }}">
+<meta property="og:description" content="{{ _("Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1.") }}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://llt-english.com/grammar-lab/">
 {% endblock %}
@@ -20,8 +20,8 @@
 {
   "@context": "https://schema.org",
   "@type": "CollectionPage",
-  "name": "Грамматика английского языка",
-  "description": "Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1.",
+  "name": {{ _("Грамматика английского языка")|tojson }},
+  "description": {{ _("Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1.")|tojson }},
   "url": "https://llt-english.com/grammar-lab/",
   "inLanguage": ["en", "ru"],
   "provider": {
@@ -57,7 +57,7 @@
           </div>
           <div>
             <h1 class="grammar-hero__title">Grammar Lab</h1>
-            <p class="grammar-hero__subtitle">Изучайте грамматику английского языка</p>
+            <p class="grammar-hero__subtitle">{{ _("Изучайте грамматику английского языка") }}</p>
           </div>
         </div>
 
@@ -84,7 +84,7 @@
               </div>
               <div class="grammar-stat__data">
                 <span class="grammar-stat__value">{{ stats.topics_mastered }}/{{ stats.total_topics }}</span>
-                <span class="grammar-stat__label">тем освоено</span>
+                <span class="grammar-stat__label">{{ _("тем освоено") }}</span>
               </div>
             </div>
 
@@ -97,7 +97,7 @@
               </div>
               <div class="grammar-stat__data">
                 <span class="grammar-stat__value">{{ stats.overall_accuracy }}%</span>
-                <span class="grammar-stat__label">точность</span>
+                <span class="grammar-stat__label">{{ _("точность") }}</span>
               </div>
             </div>
 
@@ -109,15 +109,15 @@
               </div>
               <div class="grammar-stat__data">
                 <span class="grammar-stat__value">{{ stats.mastered_count }}</span>
-                <span class="grammar-stat__label">освоено</span>
+                <span class="grammar-stat__label">{{ _("освоено") }}</span>
               </div>
             </div>
           </div>
         {% elif current_user.is_authenticated %}
           <!-- Empty state for new users (0 topics started) -->
           <div class="grammar-stats-empty">
-            <p class="grammar-stats-empty__text">Начните первую тему, чтобы увидеть прогресс</p>
-            <a href="{{ url_for('grammar_lab.topics') }}" class="grammar-stats-empty__cta">Начать первую тему →</a>
+            <p class="grammar-stats-empty__text">{{ _("Начните первую тему, чтобы увидеть прогресс") }}</p>
+            <a href="{{ url_for('grammar_lab.topics') }}" class="grammar-stats-empty__cta">{{ _("Начать первую тему →") }}</a>
           </div>
         {% endif %}
       </div>
@@ -127,8 +127,8 @@
       <div class="grammar-hero__content">
         <div class="grammar-hero__header">
           <div>
-            <h1 class="grammar-hero__title">Грамматика английского языка A1–C1</h1>
-            <p class="grammar-hero__subtitle">Правила, таблицы и примеры по уровням CEFR — бесплатная теория и упражнения для практики</p>
+            <h1 class="grammar-hero__title">{{ _("Грамматика английского языка A1–C1") }}</h1>
+            <p class="grammar-hero__subtitle">{{ _("Правила, таблицы и примеры по уровням CEFR — бесплатная теория и упражнения для практики") }}</p>
           </div>
         </div>
       </div>
@@ -145,7 +145,7 @@
           </svg>
         </div>
         <div class="grammar-next-topic__content">
-          <span class="grammar-next-topic__label">Следующая тема</span>
+          <span class="grammar-next-topic__label">{{ _("Следующая тема") }}</span>
           <h3 class="grammar-next-topic__title">{{ next_topic.title }}</h3>
           <p class="grammar-next-topic__subtitle">{{ next_topic.title_ru }}</p>
           <div class="grammar-next-topic__meta">
@@ -154,7 +154,7 @@
           </div>
         </div>
         <a href="{{ url_for('grammar_lab.topic_detail', slug=next_topic.slug) }}" class="grammar-next-topic__btn">
-          Перейти
+          {{ _("Перейти") }}
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M5 12h14M12 5l7 7-7 7"/>
           </svg>
@@ -167,12 +167,12 @@
   {% if recommendations %}
     <div class="grammar-section">
       <div class="grammar-section__header">
-        <h2 class="grammar-section__title">Рекомендации</h2>
+        <h2 class="grammar-section__title">{{ _("Рекомендации") }}</h2>
         <a href="{{ url_for('grammar_lab.practice') }}" class="grammar-section__action">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polygon points="5 3 19 12 5 21 5 3"/>
           </svg>
-          Практика
+          {{ _("Практика") }}
         </a>
       </div>
 
@@ -218,7 +218,7 @@
             <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
             <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
           </svg>
-          Смотреть все темы
+          {{ _("Смотреть все темы") }}
         </a>
       </div>
     </div>
@@ -227,8 +227,8 @@
   <!-- Levels Grid -->
   <div class="grammar-section">
     <div class="grammar-section__header">
-      <h2 class="grammar-section__title">Уровни</h2>
-      <p class="grammar-section__subtitle">Выберите уровень для изучения</p>
+      <h2 class="grammar-section__title">{{ _("Уровни") }}</h2>
+      <p class="grammar-section__subtitle">{{ _("Выберите уровень для изучения") }}</p>
     </div>
 
     {% if levels %}
@@ -259,13 +259,13 @@
             </div>
 
             <div class="level-card__content">
-              <h3 class="level-card__title">Уровень {{ level.level }}</h3>
+              <h3 class="level-card__title">{{ _("Уровень %(level)s", level=level.level) }}</h3>
               <p class="level-card__desc">
-                {% if level.level == 'A1' %}Базовый{% endif %}
-                {% if level.level == 'A2' %}Элементарный{% endif %}
-                {% if level.level == 'B1' %}Средний{% endif %}
-                {% if level.level == 'B2' %}Выше среднего{% endif %}
-                {% if level.level == 'C1' %}Продвинутый{% endif %}
+                {% if level.level == 'A1' %}{{ _("Базовый") }}{% endif %}
+                {% if level.level == 'A2' %}{{ _("Элементарный") }}{% endif %}
+                {% if level.level == 'B1' %}{{ _("Средний") }}{% endif %}
+                {% if level.level == 'B2' %}{{ _("Выше среднего") }}{% endif %}
+                {% if level.level == 'C1' %}{{ _("Продвинутый") }}{% endif %}
               </p>
             </div>
 
@@ -276,14 +276,14 @@
                     <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
                     <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
                   </svg>
-                  {{ level.topic_count }} {{ 'тема' if level.topic_count == 1 else 'темы' if level.topic_count < 5 else 'тем' }}
+                  {{ ngettext("%(num)d тема", "%(num)d тем", level.topic_count) }}
                 </span>
                 <span class="level-card__stat">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <rect x="3" y="3" width="18" height="18" rx="2"/>
                     <path d="M3 9h18M9 21V9"/>
                   </svg>
-                  {{ level.exercises_total }} упр.
+                  {{ _("%(count)s упр.", count=level.exercises_total) }}
                 </span>
               </div>
 
@@ -300,7 +300,7 @@
                     <div class="level-card__mastery-bar">
                       <div class="level-card__mastery-fill" style="width: {{ [[lm.mastery_pct|default(0), 0]|max, 100]|min }}%"></div>
                     </div>
-                    <span class="level-card__mastery-text">{{ lm.topics_mastered }}/{{ lm.topics_total }} тем освоено</span>
+                    <span class="level-card__mastery-text">{{ _("%(done)s/%(total)s тем освоено", done=lm.topics_mastered, total=lm.topics_total) }}</span>
                   </div>
                 {% endif %}
               {% endif %}
@@ -321,9 +321,9 @@
             <path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
           </svg>
         </div>
-        <h4>Начните с основ!</h4>
-        <p>Грамматические темы пока не добавлены. Скоро здесь появятся уровни для изучения.</p>
-        <a href="{{ url_for('grammar_lab.topics') }}" class="grammar-empty__btn">Посмотреть все темы</a>
+        <h4>{{ _("Начните с основ!") }}</h4>
+        <p>{{ _("Грамматические темы пока не добавлены. Скоро здесь появятся уровни для изучения.") }}</p>
+        <a href="{{ url_for('grammar_lab.topics') }}" class="grammar-empty__btn">{{ _("Посмотреть все темы") }}</a>
       </div>
     {% endif %}
   </div>
@@ -340,10 +340,10 @@
         </svg>
       </div>
       <div class="grammar-cta-inline__content">
-        <h3 class="grammar-cta-inline__title">Отслеживайте прогресс и практикуйтесь</h3>
-        <p class="grammar-cta-inline__desc">Зарегистрируйтесь, чтобы сохранять результаты, получить доступ к упражнениям и интервальному повторению</p>
+        <h3 class="grammar-cta-inline__title">{{ _("Отслеживайте прогресс и практикуйтесь") }}</h3>
+        <p class="grammar-cta-inline__desc">{{ _("Зарегистрируйтесь, чтобы сохранять результаты, получить доступ к упражнениям и интервальному повторению") }}</p>
       </div>
-      <a rel="nofollow" href="{{ url_for('auth.register') }}" class="grammar-cta-inline__btn">Регистрация</a>
+      <a rel="nofollow" href="{{ url_for('auth.register') }}" class="grammar-cta-inline__btn">{{ _("Регистрация") }}</a>
     </div>
   </div>
   {% endif %}
@@ -351,7 +351,7 @@
   <!-- Quick Actions -->
   <div class="grammar-section">
     <div class="grammar-section__header">
-      <h2 class="grammar-section__title">Быстрые действия</h2>
+      <h2 class="grammar-section__title">{{ _("Быстрые действия") }}</h2>
     </div>
 
     <div class="actions-grid">
@@ -363,8 +363,8 @@
           </svg>
         </div>
         <div class="action-card__content">
-          <h3 class="action-card__title">Практика SRS</h3>
-          <p class="action-card__desc">Интервальное повторение</p>
+          <h3 class="action-card__title">{{ _("Практика SRS") }}</h3>
+          <p class="action-card__desc">{{ _("Интервальное повторение") }}</p>
         </div>
         <div class="action-card__arrow">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -380,8 +380,8 @@
           </svg>
         </div>
         <div class="action-card__content">
-          <h3 class="action-card__title">Практика SRS</h3>
-          <p class="action-card__desc">Требуется регистрация</p>
+          <h3 class="action-card__title">{{ _("Практика SRS") }}</h3>
+          <p class="action-card__desc">{{ _("Требуется регистрация") }}</p>
         </div>
         <div class="action-card__arrow">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -399,8 +399,8 @@
           </svg>
         </div>
         <div class="action-card__content">
-          <h3 class="action-card__title">Все темы</h3>
-          <p class="action-card__desc">Полный каталог грамматики</p>
+          <h3 class="action-card__title">{{ _("Все темы") }}</h3>
+          <p class="action-card__desc">{{ _("Полный каталог грамматики") }}</p>
         </div>
         <div class="action-card__arrow">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -417,8 +417,8 @@
           </svg>
         </div>
         <div class="action-card__content">
-          <h3 class="action-card__title">Статистика</h3>
-          <p class="action-card__desc">Прогресс и достижения</p>
+          <h3 class="action-card__title">{{ _("Статистика") }}</h3>
+          <p class="action-card__desc">{{ _("Прогресс и достижения") }}</p>
         </div>
         <div class="action-card__arrow">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

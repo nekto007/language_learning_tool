@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import bleach
 from flask_babel import gettext
+from flask_babel import lazy_gettext as _l
 from sqlalchemy import func, or_
 from sqlalchemy.orm import selectinload
 
@@ -100,7 +101,7 @@ def frequency_band_label(band) -> str:
         2: 'Top 3000',
         3: 'Top 10000',
     }
-    return labels.get(band, 'Не указана')
+    return labels.get(band, gettext('Не указана'))
 
 
 def _is_public_word_profile_candidate(word: CollectionWords | None) -> bool:
@@ -158,10 +159,10 @@ def _direction_accuracy(correct: int, incorrect: int) -> int:
 
 def item_type_label(item_type: str | None) -> str:
     labels = {
-        'word': 'Слово',
-        'phrasal_verb': 'Фразовый глагол',
+        'word': gettext('Слово'),
+        'phrasal_verb': gettext('Фразовый глагол'),
     }
-    return labels.get(item_type or 'word', item_type or 'Слово')
+    return labels.get(item_type or 'word', item_type or gettext('Слово'))
 
 
 def _build_article_mistake(word: CollectionWords) -> dict | None:
@@ -171,7 +172,7 @@ def _build_article_mistake(word: CollectionWords) -> dict | None:
 
     article = 'an' if english[0] in 'aeiou' else 'a'
     return {
-        'title': 'Частая ошибка',
+        'title': gettext('Частая ошибка'),
         'wrong': f'I am {english}.',
         'correct': f'I am {article} {english}.',
     }
@@ -223,11 +224,11 @@ def build_word_profile(word: CollectionWords, *, public_only: bool = False) -> d
 
     public_facts = []
     if word.level:
-        public_facts.append({'label': 'Уровень', 'value': word.level})
+        public_facts.append({'label': gettext('Уровень'), 'value': word.level})
     if word.frequency_band:
-        public_facts.append({'label': 'Частотная группа', 'value': frequency_band_label(word.frequency_band)})
+        public_facts.append({'label': gettext('Частотная группа'), 'value': frequency_band_label(word.frequency_band)})
     if audio_available:
-        public_facts.append({'label': 'Аудио', 'value': 'Есть'})
+        public_facts.append({'label': gettext('Аудио'), 'value': gettext('Есть')})
 
     return {
         'example_pairs': json_example_pairs(word.sentences),
@@ -457,6 +458,33 @@ def _contextual_translation(value: str | None) -> str:
     return text
 
 
+_RELATED_REASON_LABELS = {
+    'синоним': _l('синоним'),
+    'антоним': _l('антоним'),
+    'базовое слово': _l('базовое слово'),
+    'фразовый вариант': _l('фразовый вариант'),
+    'люди и роли': _l('люди и роли'),
+    'учеба': _l('учеба'),
+    'приветствия': _l('приветствия'),
+    'та же тема': _l('та же тема'),
+    'та же подборка': _l('та же подборка'),
+    'та же глагольная семья': _l('та же глагольная семья'),
+    'общие синонимы': _l('общие синонимы'),
+    'похожая форма': _l('похожая форма'),
+    'похожее написание': _l('похожее написание'),
+    'близко по уровню и частотности': _l('близко по уровню и частотности'),
+}
+
+
+def _related_reason_label(reason: str) -> str:
+    """Display text for a reason key chosen by ``_choose_related_reason``."""
+    if reason in _RELATED_REASON_LABELS:
+        return str(_RELATED_REASON_LABELS[reason])
+    if reason.startswith('уровень '):
+        return gettext('уровень %(level)s', level=reason.removeprefix('уровень '))
+    return reason
+
+
 def _choose_related_reason(reasons: list[str]) -> str:
     unique = list(dict.fromkeys(reasons))
     priority = [
@@ -666,7 +694,7 @@ def get_related_words(word: CollectionWords, *, limit: int = 6, public_only: boo
             source_antonyms,
         )
         if score > 0:
-            candidate.related_reason = reason
+            candidate.related_reason = _related_reason_label(reason)
             candidate.related_translation = _contextual_translation(candidate.russian_word)
             scored.append((score, _rank_key(candidate), candidate))
 

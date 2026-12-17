@@ -1,3 +1,5 @@
+const topicI18n = window.I18N || {};
+
 // Get CSRF token safely
 function getCSRFToken() {
   const meta = document.querySelector('meta[name="csrf-token"]');
@@ -5,7 +7,7 @@ function getCSRFToken() {
 }
 
 function markTheoryButtonDone(btn) {
-  btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Изучено!';
+  btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> ' + topicI18n.topic_theory_done;
   btn.disabled = true;
   btn.classList.add('topic-btn--completed');
 }
@@ -66,6 +68,6 @@ document.getElementById('complete-theory-btn')?.addEventListener('click', async 
     btn.classList.remove('btn--loading');
     btn.innerHTML = originalHtml;
     btn.disabled = false;
-    showTheoryError(btn, 'Не удалось отметить теорию изученной. Попробуйте ещё раз.');
+    showTheoryError(btn, topicI18n.topic_theory_error);
   }
 });

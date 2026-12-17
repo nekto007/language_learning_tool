@@ -1,29 +1,29 @@
 {% extends 'public_base.html' %}
 {% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/auth/unsubscribe.css', v='20261209-brand-7') }}">{% endblock %}
 
-{% block title %}Отписаться от рассылки | LLT English{% endblock %}
+{% block title %}{{ _("Отписаться от рассылки | LLT English") }}{% endblock %}
 
 {% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 
 {% block content %}
 <div class="unsubscribe-page" >
   <div class="unsubscribe-card" >
-    <h1 style="font-size:24px; line-height:1.3; margin:0 0 16px;">Отписаться от напоминаний?</h1>
+    <h1 style="font-size:24px; line-height:1.3; margin:0 0 16px;">{{ _("Отписаться от напоминаний?") }}</h1>
     <p class="unsubscribe-text" >
-      Вы больше не будете получать email-напоминания на адрес <strong>{{ email }}</strong>.
+      {% set email_html %}<strong>{{ email }}</strong>{% endset %}{{ _("Вы больше не будете получать email-напоминания на адрес %(email)s.", email=email_html) }}
     </p>
     <p class="unsubscribe-note" >
-      Транзакционные письма (восстановление пароля, важные уведомления безопасности) продолжат приходить.
+      {{ _("Транзакционные письма (восстановление пароля, важные уведомления безопасности) продолжат приходить.") }}
     </p>
 
     <form method="POST" action="{{ url_for('auth.unsubscribe') }}" style="margin:0;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="token" value="{{ token }}">
       <button type="submit" class="unsubscribe-confirm" >
-        Да, отписаться
+        {{ _("Да, отписаться") }}
       </button>
       <a href="{{ url_for('landing.index') }}" class="unsubscribe-return" >
-        Отмена
+        {{ _("Отмена") }}
       </a>
     </form>
   </div>
