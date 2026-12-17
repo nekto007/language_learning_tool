@@ -55,7 +55,10 @@ def living(db_session, monkeypatch):
             'required': [{'id': 'curriculum:lesson:1', 'kind': 'curriculum', 'completed': True,
                           'title': 'L', 'eta_minutes': 5, 'data': {'lesson_id': 1}}],
             'optional': [
-                {'id': f'living_english:{slug}', 'kind': 'living_english', 'completed': False,
+                {'id': f'living_english:{slug}', 'kind': 'living_english',
+                 # Like the real builder: a unit finished today stays on the plan as done.
+                 'completed': WordSetQuizResult.query.filter_by(
+                     user_id=user_id, set_id=state['set'].id).count() > 0,
                  'title': 'Живой английский', 'eta_minutes': 4,
                  'url': f'/study/quiz/set/{slug}', 'data': {'set_id': state['set'].id}},
             ],

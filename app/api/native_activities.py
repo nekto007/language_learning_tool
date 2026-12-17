@@ -104,6 +104,18 @@ def _guard(kind: str, item_id: str) -> dict[str, Any] | None:
         None,
     )
     item = skipped or active
+    if kind == "living_english" and (item is None or item.get("id") != item_id):
+        # «Ещё раз»: a unit finished today stays on the plan as done, and the
+        # set gate (living_english_set_accessible) admits it for the rest of
+        # the day, so the guard must not lock the repeat behind it.
+        item = next(
+            (
+                it
+                for it in (*required, *optional)
+                if it.get("id") == item_id and it.get("kind") == kind and done(it)
+            ),
+            item,
+        )
     if (
         item is None
         or item.get("id") != item_id
