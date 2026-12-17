@@ -487,3 +487,4 @@ def import_translations() -> Response:
 
 
 from app.admin.routes import course_word_translations  # noqa: E402
+from app.admin.routes import course_bundle

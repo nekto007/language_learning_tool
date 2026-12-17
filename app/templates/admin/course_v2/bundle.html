@@ -1,0 +1,107 @@
+{% extends 'admin/course_v2/layout.html' %}
+{% block title %}Загрузить комплект · Курс v2{% endblock %}
+{% block workspace_content %}
+{% set count_names = {'new': 'новых', 'changed': 'изменится', 'unchanged': 'без изменений', 'error': 'ошибок',
+                      'fields': 'полей', 'lessons_new': 'уроков добавится', 'lessons_updated': 'уроков обновится'} %}
+<section class="card card-body mb-4" id="bundle-upload" aria-labelledby="bundle-upload-title">
+    <h2 class="h5" id="bundle-upload-title">Загрузить комплект</h2>
+    <p>Один комплект содержит всё для уровней курса: исправления словаря, JSON модулей, аудио, переводы уроков
+        и переводы слов. Выберите <strong>все части</strong> комплекта сразу (файлы <code>bundle_….partNofM.zip</code>),
+        проверьте предпросмотр и нажмите «Применить» — шаги выполнятся сами в нужном порядке.</p>
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('course_v2_admin.bundle_preview') }}"
+          data-course-bundle data-parts-url="{{ url_for('course_v2_admin.bundle_part') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="upload" value="">
+        <label class="form-label" for="bundle-files">Части комплекта (ZIP)</label>
+        <div class="course-v2-upload-line">
+            <input id="bundle-files" class="form-control" type="file" name="file" accept=".zip,application/zip" multiple required
+                   aria-describedby="bundle-files-help">
+            <button type="submit" class="btn btn-primary">Проверить комплект</button>
+        </div>
+        <p id="bundle-files-help" class="form-text">Каждая часть до {{ max_part_mb }} МБ, части отправляются по очереди.
+            Без JavaScript все части уходят одним запросом — тогда вместе не больше {{ max_part_mb }} МБ.</p>
+    </form>
+    <ol class="mt-2 mb-0" aria-label="Загрузка частей" aria-live="polite" data-course-bundle-progress></ol>
+    {% if bundle_error %}<p class="alert alert-danger mt-3 mb-0" role="alert">{{ bundle_error }}</p>{% endif %}
+</section>
+
+{% if report %}
+<section class="card card-body mb-4" id="bundle-preview" aria-labelledby="bundle-preview-title">
+    <h2 class="h5" id="bundle-preview-title">Предпросмотр · {{ bundle.manifest.bundle_id }}</h2>
+    <p class="mb-2">Уровни: {{ bundle.levels|join(', ') }} · собран {{ bundle.manifest.created_at or '—' }}.
+        Предпросмотр ничего не записывает: каждый шаг посчитан по состоянию после предыдущих шагов этого комплекта.</p>
+    {% if notice %}<p class="alert alert-warning" role="alert">{{ notice }}</p>{% endif %}
+    <table class="table table-sm align-middle">
+        <caption class="visually-hidden">Итог по шагам</caption>
+        <thead><tr><th scope="col">Шаг</th><th scope="col">Новых</th><th scope="col">Изменится</th>
+            <th scope="col">Без изменений</th><th scope="col">Ошибок</th><th scope="col">Предупреждений</th></tr></thead>
+        <tbody>
+        {% for stage in report.stages %}
+            {% set totals = stage.totals %}
+            <tr>
+                <th scope="row">{{ loop.index }}. {{ stage.title }}</th>
+                {% if stage.items or stage.errors %}
+                <td>{{ totals.get('new', 0) }}</td><td>{{ totals.get('changed', 0) }}</td>
+                <td>{{ totals.get('unchanged', 0) }}</td>
+                <td>{% if stage.errors %}<strong class="text-danger">{{ stage.errors|length }}</strong>{% else %}0{% endif %}</td>
+                <td>{{ stage.warnings|length }}</td>
+                {% else %}<td colspan="5" class="text-muted">нет в комплекте</td>{% endif %}
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    {% if report.errors %}
+        <div class="alert alert-danger" role="alert">
+            <p class="mb-1"><strong>Ошибки — комплект нельзя применить, пока они не исправлены в исходных файлах:</strong></p>
+            <ul class="mb-0">{% for error in report.errors %}<li>{% for line in error.splitlines() %}<div>{{ line }}</div>{% endfor %}</li>{% endfor %}</ul>
+        </div>
+    {% endif %}
+
+    {% for stage in report.stages if stage.items or stage.errors %}
+    <details class="mb-3"{% if stage.errors or stage.warnings %} open{% endif %}>
+        <summary class="h6">{{ stage.title }}</summary>
+        {% if stage.warnings %}
+            <div class="alert alert-warning">
+                <p class="mb-1">Изменятся уже опубликованные записи ({{ stage.warnings|length }}). Проверьте, что так и задумано:</p>
+                <ul class="mb-0">{% for warning in stage.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+            </div>
+        {% endif %}
+        {% for level, items in stage.groups %}
+        <table class="table table-sm align-middle course-v2-stacked">
+            <caption>{{ stage.title }} · {{ level }}</caption>
+            <thead><tr><th scope="col">Что</th><th scope="col">Итог</th><th scope="col">Подробности</th></tr></thead>
+            <tbody>
+            {% for item in items %}
+                <tr>
+                    <th scope="row">{{ item.label }}</th>
+                    <td>{{ status_names[item.status] }}</td>
+                    <td>
+                        {% for key, value in item.counts.items() if value %}{{ count_names.get(key, key) }} {{ value }}{% if not loop.last %} · {% endif %}{% endfor %}
+                        {% for note in item.notes %}<div class="text-muted small">{{ note }}</div>{% endfor %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endfor %}
+    </details>
+    {% endfor %}
+
+    {% if confirmation %}
+    <form method="post" action="{{ url_for('course_v2_admin.bundle_apply') }}" data-course-bundle-apply>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="upload" value="{{ upload }}">
+        <input type="hidden" name="confirmation" value="{{ confirmation }}">
+        <p>Применение идёт одной транзакцией: словарь, модули, аудио, переводы уроков и слов сохраняются вместе.
+            Если какой-то шаг не пройдёт, ничего не изменится, а уже записанные аудиофайлы удалятся — комплект можно
+            применить ещё раз. Повторное применение того же комплекта ничего не меняет.</p>
+        <button type="submit" class="btn btn-primary">Применить</button>
+    </form>
+    {% elif not report.errors %}
+        <p class="alert alert-success mb-0">Всё из комплекта уже применено — изменений нет.</p>
+    {% endif %}
+</section>
+{% endif %}
+<script src="{{ url_for('static', filename='js/admin-course-bundle.js', v='1') }}" defer></script>
+{% endblock %}
