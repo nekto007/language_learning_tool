@@ -426,6 +426,7 @@ def test_workspace_urls_and_csrf(app, admin_client, admin_user, monkeypatch):
         ('POST', f'{ROOT}/modules/audio-archives'): 'upload_audio_archive',
         ('GET', ROOT): 'overview', ('GET', f'{ROOT}/modules'): 'import_v2_modules',
         ('POST', f'{ROOT}/modules'): 'import_v2_modules',
+        ('POST', f'{ROOT}/modules/published-update'): 'apply_published_update',
         ('GET', f'{ROOT}/modules/{module.id}'): 'module_detail',
         ('POST', f'{ROOT}/modules/{module.id}/audio'): 'update_audio',
         ('GET', f'{ROOT}/publication'): 'transfer_index', ('GET', f'{ROOT}/publication/pins'): 'transfer_pins',

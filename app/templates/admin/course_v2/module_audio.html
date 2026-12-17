@@ -104,7 +104,11 @@
                 <p class="text-danger mb-0">✗ В JSON не указан файл</p>
                 {% if entry.url %}{{ player(entry.url, entry.file, entry.asset) }}{% endif %}
             {% elif entry.url %}
+                {% if entry.stale %}
+                <p class="text-warning mb-1">⚠ Записан для старого текста — перезалейте файл с тем же именем. Пока ученики слышат прежнюю запись.</p>
+                {% else %}
                 <p class="text-success small mb-1">▶ Файл доступен</p>
+                {% endif %}
                 {{ player(entry.url, entry.file, entry.asset) }}
                 {% if entry.review %}<p class="text-muted small mb-1">Привязано автоматически. Сверьте запись с текстом.</p>{% endif %}
             {% elif entry.stale %}

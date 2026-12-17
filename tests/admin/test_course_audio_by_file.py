@@ -339,3 +339,53 @@ def test_shared_gap_recording_uses_explicit_spoken_text() -> None:
     updated = declared_audio_files('A2.14', [(1, 'audio_fill_blank', content)])[name]
     assert updated.text == 'I hear four.'
     assert file_signature(name, first) != file_signature(name, updated)
+
+
+def test_published_text_fix_outdates_a_recording_without_blocking(admin_client, db_session, course_media) -> None:
+    """Owner decision: changed spoken text never blocks an update; the old file plays until replaced."""
+    from bs4 import BeautifulSoup
+
+    from app.curriculum.explanation_settings import lesson_available, level_available
+
+    document = module_doc()
+    assert import_module(admin_client, document).status_code == 200
+    module = Module.query.filter_by(number=14).one()
+    assert upload(admin_client, module, [(BytesIO(mp3_frames()), 'A2.14_shadow.mp3'),
+                                         (BytesIO(mp3_frames()), 'A2.14_second.mp3')]).status_code == 302
+    assert admin_client.post(f'/admin/curriculum/modules/{module.id}/publish-v2').status_code == 302
+    first = next(lesson for lesson in module.lessons if lesson.number == 1)
+    old_url = first.content['audio_url']
+    assert module.is_published and old_url
+
+    changed = deepcopy(document)
+    changed['module']['lessons'][0]['content']['text'] = 'See that box by the door?'
+    preview = import_module(admin_client, changed)
+    text = preview.get_data(as_text=True)
+    assert 'A2.14_shadow.mp3' in text and 'запись устарела — перезалейте файл с тем же именем' in text
+    form = BeautifulSoup(preview.data, 'html.parser').select_one('#published-update form')
+    assert form is not None, text[text.find('published-update'):][:1500]
+    fields: dict = {}
+    for field in form.select('input[type=hidden]'):
+        fields.setdefault(field['name'], []).append(field['value'])
+    assert admin_client.post(f'{ROOT}/modules/published-update', data=fields).status_code == 302
+
+    db_session.expire_all()
+    module = db_session.get(Module, module.id)
+    first = next(lesson for lesson in module.lessons if lesson.number == 1)
+    assert first.content['text'] == 'See that box by the door?'
+    assert first.content['audio_url'] == old_url
+    assert admin_client.get(media_url(old_url)).data == mp3_frames()
+    report = course_audio_report(module)
+    assert report.stale_files == {'A2.14_shadow.mp3'} and not report.blockers
+    assert not module_publication_check(module).blockers
+    assert level_available(module.level, 'ru') and lesson_available(first, 'ru')
+    assert 'устарело 1' in admin_client.get(ROOT + '/modules').text
+    assert 'Записан для старого текста' in admin_client.get(f'{ROOT}/modules/{module.id}?tab=audio').text
+
+    assert upload(admin_client, module, [(BytesIO(mp3_frames()), 'A2.14_shadow.mp3')]).status_code == 302
+    db_session.expire_all()
+    module = db_session.get(Module, module.id)
+    first = next(lesson for lesson in module.lessons if lesson.number == 1)
+    assert not course_audio_report(module).stale_files
+    assert first.content['audio_url'] != old_url
+    assert 'устарело' not in admin_client.get(ROOT + '/modules').text

@@ -1,0 +1,76 @@
+{% if update_plans is defined and (update_plans or update_errors) %}
+<section class="card card-body mb-4" id="published-update" aria-labelledby="published-update-title">
+  <h2 class="h5" id="published-update-title">Исправление опубликованных модулей</h2>
+  <p>Тексты обновятся на месте: те же уроки, прогресс, попытки и карточки учеников не меняются.
+    Переводы изменённых уроков продолжат показываться ученикам и будут отмечены как устаревшие,
+    пока не загружен перевод новой редакции.</p>
+  {% if update_notice %}<p class="alert alert-warning" role="alert">{{ update_notice }}</p>{% endif %}
+  {% for error in update_errors %}
+    <div class="alert alert-danger" role="alert">
+      {% for line in error.splitlines() %}<div>{{ line }}</div>{% endfor %}
+      {% if 'Привязать исходник' in error %}
+        <div class="mt-2"><a href="{{ url_for('admin_curriculum.course_localizations', _anchor='bind-source') }}">Открыть «Привязать исходник»</a></div>
+      {% endif %}
+    </div>
+  {% endfor %}
+  {% for plan in update_plans %}
+    <h3 class="h6 mt-3">{{ plan.code }} · {{ plan.title }}</h3>
+    {% if not plan.field_count %}
+      <p class="text-muted">Изменений нет: файл совпадает с опубликованным модулем.</p>
+    {% else %}
+      <p>Изменено полей: <strong>{{ plan.field_count }}</strong> ·
+        уроков с новой редакцией исходника: <strong>{{ plan.revised_lessons|length }}</strong></p>
+      {% set outdated = plan.outdated_by_locale %}
+      {% if outdated %}
+        <p>Станут устаревшими опубликованные переводы:
+          {% for locale, count in outdated.items() %}{{ locale }} — {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}.
+          Ученики продолжат видеть прежний перевод.</p>
+      {% endif %}
+      {% set audio = plan.all_audio_texts %}
+      {% if audio %}
+        <div class="alert alert-warning">
+          <p class="mb-1">Изменился текст мест с аудио. Ученики будут слышать прежнюю запись, пока не загружен новый файл:</p>
+          <ul class="mb-0">{% for change in audio %}<li>{{ change.path }}: «{{ change.old }}» → «{{ change.new }}» — запись устарела — перезалейте файл с тем же именем</li>{% endfor %}</ul>
+        </div>
+      {% else %}
+        <p>Текст мест с аудио не меняется.</p>
+      {% endif %}
+      {% if plan.audio_blocker %}<p class="alert alert-danger" role="alert">{{ plan.audio_blocker }}</p>{% endif %}
+      {% if plan.module_changes %}
+        <ul>{% for change in plan.module_changes %}<li>{{ change.path }}: «{{ change.old }}» → «{{ change.new }}»</li>{% endfor %}</ul>
+      {% endif %}
+      {% for lesson in plan.lessons %}
+        <details class="mb-2">
+          <summary>Урок №{{ lesson.number }} · {{ lesson.title }} · полей {{ lesson.changes|length }}
+            {% if lesson.new_revision %}· новая редакция{% endif %}
+            {% for locale, status in lesson.outdated.items() %}· {{ locale }}: {{ 'перевод устареет' if status == 'published' else 'черновик перевода устареет' }}{% endfor %}
+          </summary>
+          <table class="table table-sm">
+            <thead><tr><th scope="col">Поле</th><th scope="col">Было</th><th scope="col">Стало</th></tr></thead>
+            <tbody>
+              {% for change in lesson.changes %}
+                <tr><td><code>{{ change.path }}</code></td><td>{{ change.old }}</td><td>{{ change.new }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </details>
+      {% endfor %}
+    {% endif %}
+  {% endfor %}
+  {% if update_token %}
+    <form method="post" action="{{ url_for('course_v2_admin.apply_published_update') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="confirmation" value="{{ update_token }}">
+      {% for document in update_documents %}
+        <input type="hidden" name="module_filename" value="{{ document.filename }}">
+        <input type="hidden" name="module_json" value="{{ document.text }}">
+      {% endfor %}
+      <button class="btn btn-primary" type="submit">Применить исправления</button>
+    </form>
+  {% elif update_plans and not update_errors %}
+    {% if update_plans|selectattr('audio_blocker')|list %}
+      <p class="text-danger">Применение заблокировано: исправление нарушит аудио опубликованного модуля.</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}

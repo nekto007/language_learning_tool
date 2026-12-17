@@ -20,7 +20,7 @@ from app.admin.services.curriculum_audio import (
 )
 from app.admin.services.curriculum_import_service import CurriculumImportService
 from app.admin.services.curriculum_localizations import (
-    module_translation, prepare_translation_upload, save_translation_drafts, set_translation_status,
+    module_translation, outdated_translation_counts, prepare_translation_upload, save_translation_drafts, set_translation_status,
 )
 from app.admin.services.curriculum_pins import (
     CourseTransferBusy, check_course_pins, pin_course_positions, preview_course_pins,
@@ -34,7 +34,7 @@ from app.admin.services.curriculum_transfer import (
 )
 from app.admin.services.curriculum_transfer_metrics import transfer_metrics
 from app.admin.services.curriculum_v2_import import (
-    bind_published_v2_source, draft_key, import_v2_draft, lock_curriculum_level,
+    PublishedModuleError, bind_published_v2_source, draft_key, import_v2_draft, lock_curriculum_level,
 )
 from app.admin.utils.decorators import admin_audit_required, admin_required
 from app.admin.utils.request_validators import escape_like
@@ -111,8 +111,11 @@ def module_list() -> str:
 @curriculum_bp.route('/curriculum/v2/import', methods=['GET', 'POST'])
 @admin_required
 def import_v2_modules():
+    from app.admin.routes.course_v2 import published_update_context
+
     results = []
     errors = []
+    published = []
     if request.method == 'POST':
         uploads = {}
         for file in request.files.getlist('file'):
@@ -144,6 +147,10 @@ def import_v2_modules():
                     current_user.id, 'curriculum.v2.import', 'module', module_id, required=True,
                 )
                 db.session.commit()
+            except PublishedModuleError:
+                # A published module is corrected in place after a preview.
+                db.session.rollback()
+                published.append((filename, data))
             except ValueError as error:
                 db.session.rollback()
                 errors.append(f'{filename}: {error}')
@@ -157,10 +164,11 @@ def import_v2_modules():
                     'final_test_blocker': final_test_blocker,
                 })
 
+    update = published_update_context(published) if published else {}
     if request.blueprint == 'course_v2_admin':
         from app.admin.routes.course_v2 import render_modules
-        return render_modules(results=results, errors=errors)
-    return render_template('admin/curriculum/import_v2.html', results=results, errors=errors)
+        return render_modules(results=results, errors=errors, **update)
+    return render_template('admin/curriculum/import_v2.html', results=results, errors=errors, **update)
 
 
 @curriculum_bp.get('/curriculum/v2/localizations')
@@ -182,7 +190,7 @@ def _render_course_localizations(
         count, ready = starter_readiness(language.code)
         readiness[language.code] = (count, opening_blocker(language, ready))
     return render_template('admin/course_v2/translations.html' if workspace else 'admin/curriculum/localizations.html',
-                           modules=modules, locales=locales,
+                           modules=modules, locales=locales, outdated_counts=outdated_translation_counts(),
                            source_errors=source_errors, readiness=readiness, workspace=workspace,
                            workspace_step='translations', **(extra or {}))
 
