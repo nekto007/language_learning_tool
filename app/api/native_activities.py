@@ -372,6 +372,8 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
                 raise NativeLessonError("not_found", 404)
         if kind == "living_english":
             rows, source, title = _living_english_rows(word_set)
+            # The course opens at A2 (D46): no inline-translation support mode.
+            level = word_set.level or "A2"
         else:
             words = WordSetService.get_words(word_set.id)
             rows = QuizService.generate_quiz_questions(
