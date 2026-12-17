@@ -103,9 +103,9 @@
     {% set i_str = loop.index0|string %}
     {% set fb = results.feedback[i_str] if results.feedback and i_str in results.feedback else {} %}
     {% if fb and fb.status != 'correct' %}
-      {% set _ = errors_list.append((loop.index, question, fb)) %}
+      {% set _discard = errors_list.append((loop.index, question, fb)) %}
       {% set qtype = question.type or 'other' %}
-      {% if qtype not in topic_set %}{% set _ = topic_set.append(qtype) %}{% endif %}
+      {% if qtype not in topic_set %}{% set _discard = topic_set.append(qtype) %}{% endif %}
     {% endif %}
   {% endfor %}
   {% if errors_list %}
@@ -159,8 +159,8 @@
     {% for t in topic_set %}
       {% set _label = _topic_map.get(t, t) %}
       {% if _label not in _seen %}
-        {% set _ = _seen.append(_label) %}
-        {% set _ = _topics_for_review.append((t, _label)) %}
+        {% set _discard = _seen.append(_label) %}
+        {% set _discard = _topics_for_review.append((t, _label)) %}
       {% endif %}
     {% endfor %}
     {% if _topics_for_review %}

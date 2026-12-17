@@ -113,9 +113,9 @@
         {% set q_idx = loop.index0|string %}
         {% set feedback = previous_feedback.get(q_idx, {}) %}
         {% if feedback and feedback.status != 'correct' %}
-          {% set _ = errors.append((loop.index, question, feedback)) %}
+          {% set _discard = errors.append((loop.index, question, feedback)) %}
         {% elif feedback.get('attempts', 1) > 1 %}
-          {% set _ = retries.append((loop.index, question, feedback)) %}
+          {% set _discard = retries.append((loop.index, question, feedback)) %}
         {% endif %}
       {% endfor %}
 

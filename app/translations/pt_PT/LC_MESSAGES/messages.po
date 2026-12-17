@@ -4117,3 +4117,580 @@ msgstr "Quando forem adicionadas palavras, poderá fazer o questionário aqui."
 
 msgid "Добавлено в изучение: %(count)s"
 msgstr "Adicionado ao seu estudo: %(count)s"
+
+#: app/auth/routes.py:916
+msgid "Ссылка для отписки повреждена или отсутствует."
+msgstr "A ligação para cancelar a subscrição está danificada ou em falta."
+
+#: app/templates/achievements/certificate_public.html:29
+#: app/templates/achievements/public_streak.html:29
+msgid "Страница скрыта настройками приватности — её видите только вы."
+msgstr "Esta página está oculta pelas tuas definições de privacidade — só tu a vês."
+
+#: app/templates/achievements/certificate_public.html:49
+msgid "Хотите так же? Учите английский по персональному плану."
+msgstr "Queres o mesmo? Aprende inglês com um plano personalizado."
+
+#: app/templates/achievements/public_streak.html:67
+msgid "Начни свой стрик и учи английский каждый день!"
+msgstr "Começa a tua sequência e aprende inglês todos os dias!"
+
+#: app/templates/auth/public_profile.html:38
+msgid "Профиль скрыт настройками приватности — его видите только вы."
+msgstr "Este perfil está oculto pelas tuas definições de privacidade — só tu o vês."
+
+#: app/templates/auth/public_profile.html:91
+msgid "Присоединяйся и начни учить английский!"
+msgstr "Junta-te a nós e começa a aprender inglês!"
+
+#: app/templates/auth/unsubscribe_confirm.html:4
+msgid "Отписаться от рассылки | LLT English"
+msgstr "Cancelar a subscrição de e-mails | LLT English"
+
+#: app/templates/auth/unsubscribe_confirm.html:11
+msgid "Отписаться от напоминаний?"
+msgstr "Cancelar a subscrição dos lembretes?"
+
+#: app/templates/auth/unsubscribe_confirm.html:13
+#, python-format
+msgid "Вы больше не будете получать email-напоминания на адрес %(email)s."
+msgstr "Deixarás de receber lembretes por e-mail em %(email)s."
+
+#: app/templates/auth/unsubscribe_confirm.html:16
+msgid "Транзакционные письма (восстановление пароля, важные уведомления безопасности) продолжат приходить."
+msgstr "Os e-mails transacionais (recuperação da palavra-passe, avisos de segurança importantes) continuarão a chegar."
+
+#: app/templates/auth/unsubscribe_confirm.html:23
+msgid "Да, отписаться"
+msgstr "Sim, cancelar a subscrição"
+
+#: app/templates/auth/unsubscribe_done.html:4
+msgid "Вы отписаны | LLT English"
+msgstr "Subscrição cancelada | LLT English"
+
+#: app/templates/auth/unsubscribe_done.html:18
+msgid "Вы уже отписаны"
+msgstr "Já cancelaste a subscrição"
+
+#: app/templates/auth/unsubscribe_done.html:25
+#, python-format
+msgid "Мы больше не будем присылать email-напоминания на %(email)s."
+msgstr "Deixaremos de enviar lembretes por e-mail para %(email)s."
+
+#: app/templates/auth/unsubscribe_done.html:25
+msgid "Мы больше не будем присылать email-напоминания."
+msgstr "Deixaremos de enviar lembretes por e-mail."
+
+#: app/templates/auth/unsubscribe_done.html:30
+msgid "Хотите вернуть напоминания? Включите их в настройках профиля после входа."
+msgstr "Queres voltar a receber os lembretes? Ativa-os nas definições do perfil depois de iniciares sessão."
+
+#: app/templates/auth/unsubscribe_done.html:34
+msgid "Войти и настроить"
+msgstr "Iniciar sessão e configurar"
+
+#: app/templates/auth/unsubscribe_error.html:4
+msgid "Ошибка отписки | LLT English"
+msgstr "Erro ao cancelar a subscrição | LLT English"
+
+#: app/templates/auth/unsubscribe_error.html:11
+msgid "Не получилось отписаться"
+msgstr "Não foi possível cancelar a subscrição"
+
+#: app/templates/auth/unsubscribe_error.html:13
+msgid "Откройте ссылку из самого свежего письма или отключите напоминания в настройках профиля."
+msgstr "Abre a ligação do e-mail mais recente ou desativa os lembretes nas definições do perfil."
+
+#: app/templates/auth/unsubscribe_error.html:17
+msgid "Войти и отключить"
+msgstr "Iniciar sessão e desativar"
+
+#: app/templates/books/details_optimized.html:116
+#: app/templates/grammar_lab/topic_detail.html:470
+msgid "Ваш прогресс"
+msgstr "O teu progresso"
+
+#: app/templates/books/words_optimized.html:138
+#: app/templates/grammar_lab/topic_detail.html:171
+#: app/templates/grammar_lab/topic_detail.html:479
+#: app/templates/words/list_optimized.html:214
+#: app/words/forms.py:20
+msgid "Статус"
+msgstr "Estado"
+
+#: app/templates/components/share_buttons.html:22
+msgid "Поделиться в Telegram"
+msgstr "Partilhar no Telegram"
+
+#: app/templates/components/share_buttons.html:34
+msgid "Поделиться в WhatsApp"
+msgstr "Partilhar no WhatsApp"
+
+#: app/templates/components/share_buttons.html:46
+msgid "Поделиться в X/Twitter"
+msgstr "Partilhar no X/Twitter"
+
+#: app/templates/components/share_buttons.html:58
+msgid "Поделиться в LinkedIn"
+msgstr "Partilhar no LinkedIn"
+
+#: app/templates/grammar_lab/_components.html:11
+msgid "Примечание"
+msgstr "Nota"
+
+#: app/templates/grammar_lab/index.html:60
+msgid "Изучайте грамматику английского языка"
+msgstr "Aprende a gramática do inglês"
+
+#: app/templates/grammar_lab/index.html:119
+msgid "Начните первую тему, чтобы увидеть прогресс"
+msgstr "Começa o primeiro tema para veres o teu progresso"
+
+#: app/templates/grammar_lab/index.html:231
+msgid "Выберите уровень для изучения"
+msgstr "Escolhe um nível para estudar"
+
+#: app/templates/grammar_lab/index.html:324
+msgid "Начните с основ!"
+msgstr "Começa pelo básico!"
+
+#: app/templates/grammar_lab/index.html:343
+msgid "Отслеживайте прогресс и практикуйтесь"
+msgstr "Acompanha o teu progresso e pratica"
+
+#: app/templates/grammar_lab/index.html:344
+msgid "Зарегистрируйтесь, чтобы сохранять результаты, получить доступ к упражнениям и интервальному повторению"
+msgstr "Regista-te para guardares os teus resultados e acederes aos exercícios e à repetição espaçada"
+
+#: app/templates/grammar_lab/index.html:384
+msgid "Требуется регистрация"
+msgstr "É necessário registo"
+
+#: app/templates/grammar_lab/topic_detail.html:436
+msgid "За одно занятие можно пройти до 12 упражнений по этой теме."
+msgstr "Numa sessão podes fazer até 12 exercícios deste tema."
+
+#: app/templates/grammar_lab/topic_detail.html:437
+msgid "Система подберёт задания на основе вашего прогресса"
+msgstr "O sistema escolherá as tarefas com base no teu progresso"
+
+#: app/templates/grammar_lab/topic_detail.html:445
+msgid "После входа откроются упражнения по этой теме."
+msgstr "Os exercícios deste tema ficam disponíveis depois de iniciares sessão."
+
+#: app/templates/grammar_lab/topic_detail.html:636
+msgid "Не удалось отметить теорию изученной. Попробуйте ещё раз."
+msgstr "Não foi possível marcar a teoria como estudada. Tenta novamente."
+
+#: app/templates/grammar_lab/topics.html:61
+#: app/templates/words/public_contrast.html:49
+#: app/templates/words/public_word.html:52
+msgid "Навигационная цепочка"
+msgstr "Caminho de navegação"
+
+#: app/templates/grammar_lab/topics.html:206
+msgid "Попробуйте другой уровень:"
+msgstr "Tenta outro nível:"
+
+#: app/templates/legal/mobile_support.html:15
+#, python-format
+msgid "По вопросам о приложении напишите в %(link1)sTelegram-бот @llt_englishbot%(link_end)s. Укажите версию приложения (Аккаунт → О приложении), модель iPhone, версию iOS и действия, после которых возникла проблема. Не отправляйте пароль, коды подтверждения или текст личных книг."
+msgstr "Para questões sobre a aplicação, escreva para o %(link1)sbot do Telegram @llt_englishbot%(link_end)s. Indique a versão da aplicação (Conta → Acerca da aplicação), o modelo do iPhone, a versão do iOS e as ações que levaram ao problema. Não envie a palavra-passe, códigos de confirmação nem o texto de livros pessoais."
+
+#: app/templates/legal/mobile_support.html:17
+msgid "Сайт и приложение используют один аккаунт. Если забыли пароль, выберите «Забыли пароль?» на экране входа. Для синхронизации прогресса и слов требуется интернет. Ранее загруженные материалы доступны на устройстве; доступность отдельных упражнений без сети может отличаться."
+msgstr "O site e a aplicação usam uma única conta. Se se esqueceu da palavra-passe, escolha «Esqueceu-se da palavra-passe?» no ecrã de início de sessão. É necessária ligação à internet para sincronizar o progresso e as palavras. Os conteúdos já transferidos ficam disponíveis no dispositivo; a disponibilidade de alguns exercícios sem ligação pode variar."
+
+#: app/templates/legal/mobile_support.html:19
+msgid "Для локального перевода загрузите модель OPUS в настройках читалки. Первая загрузка требует интернета и свободного места. При доступной сети приложение использует также словарь LLT. Перевод зависит от контекста и может содержать ошибки."
+msgstr "Para a tradução local, transfira o modelo OPUS nas definições do leitor. A primeira transferência exige internet e espaço livre. Quando há rede, a aplicação também usa o dicionário do LLT. A tradução depende do contexto e pode conter erros."
+
+#: app/templates/legal/mobile_support.html:21
+msgid "Разрешениями можно управлять в настройках iOS → Приложения → LLT English. Микрофон используется в упражнениях на произношение. Отказ от уведомлений или микрофона не мешает пользоваться остальными разделами."
+msgstr "As autorizações podem ser geridas em Definições do iOS → Apps → LLT English. O microfone é usado nos exercícios de pronúncia. Recusar as notificações ou o microfone não impede a utilização das restantes secções."
+
+#: app/templates/legal/mobile_support.html:23
+msgid "В приложении откройте Аккаунт → Удаление аккаунта, подтвердите намерение кодом на почту, связанную с аккаунтом (для старых аккаунтов без почты — паролем), и отправьте заявку. Писать в поддержку для этого не требуется."
+msgstr "Na aplicação, abra Conta → Eliminação da conta, confirme a intenção com o código enviado para o e-mail associado à conta (nas contas antigas sem e-mail, com a palavra-passe) e envie o pedido. Não é necessário contactar o suporte para isso."
+
+#: app/templates/legal/mobile_support.html:24
+msgid "Каждую заявку обрабатывает администратор вручную. Удаление выполняется с 7-го по 14-й день после подачи заявки. До фактического удаления её можно отменить в том же разделе. Пока заявка активна, обучение приостановлено на сайте и в приложении; вход, управление удалением и поддержка доступны. После отмены заявки доступ к занятиям восстанавливается сразу."
+msgstr "Cada pedido é tratado manualmente por um administrador. A eliminação é feita entre o 7.º e o 14.º dia após a submissão do pedido. Até ser efetivamente concluída, é possível cancelá-la na mesma secção. Enquanto o pedido estiver ativo, a aprendizagem fica suspensa no site e na aplicação; o início de sessão, a gestão da eliminação e o suporte continuam disponíveis. Depois de o pedido ser cancelado, o acesso às lições é restabelecido de imediato."
+
+#: app/templates/legal/mobile_support.html:26
+#, python-format
+msgid "Для защиты от удаления посторонним администратор может один раз запросить повторное подтверждение с указанием причины. Она появится в приложении и в уведомлении; при наличии почты также придёт письмо. Подтвердите намерение новым кодом или отмените заявку в приложении либо на %(link2)sстранице удаления аккаунта%(link_end)s. До ответа владельца удаление заблокировано; исходные сроки заявки не сбрасываются."
+msgstr "Para proteger contra a eliminação por terceiros, o administrador pode pedir uma vez uma nova confirmação, indicando o motivo. Este aparecerá na aplicação e na notificação; se existir e-mail, é também enviada uma mensagem. Confirme a intenção com um novo código ou cancele o pedido na aplicação ou na %(link2)spágina de eliminação da conta%(link_end)s. Até o titular responder, a eliminação fica bloqueada; os prazos originais do pedido não são reiniciados."
+
+#: app/templates/legal/mobile_support.html:27
+msgid "После обработки удаляются общий аккаунт сайта и приложения, личный прогресс, сохранённые слова и связанные персональные данные. На связанную почту отправляется подтверждение. Личные копии данных на этом iPhone очищаются, когда приложение получает подтверждение сервера. Файлы, которые вы сами сохранили вне приложения, например в «Файлах», остаются под вашим управлением."
+msgstr "Após o tratamento, são eliminados a conta comum do site e da aplicação, o progresso pessoal, as palavras guardadas e os dados pessoais associados. É enviada uma confirmação para o e-mail associado. As cópias pessoais dos dados neste iPhone são apagadas quando a aplicação recebe a confirmação do servidor. Os ficheiros que guardou por si fora da aplicação, por exemplo em «Ficheiros», continuam sob o seu controlo."
+
+#: app/templates/legal/privacy.html:21
+#, python-format
+msgid "Политика описывает обработку данных на сайте и в приложении LLT English. Сайт и приложение используют общий аккаунт. По вопросам обработки данных свяжитесь с LLT English через %(link1)s@llt_englishbot%(link_end)s."
+msgstr "Esta política descreve o tratamento de dados no site e na aplicação LLT English. O site e a aplicação partilham uma única conta. Para questões sobre o tratamento de dados, contacte o LLT English através de %(link1)s@llt_englishbot%(link_end)s."
+
+#: app/templates/legal/privacy.html:23
+msgid "Мы обрабатываем имя пользователя, адрес электронной почты, идентификатор аккаунта и хеш пароля. При входе через Apple или Google получаем идентификатор выбранного провайдера и предоставленные им данные, например адрес почты. Пароль от Apple или Google мы не получаем."
+msgstr "Tratamos o nome de utilizador, o endereço de e-mail, o identificador da conta e o hash da palavra-passe. Ao iniciar sessão com a Apple ou a Google, recebemos o identificador do fornecedor escolhido e os dados que este disponibiliza, por exemplo, o endereço de e-mail. Não recebemos a sua palavra-passe da Apple nem da Google."
+
+#: app/templates/legal/privacy.html:24
+msgid "Для работы обучения сохраняются уровень языка, настройки, прогресс и результаты упражнений, ответы, активность, сохранённые слова и контексты, сведения о чтении. Если вы сохраняете слово из книги, название книги и выбранный контекст могут синхронизироваться со словарём вашего аккаунта. Обращения в поддержку и приложенные скриншоты обрабатываются для ответа на них."
+msgstr "Para o funcionamento da aprendizagem, são guardados o nível do idioma, as definições, o progresso e os resultados dos exercícios, as respostas, a atividade, as palavras e os contextos guardados e as informações de leitura. Se guardar uma palavra de um livro, o título do livro e o contexto escolhido podem ser sincronizados com o dicionário da sua conta. Os pedidos de suporte e as capturas de ecrã anexadas são tratados para que possam ser respondidos."
+
+#: app/templates/legal/privacy.html:25
+msgid "Семейная связь подключается по приглашению после подтверждения в аккаунте ребёнка. Родитель получает сводку занятий и возможность открыть учебный профиль ребёнка на общем iPhone: заниматься, пользоваться его учебными материалами и словарём, сохранять результаты в его аккаунт. Через семейный вход недоступны управление паролем, почтой и удалением аккаунта. Любая из сторон может отключить связь в разделе «Моя семья»; после этого сервер прекращает семейный доступ. Сами аккаунты и их прогресс сохраняются."
+msgstr "A ligação familiar é estabelecida por convite, após a confirmação na conta da criança. O encarregado de educação recebe um resumo das sessões e pode abrir o perfil de aprendizagem da criança num iPhone partilhado: estudar, usar os materiais e o dicionário dela e guardar os resultados na conta dela. Através do acesso familiar não é possível gerir a palavra-passe, o e-mail nem a eliminação da conta. Qualquer uma das partes pode desfazer a ligação na secção «A minha família»; a partir daí, o servidor termina o acesso familiar. As contas e o respetivo progresso são mantidos."
+
+#: app/templates/legal/privacy.html:27
+msgid "LLT English — сайт и приложение для изучения английского языка. Мы используем Google для двух отдельных функций: добровольного входа в учебный аккаунт и подключения Google Search Console администратором сайта. Разрешения запрашиваются при запуске соответствующей функции, а не для всех пользователей сразу."
+msgstr "O LLT English é um site e uma aplicação para aprender inglês. Utilizamos a Google para duas funções distintas: o início de sessão voluntário numa conta de aprendizagem e a ligação do Google Search Console pelo administrador do site. As autorizações são pedidas ao iniciar a função correspondente, e não a todos os utilizadores de uma só vez."
+
+#: app/templates/legal/privacy.html:32
+#, python-format
+msgid "При выбранном вами входе приложение запрашивает разрешения %(code2)s, %(code3)s и %(code4)s. Google может предоставить идентификатор Google-аккаунта, адрес электронной почты, статус его подтверждения и базовые сведения профиля, например имя и фотографию. Для создания или поиска учебного аккаунта и последующего входа LLT English сохраняет идентификатор провайдера Google и подтверждённый адрес почты. Имя и фотография Google-профиля в текущем процессе входа не сохраняются; имя пользователя вы выбираете в LLT English. Пароль Google нам недоступен."
+msgstr "Se optar por iniciar sessão com a Google, a aplicação pede as autorizações %(code2)s, %(code3)s e %(code4)s. A Google pode fornecer o identificador da conta Google, o endereço de e-mail, o estado de verificação do mesmo e dados básicos do perfil, como o nome e a fotografia. Para criar ou localizar uma conta de aprendizagem e para o início de sessão posterior, o LLT English guarda o identificador do fornecedor Google e o e-mail verificado. O nome e a fotografia do perfil Google não são guardados no processo de início de sessão atual; o nome de utilizador é escolhido por si no LLT English. A sua palavra-passe da Google não está disponível para nós."
+
+#: app/templates/legal/privacy.html:33
+msgid "Полученный от Google токен идентификации проверяется сервером для подтверждения входа. Токены доступа и обновления Google для этого способа входа не сохраняются в базе данных. Данные, связывающие Google с учебным аккаунтом, хранятся до удаления аккаунта по процедуре из раздела 9. Отзыв разрешения в Google прекращает доступ через Google, но сам по себе не удаляет учебный аккаунт и его прогресс."
+msgstr "O token de identidade recebido da Google é verificado pelo servidor para confirmar o início de sessão. Os tokens de acesso e de atualização da Google não são guardados na base de dados neste método de início de sessão. Os dados que associam a Google à conta de aprendizagem são conservados até à eliminação da conta segundo o procedimento descrito na secção 9. A revogação da autorização na Google termina o acesso através da Google, mas, por si só, não elimina a conta de aprendizagem nem o progresso."
+
+#: app/templates/legal/privacy.html:36
+#, python-format
+msgid "Администратор может отдельно разрешить доступ %(code5)s. Мы получаем список доступных ему ресурсов Search Console и статистику выбранного сайта: поисковые запросы, клики, показы, CTR, среднюю позицию и показатели по дням. Эти данные показываются в закрытом разделе SEO, чтобы администратор оценивал видимость сайта и улучшал его учебные страницы. Эта функция не запрашивает доступ к Gmail, Google Drive, контактам или календарю и не изменяет данные Search Console. Учащимся не требуется предоставлять это разрешение."
+msgstr "O administrador pode conceder separadamente o acesso %(code5)s. Recebemos a lista de recursos do Search Console disponíveis para ele e as estatísticas do site selecionado: pesquisas, cliques, impressões, CTR, posição média e números por dia. Estes dados são apresentados na secção privada de SEO para que o administrador avalie a visibilidade do site e melhore as suas páginas de aprendizagem. Esta função não pede acesso ao Gmail, ao Google Drive, aos contactos nem ao calendário e não altera os dados do Search Console. Os alunos não precisam de conceder esta autorização."
+
+#: app/templates/legal/privacy.html:37
+msgid "Для обновления статистики сервер хранит зашифрованный токен обновления Google и адрес выбранного ресурса. Токен хранится до отключения интеграции либо до обнаружения, что Google его отклонил. Отчёты и список ресурсов временно кэшируются в оперативной памяти до очистки кэша или перезапуска серверного процесса; в базе данных история отчётов Search Console не сохраняется. При отключении в разделе SEO сохранённый токен и адрес ресурса удаляются, а локальный кэш интеграции очищается. Независимо от этого разрешение можно отозвать в Google-аккаунте."
+msgstr "Para atualizar as estatísticas, o servidor guarda um token de atualização da Google cifrado e o endereço do recurso selecionado. O token é conservado até a integração ser desligada ou até se verificar que a Google o rejeitou. Os relatórios e a lista de recursos ficam temporariamente em cache na memória até a cache ser limpa ou o processo do servidor ser reiniciado; o histórico de relatórios do Search Console não é guardado na base de dados. Ao desligar a integração na secção SEO, o token guardado e o endereço do recurso são eliminados e a cache local da integração é limpa. Independentemente disto, a autorização pode ser revogada na conta Google."
+
+#: app/templates/legal/privacy.html:40
+#, python-format
+msgid "Обмен с Google происходит по HTTPS. Доступ к сохранённым данным ограничен уполномоченными администраторами и поставщиками серверной инфраструктуры в объёме, необходимом для работы, поддержки и защиты этих функций. Google обрабатывает запросы авторизации и API согласно %(link6)sсвоей политике конфиденциальности%(link_end)s. Передача другим лицам возможна только с вашим согласием, когда этого требует закон или когда это необходимо для защиты безопасности сервиса и пользователей."
+msgstr "A comunicação com a Google é feita por HTTPS. O acesso aos dados guardados está limitado a administradores autorizados e a fornecedores de infraestrutura de servidores, na medida necessária para o funcionamento, o suporte e a proteção destas funções. A Google trata os pedidos de autorização e de API de acordo com %(link6)sa sua política de privacidade%(link_end)s. A transmissão a terceiros só é possível com o seu consentimento, quando exigida por lei ou quando necessária para proteger a segurança do serviço e dos utilizadores."
+
+#: app/templates/legal/privacy.html:41
+msgid "Мы не продаём данные Google, не передаём их рекламным сетям или брокерам данных и не используем для персонализированной рекламы. Данные Google не используются для обучения или улучшения общих моделей искусственного интеллекта. Приложение предназначено для обучения английскому языку и не использует Google API для создания интимных изображений без согласия изображённых людей (AI NCII)."
+msgstr "Não vendemos os dados da Google, não os transmitimos a redes de publicidade nem a corretores de dados e não os utilizamos para publicidade personalizada. Os dados da Google não são utilizados para treinar ou melhorar modelos gerais de inteligência artificial. A aplicação destina-se à aprendizagem de inglês e não utiliza as APIs da Google para criar imagens íntimas de pessoas sem o seu consentimento (AI NCII)."
+
+#: app/templates/legal/privacy.html:45
+#, python-format
+msgid "Вы можете просмотреть и отозвать доступ LLT English на странице %(link7)sподключений Google-аккаунта%(link_end)s. Чтобы удалить сохранённые данные, используйте удаление учебного аккаунта из раздела 9 или отключение Search Console в разделе SEO. По вопросам доступа, исправления и удаления данных Google обратитесь через %(link8)sподдержку LLT English%(link_end)s."
+msgstr "Pode consultar e revogar o acesso do LLT English na %(link7)spágina de ligações da conta Google%(link_end)s. Para eliminar os dados guardados, utilize a eliminação da conta de aprendizagem descrita na secção 9 ou a desligação do Search Console na secção SEO. Para questões sobre o acesso, a correção e a eliminação de dados da Google, contacte o %(link8)ssuporte do LLT English%(link_end)s."
+
+#: app/templates/legal/privacy.html:47
+msgid "Личная книга, импортированная из «Файлов», хранится в приложении на устройстве. Её полный текст не отправляется на сервер для перевода. Модель OPUS выполняет перевод локально после загрузки. Для поиска по серверному словарю приложение может отправить выбранное слово, выражение и предложение с контекстом. Сохранённые вами слова и контексты могут храниться на сервере. В текущем приложении нет облачного сервиса генеративного ИИ для перевода."
+msgstr "Um livro pessoal importado de «Ficheiros» fica guardado na aplicação, no dispositivo. O texto completo do mesmo não é enviado para o servidor para tradução. O modelo OPUS faz a tradução localmente depois de transferido. Para a pesquisa no dicionário do servidor, a aplicação pode enviar a palavra, a expressão e a frase selecionadas com o contexto. As palavras e os contextos que guardar podem ficar armazenados no servidor. A aplicação atual não utiliza nenhum serviço de IA generativa na nuvem para tradução."
+
+#: app/templates/legal/privacy.html:48
+msgid "Загрузка модели и материалов обращается к серверам хранения: они получают обычные технические данные запроса, в том числе IP-адрес. Переводы могут быть неточными."
+msgstr "A transferência do modelo e dos materiais acede a servidores de armazenamento: estes recebem os dados técnicos habituais do pedido, incluindo o endereço IP. As traduções podem ser imprecisas."
+
+#: app/templates/legal/privacy.html:51
+#, python-format
+msgid "Микрофон и распознавание речи включаются только после разрешения iOS и запуска упражнения пользователем. Приложение предпочитает распознавание на устройстве. Когда оно недоступно, системная служба может передавать аудио Apple для распознавания согласно %(link9)sполитике Apple%(link_end)s. LLT не сохраняет запись голоса и не отправляет её на свой сервер. Распознанный текст может использоваться как ответ в упражнении и сохраняться вместе с результатом."
+msgstr "O microfone e o reconhecimento de voz só são ativados depois da autorização do iOS e do início de um exercício pelo utilizador. A aplicação prefere o reconhecimento no dispositivo. Quando este não está disponível, o serviço do sistema pode enviar o áudio à Apple para reconhecimento de acordo com %(link9)sa política da Apple%(link_end)s. O LLT não guarda gravações de voz e não as envia para o seu próprio servidor. O texto reconhecido pode ser usado como resposta no exercício e guardado juntamente com o resultado."
+
+#: app/templates/legal/privacy.html:53
+msgid "При разрешении уведомлений сохраняются push-токен устройства, настройки напоминаний, часовой пояс и сведения, необходимые для отправки через Apple Push Notification service. Напоминания зависят от учебной активности. Разрешение можно отозвать в настройках iOS, а напоминания отключить в приложении."
+msgstr "Quando as notificações são permitidas, são guardados o token push do dispositivo, as definições dos lembretes, o fuso horário e as informações necessárias para o envio através do Apple Push Notification service. Os lembretes dependem da atividade de aprendizagem. A autorização pode ser revogada nas definições do iOS, e os lembretes podem ser desativados na aplicação."
+
+#: app/templates/legal/privacy.html:54
+msgid "Для безопасности и работы сервиса обрабатываются IP-адрес, сведения о клиенте, время обращений и технические журналы. Поисковые запросы и параметры обращений могут попадать в серверные журналы. Мы не используем эти сведения для рекламного отслеживания между приложениями."
+msgstr "Para a segurança e o funcionamento do serviço, são tratados o endereço IP, as informações do cliente, a hora dos pedidos e os registos técnicos. As pesquisas e os parâmetros dos pedidos podem ficar nos registos do servidor. Não utilizamos estas informações para rastreamento publicitário entre aplicações."
+
+#: app/templates/legal/privacy.html:56
+msgid "Данные нужны для входа, синхронизации, персонального плана обучения, проверки упражнений, напоминаний, поддержки и защиты аккаунта. Доступ к ним ограничен уполномоченными администраторами и поставщиками инфраструктуры в объёме, необходимом для работы сервиса: хостингом, почтовой доставкой, Apple для входа, уведомлений и системного распознавания, Google при выбранном вами входе через Google. Мы не продаём персональные данные. Передача может также требоваться по закону."
+msgstr "Os dados são necessários para o início de sessão, a sincronização, o plano de aprendizagem personalizado, a correção dos exercícios, os lembretes, o suporte e a proteção da conta. O acesso aos mesmos está limitado a administradores autorizados e a fornecedores de infraestrutura, na medida necessária para o funcionamento do serviço: alojamento, envio de e-mails, a Apple para o início de sessão, as notificações e o reconhecimento de voz do sistema, e a Google se optar por iniciar sessão com a Google. Não vendemos dados pessoais. A comunicação dos dados também pode ser exigida por lei."
+
+#: app/templates/legal/privacy.html:59
+#, python-format
+msgid "Сайт использует cookie для авторизации. На сайте может работать Google Analytics, обрабатывающий сведения о посещениях и технические идентификаторы согласно %(link10)sполитике Google%(link_end)s. Эти идентификаторы не следует считать полностью анонимными. Нативное приложение не содержит SDK Google Analytics и не использует рекламный идентификатор устройства."
+msgstr "O site usa cookies para autenticação. A Google Analytics pode funcionar no site, tratando informações sobre as visitas e identificadores técnicos de acordo com %(link10)sa política da Google%(link_end)s. Estes identificadores não devem ser considerados totalmente anónimos. A aplicação nativa não contém o SDK da Google Analytics e não utiliza o identificador de publicidade do dispositivo."
+
+#: app/templates/legal/privacy.html:60
+msgid "На сайте llt-english.com используется Яндекс Метрика (счётчик 114597985) для анализа источников переходов, посещаемости и пути к началу обучения. Яндекс может обрабатывать cookie и другие технические идентификаторы, IP-адрес, сведения об устройстве и браузере, посещённых страницах и действиях. Мы передаём события взаимодействия с пробным заданием, перехода к занятиям, успешной регистрации, проверки ответа и завершения урока. В параметры этих событий мы не добавляем имя, почту, идентификатор учебного аккаунта или текст ответов. Из передаваемого адреса страницы исключаются параметры поиска и другие параметры, кроме ограниченного набора UTM-меток; из адреса источника перехода — путь и параметры."
+msgstr "O site llt-english.com utiliza o Yandex Metrica (contador 114597985) para analisar as origens do tráfego, as visitas e o percurso até ao início da aprendizagem. O Yandex pode tratar cookies e outros identificadores técnicos, o endereço IP, informações sobre o dispositivo, o navegador, as páginas visitadas e as ações. Transmitimos eventos de interação com o exercício de teste, de acesso às lições, de registo bem-sucedido, de verificação de resposta e de conclusão de lição. Nos parâmetros desses eventos não incluímos nome, e-mail, identificador da conta de aprendizagem nem o texto das respostas. Do endereço da página transmitido são excluídos os parâmetros de pesquisa e quaisquer parâmetros para além de um conjunto limitado de etiquetas UTM; do endereço de origem são excluídos o caminho e os parâmetros."
+
+#: app/templates/legal/privacy.html:61
+msgid "Вебвизор и карта кликов включаются только для ограниченного набора публичных страниц до входа в аккаунт и помогают обнаруживать затруднения в использовании сайта. На страницах входа и регистрации, а также после авторизации запись экрана Вебвизором отключена. Счётчик не подключается в админке, на страницах восстановления доступа и управления аккаунтом, для авторизованных администраторов и в локальной или тестовой среде. Метрика не встроена в нативное приложение."
+msgstr "O Webvisor e o mapa de cliques são ativados apenas num conjunto limitado de páginas públicas antes do início de sessão e ajudam a detetar dificuldades na utilização do site. Nas páginas de início de sessão e de registo, e depois da autenticação, a gravação de ecrã do Webvisor fica desativada. O contador não é carregado na área de administração, nas páginas de recuperação de acesso e de gestão da conta, para administradores autenticados nem em ambientes locais ou de teste. O Metrica não está integrado na aplicação nativa."
+
+#: app/templates/legal/privacy.html:63
+#, python-format
+msgid "Обработка данных Яндексом описана в %(link11)sполитике конфиденциальности Яндекса%(link_end)s. Вы можете ограничить аналитические cookie и загрузку счётчика средствами браузера или блокировщика; основные учебные функции сайта от счётчика не зависят."
+msgstr "O tratamento de dados pelo Yandex está descrito na %(link11)spolítica de privacidade do Yandex%(link_end)s. Pode limitar os cookies analíticos e o carregamento do contador através do navegador ou de um bloqueador; as principais funções de aprendizagem do site não dependem do contador."
+
+#: app/templates/legal/privacy.html:65
+msgid "Данные аккаунта хранятся для работы сервиса до его удаления. Используются защищённое соединение, хеширование паролей и ограничение доступа. Локальные данные находятся в контейнере приложения, а данные входа — в Keychain iOS. Системные резервные копии устройства зависят от ваших настроек Apple."
+msgstr "Os dados da conta são guardados para o funcionamento do serviço até à sua eliminação. São utilizados ligação segura, hash das palavras-passe e restrição de acessos. Os dados locais ficam no contentor da aplicação, e os dados de início de sessão, no Keychain do iOS. As cópias de segurança do sistema do dispositivo dependem das suas definições da Apple."
+
+#: app/templates/legal/privacy.html:66
+msgid "На общем iPhone семейные профили используют отдельные локальные данные. Возврат в сохранённый родительский аккаунт защищён системной проверкой Face ID или кода устройства. Семейные данные входа хранятся в Keychain с привязкой к этому устройству; пароль ребёнка для семейного переключения не сохраняется."
+msgstr "Num iPhone partilhado, os perfis familiares utilizam dados locais separados. O regresso à conta do encarregado de educação guardada é protegido pela verificação do sistema com Face ID ou código do dispositivo. Os dados de início de sessão familiar ficam guardados no Keychain, associados a este dispositivo; a palavra-passe da criança não é guardada para a mudança de perfil familiar."
+
+#: app/templates/legal/privacy.html:67
+msgid "После удаления служебная квитанция заявки без имени и почты может храниться до 45 дней с подачи, чтобы приложение получило статус обработки. Зашифрованный адрес для доставки подтверждения очищается после успешной отправки либо прекращения попыток доставки, не позднее 7 дней после удаления. Отдельные сведения могут сохраняться в технических резервных копиях до их плановой ротации или когда этого требует закон; они не используются для восстановления удалённого аккаунта в обычную работу сервиса."
+msgstr "Após a eliminação, um comprovativo de serviço do pedido, sem nome nem e-mail, pode ser conservado até 45 dias a contar da submissão, para que a aplicação obtenha o estado do tratamento. O endereço cifrado para entrega da confirmação é apagado após o envio bem-sucedido ou o fim das tentativas de entrega, o mais tardar 7 dias após a eliminação. Algumas informações podem permanecer em cópias de segurança técnicas até à rotação programada ou quando a lei o exigir; não são usadas para repor uma conta eliminada no funcionamento normal do serviço."
+
+#: app/templates/legal/privacy.html:69
+msgid "После подтверждения заявки на удаление обучение на сайте и в приложении приостанавливается. Вход, проверка статуса, повторное подтверждение, отмена удаления и поддержка остаются доступны. После отмены заявки доступ к занятиям восстанавливается сразу; сама приостановка не удаляет учебные данные."
+msgstr "Depois de o pedido de eliminação ser confirmado, a aprendizagem no site e na aplicação fica suspensa. O início de sessão, a consulta do estado, a nova confirmação, o cancelamento da eliminação e o suporte continuam disponíveis. Depois de o pedido ser cancelado, o acesso às lições é restabelecido de imediato; a suspensão em si não elimina quaisquer dados de aprendizagem."
+
+#: app/templates/legal/privacy.html:71
+#, python-format
+msgid "Если требуется проверка безопасности, администратор может один раз запросить повторное подтверждение намерения удалить аккаунт и указать причину. Пользователь видит её в приложении и уведомлении; при наличии почты отправляется письмо. Подтвердить намерение новым кодом или отменить заявку можно также на %(link12)sсайте%(link_end)s. До ответа владельца удаление заблокировано. Исходные сроки заявки не сбрасываются. Действия с заявкой записываются в служебную историю; текст причины очищается при удалении аккаунта."
+msgstr "Se for necessária uma verificação de segurança, o administrador pode pedir uma vez a reconfirmação da intenção de eliminar a conta e indicar o motivo. O utilizador vê-o na aplicação e na notificação; se existir e-mail, é enviada uma mensagem. Também é possível confirmar a intenção com um novo código ou cancelar o pedido no %(link12)ssite%(link_end)s. Até o titular responder, a eliminação fica bloqueada. Os prazos originais do pedido não são reiniciados. As ações sobre o pedido são registadas num histórico de serviço; o texto do motivo é apagado na eliminação da conta."
+
+#: app/templates/legal/privacy.html:72
+msgid "В приложении выберите Аккаунт → Удаление аккаунта, подтвердите намерение и отправьте заявку. Для защиты от посторонних используется код на почту аккаунта либо пароль для старых аккаунтов без почты. Писать администратору для подачи заявки не требуется."
+msgstr "Na aplicação, escolha Conta → Eliminação da conta, confirme a intenção e envie o pedido. Para proteção contra terceiros, é utilizado um código enviado para o e-mail da conta ou, nas contas antigas sem e-mail, a palavra-passe. Não é necessário escrever a um administrador para submeter o pedido."
+
+#: app/templates/legal/privacy.html:73
+msgid "Каждую заявку обрабатывает администратор вручную с 7-го по 14-й день после её подачи. До фактического удаления вы можете отменить заявку в этом же разделе. Удаляются общий аккаунт сайта и приложения и связанные личные данные: прогресс, личные слова, результаты, устройства уведомлений и обращения. Общие учебные материалы могут остаться без ссылки на удалённого автора. Для входа через Apple отзываются связанные токены. На почту отправляется подтверждение обработки."
+msgstr "Cada pedido é tratado manualmente por um administrador entre o 7.º e o 14.º dia após a submissão. Até à eliminação efetiva, pode cancelar o pedido nesta mesma secção. São eliminados a conta comum do site e da aplicação e os dados pessoais associados: progresso, palavras pessoais, resultados, dispositivos de notificação e pedidos de suporte. Os materiais de aprendizagem comuns podem permanecer sem ligação ao autor eliminado. No início de sessão com a Apple, os tokens associados são revogados. É enviada uma confirmação do tratamento por e-mail."
+
+#: app/templates/legal/privacy.html:75
+#, python-format
+msgid "Личные данные на текущем устройстве очищаются после получения приложением подтверждения сервера; для этого требуется связь. Самостоятельно сохранённые вне приложения файлы и ваши собственные резервные копии остаются под вашим управлением. Запросить доступ к данным, исправить их или сообщить о проблеме можно через %(link13)sподдержку%(link_end)s. Разрешения микрофона и уведомлений доступны в настройках iOS."
+msgstr "Os dados pessoais no dispositivo atual são apagados depois de a aplicação receber a confirmação do servidor; para isso é necessária ligação. Os ficheiros que guardou por si fora da aplicação e as suas próprias cópias de segurança continuam sob o seu controlo. Pode pedir acesso aos dados, corrigi-los ou comunicar um problema através do %(link13)ssuporte%(link_end)s. As autorizações do microfone e das notificações estão disponíveis nas definições do iOS."
+
+#: app/templates/legal/privacy.html:77
+msgid "Актуальная версия публикуется на этой странице. При существенных изменениях обработки данных мы обновляем информацию для пользователей."
+msgstr "A versão em vigor é publicada nesta página. Em caso de alterações significativas ao tratamento de dados, atualizaremos as informações para os utilizadores."
+
+#: app/templates/rehearsal/clothing.html:10
+msgid "Две короткие сцены в магазине. Без оценки и очков курса."
+msgstr "Duas cenas curtas numa loja. Sem nota e sem pontos do curso."
+
+#: app/templates/rehearsal/clothing.html:15
+msgid "Открылась актуальная сцена. Продолжите с этого места."
+msgstr "A cena atual foi aberta. Continua a partir daqui."
+
+#: app/templates/rehearsal/clothing.html:16
+msgid "Введите реплику до 240 символов или выберите доступное действие."
+msgstr "Escreve uma fala com um máximo de 240 caracteres ou escolhe uma das ações disponíveis."
+
+#: app/templates/rehearsal/clothing.html:17
+#, python-format
+msgid "Ваша реплика %(line)s"
+msgstr "A tua fala: %(line)s"
+
+#: app/templates/rehearsal/clothing.html:30
+msgid "Куртка"
+msgstr "Casaco"
+
+#: app/templates/rehearsal/clothing.html:30
+msgid "Обувь"
+msgstr "Calçado"
+
+#: app/templates/rehearsal/clothing.html:33
+msgid "Вы попросили повторить"
+msgstr "Pediste para repetir"
+
+#: app/templates/rehearsal/clothing.html:33
+msgid "Вы не просили повторить"
+msgstr "Não pediste para repetir"
+
+#: app/templates/rehearsal/clothing.html:34
+msgid "Ответ продавцу введён письменно"
+msgstr "A resposta ao vendedor foi escrita"
+
+#: app/templates/rehearsal/clothing.html:39
+msgid "Сцены были пройдены в разных редакциях. Итоги показаны отдельно."
+msgstr "As cenas foram feitas em edições diferentes. Os resultados são apresentados em separado."
+
+#: app/templates/rehearsal/clothing.html:42
+msgid "В первой сцене вы открыли подсказку."
+msgstr "Na primeira cena abriste a dica."
+
+#: app/templates/rehearsal/clothing.html:43
+msgid "Сцена с обувью откроется через три дня после завершения первой. Вернитесь по этой ссылке в том же браузере."
+msgstr "A cena do calçado abre três dias depois de concluíres a primeira. Volta por esta ligação, no mesmo navegador."
+
+#: app/templates/rehearsal/clothing.html:45
+msgid "Поделиться сценой"
+msgstr "Partilhar a cena"
+
+#: app/templates/rehearsal/clothing.html:46
+msgid "Гостевая ссылка на сцену"
+msgstr "Ligação de convidado para a cena"
+
+#: app/templates/rehearsal/clothing.html:55
+msgid "Ваша реплика по-английски"
+msgstr "A tua fala em inglês"
+
+#: app/templates/rehearsal/clothing.html:63
+msgid "Ответьте продавцу по-английски"
+msgstr "Responde ao vendedor em inglês"
+
+#: app/templates/rehearsal/clothing.html:80
+msgid "Выйти на главную"
+msgstr "Voltar ao início"
+
+#: app/templates/rehearsal/clothing.html:86
+msgid "Локальная озвучка недоступна. Прочитайте реплику продавца."
+msgstr "A voz local não está disponível. Lê a fala do vendedor."
+
+#: app/templates/rehearsal/clothing.html:87
+msgid "Озвучить реплику не удалось. Она доступна текстом."
+msgstr "Não foi possível ler a fala em voz alta. Está disponível em texto."
+
+#: app/templates/rehearsal/clothing.html:88
+msgid "Ссылка скопирована."
+msgstr "Ligação copiada."
+
+#: app/templates/rehearsal/clothing.html:89
+msgid "Скопируйте гостевую ссылку из поля."
+msgstr "Copia a ligação de convidado do campo."
+
+#: app/templates/words/_word_check.html:2
+msgid "Проверь себя за минуту"
+msgstr "Testa-te num minuto"
+
+#: app/templates/words/_word_check.html:29
+msgid "Повторять эти слова бесплатно"
+msgstr "Revê estas palavras gratuitamente"
+
+#: app/templates/words/list_optimized.html:133
+#: app/templates/words/public_dictionary.html:81
+#: app/words/forms.py:13
+msgid "Найти"
+msgstr "Procurar"
+
+#: app/templates/words/public_contrast.html:56
+msgid "Не путай"
+msgstr "Não confundas"
+
+#: app/templates/words/public_contrast.html:100
+msgid "Создай аккаунт"
+msgstr "Cria uma conta"
+
+#: app/templates/words/public_contrast.html:100
+#, python-format
+msgid "%(link)s и тренируй разницу в карточках с интервальным повторением."
+msgstr "%(link)s e treina a diferença com cartões de repetição espaçada."
+
+#: app/templates/words/public_dictionary.html:6
+msgid "Англо-русский словарь онлайн — переводы, уровни CEFR"
+msgstr "Dicionário inglês-russo online — traduções e níveis do QECR"
+
+#: app/templates/words/public_dictionary.html:69
+msgid "Переводы английских слов с уровнями CEFR, примерами употребления и ссылками на практику."
+msgstr "Traduções de palavras em inglês com níveis do QECR, exemplos de uso e ligações para a prática."
+
+#: app/templates/words/public_dictionary.html:73
+msgid "Найти слово или перевод"
+msgstr "Procurar uma palavra ou tradução"
+
+#: app/templates/words/public_dictionary.html:73
+msgid "Найти слово"
+msgstr "Procurar uma palavra"
+
+#: app/templates/words/public_dictionary.html:97
+msgid "Результаты поиска"
+msgstr "Resultados da pesquisa"
+
+#: app/templates/words/public_dictionary.html:133
+msgid "По этому запросу слов пока нет."
+msgstr "Ainda não há palavras para esta pesquisa."
+
+#: app/templates/words/public_word.html:109
+#: app/templates/words/public_word.html:267
+msgid "Слово в вашем словаре"
+msgstr "Palavra no teu dicionário"
+
+#: app/templates/words/public_word.html:116
+msgid "Сохранение в словарь сейчас недоступно."
+msgstr "Guardar no dicionário não está disponível neste momento."
+
+#: app/templates/words/public_word.html:120
+msgid "Начни учить это слово"
+msgstr "Começa a aprender esta palavra"
+
+#: app/templates/words/public_word.html:155
+msgid "Не путай с"
+msgstr "Não confundas com"
+
+#: app/templates/words/public_word.html:171
+#, python-format
+msgid "%(a)s vs %(b)s — подробнее →"
+msgstr "%(a)s vs %(b)s — sabe mais →"
+
+#: app/templates/words/public_word.html:269
+msgid "Доступ к работе со словарём временно отключён. Сохранённый прогресс не изменён."
+msgstr "O acesso ao dicionário está temporariamente desativado. O progresso guardado não foi alterado."
+
+#: app/templates/words/public_word.html:270
+msgid "Открыть мою карточку"
+msgstr "Abrir o meu cartão"
+
+#: app/templates/words/public_word.html:272
+msgid "Сохраните это слово"
+msgstr "Guarda esta palavra"
+
+#: app/templates/words/public_word.html:273
+msgid "Добавьте слово в свой словарь, чтобы вернуться к нему на повторениях."
+msgstr "Adiciona a palavra ao teu dicionário para voltares a ela nas revisões."
+
+#: app/templates/words/public_word.html:280
+msgid "Словарь сейчас недоступен"
+msgstr "O dicionário não está disponível neste momento"
+
+#: app/templates/words/public_word.html:281
+msgid "Значение и примеры остаются доступны. Сохранение появится, когда словарь снова будет включён."
+msgstr "O significado e os exemplos continuam disponíveis. Poderás guardar quando o dicionário for reativado."
+
+#: app/templates/words/public_word.html:284
+msgid "Хочешь выучить это слово?"
+msgstr "Queres aprender esta palavra?"
+
+#: app/templates/words/public_word.html:285
+msgid "После регистрации вернём вас к этому слову. Добавить его в словарь можно будет отдельным нажатием."
+msgstr "Depois do registo, levamos-te de volta a esta palavra. Depois podes adicioná-la ao dicionário com mais um toque."
+
+#: app/words/detail_service.py:262
+msgid "Добавьте слово в изучение, чтобы появились повторения."
+msgstr "Adiciona a palavra ao estudo para teres revisões."
+
+#: app/words/detail_service.py:318
+msgid "Карточки созданы, но слово еще не отвечалось."
+msgstr "Os cartões foram criados, mas ainda não respondeste a esta palavra."
+
+#: app/words/detail_service.py:319
+msgid "Слово закрепляется короткими повторениями."
+msgstr "A palavra está a ser fixada com revisões curtas."
+
+#: app/words/detail_service.py:321
+msgid "Слово держится на длинном интервале."
+msgstr "A palavra mantém-se num intervalo longo."
+
+#: app/words/detail_service.py:322
+msgid "Слово долго не запоминалось, поэтому SRS дал ему передышку. Оно вернётся само."
+msgstr "Esta palavra foi difícil de memorizar, por isso o SRS deu-lhe uma pausa. Voltará sozinha."
+
+#: app/words/detail_service.py:323
+msgid "Вы убрали это слово из повторений. История сохранена."
+msgstr "Removeste esta palavra das revisões. O histórico foi mantido."
+
+#: app/words/detail_service.py:375
+msgid "Продолжить изучение"
+msgstr "Continuar a estudar"
+
+#: app/words/detail_service.py:462
+msgid "синоним"
+msgstr "sinónimo"
+
+#: app/words/detail_service.py:463
+msgid "антоним"
+msgstr "antónimo"
+
+#: app/words/detail_service.py:472
+msgid "общие синонимы"
+msgstr "sinónimos em comum"
+
+#: app/words/routes.py:420
+#, python-format
+msgid "%(a)s vs %(b)s — в чём разница. %(a_translation)s или %(b_translation)s. Объяснение с примерами и ссылками на полные карточки слов."
+msgstr "%(a)s vs %(b)s — qual é a diferença. %(a_translation)s ou %(b_translation)s. Explicação com exemplos e ligações para os cartões completos das palavras."

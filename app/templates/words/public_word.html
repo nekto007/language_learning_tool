@@ -1,12 +1,12 @@
 {% extends 'public_base.html' %}
 {% set public_auth_args = word_auth_args %}
 
-{% block title %}{{ word.english_word }} — перевод на русский{% if word.level %} ({{ word.level }}){% endif %} | LLT English{% endblock %}
+{% block title %}{% if word.level %}{{ _("%(word)s — перевод на русский (%(level)s) | LLT English", word=word.english_word, level=word.level) }}{% else %}{{ _("%(word)s — перевод на русский | LLT English", word=word.english_word) }}{% endif %}{% endblock %}
 
 {% block meta_description %}<meta name="description" content="{{ meta_description | default('') }}">{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="{{ word.english_word }} — перевод на русский, примеры, произношение{% if word.level %} | {{ word.level }}{% endif %}">
+<meta property="og:title" content="{% if word.level %}{{ _("%(word)s — перевод на русский, примеры, произношение | %(level)s", word=word.english_word, level=word.level) }}{% else %}{{ _("%(word)s — перевод на русский, примеры, произношение", word=word.english_word) }}{% endif %}">
 <meta property="og:description" content="{{ meta_description | default('') }}">
 <meta property="og:type" content="article">
 <meta property="og:url" content="{{ canonical_url | default(request.base_url) }}">
@@ -36,8 +36,8 @@
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   "itemListElement": [
-    {"@type": "ListItem", "position": 1, "name": "Главная", "item": "https://llt-english.com/"},
-    {"@type": "ListItem", "position": 2, "name": "Словарь", "item": "https://llt-english.com/dictionary"},
+    {"@type": "ListItem", "position": 1, "name": {{ _("Главная")|tojson }}, "item": "https://llt-english.com/"},
+    {"@type": "ListItem", "position": 2, "name": {{ _("Словарь")|tojson }}, "item": "https://llt-english.com/dictionary"},
     {"@type": "ListItem", "position": 3, "name": {{ word.english_word|tojson }}}
   ]
 }
@@ -49,7 +49,7 @@
 <div class="pubw-page">
 
   <!-- Breadcrumb -->
-  <nav class="pubw-breadcrumb pubw-animate" aria-label="breadcrumb">
+  <nav class="pubw-breadcrumb pubw-animate" aria-label="{{ _("Навигационная цепочка") }}">
     <a href="{{ url_for('landing.index') }}">{{ _('Главная') }}</a>
     <span class="pubw-breadcrumb__sep">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -83,9 +83,9 @@
         </span>
         {% endif %}
         {% if word.frequency_band %}
-        {% set _freq_label = {1: 'Топ-1000', 2: 'Топ-3000', 3: 'Топ-10000'}.get(word.frequency_band, '') %}
+        {% set _freq_label = {1: _('Топ-1000'), 2: _('Топ-3000'), 3: _('Топ-10000')}.get(word.frequency_band, '') %}
         {% if _freq_label %}
-        <span class="vocab-word-frequency" title="Частотность слова в английском">
+        <span class="vocab-word-frequency" title="{{ _("Частотность слова в английском") }}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
           {{ _freq_label }}
         </span>
@@ -106,20 +106,20 @@
         {% endif %}
         {% if current_user.is_authenticated %}
           {% if word_saved %}
-          <p class="pubw-saved" role="status" data-word-saved="true">✓ Слово в вашем словаре · {{ saved_summary.status_label }}</p>
+          <p class="pubw-saved" role="status" data-word-saved="true">✓ {{ _("Слово в вашем словаре") }} · {{ saved_summary.status_label }}</p>
           {% elif dictionary_enabled %}
           <form method="POST" action="{{ url_for('words.update_word_status', word_id=word.id, status=1, next=word_return_url) }}" data-save-word>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source" value="public_dictionary">
             <input type="hidden" name="_llt_account_id" value="{{ current_user.id }}">
-            <button class="pubw-cta" type="submit">Добавить в мой словарь</button>
+            <button class="pubw-cta" type="submit">{{ _("Добавить в мой словарь") }}</button>
           </form>
-          {% else %}<p class="pubw-saved" role="status">Сохранение в словарь сейчас недоступно.</p>{% endif %}
+          {% else %}<p class="pubw-saved" role="status">{{ _("Сохранение в словарь сейчас недоступно.") }}</p>{% endif %}
         {% else %}
         <a rel="nofollow" href="{{ url_for('auth.register', **word_auth_args) }}" class="pubw-cta">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           {{ _('Начни учить это слово') }}
         </a>
-        <a rel="nofollow" href="{{ url_for('auth.login', **word_auth_args) }}" class="pubw-cta pubw-cta--glass">Войти</a>
+        <a rel="nofollow" href="{{ url_for('auth.login', **word_auth_args) }}" class="pubw-cta pubw-cta--glass">{{ _("Войти") }}</a>
         {% endif %}
       </div>
     </div>
@@ -131,7 +131,18 @@
 
   {% if word_check and not current_user.is_authenticated %}
     {% include 'words/_word_check.html' %}
-    <script defer nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/words/word-check.js', v='20261211') }}"></script>
+    <script nonce="{{ csp_nonce }}">
+    window.I18N = Object.assign(window.I18N || {}, {
+      word_check: {{ {
+        'check': _("Проверить"),
+        'next': _("Следующий вопрос"),
+        'correct': _("Верно. Правильный ответ — {answer}."),
+        'incorrect': _("Неверно. Правильный ответ — {answer}."),
+        'score': _("{correct} из {total}"),
+      }|tojson }}
+    });
+    </script>
+    <script defer nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/words/word-check.js', v='20261217-i18n') }}"></script>
   {% endif %}
 
   <!-- Не путай с -->
@@ -157,7 +168,7 @@
         <div class="pubw-related-more">
           <a href="{{ url_for('words.public_contrast', a_slug=word.english_word|word_slug, b_slug=c.other.english_word|word_slug) }}"
              class="pubw-related-link">
-            ⚖️ {{ word.english_word }} vs {{ c.other.english_word }} — подробнее →
+            ⚖️ {{ _("%(a)s vs %(b)s — подробнее →", a=word.english_word, b=c.other.english_word) }}
           </a>
         </div>
       </li>
@@ -219,7 +230,7 @@
       <div class="pubw-card__icon pubw-card__icon--related">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
       </div>
-      <h2 class="pubw-card__title">{{ _('Грамматика уровня') }} {{ word.level }}</h2>
+      <h2 class="pubw-card__title">{{ _("Грамматика уровня %(level)s", level=word.level) }}</h2>
     </div>
     <div class="pubw-related-grid">
       {% for gt in related_grammar %}
@@ -236,7 +247,7 @@
   <div class="pubw-course-links">
     {% if word.level %}
     <a href="{{ url_for('courses.level_detail', level_code=word.level) }}" class="pubw-course-link">
-      <span class="pubw-course-icon">🎓</span> Курс {{ word.level }}
+      <span class="pubw-course-icon">🎓</span> {{ _("Курс %(level)s", level=word.level) }}
     </a>
     {% endif %}
     <a href="{{ url_for('grammar_lab.index') }}" class="pubw-course-link">
@@ -253,25 +264,25 @@
   <div class="pubw-banner pubw-animate pubw-animate--d3">
     {% if current_user.is_authenticated %}
       {% if word_saved %}
-      <h2 class="pubw-banner__title">Слово в вашем словаре</h2>
+      <h2 class="pubw-banner__title">{{ _("Слово в вашем словаре") }}</h2>
       <p class="pubw-banner__desc">{{ saved_summary.status_label }}. {{ saved_summary.status_description }}</p>
-      {% if not dictionary_enabled %}<p class="pubw-banner__desc">Доступ к работе со словарём временно отключён. Сохранённый прогресс не изменён.</p>{% endif %}
-      {% if dictionary_enabled %}<a href="{{ url_for('words.word_detail', word_id=word.id, origin='public_dictionary') }}" class="pubw-banner__btn">Открыть мою карточку</a>{% endif %}
+      {% if not dictionary_enabled %}<p class="pubw-banner__desc">{{ _("Доступ к работе со словарём временно отключён. Сохранённый прогресс не изменён.") }}</p>{% endif %}
+      {% if dictionary_enabled %}<a href="{{ url_for('words.word_detail', word_id=word.id, origin='public_dictionary') }}" class="pubw-banner__btn">{{ _("Открыть мою карточку") }}</a>{% endif %}
       {% elif dictionary_enabled %}
-      <h2 class="pubw-banner__title">Сохраните это слово</h2>
-      <p class="pubw-banner__desc">Добавьте слово в свой словарь, чтобы вернуться к нему на повторениях.</p>
+      <h2 class="pubw-banner__title">{{ _("Сохраните это слово") }}</h2>
+      <p class="pubw-banner__desc">{{ _("Добавьте слово в свой словарь, чтобы вернуться к нему на повторениях.") }}</p>
       <form method="POST" action="{{ url_for('words.update_word_status', word_id=word.id, status=1, next=word_return_url) }}" data-save-word>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="source" value="public_dictionary">
         <input type="hidden" name="_llt_account_id" value="{{ current_user.id }}">
-        <button class="pubw-banner__btn" type="submit">Добавить в мой словарь</button>
+        <button class="pubw-banner__btn" type="submit">{{ _("Добавить в мой словарь") }}</button>
       </form>
       {% else %}
-      <h2 class="pubw-banner__title">Словарь сейчас недоступен</h2>
-      <p class="pubw-banner__desc">Значение и примеры остаются доступны. Сохранение появится, когда словарь снова будет включён.</p>
+      <h2 class="pubw-banner__title">{{ _("Словарь сейчас недоступен") }}</h2>
+      <p class="pubw-banner__desc">{{ _("Значение и примеры остаются доступны. Сохранение появится, когда словарь снова будет включён.") }}</p>
       {% endif %}
     {% else %}
     <h2 class="pubw-banner__title">{{ _('Хочешь выучить это слово?') }}</h2>
-    <p class="pubw-banner__desc">После регистрации вернём вас к этому слову. Добавить его в словарь можно будет отдельным нажатием.</p>
+    <p class="pubw-banner__desc">{{ _("После регистрации вернём вас к этому слову. Добавить его в словарь можно будет отдельным нажатием.") }}</p>
     <a rel="nofollow" href="{{ url_for('auth.register', **word_auth_args) }}" class="pubw-banner__btn">
       {{ _('Начать бесплатно') }}
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>

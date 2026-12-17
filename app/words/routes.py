@@ -5,7 +5,7 @@ from typing import Any
 
 from babel import Locale
 from babel.dates import format_interval
-from flask_babel import format_date, get_locale, gettext
+from flask_babel import format_date, get_locale, gettext, ngettext
 from flask import Blueprint, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from flask_wtf import FlaskForm
@@ -204,17 +204,21 @@ def public_dictionary(letter: str | None = None, level: str | None = None):
     ).limit(12).all()
 
     if selected_letter:
-        meta_description = (
-            f'Английские слова на букву {selected_letter.upper()}: '
-            f'{words_page.total} переводов с примерами, уровни CEFR, произношение.'
+        meta_description = ngettext(
+            'Английские слова на букву %(letter)s: %(num)d перевод с примерами, уровни CEFR, произношение.',
+            'Английские слова на букву %(letter)s: %(num)d переводов с примерами, уровни CEFR, произношение.',
+            words_page.total,
+            letter=selected_letter.upper(),
         )
     elif selected_level:
-        meta_description = (
-            f'Английские слова уровня {selected_level}: '
-            f'{words_page.total} переводов на русский с примерами и произношением.'
+        meta_description = ngettext(
+            'Английские слова уровня %(level)s: %(num)d перевод на русский с примерами и произношением.',
+            'Английские слова уровня %(level)s: %(num)d переводов на русский с примерами и произношением.',
+            words_page.total,
+            level=selected_level,
         )
     else:
-        meta_description = (
+        meta_description = gettext(
             'Англо-русский словарь LLT English: переводы, уровни CEFR, '
             'примеры употребления и произношение английских слов.'
         )
@@ -312,9 +316,11 @@ def public_word(word_slug: str):
             word, [item['other'] for item in contrasts] + related_words, _has_public_word_page,
         )
 
-    meta_description = (
-        f'{word.english_word} — перевод: {word.russian_word}. '
-        f'Уровень {word.level or ""}. Примеры, произношение и упражнения.'
+    meta_description = gettext(
+        '%(word)s — перевод: %(translation)s. Уровень %(level)s. Примеры, произношение и упражнения.',
+        word=word.english_word,
+        translation=word.russian_word,
+        level=word.level or '',
     )
     canonical_url = (
         f'{_public_site_url()}'
@@ -330,7 +336,7 @@ def public_word(word_slug: str):
         dictionary_enabled = ModuleService.is_module_enabled_for_user(current_user.id, 'words')
         saved_word = UserWord.query.filter_by(user_id=current_user.id, word_id=word.id).first()
         if saved_word:
-            saved_summary = build_word_study_summary(saved_word)
+            saved_summary = build_word_study_summary(saved_word, localized=True)
     word_return_url = url_for('words.public_word', word_slug=canonical_slug)
     word_auth_args = {'next': word_return_url}
     referral = request.args.get('ref', '').strip()
@@ -410,11 +416,13 @@ def public_contrast(a_slug: str, b_slug: str):
         a_slug=encode_word_slug(canonical_a.english_word),
         b_slug=encode_word_slug(canonical_b.english_word),
     )
-    meta_description = (
-        f'{canonical_a.english_word} vs {canonical_b.english_word} — '
-        f'в чём разница. {canonical_a.russian_word or ""} или '
-        f'{canonical_b.russian_word or ""}. Объяснение с примерами и ссылками '
-        f'на полные карточки слов.'
+    meta_description = gettext(
+        '%(a)s vs %(b)s — в чём разница. %(a_translation)s или %(b_translation)s. '
+        'Объяснение с примерами и ссылками на полные карточки слов.',
+        a=canonical_a.english_word,
+        b=canonical_b.english_word,
+        a_translation=canonical_a.russian_word or '',
+        b_translation=canonical_b.russian_word or '',
     )
 
     # Other pairs that share either word — gives the page some internal

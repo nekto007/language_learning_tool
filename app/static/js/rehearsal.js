@@ -5,12 +5,13 @@
     if (!action || !line || !status || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
 
     const synth = window.speechSynthesis;
+    const labels = window.I18N || {};
     let voice;
     function updateVoice() {
         const localEnglish = synth.getVoices().filter(candidate => candidate.localService && /^en(?:[-_]|$)/i.test(candidate.lang));
         voice = localEnglish.find(candidate => candidate.default) || localEnglish[0];
         action.hidden = !voice;
-        status.textContent = voice ? '' : 'Локальная озвучка недоступна. Прочитайте реплику продавца.';
+        status.textContent = voice ? '' : labels.rehearsal_voice_unavailable;
     }
     synth.addEventListener('voiceschanged', updateVoice);
     updateVoice();
@@ -22,7 +23,7 @@
         utterance.lang = voice.lang;
         utterance.rate = 0.9;
         utterance.onstart = () => { status.textContent = ''; };
-        utterance.onerror = () => { status.textContent = 'Озвучить реплику не удалось. Она доступна текстом.'; };
+        utterance.onerror = () => { status.textContent = labels.rehearsal_voice_failed; };
         synth.speak(utterance);
     });
     window.addEventListener('pagehide', () => synth.cancel());
@@ -33,6 +34,7 @@
     const link = document.getElementById('scene-link');
     const status = document.getElementById('share-status');
     if (!action || !link || !status) return;
+    const labels = window.I18N || {};
 
     action.hidden = false;
     action.addEventListener('click', async () => {
@@ -45,7 +47,7 @@
                 if (error.name !== 'AbortError' && navigator.clipboard) {
                     try {
                         await navigator.clipboard.writeText(link.value);
-                        status.textContent = 'Ссылка скопирована.';
+                        status.textContent = labels.rehearsal_link_copied;
                         return;
                     } catch {
                         // The plain link remains available below.
@@ -55,7 +57,7 @@
         } else if (navigator.clipboard) {
             try {
                 await navigator.clipboard.writeText(link.value);
-                status.textContent = 'Ссылка скопирована.';
+                status.textContent = labels.rehearsal_link_copied;
                 return;
             } catch {
                 // The plain link remains available below.
@@ -63,6 +65,6 @@
         }
         link.focus();
         link.select();
-        status.textContent = 'Скопируйте гостевую ссылку из поля.';
+        status.textContent = labels.rehearsal_copy_manually;
     });
 })();

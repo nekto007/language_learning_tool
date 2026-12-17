@@ -1,7 +1,7 @@
 {% extends 'public_base.html' %}
 {% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/auth/unsubscribe.css', v='20261209-brand-7') }}">{% endblock %}
 
-{% block title %}Вы отписаны | LLT English{% endblock %}
+{% block title %}{{ _("Вы отписаны | LLT English") }}{% endblock %}
 
 {% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 
@@ -15,26 +15,26 @@
     </div>
 
     {% if already_done %}
-      <h1 style="font-size:24px; line-height:1.3; margin:0 0 16px;">Вы уже отписаны</h1>
+      <h1 style="font-size:24px; line-height:1.3; margin:0 0 16px;">{{ _("Вы уже отписаны") }}</h1>
       <p class="unsubscribe-text" >
-        Этот email-адрес уже не получает напоминаний от LLT English.
+        {{ _("Этот email-адрес уже не получает напоминаний от LLT English.") }}
       </p>
     {% else %}
-      <h1 style="font-size:24px; line-height:1.3; margin:0 0 16px;">Готово</h1>
+      <h1 style="font-size:24px; line-height:1.3; margin:0 0 16px;">{{ _("Готово") }}</h1>
       <p class="unsubscribe-text" >
-        Мы больше не будем присылать email-напоминания{% if email %} на <strong>{{ email }}</strong>{% endif %}.
+        {% if email %}{% set email_html %}<strong>{{ email }}</strong>{% endset %}{{ _("Мы больше не будем присылать email-напоминания на %(email)s.", email=email_html) }}{% else %}{{ _("Мы больше не будем присылать email-напоминания.") }}{% endif %}
       </p>
     {% endif %}
 
     <p class="unsubscribe-note" >
-      Хотите вернуть напоминания? Включите их в настройках профиля после входа.
+      {{ _("Хотите вернуть напоминания? Включите их в настройках профиля после входа.") }}
     </p>
 
     <a rel="nofollow" href="{{ url_for('auth.login') }}" class="unsubscribe-continue" >
-      Войти и настроить
+      {{ _("Войти и настроить") }}
     </a>
     <a href="{{ url_for('landing.index') }}" class="unsubscribe-return" >
-      На главную
+      {{ _("На главную") }}
     </a>
   </div>
 </div>

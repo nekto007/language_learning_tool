@@ -43,7 +43,7 @@
   {% set columns = [] %}
   {% for row in rows if row is mapping %}
     {% for key in row if key != 'audio' and key not in columns %}
-      {% set _ = columns.append(key) %}
+      {% set _discard = columns.append(key) %}
     {% endfor %}
   {% endfor %}
   <div class="grammar-theory-table{% if not summary and columns|length <= 4 %} grammar-theory-table--rows{% endif %}" role="region" aria-label="{{ caption }}" tabindex="0">

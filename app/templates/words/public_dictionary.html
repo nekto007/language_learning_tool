@@ -1,10 +1,10 @@
 {% extends 'public_base.html' %}
 
 {% set _letter_upper = selected_letter|upper if selected_letter else '' %}
-{% set _page_title = 'Английские слова на букву ' ~ _letter_upper ~ ' — переводы и примеры' if selected_letter
-                      else ('Английский словарь уровня ' ~ selected_level ~ ' — слова и переводы' if selected_level
-                      else 'Англо-русский словарь онлайн — переводы, уровни CEFR') %}
-{% set _page_description = meta_description | default('Англо-русский словарь LLT English: переводы, примеры и уровни CEFR.') %}
+{% set _page_title = _("Английские слова на букву %(letter)s — переводы и примеры", letter=_letter_upper) if selected_letter
+                      else (_("Английский словарь уровня %(level)s — слова и переводы", level=selected_level) if selected_level
+                      else _("Англо-русский словарь онлайн — переводы, уровни CEFR")) %}
+{% set _page_description = meta_description | default(_("Англо-русский словарь LLT English: переводы, примеры и уровни CEFR.")) %}
 {% set _page_num = words_page.page if words_page else 1 %}
 {% set _canon_path = url_for('words.public_dictionary', letter=selected_letter) if selected_letter
                      else (url_for('words.public_dictionary', level=selected_level|lower) if selected_level
@@ -39,7 +39,7 @@
 {
   "@context": "https://schema.org",
   "@type": "CollectionPage",
-  "name": "Англо-русский словарь LLT English",
+  "name": {{ _("Англо-русский словарь LLT English")|tojson }},
   "description": {{ (meta_description or '')|tojson }},
   "url": {{ _canon_base|tojson }},
   "mainEntity": {
@@ -64,25 +64,25 @@
 <main class="pdict-page">
   <section class="pdict-hero">
     <div class="pdict-kicker">LLT English Dictionary</div>
-    <h1 class="pdict-title">Англо-русский словарь</h1>
+    <h1 class="pdict-title">{{ _("Англо-русский словарь") }}</h1>
     <p class="pdict-desc">
-      Переводы английских слов с уровнями CEFR, примерами употребления и ссылками на практику.
+      {{ _("Переводы английских слов с уровнями CEFR, примерами употребления и ссылками на практику.") }}
     </p>
 
     <form class="pdict-search" action="{{ url_for('words.public_dictionary') }}" method="get">
-      <input class="pdict-input" type="search" name="q" value="{{ search }}" placeholder="Найти слово или перевод" aria-label="Найти слово">
-      <select class="pdict-select" name="level" aria-label="Уровень">
-        <option value="">Все уровни</option>
+      <input class="pdict-input" type="search" name="q" value="{{ search }}" placeholder="{{ _("Найти слово или перевод") }}" aria-label="{{ _("Найти слово") }}">
+      <select class="pdict-select" name="level" aria-label="{{ _("Уровень") }}">
+        <option value="">{{ _("Все уровни") }}</option>
         {% for level in levels %}
         <option value="{{ level }}" {% if selected_level == level %}selected{% endif %}>{{ level }}</option>
         {% endfor %}
       </select>
       <button class="pdict-btn" type="submit">
-        <span>Найти</span>
+        <span>{{ _("Найти") }}</span>
       </button>
     </form>
 
-    <nav class="pdict-alpha" aria-label="Слова по буквам">
+    <nav class="pdict-alpha" aria-label="{{ _("Слова по буквам") }}">
       {% for letter in alphabet %}
       <a class="pdict-alpha__item {% if selected_letter == letter %}pdict-alpha__item--active{% endif %}"
          href="{{ url_for('words.public_dictionary', letter=letter) }}">{{ letter }}</a>
@@ -94,9 +94,9 @@
     <section class="pdict-panel">
       <div class="pdict-panel__head">
         <h2 class="pdict-panel__title">
-          {% if search %}Результаты поиска{% elif selected_letter %}Слова на {{ selected_letter|upper }}{% elif selected_level %}Слова уровня {{ selected_level }}{% else %}Популярные слова{% endif %}
+          {% if search %}{{ _("Результаты поиска") }}{% elif selected_letter %}{{ _("Слова на %(letter)s", letter=selected_letter|upper) }}{% elif selected_level %}{{ _("Слова уровня %(level)s", level=selected_level) }}{% else %}{{ _("Популярные слова") }}{% endif %}
         </h2>
-        <div class="pdict-panel__meta">{{ words_page.total }} слов</div>
+        <div class="pdict-panel__meta">{{ ngettext("%(num)d слово", "%(num)d слов", words_page.total) }}</div>
       </div>
 
       {% if words_page.items %}
@@ -107,7 +107,7 @@
             <div class="pdict-word__en">{{ word.english_word }}</div>
             {% if word.level %}<span class="pdict-word__level">{{ word.level }}</span>{% endif %}
           </div>
-          <p class="pdict-word__ru">{{ word.russian_word or 'Перевод уточняется' }}</p>
+          <p class="pdict-word__ru">{{ word.russian_word or _("Перевод уточняется") }}</p>
         </a>
         {% endfor %}
       </div>
@@ -117,27 +117,27 @@
                         else (url_for('words.public_dictionary', level=selected_level|lower) if selected_level
                         else url_for('words.public_dictionary')) %}
       {% set _pg_filters = [] %}
-      {% if selected_letter and selected_level %}{% set _ = _pg_filters.append('level=' ~ selected_level) %}{% endif %}
-      {% if search %}{% set _ = _pg_filters.append('q=' ~ (search | urlencode)) %}{% endif %}
-      <nav class="pdict-pagination" aria-label="Страницы словаря">
+      {% if selected_letter and selected_level %}{% set _discard = _pg_filters.append('level=' ~ selected_level) %}{% endif %}
+      {% if search %}{% set _discard = _pg_filters.append('q=' ~ (search | urlencode)) %}{% endif %}
+      <nav class="pdict-pagination" aria-label="{{ _("Страницы словаря") }}">
         {% if words_page.has_prev %}
-          <a class="pdict-page-link" href="{{ _pg_path }}?{{ (_pg_filters + ['page=' ~ words_page.prev_num]) | join('&') }}">Назад</a>
+          <a class="pdict-page-link" href="{{ _pg_path }}?{{ (_pg_filters + ['page=' ~ words_page.prev_num]) | join('&') }}">{{ _("Назад") }}</a>
         {% endif %}
         <span class="pdict-panel__meta">{{ words_page.page }} / {{ words_page.pages }}</span>
         {% if words_page.has_next %}
-          <a class="pdict-page-link" href="{{ _pg_path }}?{{ (_pg_filters + ['page=' ~ words_page.next_num]) | join('&') }}">Дальше</a>
+          <a class="pdict-page-link" href="{{ _pg_path }}?{{ (_pg_filters + ['page=' ~ words_page.next_num]) | join('&') }}">{{ _("Дальше") }}</a>
         {% endif %}
       </nav>
       {% endif %}
       {% else %}
-      <div class="pdict-empty">По этому запросу слов пока нет.</div>
+      <div class="pdict-empty">{{ _("По этому запросу слов пока нет.") }}</div>
       {% endif %}
     </section>
 
     <aside class="pdict-side">
       <section class="pdict-panel">
         <div class="pdict-panel__head">
-          <h2 class="pdict-panel__title">Уровни</h2>
+          <h2 class="pdict-panel__title">{{ _("Уровни") }}</h2>
         </div>
         <div class="pdict-side__body">
           <div class="pdict-levels">
@@ -159,7 +159,7 @@
 
       <section class="pdict-panel">
         <div class="pdict-panel__head">
-          <h2 class="pdict-panel__title">Частотные слова</h2>
+          <h2 class="pdict-panel__title">{{ _("Частотные слова") }}</h2>
         </div>
         <div class="pdict-side__body">
           <div class="pdict-popular">

@@ -210,9 +210,9 @@
                     {% set type_counts = {} %}
                     {% for lesson in lessons %}
                         {% if lesson.type not in type_counts %}
-                            {% set _ = type_counts.update({lesson.type: 0}) %}
+                            {% set _discard = type_counts.update({lesson.type: 0}) %}
                         {% endif %}
-                        {% set _ = type_counts.update({lesson.type: type_counts[lesson.type] + 1}) %}
+                        {% set _discard = type_counts.update({lesson.type: type_counts[lesson.type] + 1}) %}
                     {% endfor %}
 
                     {% for type, count in type_counts.items() %}

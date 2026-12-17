@@ -1,23 +1,23 @@
 {% extends 'public_base.html' %}
 {% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/auth/unsubscribe.css', v='20261209-brand-7') }}">{% endblock %}
 
-{% block title %}Ошибка отписки | LLT English{% endblock %}
+{% block title %}{{ _("Ошибка отписки | LLT English") }}{% endblock %}
 
 {% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 
 {% block content %}
 <div class="unsubscribe-page" >
   <div class="unsubscribe-card" >
-    <h1 style="font-size:24px; line-height:1.3; margin:0 0 16px;">Не получилось отписаться</h1>
+    <h1 style="font-size:24px; line-height:1.3; margin:0 0 16px;">{{ _("Не получилось отписаться") }}</h1>
     <p class="unsubscribe-text" >
-      {{ message }} Откройте ссылку из самого свежего письма или отключите напоминания в настройках профиля.
+      {{ message }} {{ _("Откройте ссылку из самого свежего письма или отключите напоминания в настройках профиля.") }}
     </p>
 
     <a rel="nofollow" href="{{ url_for('auth.login') }}" class="unsubscribe-continue" >
-      Войти и отключить
+      {{ _("Войти и отключить") }}
     </a>
     <a href="{{ url_for('landing.index') }}" class="unsubscribe-return" >
-      На главную
+      {{ _("На главную") }}
     </a>
   </div>
 </div>

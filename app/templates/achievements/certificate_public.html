@@ -3,13 +3,15 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/achievements/certificate_public.css', v='20261209-brand-7') }}">
 {% endblock %}
 
-{% block title %}{{ profile_user.username }} — Сертификат {{ cert.code }} | LLT English{% endblock %}
+{% set cert_title = _("%(username)s — Сертификат %(level)s | LLT English", username=profile_user.username, level=cert.code) %}
+{% set cert_desc = _("%(username)s успешно завершил(а) уровень английского %(level)s — %(name)s на LLT English.", username=profile_user.username, level=cert.code, name=cert.name) %}
+{% block title %}{{ cert_title }}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="{{ profile_user.username }} успешно завершил(а) уровень английского {{ cert.code }} — {{ cert.name }} на LLT English.">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ cert_desc }}">{% endblock %}
 
 {% block og_tags %}
-<meta property="og:title" content="{{ profile_user.username }} — Сертификат {{ cert.code }} | LLT English">
-<meta property="og:description" content="{{ profile_user.username }} успешно завершил(а) уровень английского {{ cert.code }} — {{ cert.name }} на LLT English.">
+<meta property="og:title" content="{{ cert_title }}">
+<meta property="og:description" content="{{ cert_desc }}">
 <meta property="og:type" content="profile">
 <meta property="og:url" content="{{ request.base_url }}">
 {% endblock %}
@@ -24,28 +26,28 @@
 
 <div class="cert-page">
   {% if not profile_user.profile_is_public %}
-  <div class="cert-hidden-note">🔒 Страница скрыта настройками приватности — её видите только вы.</div>
+  <div class="cert-hidden-note">🔒 {{ _("Страница скрыта настройками приватности — её видите только вы.") }}</div>
   {% endif %}
 
-  <h1 class="cert-page__title">Сертификат уровня {{ cert.code }}</h1>
-  <p class="cert-page__sub">{{ profile_user.username }} завершил(а) все {{ cert.total_lessons }} уроков уровня {{ cert.code }} — {{ cert.name }}{% if cert.completed_at %} · {{ cert.completed_at.strftime('%d.%m.%Y') }}{% endif %}</p>
+  <h1 class="cert-page__title">{{ _("Сертификат уровня %(level)s", level=cert.code) }}</h1>
+  <p class="cert-page__sub">{{ ngettext("%(username)s завершил(а) %(num)d урок уровня %(level)s — %(name)s", "%(username)s завершил(а) все %(num)d уроков уровня %(level)s — %(name)s", cert.total_lessons, username=profile_user.username, level=cert.code, name=cert.name) }}{% if cert.completed_at %} · {{ cert.completed_at.strftime('%d.%m.%Y') }}{% endif %}</p>
 
   <img class="cert-page__img"
        src="{{ url_for('auth.public_certificate_png', username=profile_user.username, level_code=cert.code) }}"
-       alt="Сертификат: {{ profile_user.username }} — уровень {{ cert.code }} ({{ cert.name }})">
+       alt="{{ _("Сертификат: %(username)s — уровень %(level)s (%(name)s)", username=profile_user.username, level=cert.code, name=cert.name) }}">
 
   <div class="cert-page__share">
     {% set share_url = url_for('auth.public_certificate', username=profile_user.username, level_code=cert.code, _external=True) %}
-    {% set share_text = 'Я завершил(а) уровень английского ' ~ cert.code ~ ' — ' ~ cert.name ~ ' на LLT English! 🎓' %}
+    {% set share_text = _("Я завершил(а) уровень английского %(level)s — %(name)s на LLT English! 🎓", level=cert.code, name=cert.name) %}
     {% include 'components/share_buttons.html' %}
   </div>
 
-  <a class="cert-page__profile-link" href="{{ url_for('auth.public_profile', username=profile_user.username) }}">Профиль {{ profile_user.username }} &rarr;</a>
+  <a class="cert-page__profile-link" href="{{ url_for('auth.public_profile', username=profile_user.username) }}">{{ _("Профиль %(username)s", username=profile_user.username) }} &rarr;</a>
 
   {% if not current_user.is_authenticated %}
   <div class="cert-cta">
-    <p class="cert-cta__text">Хотите так же? Учите английский по персональному плану.</p>
-    <a rel="nofollow" href="{{ url_for('auth.register') }}" class="cert-cta__btn">Начать бесплатно</a>
+    <p class="cert-cta__text">{{ _("Хотите так же? Учите английский по персональному плану.") }}</p>
+    <a rel="nofollow" href="{{ url_for('auth.register') }}" class="cert-cta__btn">{{ _("Начать бесплатно") }}</a>
   </div>
   {% endif %}
 </div>

@@ -908,3 +908,43 @@ msgstr "¡Felicitaciones, completaste el nivel %(completed_level)s! El nivel %(l
 #, python-format
 msgid "Поздравляем, ты прошёл все доступные уроки! Уровень %(level)s на %(language)s скоро появится."
 msgstr "¡Felicitaciones, completaste todas las lecciones disponibles! El nivel %(level)s estará disponible pronto en %(language)s."
+
+#: app/templates/legal/privacy.html:27
+msgid "LLT English — сайт и приложение для изучения английского языка. Мы используем Google для двух отдельных функций: добровольного входа в учебный аккаунт и подключения Google Search Console администратором сайта. Разрешения запрашиваются при запуске соответствующей функции, а не для всех пользователей сразу."
+msgstr "LLT English es un sitio web y una aplicación para aprender inglés. Usamos Google para dos funciones invendedors: el inicio de sesión voluntario en una cuenta de aprendizaje y la conexión de Google Search Console por parte del administrador del sitio. Los permisos se solicitan al iniciar la función correspondiente, no a todos los usuarios a la vez."
+
+#: app/templates/legal/privacy.html:66
+msgid "На общем iPhone семейные профили используют отдельные локальные данные. Возврат в сохранённый родительский аккаунт защищён системной проверкой Face ID или кода устройства. Семейные данные входа хранятся в Keychain с привязкой к этому устройству; пароль ребёнка для семейного переключения не сохраняется."
+msgstr "En un iPhone compartido, los perfiles familiares usan datos locales invendedors. Volver a la cuenta del padre o la madre guardada está protegido por la verificación del sistema con Face ID o con el código del dispositivo. Los datos de acceso familiar se guardan en el llavero (Keychain), vinculados a este dispositivo; la contraseña del niño no se guarda para el cambio de perfil familiar."
+
+#: app/templates/rehearsal/clothing.html:19
+msgid "Продавец"
+msgstr "Vendedor"
+
+#: app/templates/rehearsal/clothing.html:21
+msgid "Послушать продавца"
+msgstr "Escuchar al vendedor"
+
+#: app/templates/rehearsal/clothing.html:22
+msgid "Реплика продавца доступна текстом."
+msgstr "La frase del vendedor está disponible en texto."
+
+#: app/templates/rehearsal/clothing.html:32
+msgid "Продавец попросил уточнить"
+msgstr "El vendedor pidió que aclararas"
+
+#: app/templates/rehearsal/clothing.html:32
+msgid "Продавец понял реплику"
+msgstr "El vendedor entendió tu frase"
+
+#: app/templates/rehearsal/clothing.html:34
+msgid "Ответ продавцу введён письменно"
+msgstr "La respuesta al vendedor se escribió"
+
+#: app/templates/rehearsal/clothing.html:63
+msgid "Ответьте продавцу по-английски"
+msgstr "Responde al vendedor en inglés"
+
+#: app/templates/rehearsal/clothing.html:86
+msgid "Локальная озвучка недоступна. Прочитайте реплику продавца."
+msgstr "La voz local no está disponible. Lee la frase del vendedor."

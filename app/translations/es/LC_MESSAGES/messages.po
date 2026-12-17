@@ -11456,3 +11456,1655 @@ msgstr "Añadido a tu estudio: %(count)s"
 
 msgid "Всё из этого набора уже в вашем списке"
 msgstr "Todo este conjunto ya está en tu lista"
+
+#: app/admin/curriculum.py:98
+#: app/templates/grammar_lab/_components.html:11
+msgid "Описание"
+msgstr "Descripción"
+
+#: app/auth/routes.py:812
+#, python-format
+msgid "%(username)s — уровень %(level)s, стрик: %(streak)s на LLT English. Пройдено уроков: %(lessons)s."
+msgstr "%(username)s — nivel %(level)s, racha: %(streak)s en LLT English. Lecciones completadas: %(lessons)s."
+
+#: app/auth/routes.py:815
+#: app/auth/routes.py:848
+#: app/templates/achievements/public_streak.html:35
+#, python-format
+msgid "%(num)d день"
+msgid_plural "%(num)d дней"
+msgstr[0] "%(num)d día"
+msgstr[1] "%(num)d días"
+
+#: app/auth/routes.py:846
+#, python-format
+msgid "%(username)s: стрик — %(streak)s на LLT English! Дней активности всего: %(active)s."
+msgstr "¡%(username)s lleva una racha de %(streak)s en LLT English! Días de actividad en total: %(active)s."
+
+#: app/auth/routes.py:916
+msgid "Ссылка для отписки повреждена или отсутствует."
+msgstr "El enlace para darte de baja está dañado o falta."
+
+#: app/templates/achievements/certificate_public.html:6
+#, python-format
+msgid "%(username)s — Сертификат %(level)s | LLT English"
+msgstr "%(username)s — certificado %(level)s | LLT English"
+
+#: app/templates/achievements/certificate_public.html:7
+#, python-format
+msgid "%(username)s успешно завершил(а) уровень английского %(level)s — %(name)s на LLT English."
+msgstr "%(username)s ha completado el nivel de inglés %(level)s — %(name)s en LLT English."
+
+#: app/templates/achievements/certificate_public.html:29
+#: app/templates/achievements/public_streak.html:29
+msgid "Страница скрыта настройками приватности — её видите только вы."
+msgstr "Esta página está oculta por tu configuración de privacidad: solo tú puedes verla."
+
+#: app/templates/achievements/certificate_public.html:32
+#, python-format
+msgid "Сертификат уровня %(level)s"
+msgstr "Certificado del nivel %(level)s"
+
+#: app/templates/achievements/certificate_public.html:33
+#, python-format
+msgid "%(username)s завершил(а) %(num)d урок уровня %(level)s — %(name)s"
+msgid_plural "%(username)s завершил(а) все %(num)d уроков уровня %(level)s — %(name)s"
+msgstr[0] "%(username)s completó la %(num)d lección del nivel %(level)s — %(name)s"
+msgstr[1] "%(username)s completó las %(num)d lecciones del nivel %(level)s — %(name)s"
+
+#: app/templates/achievements/certificate_public.html:37
+#, python-format
+msgid "Сертификат: %(username)s — уровень %(level)s (%(name)s)"
+msgstr "Certificado: %(username)s — nivel %(level)s (%(name)s)"
+
+#: app/templates/achievements/certificate_public.html:41
+#, python-format
+msgid "Я завершил(а) уровень английского %(level)s — %(name)s на LLT English! 🎓"
+msgstr "¡He completado el nivel de inglés %(level)s — %(name)s en LLT English! 🎓"
+
+#: app/templates/achievements/certificate_public.html:45
+#, python-format
+msgid "Профиль %(username)s"
+msgstr "Perfil de %(username)s"
+
+#: app/templates/achievements/certificate_public.html:49
+msgid "Хотите так же? Учите английский по персональному плану."
+msgstr "¿Quieres lo mismo? Aprende inglés con un plan personalizado."
+
+#: app/templates/achievements/public_streak.html:6
+#, python-format
+msgid "%(username)s — Стрик %(num)d день | LLT English"
+msgid_plural "%(username)s — Стрик %(num)d дней | LLT English"
+msgstr[0] "%(username)s — racha de %(num)d día | LLT English"
+msgstr[1] "%(username)s — racha de %(num)d días | LLT English"
+
+#: app/templates/achievements/public_streak.html:30
+#: app/templates/auth/public_profile.html:39
+msgid "Изменить"
+msgstr "Cambiar"
+
+#: app/templates/achievements/public_streak.html:36
+#, python-format
+msgid "Текущий стрик %(username)s"
+msgstr "Racha actual de %(username)s"
+
+#: app/templates/achievements/public_streak.html:42
+msgid "Текущий стрик"
+msgstr "Racha actual"
+
+#: app/templates/achievements/public_streak.html:46
+msgid "Лучший стрик"
+msgstr "Mejor racha"
+
+#: app/templates/achievements/public_streak.html:50
+msgid "Всего дней"
+msgstr "Días en total"
+
+#: app/templates/achievements/public_streak.html:55
+msgid "Активность за 90 дней"
+msgstr "Actividad en 90 días"
+
+#: app/templates/achievements/public_streak.html:61
+#, python-format
+msgid "%(username)s — стрик %(num)d день на LLT English! 🔥"
+msgid_plural "%(username)s — стрик %(num)d дней на LLT English! 🔥"
+msgstr[0] "¡%(username)s lleva una racha de %(num)d día en LLT English! 🔥"
+msgstr[1] "¡%(username)s lleva una racha de %(num)d días en LLT English! 🔥"
+
+#: app/templates/achievements/public_streak.html:67
+msgid "Начни свой стрик и учи английский каждый день!"
+msgstr "¡Empieza tu racha y aprende inglés cada día!"
+
+#: app/templates/auth/public_profile.html:11
+#, python-format
+msgid "%(username)s — уровень %(level)s | LLT English"
+msgstr "%(username)s — nivel %(level)s | LLT English"
+
+#: app/templates/auth/public_profile.html:38
+msgid "Профиль скрыт настройками приватности — его видите только вы."
+msgstr "Este perfil está oculto por tu configuración de privacidad: solo tú puedes verlo."
+
+#: app/templates/auth/public_profile.html:45
+#: app/templates/grammar_lab/index.html:262
+#: app/templates/grammar_lab/topics.html:87
+#, python-format
+msgid "Уровень %(level)s"
+msgstr "Nivel %(level)s"
+
+#: app/templates/auth/public_profile.html:59
+msgid "Стрик"
+msgstr "Racha"
+
+#: app/templates/auth/public_profile.html:63
+msgid "Уроков"
+msgstr "Lecciones"
+
+#: app/templates/auth/public_profile.html:68
+#, python-format
+msgid "Достижения (%(count)d)"
+msgstr "Logros (%(count)d)"
+
+#: app/templates/auth/public_profile.html:79
+msgid "Пока нет достижений"
+msgstr "Aún no hay logros"
+
+#: app/templates/auth/public_profile.html:85
+#, python-format
+msgid "%(username)s — уровень %(level)s, стрик %(num)d день на LLT English"
+msgid_plural "%(username)s — уровень %(level)s, стрик %(num)d дн. на LLT English"
+msgstr[0] "%(username)s — nivel %(level)s, racha de %(num)d día en LLT English"
+msgstr[1] "%(username)s — nivel %(level)s, racha de %(num)d días en LLT English"
+
+#: app/templates/auth/public_profile.html:91
+msgid "Присоединяйся и начни учить английский!"
+msgstr "¡Únete y empieza a aprender inglés!"
+
+#: app/templates/auth/referrals.html:13
+#: app/templates/components/share_buttons.html:76
+msgid "Копировать"
+msgstr "Copiar"
+
+#: app/templates/auth/unsubscribe_confirm.html:4
+msgid "Отписаться от рассылки | LLT English"
+msgstr "Darse de baja de los correos | LLT English"
+
+#: app/templates/auth/unsubscribe_confirm.html:11
+msgid "Отписаться от напоминаний?"
+msgstr "¿Darte de baja de los recordatorios?"
+
+#: app/templates/auth/unsubscribe_confirm.html:13
+#, python-format
+msgid "Вы больше не будете получать email-напоминания на адрес %(email)s."
+msgstr "Ya no recibirás recordatorios por correo en %(email)s."
+
+#: app/templates/auth/unsubscribe_confirm.html:16
+msgid "Транзакционные письма (восстановление пароля, важные уведомления безопасности) продолжат приходить."
+msgstr "Los correos transaccionales (recuperación de contraseña, avisos de seguridad importantes) seguirán llegando."
+
+#: app/templates/auth/unsubscribe_confirm.html:23
+msgid "Да, отписаться"
+msgstr "Sí, darme de baja"
+
+#: app/templates/auth/unsubscribe_done.html:4
+msgid "Вы отписаны | LLT English"
+msgstr "Te has dado de baja | LLT English"
+
+#: app/templates/auth/unsubscribe_done.html:18
+msgid "Вы уже отписаны"
+msgstr "Ya te diste de baja"
+
+#: app/templates/auth/unsubscribe_done.html:20
+msgid "Этот email-адрес уже не получает напоминаний от LLT English."
+msgstr "Esta dirección de correo ya no recibe recordatorios de LLT English."
+
+#: app/templates/auth/unsubscribe_done.html:23
+msgid "Готово"
+msgstr "Listo"
+
+#: app/templates/auth/unsubscribe_done.html:25
+#, python-format
+msgid "Мы больше не будем присылать email-напоминания на %(email)s."
+msgstr "Ya no te enviaremos recordatorios por correo a %(email)s."
+
+#: app/templates/auth/unsubscribe_done.html:25
+msgid "Мы больше не будем присылать email-напоминания."
+msgstr "Ya no te enviaremos recordatorios por correo."
+
+#: app/templates/auth/unsubscribe_done.html:30
+msgid "Хотите вернуть напоминания? Включите их в настройках профиля после входа."
+msgstr "¿Quieres volver a recibir los recordatorios? Actívalos en los ajustes de tu perfil después de iniciar sesión."
+
+#: app/templates/auth/unsubscribe_done.html:34
+msgid "Войти и настроить"
+msgstr "Iniciar sesión y configurar"
+
+#: app/templates/auth/unsubscribe_error.html:4
+msgid "Ошибка отписки | LLT English"
+msgstr "Error al darse de baja | LLT English"
+
+#: app/templates/auth/unsubscribe_error.html:11
+msgid "Не получилось отписаться"
+msgstr "No pudimos darte de baja"
+
+#: app/templates/auth/unsubscribe_error.html:13
+msgid "Откройте ссылку из самого свежего письма или отключите напоминания в настройках профиля."
+msgstr "Abre el enlace del correo más reciente o desactiva los recordatorios en los ajustes de tu perfil."
+
+#: app/templates/auth/unsubscribe_error.html:17
+msgid "Войти и отключить"
+msgstr "Iniciar sesión y desactivar"
+
+#: app/templates/books/details_optimized.html:116
+#: app/templates/grammar_lab/topic_detail.html:470
+msgid "Ваш прогресс"
+msgstr "Tu progreso"
+
+#: app/templates/books/details_optimized.html:147
+#: app/templates/books/words_optimized.html:100
+#: app/templates/books/words_optimized.html:203
+#: app/templates/grammar_lab/topic_detail.html:224
+msgid "Изучено"
+msgstr "Estudiado"
+
+#: app/templates/books/list_optimized.html:65
+#: app/templates/words/public_dictionary.html:75
+#: app/words/forms.py:31
+msgid "Все уровни"
+msgstr "Todos los niveles"
+
+#: app/templates/books/words_optimized.html:138
+#: app/templates/grammar_lab/topic_detail.html:171
+#: app/templates/grammar_lab/topic_detail.html:479
+#: app/templates/words/list_optimized.html:214
+#: app/words/forms.py:20
+msgid "Статус"
+msgstr "Estado"
+
+#: app/templates/books/words_optimized.html:143
+#: app/templates/words/list_optimized.html:218
+#: app/words/detail_service.py:231
+msgid "Аудио"
+msgstr "Audio"
+
+#: app/templates/books/words_optimized.html:156
+#: app/templates/words/_status_badge.html:3
+#: app/words/detail_service.py:311
+msgid "Изучается"
+msgstr "En estudio"
+
+#: app/templates/components/share_buttons.html:22
+msgid "Поделиться в Telegram"
+msgstr "Compartir en Telegram"
+
+#: app/templates/components/share_buttons.html:34
+msgid "Поделиться в WhatsApp"
+msgstr "Compartir en WhatsApp"
+
+#: app/templates/components/share_buttons.html:46
+msgid "Поделиться в X/Twitter"
+msgstr "Compartir en X/Twitter"
+
+#: app/templates/components/share_buttons.html:58
+msgid "Поделиться в LinkedIn"
+msgstr "Compartir en LinkedIn"
+
+#: app/templates/curriculum/module_lessons.html:283
+#: app/templates/words/details_optimized.html:90
+#: app/templates/words/list_optimized.html:264
+#: app/templates/words/list_optimized.html:345
+#: app/words/detail_service.py:390
+msgid "Повторить"
+msgstr "Repasar"
+
+#: app/templates/curriculum/lessons/collocation_matching.html:41
+#: app/templates/grammar_lab/_components.html:9
+msgid "Фраза"
+msgstr "Frase"
+
+#: app/templates/curriculum/lessons/grammar.html:31
+#: app/templates/grammar_lab/topic_detail.html:217
+msgid "Теория"
+msgstr "Teoría"
+
+#: app/templates/curriculum/lessons/grammar.html:488
+#: app/templates/curriculum/lessons/listening_immersion.html:416
+#: app/templates/curriculum/lessons/translation.html:493
+#: app/templates/grammar_lab/_components.html:15
+msgid "Правильно"
+msgstr "Correcto"
+
+#: app/templates/curriculum/lessons/matching.html:91
+#: app/templates/grammar_lab/index.html:266
+msgid "Средний"
+msgstr "Intermedio"
+
+#: app/templates/grammar_lab/_components.html:8
+msgid "Артикль"
+msgstr "Artículo"
+
+#: app/templates/grammar_lab/_components.html:8
+msgid "Местоимение"
+msgstr "Pronombre"
+
+#: app/templates/grammar_lab/_components.html:8
+msgid "Подлежащее"
+msgstr "Sujeto"
+
+#: app/templates/grammar_lab/_components.html:8
+msgid "Лицо"
+msgstr "Persona"
+
+#: app/templates/grammar_lab/_components.html:9
+msgid "Глагол"
+msgstr "Verbo"
+
+#: app/templates/grammar_lab/_components.html:9
+msgid "Форма"
+msgstr "Forma"
+
+#: app/templates/grammar_lab/_components.html:9
+msgid "Правило"
+msgstr "Regla"
+
+#: app/templates/grammar_lab/_components.html:11
+msgid "Перевод примера"
+msgstr "Traducción del ejemplo"
+
+#: app/templates/grammar_lab/_components.html:11
+msgid "Примечание"
+msgstr "Nota"
+
+#: app/templates/grammar_lab/_components.html:12
+msgid "Случай"
+msgstr "Caso"
+
+#: app/templates/grammar_lab/_components.html:12
+msgid "Использование"
+msgstr "Uso"
+
+#: app/templates/grammar_lab/_components.html:12
+msgid "Значение"
+msgstr "Significado"
+
+#: app/templates/grammar_lab/_components.html:12
+msgid "Структура"
+msgstr "Estructura"
+
+#: app/templates/grammar_lab/_components.html:13
+msgid "Утверждение"
+msgstr "Afirmación"
+
+#: app/templates/grammar_lab/_components.html:14
+msgid "Отрицание"
+msgstr "Negación"
+
+#: app/templates/grammar_lab/_components.html:15
+msgid "Пояснение"
+msgstr "Explicación"
+
+#: app/templates/grammar_lab/_components.html:15
+msgid "Слова-маркеры"
+msgstr "Palabras clave"
+
+#: app/templates/grammar_lab/_components.html:16
+msgid "Предлог"
+msgstr "Preposición"
+
+#: app/templates/grammar_lab/_components.html:16
+msgid "Союз"
+msgstr "Conjunción"
+
+#: app/templates/grammar_lab/_components.html:17
+msgid "Единственное число"
+msgstr "Singular"
+
+#: app/templates/grammar_lab/_components.html:17
+msgid "Множественное число"
+msgstr "Plural"
+
+#: app/templates/grammar_lab/_components.html:17
+msgid "Различие"
+msgstr "Diferencia"
+
+#: app/templates/grammar_lab/index.html:4
+#: app/templates/grammar_lab/index.html:9
+msgid "Грамматика английского языка A1–C1 | LLT English"
+msgstr "Gramática del inglés A1–C1 | LLT English"
+
+#: app/templates/grammar_lab/index.html:6
+msgid "Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1. Бесплатная теория + упражнения для практики."
+msgstr "Una guía completa de gramática inglesa: reglas, tablas y ejemplos. Niveles A1–C1. Teoría gratuita y ejercicios de práctica."
+
+#: app/templates/grammar_lab/index.html:10
+#: app/templates/grammar_lab/index.html:24
+msgid "Полный справочник грамматики английского языка: правила, таблицы, примеры. Уровни A1–C1."
+msgstr "Una guía completa de gramática inglesa: reglas, tablas y ejemplos. Niveles A1–C1."
+
+#: app/templates/grammar_lab/index.html:23
+msgid "Грамматика английского языка"
+msgstr "Gramática del inglés"
+
+#: app/templates/grammar_lab/index.html:60
+msgid "Изучайте грамматику английского языка"
+msgstr "Aprende gramática inglesa"
+
+#: app/templates/grammar_lab/index.html:87
+msgid "тем освоено"
+msgstr "temas dominados"
+
+#: app/templates/grammar_lab/index.html:112
+msgid "освоено"
+msgstr "dominado"
+
+#: app/templates/grammar_lab/index.html:119
+msgid "Начните первую тему, чтобы увидеть прогресс"
+msgstr "Empieza el primer tema para ver tu progreso"
+
+#: app/templates/grammar_lab/index.html:120
+msgid "Начать первую тему →"
+msgstr "Empezar el primer tema →"
+
+#: app/templates/grammar_lab/index.html:130
+msgid "Грамматика английского языка A1–C1"
+msgstr "Gramática del inglés A1–C1"
+
+#: app/templates/grammar_lab/index.html:131
+msgid "Правила, таблицы и примеры по уровням CEFR — бесплатная теория и упражнения для практики"
+msgstr "Reglas, tablas y ejemplos por niveles del MCER: teoría gratuita y ejercicios de práctica"
+
+#: app/templates/grammar_lab/index.html:148
+msgid "Следующая тема"
+msgstr "Siguiente tema"
+
+#: app/templates/grammar_lab/index.html:157
+msgid "Перейти"
+msgstr "Ir"
+
+#: app/templates/grammar_lab/index.html:170
+msgid "Рекомендации"
+msgstr "Recomendaciones"
+
+#: app/templates/grammar_lab/index.html:221
+msgid "Смотреть все темы"
+msgstr "Ver todos los temas"
+
+#: app/templates/grammar_lab/index.html:230
+#: app/templates/words/public_dictionary.html:140
+msgid "Уровни"
+msgstr "Niveles"
+
+#: app/templates/grammar_lab/index.html:231
+msgid "Выберите уровень для изучения"
+msgstr "Elige un nivel para estudiar"
+
+#: app/templates/grammar_lab/index.html:264
+msgid "Базовый"
+msgstr "Básico"
+
+#: app/templates/grammar_lab/index.html:265
+msgid "Элементарный"
+msgstr "Elemental"
+
+#: app/templates/grammar_lab/index.html:267
+msgid "Выше среднего"
+msgstr "Intermedio alto"
+
+#: app/templates/grammar_lab/index.html:268
+msgid "Продвинутый"
+msgstr "Avanzado"
+
+#: app/templates/grammar_lab/index.html:279
+#: app/templates/grammar_lab/topics.html:92
+#, python-format
+msgid "%(num)d тема"
+msgid_plural "%(num)d тем"
+msgstr[0] "%(num)d tema"
+msgstr[1] "%(num)d temas"
+
+#: app/templates/grammar_lab/index.html:286
+#, python-format
+msgid "%(count)s упр."
+msgstr "%(count)s ejerc."
+
+#: app/templates/grammar_lab/index.html:303
+#, python-format
+msgid "%(done)s/%(total)s тем освоено"
+msgstr "%(done)s/%(total)s temas dominados"
+
+#: app/templates/grammar_lab/index.html:324
+msgid "Начните с основ!"
+msgstr "¡Empieza por lo básico!"
+
+#: app/templates/grammar_lab/index.html:325
+msgid "Грамматические темы пока не добавлены. Скоро здесь появятся уровни для изучения."
+msgstr "Todavía no se han añadido temas de gramática. Pronto aparecerán aquí los niveles para estudiar."
+
+#: app/templates/grammar_lab/index.html:326
+msgid "Посмотреть все темы"
+msgstr "Ver todos los temas"
+
+#: app/templates/grammar_lab/index.html:343
+msgid "Отслеживайте прогресс и практикуйтесь"
+msgstr "Sigue tu progreso y practica"
+
+#: app/templates/grammar_lab/index.html:344
+msgid "Зарегистрируйтесь, чтобы сохранять результаты, получить доступ к упражнениям и интервальному повторению"
+msgstr "Regístrate para guardar tus resultados y acceder a los ejercicios y a la repetición espaciada"
+
+#: app/templates/grammar_lab/index.html:366
+#: app/templates/grammar_lab/index.html:383
+msgid "Практика SRS"
+msgstr "Práctica SRS"
+
+#: app/templates/grammar_lab/index.html:384
+msgid "Требуется регистрация"
+msgstr "Se requiere registro"
+
+#: app/templates/grammar_lab/index.html:403
+msgid "Полный каталог грамматики"
+msgstr "El catálogo completo de gramática"
+
+#: app/templates/grammar_lab/index.html:421
+msgid "Прогресс и достижения"
+msgstr "Progreso y logros"
+
+#: app/templates/grammar_lab/topic_detail.html:9
+#, python-format
+msgid "%(name)s — правила, примеры, упражнения | Грамматика английского %(level)s"
+msgstr "%(name)s — reglas, ejemplos, ejercicios | Gramática del inglés %(level)s"
+
+#: app/templates/grammar_lab/topic_detail.html:12
+#, python-format
+msgid "%(name)s — правила, примеры, упражнения | %(level)s"
+msgstr "%(name)s — reglas, ejemplos, ejercicios | %(level)s"
+
+#: app/templates/grammar_lab/topic_detail.html:64
+#, python-format
+msgid "Как правильно: «%(wrong)s»?"
+msgstr "¿Cuál es la forma correcta de «%(wrong)s»?"
+
+#: app/templates/grammar_lab/topic_detail.html:67
+#, python-format
+msgid "Правильно: «%(correct)s». %(explanation)s"
+msgstr "Correcto: «%(correct)s». %(explanation)s"
+
+#: app/templates/grammar_lab/topic_detail.html:108
+msgid "Предыдущая"
+msgstr "Anterior"
+
+#: app/templates/grammar_lab/topic_detail.html:118
+msgid "Следующая"
+msgstr "Siguiente"
+
+#: app/templates/grammar_lab/topic_detail.html:132
+#, python-format
+msgid "Пример в книге «%(title)s»"
+msgstr "Ejemplo en el libro «%(title)s»"
+
+#: app/templates/grammar_lab/topic_detail.html:148
+#: app/templates/grammar_lab/topic_detail.html:551
+#: app/templates/grammar_lab/topics.html:178
+#, python-format
+msgid "%(count)s мин"
+msgstr "%(count)s min"
+
+#: app/templates/grammar_lab/topic_detail.html:153
+#, python-format
+msgid "Сложность %(level)s/5"
+msgstr "Dificultad %(level)s/5"
+
+#: app/templates/grammar_lab/topic_detail.html:165
+#: app/templates/grammar_lab/topic_detail.html:170
+#: app/templates/grammar_lab/topic_detail.html:480
+#: app/templates/grammar_lab/topics.html:167
+msgid "Новая"
+msgstr "Nuevo"
+
+#: app/templates/grammar_lab/topic_detail.html:165
+#: app/templates/grammar_lab/topics.html:163
+msgid "Практикуется"
+msgstr "En práctica"
+
+#: app/templates/grammar_lab/topic_detail.html:167
+#: app/templates/grammar_lab/topic_detail.html:482
+#: app/templates/grammar_lab/topics.html:147
+msgid "Прогресс темы"
+msgstr "Progreso del tema"
+
+#: app/templates/grammar_lab/topic_detail.html:179
+#: app/templates/grammar_lab/topic_detail.html:492
+#: app/templates/study/stats.html:12
+#: app/templates/words/list_optimized.html:51
+msgid "Всего"
+msgstr "Total"
+
+#: app/templates/grammar_lab/topic_detail.html:232
+msgid "К упражнениям"
+msgstr "A los ejercicios"
+
+#: app/templates/grammar_lab/topic_detail.html:257
+msgid "Таблица правил"
+msgstr "Tabla de reglas"
+
+#: app/templates/grammar_lab/topic_detail.html:311
+msgid "Важно"
+msgstr "Importante"
+
+#: app/templates/grammar_lab/topic_detail.html:329
+msgid "Типичные ошибки"
+msgstr "Errores típicos"
+
+#: app/templates/grammar_lab/topic_detail.html:355
+#: app/templates/grammar_lab/topic_detail.html:360
+msgid "Сводная таблица"
+msgstr "Tabla resumen"
+
+#: app/templates/grammar_lab/topic_detail.html:393
+msgid "Теоретический материал скоро будет добавлен."
+msgstr "Pronto añadiremos el material teórico."
+
+#: app/templates/grammar_lab/topic_detail.html:403
+msgid "Теория изучена (+20 XP)"
+msgstr "Teoría estudiada (+20 XP)"
+
+#: app/templates/grammar_lab/topic_detail.html:422
+#, python-format
+msgid "%(num)d упражнение"
+msgid_plural "%(num)d упражнений"
+msgstr[0] "%(num)d ejercicio"
+msgstr[1] "%(num)d ejercicios"
+
+#: app/templates/grammar_lab/topic_detail.html:435
+msgid "Готовы к практике?"
+msgstr "¿Listo para practicar?"
+
+#: app/templates/grammar_lab/topic_detail.html:436
+msgid "За одно занятие можно пройти до 12 упражнений по этой теме."
+msgstr "En una sesión puedes hacer hasta 12 ejercicios de este tema."
+
+#: app/templates/grammar_lab/topic_detail.html:437
+msgid "Система подберёт задания на основе вашего прогресса"
+msgstr "El sistema elegirá las tareas según tu progreso"
+
+#: app/templates/grammar_lab/topic_detail.html:442
+msgid "Начать практику"
+msgstr "Empezar a practicar"
+
+#: app/templates/grammar_lab/topic_detail.html:445
+msgid "После входа откроются упражнения по этой теме."
+msgstr "Los ejercicios de este tema se abren al iniciar sesión."
+
+#: app/templates/grammar_lab/topic_detail.html:447
+msgid "Создать аккаунт"
+msgstr "Crear una cuenta"
+
+#: app/templates/grammar_lab/topic_detail.html:453
+msgid "Упражнения скоро будут добавлены."
+msgstr "Pronto añadiremos los ejercicios."
+
+#: app/templates/grammar_lab/topic_detail.html:502
+#: app/templates/study/stats.html:36
+#: app/templates/study/stats.html:162
+#: app/templates/words/details_optimized.html:176
+#: app/templates/words/details_optimized.html:209
+msgid "Точность"
+msgstr "Precisión"
+
+#: app/templates/grammar_lab/topic_detail.html:508
+#: app/templates/words/details_optimized.html:95
+#: app/templates/words/details_optimized.html:172
+msgid "Следующее повторение"
+msgstr "Próximo repaso"
+
+#: app/templates/grammar_lab/topic_detail.html:525
+msgid "О теме"
+msgstr "Sobre el tema"
+
+#: app/templates/grammar_lab/topic_detail.html:550
+msgid "Время изучения"
+msgstr "Tiempo de estudio"
+
+#: app/templates/grammar_lab/topic_detail.html:565
+msgid "Сложность"
+msgstr "Dificultad"
+
+#: app/templates/grammar_lab/topic_detail.html:578
+msgid "Упражнений"
+msgstr "Ejercicios"
+
+#: app/templates/grammar_lab/topic_detail.html:591
+#, python-format
+msgid "Похожие темы уровня %(level)s"
+msgstr "Temas parecidos del nivel %(level)s"
+
+#: app/templates/grammar_lab/topic_detail.html:606
+#, python-format
+msgid "Словарь уровня %(level)s"
+msgstr "Vocabulario del nivel %(level)s"
+
+#: app/templates/grammar_lab/topic_detail.html:620
+#: app/templates/words/public_word.html:250
+#, python-format
+msgid "Курс %(level)s"
+msgstr "Curso %(level)s"
+
+#: app/templates/grammar_lab/topic_detail.html:623
+#, python-format
+msgid "Все темы %(level)s"
+msgstr "Todos los temas %(level)s"
+
+#: app/templates/grammar_lab/topic_detail.html:635
+msgid "Изучено!"
+msgstr "¡Estudiado!"
+
+#: app/templates/grammar_lab/topic_detail.html:636
+msgid "Не удалось отметить теорию изученной. Попробуйте ещё раз."
+msgstr "No se pudo marcar la teoría como estudiada. Inténtalo de nuevo."
+
+#: app/templates/grammar_lab/topics.html:4
+#, python-format
+msgid "Темы грамматики — %(level)s | LLT English"
+msgstr "Temas de gramática — %(level)s | LLT English"
+
+#: app/templates/grammar_lab/topics.html:4
+msgid "Темы грамматики | LLT English"
+msgstr "Temas de gramática | LLT English"
+
+#: app/templates/grammar_lab/topics.html:6
+#, python-format
+msgid "Грамматика английского языка уровня %(level)s: правила, таблицы, примеры. Бесплатная теория + упражнения."
+msgstr "Gramática inglesa del nivel %(level)s: reglas, tablas y ejemplos. Teoría gratuita y ejercicios."
+
+#: app/templates/grammar_lab/topics.html:6
+msgid "Грамматика английского языка: правила, таблицы, примеры. Бесплатная теория + упражнения."
+msgstr "Gramática inglesa: reglas, tablas y ejemplos. Teoría gratuita y ejercicios."
+
+#: app/templates/grammar_lab/topics.html:9
+#, python-format
+msgid "Грамматика английского языка %(level)s — темы и правила | LLT English"
+msgstr "Gramática inglesa %(level)s: temas y reglas | LLT English"
+
+#: app/templates/grammar_lab/topics.html:9
+msgid "Темы грамматики английского языка | LLT English"
+msgstr "Temas de gramática inglesa | LLT English"
+
+#: app/templates/grammar_lab/topics.html:10
+#, python-format
+msgid "Грамматика английского языка уровня %(level)s: правила, таблицы, примеры и упражнения для практики."
+msgstr "Gramática inglesa del nivel %(level)s: reglas, tablas, ejemplos y ejercicios de práctica."
+
+#: app/templates/grammar_lab/topics.html:10
+msgid "Грамматика английского языка: правила, таблицы, примеры и упражнения для практики."
+msgstr "Gramática inglesa: reglas, tablas, ejemplos y ejercicios de práctica."
+
+#: app/templates/grammar_lab/topics.html:23
+#, python-format
+msgid "Темы грамматики английского языка — %(level)s"
+msgstr "Temas de gramática inglesa — %(level)s"
+
+#: app/templates/grammar_lab/topics.html:23
+msgid "Темы грамматики английского языка"
+msgstr "Temas de gramática inglesa"
+
+#: app/templates/grammar_lab/topics.html:61
+#: app/templates/words/public_contrast.html:49
+#: app/templates/words/public_word.html:52
+msgid "Навигационная цепочка"
+msgstr "Ruta de navegación"
+
+#: app/templates/grammar_lab/topics.html:128
+#, python-format
+msgid "Темы грамматики уровня %(level)s"
+msgstr "Temas de gramática del nivel %(level)s"
+
+#: app/templates/grammar_lab/topics.html:128
+msgid "Темы грамматики"
+msgstr "Temas de gramática"
+
+#: app/templates/grammar_lab/topics.html:200
+#, python-format
+msgid "Нет тем для уровня %(level)s"
+msgstr "No hay temas para el nivel %(level)s"
+
+#: app/templates/grammar_lab/topics.html:202
+msgid "Темы грамматики пока не добавлены"
+msgstr "Todavía no se han añadido temas de gramática"
+
+#: app/templates/grammar_lab/topics.html:206
+msgid "Попробуйте другой уровень:"
+msgstr "Prueba con otro nivel:"
+
+#: app/templates/grammar_lab/topics.html:218
+msgid "Скоро здесь появятся грамматические темы для изучения."
+msgstr "Pronto aparecerán aquí temas de gramática para estudiar."
+
+#: app/templates/legal/mobile_support.html:15
+#, python-format
+msgid "По вопросам о приложении напишите в %(link1)sTelegram-бот @llt_englishbot%(link_end)s. Укажите версию приложения (Аккаунт → О приложении), модель iPhone, версию iOS и действия, после которых возникла проблема. Не отправляйте пароль, коды подтверждения или текст личных книг."
+msgstr "Si tienes preguntas sobre la aplicación, escribe al %(link1)sbot de Telegram @llt_englishbot%(link_end)s. Indica la versión de la aplicación (Cuenta → Acerca de la aplicación), el modelo de iPhone, la versión de iOS y los pasos que llevaron al problema. No envíes contraseñas, códigos de verificación ni el texto de tus libros personales."
+
+#: app/templates/legal/mobile_support.html:17
+msgid "Сайт и приложение используют один аккаунт. Если забыли пароль, выберите «Забыли пароль?» на экране входа. Для синхронизации прогресса и слов требуется интернет. Ранее загруженные материалы доступны на устройстве; доступность отдельных упражнений без сети может отличаться."
+msgstr "El sitio web y la aplicación usan una sola cuenta. Si olvidaste tu contraseña, elige «¿Olvidaste tu contraseña?» en la pantalla de inicio de sesión. Para sincronizar el progreso y las palabras se necesita internet. Los materiales que ya descargaste están disponibles en el dispositivo; la disponibilidad de algunos ejercicios sin conexión puede variar."
+
+#: app/templates/legal/mobile_support.html:19
+msgid "Для локального перевода загрузите модель OPUS в настройках читалки. Первая загрузка требует интернета и свободного места. При доступной сети приложение использует также словарь LLT. Перевод зависит от контекста и может содержать ошибки."
+msgstr "Para traducir de forma local, descarga el modelo OPUS en los ajustes del lector. La primera descarga requiere internet y espacio libre. Cuando hay red, la aplicación también usa el diccionario de LLT. La traducción depende del contexto y puede contener errores."
+
+#: app/templates/legal/mobile_support.html:21
+msgid "Разрешениями можно управлять в настройках iOS → Приложения → LLT English. Микрофон используется в упражнениях на произношение. Отказ от уведомлений или микрофона не мешает пользоваться остальными разделами."
+msgstr "Puedes gestionar los permisos en Ajustes de iOS → Apps → LLT English. El micrófono se usa en los ejercicios de pronunciación. Rechazar las notificaciones o el micrófono no impide usar el resto de las secciones."
+
+#: app/templates/legal/mobile_support.html:23
+msgid "В приложении откройте Аккаунт → Удаление аккаунта, подтвердите намерение кодом на почту, связанную с аккаунтом (для старых аккаунтов без почты — паролем), и отправьте заявку. Писать в поддержку для этого не требуется."
+msgstr "En la aplicación, abre Cuenta → Eliminar cuenta, confirma tu intención con el código enviado al correo vinculado a la cuenta (en las cuentas antiguas sin correo, con la contraseña) y envía la solicitud. No hace falta escribir a soporte para ello."
+
+#: app/templates/legal/mobile_support.html:24
+msgid "Каждую заявку обрабатывает администратор вручную. Удаление выполняется с 7-го по 14-й день после подачи заявки. До фактического удаления её можно отменить в том же разделе. Пока заявка активна, обучение приостановлено на сайте и в приложении; вход, управление удалением и поддержка доступны. После отмены заявки доступ к занятиям восстанавливается сразу."
+msgstr "Cada solicitud la procesa un administrador manualmente. La eliminación se realiza entre el 7.º y el 14.º día después de enviar la solicitud. Hasta que se lleve a cabo, puedes cancelarla en la misma sección. Mientras la solicitud está activa, el aprendizaje queda en pausa en el sitio web y en la aplicación; siguen disponibles el inicio de sesión, la gestión de la eliminación y el soporte. Al cancelar la solicitud, el acceso a las lecciones se restablece de inmediato."
+
+#: app/templates/legal/mobile_support.html:26
+#, python-format
+msgid "Для защиты от удаления посторонним администратор может один раз запросить повторное подтверждение с указанием причины. Она появится в приложении и в уведомлении; при наличии почты также придёт письмо. Подтвердите намерение новым кодом или отмените заявку в приложении либо на %(link2)sстранице удаления аккаунта%(link_end)s. До ответа владельца удаление заблокировано; исходные сроки заявки не сбрасываются."
+msgstr "Para evitar que otra persona elimine la cuenta, un administrador puede solicitar una sola vez una nueva confirmación indicando el motivo. Aparecerá en la aplicación y en la notificación; si hay correo, también se enviará un mensaje. Confirma tu intención con un código nuevo o cancela la solicitud en la aplicación o en la %(link2)spágina de eliminación de la cuenta%(link_end)s. Hasta que responda el titular, la eliminación queda bloqueada; los plazos originales de la solicitud no se reinician."
+
+#: app/templates/legal/mobile_support.html:27
+msgid "После обработки удаляются общий аккаунт сайта и приложения, личный прогресс, сохранённые слова и связанные персональные данные. На связанную почту отправляется подтверждение. Личные копии данных на этом iPhone очищаются, когда приложение получает подтверждение сервера. Файлы, которые вы сами сохранили вне приложения, например в «Файлах», остаются под вашим управлением."
+msgstr "Tras el procesamiento se eliminan la cuenta común del sitio web y de la aplicación, el progreso personal, las palabras guardadas y los datos personales relacionados. Se envía una confirmación al correo vinculado. Las copias personales de los datos en este iPhone se borran cuando la aplicación recibe la confirmación del servidor. Los archivos que guardaste tú mismo fuera de la aplicación, por ejemplo en «Archivos», siguen bajo tu control."
+
+#: app/templates/legal/mobile_support.html:29
+#, python-format
+msgid "Подробности обработки данных: %(link3)sполитика конфиденциальности%(link_end)s."
+msgstr "Detalles sobre el tratamiento de los datos: %(link3)spolítica de privacidad%(link_end)s."
+
+#: app/templates/legal/privacy.html:14
+msgid "Дата последнего обновления: 23 ноября 2026 г."
+msgstr "Última actualización: 23 de noviembre de 2026"
+
+#: app/templates/legal/privacy.html:17
+#, python-format
+msgid "Юридическую силу имеет русская версия этой политики. При любых расхождениях между переводом и русским текстом применяется русский текст. %(ru_link)sОткрыть русскую версию%(link_end)s."
+msgstr "La versión en ruso de esta política es la que tiene validez jurídica. Si existe cualquier discrepancia entre la traducción y el texto en ruso, prevalece el texto en ruso. %(ru_link)sAbrir la versión en ruso%(link_end)s."
+
+#: app/templates/legal/privacy.html:21
+#, python-format
+msgid "Политика описывает обработку данных на сайте и в приложении LLT English. Сайт и приложение используют общий аккаунт. По вопросам обработки данных свяжитесь с LLT English через %(link1)s@llt_englishbot%(link_end)s."
+msgstr "Esta política describe el tratamiento de los datos en el sitio web y en la aplicación LLT English. El sitio y la aplicación comparten una misma cuenta. Para cualquier consulta sobre el tratamiento de datos, contacta con LLT English a través de %(link1)s@llt_englishbot%(link_end)s."
+
+#: app/templates/legal/privacy.html:23
+msgid "Мы обрабатываем имя пользователя, адрес электронной почты, идентификатор аккаунта и хеш пароля. При входе через Apple или Google получаем идентификатор выбранного провайдера и предоставленные им данные, например адрес почты. Пароль от Apple или Google мы не получаем."
+msgstr "Tratamos el nombre de usuario, la dirección de correo electrónico, el identificador de la cuenta y el hash de la contraseña. Al iniciar sesión con Apple o Google, recibimos el identificador del proveedor elegido y los datos que este proporciona, por ejemplo, la dirección de correo. No recibimos tu contraseña de Apple ni de Google."
+
+#: app/templates/legal/privacy.html:24
+msgid "Для работы обучения сохраняются уровень языка, настройки, прогресс и результаты упражнений, ответы, активность, сохранённые слова и контексты, сведения о чтении. Если вы сохраняете слово из книги, название книги и выбранный контекст могут синхронизироваться со словарём вашего аккаунта. Обращения в поддержку и приложенные скриншоты обрабатываются для ответа на них."
+msgstr "Para que el aprendizaje funcione se guardan el nivel de idioma, los ajustes, el progreso y los resultados de los ejercicios, las respuestas, la actividad, las palabras y contextos guardados y los datos de lectura. Si guardas una palabra de un libro, el título del libro y el contexto elegido pueden sincronizarse con el diccionario de tu cuenta. Las consultas a soporte y las capturas de pantalla adjuntas se tratan para poder responderlas."
+
+#: app/templates/legal/privacy.html:25
+msgid "Семейная связь подключается по приглашению после подтверждения в аккаунте ребёнка. Родитель получает сводку занятий и возможность открыть учебный профиль ребёнка на общем iPhone: заниматься, пользоваться его учебными материалами и словарём, сохранять результаты в его аккаунт. Через семейный вход недоступны управление паролем, почтой и удалением аккаунта. Любая из сторон может отключить связь в разделе «Моя семья»; после этого сервер прекращает семейный доступ. Сами аккаунты и их прогресс сохраняются."
+msgstr "El vínculo familiar se establece por invitación, tras la confirmación en la cuenta del niño. El padre o la madre recibe un resumen de las sesiones y puede abrir el perfil de aprendizaje del niño en un iPhone compartido: estudiar, usar sus materiales y su diccionario y guardar los resultados en su cuenta. A través del acceso familiar no se puede gestionar la contraseña, el correo ni la eliminación de la cuenta. Cualquiera de las partes puede desvincularse en la sección «Mi familia»; a partir de ese momento, el servidor pone fin al acceso familiar. Las cuentas y su progreso se conservan."
+
+#: app/templates/legal/privacy.html:27
+msgid "LLT English — сайт и приложение для изучения английского языка. Мы используем Google для двух отдельных функций: добровольного входа в учебный аккаунт и подключения Google Search Console администратором сайта. Разрешения запрашиваются при запуске соответствующей функции, а не для всех пользователей сразу."
+msgstr "LLT English es un sitio web y una aplicación para aprender inglés. Usamos Google para dos funciones independientes: el inicio de sesión voluntario en una cuenta de aprendizaje y la conexión de Google Search Console por parte del administrador del sitio. Los permisos se solicitan al iniciar la función correspondiente, no a todos los usuarios a la vez."
+
+#: app/templates/legal/privacy.html:32
+#, python-format
+msgid "При выбранном вами входе приложение запрашивает разрешения %(code2)s, %(code3)s и %(code4)s. Google может предоставить идентификатор Google-аккаунта, адрес электронной почты, статус его подтверждения и базовые сведения профиля, например имя и фотографию. Для создания или поиска учебного аккаунта и последующего входа LLT English сохраняет идентификатор провайдера Google и подтверждённый адрес почты. Имя и фотография Google-профиля в текущем процессе входа не сохраняются; имя пользователя вы выбираете в LLT English. Пароль Google нам недоступен."
+msgstr "Si eliges iniciar sesión con Google, la aplicación solicita los permisos %(code2)s, %(code3)s y %(code4)s. Google puede proporcionar el identificador de la cuenta de Google, la dirección de correo electrónico, su estado de verificación y datos básicos del perfil, como el nombre y la foto. Para crear o localizar una cuenta de aprendizaje y para iniciar sesión después, LLT English guarda el identificador del proveedor Google y el correo verificado. El nombre y la foto del perfil de Google no se guardan en el proceso de inicio de sesión actual; el nombre de usuario lo eliges tú en LLT English. No tenemos acceso a tu contraseña de Google."
+
+#: app/templates/legal/privacy.html:33
+msgid "Полученный от Google токен идентификации проверяется сервером для подтверждения входа. Токены доступа и обновления Google для этого способа входа не сохраняются в базе данных. Данные, связывающие Google с учебным аккаунтом, хранятся до удаления аккаунта по процедуре из раздела 9. Отзыв разрешения в Google прекращает доступ через Google, но сам по себе не удаляет учебный аккаунт и его прогресс."
+msgstr "El token de identidad recibido de Google lo verifica el servidor para confirmar el inicio de sesión. Los tokens de acceso y de actualización de Google no se guardan en la base de datos con este método de inicio de sesión. Los datos que vinculan Google con la cuenta de aprendizaje se conservan hasta que se elimine la cuenta según el procedimiento de la sección 9. Revocar el permiso en Google pone fin al acceso mediante Google, pero por sí solo no elimina la cuenta de aprendizaje ni su progreso."
+
+#: app/templates/legal/privacy.html:36
+#, python-format
+msgid "Администратор может отдельно разрешить доступ %(code5)s. Мы получаем список доступных ему ресурсов Search Console и статистику выбранного сайта: поисковые запросы, клики, показы, CTR, среднюю позицию и показатели по дням. Эти данные показываются в закрытом разделе SEO, чтобы администратор оценивал видимость сайта и улучшал его учебные страницы. Эта функция не запрашивает доступ к Gmail, Google Drive, контактам или календарю и не изменяет данные Search Console. Учащимся не требуется предоставлять это разрешение."
+msgstr "El administrador puede conceder por separado el acceso %(code5)s. Recibimos la lista de recursos de Search Console a los que tiene acceso y las estadísticas del sitio seleccionado: consultas de búsqueda, clics, impresiones, CTR, posición media y cifras diarias. Estos datos se muestran en la sección privada de SEO para que el administrador evalúe la visibilidad del sitio y mejore sus páginas de aprendizaje. Esta función no solicita acceso a Gmail, Google Drive, contactos ni calendario, y no modifica los datos de Search Console. Los estudiantes no necesitan conceder este permiso."
+
+#: app/templates/legal/privacy.html:37
+msgid "Для обновления статистики сервер хранит зашифрованный токен обновления Google и адрес выбранного ресурса. Токен хранится до отключения интеграции либо до обнаружения, что Google его отклонил. Отчёты и список ресурсов временно кэшируются в оперативной памяти до очистки кэша или перезапуска серверного процесса; в базе данных история отчётов Search Console не сохраняется. При отключении в разделе SEO сохранённый токен и адрес ресурса удаляются, а локальный кэш интеграции очищается. Независимо от этого разрешение можно отозвать в Google-аккаунте."
+msgstr "Para actualizar las estadísticas, el servidor guarda un token de actualización de Google cifrado y la dirección del recurso seleccionado. El token se conserva hasta que se desconecte la integración o hasta que se detecte que Google lo ha rechazado. Los informes y la lista de recursos se almacenan temporalmente en caché en la memoria hasta que se vacíe la caché o se reinicie el proceso del servidor; el historial de informes de Search Console no se guarda en la base de datos. Al desconectar la integración en la sección SEO, se eliminan el token guardado y la dirección del recurso, y se vacía la caché local de la integración. Con independencia de esto, el permiso puede revocarse en la cuenta de Google."
+
+#: app/templates/legal/privacy.html:40
+#, python-format
+msgid "Обмен с Google происходит по HTTPS. Доступ к сохранённым данным ограничен уполномоченными администраторами и поставщиками серверной инфраструктуры в объёме, необходимом для работы, поддержки и защиты этих функций. Google обрабатывает запросы авторизации и API согласно %(link6)sсвоей политике конфиденциальности%(link_end)s. Передача другим лицам возможна только с вашим согласием, когда этого требует закон или когда это необходимо для защиты безопасности сервиса и пользователей."
+msgstr "La comunicación con Google se realiza por HTTPS. El acceso a los datos guardados está limitado a los administradores autorizados y a los proveedores de infraestructura de servidores, en la medida necesaria para el funcionamiento, el soporte y la protección de estas funciones. Google procesa las solicitudes de autorización y de API conforme a %(link6)ssu política de privacidad%(link_end)s. Los datos solo pueden transmitirse a terceros con tu consentimiento, cuando lo exija la ley o cuando sea necesario para proteger la seguridad del servicio y de los usuarios."
+
+#: app/templates/legal/privacy.html:41
+msgid "Мы не продаём данные Google, не передаём их рекламным сетям или брокерам данных и не используем для персонализированной рекламы. Данные Google не используются для обучения или улучшения общих моделей искусственного интеллекта. Приложение предназначено для обучения английскому языку и не использует Google API для создания интимных изображений без согласия изображённых людей (AI NCII)."
+msgstr "No vendemos los datos de Google, no los transmitimos a redes publicitarias ni a intermediarios de datos y no los usamos para publicidad personalizada. Los datos de Google no se usan para entrenar ni mejorar modelos de inteligencia artificial de uso general. La aplicación está destinada al aprendizaje del inglés y no utiliza las API de Google para crear imágenes íntimas de personas sin su consentimiento (AI NCII)."
+
+#: app/templates/legal/privacy.html:45
+#, python-format
+msgid "Вы можете просмотреть и отозвать доступ LLT English на странице %(link7)sподключений Google-аккаунта%(link_end)s. Чтобы удалить сохранённые данные, используйте удаление учебного аккаунта из раздела 9 или отключение Search Console в разделе SEO. По вопросам доступа, исправления и удаления данных Google обратитесь через %(link8)sподдержку LLT English%(link_end)s."
+msgstr "Puedes revisar y revocar el acceso de LLT English en la %(link7)spágina de conexiones de la cuenta de Google%(link_end)s. Para eliminar los datos guardados, utiliza la eliminación de la cuenta de aprendizaje descrita en la sección 9 o la desconexión de Search Console en la sección SEO. Para consultas sobre el acceso, la corrección y la eliminación de datos de Google, ponte en contacto con el %(link8)ssoporte de LLT English%(link_end)s."
+
+#: app/templates/legal/privacy.html:47
+msgid "Личная книга, импортированная из «Файлов», хранится в приложении на устройстве. Её полный текст не отправляется на сервер для перевода. Модель OPUS выполняет перевод локально после загрузки. Для поиска по серверному словарю приложение может отправить выбранное слово, выражение и предложение с контекстом. Сохранённые вами слова и контексты могут храниться на сервере. В текущем приложении нет облачного сервиса генеративного ИИ для перевода."
+msgstr "Un libro personal importado desde «Archivos» se guarda en la aplicación, en el dispositivo. Su texto completo no se envía al servidor para traducirlo. El modelo OPUS realiza la traducción de forma local una vez descargado. Para buscar en el diccionario del servidor, la aplicación puede enviar la palabra o expresión seleccionada y la oración con su contexto. Las palabras y los contextos que guardes pueden almacenarse en el servidor. La aplicación actual no usa ningún servicio de IA generativa en la nube para traducir."
+
+#: app/templates/legal/privacy.html:48
+msgid "Загрузка модели и материалов обращается к серверам хранения: они получают обычные технические данные запроса, в том числе IP-адрес. Переводы могут быть неточными."
+msgstr "La descarga del modelo y de los materiales se conecta a servidores de almacenamiento: estos reciben los datos técnicos habituales de la solicitud, incluida la dirección IP. Las traducciones pueden ser inexactas."
+
+#: app/templates/legal/privacy.html:51
+#, python-format
+msgid "Микрофон и распознавание речи включаются только после разрешения iOS и запуска упражнения пользователем. Приложение предпочитает распознавание на устройстве. Когда оно недоступно, системная служба может передавать аудио Apple для распознавания согласно %(link9)sполитике Apple%(link_end)s. LLT не сохраняет запись голоса и не отправляет её на свой сервер. Распознанный текст может использоваться как ответ в упражнении и сохраняться вместе с результатом."
+msgstr "El micrófono y el reconocimiento de voz se activan solo después de que iOS concede el permiso y de que el usuario inicia un ejercicio. La aplicación prefiere el reconocimiento en el dispositivo. Cuando no está disponible, el servicio del sistema puede enviar el audio a Apple para su reconocimiento conforme a %(link9)sla política de Apple%(link_end)s. LLT no guarda grabaciones de voz ni las envía a su propio servidor. El texto reconocido puede usarse como respuesta en el ejercicio y guardarse junto con el resultado."
+
+#: app/templates/legal/privacy.html:53
+msgid "При разрешении уведомлений сохраняются push-токен устройства, настройки напоминаний, часовой пояс и сведения, необходимые для отправки через Apple Push Notification service. Напоминания зависят от учебной активности. Разрешение можно отозвать в настройках iOS, а напоминания отключить в приложении."
+msgstr "Cuando se permiten las notificaciones, se guardan el token push del dispositivo, los ajustes de los recordatorios, la zona horaria y los datos necesarios para el envío a través del Apple Push Notification service. Los recordatorios dependen de la actividad de aprendizaje. Puedes revocar el permiso en los ajustes de iOS y desactivar los recordatorios en la aplicación."
+
+#: app/templates/legal/privacy.html:54
+msgid "Для безопасности и работы сервиса обрабатываются IP-адрес, сведения о клиенте, время обращений и технические журналы. Поисковые запросы и параметры обращений могут попадать в серверные журналы. Мы не используем эти сведения для рекламного отслеживания между приложениями."
+msgstr "Para la seguridad y el funcionamiento del servicio se tratan la dirección IP, los datos del cliente, la hora de las solicitudes y los registros técnicos. Las consultas de búsqueda y los parámetros de las solicitudes pueden quedar en los registros del servidor. No usamos esta información para el seguimiento publicitario entre aplicaciones."
+
+#: app/templates/legal/privacy.html:56
+msgid "Данные нужны для входа, синхронизации, персонального плана обучения, проверки упражнений, напоминаний, поддержки и защиты аккаунта. Доступ к ним ограничен уполномоченными администраторами и поставщиками инфраструктуры в объёме, необходимом для работы сервиса: хостингом, почтовой доставкой, Apple для входа, уведомлений и системного распознавания, Google при выбранном вами входе через Google. Мы не продаём персональные данные. Передача может также требоваться по закону."
+msgstr "Los datos son necesarios para el inicio de sesión, la sincronización, el plan de aprendizaje personal, la corrección de los ejercicios, los recordatorios, el soporte y la protección de la cuenta. El acceso a ellos está limitado a los administradores autorizados y a los proveedores de infraestructura, en la medida necesaria para el funcionamiento del servicio: alojamiento, envío de correos, Apple para el inicio de sesión, las notificaciones y el reconocimiento de voz del sistema, y Google si eliges iniciar sesión con Google. No vendemos datos personales. También puede exigirse su comunicación por ley."
+
+#: app/templates/legal/privacy.html:59
+#, python-format
+msgid "Сайт использует cookie для авторизации. На сайте может работать Google Analytics, обрабатывающий сведения о посещениях и технические идентификаторы согласно %(link10)sполитике Google%(link_end)s. Эти идентификаторы не следует считать полностью анонимными. Нативное приложение не содержит SDK Google Analytics и не использует рекламный идентификатор устройства."
+msgstr "El sitio web usa cookies para la autenticación. En el sitio puede funcionar Google Analytics, que trata información sobre las visitas e identificadores técnicos conforme a %(link10)sla política de Google%(link_end)s. Estos identificadores no deben considerarse totalmente anónimos. La aplicación nativa no incluye el SDK de Google Analytics y no usa el identificador publicitario del dispositivo."
+
+#: app/templates/legal/privacy.html:60
+msgid "На сайте llt-english.com используется Яндекс Метрика (счётчик 114597985) для анализа источников переходов, посещаемости и пути к началу обучения. Яндекс может обрабатывать cookie и другие технические идентификаторы, IP-адрес, сведения об устройстве и браузере, посещённых страницах и действиях. Мы передаём события взаимодействия с пробным заданием, перехода к занятиям, успешной регистрации, проверки ответа и завершения урока. В параметры этих событий мы не добавляем имя, почту, идентификатор учебного аккаунта или текст ответов. Из передаваемого адреса страницы исключаются параметры поиска и другие параметры, кроме ограниченного набора UTM-меток; из адреса источника перехода — путь и параметры."
+msgstr "El sitio llt-english.com usa Yandex Metrica (contador 114597985) para analizar las fuentes de tráfico, las visitas y el recorrido hasta el inicio del aprendizaje. Yandex puede tratar cookies y otros identificadores técnicos, la dirección IP, datos del dispositivo y del navegador, las páginas visitadas y las acciones. Transmitimos eventos de interacción con el ejercicio de prueba, de acceso a las lecciones, de registro correcto, de comprobación de una respuesta y de finalización de una lección. En los parámetros de estos eventos no incluimos tu nombre, correo, identificador de la cuenta de aprendizaje ni el texto de las respuestas. De la dirección de página transmitida se excluyen los parámetros de búsqueda y cualquier parámetro distinto de un conjunto limitado de etiquetas UTM; de la dirección de origen se excluyen la ruta y los parámetros."
+
+#: app/templates/legal/privacy.html:61
+msgid "Вебвизор и карта кликов включаются только для ограниченного набора публичных страниц до входа в аккаунт и помогают обнаруживать затруднения в использовании сайта. На страницах входа и регистрации, а также после авторизации запись экрана Вебвизором отключена. Счётчик не подключается в админке, на страницах восстановления доступа и управления аккаунтом, для авторизованных администраторов и в локальной или тестовой среде. Метрика не встроена в нативное приложение."
+msgstr "Webvisor y el mapa de clics se activan solo en un conjunto limitado de páginas públicas antes de iniciar sesión y ayudan a detectar dificultades de uso del sitio. En las páginas de inicio de sesión y de registro, y después de la autenticación, la grabación de pantalla de Webvisor está desactivada. El contador no se carga en la administración, en las páginas de recuperación de acceso y de gestión de la cuenta, para los administradores con sesión iniciada ni en entornos locales o de prueba. Metrica no está integrada en la aplicación nativa."
+
+#: app/templates/legal/privacy.html:63
+#, python-format
+msgid "Обработка данных Яндексом описана в %(link11)sполитике конфиденциальности Яндекса%(link_end)s. Вы можете ограничить аналитические cookie и загрузку счётчика средствами браузера или блокировщика; основные учебные функции сайта от счётчика не зависят."
+msgstr "El tratamiento de datos por parte de Yandex se describe en %(link11)sla política de privacidad de Yandex%(link_end)s. Puedes limitar las cookies analíticas y la carga del contador con el navegador o un bloqueador; las funciones básicas de aprendizaje del sitio no dependen del contador."
+
+#: app/templates/legal/privacy.html:65
+msgid "Данные аккаунта хранятся для работы сервиса до его удаления. Используются защищённое соединение, хеширование паролей и ограничение доступа. Локальные данные находятся в контейнере приложения, а данные входа — в Keychain iOS. Системные резервные копии устройства зависят от ваших настроек Apple."
+msgstr "Los datos de la cuenta se conservan para el funcionamiento del servicio hasta que se elimine. Se utilizan una conexión segura, el hash de las contraseñas y la restricción de accesos. Los datos locales están en el contenedor de la aplicación y los datos de inicio de sesión, en el llavero (Keychain) de iOS. Las copias de seguridad del sistema del dispositivo dependen de tus ajustes de Apple."
+
+#: app/templates/legal/privacy.html:66
+msgid "На общем iPhone семейные профили используют отдельные локальные данные. Возврат в сохранённый родительский аккаунт защищён системной проверкой Face ID или кода устройства. Семейные данные входа хранятся в Keychain с привязкой к этому устройству; пароль ребёнка для семейного переключения не сохраняется."
+msgstr "En un iPhone compartido, los perfiles familiares usan datos locales independientes. Volver a la cuenta del padre o la madre guardada está protegido por la verificación del sistema con Face ID o con el código del dispositivo. Los datos de acceso familiar se guardan en el llavero (Keychain), vinculados a este dispositivo; la contraseña del niño no se guarda para el cambio de perfil familiar."
+
+#: app/templates/legal/privacy.html:67
+msgid "После удаления служебная квитанция заявки без имени и почты может храниться до 45 дней с подачи, чтобы приложение получило статус обработки. Зашифрованный адрес для доставки подтверждения очищается после успешной отправки либо прекращения попыток доставки, не позднее 7 дней после удаления. Отдельные сведения могут сохраняться в технических резервных копиях до их плановой ротации или когда этого требует закон; они не используются для восстановления удалённого аккаунта в обычную работу сервиса."
+msgstr "Tras la eliminación, un resguardo de servicio de la solicitud, sin nombre ni correo, puede conservarse hasta 45 días desde su envío para que la aplicación obtenga el estado del procesamiento. La dirección cifrada para enviar la confirmación se borra tras el envío correcto o cuando cesan los intentos de entrega, a más tardar 7 días después de la eliminación. Algunos datos pueden permanecer en copias de seguridad técnicas hasta su rotación programada o cuando la ley lo exija; no se utilizan para restablecer una cuenta eliminada al funcionamiento normal del servicio."
+
+#: app/templates/legal/privacy.html:69
+msgid "После подтверждения заявки на удаление обучение на сайте и в приложении приостанавливается. Вход, проверка статуса, повторное подтверждение, отмена удаления и поддержка остаются доступны. После отмены заявки доступ к занятиям восстанавливается сразу; сама приостановка не удаляет учебные данные."
+msgstr "Una vez confirmada la solicitud de eliminación, el aprendizaje en el sitio web y en la aplicación queda en pausa. Siguen disponibles el inicio de sesión, la consulta del estado, la nueva confirmación, la cancelación de la eliminación y el soporte. Al cancelar la solicitud, el acceso a las lecciones se restablece de inmediato; la pausa en sí no elimina ningún dato de aprendizaje."
+
+#: app/templates/legal/privacy.html:71
+#, python-format
+msgid "Если требуется проверка безопасности, администратор может один раз запросить повторное подтверждение намерения удалить аккаунт и указать причину. Пользователь видит её в приложении и уведомлении; при наличии почты отправляется письмо. Подтвердить намерение новым кодом или отменить заявку можно также на %(link12)sсайте%(link_end)s. До ответа владельца удаление заблокировано. Исходные сроки заявки не сбрасываются. Действия с заявкой записываются в служебную историю; текст причины очищается при удалении аккаунта."
+msgstr "Si se requiere una comprobación de seguridad, el administrador puede solicitar una sola vez una nueva confirmación de la intención de eliminar la cuenta e indicar el motivo. El usuario lo ve en la aplicación y en la notificación; si hay correo, se envía un mensaje. También puedes confirmar tu intención con un código nuevo o cancelar la solicitud en el %(link12)ssitio web%(link_end)s. Hasta que responda el titular, la eliminación queda bloqueada. Los plazos originales de la solicitud no se reinician. Las acciones sobre la solicitud se registran en un historial de servicio; el texto del motivo se borra al eliminar la cuenta."
+
+#: app/templates/legal/privacy.html:72
+msgid "В приложении выберите Аккаунт → Удаление аккаунта, подтвердите намерение и отправьте заявку. Для защиты от посторонних используется код на почту аккаунта либо пароль для старых аккаунтов без почты. Писать администратору для подачи заявки не требуется."
+msgstr "En la aplicación, elige Cuenta → Eliminar cuenta, confirma tu intención y envía la solicitud. Como protección frente a terceros se usa un código enviado al correo de la cuenta o, en las cuentas antiguas sin correo, la contraseña. No es necesario escribir a un administrador para enviar la solicitud."
+
+#: app/templates/legal/privacy.html:73
+msgid "Каждую заявку обрабатывает администратор вручную с 7-го по 14-й день после её подачи. До фактического удаления вы можете отменить заявку в этом же разделе. Удаляются общий аккаунт сайта и приложения и связанные личные данные: прогресс, личные слова, результаты, устройства уведомлений и обращения. Общие учебные материалы могут остаться без ссылки на удалённого автора. Для входа через Apple отзываются связанные токены. На почту отправляется подтверждение обработки."
+msgstr "Cada solicitud la procesa un administrador manualmente entre el 7.º y el 14.º día después de enviarla. Hasta que se produzca la eliminación efectiva, puedes cancelar la solicitud en esta misma sección. Se eliminan la cuenta común del sitio web y de la aplicación y los datos personales relacionados: progreso, palabras personales, resultados, dispositivos de notificaciones y consultas a soporte. Los materiales de aprendizaje comunes pueden permanecer sin vínculo con el autor eliminado. Para el inicio de sesión con Apple se revocan los tokens asociados. Se envía por correo una confirmación del procesamiento."
+
+#: app/templates/legal/privacy.html:75
+#, python-format
+msgid "Личные данные на текущем устройстве очищаются после получения приложением подтверждения сервера; для этого требуется связь. Самостоятельно сохранённые вне приложения файлы и ваши собственные резервные копии остаются под вашим управлением. Запросить доступ к данным, исправить их или сообщить о проблеме можно через %(link13)sподдержку%(link_end)s. Разрешения микрофона и уведомлений доступны в настройках iOS."
+msgstr "Los datos personales del dispositivo actual se borran cuando la aplicación recibe la confirmación del servidor; para ello se necesita conexión. Los archivos que guardaste tú mismo fuera de la aplicación y tus propias copias de seguridad siguen bajo tu control. Puedes solicitar acceso a tus datos, corregirlos o comunicar un problema a través del %(link13)ssoporte%(link_end)s. Los permisos del micrófono y de las notificaciones están disponibles en los ajustes de iOS."
+
+#: app/templates/legal/privacy.html:77
+msgid "Актуальная версия публикуется на этой странице. При существенных изменениях обработки данных мы обновляем информацию для пользователей."
+msgstr "La versión vigente se publica en esta página. Cuando haya cambios importantes en el tratamiento de los datos, actualizaremos la información para los usuarios."
+
+#: app/templates/rehearsal/clothing.html:2
+msgid "Репетиция перед жизнью · LLT English"
+msgstr "Ensayo antes de la vida real · LLT English"
+
+#: app/templates/rehearsal/clothing.html:8
+msgid "A1 · Модуль 3 · Одежда"
+msgstr "A1 · Módulo 3 · La ropa"
+
+#: app/templates/rehearsal/clothing.html:9
+msgid "Репетиция перед жизнью"
+msgstr "Ensayo antes de la vida real"
+
+#: app/templates/rehearsal/clothing.html:10
+msgid "Две короткие сцены в магазине. Без оценки и очков курса."
+msgstr "Dos escenas cortas en una tienda. Sin calificación ni puntos del curso."
+
+#: app/templates/rehearsal/clothing.html:13
+msgid "Обе сцены завершены"
+msgstr "Las dos escenas están completas"
+
+#: app/templates/rehearsal/clothing.html:13
+msgid "Первая сцена завершена"
+msgstr "La primera escena está completa"
+
+#: app/templates/rehearsal/clothing.html:15
+msgid "Открылась актуальная сцена. Продолжите с этого места."
+msgstr "Se abrió la escena actual. Continúa desde aquí."
+
+#: app/templates/rehearsal/clothing.html:16
+msgid "Введите реплику до 240 символов или выберите доступное действие."
+msgstr "Escribe una frase de hasta 240 caracteres o elige una de las acciones disponibles."
+
+#: app/templates/rehearsal/clothing.html:17
+#, python-format
+msgid "Ваша реплика %(line)s"
+msgstr "Tu frase: %(line)s"
+
+#: app/templates/rehearsal/clothing.html:19
+msgid "Продавец"
+msgstr "Dependiente"
+
+#: app/templates/rehearsal/clothing.html:21
+msgid "Послушать продавца"
+msgstr "Escuchar al dependiente"
+
+#: app/templates/rehearsal/clothing.html:22
+msgid "Реплика продавца доступна текстом."
+msgstr "La frase del dependiente está disponible en texto."
+
+#: app/templates/rehearsal/clothing.html:27
+msgid "Подсказки в двух сценах"
+msgstr "Pistas en las dos escenas"
+
+#: app/templates/rehearsal/clothing.html:27
+msgid "Итоги по сценам"
+msgstr "Resultados por escena"
+
+#: app/templates/rehearsal/clothing.html:30
+msgid "Куртка"
+msgstr "Chaqueta"
+
+#: app/templates/rehearsal/clothing.html:30
+msgid "Обувь"
+msgstr "Zapatos"
+
+#: app/templates/rehearsal/clothing.html:31
+msgid "Подсказка была открыта"
+msgstr "Se abrió la pista"
+
+#: app/templates/rehearsal/clothing.html:31
+msgid "Подсказка не открывалась"
+msgstr "No se abrió la pista"
+
+#: app/templates/rehearsal/clothing.html:32
+msgid "Продавец попросил уточнить"
+msgstr "El dependiente pidió que aclararas"
+
+#: app/templates/rehearsal/clothing.html:32
+msgid "Продавец понял реплику"
+msgstr "El dependiente entendió tu frase"
+
+#: app/templates/rehearsal/clothing.html:33
+msgid "Вы попросили повторить"
+msgstr "Pediste que lo repitieran"
+
+#: app/templates/rehearsal/clothing.html:33
+msgid "Вы не просили повторить"
+msgstr "No pediste que lo repitieran"
+
+#: app/templates/rehearsal/clothing.html:34
+msgid "Выбран готовый ответ"
+msgstr "Se eligió una respuesta preparada"
+
+#: app/templates/rehearsal/clothing.html:34
+msgid "Ответ продавцу введён письменно"
+msgstr "La respuesta al dependiente se escribió"
+
+#: app/templates/rehearsal/clothing.html:38
+msgid "Сцены различаются. Здесь сравнивается только использование подсказок."
+msgstr "Las escenas son diferentes. Aquí solo se compara el uso de las pistas."
+
+#: app/templates/rehearsal/clothing.html:39
+msgid "Сцены были пройдены в разных редакциях. Итоги показаны отдельно."
+msgstr "Las escenas se completaron en ediciones distintas. Los resultados se muestran por separado."
+
+#: app/templates/rehearsal/clothing.html:42
+msgid "В первой сцене вы открыли подсказку."
+msgstr "En la primera escena abriste la pista."
+
+#: app/templates/rehearsal/clothing.html:42
+msgid "В первой сцене подсказка не открывалась."
+msgstr "En la primera escena no se abrió la pista."
+
+#: app/templates/rehearsal/clothing.html:43
+msgid "Сцена с обувью откроется через три дня после завершения первой. Вернитесь по этой ссылке в том же браузере."
+msgstr "La escena de los zapatos se abre tres días después de completar la primera. Vuelve con este enlace en el mismo navegador."
+
+#: app/templates/rehearsal/clothing.html:45
+msgid "Поделиться сценой"
+msgstr "Compartir la escena"
+
+#: app/templates/rehearsal/clothing.html:46
+msgid "Гостевая ссылка на сцену"
+msgstr "Enlace de invitado a la escena"
+
+#: app/templates/rehearsal/clothing.html:55
+msgid "Ваша реплика по-английски"
+msgstr "Tu frase en inglés"
+
+#: app/templates/rehearsal/clothing.html:59
+#: app/templates/rehearsal/clothing.html:65
+msgid "Отправить реплику"
+msgstr "Enviar la frase"
+
+#: app/templates/rehearsal/clothing.html:60
+msgid "Показать подсказку"
+msgstr "Mostrar la pista"
+
+#: app/templates/rehearsal/clothing.html:63
+msgid "Ответьте продавцу по-английски"
+msgstr "Responde al dependiente en inglés"
+
+#: app/templates/rehearsal/clothing.html:67
+msgid "Готовые варианты"
+msgstr "Opciones preparadas"
+
+#: app/templates/rehearsal/clothing.html:78
+msgid "Выйти к модулю «Одежда»"
+msgstr "Volver al módulo «La ropa»"
+
+#: app/templates/rehearsal/clothing.html:80
+msgid "Выйти на главную"
+msgstr "Volver al inicio"
+
+#: app/templates/rehearsal/clothing.html:86
+msgid "Локальная озвучка недоступна. Прочитайте реплику продавца."
+msgstr "La voz local no está disponible. Lee la frase del dependiente."
+
+#: app/templates/rehearsal/clothing.html:87
+msgid "Озвучить реплику не удалось. Она доступна текстом."
+msgstr "No se pudo leer la frase en voz alta. Está disponible en texto."
+
+#: app/templates/rehearsal/clothing.html:88
+msgid "Ссылка скопирована."
+msgstr "Enlace copiado."
+
+#: app/templates/rehearsal/clothing.html:89
+msgid "Скопируйте гостевую ссылку из поля."
+msgstr "Copia el enlace de invitado desde el campo."
+
+#: app/templates/words/_status_badge.html:5
+#: app/words/detail_service.py:314
+msgid "Отдыхает"
+msgstr "En descanso"
+
+#: app/templates/words/_word_check.html:2
+msgid "Проверь себя за минуту"
+msgstr "Ponte a prueba en un minuto"
+
+#: app/templates/words/_word_check.html:9
+#, python-format
+msgid "Вопрос %(number)d из %(total)d"
+msgstr "Pregunta %(number)d de %(total)d"
+
+#: app/templates/words/_word_check.html:10
+#, python-format
+msgid "Как по-английски «%(word)s»?"
+msgstr "¿Cómo se dice «%(word)s» en inglés?"
+
+#: app/templates/words/_word_check.html:11
+#, python-format
+msgid "Как переводится %(word)s?"
+msgstr "¿Cómo se traduce %(word)s al ruso?"
+
+#: app/templates/words/_word_check.html:29
+msgid "Повторять эти слова бесплатно"
+msgstr "Repasar estas palabras gratis"
+
+#: app/templates/words/_word_profile.html:102
+#: app/words/detail_service.py:464
+msgid "базовое слово"
+msgstr "palabra base"
+
+#: app/templates/words/details_optimized.html:123
+#: app/templates/words/details_optimized.html:143
+#: app/templates/words/public_word.html:210
+msgid "Похожие слова"
+msgstr "Palabras parecidas"
+
+#: app/templates/words/list_optimized.html:133
+#: app/templates/words/public_dictionary.html:81
+#: app/words/forms.py:13
+msgid "Найти"
+msgstr "Buscar"
+
+#: app/templates/words/public_contrast.html:3
+#, python-format
+msgid "%(a)s vs %(b)s — в чём разница"
+msgstr "%(a)s vs %(b)s: ¿cuál es la diferencia?"
+
+#: app/templates/words/public_contrast.html:26
+#, python-format
+msgid "В чём разница между %(a)s и %(b)s?"
+msgstr "¿Cuál es la diferencia entre %(a)s y %(b)s?"
+
+#: app/templates/words/public_contrast.html:56
+msgid "Не путай"
+msgstr "No confundas"
+
+#: app/templates/words/public_contrast.html:58
+msgid "В чём разница и когда какое слово использовать"
+msgstr "Cuál es la diferencia y cuándo usar cada palabra"
+
+#: app/templates/words/public_contrast.html:77
+msgid "В чём разница"
+msgstr "¿Cuál es la diferencia?"
+
+#: app/templates/words/public_contrast.html:83
+msgid "Также часто путают"
+msgstr "También se confunden a menudo"
+
+#: app/templates/words/public_contrast.html:100
+msgid "Создай аккаунт"
+msgstr "Crea una cuenta"
+
+#: app/templates/words/public_contrast.html:100
+#, python-format
+msgid "%(link)s и тренируй разницу в карточках с интервальным повторением."
+msgstr "%(link)s y practica la diferencia con tarjetas de repetición espaciada."
+
+#: app/templates/words/public_dictionary.html:4
+#, python-format
+msgid "Английские слова на букву %(letter)s — переводы и примеры"
+msgstr "Palabras inglesas que empiezan por %(letter)s: traducciones y ejemplos"
+
+#: app/templates/words/public_dictionary.html:5
+#, python-format
+msgid "Английский словарь уровня %(level)s — слова и переводы"
+msgstr "Diccionario de inglés, nivel %(level)s: palabras y traducciones"
+
+#: app/templates/words/public_dictionary.html:6
+msgid "Англо-русский словарь онлайн — переводы, уровни CEFR"
+msgstr "Diccionario inglés-ruso en línea: traducciones y niveles MCER"
+
+#: app/templates/words/public_dictionary.html:7
+msgid "Англо-русский словарь LLT English: переводы, примеры и уровни CEFR."
+msgstr "Diccionario inglés-ruso de LLT English: traducciones, ejemplos y niveles MCER."
+
+#: app/templates/words/public_dictionary.html:42
+msgid "Англо-русский словарь LLT English"
+msgstr "Diccionario inglés-ruso de LLT English"
+
+#: app/templates/words/public_dictionary.html:67
+msgid "Англо-русский словарь"
+msgstr "Diccionario inglés-ruso"
+
+#: app/templates/words/public_dictionary.html:69
+msgid "Переводы английских слов с уровнями CEFR, примерами употребления и ссылками на практику."
+msgstr "Traducciones de palabras inglesas con niveles MCER, ejemplos de uso y enlaces a la práctica."
+
+#: app/templates/words/public_dictionary.html:73
+msgid "Найти слово или перевод"
+msgstr "Buscar una palabra o traducción"
+
+#: app/templates/words/public_dictionary.html:73
+msgid "Найти слово"
+msgstr "Buscar una palabra"
+
+#: app/templates/words/public_dictionary.html:85
+msgid "Слова по буквам"
+msgstr "Palabras por letra"
+
+#: app/templates/words/public_dictionary.html:97
+msgid "Результаты поиска"
+msgstr "Resultados de búsqueda"
+
+#: app/templates/words/public_dictionary.html:97
+#, python-format
+msgid "Слова на %(letter)s"
+msgstr "Palabras con %(letter)s"
+
+#: app/templates/words/public_dictionary.html:97
+#, python-format
+msgid "Слова уровня %(level)s"
+msgstr "Palabras del nivel %(level)s"
+
+#: app/templates/words/public_dictionary.html:97
+msgid "Популярные слова"
+msgstr "Palabras populares"
+
+#: app/templates/words/public_dictionary.html:99
+#, python-format
+msgid "%(num)d слово"
+msgid_plural "%(num)d слов"
+msgstr[0] "%(num)d palabra"
+msgstr[1] "%(num)d palabras"
+
+#: app/templates/words/public_dictionary.html:110
+msgid "Перевод уточняется"
+msgstr "Traducción por confirmar"
+
+#: app/templates/words/public_dictionary.html:122
+msgid "Страницы словаря"
+msgstr "Páginas del diccionario"
+
+#: app/templates/words/public_dictionary.html:133
+msgid "По этому запросу слов пока нет."
+msgstr "Todavía no hay palabras para esta búsqueda."
+
+#: app/templates/words/public_dictionary.html:162
+msgid "Частотные слова"
+msgstr "Palabras frecuentes"
+
+#: app/templates/words/public_word.html:4
+#, python-format
+msgid "%(word)s — перевод на русский (%(level)s) | LLT English"
+msgstr "%(word)s: traducción al ruso (%(level)s) | LLT English"
+
+#: app/templates/words/public_word.html:4
+#, python-format
+msgid "%(word)s — перевод на русский | LLT English"
+msgstr "%(word)s: traducción al ruso | LLT English"
+
+#: app/templates/words/public_word.html:9
+#, python-format
+msgid "%(word)s — перевод на русский, примеры, произношение | %(level)s"
+msgstr "%(word)s: traducción al ruso, ejemplos y pronunciación | %(level)s"
+
+#: app/templates/words/public_word.html:9
+#, python-format
+msgid "%(word)s — перевод на русский, примеры, произношение"
+msgstr "%(word)s: traducción al ruso, ejemplos y pronunciación"
+
+#: app/templates/words/public_word.html:86
+msgid "Топ-1000"
+msgstr "Top 1000"
+
+#: app/templates/words/public_word.html:86
+msgid "Топ-3000"
+msgstr "Top 3000"
+
+#: app/templates/words/public_word.html:86
+msgid "Топ-10000"
+msgstr "Top 10000"
+
+#: app/templates/words/public_word.html:88
+msgid "Частотность слова в английском"
+msgstr "Frecuencia de la palabra en inglés"
+
+#: app/templates/words/public_word.html:109
+#: app/templates/words/public_word.html:267
+msgid "Слово в вашем словаре"
+msgstr "Palabra en tu diccionario"
+
+#: app/templates/words/public_word.html:114
+#: app/templates/words/public_word.html:277
+msgid "Добавить в мой словарь"
+msgstr "Añadir a mi diccionario"
+
+#: app/templates/words/public_word.html:116
+msgid "Сохранение в словарь сейчас недоступно."
+msgstr "Guardar en el diccionario no está disponible ahora mismo."
+
+#: app/templates/words/public_word.html:120
+msgid "Начни учить это слово"
+msgstr "Empieza a aprender esta palabra"
+
+#: app/templates/words/public_word.html:139
+#, python-brace-format
+msgid "Верно. Правильный ответ — {answer}."
+msgstr "Correcto. La respuesta correcta es {answer}."
+
+#: app/templates/words/public_word.html:140
+#, python-brace-format
+msgid "Неверно. Правильный ответ — {answer}."
+msgstr "Incorrecto. La respuesta correcta es {answer}."
+
+#: app/templates/words/public_word.html:141
+#, python-brace-format
+msgid "{correct} из {total}"
+msgstr "{correct} de {total}"
+
+#: app/templates/words/public_word.html:155
+msgid "Не путай с"
+msgstr "No confundir con"
+
+#: app/templates/words/public_word.html:171
+#, python-format
+msgid "%(a)s vs %(b)s — подробнее →"
+msgstr "%(a)s vs %(b)s: ver más →"
+
+#: app/templates/words/public_word.html:187
+msgid "Устойчивые словосочетания"
+msgstr "Colocaciones"
+
+#: app/templates/words/public_word.html:233
+#, python-format
+msgid "Грамматика уровня %(level)s"
+msgstr "Gramática del nivel %(level)s"
+
+#: app/templates/words/public_word.html:269
+msgid "Доступ к работе со словарём временно отключён. Сохранённый прогресс не изменён."
+msgstr "El acceso al diccionario está desactivado temporalmente. Tu progreso guardado no ha cambiado."
+
+#: app/templates/words/public_word.html:270
+msgid "Открыть мою карточку"
+msgstr "Abrir mi tarjeta"
+
+#: app/templates/words/public_word.html:272
+msgid "Сохраните это слово"
+msgstr "Guarda esta palabra"
+
+#: app/templates/words/public_word.html:273
+msgid "Добавьте слово в свой словарь, чтобы вернуться к нему на повторениях."
+msgstr "Añade la palabra a tu diccionario para volver a ella en los repasos."
+
+#: app/templates/words/public_word.html:280
+msgid "Словарь сейчас недоступен"
+msgstr "El diccionario no está disponible ahora mismo"
+
+#: app/templates/words/public_word.html:281
+msgid "Значение и примеры остаются доступны. Сохранение появится, когда словарь снова будет включён."
+msgstr "El significado y los ejemplos siguen disponibles. Podrás guardar de nuevo cuando se vuelva a activar el diccionario."
+
+#: app/templates/words/public_word.html:284
+msgid "Хочешь выучить это слово?"
+msgstr "¿Quieres aprender esta palabra?"
+
+#: app/templates/words/public_word.html:285
+msgid "После регистрации вернём вас к этому слову. Добавить его в словарь можно будет отдельным нажатием."
+msgstr "Después de registrarte te devolveremos a esta palabra. Podrás añadirla a tu diccionario con un toque más."
+
+#: app/words/detail_service.py:104
+msgid "Не указана"
+msgstr "No indicada"
+
+#: app/words/detail_service.py:163
+msgid "Фразовый глагол"
+msgstr "Verbo preposicional"
+
+#: app/words/detail_service.py:229
+msgid "Частотная группа"
+msgstr "Grupo de frecuencia"
+
+#: app/words/detail_service.py:231
+msgid "Есть"
+msgstr "Sí"
+
+#: app/words/detail_service.py:262
+msgid "Добавьте слово в изучение, чтобы появились повторения."
+msgstr "Añade la palabra a tu estudio para que aparezcan repasos."
+
+#: app/words/detail_service.py:313
+msgid "Выученное слово"
+msgstr "Palabra aprendida"
+
+#: app/words/detail_service.py:315
+msgid "Убрано из повторений"
+msgstr "Quitada de los repasos"
+
+#: app/words/detail_service.py:318
+msgid "Карточки созданы, но слово еще не отвечалось."
+msgstr "Las tarjetas están creadas, pero aún no has respondido esta palabra."
+
+#: app/words/detail_service.py:319
+msgid "Слово закрепляется короткими повторениями."
+msgstr "La palabra se afianza con repasos breves."
+
+#: app/words/detail_service.py:320
+msgid "Слово уже в интервальном повторении."
+msgstr "La palabra ya está en repetición espaciada."
+
+#: app/words/detail_service.py:321
+msgid "Слово держится на длинном интервале."
+msgstr "La palabra se mantiene con un intervalo largo."
+
+#: app/words/detail_service.py:322
+msgid "Слово долго не запоминалось, поэтому SRS дал ему передышку. Оно вернётся само."
+msgstr "Esta palabra costó mucho de recordar, así que el SRS le dio un respiro. Volverá por sí sola."
+
+#: app/words/detail_service.py:323
+msgid "Вы убрали это слово из повторений. История сохранена."
+msgstr "Quitaste esta palabra de los repasos. El historial se conserva."
+
+#: app/words/detail_service.py:357
+msgid "Вернуть в изучение"
+msgstr "Volver a estudiar"
+
+#: app/words/detail_service.py:375
+msgid "Продолжить изучение"
+msgstr "Seguir estudiando"
+
+#: app/words/detail_service.py:380
+msgid "Повторить сейчас"
+msgstr "Repasar ahora"
+
+#: app/words/detail_service.py:387
+msgid "Повторить досрочно"
+msgstr "Repasar antes de tiempo"
+
+#: app/words/detail_service.py:462
+msgid "синоним"
+msgstr "sinónimo"
+
+#: app/words/detail_service.py:463
+msgid "антоним"
+msgstr "antónimo"
+
+#: app/words/detail_service.py:465
+msgid "фразовый вариант"
+msgstr "variante preposicional"
+
+#: app/words/detail_service.py:466
+msgid "люди и роли"
+msgstr "personas y roles"
+
+#: app/words/detail_service.py:467
+msgid "учеба"
+msgstr "estudios"
+
+#: app/words/detail_service.py:468
+msgid "приветствия"
+msgstr "saludos"
+
+#: app/words/detail_service.py:469
+msgid "та же тема"
+msgstr "mismo tema"
+
+#: app/words/detail_service.py:470
+msgid "та же подборка"
+msgstr "misma colección"
+
+#: app/words/detail_service.py:471
+msgid "та же глагольная семья"
+msgstr "misma familia verbal"
+
+#: app/words/detail_service.py:472
+msgid "общие синонимы"
+msgstr "sinónimos compartidos"
+
+#: app/words/detail_service.py:473
+msgid "похожая форма"
+msgstr "forma parecida"
+
+#: app/words/detail_service.py:474
+msgid "похожее написание"
+msgstr "ortografía parecida"
+
+#: app/words/detail_service.py:475
+msgid "близко по уровню и частотности"
+msgstr "cercano en nivel y frecuencia"
+
+#: app/words/detail_service.py:484
+#, python-format
+msgid "уровень %(level)s"
+msgstr "nivel %(level)s"
+
+#: app/words/routes.py:208
+#, python-format
+msgid "Английские слова на букву %(letter)s: %(num)d перевод с примерами, уровни CEFR, произношение."
+msgid_plural "Английские слова на букву %(letter)s: %(num)d переводов с примерами, уровни CEFR, произношение."
+msgstr[0] "Palabras inglesas que empiezan por %(letter)s: %(num)d traducción con ejemplos, niveles MCER y pronunciación."
+msgstr[1] "Palabras inglesas que empiezan por %(letter)s: %(num)d traducciones con ejemplos, niveles MCER y pronunciación."
+
+#: app/words/routes.py:215
+#, python-format
+msgid "Английские слова уровня %(level)s: %(num)d перевод на русский с примерами и произношением."
+msgid_plural "Английские слова уровня %(level)s: %(num)d переводов на русский с примерами и произношением."
+msgstr[0] "Palabras inglesas del nivel %(level)s: %(num)d traducción al ruso con ejemplos y pronunciación."
+msgstr[1] "Palabras inglesas del nivel %(level)s: %(num)d traducciones al ruso con ejemplos y pronunciación."
+
+#: app/words/routes.py:222
+msgid "Англо-русский словарь LLT English: переводы, уровни CEFR, примеры употребления и произношение английских слов."
+msgstr "Diccionario inglés-ruso de LLT English: traducciones, niveles MCER, ejemplos de uso y pronunciación de palabras inglesas."
+
+#: app/words/routes.py:320
+#, python-format
+msgid "%(word)s — перевод: %(translation)s. Уровень %(level)s. Примеры, произношение и упражнения."
+msgstr "%(word)s — traducción: %(translation)s. Nivel %(level)s. Ejemplos, pronunciación y ejercicios."
+
+#: app/words/routes.py:420
+#, python-format
+msgid "%(a)s vs %(b)s — в чём разница. %(a_translation)s или %(b_translation)s. Объяснение с примерами и ссылками на полные карточки слов."
+msgstr "%(a)s vs %(b)s: ¿cuál es la diferencia? %(a_translation)s o %(b_translation)s. Explicación con ejemplos y enlaces a las fichas completas de las palabras."
+
+#: app/templates/words/_word_profile.html:9
+msgid "Кратко"
+msgstr "En resumen"
+
+#: app/templates/words/_word_profile.html:9
+msgid "Служебная информация"
+msgstr "Información de servicio"
+
+#: app/templates/words/_word_profile.html:20
+msgid "Значение и употребление"
+msgstr "Significado y uso"
+
+#: app/templates/words/_word_profile.html:20
+msgid "Как использовать"
+msgstr "Cómo usarla"
+
+#: app/templates/words/_word_profile.html:33
+msgid "Контекст употребления"
+msgstr "Contexto de uso"
+
+#: app/templates/words/_word_profile.html:87
+msgid "Происхождение"
+msgstr "Origen"
+
+#: app/templates/words/_word_profile.html:96
+msgid "Связанные формы"
+msgstr "Formas relacionadas"
+
+#: app/templates/words/_word_profile.html:110
+msgid "Фразовые варианты"
+msgstr "Variantes preposicionales"
+
+#: app/templates/words/_status_badge.html:3
+msgid "Повторение"
+msgstr "Repaso"
+
+#: app/templates/words/_status_badge.html:4
+msgid "Выучено"
+msgstr "Aprendido"
+
+#: app/templates/words/_status_badge.html:5
+msgid "Не добавлено"
+msgstr "No añadido"

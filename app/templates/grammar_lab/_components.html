@@ -5,16 +5,16 @@
 
 {% macro theory_table(rows, columns, label) -%}
 {% set names = {
-  'article': 'Артикль', 'pronoun': 'Местоимение', 'subject': 'Подлежащее', 'person': 'Лицо',
-  'verb': 'Глагол', 'form': 'Форма', 'word': 'Слово', 'phrase': 'Фраза', 'rule': 'Правило',
-  'example': 'Пример', 'examples': 'Примеры', 'translation': 'Перевод',
-  'example_translation': 'Перевод примера', 'note': 'Примечание', 'description': 'Описание',
-  'case': 'Случай', 'usage': 'Использование', 'meaning': 'Значение', 'structure': 'Структура',
-  'tense': 'Время', 'affirmative': 'Утверждение', 'positive': 'Утверждение',
-  'negative': 'Отрицание', 'question': 'Вопрос', 'answer': 'Ответ', 'wrong': 'Ошибка',
-  'correct': 'Правильно', 'explanation': 'Пояснение', 'signal_words': 'Слова-маркеры',
-  'type': 'Тип', 'preposition': 'Предлог', 'conjunction': 'Союз',
-  'singular': 'Единственное число', 'plural': 'Множественное число', 'difference': 'Различие'
+  'article': _('Артикль'), 'pronoun': _('Местоимение'), 'subject': _('Подлежащее'), 'person': _('Лицо'),
+  'verb': _('Глагол'), 'form': _('Форма'), 'word': _('Слово'), 'phrase': _('Фраза'), 'rule': _('Правило'),
+  'example': _('Пример'), 'examples': _('Примеры'), 'translation': _('Перевод'),
+  'example_translation': _('Перевод примера'), 'note': _('Примечание'), 'description': _('Описание'),
+  'case': _('Случай'), 'usage': _('Использование'), 'meaning': _('Значение'), 'structure': _('Структура'),
+  'tense': _('Время'), 'affirmative': _('Утверждение'), 'positive': _('Утверждение'),
+  'negative': _('Отрицание'), 'question': _('Вопрос'), 'answer': _('Ответ'), 'wrong': _('Ошибка'),
+  'correct': _('Правильно'), 'explanation': _('Пояснение'), 'signal_words': _('Слова-маркеры'),
+  'type': _('Тип'), 'preposition': _('Предлог'), 'conjunction': _('Союз'),
+  'singular': _('Единственное число'), 'plural': _('Множественное число'), 'difference': _('Различие')
 } %}
 <div class="theory-table-wrapper" tabindex="0" role="region" aria-label="{{ label|striptags }}">
   <table class="theory-table theory-table--responsive" role="table">

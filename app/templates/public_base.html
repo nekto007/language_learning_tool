@@ -2,11 +2,13 @@
 {% set page_locale = web_locale()|string %}
 {% set html_lang, og_locale, active_language = web_languages.get(page_locale, web_languages['ru']) %}
 {% set public_i18n_endpoint = public_translation_endpoint|default(request.endpoint) %}
+{# Grammar, dictionary, word and contrast pages are deliberately absent: their body is Russian database content, so ?lang= alternates would advertise mixed-language pages until that content is translated. #}
 {% set alternate_endpoints = (
     'landing.index', 'auth.login', 'auth.register', 'auth.reset_request',
     'legal.privacy', 'legal.mobile_support'
 ) %}
-{% if public_i18n_endpoint in alternate_endpoints %}
+{% set emit_alternates = public_i18n_endpoint in alternate_endpoints %}
+{% if emit_alternates %}
     {% set public_url = 'https://llt-english.com' ~ url_for(public_i18n_endpoint) %}
     {% set canonical_url = public_url ~ '?lang=' ~ page_locale %}
 {% endif %}
@@ -21,9 +23,9 @@
     {% if use_editorial_metadata and site_settings.meta_keywords %}<meta name="keywords" content="{{ site_settings.meta_keywords }}">{% endif %}
     {% block robots %}<meta name="robots" content="index, follow">{% endblock %}
     {% block canonical %}
-    {% if canonical_url is defined %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
+    {% if emit_alternates %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
     {% endblock %}
-    {% if canonical_url is defined %}
+    {% if emit_alternates %}
       {% for locale, tags in web_languages.items() %}
       <link rel="alternate" hreflang="{{ tags[0] }}" href="{{ public_url }}?lang={{ locale }}">
       {% endfor %}
