@@ -359,7 +359,7 @@ def start_srs():
         return jsonify(success=False, error='server_error'), 500
 
 
-def _grade_card(head, rating, session_id):
+def _grade_card(head, rating, session_id, *, course_card: bool = False):
     from app.study.models import ReaderPhrase, UserWord, UserCardDirection, StudySession, StudySettings
     from app.srs.cards import ensure_card_directions
     from app.words.translations import dictionary_word_available
@@ -388,7 +388,9 @@ def _grade_card(head, rating, session_id):
         return None, 'Для этой карточки назначен отдых. Продолжаем.'
     if is_unseen_card(card):
         from app.study.services import SRSService
-        new_limit, _ = SRSService.get_adaptive_limits(current_user.id)
+        # Course cards keep the learner's own limit but not the premium cap.
+        limits = SRSService.get_course_card_limits if course_card else SRSService.get_adaptive_limits
+        new_limit, _ = limits(current_user.id)
         new_today = count_new_cards_today(current_user.id, db)
         if new_today >= new_limit:
             current_app.logger.warning(

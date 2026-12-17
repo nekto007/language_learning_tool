@@ -142,3 +142,43 @@ def test_extra_study_keeps_new_cards_while_premium_is_off(authenticated_client, 
     response = authenticated_client.get('/study/api/get-study-items?source=auto&extra_study=true')
     assert [item for item in response.get_json().get('items', []) if item.get('is_new')]
 
+
+# Course card lessons are exempt from the premium caps on native too, as on the web.
+
+
+def test_native_course_cards_still_enter_review_past_the_premium_cap(app, db_session, test_user, cards,
+                                                                      monkeypatch):
+    from flask import g
+
+    from app.api import native_cards, native_srs
+    from app.curriculum.routes import card_lessons
+    from app.study.models import StudySession
+
+    configure_premium(db_session, enabled='true', feature_srs_unlimited='true', free_srs_new_per_day='1')
+    card = cards[0]
+    word = card.user_word.word
+    item = {'front': word.english_word, 'back': word.russian_word, 'word_id': word.id, 'direction': card.direction,
+            'direction_id': card.id, 'translation_locale': 'ru'}
+    captured = {}
+
+    def build(lesson, user_id, **kwargs):
+        captured.update(kwargs)
+        return [dict(item)], None
+
+    monkeypatch.setattr(card_lessons, '_build_lesson_cards', build)
+    session = StudySession(user_id=test_user.id, session_type='cards')
+    db_session.add(session)
+    db_session.commit()
+    with app.test_request_context('/api/native/lessons/1/cards/session'):
+        g._login_user = test_user
+        queue = native_cards._queue(object())
+        assert captured['activate_srs'] is True
+        assert queue[0]['display_only'] is False and queue[0]['practice_reason'] is None
+        head = {'word_id': word.id, 'direction': card.direction, 'revision': None}
+        # A free word review of the same new card stays capped...
+        assert native_srs._grade_card(dict(head), 3, session.id)[0] is None
+        # ...the course card lesson is not.
+        result, notice = native_srs._grade_card(dict(head), 3, session.id, course_card=True)
+        assert notice is None and result is not None
+    assert db.session.get(UserCardDirection, card.id).first_reviewed is not None
+
