@@ -50,6 +50,9 @@ AUDIT_LOG_WHITELIST = frozenset({
     # Preview only stores a temporary, admin-bound upload. The separate apply
     # route commits the curriculum changes and the audit entry together.
     'content_packages_admin.index',
+    # Course bundle: parts are stored in the admin-bound import staging folder and
+    # the preview rolls back. The separate apply commits with its audit entry.
+    'course_v2_admin.bundle_part', 'course_v2_admin.bundle_preview',
     # Retired endpoint always returns 410 and a link to the file upload.
     'book_admin.scrape_website',
     # The signed review preview has no persistent side effects.

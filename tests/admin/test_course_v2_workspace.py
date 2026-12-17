@@ -443,6 +443,8 @@ def test_workspace_urls_and_csrf(app, admin_client, admin_user, monkeypatch):
         ('GET', f'{ROOT}/translations/words.csv'): 'download_word_translations',
         ('POST', f'{ROOT}/translations/words'): 'upload_word_translations',
         ('POST', f'{ROOT}/translations/import'): 'import_translations',
+        ('GET', f'{ROOT}/bundle'): 'bundle_upload', ('POST', f'{ROOT}/bundle/parts'): 'bundle_part',
+        ('POST', f'{ROOT}/bundle/preview'): 'bundle_preview', ('POST', f'{ROOT}/bundle/apply'): 'bundle_apply',
     }
     adapter = app.url_map.bind('localhost')
     seen = set()

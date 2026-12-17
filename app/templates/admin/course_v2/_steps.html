@@ -1,6 +1,7 @@
 <nav class="course-v2-steps" aria-label="Шаги курса v2">
     {% set links = [
         ('overview', url_for('course_v2_admin.overview'), 'Обзор', workspace_levels_count ~ ' уров. с v2'),
+        ('bundle', url_for('course_v2_admin.bundle_upload'), 'Загрузить комплект', 'Всё для уровней одним архивом'),
         ('modules', url_for('course_v2_admin.import_v2_modules'), 'Модули', workspace_modules_count ~ ' мод.'),
         ('module', url_for('course_v2_admin.module_detail', module_id=module.id) if workspace_step == 'module' else url_for('course_v2_admin.import_v2_modules', _anchor='module-list'), 'Карточка модуля', ('Готов к публикации' if not row.check.blockers else 'Есть блокеры') if workspace_step == 'module' else 'Выбрать модуль'),
         ('publication', url_for('course_v2_admin.transfer_index'), 'Публикация и перенос', workspace_published_count ~ ' уров. с публикацией v2'),
