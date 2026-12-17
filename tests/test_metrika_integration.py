@@ -53,7 +53,7 @@ def test_actual_admin_account_has_no_counter(client, admin_user):
 @pytest.mark.usefixtures('production_metrics')
 @pytest.mark.parametrize('path', [
     '/?utm_source=manual_test&utm_medium=check',
-    '/?lang=ru&utm_source=linkedin&utm_medium=social&utm_campaign=first_week',
+    '/?utm_source=linkedin&utm_medium=social&utm_campaign=first_week',
 ])
 def test_guest_response_headers_fit_nginx_with_attribution_cookie(client, path):
     response = client.get(path, base_url='https://llt-english.com', headers={

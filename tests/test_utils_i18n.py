@@ -93,7 +93,7 @@ def test_regional_catalog_falls_back_to_main_variant(app, tmp_path, tag, region,
         with output.open('wb') as stream:
             write_mo(stream, catalog)
 
-    with app.app_context(), app.test_request_context('/?lang=' + tag):
+    with app.app_context(), app.test_request_context('/dictionary?lang=' + tag):
         RegionalDomain(translation_directories=[str(tmp_path)]).as_default()
         assert get_locale() == region
         assert gettext('Greeting') == 'Regional'
