@@ -90,6 +90,7 @@ CSRF_EXEMPT_ALLOWLIST = {
     'app.api.native_lessons.save_native_quiz_draft': 'Bearer-only; validates ownership and the current step before writing the draft',
     'app.api.native_lessons.dispute_native_quiz_answer': 'Bearer-only; signed receipt must belong to that account and lesson',
     'app.api.native_activities.complete_grammar_theory': 'JWT-only explicit theory completion; cookie authentication rejected',
+    'app.api.native_activities.living_english_add_to_study': 'JWT-only; set comes from the sealed run, cookie authentication rejected',
 
     'app.api.native_srs.start_srs': 'JWT-only; cookie authentication rejected',
     'app.api.native_srs.grade_srs': 'JWT-only; cookie authentication rejected',
@@ -173,6 +174,7 @@ SWEEP_MAY_REACH = {
     'app.api.native_lessons.save_native_quiz_draft',
     'app.api.native_lessons.dispute_native_quiz_answer',
     'app.api.native_activities.complete_grammar_theory',
+    'app.api.native_activities.living_english_add_to_study',
 
     'app.api.native_srs.start_srs',
     'app.api.native_srs.grade_srs',

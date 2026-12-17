@@ -47,21 +47,28 @@ def client_supported_kinds() -> frozenset[str]:
     return frozenset(part.strip() for part in raw.split(',') if part.strip()) & OPT_IN_KINDS
 
 
-def hidden_native_kinds() -> frozenset[str]:
-    """Kinds to leave out of the plan for this request (empty for the web)."""
+def hidden_native_kinds(also_supported: frozenset[str] = frozenset()) -> frozenset[str]:
+    """Kinds to leave out of the plan for this request (empty for the web).
+
+    ``also_supported`` adds kinds the request proves it can handle without
+    listing them in ``?supports=``: opening a ``living_english`` activity is
+    itself that proof.
+    """
     if not native_client_request():
         return frozenset()
-    return OPT_IN_KINDS - client_supported_kinds()
+    return OPT_IN_KINDS - client_supported_kinds() - also_supported
 
 
-def project_native_plan(plan: dict[str, Any]) -> dict[str, Any]:
+def project_native_plan(
+    plan: dict[str, Any], also_supported: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     """The plan without the kinds this native client did not opt in to.
 
     Only optional-section kinds are listed in ``OPT_IN_KINDS``, so dropping
     them never changes ``day_secured`` or the required minimum. Returns the
     plan itself when nothing is hidden.
     """
-    hidden = hidden_native_kinds()
+    hidden = hidden_native_kinds(also_supported)
     if not hidden or not isinstance(plan, dict):
         return plan
     projected = dict(plan)
