@@ -378,6 +378,22 @@ def test_policy_refuses_a_text_longer_than_the_limit() -> None:
             call('press it ' + 'x' * MAX_WRITING_LENGTH)
 
 
+@pytest.mark.parametrize(('locale', 'expected'), [
+    ('ru', 'Текст слишком длинный: не больше 20000 символов.'),
+    ('en', 'The text is too long: at most 20000 characters.'),
+    ('fr', 'Le texte est trop long : 20000 caractères au maximum.'),
+    ('es', 'El texto es demasiado largo: como máximo 20000 caracteres.'),
+    ('es_419', 'El texto es demasiado largo: como máximo 20000 caracteres.'),
+    ('pt_BR', 'O texto é longo demais: no máximo 20000 caracteres.'),
+    ('pt_PT', 'O texto é demasiado longo: no máximo 20000 caracteres.'),
+])
+def test_text_too_long_message_is_translated(app, locale: str, expected: str) -> None:
+    from flask_babel import force_locale, gettext
+
+    with app.test_request_context('/'), force_locale(locale):
+        assert gettext('Текст слишком длинный: не больше %(limit)s символов.', limit=20000) == expected
+
+
 def test_reported_problems_are_capped() -> None:
     _, problems = construction_problems(_construction_content(['press, it'] * 1 + [f'bad, {i}' for i in range(60)]))
     assert len(problems) == MAX_REPORTED_PROBLEMS + 1

@@ -498,6 +498,7 @@ def test_writing_oversized_text_is_refused_without_saving(c) -> None:
     text = "Hello. I am Anna. " + "x" * MAX_WRITING_LENGTH
     response = submit(c, fetch(c), {"0": json.dumps({"text": text, "checked": []})})
     assert response.status_code == 400 and response.json["error"] == "text_too_long"
+    assert response.json["max_length"] == MAX_WRITING_LENGTH and str(MAX_WRITING_LENGTH) in response.json["message"]
     assert c.db.query(Progress).count() == 0 and not c.telemetry
 
 
