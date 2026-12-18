@@ -16,7 +16,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import true
+from sqlalchemy import and_, true
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.daily_plan.items import PlanItem
@@ -90,6 +90,10 @@ def build_grammar_review_item(
     if targeted is not None:
         return targeted
     eligible_topic = GrammarTopic.exercises.any(active_exercise_clause()) if section == 'optional' else true()
+    # Never offer a topic the learner cannot open (premium; inert while off).
+    from app.premium.gates import grammar_plan_topic_clause
+
+    eligible_topic = and_(eligible_topic, grammar_plan_topic_clause(user_id))
     topic = _stalest_practiced_topic(user_id, db, eligible_topic=eligible_topic)
     if topic is None:
         topic = _level_fallback_topic(user_id, db, eligible_topic=eligible_topic)

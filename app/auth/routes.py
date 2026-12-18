@@ -871,6 +871,14 @@ def _certificate_or_404(username: str, level_code: str):
     cert = get_completed_level(user.id, level_code)
     if cert is None:
         abort(404)
+    # Premium «certificates» (inert while premium is off): the owner sees the
+    # paywall, everyone else the same 404 as for a private profile.
+    from app.premium.gates import PremiumRequired, premium_required_for
+
+    if premium_required_for(user, 'certificates'):
+        if current_user.is_authenticated and current_user.id == user.id:
+            raise PremiumRequired('certificates')
+        abort(404)
     return user, cert
 
 

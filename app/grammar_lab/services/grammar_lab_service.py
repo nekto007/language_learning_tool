@@ -624,6 +624,13 @@ class GrammarLabService:
             for row in _get_unified_srs_service().get_or_create_grammar_exercise_progress(user_id, exercise_ids)
         }
 
+        # Paid topics the learner never started stay out of the NEW pool: a
+        # mixed session must not start them past the premium allowance.
+        from app.premium.gates import grammar_new_topics_locked_for_mixed
+
+        locked_topics = (grammar_new_topics_locked_for_mixed(user_id, {e.topic_id for e in all_exercises})
+                         if include_new else set())
+
         # Categorize by state
         relearning, learning, review, new = [], [], [], []
 
@@ -631,7 +638,7 @@ class GrammarLabService:
             progress = progress_by_id.get(ex.id)
 
             if not progress or progress.state == CardState.NEW.value:
-                if include_new:
+                if include_new and ex.topic_id not in locked_topics:
                     new.append(ex)
             elif progress.state == CardState.RELEARNING.value:
                 if _make_aware(progress.next_review) <= now:

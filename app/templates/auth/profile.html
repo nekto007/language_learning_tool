@@ -13,6 +13,18 @@
         <dd>{{ user.last_login|local_datetime if user.last_login else '—' }}</dd>
     </dl>
 </section>
+{% set premium_status = premium_status_for(user) %}
+{% if premium_status %}
+<section class="acct-card" aria-labelledby="account-premium" data-premium-status="{{ 'active' if premium_status.active else 'inactive' }}">
+    <h2 id="account-premium">{{ _('Премиум') }}</h2>
+    {% if premium_status.active %}
+    <p>{{ _('Премиум активен до %(date)s.', date=premium_status.until|local_date) }}</p>
+    {% else %}
+    <p>{{ _('Премиум не активен.') }}</p>
+    {% endif %}
+    <a href="{{ url_for('premium.premium_page') }}">{{ _('Подробнее о премиуме') }}</a>
+</section>
+{% endif %}
 <section class="acct-card" aria-labelledby="account-placement">
     <h2 id="account-placement">{{ _('Уровень английского') }}</h2>
     <p>{{ _('Текущий уровень') }}

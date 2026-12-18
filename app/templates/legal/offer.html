@@ -1,0 +1,27 @@
+{% extends 'public_base.html' %}
+{% block title %}{{ _("Публичная оферта | LLT English") }}{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ _("Условия покупки премиум-доступа LLT English.")|forceescape }}">{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
+{% block og_tags %}
+<meta property="og:title" content="{{ _("Публичная оферта | LLT English")|forceescape }}">
+<meta property="og:description" content="{{ _("Условия покупки премиум-доступа LLT English.")|forceescape }}">
+<meta property="og:type" content="website">
+{% endblock %}
+{% block content %}
+<article class="legal-page" lang="{{ html_lang }}" data-offer-page>
+  <h1 lang="{{ html_lang }}" class="legal-page__title">{{ _("Публичная оферта") }}</h1>
+  {% if not paragraphs %}
+  <p class="legal-page__notice" data-offer-missing>{{ _("Текст оферты ещё не опубликован. До его публикации покупка премиума недоступна.") }}</p>
+  {% else %}
+  {% if page_locale != 'ru' %}
+  <p class="legal-page__notice">{{ _("Оферта опубликована на русском языке, и юридическую силу имеет русский текст.") }}</p>
+  {% endif %}
+  <div class="legal-page legal-page--nested" lang="ru" data-offer-text>
+    {% for paragraph in paragraphs %}
+    <p>{% for line in paragraph.split('\n') %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <p><a href="{{ url_for('premium.premium_page') }}">{{ _("О премиуме") }}</a></p>
+</article>
+{% endblock %}

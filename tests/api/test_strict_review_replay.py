@@ -134,7 +134,7 @@ def test_review_shares_one_passage_for_two_errors_and_keeps_grammar_independent(
     page = client.get('/learn/error-review/')
     g.pop('csrf_token', None)
     assert b'data-error-review="true"' in page.data
-    assert b'js/guided-practice.js?v=20261214-practice-localized-review' in page.data
+    assert b'js/guided-practice.js?v=20261214-dictation-hints' in page.data
     csrf = re.search(r'<meta name="csrf-token" content="([^"]+)"', page.text).group(1)
     web = client.post('/learn/error-review/start', headers={'X-CSRFToken': csrf}, json=body)
     assert web.status_code == 200, web.json

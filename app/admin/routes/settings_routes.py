@@ -9,6 +9,7 @@ from flask_login import current_user
 
 from app.admin.audit import log_admin_action
 from app.admin.site_settings import (
+    PREMIUM_SETTING_KEYS,
     SETTING_DEFAULTS,
     SETTING_META,
     SettingValidationError,
@@ -30,6 +31,9 @@ logger = logging.getLogger(__name__)
 _HIDDEN_KEYS = {
     'gsc_refresh_token', 'gsc_site_url', 'seo_audit_cache_version',
     'telegram_channel_last_tick_iso', 'curriculum_v2_enrollment_enabled',
+    # Premium has its own admin page (premium_admin.settings); a general-form
+    # save would otherwise reset its unchecked switches to false.
+    *PREMIUM_SETTING_KEYS,
 }
 _ALL_KEYS = [k for k in SETTING_DEFAULTS if k not in _HIDDEN_KEYS]
 

@@ -154,6 +154,14 @@ def _prepare(kind: str, item_id: str, plan_item: dict[str, Any] | None = None) -
         topic = GrammarTopic.query.get(topic_id)
         if not _public_topic(topic):
             raise NativeLessonError("not_found", 404)
+        from app.premium.gates import premium_message, premium_required_for
+
+        # Placement reviews belong to the free placement flow (the web review
+        # page is not gated either); every other topic start is.
+        placement = item_id.startswith("grammar_review:placement:")
+        if not placement and premium_required_for(current_user, "grammar_lab_full", topic=topic):
+            raise NativeLessonError("premium_required", 403, feature="grammar_lab_full",
+                                    message=premium_message("grammar_lab_full"))
         service = GrammarLabService()
         guided = (topic.content or {}).get("guided_exercise_ids") if kind == "grammar_topic" else None
         if guided:
@@ -761,6 +769,15 @@ def _grade_activity(run, answers):
             exercise = GrammarExercise.query.get(p["source"]["exercise_ids"][i])
             if exercise is not None and not _public_topic(exercise.topic):
                 raise NativeLessonError("access_denied", 403)
+            from app.premium.gates import premium_message, premium_required_for
+
+            # A run started before the daily allowance ran out must not start
+            # another paid topic with its first answer.
+            placement = str(p.get("item_id") or "").startswith("grammar_review:placement:")
+            if exercise is not None and not placement and premium_required_for(
+                    current_user, "grammar_lab_full", topic=exercise.topic_id):
+                raise NativeLessonError("premium_required", 403, feature="grammar_lab_full",
+                                        message=premium_message("grammar_lab_full"))
             if (
                 exercise is None
                 or _digest(effective_content(exercise)) != p["source"]["revision"][str(exercise.id)]

@@ -243,6 +243,8 @@ def test_native_grading_uses_canonical_state_machine_and_limits(context,monkeypa
     monkeypatch.setattr(models.StudySettings,'get_settings',lambda *a,**k:None)
     monkeypatch.setattr(SRSService,'get_adaptive_limits',lambda *a:(0 if new_cap else 100,100))
     monkeypatch.setattr(counting,'count_new_cards_today',lambda *a:0)
+    import app.premium.gates as premium_gates  # premium is off here; its settings live in the database
+    monkeypatch.setattr(premium_gates,'premium_review_refused',lambda *a:False)
     coins=[];monkeypatch.setattr(streak,'earn_daily_coin',lambda *a:coins.append(True))
     head={'word_id':1,'direction':'eng-rus','revision':c.native._revision(card)}
     if stale:head['revision']='other-device'

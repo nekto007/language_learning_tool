@@ -676,6 +676,11 @@ def build_curriculum_queue(
             lesson = learner_lesson(lesson, locale)
             if lesson is None:
                 break
+            # The queue stops where paid levels begin for a free learner.
+            from app.premium.gates import lesson_premium_blocked
+
+            if lesson_premium_blocked(user_id, lesson):
+                return items
             items.append(
                 PlanItem(
                     id=f'curriculum:lesson:{lesson.id}',

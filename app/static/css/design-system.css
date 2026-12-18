@@ -21253,3 +21253,50 @@ body.llt-account-invalid > :not(#llt-account-notice) { display: none !important;
 .answer-diff__missing { color: #155e3b; background: #d7f6e5; text-decoration: underline; }
 .answer-diff__extra { color: #8f1d26; background: #ffe4e6; }
 .answer-diff__wrong { color: #8f1d26; background: #ffe4e6; text-decoration: underline wavy; }
+
+/* === Premium (/premium, paywall) === */
+.legal-page--nested {
+    width: 100%;
+    padding: 0;
+}
+.prem-status {
+    margin: 0 0 1.25rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--public-border);
+    border-radius: 8px;
+}
+.prem-status p { margin: 0; }
+.prem-status--active { border-color: var(--public-primary, var(--llt-info-text)); }
+.prem-features { padding-left: 1.25rem; }
+.prem-plans {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin: 0 0 1rem;
+}
+.prem-plan {
+    display: grid;
+    gap: 0.6rem;
+    align-content: start;
+    padding: 1rem;
+    border: 1px solid var(--public-border);
+    border-radius: 8px;
+}
+.prem-plan__name { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.prem-plan__price { margin: 0; font-size: 1.5rem; font-weight: 700; }
+.prem-plan__consent { font-size: 0.88rem; line-height: 1.4; }
+.prem-plan__buy {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: 0;
+    border-radius: 8px;
+    background: var(--llt-action-primary);
+    color: var(--llt-action-on-primary);
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+}
+.prem-plan__buy:disabled { opacity: 0.55; cursor: not-allowed; }
+.prem-plan__note { margin: 0; color: var(--public-muted); font-size: 0.88rem; }
+.prem-paywall { max-width: 720px; margin: 0 auto; }
+.prem-paywall__actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }

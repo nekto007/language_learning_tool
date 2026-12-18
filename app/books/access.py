@@ -75,6 +75,8 @@ def can_user_access_book(user, book: Book) -> bool:
         return False
     if getattr(user, 'is_admin', False):
         return True
+    if book_premium_blocked(user, book):
+        return False
     if book.rights_status == 'public_domain':
         return True
     # licensed / companion_only paths
@@ -107,14 +109,38 @@ def accessible_books_filter(user) -> Any:
         Book.expiration_date >= datetime.now(timezone.utc).date(),
     )
     if _user_has_books_module(user):
-        return or_(public_domain, licensed_ok)
-    return or_(public_domain, and_(Book.is_free_access.is_(True), Book.rights_status == 'licensed', licensed_ok))
+        rights = or_(public_domain, licensed_ok)
+    else:
+        rights = or_(public_domain, and_(Book.is_free_access.is_(True), Book.rights_status == 'licensed', licensed_ok))
+    return and_(rights, premium_books_clause(user))
+
+
+def book_premium_blocked(user: Any, book: Book | None) -> bool:
+    """Premium «books» gate (inert while premium is off)."""
+    if book is None:
+        return False
+    from app.premium.gates import premium_required_for
+
+    return premium_required_for(user, 'books', book=book)
+
+
+def premium_books_clause(user: Any) -> Any:
+    """SQL twin of :func:`book_premium_blocked`, so listings match the open gate."""
+    from app.premium.gates import books_scope, premium_required_for
+
+    if not premium_required_for(user, 'books'):
+        return Book.id == Book.id
+    if books_scope() == 'all':
+        return Book.id.is_(None)
+    return Book.rights_status == 'public_domain'
 
 
 def app_store_book_denial(user: Any, book: Book | None) -> str | None:
     """Apply the published learner policy even for administrative accounts."""
     if book is None or not book.is_published or not getattr(user, 'is_authenticated', False):
         return 'unavailable'
+    if book_premium_blocked(user, book):
+        return 'premium_required'
     if book.rights_status == 'public_domain':
         return None
     if book.rights_status != 'licensed':
@@ -138,7 +164,8 @@ def app_store_books_filter(user: Any) -> Any:
     )
     if not _user_has_books_module(user):
         licensed = and_(licensed, Book.is_free_access.is_(True))
-    return and_(Book.is_published.is_(True), or_(Book.rights_status == 'public_domain', licensed))
+    return and_(Book.is_published.is_(True), or_(Book.rights_status == 'public_domain', licensed),
+                premium_books_clause(user))
 
 
 def app_store_book_audio_allowed(user: Any, book: Book) -> bool:

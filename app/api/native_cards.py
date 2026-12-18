@@ -49,7 +49,15 @@ def _queue(lesson, *, strict: bool = False):
     from app.srs.counting import get_new_card_budget, is_unseen_card
     from app.study.models import UserCardDirection
 
+    from app.premium.gates import srs_free_caps
+
     budget, _ = get_new_card_budget(current_user.id, db)
+    if srs_free_caps(current_user.id)[0] is not None:
+        # Course cards are exempt from the premium word caps, as on the web.
+        from app.study.services import SRSService
+
+        budget, _ = get_new_card_budget(current_user.id, db,
+                                        adaptive_limits=SRSService.get_course_card_limits(current_user.id))
     cards, _ = _build_lesson_cards(lesson, current_user.id, activate_srs=budget > 0)
     if not cards or len(cards) > 1000:
         raise NativeLessonError("unsupported_lesson", 422)
@@ -549,7 +557,7 @@ def grade_cards(lesson_id):
         result = None
         notice = None
         if not head["display_only"]:
-            result, notice = srs._grade_card(head, body["rating"], run.session_id)
+            result, notice = srs._grade_card(head, body["rating"], run.session_id, course_card=True)
         if result is None:
             from app.study.models import StudySession
 

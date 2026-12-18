@@ -119,7 +119,7 @@ class TestSettingMeta:
             assert SETTING_META[key]['description']
 
     def test_meta_types_are_known(self):
-        allowed_types = {'bool', 'int', 'str', 'email', 'url', 'choice'}
+        allowed_types = {'bool', 'int', 'str', 'email', 'url', 'choice', 'cefr_list'}
         for key, meta in SETTING_META.items():
             assert meta['type'] in allowed_types, (
                 f'{key!r} has unknown type {meta["type"]!r}'

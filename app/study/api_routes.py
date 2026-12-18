@@ -254,6 +254,16 @@ def build_study_items_response(*, native_plan: bool = False, native_phrases: boo
         due_budget = max(0, reviews_limit - reviews_today)
     else:
         due_budget = max(0, (settings.reviews_per_day or 0) - reviews_today)
+    # Premium word limits hold for every free session, whatever personal limit
+    # it bypasses (extra_study, deck limits). Inert while premium is off.
+    from app.premium.gates import srs_premium_room
+
+    premium_new_left, premium_reviews_left = srs_premium_room(current_user.id)
+    if premium_new_left is not None:
+        remaining_new = new_limit = min(new_limit, premium_new_left)
+    if premium_reviews_left is not None:
+        remaining_reviews = review_limit = min(review_limit, premium_reviews_left)
+        due_budget = premium_reviews_left if due_budget is None else min(due_budget, premium_reviews_left)
     is_word_detail_study = word_source == 'word_detail' and deck_word_ids is not None
 
     def example_fields(word: CollectionWords | ReaderPhrase, row: WordTranslation | None) -> dict[str, str | None]:
@@ -830,6 +840,19 @@ def update_study_item():
 
     from app.srs.counting import is_unseen_card
 
+    if not course_round:
+        # Premium word limits, checked per grade and independent of any personal
+        # bypass (extra_study, deck limits, a client lesson_mode flag). Only a
+        # verified course card session is exempt.
+        from app.premium.gates import premium_error_payload, premium_review_refused, srs_premium_room
+
+        refused = premium_review_refused(current_user.id, direction)
+        if is_unseen_card(direction):
+            premium_new_left, _ = srs_premium_room(current_user.id)
+            refused = premium_new_left is not None and premium_new_left <= 0
+        if refused:
+            db.session.rollback()
+            return jsonify(premium_error_payload('srs_unlimited')), 403
     if is_unseen_card(direction) and not extra_study and not lesson_mode:
         settings = StudySettings.query.filter_by(user_id=current_user.id).with_for_update().first()
         if not settings:
