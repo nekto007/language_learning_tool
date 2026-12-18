@@ -303,6 +303,8 @@ WRITING = {
         {'label': 'Inability', 'variants': ["i can't fly zq", 'i cannot fly zq']},
     ],
 }
+# Fragments of the accepted variants; each has a space, so no random token can contain one.
+WRITING_PROBES = ('juggle zq', 'fly zq')
 
 
 @pytest.fixture()
@@ -330,7 +332,10 @@ class TestWriting:
 
     def test_page_ships_labels_not_phrases(self, writing):
         html = writing['html']
-        assert 'zq' not in html
+        # The probe phrases carry a space: a bare 'zq' turns up in random signed
+        # tokens (CSRF, writing context) on a few percent of renders.
+        for phrase in WRITING_PROBES:
+            assert phrase not in html.lower()
         assert '"Ability"' in html and '"Inability"' in html
         scripts = _scripts(html)
         assert '"variants"' not in scripts and '"patterns"' not in scripts
@@ -418,7 +423,8 @@ def test_native_writing_instruction_names_constructions_without_phrases(app, db_
     with app.test_request_context('/'):
         question, = project(lesson)
     assert question['instruction'].endswith('Ability; Inability.')
-    assert 'zq' not in json.dumps(question, ensure_ascii=False)
+    dumped = json.dumps(question, ensure_ascii=False).lower()
+    assert not [phrase for phrase in WRITING_PROBES if phrase in dumped]
 
 
 # ---------------------------------------------------------------------------
