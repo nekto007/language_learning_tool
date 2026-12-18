@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, date, datetime
 
-from flask import Flask, request, session
+from flask import Flask, current_app, request, session
 from flask_login import current_user
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -22,7 +22,12 @@ _SKIP_ENDPOINTS = {None, 'static', 'health'}
 _BOT_MARKERS = (
     'bot', 'crawler', 'spider', 'slurp', 'curl/', 'wget/', 'python-requests', 'httpclient',
     'headless', 'facebookexternalhit', 'preview', 'monitor', 'uptime', 'scrapy',
+    'python', 'java/', 'go-http', 'okhttp', 'libwww', 'libcurl', 'axios', 'node-fetch', 'aiohttp',
+    'apache-http', 'postman', 'insomnia', 'selenium', 'puppeteer', 'playwright', 'phantomjs',
+    'lighthouse', 'pingdom', 'scanner', 'validator', 'yandex', 'facebook', 'whatsapp', 'discord',
+    'slack', 'twitter', 'embedly', 'http-client', 'fetch/', 'scraper', 'archiver', 'semrush', 'ahrefs',
 )
+SEEN_FLAG = 'cv_seen'
 
 
 def is_bot_user_agent(user_agent: str | None) -> bool:
@@ -70,6 +75,12 @@ def record_anonymous_visit(today: date) -> bool:
     return True
 
 
+def _is_countable_guest_request() -> bool:
+    if 'text/html' not in (request.headers.get('Accept') or '').lower():
+        return False
+    return not is_bot_user_agent(request.headers.get('User-Agent'))
+
+
 def track_country() -> None:
     if request.method != 'GET' or request.endpoint in _SKIP_ENDPOINTS:
         return None
@@ -82,8 +93,12 @@ def track_country() -> None:
         if current_user.is_authenticated:
             today = study_day_date_for_tz(current_user.timezone or 'UTC')
             record_learner_country(current_user._get_current_object(), today)
-        elif not is_bot_user_agent(request.headers.get('User-Agent')):
-            record_anonymous_visit(datetime.now(UTC).date())
+        elif _is_countable_guest_request():
+            if current_app.config.get('SESSION_COOKIE_NAME', 'session') not in request.cookies:
+                # First contact: issue our cookie but do not count. Most crawlers never send it back.
+                session[SEEN_FLAG] = 1
+            else:
+                record_anonymous_visit(datetime.now(UTC).date())
     except Exception:
         db.session.rollback()
         logger.warning('Country tracking failed', exc_info=True)
