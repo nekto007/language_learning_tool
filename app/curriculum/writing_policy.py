@@ -349,25 +349,53 @@ def _group_in_sentence(group: dict[str, Any], sentence: str) -> bool:
     return _found(group['variants'], sentence) and not _found(group['exclude_variants'], sentence)
 
 
+class WritingTooLong(ValueError):
+    """A learner text longer than ``MAX_WRITING_LENGTH``; callers answer it with an error, not a verdict."""
+
+
+def _checked_text(value: object) -> str:
+    if not isinstance(value, str):
+        return ''
+    if len(value) > MAX_WRITING_LENGTH:
+        raise WritingTooLong(f'writing text is longer than {MAX_WRITING_LENGTH} characters')
+    return value.strip()
+
+
 def _constructions_satisfied(groups: tuple[dict[str, Any], ...], phrase_text: str) -> list[bool]:
-    sentences: list[str] | None = None
-    satisfied = []
-    for group in groups:
-        if not group['exclude_patterns'] and not group['same_sentence']:
-            # No sentence scope: the whole text, exactly as before either field existed.
-            satisfied.append(_found(group['variants'], phrase_text))
-            continue
-        if not _found(group['variants'], phrase_text):
-            satisfied.append(False)
-            continue
-        if sentences is None:
-            sentences = _sentences(phrase_text)
+    """Each group's verdict, with every (group, sentence) pair searched at most once.
+
+    Groups without exclusions or a ``same_sentence`` tag search the whole
+    text, exactly as before either field existed. The others are searched per
+    sentence once, and a tag is satisfied when one sentence holds all of its
+    groups, so a tag shared by many groups costs no more than its groups do.
+    """
+    found = [_found(group['variants'], phrase_text) for group in groups]
+    scoped = [index for index, group in enumerate(groups)
+              if found[index] and (group['exclude_patterns'] or group['same_sentence'])]
+    if not scoped:
+        # Every sentence-scoped group is already absent from the whole text.
+        return found
+    tags: dict[str, list[int]] = {}
+    for index, group in enumerate(groups):
         if group['same_sentence']:
-            linked = [other for other in groups if other['same_sentence'] == group['same_sentence']]
-            satisfied.append(any(all(_group_in_sentence(other, sentence) for other in linked)
-                                 for sentence in sentences))
+            tags.setdefault(group['same_sentence'], []).append(index)
+    # A tag whose groups are not all in the text cannot be satisfied by any sentence.
+    possible = {tag for tag, members in tags.items() if all(found[index] for index in members)}
+    scoped = [index for index in scoped
+              if not groups[index]['same_sentence'] or groups[index]['same_sentence'] in possible]
+    in_sentence: list[set[int]] = [
+        {index for index in scoped if _group_in_sentence(groups[index], sentence)}
+        for sentence in _sentences(phrase_text)
+    ]
+    covered = {tag for tag in possible if any(set(tags[tag]) <= present for present in in_sentence)}
+    satisfied = []
+    for index, group in enumerate(groups):
+        if group['same_sentence']:
+            satisfied.append(group['same_sentence'] in covered)
+        elif group['exclude_patterns']:
+            satisfied.append(any(index in present for present in in_sentence))
         else:
-            satisfied.append(any(_group_in_sentence(group, sentence) for sentence in sentences))
+            satisfied.append(found[index])
     return satisfied
 
 
@@ -413,20 +441,23 @@ class WritingPolicy:
         that answer a browser or an app get the labels and booleans, never the
         phrase lists.
         """
-        text = value[:MAX_WRITING_LENGTH].strip() if isinstance(value, str) else ''
-        satisfied = _constructions_satisfied(self.constructions, _phrase_text(text))
+        return self._status(_checked_text(value))
+
+    def _status(self, text: str, phrase_text: str | None = None) -> list[dict[str, Any]]:
+        satisfied = _constructions_satisfied(self.constructions, _phrase_text(text) if phrase_text is None
+                                             else phrase_text)
         return [{'label': group['label'], 'satisfied': found}
                 for group, found in zip(self.constructions, satisfied, strict=True)]
 
     def evaluate(self, value: object, checked_items: object) -> dict[str, Any]:
-        text = value[:MAX_WRITING_LENGTH].strip() if isinstance(value, str) else ''
+        text = _checked_text(value)
         words, sentences = writing_counts(text)
         normal = _normalized(text)
         phrase_text = _phrase_text(text)
         unfinished = any(re.search(pattern, normal) for pattern in self.template_patterns)
-        missing = [group['label'] for group in self.construction_status(text) if not group['satisfied']]
+        missing = [group['label'] for group in self._status(text, phrase_text) if not group['satisfied']]
         matched = [target for target in self.targets
-                   if (pattern := _phrase(target)) and re.search(pattern, phrase_text)]
+                   if _phrase(target) and _found((target,), phrase_text)]
         checked = sorted(set(_strings(checked_items)).intersection(self.checklist))
         return {
             'completed': bool(text and words >= self.min_words and sentences >= self.min_sentences

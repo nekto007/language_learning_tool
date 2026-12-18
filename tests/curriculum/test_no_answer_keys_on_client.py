@@ -356,7 +356,7 @@ class TestWriting:
         ({'response_text': 'I can juggle zq.'}, 400, 'invalid_writing_context'),
         ({'response_text': 'I can juggle zq.', 'writing_context': 'forged'}, 400, 'invalid_writing_context'),
         ({'response_text': 5, 'writing_context': None}, 400, 'invalid_input'),
-        ({'response_text': 'x' * 20001, 'writing_context': None}, 400, 'invalid_input'),
+        ({'response_text': 'x' * 20001, 'writing_context': None}, 400, 'text_too_long'),
     ])
     def test_invalid_requests(self, writing, body, status, error):
         if body.get('writing_context', '') is None:

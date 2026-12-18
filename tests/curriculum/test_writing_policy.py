@@ -347,6 +347,37 @@ def test_combined_matcher_equals_searching_each_variant(text: str) -> None:
             assert _found((variant,), phrase_text) == bool(re.search(_phrase(variant), phrase_text)), variant
 
 
+def test_thirty_linked_groups_on_a_full_length_text_are_cheap() -> None:
+    """A tag is evaluated once per check: one pass over the sentences, not one per linked group."""
+    import time
+
+    from app.curriculum.writing_policy import MAX_WRITING_LENGTH
+
+    groups = [{'label': f'G{i}', 'variants': [f'word{i} here', f'term{i} there'], 'same_sentence': 'all',
+               'exclude_variants': [f'not word{i}']} for i in range(MAX_CONSTRUCTION_GROUPS)]
+    policy = _policy(*groups)
+    sentence = ' '.join(f'word{i} here' for i in range(MAX_CONSTRUCTION_GROUPS)) + '. '
+    text = (sentence * (MAX_WRITING_LENGTH // len(sentence) + 1))[:MAX_WRITING_LENGTH]
+    policy.construction_status(text)  # compiles the matchers
+    started = time.perf_counter()
+    status = policy.construction_status(text)
+    assert time.perf_counter() - started < 0.3
+    assert all(row['satisfied'] for row in status)
+    started = time.perf_counter()
+    assert not any(row['satisfied'] for row in policy.construction_status(text.replace('word0 here', 'x')))
+    assert time.perf_counter() - started < 0.3
+
+
+def test_policy_refuses_a_text_longer_than_the_limit() -> None:
+    from app.curriculum.writing_policy import MAX_WRITING_LENGTH, WritingTooLong
+
+    policy = _policy({'label': 'G', 'variants': ['press it']})
+    assert policy.evaluate('press it ' + 'x' * (MAX_WRITING_LENGTH - 9), [])['missing_constructions'] == []
+    for call in (lambda text: policy.evaluate(text, []), policy.construction_status):
+        with pytest.raises(WritingTooLong):
+            call('press it ' + 'x' * MAX_WRITING_LENGTH)
+
+
 def test_reported_problems_are_capped() -> None:
     _, problems = construction_problems(_construction_content(['press, it'] * 1 + [f'bad, {i}' for i in range(60)]))
     assert len(problems) == MAX_REPORTED_PROBLEMS + 1
