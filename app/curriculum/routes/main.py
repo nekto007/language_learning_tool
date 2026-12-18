@@ -195,9 +195,17 @@ def error_review_action(action: str) -> Response:
     handlers = {'start': start_activity_document, 'check': check_activity_document,
                 'submit': submit_activity_document}
     try:
-        return private_response(handlers[action]('error_review', request.get_json(silent=True)))
+        response = make_response(handlers[action]('error_review', request.get_json(silent=True)))
     except NativeLessonError as error:
         return native_error(error)
+    # guided-practice.js binds every opened document to the page's account
+    # and treats a document without the same account_id as a switched
+    # session. The shared native document carries no account, so stamp the
+    # web copy with the authenticated owner, as placement review does.
+    payload = response.get_json(silent=True)
+    if response.status_code == 200 and isinstance(payload, dict) and payload.get('success') is True:
+        response = jsonify(**payload, account_id=str(current_user.id))
+    return private_response(response)
 
 
 @learn_bp.route('/error-review/', methods=['GET'])
