@@ -458,8 +458,9 @@
         || (!q.web_translation_dispute && !['quiz', 'grammar', 'translation_quiz', 'listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'dictation', 'audio_fill_blank', 'sentence_correction', 'sentence_completion', 'collocation_matching', 'reading', 'text', 'listening_immersion', 'listening_immersion_quiz'].includes(lesson.type))) return;
     const answer = state.answers[q.id];
     if (typeof answer !== 'string' || !answer.trim()) return;
+    const checkStep = lesson.web_round && Number.isInteger(feedback.check_step) ? feedback.check_step : undefined;
     const previous = state.disputes?.[q.id];
-    const entry = previous?.answer === answer ? previous : null;
+    const entry = previous?.answer === answer && previous.checkStep === checkStep ? previous : null;
     const status = node('p', entry?.status === 'sent' ? (entry.alreadyAccepted ? (window.I18N?.answer_dispute_already_accepted || "Этот ответ уже засчитывается — задание исправлено") : (window.I18N?.guided_practice_answer_sent_to_check || "Ответ передан на проверку"))
       : entry?.status === 'pending' ? (busy ? (window.I18N?.guided_practice_we_send_the_answer_to_the || "Передаём ответ на проверку…") : (window.I18N?.guided_practice_the_status_of_delivery_is_unknown || "Статус отправки неизвестен. Можно повторить запрос."))
       : entry?.status === 'failed' ? entry.message : '', 'small mb-2');
@@ -469,13 +470,13 @@
     if (note) parent.append(note.element);
     const send = button(entry ? (window.I18N?.guided_practice_repeat_the_request || "Повторить запрос") : (window.I18N?.answer_dispute_action || "Оспорить ответ"), () => perform(async () => {
       const comment = note?.value() || '';
-      const record = {answer, status: 'pending', comment};
+      const record = {answer, checkStep, status: 'pending', comment};
       state.disputes ||= {}; state.disputes[q.id] = record;
       save(); draw();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 15000);
       try {
-        const response = await request(lesson.web_round ? '/dispute?weighted=1' : '/dispute', {session_token: lesson.session_token, question_id: q.id, answer, ...(comment ? {comment} : {})}, controller.signal);
+        const response = await request(lesson.web_round ? '/dispute?weighted=1' : '/dispute', {session_token: lesson.session_token, question_id: q.id, answer, ...(checkStep !== undefined ? {check_step: checkStep} : {}), ...(comment ? {comment} : {})}, controller.signal);
         if (response.success !== true) throw new Error('Unconfirmed dispute');
         record.status = 'sent';
         record.alreadyAccepted = response.already_accepted === true;

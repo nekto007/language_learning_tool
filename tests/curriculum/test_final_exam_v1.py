@@ -686,3 +686,41 @@ def test_old_pinned_exam_does_not_consume_new_dispute_retry(authenticated_client
     db_session.refresh(retry)
     assert retry.attempt_id == used
     assert authenticated_client.get(web_route + '/attempts/' + first_receipt['attempt_id']).json['score'] == 50
+
+
+@pytest.mark.parametrize('transport', ['web', 'native'])
+def test_exhausted_limit_precedes_stale_competing_session(authenticated_client, exam, test_user, transport):
+    from app.utils.jwt_auth import create_tokens_for_user
+
+    route = (f'/api/native/lessons/{exam.id}/final-exam/v1' if transport == 'native'
+             else f'/curriculum/api/lesson/{exam.id}/practice/final-exam/v1')
+    headers = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']} if transport == 'native' else {}
+
+    def open_failure():
+        doc = authenticated_client.get(route + '?mode=course', headers=headers).json['lesson']
+        choice, order, matching, _ = doc['questions']
+        option = lambda row, key, label: next(op['value'] for op in row[key] if op['label'] == label)
+        answers = {'0': option(choice, 'options', 'no'),
+                   '1': json.dumps([option(order, 'options', label) for label in ('I', 'am', 'Anna')]),
+                   '2': json.dumps({option(matching, 'left_options', 'cat'): option(matching, 'options', 'кот'),
+                                    option(matching, 'left_options', 'dog'): option(matching, 'options', 'пёс')}),
+                   '3': 'Incorrect answer.'}
+        pinned = _pin(authenticated_client, route, doc, headers=headers)
+        return {'session_token': pinned['session_token'], 'answers': answers}
+
+    def submit(body):
+        return authenticated_client.post(route + '/submit', json=body, headers=headers)
+
+    for _ in range(2):
+        result = submit(open_failure())
+        assert result.status_code == 200 and result.json['score'] == 50
+    first, competing = open_failure(), open_failure()
+    third = submit(first)
+    assert third.status_code == 200 and third.json['score'] == 50
+    stale = submit(competing)
+    assert stale.status_code == 429 and stale.json['error'] == 'attempts_exhausted'
+    assert stale.json['retry_after']
+    assert submit(first).json == third.json
+    changed = {**first, 'answers': {**first['answers'], '3': 'Changed answer.'}}
+    assert submit(changed).status_code == 409
+    assert LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=exam.id).count() == 3

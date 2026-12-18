@@ -889,23 +889,13 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
             raise NativeLessonError('lesson_changed', 409)
         from app.curriculum.dispute_credit import course_revision_matches, submitted_mistakes
 
-        if not _session_type_matches(sealed, lesson) or sealed.get('version') != _version(progress):
+        if not _session_type_matches(sealed, lesson):
             raise NativeLessonError('lesson_changed', 409)
         edition = None
         if final_exam_v1 and sealed.get('edition') is True:
             from app.curriculum.final_exam import edition_for_submission
 
             edition = edition_for_submission(lesson_id, sealed)
-        else:
-            challenge = lesson._native_challenge
-            lesson = session_lesson(lesson, sealed)
-            lesson._native_challenge = challenge
-            if sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
-                raise NativeLessonError('lesson_changed', 409)
-            revision = lesson_revision(lesson)
-            if not course_revision_matches(sealed, lesson, revision):
-                raise NativeLessonError('lesson_changed', 409)
-            sealed['revision'] = revision
         if lesson.type == 'final_test' and sealed.get('lesson_type') == 'final_test':
             from app.curriculum.final_exam import attempt_started_at, limit_state
 
@@ -916,6 +906,18 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
                 if final_exam_v1:
                     return jsonify(success=False, error='attempts_exhausted', **limit), 429
                 raise NativeLessonError('rate_limit_exceeded', 429)
+        if sealed.get('version') != _version(progress):
+            raise NativeLessonError('lesson_changed', 409)
+        if edition is None:
+            challenge = lesson._native_challenge
+            lesson = session_lesson(lesson, sealed)
+            lesson._native_challenge = challenge
+            if sealed.get('projection_version') != NATIVE_PROJECTION_VERSION:
+                raise NativeLessonError('lesson_changed', 409)
+            revision = lesson_revision(lesson)
+            if not course_revision_matches(sealed, lesson, revision):
+                raise NativeLessonError('lesson_changed', 409)
+            sealed['revision'] = revision
         if plan_error is not None:
             raise plan_error
         pronunciation_exercises = lesson.type == 'pronunciation' and sealed.get('pronunciation_flow') == PRONUNCIATION_FLOW

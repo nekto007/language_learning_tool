@@ -737,7 +737,9 @@ def practice_dispute(lesson_id: int) -> Any:
         if historical is not None:
             identity = {field: historical[field] for field in DISPUTE_IDENTITY}
             if already_accepted:
-                case = AnswerDispute.query.filter_by(**identity).populate_existing().with_for_update().one_or_none()
+                case = AnswerDispute.query.filter_by(**identity, status='applied').populate_existing().with_for_update().one_or_none()
+                if case is not None and (case.review or {}).get('accepts_report') is not True:
+                    case = None
             else:
                 case = _record_case(db.session, DISPUTE_IDENTITY, historical, lock=True)
             if case is not None:

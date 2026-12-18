@@ -126,7 +126,7 @@ async function editor(options={}) {
       planRequests.push(url);
       return {ok:true,status:200,json:async()=>({success:true,account_id:root.dataset.account,...await options.plan()})};
     }
-    if (!url.endsWith('/dispute')) {
+    if (!url.endsWith('/dispute') && !url.endsWith('/dispute?weighted=1')) {
       if (loadFails) {
         loadFails = false;
         return {ok: false, status: 503, json: async () => ({success: false})};
@@ -642,4 +642,29 @@ test('already accepted weighted answer shows the localized resolution', async ()
   await p.click('Оспорить ответ');
   assert(p.root.textContent.includes('Cette réponse est déjà acceptée'));
   assert(!p.buttons().some(button => button.dataset.dispute));
+});
+
+test('weighted dispute sends the shown check step, even for an answer already reported at an earlier step', async () => {
+  const p = await editor({clean:true, round:{
+    draft:()=>({}),
+    check:({body})=>({
+      feedback:{id:'0',correct:false,answer:body.answer,check_step:body.step,expected:'Another answer'},
+      round:{id:'round',step:body.step+1,phase:'correction',question_id:'0',remaining:1},
+    }),
+  }});
+  const enter = value => {
+    const field = p.screen.querySelector('textarea');
+    field.value = value;
+    field.listeners.input();
+  };
+  enter('Same answer');
+  await p.click('Проверить ответ');
+  await p.click('Оспорить ответ');
+  assert.equal(p.requests[0].body.check_step,0);
+  await p.click('К исправлениям');
+  enter('Same answer');
+  await p.click('Проверить ответ');
+  await p.click('Оспорить ответ');
+  assert.equal(p.requests[1].body.check_step,1);
+  assert.equal(p.requests[1].body.answer,'Same answer');
 });

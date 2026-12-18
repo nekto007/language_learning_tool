@@ -586,6 +586,8 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
             if projected is not None and row.revision == lesson_revision(projected):
                 feedback = (reading_feedback(projected, qid, feedback) if lesson.type == 'reading'
                             else project_translation_feedback(projected, qid, feedback))
+        if not native:
+            feedback = {**feedback, 'check_step': step}
         return {'success': True, 'feedback': feedback, 'round': _saved_round_view(row, progress, **view_options)}
 
     if row and row.completed and step == len(row.state['events']) and not qid and not answer and row.state.get('explicit_finish'):
@@ -676,7 +678,10 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
             clear_lesson_retry(lesson_id)
     if not native:
         feedback = project_translation_feedback(lesson, qid, feedback)
-    return {'success': True, 'feedback': reading_feedback(lesson, qid, feedback), 'round': _view(state, row.id, **view_options)}
+    feedback = reading_feedback(lesson, qid, feedback)
+    if not native and feedback is not None:
+        feedback = {**feedback, 'check_step': step}
+    return {'success': True, 'feedback': feedback, 'round': _view(state, row.id, **view_options)}
 
 
 def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, str, dict, dict | None, bool]:
@@ -701,7 +706,15 @@ def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, st
                                                user_id=current_user.id, nonce=row.id)):
         raise NativeLessonError('lesson_changed', 409)
     question = next((q for q in project_questions(lesson) if q['id'] == qid), None)
-    event = next((event for event in row.state['events'] if question is not None
+    events = row.state['events']
+    if 'check_step' in body:
+        step = body['check_step']
+        if type(step) is not int or not 0 <= step < len(events):
+            raise NativeLessonError('answer_not_rejected')
+        events = [events[step]]
+    else:
+        events = reversed(events)
+    event = next((event for event in events if question is not None
                   and event['question_id'] == qid and event['answer'] == answer and not event['feedback']['correct']
                   and event['answer_hash'] == course_answer_hash(question, answer)), None)
     if question is None or event is None:

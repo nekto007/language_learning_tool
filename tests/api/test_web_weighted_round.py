@@ -682,7 +682,11 @@ def test_other_learner_resumes_weighted_round_after_append_only_variant(web_roun
     first = send(other_round, opened, 0, '0', 'is').json['round']
     identity = first['id']
     if other_wrong:
+        from app.telegram.models import TelegramUser
+
         assert send(other_round, opened, 1, '1', 'GREETINGS').json['feedback']['correct'] is False
+        db.session.add(TelegramUser(user_id=other.id, telegram_id=other.id + 9000000))
+        db.session.commit()
     # Use the same signed preview/decision route as an actual moderator.
     from tests.api.test_native_quiz_disputes import _approve
     _approve(web_round['app'], case.id, 'greetings')
@@ -723,5 +727,153 @@ def test_other_learner_resumes_weighted_round_after_append_only_variant(web_roun
         assert report.displayed_answer == 'GREETINGS'
         notice = Notification.query.filter_by(user_id=other.id, type='answer_review').one()
         assert 'GREETINGS' in notice.message and 'greetings' not in notice.message
+        from app.telegram.models import TelegramNotificationLog
+
+        queued = TelegramNotificationLog.query.filter_by(user_id=other.id).one()
+        assert queued.send_status == 'queued' and 'GREETINGS' in queued.sent_payload['body']
 
     assert LessonAttempt.query.filter_by(user_id=other.id, lesson_id=lesson.id).count() == 1
+
+
+def _dispute_learner(web_round: dict[str, Any]) -> dict[str, Any]:
+    from app.modules.service import ModuleService
+    from tests.api.test_native_quiz_disputes import _user
+
+    user = _user()
+    ModuleService.grant_default_modules_to_user(user.id)
+    client = web_round['app'].test_client()
+    return {**web_round, 'client': client, 'user': user,
+            'headers': sign_in(client, web_round['app'], user)}
+
+
+def _dispute_request(ctx: dict[str, Any], doc: dict, answer: str, **extra: Any) -> Any:
+    g.pop('_login_user', None)
+    return ctx['client'].post(ctx['web'] + '/dispute?weighted=1', headers=ctx['headers'], json={
+        'session_token': doc['session_token'], 'question_id': '0', 'answer': answer, **extra,
+    })
+
+
+@pytest.mark.parametrize('previous_status', ['dismissed', 'closed', 'applied'])
+def test_currently_accepted_answer_does_not_notify_from_negative_case(web_round, previous_status):
+    from app.curriculum.answer_disputes import AnswerDisputeReport
+    from app.curriculum.answer_review_editor import editor_decide, editor_version
+    from app.notifications.models import Notification
+    from app.telegram.models import TelegramNotificationLog, TelegramUser
+    from tests.api.test_native_quiz_disputes import _field, _page, _user
+
+    def add_other_answer(case, candidate):
+        moderator = _user('moderator')
+        client = web_round['app'].test_client()
+        sign_in(client, web_round['app'], moderator)
+        path = f'/admin/answer-disputes/{case.id}'
+        page = _page(client.get(path))
+        preview = _page(client.post(path + '/preview', data={
+            'csrf_token': _field(page, 'csrf_token'), 'version': _field(page, 'version'),
+            'action': 'add', 'answer': candidate,
+        }))
+        assert preview.select_one('.disputes-warning')
+        assert client.post(path + '/decide', data={
+            'csrf_token': _field(preview, 'csrf_token'), 'preview_token': _field(preview, 'preview_token'),
+        }).status_code == 303
+        assert case.review['accepts_report'] is False
+
+    lesson = web_round['lesson']
+    lesson.type = 'grammar'
+    lesson.content = {'exercises': [
+        {'type': 'translation', 'question': 'Поздоровайтесь.', 'correct_answer': 'welcome'},
+        {'type': 'fill_blank', 'question': 'The door ___ open.', 'correct_answer': 'is'},
+    ]}
+    db.session.commit()
+
+    first = document(web_round)
+    assert send(web_round, first, 0, '0', 'greetings').json['feedback']['correct'] is False
+    assert _dispute_request(web_round, first, 'greetings', check_step=0).status_code == 200
+    rejected = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    second = _dispute_learner(web_round)
+    second_doc = document(second)
+    assert send(second, second_doc, 0, '0', 'hello there').json['feedback']['correct'] is False
+    assert _dispute_request(second, second_doc, 'hello there', check_step=0).status_code == 200
+    other_case = AnswerDispute.query.filter(AnswerDispute.id != rejected.id, AnswerDispute.lesson_id == lesson.id).one()
+    third = _dispute_learner(web_round)
+    third_doc = document(third)
+    assert send(third, third_doc, 0, '0', 'greetings').json['feedback']['correct'] is False
+    db.session.add(TelegramUser(user_id=third['user'].id, telegram_id=third['user'].id + 9000000))
+    db.session.commit()
+
+    if previous_status == 'dismissed':
+        moderator = _user('moderator')
+        editor_decide(rejected.id, moderator.id, editor_version(rejected), 'reject', '',
+                      rejection_explanation='Не принимается на этой редакции.')
+    elif previous_status == 'closed':
+        # A historical closed case can have no saved explanation.
+        rejected.status = 'closed'
+        rejected.review = {}
+        db.session.commit()
+    else:
+        add_other_answer(rejected, 'good morning')
+        assert rejected.review['accepts_report'] is False
+        # Both authored changes must use the current revision; obtain a new
+        # case for the second candidate from its actual correction check.
+        assert send(second, second_doc, 1, '1', 'is').status_code == 200
+        assert send(second, second_doc, 2, '0', 'hello there').json['feedback']['correct'] is False
+        assert _dispute_request(second, second_doc, 'hello there', check_step=2).status_code == 200
+        other_case = AnswerDispute.query.filter_by(lesson_id=lesson.id).order_by(AnswerDispute.id.desc()).first()
+    add_other_answer(other_case, 'greetings')
+    before_count = AnswerDispute.query.filter_by(lesson_id=lesson.id).count()
+    for after_step in (False, True):
+        if after_step:
+            assert send(third, third_doc, 1, '1', 'is').status_code == 200
+        response = _dispute_request(third, third_doc, 'greetings', check_step=0)
+        assert response.status_code == 200 and response.json['already_accepted']
+        assert response.json['dispute_id'] is None
+        assert 'уже засчитывается' in response.json['message']
+    assert AnswerDispute.query.filter_by(lesson_id=lesson.id).count() == before_count
+    assert rejected.status == previous_status
+    assert not AnswerDisputeReport.query.filter_by(dispute_id=rejected.id, user_id=third['user'].id).count()
+    assert not Notification.query.filter_by(user_id=third['user'].id, type='answer_review').count()
+    assert not TelegramNotificationLog.query.filter_by(user_id=third['user'].id).count()
+
+
+@pytest.mark.parametrize('explicit_step', [True, False])
+def test_repeat_rejected_answer_uses_its_own_check_revision(web_round, explicit_step):
+    from app.curriculum.answer_disputes import AnswerDisputeReport
+    from tests.api.test_native_quiz_disputes import _approve
+
+    lesson = web_round['lesson']
+    lesson.type = 'grammar'
+    lesson.content = {'exercises': [
+        {'type': 'translation', 'question': 'Поздоровайтесь.', 'correct_answer': 'welcome'},
+        {'type': 'fill_blank', 'question': 'The door ___ open.', 'correct_answer': 'is'},
+    ]}
+    db.session.commit()
+    learner_doc = document(web_round)
+    first = send(web_round, learner_doc, 0, '0', 'greetings')
+    assert first.json['feedback']['check_step'] == 0 and not first.json['feedback']['correct']
+    other = _dispute_learner(web_round)
+    other_doc = document(other)
+    assert send(other, other_doc, 0, '0', 'hello there').json['feedback']['correct'] is False
+    assert _dispute_request(other, other_doc, 'hello there', check_step=0).status_code == 200
+    other_case = AnswerDispute.query.filter_by(lesson_id=lesson.id).one()
+    _approve(web_round['app'], other_case.id, 'hello there')
+
+    assert send(web_round, learner_doc, 1, '1', 'is').status_code == 200
+    second = send(web_round, learner_doc, 2, '0', 'greetings')
+    assert second.json['feedback']['check_step'] == 2 and not second.json['feedback']['correct']
+    assert send(web_round, learner_doc, 2, '0', 'greetings').json['feedback']['check_step'] == 2
+    row = WebPracticeRound.query.get(second.json['round']['id'])
+    first_evidence = row.state['events'][0]['rejection']
+    second_evidence = row.state['events'][2]['rejection']
+    assert first_evidence['question_revision'] != second_evidence['question_revision']
+    for invalid in (True, -1, 1, 99, '2', None):
+        result = _dispute_request(web_round, learner_doc, 'greetings', check_step=invalid)
+        assert result.status_code == 400 and result.json['error'] == 'answer_not_rejected'
+    args = {'check_step': 2} if explicit_step else {}
+    assert _dispute_request(web_round, learner_doc, 'greetings', **args).status_code == 200
+    case = AnswerDispute.query.filter_by(lesson_id=lesson.id, question_revision=second_evidence['question_revision']).one()
+    assert case.question_revision != first_evidence['question_revision']
+    finished = send(web_round, learner_doc, 3, '0', 'welcome')
+    assert finished.status_code == 200
+    assert finished.json['round']['result']['web_weighted']['first_score'] == 50
+    assert _dispute_request(web_round, learner_doc, 'greetings', **args).status_code == 200
+    assert AnswerDisputeReport.query.filter_by(dispute_id=case.id, user_id=web_round['user'].id).count() == 1
+    assert row.state['events'][0]['rejection'] == first_evidence
