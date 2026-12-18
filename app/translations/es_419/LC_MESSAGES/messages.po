@@ -954,3 +954,8 @@ msgstr "Acepto las condiciones de la %(offer_link)soferta pública%(link_end)s. 
 
 msgid "Доступ покупается на срок и не продлевается автоматически. Новая покупка продлевает уже оплаченный срок."
 msgstr "El acceso se compra por un período fijo y no se renueva automáticamente. Una nueva compra extiende el período ya pagado."
+
+
+
+msgid "Задание или сессия изменились. Обновите страницу для проверки ответа."
+msgstr "El ejercicio o la sesión cambió. Actualice la página para revisar su respuesta."

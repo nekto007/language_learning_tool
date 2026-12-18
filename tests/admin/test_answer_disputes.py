@@ -496,7 +496,7 @@ def test_rejection_previews_and_notifies_only_its_reporters_once(
 
 
 def test_legacy_rejection_without_reporters_can_close(
-    admin_client: FlaskClient, db_session: scoped_session, lab_case: tuple[AnswerDispute, GrammarExercise],
+    admin_client: FlaskClient, db_session: scoped_session, test_user: User, admin_user: User, lab_case: tuple[AnswerDispute, GrammarExercise],
 ) -> None:
     _, exercise = lab_case
     record_lab_rejected_answer(db_session, exercise, 'Other shoes', 'other shoes')
@@ -510,3 +510,101 @@ def test_legacy_rejection_without_reporters_can_close(
     assert admin_client.post(path + '/decide', data=data).status_code == 303
     assert case.status == 'dismissed'
     assert Notification.query.filter_by(type='answer_review').count() == 0
+
+    from tests.api.test_grammar_lab_disputes import browser, submit, dispute
+
+    learner, headers = browser(admin_client.application, test_user)
+    token = submit(learner, headers, exercise, 'Other shoes')['dispute_token']
+    for _ in range(2):
+        assert dispute(learner, headers, exercise, token, 'Other shoes').status_code == 200
+    db_session.refresh(case)
+    assert case.status == 'manual' and case.review['late_report_requires_comment'] is True
+    assert AnswerDisputeReport.query.filter_by(dispute_id=case.id).count() == 1
+    _login(admin_client, admin_user)
+    version = _field(_page(admin_client.get(path)), 'version')
+    for action in ('accept', 'reject', 'add'):
+        refused = admin_client.post(path + '/preview', data={'action': action, 'version': version, 'answer': 'Other shoes'})
+        assert refused.status_code == 400
+        assert 'комментарий' in refused.get_data(as_text=True)
+    preview = _page(admin_client.post(path + '/preview', data={
+        'action': 'reject', 'version': version, 'rejection_explanation': 'Пояснение ученику.',
+    }))
+    assert admin_client.post(path + '/decide', data={'preview_token': _field(preview, 'preview_token')}).status_code == 303
+    assert case.status == 'dismissed' and not case.review.get('late_report_requires_comment')
+    g.pop('_login_user', None)
+    for _ in range(2):
+        assert dispute(learner, headers, exercise, token, 'Other shoes').status_code == 200
+    assert case.status == 'dismissed'
+    notice = Notification.query.filter_by(user_id=test_user.id, type='answer_review').one()
+    assert 'Пояснение ученику.' in notice.message
+
+
+def test_accept_decision_preview_preserves_learner_comment_and_keeps_source(lab_case, admin_client, test_user):
+    case, exercise = lab_case
+    path = f'{INDEX}/{case.id}'
+    version = _field(_page(admin_client.get(path)), 'version')
+    original = exercise.content.copy()
+    preview = _page(admin_client.post(path + '/preview', data={
+        'version': version, 'action': 'accept', 'answer': 'Pretty shoes',
+        'rejection_explanation': 'Спасибо за замечание.',
+    }))
+    assert 'Спасибо за замечание.' in preview.get_text()
+    confirmed = admin_client.post(path + '/decide', data={
+        'preview_token': _field(preview, 'preview_token'), 'rejection_explanation': 'Подмена',
+    })
+    assert confirmed.status_code == 303
+    assert case.status == 'applied' and case.review['learner_comment'] == 'Спасибо за замечание.'
+    assert exercise.content == original
+    notice = Notification.query.filter_by(user_id=test_user.id, type='answer_review').one()
+    assert 'Спасибо за замечание.' in notice.message and 'Подмена' not in notice.message
+
+
+def test_required_audit_failure_rolls_back_dispute_add(admin_client, lab_case, test_user, monkeypatch):
+    case, exercise = lab_case
+    path = f'{INDEX}/{case.id}'
+    before = exercise.content.copy()
+    status = case.status
+    preview = _page(admin_client.post(path + '/preview', data={
+        'action': 'add', 'answer': 'Pretty shoes', 'version': _field(_page(admin_client.get(path)), 'version'),
+    }))
+    with monkeypatch.context() as patch:
+        def fail(**kwargs):
+            raise RuntimeError('Synthetic audit insert failure')
+        patch.setattr('app.admin.audit.AdminAuditLog', fail)
+        response = admin_client.post(path + '/decide', data={'preview_token': _field(preview, 'preview_token')})
+    assert response.status_code == 409
+    assert case.status == status and exercise.content == before
+    assert not Notification.query.filter_by(user_id=test_user.id, type='answer_review').count()
+    assert AnswerDisputeReport.query.filter_by(dispute_id=case.id).one().thanked_at is None
+
+
+def test_comment_pagination_is_independent_of_reporter_identity(admin_client, admin_user, client, db_session, lab_case):
+    case, _ = lab_case
+    for index in range(55):
+        user = User(username=f'comment_{uuid4().hex[:12]}', email=uuid4().hex + '@example.invalid',
+                    password_hash=admin_user.password_hash, salt=admin_user.salt, active=True)
+        db_session.add(user)
+        db_session.flush()
+        comment = f'Comment row {index:02d}' if index < 51 else None
+        db_session.add(AnswerDisputeReport(dispute_id=case.id, user_id=user.id, comment=comment))
+    moderator = User(username='mod_' + uuid4().hex[:8], email=uuid4().hex + '@example.invalid',
+                     password_hash=admin_user.password_hash, salt=admin_user.salt, is_moderator=True, active=True, onboarding_completed=True)
+    db_session.add(moderator)
+    db_session.commit()
+    path = f'{INDEX}/{case.id}'
+    for browser in (admin_client.application.test_client(), client):
+        is_admin = browser is not client
+        if is_admin:
+            _login(browser, admin_user)
+        else:
+            _login(browser, moderator)
+        first = _page(browser.get(path))
+        comments_nav = first.select_one('nav[aria-label="Страницы комментариев"]')
+        assert comments_nav and 'Страница 1 из 2' in comments_nav.get_text(' ', strip=True)
+        assert 'Comment row 50' not in first.get_text()
+        second = _page(browser.get(path, query_string={'comments_page': 2, 'reporters_page': 1}))
+        assert 'Comment row 50' in second.get_text() and 'Comment row 49' not in second.get_text()
+        assert bool(second.select_one('.disputes-reporters')) is is_admin
+        if not is_admin:
+            assert not second.select_one('a[href^="/admin/users/"]')
+    g.pop('_login_user', None)

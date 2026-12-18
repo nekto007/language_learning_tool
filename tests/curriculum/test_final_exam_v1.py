@@ -26,7 +26,7 @@ def exam(db_session, test_module, monkeypatch) -> Lessons:
     return lesson
 
 
-def _open(client, exam: Lessons) -> tuple[str, dict, dict]:
+def _open(client, exam: Lessons, ordering_words=('I', 'am', 'Anna')) -> tuple[str, dict, dict]:
     route = f'/curriculum/api/lesson/{exam.id}/practice/final-exam/v1'
     opened = client.get(route + '?mode=course')
     assert opened.status_code == 200
@@ -39,7 +39,7 @@ def _open(client, exam: Lessons) -> tuple[str, dict, dict]:
     assert not any(key in str(value['questions']) for key in ('acceptable_answers', 'correct_answer', 'expected'))
     body = {'session_token': value['session_token'], 'answers': {
         '0': option(choice, 'options', 'yes'),
-        '1': json.dumps([option(order, 'options', label) for label in ('I', 'am', 'Anna')]),
+        '1': json.dumps([option(order, 'options', label) for label in ordering_words]),
         '2': json.dumps({option(matching, 'left_options', 'cat'): option(matching, 'options', 'кот'),
                          option(matching, 'left_options', 'dog'): option(matching, 'options', 'пёс')}),
         '3': 'My name is Anna.',
@@ -186,23 +186,21 @@ def test_final_variant_regrades_at_original_multiplier_and_only_one_attempt(
     plan_events = DailyPlanEvent.query.filter_by(user_id=test_user.id).count()
     editor_decide(case.id, second_user.id, editor_version(case), 'add', first['answers']['3'])
     saved = authenticated_client.get(uri).json
-    assert saved['original_score'] == 50 and saved['score'] == 75
+    assert saved['original_score'] == 50 and saved['score'] == 50
     assert saved['feedback'][3]['original_correct'] is False
-    assert saved['feedback'][3]['correct'] is True
+    assert saved['feedback'][3]['correct'] is False
     assert saved['feedback'][3]['dispute_status'] == 'accepted'
-    assert saved['xp_awarded'] == 14
+    assert saved['xp_awarded'] == 0
     assert DailyPlanEvent.query.filter_by(user_id=test_user.id).count() == plan_events
     assert LessonAttempt.query.filter_by(lesson_id=exam.id).count() == 2
     progress = LessonProgress.query.filter_by(lesson_id=exam.id, user_id=test_user.id).one()
-    assert progress.status == 'completed'
-    assert progress.best_score == 75 and progress.last_score == 50
+    assert progress.status != 'completed'
+    assert progress.best_score == 50 and progress.last_score == 50
     _, reopened, _ = _open(authenticated_client, exam)
     assert draft['exam']['draft_revision'] == reopened['exam']['draft_revision']
     assert draft['content_revision'] != reopened['content_revision']
-    event = StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear', event_date=receipt.study_day).one()
-    assert event.details['xp'] == 14
-    assert event.details['submission_nonce'] == receipt.id
-    assert authenticated_client.post(route + '/submit', json=first).json['xp_awarded'] == 14
+    assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear', event_date=receipt.study_day).count() == 0
+    assert authenticated_client.post(route + '/submit', json=first).json['xp_awarded'] == 0
 
 
 def test_retake_after_rolling_boundary_and_legacy_history(authenticated_client, test_user, exam, db_session) -> None:
@@ -232,7 +230,7 @@ def _pin(client, route: str, document: dict, **kwargs) -> dict:
     return result
 
 
-def test_pinned_exam_survives_authored_changes_and_hides_stale_dispute(
+def test_pinned_exam_survives_authored_changes_and_retains_dispute_evidence(
     authenticated_client, test_user, exam, db_session,
 ) -> None:
     from copy import deepcopy
@@ -271,7 +269,7 @@ def test_pinned_exam_survives_authored_changes_and_hides_stale_dispute(
     assert submit.json['xp_awarded'] == 10
     assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').count() == 1
     review = submit.json['feedback'][-1]
-    assert review['expected'] == 'My name is Anna.' and review['dispute_available'] is False
+    assert review['expected'] == 'My name is Anna.' and review['dispute_available'] is True
     assert 'Контрольное' not in review['explanation']
     assert authenticated_client.post(route + '/submit', json=body).json == submit.json
     assert authenticated_client.post(route + '/resume', json={'session_token': opened['session_token']}).json['receipt'] == submit.json
@@ -415,3 +413,314 @@ def test_edition_validates_naive_utc_from_sqlite() -> None:
         session.commit()
         with pytest.raises(NativeLessonError, match='edition_unavailable'):
             _validate_edition(record)
+
+
+def test_ordering_dispute_accepts_exact_historical_receipt_once(authenticated_client, exam, test_user, second_user, db_session):
+    from app.curriculum.answer_disputes import AnswerDisputeReport
+    from app.notifications.models import Notification
+
+    route, document, body = _open(authenticated_client, exam)
+    order = document['questions'][1]
+    body['answers']['0'] = next(o['value'] for o in document['questions'][0]['options'] if o['label'] == 'no')
+    body['answers']['1'] = json.dumps([next(o['value'] for o in order['options'] if o['label'] == label)
+                                      for label in ('Anna', 'I', 'am')])
+    result = authenticated_client.post(route + '/submit', json=body)
+    assert result.status_code == 200 and result.json['score'] == 50
+    uri = route + '/attempts/' + result.json['attempt_id']
+    assert result.json['feedback'][1]['dispute_available'] is True
+    assert authenticated_client.post(uri + '/disputes', json={'question_id': '2'}).status_code == 400
+    report_body = {'question_id': '1', 'comment': 'I think this order is also valid.'}
+    assert authenticated_client.post(uri + '/disputes', json=report_body).json['status'] == 'pending'
+    assert authenticated_client.post(uri + '/disputes', json=report_body).json['status'] == 'pending'
+    case = AnswerDispute.query.filter_by(lesson_id=exam.id, question_id='1').one()
+    report = AnswerDisputeReport.query.filter_by(dispute_id=case.id).one()
+    assert report.comment == report_body['comment']
+    second_user.is_admin = True
+    db_session.flush()
+    unchanged = exam.content
+    editor_decide(case.id, second_user.id, editor_version(case), 'accept', '', rejection_explanation='Спасибо!')
+    assert exam.content == unchanged
+    replay = authenticated_client.get(uri).json
+    assert replay['score'] == 50 and not replay['passed'] and replay['xp_awarded'] == 0
+    assert replay['feedback'][1]['original_correct'] is False and replay['feedback'][1]['correct'] is False
+    assert authenticated_client.post(uri + '/disputes', json=report_body).json['status'] == 'accepted'
+    assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').count() == 0
+    assert Notification.query.filter_by(user_id=test_user.id, type='answer_review').count() == 1
+
+
+def test_dispute_decision_telegram_is_sent_once_from_durable_queue(
+    authenticated_client, exam, test_user, second_user, db_session, app, monkeypatch,
+):
+    from app.curriculum.dispute_delivery import process_one
+    from app.notifications.models import Notification
+    from app.telegram.bot import TelegramSubmission
+    from app.telegram.models import TelegramNotificationLog, TelegramUser
+
+    monkeypatch.setitem(app.config, 'TELEGRAM_BOT_TOKEN', 'mock-only')
+    db_session.add(TelegramUser(user_id=test_user.id, telegram_id=770031, is_active=True))
+    db_session.flush()
+    route, _, body = _open(authenticated_client, exam)
+    body['answers']['3'] = 'This is wrong.'
+    result = authenticated_client.post(route + '/submit', json=body)
+    uri = route + '/attempts/' + result.json['attempt_id']
+    assert authenticated_client.post(uri + '/disputes', json={'question_id': '3'}).status_code == 200
+    case = AnswerDispute.query.filter_by(lesson_id=exam.id, question_id='3').one()
+    second_user.is_admin = True
+    db_session.flush()
+    editor_decide(case.id, second_user.id, editor_version(case), 'reject', '', rejection_explanation='Пояснение.')
+    row = TelegramNotificationLog.query.filter_by(user_id=test_user.id).one()
+    assert row.send_status == 'queued'
+    assert Notification.query.filter_by(user_id=test_user.id, type='answer_review').count() == 1
+    sent = []
+    def fake_send(chat_id, text, parse_mode, reply_markup):
+        sent.append((chat_id, text))
+        return TelegramSubmission('unknown', failure={'kind': 'ConnectionError'})
+    monkeypatch.setattr('app.telegram.bot.submit_message', fake_send)
+    assert process_one() is True
+    assert process_one() is False
+    assert len(sent) == 1 and sent[0][0] == 770031
+    assert row.send_status == 'unknown'
+    assert row.sent_payload['failures'] == [{'kind': 'ConnectionError'}]
+    assert 'Пояснение.' in row.sent_payload['body']
+    assert authenticated_client.post(uri + '/disputes', json={'question_id': '3'}).json['status'] == 'rejected'
+    assert Notification.query.filter_by(user_id=test_user.id, type='answer_review').count() == 1
+
+
+def test_accepted_ordering_dispute_can_append_variant_with_revision_guard(
+    authenticated_client, exam, test_user, second_user, db_session,
+):
+    from copy import deepcopy
+
+    from app.notifications.models import Notification
+
+    content = deepcopy(exam.content)
+    row = content['test_sections'][0]['exercises'][1]
+    row.update(words=['She', 'loves', 'dancing', 'and', 'singing', '.'], correct='She loves dancing and singing.')
+    exam.content = content
+    db_session.flush()
+    route, document, body = _open(authenticated_client, exam, ('She', 'loves', 'dancing', 'and', 'singing'))
+    order = document['questions'][1]
+    body['answers']['0'] = next(o['value'] for o in document['questions'][0]['options'] if o['label'] == 'no')
+    body['answers']['1'] = json.dumps([next(o['value'] for o in order['options'] if o['label'] == word)
+                                      for word in ('She', 'loves', 'singing', 'and', 'dancing')])
+    result = authenticated_client.post(route + '/submit', json=body)
+    assert result.status_code == 200 and result.json['score'] == 50
+    uri = route + '/attempts/' + result.json['attempt_id']
+    assert authenticated_client.post(uri + '/disputes', json={'question_id': '1'}).status_code == 200
+    case = AnswerDispute.query.filter_by(lesson_id=exam.id, question_id='1').one()
+    second_user.is_admin = True
+    db_session.flush()
+    editor_decide(case.id, second_user.id, editor_version(case), 'accept', '')
+    displayed = case.evidence['displayed_answer']
+    preview = editor_preview(case, 'add', displayed)
+    assert preview['accepts_report'] is True
+    editor_decide(case.id, second_user.id, editor_version(case), 'add', displayed, expected_preview=preview)
+    saved = exam.content['test_sections'][0]['exercises'][1]
+    assert saved['correct'] == 'She loves dancing and singing.'
+    assert len(saved['acceptable_answers']) == 1 and 'singing and dancing' in saved['acceptable_answers'][0]
+    assert authenticated_client.get(uri).json['score'] == 50
+    assert Notification.query.filter_by(user_id=test_user.id, type='answer_review').count() == 1
+    assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').count() == 0
+
+
+def test_dispute_limit_counts_new_reports_and_not_replays(authenticated_client, exam, test_user, db_session):
+    from app.curriculum.answer_disputes import AnswerDisputeReport
+
+    exam.content = {'questions': [{'type': 'translation', 'question': f'Переведите {i}', 'correct': f'Correct {i}.'}
+                                  for i in range(12)]}
+    db_session.flush()
+    route = f'/curriculum/api/lesson/{exam.id}/practice/final-exam/v1'
+    doc = authenticated_client.get(route + '?mode=course').json['lesson']
+    body = {'session_token': doc['session_token'], 'answers': {str(i): 'Wrong.' for i in range(12)}}
+    result = authenticated_client.post(route + '/submit', json=body)
+    assert result.status_code == 200
+    uri = route + '/attempts/' + result.json['attempt_id'] + '/disputes'
+    for i in range(10):
+        assert authenticated_client.post(uri, json={'question_id': str(i)}).status_code == 200
+    assert authenticated_client.post(uri, json={'question_id': '0'}).status_code == 200
+    assert authenticated_client.post(uri, json={'question_id': '10'}).status_code == 429
+    assert AnswerDisputeReport.query.filter_by(user_id=test_user.id).count() == 10
+    assert AnswerDispute.query.filter_by(lesson_id=exam.id).count() == 10
+
+
+def test_final_duplicate_case_different_receipt_conflicts_for_web_and_native(
+    authenticated_client, exam, test_user, second_user, db_session,
+) -> None:
+    from app.utils.jwt_auth import create_tokens_for_user
+
+    route, first_doc, first = _open(authenticated_client, exam)
+    first['answers']['0'] = next(o['value'] for o in first_doc['questions'][0]['options'] if o['label'] == 'no')
+    first['answers']['3'] = "I'm Anna."
+    first_result = authenticated_client.post(route + '/submit', json=first).json
+    first_path = route + '/attempts/' + first_result['attempt_id'] + '/disputes'
+    assert authenticated_client.post(first_path, json={'question_id': '3'}).status_code == 200
+    _, second_doc, second = _open(authenticated_client, exam)
+    second['answers']['0'] = next(o['value'] for o in second_doc['questions'][0]['options'] if o['label'] == 'no')
+    second['answers']['3'] = first['answers']['3']
+    second_result = authenticated_client.post(route + '/submit', json=second).json
+    second_path = route + '/attempts/' + second_result['attempt_id'] + '/disputes'
+    native = f'/api/native/lessons/{exam.id}/final-exam/v1/attempts/'
+    bearer = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
+    for _ in range(2):
+        conflict = authenticated_client.post(second_path, json={'question_id': '3'})
+        assert conflict.status_code == 409 and conflict.json['error'] == 'exam_variant_already_reported'
+        conflict = authenticated_client.post(native + second_result['attempt_id'] + '/disputes',
+                                              headers=bearer, json={'question_id': '3'})
+        assert conflict.status_code == 409 and conflict.json['error'] == 'exam_variant_already_reported'
+        assert authenticated_client.post(first_path, json={'question_id': '3'}).status_code == 200
+        case = AnswerDispute.query.filter_by(lesson_id=exam.id).one()
+        if case.status != 'applied':
+            second_user.is_admin = True
+            db_session.flush()
+            editor_decide(case.id, second_user.id, editor_version(case), 'accept', '', rejection_explanation='Спасибо!')
+    assert LessonAttempt.query.filter_by(lesson_id=exam.id).count() == 2
+    assert sorted(a.score for a in LessonAttempt.query.filter_by(lesson_id=exam.id).all()) == [50, 50]
+    assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').count() == 0
+
+
+def test_accepted_dispute_grants_one_attempt_outside_rolling_limit(authenticated_client, exam, test_user, second_user, db_session):
+    from app.curriculum.models import FinalExamDisputeRetry
+    from app.curriculum.grading import check_final_test_attempts_exhausted
+    from app.notifications.models import Notification
+
+    for index in range(3):
+        route, doc, body = _open(authenticated_client, exam)
+        body['answers']['0'] = next(o['value'] for o in doc['questions'][0]['options'] if o['label'] == 'no')
+        body['answers']['3'] = f'Wrong answer {index}.'
+        response = authenticated_client.post(route + '/submit', json=body)
+        assert response.status_code == 200 and response.json['score'] == 50
+        if index == 0:
+            first_path = route + '/attempts/' + response.json['attempt_id'] + '/disputes'
+            assert authenticated_client.post(first_path, json={'question_id': '3'}).status_code == 200
+    assert check_final_test_attempts_exhausted(test_user.id, exam.id) is not None
+    case = AnswerDispute.query.filter_by(lesson_id=exam.id).one()
+    second_user.is_admin = True
+    db_session.flush()
+    editor_decide(case.id, second_user.id, editor_version(case), 'add', 'Wrong answer 0.')
+    bonus = db_session.get(FinalExamDisputeRetry, (test_user.id, exam.id))
+    assert bonus is not None and bonus.consumed_at is None
+    assert check_final_test_attempts_exhausted(test_user.id, exam.id) is None
+    notice = Notification.query.filter_by(user_id=test_user.id, type='answer_review').one()
+    assert 'дополнительная попытка не сгорит' in notice.message
+    route, doc, body = _open(authenticated_client, exam)
+    body['answers']['0'] = next(o['value'] for o in doc['questions'][0]['options'] if o['label'] == 'no')
+    body['answers']['3'] = 'Another wrong answer.'
+    fourth = authenticated_client.post(route + '/submit', json=body)
+    assert fourth.status_code == 200 and fourth.json['score'] == 50
+    db_session.refresh(bonus)
+    assert bonus.consumed_at is not None and bonus.attempt_id is not None
+    assert authenticated_client.post(route + '/submit', json=body).json['attempt_id'] == fourth.json['attempt_id']
+    assert check_final_test_attempts_exhausted(test_user.id, exam.id) is not None
+    assert authenticated_client.post(first_path, json={'question_id': '3'}).status_code == 200
+    assert check_final_test_attempts_exhausted(test_user.id, exam.id) is not None
+    assert authenticated_client.post(first_path, json={'question_id': '0'}).status_code == 200
+    another = AnswerDispute.query.filter_by(lesson_id=exam.id, question_id='0').one()
+    consumed_id = bonus.attempt_id
+    editor_decide(another.id, second_user.id, editor_version(another), 'accept', '', rejection_explanation='Спасибо!')
+    db_session.refresh(bonus)
+    assert bonus.attempt_id == consumed_id and bonus.consumed_at is not None
+    assert check_final_test_attempts_exhausted(test_user.id, exam.id) is not None
+    original_attempt = LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=exam.id).order_by(LessonAttempt.id).first()
+    original_attempt.completed_at -= timedelta(hours=25)
+    db_session.flush()
+    assert check_final_test_attempts_exhausted(test_user.id, exam.id) is None
+    assert LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=exam.id).count() == 4
+
+
+@pytest.mark.parametrize('transport', ['web', 'native'])
+def test_old_pinned_exam_does_not_consume_new_dispute_retry(authenticated_client, exam, test_user, second_user, db_session, transport):
+    from app.curriculum.models import FinalExamDisputeRetry
+    from app.utils.jwt_auth import create_tokens_for_user
+
+    web_route, first_doc, first = _open(authenticated_client, exam)
+    first['answers']['0'] = next(o['value'] for o in first_doc['questions'][0]['options'] if o['label'] == 'no')
+    first['answers']['3'] = "I'm Anna."
+    first_receipt = authenticated_client.post(web_route + '/submit', json=first).json
+    assert first_receipt['score'] == 50
+    report_url = web_route + '/attempts/' + first_receipt['attempt_id'] + '/disputes'
+    assert authenticated_client.post(report_url, json={'question_id': '3'}).status_code == 200
+    if transport == 'native':
+        route = f'/api/native/lessons/{exam.id}/final-exam/v1'
+        headers = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']}
+    else:
+        route = web_route
+        headers = {}
+
+    def new_exam():
+        response = authenticated_client.get(route + '?mode=course', headers=headers)
+        assert response.status_code == 200, response.json
+        document = response.json['lesson']
+        choice, order, matching, _ = document['questions']
+        option = lambda row, key, label: next(op['value'] for op in row[key] if op['label'] == label)
+        answers = {'0': option(choice, 'options', 'no'),
+                   '1': json.dumps([option(order, 'options', label) for label in ('I', 'am', 'Anna')]),
+                   '2': json.dumps({option(matching, 'left_options', 'cat'): option(matching, 'options', 'кот'),
+                                    option(matching, 'left_options', 'dog'): option(matching, 'options', 'пёс')}),
+                   '3': "I'm Anna."}
+        return _pin(authenticated_client, route, document, headers=headers), answers
+
+    old, old_answers = new_exam()
+    case = AnswerDispute.query.filter_by(lesson_id=exam.id).one()
+    second_user.is_admin = True
+    db_session.flush()
+    editor_decide(case.id, second_user.id, editor_version(case), 'add', first['answers']['3'])
+    retry = db_session.get(FinalExamDisputeRetry, (test_user.id, exam.id))
+    assert retry is not None and retry.consumed_at is None
+    resumed = authenticated_client.post(route + '/resume', headers=headers, json={'session_token': old['session_token']})
+    assert resumed.status_code == 200, resumed.json
+    assert resumed.json['lesson']['questions'] == old['questions']
+    old_body = {'session_token': resumed.json['lesson']['session_token'], 'answers': old_answers}
+    old_result = authenticated_client.post(route + '/submit', headers=headers, json=old_body)
+    assert old_result.status_code == 200 and old_result.json['score'] == 50, old_result.json
+    db_session.refresh(retry)
+    assert retry.consumed_at is None
+    assert authenticated_client.post(route + '/submit', headers=headers, json=old_body).json['attempt_id'] == old_result.json['attempt_id']
+    current, answers = new_exam()
+    new_body = {'session_token': current['session_token'], 'answers': answers}
+    new_result = authenticated_client.post(route + '/submit', headers=headers, json=new_body)
+    assert new_result.status_code == 200 and new_result.json['score'] == 75, new_result.json
+    db_session.refresh(retry)
+    assert retry.consumed_at is not None
+    used = retry.attempt_id
+    assert authenticated_client.post(route + '/submit', headers=headers, json=new_body).json['attempt_id'] == new_result.json['attempt_id']
+    db_session.refresh(retry)
+    assert retry.attempt_id == used
+    assert authenticated_client.get(web_route + '/attempts/' + first_receipt['attempt_id']).json['score'] == 50
+
+
+@pytest.mark.parametrize('transport', ['web', 'native'])
+def test_exhausted_limit_precedes_stale_competing_session(authenticated_client, exam, test_user, transport):
+    from app.utils.jwt_auth import create_tokens_for_user
+
+    route = (f'/api/native/lessons/{exam.id}/final-exam/v1' if transport == 'native'
+             else f'/curriculum/api/lesson/{exam.id}/practice/final-exam/v1')
+    headers = {'Authorization': 'Bearer ' + create_tokens_for_user(test_user)['access_token']} if transport == 'native' else {}
+
+    def open_failure():
+        doc = authenticated_client.get(route + '?mode=course', headers=headers).json['lesson']
+        choice, order, matching, _ = doc['questions']
+        option = lambda row, key, label: next(op['value'] for op in row[key] if op['label'] == label)
+        answers = {'0': option(choice, 'options', 'no'),
+                   '1': json.dumps([option(order, 'options', label) for label in ('I', 'am', 'Anna')]),
+                   '2': json.dumps({option(matching, 'left_options', 'cat'): option(matching, 'options', 'кот'),
+                                    option(matching, 'left_options', 'dog'): option(matching, 'options', 'пёс')}),
+                   '3': 'Incorrect answer.'}
+        pinned = _pin(authenticated_client, route, doc, headers=headers)
+        return {'session_token': pinned['session_token'], 'answers': answers}
+
+    def submit(body):
+        return authenticated_client.post(route + '/submit', json=body, headers=headers)
+
+    for _ in range(2):
+        result = submit(open_failure())
+        assert result.status_code == 200 and result.json['score'] == 50
+    first, competing = open_failure(), open_failure()
+    third = submit(first)
+    assert third.status_code == 200 and third.json['score'] == 50
+    stale = submit(competing)
+    assert stale.status_code == 429 and stale.json['error'] == 'attempts_exhausted'
+    assert stale.json['retry_after']
+    assert submit(first).json == third.json
+    changed = {**first, 'answers': {**first['answers'], '3': 'Changed answer.'}}
+    assert submit(changed).status_code == 409
+    assert LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=exam.id).count() == 3

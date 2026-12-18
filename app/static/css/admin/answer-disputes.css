@@ -67,7 +67,7 @@
 .disputes :is(#decision, #preview-heading, #learners-heading) { scroll-margin-top: 5.5rem; }
 .disputes-preview-action { font-weight: 600; }
 .disputes-message { white-space: pre-line; }
-#decision:not(:has(input[value="reject"]:checked)) .disputes-rejection-fields { display: none; }
+#decision:has(input[value="revise"]:checked) .disputes-rejection-fields { display: none; }
 .disputes-verdict { color: var(--llt-text-primary); }
 .disputes-warning { color: var(--llt-hint-text); }
 @media (max-width: 880px) {

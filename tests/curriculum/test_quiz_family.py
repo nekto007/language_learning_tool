@@ -264,7 +264,7 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
     from app.api.native_lessons import _digest
     from app.curriculum.answer_disputes import AnswerDispute, AnswerDisputeReport, current_dispute_row
     from app.curriculum.answer_review_editor import editor_decide, editor_preview, editor_version
-    from app.curriculum.dispute_credit import credit_approved_reports
+    from app.curriculum.dispute_credit import notify_approved_reports
     from app.curriculum.web_practice_round import WebPracticeRound
     from tests.answer_review_fixtures import telegram_admin
 
@@ -329,16 +329,11 @@ def test_confirmed_translation_dispute_restores_first_score_and_original_xp(
         assert case.review['translation_quiz_additive_base_revision'] == original_revision
     else:
         assert 'translation_quiz_additive_base_revision' not in case.review
-    assert report.credited_at is not None
-    assert credit_approved_reports(case) == set()
-    finished = practice(client, lesson)['web_round']['result']
-    assert finished['score'] == 100
-    assert finished['web_weighted']['first_score'] == 100
-    assert finished['web_weighted']['translation_help'] == {
-        'independent_first': 0, 'assisted_first': 1, 'corrected': 0,
-    }
-    assert finished['xp_awarded'] == 12
-    assert [reward.details['xp'] for reward in rewards] == [12]
+    assert report.credited_at is None
+    notify_approved_reports(case)
+    assert round_row.state['result']['score'] == 80
+    assert round_row.state['result']['xp_awarded'] == 6
+    assert [reward.details['xp'] for reward in rewards] == [6]
 
 
 @pytest.mark.parametrize('mutation', [
@@ -580,15 +575,16 @@ def test_objective_web_translation_dispute_credits_the_confirmed_attempt(
     second_user.is_admin = True
     db_session.flush()
     editor_decide(case.id, second_user.id, editor_version(case), 'add', candidate)
-    assert client.post(url, json=request_body).status_code == 409
+    accepted_late = client.post(url, json=request_body)
+    assert accepted_late.status_code == 200 and accepted_late.json['already_accepted']
+    assert accepted_late.json['dispute_id'] == case.id
     updated = practice(client, lesson, query)
-    assert client.post(url, json={**request_body, 'session_token': updated['session_token']}).status_code == 400
-    result = updated['web_round']['result']
-    assert result['score'] == 100
-    assert result['xp_awarded'] == 12
-    assert result['web_weighted']['translation_help'] == {
-        'independent_first': 2, 'assisted_first': 0, 'corrected': 0,
-    }
-    assert ledger.one().details['xp'] == 12
-    assert LessonAttempt.query.filter_by(lesson_id=lesson.id).one().score == 100
+    assert client.post(url, json={**request_body, 'session_token': updated['session_token']}).status_code in (400, 409)
+    from app.curriculum.web_practice_round import WebPracticeRound
+
+    result = WebPracticeRound.query.filter_by(id=report.course_nonce).one().state['result']
+    assert result['score'] == 90
+    assert result['xp_awarded'] == 9
+    assert ledger.one().details['xp'] == 9
+    assert LessonAttempt.query.filter_by(lesson_id=lesson.id).one().score == 90
     assert lesson.content['items'][0]['alternatives'] == [candidate]

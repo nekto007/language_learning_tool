@@ -887,26 +887,28 @@ def course_submission(lesson_id: int, *, allow_web_course: bool = False, require
             raise NativeLessonError('lesson_changed', 409)
         if expired:
             raise NativeLessonError('lesson_changed', 409)
-        if lesson.type == 'final_test' and sealed.get('lesson_type') == 'final_test':
-            from app.curriculum.final_exam import limit_state
-
-            if plan_error is not None:
-                raise plan_error
-            limit = limit_state(lesson_id)
-            if limit['retry_after']:
-                if final_exam_v1:
-                    return jsonify(success=False, error='attempts_exhausted', **limit), 429
-                raise NativeLessonError('rate_limit_exceeded', 429)
         from app.curriculum.dispute_credit import course_revision_matches, submitted_mistakes
 
-        if not _session_type_matches(sealed, lesson) or sealed.get('version') != _version(progress):
+        if not _session_type_matches(sealed, lesson):
             raise NativeLessonError('lesson_changed', 409)
         edition = None
         if final_exam_v1 and sealed.get('edition') is True:
             from app.curriculum.final_exam import edition_for_submission
 
             edition = edition_for_submission(lesson_id, sealed)
-        else:
+        if lesson.type == 'final_test' and sealed.get('lesson_type') == 'final_test':
+            from app.curriculum.final_exam import attempt_started_at, limit_state
+
+            if plan_error is not None:
+                raise plan_error
+            limit = limit_state(lesson_id, started_at=attempt_started_at(sealed, edition))
+            if limit['retry_after']:
+                if final_exam_v1:
+                    return jsonify(success=False, error='attempts_exhausted', **limit), 429
+                raise NativeLessonError('rate_limit_exceeded', 429)
+        if sealed.get('version') != _version(progress):
+            raise NativeLessonError('lesson_changed', 409)
+        if edition is None:
             challenge = lesson._native_challenge
             lesson = session_lesson(lesson, sealed)
             lesson._native_challenge = challenge

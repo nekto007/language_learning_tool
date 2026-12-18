@@ -1,7 +1,7 @@
 {% extends 'admin/base.html' %}
 {% from 'admin/components.html' import breadcrumb %}
 {% block title %}Спор №{{ case.id }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/answer-disputes.css', v='20261211') }}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/answer-disputes.css', v='20261221-comment') }}">{% endblock %}
 {% block breadcrumb %}
 {{ breadcrumb(([('Админка', url_for('dashboard_admin.dashboard'))] if can_see_reporters else []) + [('Спорные ответы', url_for('.index')), ('Спор №' ~ case.id, '')]) }}
 {% endblock %}
@@ -13,7 +13,7 @@
 {% if emphasized %}<strong>{{ text }}</strong>{% else %}{{ text }}{% endif %}
 {%- endfor %}
 {%- endmacro %}
-{% set decisions = {'add': 'Добавить допустимый ответ', 'replace': 'Заменить ключ', 'reject': 'Отклонить', 'revise': 'На доработку'} %}
+{% set decisions = {'accept': 'Принять спор', 'add': 'Добавить допустимый ответ', 'replace': 'Заменить ключ', 'reject': 'Отклонить', 'revise': 'На доработку'} %}
 {% set labels = {'valid_variant': 'Возможен второй верный ответ', 'wrong_key': 'Возможная ошибка в ключе', 'grader_issue': 'Возможная ошибка проверки', 'learner_error': 'Вероятная ошибка ученика', 'insufficient_context': 'Недостаточно контекста', 'manual': 'Требуется ручной разбор', 'stale': 'Материал изменился'} %}
 {% block content %}
 <div class="disputes">
@@ -117,7 +117,7 @@
         {% if preview.removed_answers %}
         <p class="disputes-note" id="preview-removed-answers">Перестанут засчитываться — {{ value_text(preview.removed_answers) }}</p>
         {% endif %}
-        {% if preview.accepts_report is sameas true %}<p class="disputes-verdict">Проверка засчитает ответ ученика.</p>
+        {% if preview.accepts_report is sameas true and preview.action != 'accept' %}<p class="disputes-verdict">В новых попытках проверка примет ответ ученика.</p>
         {% elif preview.accepts_report is sameas false %}<p class="disputes-warning">Проверка по-прежнему отклонит исходный ответ ученика.</p>{% endif %}
         {% elif preview.action == 'reject' %}
         <p>Спор будет закрыт. Правило проверки сохранится.</p>
@@ -126,7 +126,9 @@
         <p class="disputes-message" id="preview-rejection-explanation">{{ preview.rejection_explanation }}</p>
         <p class="disputes-note">После подтверждения объяснение придёт авторам обращения в уведомлениях сайта.</p>
         {% else %}<p class="disputes-note">У обращения нет сохранённого автора.</p>{% endif %}
+        {% elif preview.action == 'accept' %}<p>Ученик получит решение модератора. Ключ задания и результат попытки сохранятся. Для итогового теста доступна одна дополнительная попытка.</p>
         {% elif preview.action == 'revise' %}<p>Спор появится в очереди «На доработке». Правило проверки сохранится.</p>{% endif %}
+        {% if preview.learner_comment %}<p class="disputes-message">{{ preview.learner_comment }}</p>{% endif %}
         <form method="post" action="{{ url_for('.decide', case_id=case.id) }}" class="disputes-actions">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="preview_token" value="{{ preview_token }}">
@@ -150,6 +152,12 @@
                 {% if case.aliases %}<p class="disputes-note">Допустимые варианты — {{ value_text(case.aliases) }}</p>{% endif %}
             </div>
         </div>
+        {% if case.comments %}<div><h3 id="comments-heading">Комментарии учеников</h3>{% for comment in case.comments %}<p>{{ comment }}</p>{% endfor %}
+            {% if comments_pages > 1 %}<nav class="disputes-pagination" aria-label="Страницы комментариев">
+                {% if comments_page > 1 %}<a href="{{ url_for('.detail', case_id=case.id, comments_page=comments_page-1, reporters_page=reporters_page, _anchor='comments-heading') }}">← Назад</a>{% endif %}
+                <span>Страница {{ comments_page }} из {{ comments_pages }}</span>
+                {% if comments_page < comments_pages %}<a href="{{ url_for('.detail', case_id=case.id, comments_page=comments_page+1, reporters_page=reporters_page, _anchor='comments-heading') }}">Дальше →</a>{% endif %}
+            </nav>{% endif %}</div>{% endif %}
         {% if case.ai_reason or case.ai_label %}
         <div class="disputes-ai"><h3>Разбор ИИ</h3>
             {% if case.ai_label %}<strong>{{ labels.get(case.ai_label, case.ai_label) }}</strong>{% endif %}
@@ -165,15 +173,15 @@
         {% if reporters %}<ul class="disputes-reporters">
             {% for who in reporters %}<li><div>{% if who.profile_url %}<a href="{{ who.profile_url }}">{{ who.username or 'Ученик' }} · ID {{ who.user_id }}</a>{% else %}{{ who.username or 'Ученик' }} · ID {{ who.user_id }}{% endif %}</div>
                 {% if who.channels %}<small class="disputes-reporter-channels">{{ who.channels|join(' · ') }}</small>{% endif %}
-                {% if who.credited_at or who.thanked_at %}<small>{% if who.credited_at %}Ответ зачтён{% endif %}{% if who.credited_at and who.thanked_at %} · {% endif %}{% if who.thanked_at %}Благодарность отправлена{% endif %}</small>
+                {% if who.credited_at or who.thanked_at %}<small>{% if who.credited_at %}Ответ зачтён{% endif %}{% if who.credited_at and who.thanked_at %} · {% endif %}{% if who.thanked_at %}Уведомление создано{% endif %}</small>
                 {% elif who.created_at %}<small>Обращение от {{ who.created_at.strftime('%d.%m.%Y · %H:%M') }} UTC</small>{% endif %}
             </li>{% endfor %}
         </ul>{% else %}<p>Автор этого обращения не сохранён.</p>{% endif %}
         {% if reporters_pages > 1 %}
         <nav class="disputes-pagination" aria-label="Страницы учеников">
-            {% if reporters_page > 1 %}<a href="{{ url_for('.detail', case_id=case.id, reporters_page=reporters_page-1, _anchor='learners-heading') }}">← Назад</a>{% endif %}
+            {% if reporters_page > 1 %}<a href="{{ url_for('.detail', case_id=case.id, reporters_page=reporters_page-1, comments_page=comments_page, _anchor='learners-heading') }}">← Назад</a>{% endif %}
             <span>Страница {{ reporters_page }} из {{ reporters_pages }}</span>
-            {% if reporters_page < reporters_pages %}<a href="{{ url_for('.detail', case_id=case.id, reporters_page=reporters_page+1, _anchor='learners-heading') }}">Дальше →</a>{% endif %}
+            {% if reporters_page < reporters_pages %}<a href="{{ url_for('.detail', case_id=case.id, reporters_page=reporters_page+1, comments_page=comments_page, _anchor='learners-heading') }}">Дальше →</a>{% endif %}
         </nav>
         {% endif %}
     </section>
@@ -185,7 +193,7 @@
         <input type="hidden" name="version" value="{{ version }}">
         <fieldset><legend>Решение</legend>
             <div class="disputes-choices">
-            {% for code, title in decisions.items() if not case.translation_only or code != 'replace' %}
+            {% for code, title in decisions.items() if (not case.translation_only or code != 'replace') and (not case.accepted_without_edit or code == 'add') %}
                 <label><input type="radio" name="action" value="{{ code }}" required{% if action == code %} checked{% endif %}>
                     <span>{{ title }}</span></label>
             {% endfor %}
@@ -195,13 +203,13 @@
         <textarea id="dispute-answer" class="form-control" name="answer" rows="2" maxlength="500" data-admin-focus{% if case.translation_only %} readonly{% endif %}
                   aria-describedby="{% if error and not stale_source and action in ('add', 'replace') %}dispute-form-error {% endif %}dispute-answer-help">{{ answer if answer is not none else case.answer }}</textarea>
         <p id="dispute-answer-help" class="disputes-note">{% if case.translation_only %}Можно добавить перевод из обращения.{% else %}Для добавления варианта или замены ключа можно отредактировать ответ ученика.{% endif %}</p>
-        {% if case.reporter_count %}
+        {% if case.reporter_count and not case.accepted_without_edit %}
         <div class="disputes-rejection-fields">
-            <label for="dispute-rejection-explanation" class="disputes-label">Объяснение для ученика</label>
+            <label for="dispute-rejection-explanation" class="disputes-label">Комментарий ученику</label>
             <textarea id="dispute-rejection-explanation" class="form-control" name="rejection_explanation" rows="3"
                       maxlength="{{ max_rejection_explanation }}" data-admin-focus
                       aria-describedby="{% if error and action == 'reject' %}dispute-form-error {% endif %}dispute-rejection-help">{{ rejection_explanation }}</textarea>
-            <p id="dispute-rejection-help" class="disputes-note">Кратко объясните, почему ответ не засчитан. Этот текст получат авторы обращения.</p>
+            <p id="dispute-rejection-help" class="disputes-note">{% if case.late_report_requires_comment %}Поступило новое обращение. Для повторного решения требуется комментарий ученику.{% else %}При отклонении укажите причину. При принятии можно добавить пояснение.{% endif %} Этот текст получат авторы обращения.</p>
         </div>
         {% endif %}
         <button class="btn btn-primary" type="submit">Предпросмотр решения</button>
@@ -209,6 +217,8 @@
     {% endif %}
     {% if case.decided_at or case.decided_by or case.editor_action %}
     <section class="disputes-panel" aria-labelledby="history-heading"><h2 id="history-heading">История решения</h2>
+        {% if case.editor_action == 'accept' %}<p>Спор принят.</p>{% endif %}
+        {% if case.learner_comment %}<h3>Комментарий ученику</h3><p class="disputes-message">{{ case.learner_comment }}</p>{% endif %}
         {% if case.editor_action == 'add' %}<p><strong>Добавлен допустимый ответ</strong> · {{ value_text(case.editor_answer) }}</p>
         {% elif case.editor_action == 'replace' %}<p><strong>Новый ключ</strong> · {{ value_text(case.resulting_key or case.editor_answer) }}</p>{% endif %}
         <p>{{ case.status_label }}{% if case.decided_at %} · <time datetime="{{ case.decided_at }}">{{ (case.decided_at|string)[:16]|replace('T', ' ') }} UTC</time>{% endif %}{% if case.decided_by %} · {{ case.decided_by }}{% endif %}</p>

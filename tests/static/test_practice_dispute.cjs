@@ -126,7 +126,7 @@ async function editor(options={}) {
       planRequests.push(url);
       return {ok:true,status:200,json:async()=>({success:true,account_id:root.dataset.account,...await options.plan()})};
     }
-    if (!url.endsWith('/dispute')) {
+    if (!url.endsWith('/dispute') && !url.endsWith('/dispute?weighted=1')) {
       if (loadFails) {
         loadFails = false;
         return {ok: false, status: 503, json: async () => ({success: false})};
@@ -396,7 +396,7 @@ for (const [label, crypto] of [
 
 test('quiz and grammar send the exact checked answer with CSRF, without changing its verdict',async()=>{
   for(const type of ['quiz','grammar']) {
-    const p=await editor({type});await p.click('Мой ответ тоже верный');
+    const p=await editor({type});await p.click('Оспорить ответ');
     assert.equal(p.requests.length,1);const call=p.requests[0];
     assert.equal(call.url,'/curriculum/api/lesson/42/practice/dispute');
     assert.equal(call.init.credentials,'same-origin');assert.equal(call.init.headers['X-CSRFToken'],'csrf-test');
@@ -408,9 +408,12 @@ test('quiz and grammar send the exact checked answer with CSRF, without changing
   }
 });
 test('correct answers, finals, mini-review, other lesson types and empty answers have no dispute action',async()=>{
-  for(const options of [{correct:true},{type:'final_test'},{review:true},{type:'reading'},{type:'shadow_reading'},{answer:''}]) {
+  for(const options of [{correct:true},{type:'final_test'},{review:true},{type:'shadow_reading'},{answer:''}]) {
     const p=await editor(options);assert(!p.buttons().some(x=>x.dataset.dispute));assert.equal(p.requests.length,0);
   }
+});
+test('objective reading can dispute a wrong answer', async()=>{
+  const p=await editor({type:'reading'}); assert(p.buttons().some(x=>x.dataset.dispute));
 });
 test('double click sends once and exposes an in-flight status until acknowledged',async()=>{
   let release;const pending=new Promise(resolve=>release=resolve);
@@ -423,7 +426,7 @@ test('double click sends once and exposes an in-flight status until acknowledged
 test('network or malformed acknowledgments remain retryable and do not claim success',async()=>{
   for(const fail of [()=>{throw Error('offline');},()=>({ok:false,status:503,json:async()=>({success:false})}),()=>({ok:true,status:200,json:async()=>({})})]) {
     const p=await editor({send:(_request,count)=>count===1?fail():{ok:true,status:200,json:async()=>({success:true})}});
-    await p.click('Мой ответ тоже верный');assert.match(p.screen.textContent,/Не удалось подтвердить/);assert(!p.screen.textContent.includes('Ответ передан на проверку'));
+    await p.click('Оспорить ответ');assert.match(p.screen.textContent,/Не удалось подтвердить/);assert(!p.screen.textContent.includes('Ответ передан на проверку'));
     await p.click('Повторить запрос');assert.equal(p.requests.length,2);assert.deepEqual(p.requests[0].body,p.requests[1].body);assert.match(p.screen.textContent,/Ответ передан/);
   }
 });
@@ -431,7 +434,7 @@ test('a pending draft needs explicit retry; a sent draft does not send again or 
   const pending=await editor({disputes:{0:{answer:'My exact ANSWER!',status:'pending'}}});
   assert.equal(pending.requests.length,0);assert.match(pending.screen.textContent,/Статус отправки неизвестен/);await pending.click('Повторить запрос');
   const sent=await editor({disputes:{0:{answer:'My exact ANSWER!',status:'sent'}}});assert.equal(sent.requests.length,0);assert(!sent.buttons().some(x=>x.dataset.dispute));
-  const other=await editor({disputes:{0:{answer:'Previous answer',status:'sent'}}});assert(other.buttons().some(x=>x.textContent==='Мой ответ тоже верный'));
+  const other=await editor({disputes:{0:{answer:'Previous answer',status:'sent'}}});assert(other.buttons().some(x=>x.textContent==='Оспорить ответ'));
 });
 test('timeout is an unconfirmed submission, with retry and no permanent lesson lock',async()=>{
   const p=await editor({send:call=>new Promise((_resolve,reject)=>call.init.signal.addEventListener('abort',()=>reject(Error('timeout'))))});
@@ -440,9 +443,9 @@ test('timeout is an unconfirmed submission, with retry and no permanent lesson l
   assert(!p.buttons().find(x=>x.textContent==='Дальше').disabled);
 });
 test('changed material explains refresh; authentication failure removes the old editor',async()=>{
-  const changed=await editor({send:()=>({ok:false,status:409,json:async()=>({success:false,error:'lesson_changed'})})});await changed.click('Мой ответ тоже верный');assert.match(changed.screen.textContent,/Обнови задание/);
+  const changed=await editor({send:()=>({ok:false,status:409,json:async()=>({success:false,error:'lesson_changed'})})});await changed.click('Оспорить ответ');assert.match(changed.screen.textContent,/Обнови задание/);
   assert.equal(changed.buttons().find(x=>x.textContent==='Повторить загрузку').hidden,false);
-  const expired=await editor({send:()=>({ok:false,status:401})});await expired.click('Мой ответ тоже верный');assert.equal(expired.screen.children.length,0);assert.match(expired.error.textContent,/Войди в аккаунт/);
+  const expired=await editor({send:()=>({ok:false,status:401})});await expired.click('Оспорить ответ');assert.equal(expired.screen.children.length,0);assert.match(expired.error.textContent,/Войди в аккаунт/);
 });
 test('lesson loading can be retried from below the exercise after a failure', async () => {
   const practice = await editor({loadFails: true});
@@ -454,7 +457,7 @@ test('lesson loading can be retried from below the exercise after a failure', as
   assert.match(practice.screen.textContent, /A question/);
 });
 test('failed draft writes do not suppress the acknowledged status in the live tab',async()=>{
-  const p=await editor({quota:true});await p.click('Мой ответ тоже верный');assert.match(p.screen.textContent,/Ответ передан/);assert.equal(p.warning.hidden,false);
+  const p=await editor({quota:true});await p.click('Оспорить ответ');assert.match(p.screen.textContent,/Ответ передан/);assert.equal(p.warning.hidden,false);
 });
 
 test('result appears before plan lookup, links to same-lesson correction, and drops yesterday’s link on restore',async()=>{
@@ -619,4 +622,49 @@ test('a queued draft cannot start behind an in-flight draft after grading', asyn
   await flush();
   assert.deepEqual(p.roundRequests.map(call=>[call.url.split('/').at(-1),call.body.answer]),
     [['round-draft','Initial'],['round-check','Final answer']]);
+});
+
+test('answer dispute uses the French action and acknowledgement', async () => {
+  const p = await editor({i18n: {
+    answer_dispute_action: 'Contester la réponse',
+    guided_practice_answer_sent_to_check: 'Réponse envoyée pour vérification',
+  }});
+  assert(p.buttons().some(button => button.textContent === 'Contester la réponse'));
+  assert(!p.buttons().some(button => button.textContent === 'Оспорить ответ'));
+  await p.click('Contester la réponse');
+  assert.equal(p.requests.length, 1);
+  assert(p.root.textContent.includes('Réponse envoyée pour vérification'));
+});
+
+test('already accepted weighted answer shows the localized resolution', async () => {
+  const p = await editor({i18n: {answer_dispute_already_accepted: 'Cette réponse est déjà acceptée'},
+    send: () => ({ok:true,status:200,json:async()=>({success:true,already_accepted:true})})});
+  await p.click('Оспорить ответ');
+  assert(p.root.textContent.includes('Cette réponse est déjà acceptée'));
+  assert(!p.buttons().some(button => button.dataset.dispute));
+});
+
+test('weighted dispute sends the shown check step, even for an answer already reported at an earlier step', async () => {
+  const p = await editor({clean:true, round:{
+    draft:()=>({}),
+    check:({body})=>({
+      feedback:{id:'0',correct:false,answer:body.answer,check_step:body.step,expected:'Another answer'},
+      round:{id:'round',step:body.step+1,phase:'correction',question_id:'0',remaining:1},
+    }),
+  }});
+  const enter = value => {
+    const field = p.screen.querySelector('textarea');
+    field.value = value;
+    field.listeners.input();
+  };
+  enter('Same answer');
+  await p.click('Проверить ответ');
+  await p.click('Оспорить ответ');
+  assert.equal(p.requests[0].body.check_step,0);
+  await p.click('К исправлениям');
+  enter('Same answer');
+  await p.click('Проверить ответ');
+  await p.click('Оспорить ответ');
+  assert.equal(p.requests[1].body.check_step,1);
+  assert.equal(p.requests[1].body.answer,'Same answer');
 });

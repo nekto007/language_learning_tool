@@ -154,6 +154,10 @@ def course_errors(view):
             visible_native_lesson(lesson_id)
             response = view(lesson_id, *args, **kwargs)
         except NativeLessonError as error:
+            if error.code == 'rate_limit_exceeded':
+                from app.utils.db import db
+
+                db.session.rollback()
             messages = {
                 'access_denied': gettext('Аккаунт изменился. Открой страницу снова.'),
                 'invalid_input': gettext('Проверьте ответ и попробуйте ещё раз.'),
@@ -705,18 +709,19 @@ def _signed_attempt_id(value: object) -> str | None:
 @course_errors
 def practice_dispute(lesson_id: int) -> Any:
     from app.api.native_lessons import NativeLessonError, checked_course_answer
-    from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES, record_rejected_answer
-    from app.curriculum.services.progress_service import _invalidate_user_progress_cache
+    from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES, dispute_comment, record_rejected_answer
     from app.utils.db import db
 
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise NativeLessonError("invalid_input")
+    comment = dispute_comment(body)
+    body = {key: value for key, value in body.items() if key != "comment"}
     if request.args.get("weighted") == "1":
-        body = request.get_json(silent=True)
-        if not isinstance(body, dict):
-            raise NativeLessonError("invalid_input")
-        lesson, question, answer, sealed = web_practice_round.rejected_round_answer(lesson_id, body)
+        lesson, question, answer, sealed, historical, already_accepted = web_practice_round.rejected_round_answer(lesson_id, body)
     else:
         lesson, question, answer, feedback, sealed = checked_course_answer(
-            lesson_id, lesson_types=DISPUTABLE_LESSON_TYPES, allow_web_course=True,
+            lesson_id, lesson_types=DISPUTABLE_LESSON_TYPES, allow_web_course=True, body=body,
         )
         if feedback["correct"] is not False:
             raise NativeLessonError("answer_not_rejected")
@@ -725,13 +730,34 @@ def practice_dispute(lesson_id: int) -> Any:
     if lesson.type == 'translation_quiz' and is_cyrillic_only_answer(answer):
         raise NativeLessonError('translation_needs_english', 422)
     correction = sealed.get("correction_attempt") if sealed.get("quiz_phase") == "correction" else None
-    updated_learners = record_rejected_answer(
+    if request.args.get("weighted") == "1":
+        from app.curriculum.answer_disputes import AnswerDispute, DISPUTE_IDENTITY, _attribute_report, _record_case
+
+        case = None
+        if historical is not None:
+            identity = {field: historical[field] for field in DISPUTE_IDENTITY}
+            if already_accepted:
+                case = AnswerDispute.query.filter_by(**identity, status='applied').populate_existing().with_for_update().one_or_none()
+                if case is not None and (case.review or {}).get('accepts_report') is not True:
+                    case = None
+            else:
+                case = _record_case(db.session, DISPUTE_IDENTITY, historical, lock=True)
+            if case is not None:
+                _attribute_report(db.session, case, current_user.id, course_nonce=_signed_attempt_id(sealed.get("nonce")),
+                                  course_web_answer=answer, comment=comment,
+                                  displayed_answer=historical['evidence'].get('displayed_answer'))
+        db.session.commit()
+        if already_accepted:
+            return jsonify(success=True, already_accepted=True,
+                           message='Этот ответ уже засчитывается — задание исправлено',
+                           dispute_id=case.id if case is not None else None)
+        return jsonify(success=True)
+    record_rejected_answer(
         db.session, lesson, question, answer, user_id=current_user.id,
         course_nonce=_signed_attempt_id(sealed.get("nonce")), course_correction_id=_signed_attempt_id(correction),
+        comment=comment,
     )
     db.session.commit()
-    for user_id in updated_learners:
-        _invalidate_user_progress_cache(user_id)
     return jsonify(success=True)
 
 

@@ -548,6 +548,7 @@
 <script type="application/json" id="lessonVocabData">{{ vocab_js_data | tojson }}</script>
 {% endif %}
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 let startTime = Date.now();
 let readingTime = 0;
@@ -792,7 +793,7 @@ async function _serverCheckReading(questionIndex, value) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + READING_LESSON_ID + '/check-item', {
       method: 'POST',
-      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+      headers: {'X-LLT-Answer-Dispute': 'v1', 'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrf},
       body: JSON.stringify({index: questionIndex, answer: value}),
     });
     if (!r.ok) return null;
@@ -894,6 +895,7 @@ async function _answerReading(questionIndex, type, value) {
   if (!res) { _showCheckError(questionIndex); return; }
   if (_isAnswered(questionIndex)) return;
   _renderReadingVerdict(questionIndex, type, value, !!res.correct, res);
+  if (!res.correct && res.dispute_token) window.LLTAnswerDispute?.attachLegacy(document.querySelector('[data-question-index="' + questionIndex + '"] .answer-feedback'), res.dispute_token, value, '/curriculum/api/lesson/' + READING_LESSON_ID + '/legacy-dispute');
   _recordReadingAnswer(questionIndex, value, type, !!res.correct, res);
   updateComprehensionResults();
 }

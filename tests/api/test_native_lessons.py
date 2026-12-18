@@ -74,6 +74,8 @@ def native_context(monkeypatch):
     session.return_value.get_transaction.return_value = None
     session.return_value.get_nested_transaction.return_value = None
     session.query.return_value.join.return_value.filter.return_value.first.return_value = None
+    # No approved additive revision edges in this isolated grading mock.
+    session.query.return_value.filter.return_value.all.return_value = []
     monkeypatch.setattr(db, 'session', session)
     # Grading unit tests: the stand-in lesson is on the learner's edition (D40 routing is
     # covered in tests/curriculum/test_course_editions.py).

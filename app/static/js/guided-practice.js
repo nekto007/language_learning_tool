@@ -455,26 +455,31 @@
   };
   const dispute = (parent, q, feedback) => {
     if (feedback.correct || feedback.translation_needs_english || (root.dataset.reviewOnly === 'true' || errorReview)
-        || (!q.web_translation_dispute && !['quiz', 'grammar', 'translation_quiz'].includes(lesson.type))) return;
+        || (!q.web_translation_dispute && !['quiz', 'grammar', 'translation_quiz', 'listening_quiz', 'dialogue_completion_quiz', 'ordering_quiz', 'dictation', 'audio_fill_blank', 'sentence_correction', 'sentence_completion', 'collocation_matching', 'reading', 'text', 'listening_immersion', 'listening_immersion_quiz'].includes(lesson.type))) return;
     const answer = state.answers[q.id];
     if (typeof answer !== 'string' || !answer.trim()) return;
+    const checkStep = lesson.web_round && Number.isInteger(feedback.check_step) ? feedback.check_step : undefined;
     const previous = state.disputes?.[q.id];
-    const entry = previous?.answer === answer ? previous : null;
-    const status = node('p', entry?.status === 'sent' ? (window.I18N?.guided_practice_answer_sent_to_check || "Ответ передан на проверку")
+    const entry = previous?.answer === answer && previous.checkStep === checkStep ? previous : null;
+    const status = node('p', entry?.status === 'sent' ? (entry.alreadyAccepted ? (window.I18N?.answer_dispute_already_accepted || "Этот ответ уже засчитывается — задание исправлено") : (window.I18N?.guided_practice_answer_sent_to_check || "Ответ передан на проверку"))
       : entry?.status === 'pending' ? (busy ? (window.I18N?.guided_practice_we_send_the_answer_to_the || "Передаём ответ на проверку…") : (window.I18N?.guided_practice_the_status_of_delivery_is_unknown || "Статус отправки неизвестен. Можно повторить запрос."))
       : entry?.status === 'failed' ? entry.message : '', 'small mb-2');
     status.setAttribute('role', 'status'); status.dataset.disputeStatus = 'true'; parent.append(status);
     if (entry?.status === 'sent') return;
-    const send = button(entry ? (window.I18N?.guided_practice_repeat_the_request || "Повторить запрос") : translationPractice ? (window.I18N?.guided_practice_check_my_option || "Проверить мой вариант") : (window.I18N?.guided_practice_my_answer_is_also_true || "Мой ответ тоже верный"), () => perform(async () => {
-      const record = {answer, status: 'pending'};
+    const note = window.LLTAnswerDispute?.field(entry?.comment || '');
+    if (note) parent.append(note.element);
+    const send = button(entry ? (window.I18N?.guided_practice_repeat_the_request || "Повторить запрос") : (window.I18N?.answer_dispute_action || "Оспорить ответ"), () => perform(async () => {
+      const comment = note?.value() || '';
+      const record = {answer, checkStep, status: 'pending', comment};
       state.disputes ||= {}; state.disputes[q.id] = record;
       save(); draw();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 15000);
       try {
-        const response = await request(lesson.web_round ? '/dispute?weighted=1' : '/dispute', {session_token: lesson.session_token, question_id: q.id, answer}, controller.signal);
+        const response = await request(lesson.web_round ? '/dispute?weighted=1' : '/dispute', {session_token: lesson.session_token, question_id: q.id, answer, ...(checkStep !== undefined ? {check_step: checkStep} : {}), ...(comment ? {comment} : {})}, controller.signal);
         if (response.success !== true) throw new Error('Unconfirmed dispute');
         record.status = 'sent';
+        record.alreadyAccepted = response.already_accepted === true;
       } catch (error) {
         if (['access_denied', 'authentication_required', 'csrf_error'].includes(error.code)) throw error;
         record.status = 'failed';
@@ -1910,9 +1915,9 @@
       if (examHistoryReturn && !state?.result) await showExamReceipt(examHistoryReturn);
     }),
     onRetry: examRetry,
-    onDispute: id => perform(async () => {
+    onDispute: (id, comment) => perform(async () => {
       const current = state.result.attempt_id;
-      await request('/attempts/' + encodeURIComponent(current) + '/disputes', {question_id: id});
+      await request('/attempts/' + encodeURIComponent(current) + '/disputes', {question_id: id, ...(comment ? {comment} : {})});
       await showExamReceipt(current);
     }),
     controls: mode => {
@@ -2501,8 +2506,9 @@
           : !feedback.correct && isChoiceQuestion(q) ? 'choice' : null);
         const supportedReport = !errorReview && (translationQuizLayout || (q.web_translation_dispute && lesson.web_round
           && (feedback.answer || '').length <= 500 && !/[<>\x00-\x1f]/.test(feedback.answer || '')));
-        const canReport = supportedReport && !feedback.correct && !issue
-          && /[a-z]/i.test(feedback.answer || '') && root.dataset.reviewOnly !== 'true';
+        const canReport = supportedReport && !feedback.correct && !feedback.translation_needs_english
+          && (translationQuizLayout || (!issue && /[a-z]/i.test(feedback.answer || '')))
+          && root.dataset.reviewOnly !== 'true';
         const box = window.TranslationFeedback.render(node('div'), {
           correct: feedback.correct, issue, punctuation: detail.punctuation, answer: feedback.answer,
           reference: !feedback.correct && !(isChoiceQuestion(q)

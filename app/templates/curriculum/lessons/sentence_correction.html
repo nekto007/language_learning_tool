@@ -189,6 +189,7 @@
   </div>
 </section>
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
 const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
@@ -419,7 +420,7 @@ async function _serverCheck(idx, value, isFinalTry) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
+      headers: {'X-LLT-Answer-Dispute': 'v1', 'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
       body: JSON.stringify({index: idx, answer: value, final: isFinalTry}),
     });
     return r.ok ? await r.json() : null;
@@ -613,6 +614,7 @@ async function _scCheckItem(idx, chosenValue) {
         '{{ _("Попробуй ещё. Осталось попыток:") }} ' + remaining);
     }
   }
+  if (!res.correct && res.dispute_token) window.LLTAnswerDispute?.attachLegacy(document.getElementById('sc-feedback-' + idx), res.dispute_token, chosenValue, '/curriculum/api/lesson/' + lessonId + '/legacy-dispute');
   _scSaveState();
   _scMaybeFinalize();
 }

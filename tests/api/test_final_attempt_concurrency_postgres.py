@@ -13,8 +13,10 @@ from tests.api.test_quiz_correction_concurrency_postgres import (
 
 
 @pytest.mark.parametrize("transport", ["form", "json"])
-def test_retained_final_posts_serialize_cap_and_attempt_write(race_course, monkeypatch, transport):
-    from app.curriculum.models import LessonProgress, LessonAttempt, Lessons
+@pytest.mark.parametrize("with_bonus", [False, True])
+def test_retained_final_posts_serialize_cap_and_attempt_write(race_course, monkeypatch, transport, with_bonus):
+    from app.curriculum.models import FinalExamDisputeRetry, LessonProgress, LessonAttempt, Lessons
+    from app.curriculum.final_exam_retry import grant_retry
     from app.utils.db import db
     import app.curriculum.routes.grammar_quiz_lessons as forms
     import app.curriculum.routes.lessons as legacy_json
@@ -28,10 +30,13 @@ def test_retained_final_posts_serialize_cap_and_attempt_write(race_course, monke
     progress = LessonProgress(user_id=case.user_id, lesson_id=case.lesson_id, status="in_progress", score=0)
     db.session.add(progress)
     db.session.flush()
-    for number in (1, 2):
+    initial_count = 3 if with_bonus else 2
+    for number in range(1, initial_count + 1):
         db.session.add(LessonAttempt(user_id=case.user_id, lesson_id=case.lesson_id,
                                     lesson_progress_id=progress.id, attempt_number=number,
                                     score=0, passed=False, completed_at=datetime.now(UTC)))
+    if with_bonus:
+        assert grant_retry(case.user_id, case.lesson_id)
     db.session.commit()
 
     starts, unprotected_checks = Barrier(2), Barrier(2)
@@ -94,7 +99,11 @@ def test_retained_final_posts_serialize_cap_and_attempt_write(race_course, monke
         assert requested == acquired == 2
         db.session.remove()
         attempts = LessonAttempt.query.filter_by(user_id=case.user_id, lesson_id=case.lesson_id).all()
-        assert len(attempts) == 3 and all(not a.passed for a in attempts)
+        assert len(attempts) == initial_count + 1 and all(not a.passed for a in attempts)
+        if with_bonus:
+            retry = db.session.get(FinalExamDisputeRetry, (case.user_id, case.lesson_id))
+            assert retry.consumed_at is not None and retry.attempt_id in {a.id for a in attempts}
+        assert check_final_test_attempts_exhausted(case.user_id, case.lesson_id) is not None
     finally:
         event.remove(engine, "before_cursor_execute", before)
         event.remove(engine, "after_cursor_execute", after)

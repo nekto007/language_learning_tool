@@ -133,6 +133,7 @@
   </div>
 </section>
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
 const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
@@ -357,7 +358,7 @@ async function _serverCheck(idx, value, isFinalTry) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-LLT-Answer-Dispute': 'v1', 'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: idx, answer: value, final: isFinalTry }),
     });
     return r.ok ? await r.json() : null;
@@ -374,7 +375,8 @@ async function checkInputAnswer(idx) {
   const isFinalTry = (itemAttempts[idx] + 1) >= MAX_ATTEMPTS;
   checkingItems.add(idx);
   syncAfbCheck(idx);
-  const res = await _serverCheck(idx, _afbAnswer(inp), isFinalTry);
+  const submittedAnswer = _afbAnswer(inp);
+  const res = await _serverCheck(idx, submittedAnswer, isFinalTry);
   checkingItems.delete(idx);
   syncAfbCheck(idx);
   if (inp.value.trim() !== val) return;
@@ -403,6 +405,7 @@ async function checkInputAnswer(idx) {
     _markTryAgain(idx, MAX_ATTEMPTS - itemAttempts[idx]);
   }
   window.AnswerDiff?.append(document.getElementById('afb-feedback-' + idx), res);
+  if (res.dispute_token) window.LLTAnswerDispute?.attachLegacy(document.getElementById('afb-feedback-' + idx), res.dispute_token, submittedAnswer, '/curriculum/api/lesson/' + lessonId + '/legacy-dispute');
 }
 
 function selectOption(itemIdx, option) {

@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Dict, List, Optional
 
-from flask import has_request_context
+from flask import has_request_context, request
 from flask_login import current_user
 from sqlalchemy import and_, func, inspect
 from werkzeug.exceptions import HTTPException
@@ -387,6 +387,12 @@ class ProgressService:
         if getattr(lesson, 'type', None) != 'final_test' and is_pending_correction(progress):
             raise ValueError('correction_required')
         _require_versioned_objective_write(lesson, progress, result)
+        if (submission_nonce is None and lesson.type in _GRADED_ATTEMPT_TYPES and has_request_context()
+                and current_user.is_authenticated and current_user.id == user_id
+                and request.headers.get('X-LLT-Answer-Dispute') == 'v1'):
+            from app.curriculum.legacy_disputes import prepare_submission
+
+            submission_nonce, submission_mistakes = prepare_submission(lesson, result)
         stored_result = result
         if atomic_final:
             from app.curriculum.progress_drafts import legacy_final_input_archive
@@ -489,6 +495,10 @@ class ProgressService:
                     attempt.mistakes = submission_mistakes or []
                 elif isinstance(result.get('mistakes'), list):
                     attempt.mistakes = result['mistakes']
+                if atomic_final:
+                    from app.curriculum.final_exam_retry import consume_retry
+
+                    consume_retry(db.session, user_id, lesson.id, attempt, started_at=now)
                 db.session.commit()
             except Exception:
                 if atomic_attempt:
@@ -523,7 +533,7 @@ class ProgressService:
                     maybe_award_linear_perfect_day,
                 )
                 if maybe_award_curriculum_xp(
-                    user_id, lesson, db_session=db, score=xp_score_value,
+                    user_id, lesson, db_session=db, score=xp_score_value, submission_nonce=submission_nonce,
                 ) is not None:
                     maybe_award_linear_perfect_day(user_id, db_session=db)
                     db.session.commit()

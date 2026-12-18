@@ -54,10 +54,16 @@ def _find_round(round_id: str, lesson_id: int) -> WebPracticeRound | None:
 
 
 def _active_round(lesson_id: int, sealed: dict) -> WebPracticeRound | None:
-    return WebPracticeRound.query.filter_by(
-        user_id=current_user.id, lesson_id=lesson_id, revision=sealed['revision'],
+    from app.curriculum.dispute_credit import compatible_variant_revision
+
+    query = WebPracticeRound.query.filter_by(
+        user_id=current_user.id, lesson_id=lesson_id,
         progress_version=sealed['version'], web_course=sealed.get('web_course') is True, completed=False,
-    ).filter(WebPracticeRound.state['flow'].as_string().is_(None)).first()
+    ).filter(WebPracticeRound.state['flow'].as_string().is_(None))
+    exact = query.filter_by(revision=sealed['revision']).first()
+    return exact or next((round_ for round_ in query.all()
+                          if compatible_variant_revision(lesson_id, round_.revision, sealed['revision'],
+                                                         user_id=current_user.id, nonce=round_.id)), None)
 
 
 def _audio_blank_result(state: dict) -> dict | None:
@@ -180,8 +186,11 @@ def attach_round(value: dict, lesson_id: int, *, resume: bool = False) -> None:
     retryable = lesson.get('quiz_family') or audio_blank
     retry_started = (not resume and not sealed.get('correction_attempt') and request.args.get('resume_retry') == '1'
                      and bool(requested) and retryable)
+    from app.curriculum.dispute_credit import compatible_variant_revision
+
     row = _find_round(requested, lesson_id) if requested and len(requested) == 32 else None
-    if row and (row.revision != sealed['revision'] or row.web_course != bool(sealed.get('web_course'))
+    if row and (not compatible_variant_revision(lesson_id, row.revision, sealed['revision'],
+                                                   user_id=current_user.id, nonce=row.id) or row.web_course != bool(sealed.get('web_course'))
                 or (not row.completed and row.progress_version != sealed['version'])):
         if resume:
             raise NativeLessonError('lesson_changed', 409)
@@ -270,16 +279,21 @@ def weighted_score(solved: dict[str, int], count: int) -> int:
     return int(100 * sum((Fraction(4, 5) ** (attempt - 1) for attempt in solved.values()), Fraction()) / count)
 
 
-def _record(state: dict, question: dict, answer: str, feedback: dict) -> None:
+def _record(state: dict, question: dict, answer: str, feedback: dict, *, grade_snapshot: dict | None = None,
+            rejection: dict | None = None) -> None:
     from app.curriculum.answer_disputes import course_answer_hash
 
     question_id = question['id']
     rank = 1 + sum(event['question_id'] == question_id for event in state['events'])
     event = {'question_id': question_id, 'answer': answer, 'feedback': feedback, 'rank': rank,
              'answer_hash': course_answer_hash(question, answer)}
+    if rejection is not None:
+        event['rejection'] = rejection
     first = question_id not in state['first']
     state['events'].append(event)
     if first:
+        if grade_snapshot is not None:
+            event['grade_snapshot'] = grade_snapshot
         state['first'][question_id] = deepcopy(event)
     else:
         state['queue'].pop(0)
@@ -301,17 +315,81 @@ def _final_feedback(state: dict) -> list[dict]:
     ]
 
 
+def _first_grade(lesson: Lessons, state: dict) -> tuple[dict, float]:
+    """Use recorded judgements, including units, rather than today's answer key."""
+    from app.curriculum.grading import GradingResult, grade_dictation
+
+    kind = lesson.type
+    first = state['first']
+    entries = [first[qid] for qid in state['question_ids']]
+    correct = total = 0
+    details = {}
+    item_results = []
+    word_results = []
+    pair_results = []
+    answer_keys = {}
+    for qid, event in zip(state['question_ids'], entries, strict=True):
+        verdict = event['feedback']
+        snapshot = event.get('grade_snapshot') or {}
+        answer_keys.update(snapshot.get('answer_keys') or {})
+        if kind == 'dictation':
+            # Older rounds stored the reference shown on the first check. It
+            # remains usable even if the source lesson has since changed.
+            units = snapshot or grade_dictation(event['answer'], verdict['expected'])
+            correct += units['correct_words']
+            total += units['total_words']
+            word_results.extend(units['word_results'])
+        elif kind == 'collocation_matching':
+            pairs = verdict.get('pair_results') or []
+            correct += snapshot.get('correct_items', sum(pairs))
+            total += snapshot.get('total_items', len(pairs))
+            pair_results.extend(snapshot.get('pair_results') or [])
+        else:
+            correct += int(verdict['correct'])
+            total += 1
+        checked = (snapshot.get('feedback') or {}).get('0', {})
+        details[qid] = {**checked, 'status': 'correct' if verdict['correct'] else 'incorrect',
+                        'user_answer': verdict['answer'], 'correct_answer': verdict['expected'],
+                        'explanation': verdict['explanation']}
+        if 'is_correct' in checked:
+            details[qid]['is_correct'] = verdict['correct']
+        items = snapshot.get('item_results') or [{'correct': verdict['correct'], 'user_answer': verdict['answer'],
+                                                   'answer': verdict['expected']}]
+        if kind not in ('dictation', 'collocation_matching'):
+            items = [{**item, 'correct': verdict['correct']} for item in items]
+        item_results.extend(items)
+    accuracy = 100 * correct / total if total else 0
+    if kind in ('audio_fill_blank', 'translation', 'sentence_correction', 'sentence_completion', 'collocation_matching', 'matching'):
+        first_score = round(accuracy)
+    else:
+        first_score = round(accuracy, 2)
+    telemetry = {}
+    if kind in ('listening_quiz', 'listening_immersion', 'listening_immersion_quiz', 'dictation', 'audio_fill_blank'):
+        telemetry['listening'] = True
+    if kind in ('translation', 'sentence_correction'):
+        telemetry['writing_text'] = '\n'.join(event['answer'] for event in entries)
+    scored = {'feedback': details, 'correct_answers': correct, 'total_questions': total,
+              'correct_items': correct, 'total_items': total, 'item_results': item_results,
+              '_telemetry': telemetry, 'timestamp': datetime.now(UTC).isoformat()}
+    if kind == 'grammar':
+        scored.update(correct_exercises=correct, total_exercises=total)
+    if kind == 'dictation':
+        scored.update(correct_words=correct, total_words=total, word_results=word_results,
+                      gap_results=[event['feedback']['correct'] for event in entries])
+    if kind == 'collocation_matching':
+        scored['pair_results'] = pair_results
+    return GradingResult(scored, answer_keys) if answer_keys else scored, first_score
+
+
 def _finish(lesson: Lessons, progress: Any, sealed: dict, questions: list[dict], state: dict) -> dict:
-    from app.api.native_content import grade, persist
+    from app.api.native_content import extras, persist
 
     first = state['first']
     answers = {qid: first[qid]['answer'] for qid in state['question_ids']}
     passing = get_lesson_passing_score(lesson)
-    scored, _, assessment, _ = grade(lesson, questions, answers, passing)
-    # Stored first verdicts are the evidence the learner actually received.
+    scored, first_score = _first_grade(lesson, state)
     feedback = _final_feedback(state)
     first_correct = sum(f['correct'] for f in feedback)
-    first_score = scored['score']
     score = weighted_score(state['solved'], len(questions))
     scored.update(score=score, passed=True, web_weighted={
         'round_id': sealed['nonce'], 'completed': True,
@@ -319,7 +397,7 @@ def _finish(lesson: Lessons, progress: Any, sealed: dict, questions: list[dict],
     })
     if (translation := help_summary(state)) is not None:
         scored['web_weighted']['translation_help'] = translation
-    result = persist(lesson, progress, scored, feedback, assessment, True,
+    result = persist(lesson, progress, scored, feedback, extras(lesson)['assessment'], True,
                      {key: value for key, value in sealed.items() if key != 'quiz_flow'}, passing,
                      answers=answers, questions=questions, xp_score=first_score, commit=False,
                      include_xp=True)
@@ -358,7 +436,10 @@ def _open_quiz_cursor(
         raise NativeLessonError('not_found', 404)
     if translation and sealed.get('translation_help') is not True:
         raise NativeLessonError('lesson_changed', 409)
-    if (sealed['revision'] != lesson_revision(lesson)
+    from app.curriculum.dispute_credit import compatible_variant_revision
+
+    if (not compatible_variant_revision(lesson_id, sealed['revision'], lesson_revision(lesson),
+                                        user_id=current_user.id, nonce=sealed['nonce'])
             or sealed['projection_version'] != NATIVE_PROJECTION_VERSION):
         raise NativeLessonError('lesson_changed', 409)
     row = _find_round(sealed['nonce'], lesson_id)
@@ -468,7 +549,7 @@ def save_quiz_draft(lesson_id: int, body: object, *, native: bool = False) -> bo
 
 
 def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
-    from app.api.native_content import NATIVE_PROJECTION_VERSION, check_course_answer, rows_for
+    from app.api.native_content import NATIVE_PROJECTION_VERSION, check_course_answer, grade, rows_for
     from app.curriculum.localizations import pinned_lesson
     from app.daily_plan.linear.errors import log_course_review
 
@@ -505,15 +586,20 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
             if projected is not None and row.revision == lesson_revision(projected):
                 feedback = (reading_feedback(projected, qid, feedback) if lesson.type == 'reading'
                             else project_translation_feedback(projected, qid, feedback))
+        if not native:
+            feedback = {**feedback, 'check_step': step}
         return {'success': True, 'feedback': feedback, 'round': _saved_round_view(row, progress, **view_options)}
 
     if row and row.completed and step == len(row.state['events']) and not qid and not answer and row.state.get('explicit_finish'):
         return {'success': True, 'feedback': None, 'round': _view(row.state, row.id, **view_options)}
 
     lesson = session_lesson(lesson, sealed)
+    from app.curriculum.dispute_credit import compatible_variant_revision
+
     if (expired or sealed['lesson_type'] != lesson.type or not is_objective_practice(lesson)
             or sealed['projection_version'] != NATIVE_PROJECTION_VERSION
-            or (row.revision if row else sealed['revision']) != lesson_revision(lesson)
+            or not compatible_variant_revision(lesson_id, row.revision if row else sealed['revision'], lesson_revision(lesson),
+                                                 user_id=current_user.id, nonce=sealed['nonce'])
             or sealed['version'] != _version(progress)):
         raise NativeLessonError('lesson_changed', 409)
     if not sealed.get('web_course') and guard_session_plan(lesson_id, sealed) == 'challenge':
@@ -552,7 +638,24 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
         if qid not in state['first'] and not feedback['correct']:
             log_course_review(lesson, current_user.id, rows_for(lesson), [feedback], db,
                               questions=questions, first_index=int(qid))
-        _record(state, by_id[qid], answer, feedback)
+        snapshot = None
+        if qid not in state['first']:
+            from app.curriculum.answer_keys import keyed_content
+
+            row_source = rows_for(lesson, keyed_content(lesson, _content(lesson)))
+            checked, _, _, _ = grade(lesson, [by_id[qid]], {qid: answer}, get_lesson_passing_score(lesson),
+                                      selected_rows=[row_source[int(qid)]], include_sentence_match=True)
+            fields = ('feedback', 'item_results', 'correct_words', 'total_words', 'word_results',
+                      'correct_items', 'total_items', 'pair_results')
+            snapshot = {key: checked[key] for key in fields if key in checked}
+            snapshot['answer_keys'] = getattr(checked, 'answer_keys', {})
+        rejection = None
+        if not feedback['correct']:
+            from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES, _course_rejection
+
+            if lesson.type in DISPUTABLE_LESSON_TYPES or sealed.get('translation_dispute') is True:
+                rejection = _course_rejection(lesson, by_id[qid], answer)
+        _record(state, by_id[qid], answer, feedback, grade_snapshot=snapshot, rejection=rejection)
     if row is None:
         # Finishing also flushes the new row. Keep its JSON separate so the
         # assignment containing the result afterwards is tracked as a change.
@@ -560,6 +663,7 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
                                revision=sealed['revision'], progress_version=sealed['version'],
                                web_course=bool(sealed.get('web_course')), completed=False, state=deepcopy(state))
         db.session.add(row)
+    row.revision = lesson_revision(lesson)
     if len(state['solved']) == len(by_id):
         sealed.update(started_at=state['started_at'], revision=row.revision)
         state['result'] = _finish(lesson, progress, sealed, questions, state)
@@ -574,12 +678,17 @@ def check_round(lesson_id: int, body: object, *, native: bool = False) -> dict:
             clear_lesson_retry(lesson_id)
     if not native:
         feedback = project_translation_feedback(lesson, qid, feedback)
-    return {'success': True, 'feedback': reading_feedback(lesson, qid, feedback), 'round': _view(state, row.id, **view_options)}
+    feedback = reading_feedback(lesson, qid, feedback)
+    if not native and feedback is not None:
+        feedback = {**feedback, 'check_step': step}
+    return {'success': True, 'feedback': feedback, 'round': _view(state, row.id, **view_options)}
 
 
-def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, str, dict]:
-    """Resolve the exact rejected event recorded by a weighted web round."""
-    from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES, course_answer_hash
+def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, str, dict, dict | None, bool]:
+    """Resolve an old rejected event without substituting a later question revision."""
+    from app.api.native_content import check_course_answer
+    from app.curriculum.answer_disputes import AnswerDispute, DISPUTABLE_LESSON_TYPES, _course_rejection, course_answer_hash
+    from app.curriculum.dispute_credit import compatible_variant_revision
 
     sealed, expired = read_token(body.get('session_token'), lesson_id)
     lesson, _ = session_lesson_and_progress(lesson_id, sealed)
@@ -592,19 +701,25 @@ def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, st
     row = _find_round(sealed['nonce'], lesson_id)
     qid, answer = body.get('question_id'), body.get('answer')
     revision = lesson_revision(lesson)
-    if (not isinstance(qid, str) or not isinstance(answer, str) or not row or row.revision != revision
-            or (guided_translation and sealed.get('revision') != revision)):
+    if (not isinstance(qid, str) or not isinstance(answer, str) or not row
+            or not compatible_variant_revision(lesson_id, row.revision, revision,
+                                               user_id=current_user.id, nonce=row.id)):
         raise NativeLessonError('lesson_changed', 409)
     question = next((q for q in project_questions(lesson) if q['id'] == qid), None)
-    event = next((
-        event for event in row.state['events'] if question is not None
-        and event['question_id'] == qid and event['answer'] == answer and not event['feedback']['correct']
-        and event['answer_hash'] == course_answer_hash(question, answer)
-    ), None)
+    events = row.state['events']
+    if 'check_step' in body:
+        step = body['check_step']
+        if type(step) is not int or not 0 <= step < len(events):
+            raise NativeLessonError('answer_not_rejected')
+        events = [events[step]]
+    else:
+        events = reversed(events)
+    event = next((event for event in events if question is not None
+                  and event['question_id'] == qid and event['answer'] == answer and not event['feedback']['correct']
+                  and event['answer_hash'] == course_answer_hash(question, answer)), None)
     if question is None or event is None:
         raise NativeLessonError('answer_not_rejected')
     if guided_translation:
-        from app.api.native_content import check_course_answer
         from app.curriculum.translation_disputes import dispute_row
 
         if dispute_row(lesson, qid) is None:
@@ -618,100 +733,17 @@ def rejected_round_answer(lesson_id: int, body: dict) -> tuple[Lessons, dict, st
                 or not any('a' <= ch <= 'z' for ch in answer.lower())
                 or detail.get('web_translation_feedback', {}).get('issue')):
             raise NativeLessonError('invalid_input')
-        if check_course_answer(lesson, question, answer)['correct']:
-            raise NativeLessonError('answer_not_rejected')
-    return lesson, question, answer, sealed
-
-
-def credit_report(report: Any, case: Any, lesson: Lessons, previous_revision: str | None) -> tuple[bool, str | None]:
-    """Move only the proven response's weight, preserving every other question."""
-    from app.api.native_content import check_course_answer
-
-    review = case.review or {}
-    additive_base_revision = review.get('translation_quiz_additive_base_revision')
-    row = WebPracticeRound.query.filter_by(
-        id=report.course_nonce, user_id=report.user_id, lesson_id=lesson.id,
-    ).populate_existing().with_for_update().one_or_none()
-    if row is None:
-        return additive_base_revision is not None, None
-    revision = review.get('updated_revision')
-    if not previous_revision or not revision:
-        return True, None
-    needs_original_evidence = additive_base_revision is not None or row.revision not in (previous_revision, revision)
-    if needs_original_evidence and (
-        lesson.type != 'translation_quiz'
-        or row.revision != (additive_base_revision or review.get('explanation_base_revision'))
-        or report.course_web_reported is not True or not isinstance(report.course_web_answer, str)
-    ):
-        return True, None
-    qid = case.question_id
-    state = deepcopy(row.state)
-    question = next((q for q in project_questions(lesson) if q['id'] == qid), None)
-    if question is None:
-        return True, None
-    event = next((item for item in state['events'] if item['question_id'] == qid
-                  and not item['feedback']['correct']
-                  and (lesson.type != 'translation' and not needs_original_evidence
-                       or item['answer'] == report.course_web_answer)
-                  and item['answer_hash'] == case.normalized_answer_hash), None)
-    if not event or not check_course_answer(lesson, question, event['answer'])['correct']:
-        return True, None
-
-    solved = state['solved']
-    if qid in solved and solved[qid] <= event['rank']:
-        return True, None
-    solved[qid] = event['rank']
-    state['queue'] = [key for key in state['queue'] if key != qid]
-    if event['rank'] == 1:
-        # The event is the original response receipt. Keep it and update the
-        # judgement used in the first-pass review and weighted history.
-        first = state['first'][qid]
-        first['feedback'] = {**first['feedback'], 'correct': True, 'expected': first['feedback']['answer']}
-    if row.completed:
-        progress = LessonProgress.query.filter_by(user_id=report.user_id, lesson_id=lesson.id).populate_existing().first()
-        attempt = LessonAttempt.query.filter_by(
-            user_id=report.user_id, lesson_id=lesson.id, submission_nonce=row.id,
-        ).populate_existing().one_or_none()
-        if progress is None or attempt is None:
-            return True, None
-        row.revision = revision
-        result = state['result']
-        correct = sum(entry['feedback']['correct'] for entry in state['first'].values())
-        score = weighted_score(solved, len(state['question_ids']))
-        result['score'] = score
-        if event['rank'] == 1:
-            result['correct_count'] = correct
-            first_score = 100 * correct / len(state['question_ids'])
-            result['web_weighted'].update(first_correct_count=correct, first_score=(
-                round(first_score) if lesson.type == 'translation' else round(first_score, 2)))
-
-            if lesson.type in TRANSLATION_TYPES:
-                from app.curriculum.quiz_dispute_rewards import restore_quiz_xp
-
-                updated_xp = restore_quiz_xp(
-                    row.user_id, row.id, result['web_weighted']['first_score'], lesson_type=lesson.type,
-                )
-                if updated_xp is not None:
-                    result['xp_awarded'] = updated_xp
-            attempt.correct_answers = correct
-            attempt.mistakes = [item for item in attempt.mistakes if item.get('question_id') != qid]
-        result['feedback'] = _final_feedback(state)
-        if (translation := help_summary(state)) is not None:
-            result['web_weighted']['translation_help'] = translation
-        attempt.score = score
-        current = deepcopy(progress.data) if isinstance(progress.data, dict) else {}
-        if current.get('web_weighted', {}).get('round_id') == row.id:
-            progress.record_score(score)
-            current.update(score=score, web_weighted=result['web_weighted'])
-            current['_native_submission']['response'] = result
-            if isinstance(current.get('feedback'), dict) and event['rank'] == 1 and qid in current['feedback']:
-                current['feedback'][qid].update(status='correct', correct_answer=event['feedback']['answer'])
-            progress.data = current
-        else:
-            progress.best_score = max(progress.best_score or 0, progress.score or 0, score)
-            progress.score = progress.best_score
-        row.state = state
-        return True, f'Ответ зачтён. Результат попытки — {score}%.'
-    row.revision = revision
-    row.state = state
-    return True, 'Ответ зачтён в текущей попытке.'
+    accepted = bool(check_course_answer(lesson, question, answer)['correct'])
+    evidence = event.get('rejection')
+    if evidence is None and not accepted:
+        # Pre-upgrade rounds have no per-event revision. Reconstruct only if
+        # no moderated revision transition could have changed the old check.
+        changed = AnswerDispute.query.filter(
+            AnswerDispute.lesson_id == lesson_id, AnswerDispute.status == 'applied',
+            AnswerDispute.review['updated_revision'].as_string() == revision,
+            AnswerDispute.review['previous_revision'].as_string() != revision,
+        ).first()
+        if changed is not None or row.revision != revision or sealed['revision'] != revision:
+            raise NativeLessonError('lesson_changed', 409)
+        evidence = _course_rejection(lesson, question, answer)
+    return lesson, question, answer, sealed, evidence, accepted

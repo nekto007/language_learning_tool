@@ -4731,3 +4731,10 @@ msgstr "O Premium também desbloqueia"
 
 msgid "План дня, серия и пройденные уроки остаются с вами без премиума."
 msgstr "O teu plano do dia, a tua sequência e as lições concluídas continuam contigo sem Premium."
+
+
+msgid "Комментарий к ответу (необязательно)"
+msgstr "Comentário sobre a sua resposta (opcional)"
+
+msgid "Задание или сессия изменились. Обновите страницу для проверки ответа."
+msgstr "O exercício ou a sessão mudou. Atualize a página para rever a sua resposta."

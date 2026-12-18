@@ -55,6 +55,15 @@ class Attempt(Base):
     mistakes = Column(JSON)
 
 
+class FinalDisputeRetry(Base):
+    __tablename__ = 'final_exam_dispute_retries'
+    user_id = Column(Integer, primary_key=True)
+    lesson_id = Column(Integer, primary_key=True)
+    granted_at = Column(DateTime)
+    consumed_at = Column(DateTime)
+    attempt_id = Column(Integer)
+
+
 class Study(Base):
     __tablename__ = "study_sessions"
     id = Column(Integer, primary_key=True)
@@ -134,6 +143,8 @@ def c(monkeypatch):
         cls.query = session.query_property()
     Progress.record_score = curriculum.LessonProgress.record_score
     monkeypatch.setattr(db, "session", session)
+    monkeypatch.setattr("app.curriculum.final_exam_retry.retry_for",
+                        lambda db_session, uid, lid: db_session.get(FinalDisputeRetry, (uid, lid), populate_existing=True))
     for module, name, value in [
         (auth, "User", Account),
         (curriculum, "LessonProgress", Progress),

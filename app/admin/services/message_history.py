@@ -58,7 +58,8 @@ def latest_messages(user_id: int, limit: int = 20) -> list[MessageReceipt]:
     ).order_by(TelegramNotificationLog.created_at.desc(), TelegramNotificationLog.id.desc()).limit(limit)
     for row in telegram:
         history.append(MessageReceipt(
-            row.created_at, 'Telegram', _RULES.get(row.kind, 'Уведомление'),
+            row.created_at, 'Telegram', ('Решение по спору' if row.kind.startswith('dispute_')
+                                         else _RULES.get(row.kind, 'Уведомление')),
             _STATUSES.get(row.send_status, 'Исход не записан'), False,
             row.sent_payload if row.created_at >= boundary else None,
         ))

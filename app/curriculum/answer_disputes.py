@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections import defaultdict
 from copy import deepcopy
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -13,6 +13,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.curriculum.answer_review_edits import ALIAS_FIELDS
+from app.curriculum.constants import QUIZ_LESSON_TYPES
 from app.utils.db import db
 from app.utils.normalization import normalize_quiz_answer
 
@@ -21,7 +22,9 @@ if TYPE_CHECKING:
     from app.grammar_lab.models import GrammarExercise
 
 
-DISPUTABLE_LESSON_TYPES = frozenset(("grammar", "quiz", "translation_quiz"))
+DISPUTABLE_LESSON_TYPES = QUIZ_LESSON_TYPES | frozenset({
+    'reading', 'text', 'listening_immersion', 'listening_immersion_quiz',
+})
 # Bump when the answer acceptance or normalization rules for these lessons change.
 GRADER_VERSION = 1
 DISPUTE_IDENTITY = (
@@ -77,6 +80,8 @@ class AnswerDisputeReport(db.Model):
     course_web_reported = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     course_web_answer = db.Column(db.JSON(none_as_null=True), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+    comment = db.Column(db.String(500), nullable=True)
+    displayed_answer = db.Column(db.Text, nullable=True)
     credited_at = db.Column(db.DateTime(timezone=True))
     thanked_at = db.Column(db.DateTime(timezone=True))
 
@@ -133,18 +138,37 @@ def _hash(value: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def accepted_without_edit(review: dict) -> bool:
+    """Recognize earlier accept-only decisions without changing stored history."""
+    return bool(review.get('accepted_without_edit') or review.get('credit_only'))
+
+
+def dispute_comment(body: dict) -> str | None:
+    from app.api.native_lessons import NativeLessonError
+
+    if 'comment' not in body:
+        return None
+    value = body['comment']
+    if (not isinstance(value, str) or len(value) > 500
+            or any(not (char.isprintable() or char in '\r\n\t') for char in value)):
+        raise NativeLessonError('invalid_dispute_comment')
+    return value.strip() or None
+
+
 def _record_report(
     session: Session, identity: tuple[str, ...], values: dict, *, user_id: int | None,
     course_nonce: str | None = None, course_correction_id: str | None = None, grammar_attempt_id: int | None = None,
-    course_web_answer: str | None = None,
-) -> set[int]:
+    course_web_answer: str | None = None, comment: str | None = None,
+    displayed_answer: str | None = None,
+) -> None:
     case = _record_case(session, identity, values, lock=user_id is not None)
     if user_id is None:
-        return set()
+        return
     assert case is not None
-    return _attribute_report(session, case, user_id, course_nonce=course_nonce,
+    _attribute_report(session, case, user_id, course_nonce=course_nonce,
                              course_correction_id=course_correction_id, grammar_attempt_id=grammar_attempt_id,
-                             course_web_answer=course_web_answer)
+                             course_web_answer=course_web_answer, comment=comment,
+                             displayed_answer=displayed_answer if displayed_answer is not None else values.get('evidence', {}).get('displayed_answer'))
 
 
 def _record_case(session: Session, identity: tuple[str, ...], values: dict, *, lock: bool) -> AnswerDispute | None:
@@ -161,37 +185,73 @@ def _attribute_report(
     session: Session, case: AnswerDispute, user_id: int, *,
     course_nonce: str | None = None, course_correction_id: str | None = None, grammar_attempt_id: int | None = None,
     native_receipt: NativeCourseDisputeReceipt | None = None,
-    course_web_answer: str | None = None,
-) -> set[int]:
+    course_web_answer: str | None = None, comment: str | None = None,
+    displayed_answer: str | None = None,
+) -> None:
     report = session.query(AnswerDisputeReport).filter_by(dispute_id=case.id, user_id=user_id).one_or_none()
-    if report is None:
-        report = AnswerDisputeReport(dispute_id=case.id, user_id=user_id)
+    new_report = report is None
+    if new_report:
+        from app.api.native_lessons import NativeLessonError
+        from app.auth.models import User
+
+        # Serialize new reports from different cases for the same learner.
+        session.query(User.id).filter_by(id=user_id).with_for_update().one()
+        recent = session.query(AnswerDisputeReport.id).filter(
+            AnswerDisputeReport.user_id == user_id,
+            AnswerDisputeReport.created_at >= datetime.now(UTC) - timedelta(hours=1),
+        ).limit(10).all()
+        if len(recent) >= 10:
+            raise NativeLessonError('rate_limit_exceeded', 429)
+        report = AnswerDisputeReport(dispute_id=case.id, user_id=user_id, comment=comment)
         session.add(report)
     if report.course_nonce is None and course_nonce is not None:
         report.course_nonce = course_nonce
         report.course_correction_id = course_correction_id
+        # An earlier check without a receipt is personal display evidence,
+        # not the raw answer of the newly bound submitted attempt.
+        report.course_web_answer = course_web_answer
+    if report.displayed_answer is None and displayed_answer is not None:
+        report.displayed_answer = displayed_answer
     if report.grammar_attempt_id is None and grammar_attempt_id is not None:
         report.grammar_attempt_id = grammar_attempt_id
     if course_web_answer is not None:
         report.course_web_reported = True
-        if report.course_web_answer is None:
+        if report.course_web_answer is None and report.course_nonce == course_nonce:
             report.course_web_answer = course_web_answer
     if native_receipt is not None:
         session.flush()
         native_receipt.report_id = report.id
         session.add(native_receipt)
     if case.status == "applied":
-        from app.curriculum.dispute_credit import credit_approved_reports
+        from app.curriculum.dispute_credit import notify_approved_reports
 
         session.flush()
-        return credit_approved_reports(case)
-    return set()
+        notify_approved_reports(case, only_user=user_id)
+        return
+    if case.status in ('dismissed', 'closed'):
+        from app.curriculum.dispute_credit import notify_rejected_reports
+
+        review = dict(case.review or {})
+        explanation = (review.get('rejection_explanation') or '').strip()
+        if new_report and not explanation:
+            # A historical decision without a learner-facing explanation must
+            # receive a new manual decision when its first late author appears.
+            case.status = 'manual'
+            case.review = {**review, 'late_report_requires_comment': True}
+            case.next_attempt_at = None
+        elif explanation:
+            session.flush()
+            notify_rejected_reports(case, explanation)
 
 
 def _source_rows_field(lesson: "Lessons", content: dict) -> str:
     if lesson.type == 'translation':
         return 'items'
-    return "questions" if lesson.type in ("quiz", "translation_quiz") and content.get("questions") else "exercises"
+    if lesson.type in ('reading', 'text', 'listening_immersion', 'listening_immersion_quiz'):
+        return next((field for field in ('comprehension_questions', 'exercises', 'questions') if content.get(field)), 'questions')
+    if lesson.type in ('grammar', 'quiz', 'translation_quiz', 'listening_quiz', 'ordering_quiz', 'dialogue_completion_quiz'):
+        return 'questions' if lesson.type != 'grammar' and content.get('questions') else 'exercises'
+    return 'items'
 
 
 def _question_evidence(lesson: "Lessons", question: dict) -> tuple[dict, dict]:
@@ -204,7 +264,11 @@ def _question_evidence(lesson: "Lessons", question: dict) -> tuple[dict, dict]:
 
         rows = authored_rows(lesson, content)
     else:
-        rows = content[_source_rows_field(lesson, content)]
+        rows = content.get(_source_rows_field(lesson, content))
+        if not isinstance(rows, list) or lesson.type in ('dictation', 'collocation_matching'):
+            from app.api.native_content import rows_for
+
+            rows = rows_for(lesson, content)
     row = rows[int(question["id"])]
     context = {key: question[key] for key in ("prompt", "instruction", "context") if key in question}
     instruction = plain(content.get("instruction") or content.get("instructions"))
@@ -212,6 +276,8 @@ def _question_evidence(lesson: "Lessons", question: dict) -> tuple[dict, dict]:
         instruction = extras(lesson)["instruction"] or instruction
     if instruction:
         context["lesson_instruction"] = instruction
+    if lesson.type not in ('grammar', 'quiz', 'translation_quiz', 'final_test', 'translation'):
+        context['source_digest'] = _hash(content)
     return row, context
 
 
@@ -249,11 +315,6 @@ def _current_dispute_source(dispute: AnswerDispute, lesson: "Lessons") -> tuple[
         row, context = _question_evidence(lesson, question)
     except (NativeLessonError, KeyError, IndexError, TypeError):
         return None
-    if lesson.type == 'final_test':
-        from app.curriculum.final_exam import eligible_row
-
-        if not eligible_row(row):
-            return None
     return row, context, question
 
 
@@ -317,15 +378,18 @@ def course_answer_hash(question: dict, answer: str) -> str:
 def record_rejected_answer(
     session: Session, lesson: "Lessons", question: dict, answer: str, *,
     user_id: int | None = None, course_nonce: str | None = None, course_correction_id: str | None = None,
-) -> set[int]:
+    comment: str | None = None,
+) -> None:
     """Insert a graded rejection once, retaining the first evidence and review."""
-    return _record_report(session, DISPUTE_IDENTITY, _course_rejection(lesson, question, answer),
+    _record_report(session, DISPUTE_IDENTITY, _course_rejection(lesson, question, answer),
                           user_id=user_id, course_nonce=course_nonce, course_correction_id=course_correction_id,
-                          course_web_answer=answer)
+                          course_web_answer=answer, comment=comment)
 
 
 def _course_rejection(lesson: "Lessons", question: dict, answer: str) -> dict:
     from app.curriculum.localizations import lesson_locale
+
+    from app.api.native_content import display_answer
 
     row, context = _question_evidence(lesson, question)
     locale = lesson_locale(lesson)
@@ -336,6 +400,7 @@ def _course_rejection(lesson: "Lessons", question: dict, answer: str) -> dict:
         "grader_version": GRADER_VERSION,
         "normalized_answer_hash": course_answer_hash(question, answer),
         "evidence": {"row": row, "answer": answer, "question": context,
+                     "displayed_answer": display_answer(question, answer), "input": question.get("input"),
                      **({"explanation_locale": locale} if locale != 'ru' else {})},
     }
 
@@ -347,19 +412,24 @@ def lock_native_course_dispute(session: Session, lesson: "Lessons", question: di
 
 
 def attach_native_course_dispute(
-    session: Session, case: AnswerDispute, user_id: int, receipt: NativeCourseDisputeReceipt,
-) -> set[int]:
-    return _attribute_report(session, case, user_id, course_nonce=receipt.nonce, native_receipt=receipt)
+    session: Session, case: AnswerDispute, user_id: int, receipt: NativeCourseDisputeReceipt, *, comment: str | None = None,
+    displayed_answer: str | None = None,
+) -> None:
+    _attribute_report(session, case, user_id, course_nonce=receipt.nonce, native_receipt=receipt,
+                      comment=comment, displayed_answer=displayed_answer)
 
 
 def record_lab_rejected_answer(
     session: Session, exercise: "GrammarExercise", answer: object, normalized: object, *,
-    user_id: int | None = None, grammar_attempt_id: int | None = None,
+    user_id: int | None = None, grammar_attempt_id: int | None = None, comment: str | None = None,
 ) -> None:
     from app.api.native_lessons import plain
     from app.grammar_lab.answer_review import LAB_GRADER_VERSION, effective_content, lab_revision
 
+    from app.grammar_lab.answer_review import display_review_answers, grade_row
+
     row = effective_content(exercise)
+    shown, _ = display_review_answers(exercise, row, grade_row(exercise, row, answer))
     question = {
         "prompt": plain(row.get("question") or row.get("statement") or row.get("sentence")
                         or row.get("original") or row.get("prompt")),
@@ -372,11 +442,11 @@ def record_lab_rejected_answer(
         "grader_version": LAB_GRADER_VERSION,
         "normalized_answer_hash": _hash(normalized),
         "evidence": {"row": row, "answer": answer, "question": question},
-    }, user_id=user_id, grammar_attempt_id=grammar_attempt_id)
+    }, user_id=user_id, grammar_attempt_id=grammar_attempt_id, comment=comment, displayed_answer=str(shown))
 
 
 def attach_approved_lab_report(
-    session: Session, exercise: "GrammarExercise", claims: dict, answer: object, normalized: object,
+    session: Session, exercise: "GrammarExercise", claims: dict, answer: object, normalized: object, *, comment: str | None = None,
 ) -> None:
     """Accept a verified older rejection only for its exact, still-active approved edit."""
     from app.api.native_lessons import NativeLessonError
@@ -395,7 +465,10 @@ def attach_approved_lab_report(
             or (case.review or {}).get("updated_revision") != lab_revision(current)
             or grade_row(current, effective_content(current), answer).get("is_correct") is not True):
         raise NativeLessonError("lesson_changed", 409)
-    _attribute_report(session, case, claims["user"], grammar_attempt_id=claims["attempt"])
+    from app.grammar_lab.answer_review import display_review_answers
+
+    shown, _ = display_review_answers(current, effective_content(current), grade_row(current, effective_content(current), answer))
+    _attribute_report(session, case, claims["user"], grammar_attempt_id=claims["attempt"], comment=comment, displayed_answer=str(shown))
 
 
 def keeps_applied_course_decisions(lesson: "Lessons", content: dict) -> bool:
@@ -407,6 +480,8 @@ def keeps_applied_course_decisions(lesson: "Lessons", content: dict) -> bool:
     cases = AnswerDispute.query.filter_by(lesson_id=lesson.id, status='applied').all()
     for case in cases:
         review = case.review if isinstance(case.review, dict) else {}
+        if accepted_without_edit(review):
+            continue
         evidence = case.evidence if isinstance(case.evidence, dict) else {}
         evidence = review.get('canonical_source') or evidence
         revision = evidence.get('revision', case.question_revision)
@@ -460,7 +535,7 @@ def preserve_approved_answers(session: Session, lesson: "Lessons") -> None:
     legacy_translation_changes = defaultdict(set)
     for dispute in disputes:
         review = dispute.review
-        if not isinstance(review, dict):
+        if not isinstance(review, dict) or accepted_without_edit(review):
             continue
         evidence = dispute.evidence if isinstance(dispute.evidence, dict) else {}
         answer = review.get("editor_answer", evidence.get("answer"))

@@ -79,6 +79,7 @@ def test_only_rejected_server_grade_can_create_a_dispute(course: tuple) -> None:
     assert dispute.evidence == {
         "row": lesson.content["exercises"][0],
         "answer": body["answer"],
+        "displayed_answer": body["answer"], "input": "text",
         "question": {"prompt": "Correct: She go to school.", "instruction": "Введи ответ"},
     }
     assert LessonProgress.query.filter_by(user_id=user.id, lesson_id=lesson.id).count() == 0

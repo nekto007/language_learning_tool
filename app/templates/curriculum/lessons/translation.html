@@ -110,6 +110,7 @@
   </div>
 </section>
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
 const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
@@ -260,7 +261,7 @@ async function _serverCheck(idx, value, isFinalTry, reviewToken, confirmReview) 
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-LLT-Answer-Dispute': 'v1', 'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: idx, answer: value, final: isFinalTry,
         review_token: reviewToken || null, confirm_review: confirmReview === true,
         translation_help_token: translationHelpToken }),
@@ -316,6 +317,7 @@ async function checkTranslationItem(idx, consume) {
       followup: '{{ _("Попыток осталось:") }} ' + (MAX_ATTEMPTS - itemAttempts[idx]),
     });
   }
+  if (res.dispute_token) window.LLTAnswerDispute?.attachLegacy(document.getElementById('tr-feedback-' + idx), res.dispute_token, val, '/curriculum/api/lesson/' + lessonId + '/legacy-dispute');
 }
 
 function _showReviewed(idx, token, reference) {
