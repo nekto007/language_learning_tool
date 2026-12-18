@@ -6,7 +6,11 @@ Audio Management Routes для административной панели
 """
 import logging
 
-from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
+import csv
+import io
+from datetime import datetime, timezone
+
+from flask import Blueprint, Response, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app import limiter
@@ -14,7 +18,13 @@ from app.admin.audit import log_admin_action
 from app.admin.services.audio_management_service import AudioManagementService
 from app.admin.utils.cache import clear_admin_cache
 from app.admin.utils.decorators import admin_required, handle_admin_errors
-from app.admin.utils.export_helpers import export_audio_list_csv, export_audio_list_json, export_audio_list_txt
+from app.admin.utils.export_helpers import (
+    MAX_EXPORT_ROWS,
+    _sanitize_csv_cell,
+    export_audio_list_csv,
+    export_audio_list_json,
+    export_audio_list_txt,
+)
 from app.utils.db import db
 
 # Создаем blueprint для audio routes
@@ -318,6 +328,101 @@ def get_audio_download_list():
         logger.error(f"Error getting download list: {str(e)}")
         flash(f'Ошибка при получении списка: {str(e)}', 'danger')
         return redirect(url_for('audio_admin.audio_management'))
+
+
+def _course_words_filters() -> dict:
+    """Validated filters shared by the page and the export."""
+    from app.admin.services.course_words_audio_service import available_levels
+
+    level = (request.args.get('level') or '').strip().upper()
+    if level and level not in available_levels():
+        level = ''
+    return {
+        'level_code': level or None,
+        'include_drafts': request.args.get('drafts') == '1',
+        'search': (request.args.get('q') or '').strip()[:100] or None,
+    }
+
+
+@audio_bp.route('/audio/course-words')
+@admin_required
+def course_words_without_audio():
+    """Course words and phrases that still need a live-speaker recording."""
+    from app.admin.services import course_words_audio_service as svc
+
+    filters = _course_words_filters()
+    entries = svc.collect_course_words_without_audio(**filters)
+    # Counts ignore the level filter so the strip always shows every level.
+    all_entries = svc.collect_course_words_without_audio(
+        include_drafts=filters['include_drafts'], search=filters['search'],
+    ) if filters['level_code'] else entries
+    modules: list[dict] = []
+    for entry in entries[:MAX_EXPORT_ROWS]:
+        if not modules or modules[-1]['id'] != entry.module_id:
+            modules.append({'id': entry.module_id, 'entry': entry, 'rows': []})
+        modules[-1]['rows'].append(entry)
+    return render_template(
+        'admin/audio/course_words.html',
+        modules=modules,
+        level_counts=svc.level_counts(all_entries),
+        total=svc.distinct_total(entries),
+        levels=svc.available_levels(),
+        selected_level=filters['level_code'] or '',
+        include_drafts=filters['include_drafts'],
+        search=filters['search'] or '',
+        truncated=len(entries) > MAX_EXPORT_ROWS,
+        export_limit=MAX_EXPORT_ROWS,
+    )
+
+
+@audio_bp.route('/audio/course-words/export')
+@admin_required
+def export_course_words_without_audio():
+    """CSV/TXT export of the filtered list. Sanitised, limited, audit-logged."""
+    from app.admin.services import course_words_audio_service as svc
+
+    filters = _course_words_filters()
+    fmt = 'txt' if request.args.get('format') == 'txt' else 'csv'
+    entries = svc.collect_course_words_without_audio(**filters)
+    truncated = len(entries) > MAX_EXPORT_ROWS
+    entries = entries[:MAX_EXPORT_ROWS]
+
+    log_admin_action(current_user.id, 'audio.export_course_words', target_type='audio')
+    db.session.commit()  # log_admin_action only stages; a GET has nothing else to commit
+    logger.info('Course words audio export by admin %s: %d rows, %s', current_user.id, len(entries), fmt)
+
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
+    headers = {
+        'Content-Disposition': f'attachment; filename=course_words_without_audio_{stamp}.{fmt}',
+        'X-Export-Truncated': 'true' if truncated else 'false',
+    }
+
+    if fmt == 'txt':
+        seen: set = set()
+        lines = []
+        for entry in entries:  # one line per distinct word, in course order
+            if entry.word_key in seen:
+                continue
+            seen.add(entry.word_key)
+            lines.append(entry.english.replace('\n', ' '))
+        return Response('\n'.join(lines) + ('\n' if lines else ''), mimetype='text/plain; charset=utf-8',
+                        headers=headers)
+
+    def generate():
+        buf = io.StringIO()
+        csv.writer(buf).writerow(
+            ['Level', 'Module', 'Module title', 'Status', 'English', 'Russian', 'Kind', 'Lessons'])
+        yield buf.getvalue()
+        for entry in entries:
+            buf = io.StringIO()
+            csv.writer(buf).writerow([_sanitize_csv_cell(v) for v in (
+                entry.level_code, entry.module_number, entry.module_title,
+                'published' if entry.published else 'draft', entry.english, entry.russian,
+                'card phrase' if entry.kind == svc.KIND_PHRASE else 'word', entry.lessons_label,
+            )])
+            yield buf.getvalue()
+
+    return Response(generate(), mimetype='text/csv; charset=utf-8', headers=headers)
 
 
 @audio_bp.route('/audio/orphans')

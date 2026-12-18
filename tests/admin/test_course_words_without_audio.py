@@ -1,0 +1,253 @@
+"""Admin list of course words and phrases that still need a live recording."""
+from __future__ import annotations
+
+import uuid
+
+import pytest
+
+from app.admin.audit import AdminAuditLog
+from app.admin.services import course_words_audio_service as svc
+from app.curriculum.models import CEFRLevel, Lessons, Module
+from app.words.models import Collection, CollectionWordLink, CollectionWords
+
+PAGE = '/admin/audio/course-words'
+EXPORT = '/admin/audio/course-words/export'
+
+
+def _tag() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+def _level(db_session, code: str, order: int) -> CEFRLevel:
+    level = CEFRLevel.query.filter_by(code=code).first()
+    if level is None:
+        level = CEFRLevel(code=code, name=code, order=order)
+        db_session.add(level)
+        db_session.flush()
+    return level
+
+
+def _word(db_session, text: str, russian: str = 'перевод', audio: int | None = 0) -> CollectionWords:
+    word = CollectionWords(english_word=f'{text}-{_tag()}', russian_word=russian, get_download=audio)
+    db_session.add(word)
+    db_session.flush()
+    return word
+
+
+def _module(db_session, level: CEFRLevel, number: int, published: bool = True, version: int = 2) -> Module:
+    module = Module(
+        level_id=level.id, number=number, title=f'Module {level.code}.{number}', curriculum_version=version,
+        publication_status='published' if published else 'draft',
+    )
+    db_session.add(module)
+    db_session.flush()
+    return module
+
+
+def _lesson(db_session, module: Module, number: int, lesson_type: str, **kwargs) -> Lessons:
+    lesson = Lessons(module_id=module.id, number=number, order=number, title=f'L{number}', type=lesson_type, **kwargs)
+    db_session.add(lesson)
+    db_session.flush()
+    return lesson
+
+
+def _collection(db_session, words: list[CollectionWords]) -> Collection:
+    collection = Collection(name=f'col-{_tag()}')
+    db_session.add(collection)
+    db_session.flush()
+    for word in words:
+        db_session.add(CollectionWordLink(collection_id=collection.id, word_id=word.id))
+    db_session.flush()
+    return collection
+
+
+@pytest.fixture
+def course(db_session):
+    """A1 published + draft module, A2 published module, with words around them."""
+    a1 = _level(db_session, 'A1', 1)
+    a2 = _level(db_session, 'A2', 2)
+    silent = _word(db_session, 'silent', 'тихий', audio=0)
+    null_flag = _word(db_session, 'nullflag', 'пусто', audio=None)
+    voiced = _word(db_session, 'voiced', 'озвучен', audio=1)
+    drafty = _word(db_session, 'drafty', 'черновой', audio=0)
+    later = _word(db_session, 'later', 'позже', audio=0)
+    cardword = _word(db_session, 'cardword', 'карточка', audio=0)
+    by_text = _word(db_session, 'bytext', 'по тексту', audio=0)
+
+    published = _module(db_session, a1, 2)
+    earlier = _module(db_session, a1, 1)
+    draft = _module(db_session, a1, 3, published=False)
+    a2_module = _module(db_session, a2, 1)
+
+    _lesson(db_session, published, 1, 'vocabulary', collection_id=_collection(db_session, [silent, voiced]).id)
+    _lesson(db_session, published, 4, 'card', content={'cards': [
+        {'id': 1, 'word_id': cardword.id, 'front': 'x', 'back': 'y'},
+        {'id': 2, 'front': by_text.english_word.upper(), 'back': 'по тексту'},
+        {'id': 3, 'front': 'on the way', 'back': 'по пути'},
+        {'id': 4, 'front': 'own clip', 'back': 'с записью', 'audio_url': '/static/a.mp3'},
+        {'id': 5, 'front': 'file clip', 'back': 'с файлом', 'audio_file': 'A1.02_L04_card5.mp3'},
+        {'id': 6, 'word_id': voiced.id, 'front': 'voiced', 'back': 'озвучен', 'live_audio': True},
+    ]})
+    _lesson(db_session, earlier, 2, 'vocabulary', collection_id=_collection(db_session, [null_flag]).id)
+    _lesson(db_session, draft, 1, 'vocabulary', collection_id=_collection(db_session, [drafty]).id)
+    _lesson(db_session, a2_module, 1, 'vocabulary', collection_id=_collection(db_session, [later]).id)
+    _lesson(db_session, a2_module, 2, 'reading', content={'cards': [{'front': 'ignored phrase'}]})
+    db_session.commit()
+    return {
+        'silent': silent, 'null_flag': null_flag, 'voiced': voiced, 'drafty': drafty, 'later': later,
+        'cardword': cardword, 'by_text': by_text, 'published': published, 'draft': draft,
+    }
+
+
+def _english(entries) -> list[str]:
+    return [e.english for e in entries]
+
+
+class TestService:
+    def test_missing_audio_words_in_published_modules_listed(self, course, db_session):
+        entries = svc.collect_course_words_without_audio()
+        names = _english(entries)
+        assert course['silent'].english_word in names
+        assert course['null_flag'].english_word in names
+        assert course['cardword'].english_word in names
+        assert course['later'].english_word in names
+
+    def test_word_with_audio_not_listed_even_when_card_asks_for_live_audio(self, course):
+        names = _english(svc.collect_course_words_without_audio())
+        assert course['voiced'].english_word not in names
+
+    def test_drafts_only_when_included(self, course):
+        assert course['drafty'].english_word not in _english(svc.collect_course_words_without_audio())
+        entries = svc.collect_course_words_without_audio(include_drafts=True)
+        draft_rows = [e for e in entries if e.word_id == course['drafty'].id]
+        assert len(draft_rows) == 1
+        assert draft_rows[0].published is False
+
+    def test_card_without_id_matched_by_text_and_phrase_flagged(self, course):
+        entries = svc.collect_course_words_without_audio()
+        by_text = [e for e in entries if e.word_id == course['by_text'].id]
+        assert len(by_text) == 1 and by_text[0].kind == svc.KIND_WORD
+        phrases = [e for e in entries if e.kind == svc.KIND_PHRASE]
+        assert [p.english for p in phrases] == ['on the way']
+        assert phrases[0].word_id is None and phrases[0].russian == 'по пути'
+
+    def test_cards_with_own_recording_and_other_lesson_types_skipped(self, course):
+        names = _english(svc.collect_course_words_without_audio(include_drafts=True))
+        assert 'own clip' not in names and 'file clip' not in names and 'ignored phrase' not in names
+
+    def test_ordering_level_module_lesson(self, course):
+        entries = svc.collect_course_words_without_audio()
+        keys = [(e.level_code, e.module_number, e.lessons[0][1]) for e in entries]
+        assert keys == sorted(keys)
+        assert keys[0][:2] == ('A1', 1) and keys[-1][0] == 'A2'
+
+    def test_word_used_by_two_lessons_lists_both(self, course, db_session):
+        second = _lesson(db_session, course['published'], 7, 'card', content={
+            'cards': [{'id': 1, 'word_id': course['silent'].id, 'front': 'silent', 'back': 'тихий'}]})
+        db_session.commit()
+        rows = [e for e in svc.collect_course_words_without_audio() if e.word_id == course['silent'].id]
+        assert len(rows) == 1
+        assert [n for _, n, _ in rows[0].lessons] == [1, 7]
+        assert second.id in [i for i, _, _ in rows[0].lessons]
+
+    def test_level_filter_search_and_counts(self, course):
+        a2 = svc.collect_course_words_without_audio(level_code='A2')
+        assert _english(a2) == [course['later'].english_word]
+        found = svc.collect_course_words_without_audio(search='ПОЗЖЕ')
+        assert _english(found) == [course['later'].english_word]
+        counts = {c['code']: c for c in svc.level_counts(svc.collect_course_words_without_audio())}
+        assert counts['A2']['total'] == 1
+        assert counts['A1']['phrases'] == 1
+        assert counts['A1']['total'] == 5  # silent, nullflag, cardword, bytext, phrase
+
+
+class TestPage:
+    def test_requires_admin(self, client, test_user):
+        response = client.get(PAGE)
+        assert response.status_code in (302, 401, 403)
+
+    def test_non_admin_forbidden(self, app, client, test_user):
+        with client.session_transaction() as session:
+            session['_user_id'] = str(test_user.id)
+            session['_fresh'] = True
+        response = client.get(PAGE)
+        assert response.status_code in (302, 403)
+        assert b'silent' not in response.data
+
+    def test_page_shows_grouped_list_and_badges(self, admin_client, course):
+        response = admin_client.get(PAGE + '?drafts=1')
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert course['silent'].english_word in html
+        assert course['drafty'].english_word in html
+        assert 'черновик' in html and 'опубликован' in html
+        assert 'фраза карточки' in html
+        assert course['voiced'].english_word not in html
+        assert html.index('Module A1.1') < html.index('Module A1.2') < html.index('Module A2.1')
+
+    def test_page_hides_drafts_by_default_and_filters_level(self, admin_client, course):
+        html = admin_client.get(PAGE).get_data(as_text=True)
+        assert course['drafty'].english_word not in html
+        html = admin_client.get(PAGE + '?level=A2').get_data(as_text=True)
+        assert course['later'].english_word in html
+        assert course['silent'].english_word not in html
+
+    def test_unknown_level_is_ignored(self, admin_client, course):
+        response = admin_client.get(PAGE + '?level=ZZ%27%3B--')
+        assert response.status_code == 200
+        assert course['silent'].english_word in response.get_data(as_text=True)
+
+    def test_linked_from_audio_index(self, admin_client):
+        html = admin_client.get('/admin/audio').get_data(as_text=True)
+        assert PAGE in html
+
+
+class TestExport:
+    def test_csv_export_and_audit_row(self, admin_client, admin_user, course, db_session):
+        before = AdminAuditLog.query.filter_by(action='audio.export_course_words').count()
+        response = admin_client.get(EXPORT + '?format=csv&level=A1')
+        assert response.status_code == 200
+        assert response.mimetype == 'text/csv'
+        text = response.get_data(as_text=True)
+        lines = text.strip().splitlines()
+        assert lines[0].startswith('Level,Module,Module title,Status,English,Russian,Kind,Lessons')
+        assert course['silent'].english_word in text
+        assert 'card phrase' in text
+        assert course['later'].english_word not in text
+        assert 'draft' not in ''.join(lines[1:])
+        db_session.expire_all()
+        rows = AdminAuditLog.query.filter_by(action='audio.export_course_words').all()
+        assert len(rows) == before + 1
+        assert rows[-1].admin_id == admin_user.id
+
+    def test_csv_cells_are_sanitised(self, admin_client, db_session):
+        level = _level(db_session, 'A1', 1)
+        evil = CollectionWords(english_word=f'=SUM(1)-{_tag()}', russian_word='+cmd', get_download=0)
+        db_session.add(evil)
+        db_session.flush()
+        module = _module(db_session, level, 90)
+        _lesson(db_session, module, 1, 'vocabulary', collection_id=_collection(db_session, [evil]).id)
+        db_session.commit()
+        text = admin_client.get(EXPORT + '?format=csv&q=SUM').get_data(as_text=True)
+        assert f"'{evil.english_word}" in text
+        assert ",'+cmd," in text
+
+    def test_txt_export_lists_each_word_once_in_course_order(self, admin_client, course, db_session):
+        _lesson(db_session, course['published'], 9, 'card', content={
+            'cards': [{'id': 1, 'word_id': course['silent'].id, 'front': 'silent', 'back': 'тихий'}]})
+        db_session.commit()
+        response = admin_client.get(EXPORT + '?format=txt&drafts=1')
+        assert response.mimetype == 'text/plain'
+        lines = response.get_data(as_text=True).splitlines()
+        assert lines.count(course['silent'].english_word) == 1
+        assert lines.index(course['null_flag'].english_word) < lines.index(course['silent'].english_word)
+
+    def test_export_respects_row_limit(self, admin_client, course, monkeypatch):
+        import app.admin.routes.audio_routes as routes
+        monkeypatch.setattr(routes, 'MAX_EXPORT_ROWS', 2)
+        response = admin_client.get(EXPORT + '?format=csv')
+        assert response.headers['X-Export-Truncated'] == 'true'
+        assert len(response.get_data(as_text=True).strip().splitlines()) == 3
+
+    def test_export_requires_admin(self, client, test_user):
+        assert client.get(EXPORT).status_code in (302, 401, 403)

@@ -1,0 +1,115 @@
+{% extends "admin/base.html" %}
+{% from 'admin/components.html' import page_header, breadcrumb %}
+
+{% block title %}Слова курса без озвучки{% endblock %}
+
+{% block breadcrumb %}
+{{ breadcrumb([('Главная', url_for('dashboard_admin.dashboard')), ('Аудио', url_for('audio_admin.audio_management')), ('Слова курса без озвучки', '')]) }}
+{% endblock %}
+
+{% block content %}
+{% set export_args = {'level': selected_level, 'drafts': '1' if include_drafts else '', 'q': search} %}
+{% set actions %}
+<div class="btn-group" role="group">
+    <a href="{{ url_for('audio_admin.export_course_words_without_audio', format='csv', **export_args) }}" class="btn btn-success btn-sm">
+        <i class="fas fa-download"></i> CSV
+    </a>
+    <a href="{{ url_for('audio_admin.export_course_words_without_audio', format='txt', **export_args) }}" class="btn btn-outline-success btn-sm">
+        TXT
+    </a>
+</div>
+{% endset %}
+{{ page_header('Слова курса без озвучки', 'Что ещё нужно записать живому диктору: слова и фразы из уроков, у которых нет аудио', actions=actions) }}
+
+<div class="card shadow mb-4">
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 mb-3" data-testid="level-counts">
+            {% for item in level_counts %}
+            <a href="{{ url_for('audio_admin.course_words_without_audio', level=item.code, drafts='1' if include_drafts else None, q=search or None) }}"
+               class="btn btn-sm {{ 'btn-primary' if selected_level == item.code else 'btn-outline-secondary' }}">
+                {{ item.code }}: <strong>{{ item.total }}</strong>{% if item.phrases %} <span class="small">(фраз: {{ item.phrases }})</span>{% endif %}
+            </a>
+            {% else %}
+            <span class="text-muted">Нет слов без озвучки.</span>
+            {% endfor %}
+        </div>
+
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label class="form-label small mb-0" for="cw-level">Уровень</label>
+                <select name="level" id="cw-level" class="form-select form-select-sm">
+                    <option value="">Все</option>
+                    {% for code in levels %}
+                    <option value="{{ code }}" {{ 'selected' if code == selected_level }}>{{ code }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label small mb-0" for="cw-q">Слово</label>
+                <input type="text" name="q" id="cw-q" value="{{ search }}" maxlength="100" class="form-control form-control-sm">
+            </div>
+            <div class="col-auto form-check ms-2 mb-1">
+                <input type="checkbox" name="drafts" value="1" id="cw-drafts" class="form-check-input" {{ 'checked' if include_drafts }}>
+                <label class="form-check-label small" for="cw-drafts">Включая черновики</label>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary btn-sm">Показать</button>
+            </div>
+        </form>
+        <p class="small text-muted mt-3 mb-0">
+            Найдено без озвучки: <strong>{{ total }}</strong>. Слово, которое используют несколько модулей, показано в каждом, а считается один раз.
+            Слово без записи — флаг get_download пуст или 0. «Фраза карточки» — карточка курса без записи и без строки в словаре.
+        </p>
+    </div>
+</div>
+
+{% if truncated %}
+<div class="alert alert-warning">Показано не больше {{ export_limit }} строк. Сузьте фильтр по уровню.</div>
+{% endif %}
+
+{% for module in modules %}
+{% set head = module.entry %}
+{% if loop.first or modules[loop.index0 - 1].entry.level_code != head.level_code %}
+<h4 class="mt-4">{{ head.level_code }}</h4>
+{% endif %}
+<div class="card shadow mb-3">
+    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+        <span>
+            <strong>Модуль {{ head.module_number }}</strong> · {{ head.module_title }}
+            <span class="badge bg-secondary ms-1">v{{ head.curriculum_version }}</span>
+            {% if head.published %}
+            <span class="badge bg-success">опубликован</span>
+            {% else %}
+            <span class="badge bg-warning text-dark">черновик</span>
+            {% endif %}
+        </span>
+        <span class="small text-muted">{{ module.rows|length }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead>
+                <tr><th>Слово или фраза</th><th>Перевод</th><th>Уроки</th></tr>
+            </thead>
+            <tbody>
+                {% for row in module.rows %}
+                <tr>
+                    <td>
+                        {{ row.english }}
+                        {% if row.kind == 'phrase' %}<span class="badge bg-info text-dark">фраза карточки</span>{% endif %}
+                    </td>
+                    <td>{{ row.russian }}</td>
+                    <td class="small text-muted">
+                        {% for lesson_id, number, lesson_type in row.lessons %}
+                        <a href="{{ url_for('curriculum_admin.view_lesson', lesson_id=lesson_id) }}">{{ number }}</a> ({{ lesson_type }}){% if not loop.last %}, {% endif %}
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-success">Для выбранного фильтра всё озвучено.</div>
+{% endfor %}
+{% endblock %}

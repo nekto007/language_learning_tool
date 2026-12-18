@@ -133,7 +133,8 @@
         ('admin_curriculum.lesson_list', 'Уроки', 'admin_curriculum.lesson_list')
     ] %}
     {% set admin_nav_audio_tabs = [
-        ('audio_admin.audio_management', 'Управление аудио', 'audio_admin.'),
+        ('audio_admin.audio_management', 'Управление аудио', 'audio_admin.audio_management'),
+        ('audio_admin.course_words_without_audio', 'Слова курса без озвучки', 'audio_admin.course_words'),
         ('curriculum_admin.audio_stats', 'Аудиостатистика', 'curriculum_admin.audio_stats')
     ] %}
     {% set admin_nav_workspaces = [
@@ -163,7 +164,8 @@
             ('word_admin.word_management', 'Слова', 'fa-spell-check', ['word_admin.'], ''),
             ('word_set_admin.word_set_list', 'Наборы слов', 'fa-shapes', ['word_set_admin.'], ''),
             ('admin.quiz_decks_list', 'Quiz-колоды', 'fa-layer-group', ['admin.quiz_deck'], ''),
-            ('audio_admin.audio_management', 'Аудио', 'fa-volume-up', ['audio_admin.', 'curriculum_admin.audio_stats'], '')
+            ('audio_admin.audio_management', 'Аудио', 'fa-volume-up', ['audio_admin.audio_', 'audio_admin.update', 'audio_admin.fix', 'audio_admin.normalize', 'audio_admin.fill', 'audio_admin.get_audio', 'audio_admin.list_orphan', 'audio_admin.cleanup', 'curriculum_admin.audio_stats'], ''),
+            ('audio_admin.course_words_without_audio', 'Слова курса без озвучки', 'fa-microphone', ['audio_admin.course_words'], 'запись диктор озвучка без аудио слова курса')
         ]),
         ('books', 'Книги', [
             ('book_admin.books', 'Книги', 'fa-book', ['book_admin.'], ''),
