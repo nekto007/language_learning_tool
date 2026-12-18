@@ -840,15 +840,18 @@ def update_study_item():
 
     from app.srs.counting import is_unseen_card
 
-    if is_unseen_card(direction) and not lesson_mode:
-        # Premium new-word limit: independent of the personal-limit bypass.
-        from app.premium.gates import srs_premium_room
+    if not course_round:
+        # Premium word limits, checked per grade and independent of any personal
+        # bypass (extra_study, deck limits, a client lesson_mode flag). Only a
+        # verified course card session is exempt.
+        from app.premium.gates import premium_error_payload, premium_review_refused, srs_premium_room
 
-        premium_new_left, _ = srs_premium_room(current_user.id)
-        if premium_new_left is not None and premium_new_left <= 0:
+        refused = premium_review_refused(current_user.id, direction)
+        if is_unseen_card(direction):
+            premium_new_left, _ = srs_premium_room(current_user.id)
+            refused = premium_new_left is not None and premium_new_left <= 0
+        if refused:
             db.session.rollback()
-            from app.premium.gates import premium_error_payload
-
             return jsonify(premium_error_payload('srs_unlimited')), 403
     if is_unseen_card(direction) and not extra_study and not lesson_mode:
         settings = StudySettings.query.filter_by(user_id=current_user.id).with_for_update().first()

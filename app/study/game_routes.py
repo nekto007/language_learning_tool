@@ -989,6 +989,11 @@ def _grade_quiz_answer(word_id, direction_str, is_correct: bool, *, commit: bool
             remaining_new, _ = get_new_card_budget(current_user.id, db)
             if remaining_new <= 0:
                 return False
+        else:
+            from app.premium.gates import premium_review_refused
+
+            if premium_review_refused(current_user.id, direction):
+                return False
 
         if direction is None:
             from app.srs.cards import ensure_card_directions
@@ -1196,6 +1201,7 @@ def complete_matching_game():
         # карточек уважает дневной бюджет (как Разогрев/deck/free study),
         # иначе одна игра с произвольными id создавала бы неограниченное
         # число карточек и сжигала весь new-card бюджет (first_reviewed).
+        from app.premium.gates import premium_review_refused
         from app.srs.counting import get_new_card_budget, is_unseen_card
         remaining_new, _ = get_new_card_budget(current_user.id, db)
         MAX_MATCHING_SRS_WORDS = 50
@@ -1238,6 +1244,8 @@ def complete_matching_game():
                             if remaining_new <= 0:
                                 continue
                             remaining_new -= 1
+                        elif premium_review_refused(current_user.id, direction):
+                            continue
 
                         direction.update_after_review(quality, context='game')
 

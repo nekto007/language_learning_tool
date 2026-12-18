@@ -386,6 +386,11 @@ def _grade_card(head, rating, session_id, *, course_card: bool = False):
         return None, 'Эта карточка уже изменилась на другом устройстве. Продолжаем со следующей.'
     if card is not None and card.is_buried:
         return None, 'Для этой карточки назначен отдых. Продолжаем.'
+    if not course_card:
+        from app.premium.gates import premium_review_refused
+
+        if premium_review_refused(current_user.id, card):
+            return None, 'Лимит повторений на сегодня достигнут.'
     if is_unseen_card(card):
         from app.study.services import SRSService
         # Course cards keep the learner's own limit but not the premium cap.

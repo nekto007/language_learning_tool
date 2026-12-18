@@ -182,3 +182,67 @@ def test_native_course_cards_still_enter_review_past_the_premium_cap(app, db_ses
         assert notice is None and result is not None
     assert db.session.get(UserCardDirection, card.id).first_reviewed is not None
 
+
+# Review limit is rechecked per grade: two sessions opened before studying each
+# carried the whole remaining allowance, and grading only rechecked new cards.
+
+
+@pytest.fixture
+def due_reviews(db_session, user_card_directions):
+    now = datetime.now(UTC).replace(tzinfo=None)
+    rows = [row for row in user_card_directions if row.state == CardState.REVIEW.value][:3]
+    for row in rows:
+        row.first_reviewed = now - timedelta(days=10)
+        row.last_reviewed = now - timedelta(days=2)
+        row.next_review = now - timedelta(hours=1)
+    db_session.commit()
+    return rows
+
+
+def _grade(client, card):
+    return client.post('/study/api/update-study-item', json={
+        'word_id': card.user_word.word_id, 'direction': card.direction, 'quality': 3,
+    })
+
+
+def test_web_review_past_the_premium_limit_is_refused_at_grade_time(authenticated_client, db_session,
+                                                                      due_reviews):
+    configure_premium(db_session, enabled='true', feature_srs_unlimited='true', free_srs_reviews_per_day='1')
+    first, second, _ = due_reviews
+    assert _grade(authenticated_client, first).status_code == 200
+    refused = _grade(authenticated_client, second)
+    assert refused.status_code == 403 and refused.get_json()['error'] == 'premium_required'
+    yesterday = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1)
+    assert db.session.get(UserCardDirection, second.id).last_reviewed < yesterday
+    assert _grade(authenticated_client, first).status_code == 200  # already counted today
+
+
+def test_web_reviews_are_unlimited_while_premium_is_off(authenticated_client, db_session, due_reviews):
+    for card in due_reviews:
+        assert _grade(authenticated_client, card).status_code == 200
+
+
+def test_native_review_past_the_premium_limit_is_refused(app, db_session, test_user, due_reviews):
+    from flask import g
+
+    from app.api import native_srs
+    from app.study.models import StudySession
+
+    configure_premium(db_session, enabled='true', feature_srs_unlimited='true', free_srs_reviews_per_day='1')
+    first, second, _ = due_reviews
+    session = StudySession(user_id=test_user.id, session_type='cards')
+    db_session.add(session)
+    db_session.commit()
+
+    def head(card):
+        return {'word_id': card.user_word.word_id, 'direction': card.direction,
+                'revision': native_srs._revision(card)}
+
+    with app.test_request_context('/api/native/srs/grade'):
+        g._login_user = test_user
+        assert native_srs._grade_card(head(first), 3, session.id)[0] is not None
+        second_head = head(second)
+        assert native_srs._grade_card(dict(second_head), 3, session.id)[0] is None
+        # A verified course card session is still exempt.
+        assert native_srs._grade_card(dict(second_head), 3, session.id, course_card=True)[0] is not None
+

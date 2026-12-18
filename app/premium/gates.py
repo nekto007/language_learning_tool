@@ -24,6 +24,7 @@ existing login requirements already answer for them.
 from __future__ import annotations
 
 import logging
+from datetime import UTC
 from typing import Any
 
 from flask_babel import gettext
@@ -338,3 +339,29 @@ def srs_premium_room(user_id: int | None) -> tuple[int | None, int | None]:
     new_left = max(0, new_cap - count_new_cards_today(user_id, db)) if new_cap is not None else None
     reviews_left = max(0, review_cap - count_reviews_today(user_id, db)) if review_cap is not None else None
     return new_left, reviews_left
+
+
+def premium_review_refused(user_id: int | None, card: Any) -> bool:
+    """Would grading this already-studied card exceed today's premium review limit?
+
+    Checked at grade time, not only when a queue is built: two sessions opened
+    before studying would each be handed the whole remaining allowance. A card
+    already counted today (first or last reviewed today) costs nothing more;
+    unseen cards are governed by the new-word limit instead. Verified course
+    card sessions never call this.
+    """
+    if card is None:
+        return False
+    from app.srs.counting import _today_start_naive, is_unseen_card
+
+    if is_unseen_card(card):
+        return False
+    _, reviews_left = srs_premium_room(user_id)
+    if reviews_left is None or reviews_left > 0:
+        return False
+    start = _today_start_naive(user_id, db)
+    for stamp in (card.first_reviewed, card.last_reviewed):
+        if stamp is not None and (stamp.replace(tzinfo=None) if stamp.tzinfo is None
+                                  else stamp.astimezone(UTC).replace(tzinfo=None)) >= start:
+            return False
+    return True
