@@ -365,3 +365,38 @@ def premium_review_refused(user_id: int | None, card: Any) -> bool:
                                   else stamp.astimezone(UTC).replace(tzinfo=None)) >= start:
             return False
     return True
+
+
+def _grammar_gate_applies(user: Any) -> int | None:
+    """The learner's id when the grammar gate binds them, else None."""
+    if not feature_is_premium('grammar_lab_full'):
+        return None
+    user_id, is_admin = _resolve_user(user)
+    if user_id is None or is_admin:
+        return None
+    from app.premium.service import has_premium
+
+    return None if has_premium(user_id) else user_id
+
+
+def grammar_topic_locked_for_plan(user: Any, topic: Any) -> bool:
+    """Strict grammar rule for daily-plan items: a paid topic the learner never started.
+
+    Stricter than :func:`premium_required_for`, which also lets a new paid
+    topic through while today's allowance lasts: a required item is frozen for
+    the whole day, and an allowance used up later would lock it.
+    """
+    topic_id = getattr(topic, 'id', topic)
+    user_id = _grammar_gate_applies(user) if topic_id is not None else None
+    return user_id is not None and bool(_unstarted_paid_topic_ids(user_id, [topic_id]))
+
+
+def grammar_plan_topic_clause(user: Any) -> Any:
+    """SQL twin of :func:`grammar_topic_locked_for_plan` on ``GrammarTopic``: topics a plan may offer."""
+    from app.grammar_lab.models import GrammarTopic
+
+    user_id = _grammar_gate_applies(user)
+    if user_id is None:
+        return db.true()
+    started = db.session.query(_first_attempts_subquery(user_id).c.topic_id)
+    return db.or_(_free_grammar_topic_clause(), GrammarTopic.id.in_(started))

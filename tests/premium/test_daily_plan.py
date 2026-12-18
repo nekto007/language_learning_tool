@@ -94,3 +94,86 @@ def test_plan_is_unchanged_while_premium_is_off(app, db_session, learner, spine)
     assert [item['id'] for item in after['required']] == [item['id'] for item in before['required']]
     assert [item['id'] for item in after['optional']] == [item['id'] for item in before['optional']]
     assert after.get('blocked_module') == before.get('blocked_module')
+
+
+# A grammar filler frozen in required before premium switched on (review of #179).
+
+
+def _paid_topic(db_session, slug='frozen-filler-topic', level='B1'):
+    from app.grammar_lab.models import GrammarExercise, GrammarTopic
+
+    topic = GrammarTopic(slug=slug, title='Paid topic', title_ru='Тема', level=level, order=990, content={})
+    db_session.add(topic)
+    db_session.flush()
+    db_session.add(GrammarExercise(topic_id=topic.id, exercise_type='fill_blank', order=1, difficulty=1,
+                                   content={'question': 'I ___ here.', 'correct_answer': 'am'}))
+    db_session.flush()
+    return topic
+
+
+def _grammar_filler(topic):
+    return {'id': f'grammar_review:topic:{topic.id}', 'kind': 'grammar_review', 'section': 'required',
+            'title': topic.title, 'url': f'/grammar-lab/practice/topic/{topic.id}',
+            'completion_signal': 'grammar_exercises', 'eta_minutes': 10,
+            'data': {'topic_id': topic.id, 'minimum_filler': True}}
+
+
+GRAMMAR_PAID = dict(enabled='true', free_levels='A0,A1', feature_grammar_lab_full='true',
+                    grammar_free_topics_per_day='3')
+
+
+def test_frozen_grammar_filler_on_a_paid_topic_is_dropped(app, db_session, learner):
+    from app.daily_plan.snapshot import overlay_completion
+
+    topic = _paid_topic(db_session)
+    snapshot = {'items': [_grammar_filler(topic)]}
+    with app.test_request_context():
+        assert [item['id'] for item in overlay_completion(learner.id, snapshot, db)] == [snapshot['items'][0]['id']]
+    configure_premium(db_session, **GRAMMAR_PAID)
+    with app.test_request_context():
+        assert overlay_completion(learner.id, snapshot, db) == []
+
+
+def test_frozen_grammar_filler_on_a_started_paid_topic_stays(app, db_session, learner):
+    from datetime import UTC, datetime
+
+    from app.daily_plan.snapshot import overlay_completion
+    from app.grammar_lab.models import GrammarAttempt, GrammarExercise
+
+    topic = _paid_topic(db_session, slug='started-filler-topic')
+    exercise = GrammarExercise.query.filter_by(topic_id=topic.id).one()
+    db_session.add(GrammarAttempt(user_id=learner.id, exercise_id=exercise.id, is_correct=True,
+                                  created_at=datetime.now(UTC).replace(tzinfo=None)))
+    configure_premium(db_session, **GRAMMAR_PAID)
+    with app.test_request_context():
+        assert len(overlay_completion(learner.id, {'items': [_grammar_filler(topic)]}, db)) == 1
+
+
+def test_grammar_review_builder_never_offers_a_locked_topic(app, db_session, learner):
+    from app.daily_plan.items.grammar_review import build_grammar_review_item
+
+    learner.onboarding_level = 'B1'
+    topic = _paid_topic(db_session, slug='fallback-paid-topic')
+    db_session.commit()
+    with app.test_request_context():
+        before = build_grammar_review_item(learner.id, db, section='required')
+    assert before is not None and before.data['topic_id'] == topic.id  # the B1 level fallback
+    configure_premium(db_session, **GRAMMAR_PAID)
+    with app.test_request_context():
+        after = build_grammar_review_item(learner.id, db, section='required')
+    assert after is None or after.data['topic_id'] != topic.id
+
+
+def test_pending_correction_of_a_paid_lesson_stays_out_of_required(app, db_session, learner, spine,
+                                                                   monkeypatch):
+    from types import SimpleNamespace
+
+    import app.daily_plan.quiz_corrections as corrections
+
+    paid = spine[1].lessons[0]
+    monkeypatch.setattr(corrections, 'pending_quiz_corrections',
+                        lambda *a, **k: [SimpleNamespace(lesson=paid)])
+    configure_premium(db_session, enabled='true', free_levels='A0,A1')
+    required = [{'id': 'srs:global', 'kind': 'srs', 'data': {}}]
+    with app.test_request_context():
+        assert corrections.reconcile_quiz_corrections(learner.id, db, required, []) == (required, [])

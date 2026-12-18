@@ -186,6 +186,13 @@ def reconcile_quiz_corrections(
     # Only the earliest phase can legitimately be active. Legacy/concurrent
     # later states stay behind it and become visible when it is resolved.
     phase = pending[0]
+    # A correction of a paid-level lesson cannot be opened by a free learner
+    # (premium switched on after the failed attempt); it must not enter
+    # required, or day_secured becomes unreachable.
+    from app.premium.gates import lesson_premium_blocked
+
+    if lesson_premium_blocked(user_id, phase.lesson):
+        return required, optional
     from app.curriculum.explanation_settings import user_locale
 
     locale = user_locale(user_id, db)
