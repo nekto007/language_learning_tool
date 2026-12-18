@@ -105,7 +105,7 @@ class TestHandlePlan:
                     _handle_plan(chat_id=77777, telegram_id=77777)
 
         assert len(sent) == 1
-        assert 'Открой приложение' in sent[0]
+        assert 'Откройте приложение' in sent[0]
 
     def test_plan_linear_returns_formatted_text(self, app, db_session, test_user):
         from app.telegram.bot import _handle_plan

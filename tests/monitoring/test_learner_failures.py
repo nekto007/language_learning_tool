@@ -38,6 +38,9 @@ def utc_now() -> datetime:
     (409, {'error': 'daily_limit', 'message': 'Grade rejected'}, True, '/api/study', 'api'),
     (200, {'success': False, 'code': 'invalid_session'}, True, '/api/study', 'api'),
     (200, {'success': False}, False, '/api/study', None),
+    (422, {'error': 'invalid'}, True, '/admin/mailings/compose', None),
+    (200, {'success': False}, True, '/admin/something', None),
+    (500, None, True, '/admin/something', 'page'),
     (500, None, False, '/learn/21/', 'page'),
     (503, {'error': 'outage', 'message': 'Unavailable'}, False, '/api/study', 'api'),
     (503, None, True, '/api/study', 'api'),
@@ -99,6 +102,16 @@ def test_flash_records_only_actionable_categories_for_cached_user(app: Flask) ->
     assert [row.message for row in rows] == ['Message warning', 'Message danger', 'Message error']
     assert [row.flash_category for row in rows] == ['warning', 'danger', 'error']
     assert all(row.source == 'page' and row.status is None and row.user_id == 1234567 for row in rows)
+
+
+def test_admin_validation_flashes_are_not_recorded(app: Flask) -> None:
+    rid = uuid4().hex
+    with app.test_request_context('/admin/mailings/compose', method='POST'):
+        g.request_id = rid
+        g._login_user = SimpleNamespace(id=1234567)
+        for category in ('warning', 'danger', 'error'):
+            flash('Check the form', category)
+    assert Event.query.filter_by(request_id=rid).count() == 0
 
 
 def test_disabling_capture_and_persistence_failure(

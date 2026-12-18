@@ -161,7 +161,7 @@ def format_morning_reminder(user_name: str, streak: int,
     # Onboarding block for new users
     onboarding = plan.get('onboarding')
     if onboarding:
-        lines.append('Давай начнём с одного короткого шага (10\u201315 минут).')
+        lines.append('Предлагаю начать с одного короткого шага (10\u201315 минут).')
         lines.append('')
 
         first = onboarding.get('first_lesson')
@@ -188,7 +188,7 @@ def format_morning_reminder(user_name: str, streak: int,
             lines.append('Если останутся силы (5\u201310 минут):')
             lines.append('')
             lines.append(f'2. \U0001f4d5 Чтение (пара страниц) \u2014 '
-                         f'выбери любую книгу ({total} на выбор):')
+                         f'выберите любую книгу ({total} на выбор):')
             for b in books:
                 book_url = site_url_for('books.book_details', _base_url=site_url, book_id=b['id'])
                 suffix = f' \u2014 \U0001f517 {book_url}' if book_url else ''
@@ -204,9 +204,9 @@ def format_morning_reminder(user_name: str, streak: int,
             lines.append('3. \U0001f0cf Карточки (2\u20133 мин)')
             if deck_url := site_url_for('study.create_deck', _base_url=site_url):
                 words_url = site_url_for('words.word_list', _base_url=site_url)
-                lines.append(f'   \u2022 Создай свою колоду: \U0001f517 {deck_url}')
-                lines.append(f'   \u2022 Затем выбери слова и добавь в колоду: \U0001f517 {words_url}')
-            lines.append('   Мини-цель: добавь 3\u20135 слов из урока/книги.')
+                lines.append(f'   \u2022 Создайте свою колоду: \U0001f517 {deck_url}')
+                lines.append(f'   \u2022 Затем выберите слова и добавьте в колоду: \U0001f517 {words_url}')
+            lines.append('   Мини-цель: добавьте 3\u20135 слов из урока/книги.')
             lines.append('')
 
         return '\n'.join(lines), None
@@ -256,7 +256,7 @@ def format_morning_reminder(user_name: str, streak: int,
             # Replace HTML <br> tags with newlines — Telegram doesn't support <br>
             summary = re.sub(r'<br\s*/?>', '\n', summary)
             lines.append(summary)
-        lines.append(f'Хочешь потренировать: Grammar Lab \u2014 {gt["title"]} + quiz')
+        lines.append(f'Если хотите потренироваться: Grammar Lab \u2014 {gt["title"]} + quiz')
         if topic_id and (url := site_url_for('grammar_lab.practice', _base_url=site_url, topic_id=topic_id)):
             lines.append(f'\U0001f517 {url}')
         lines.append('')
@@ -267,14 +267,14 @@ def format_morning_reminder(user_name: str, streak: int,
     has_any_words = plan.get('has_any_words', False)
     lines.append(f'{step}) \U0001f4d6 Слова (3\u20135 мин)')
     if words_due > 0:
-        lines.append(f'Есть {words_due} слов на повторение \u2014 просто повтори их.')
+        lines.append(f'Есть {words_due} слов на повторение \u2014 повторите их.')
         word_url = cards_url or site_url_for('study.cards', _base_url=site_url)
         if word_url:
             lines.append(f'\U0001f517 {word_url}')
     elif has_any_words:
         lines.append('\u2705 Все слова на сегодня повторены! Завтра будут новые.')
     else:
-        lines.append('Добавь 5\u201310 новых слов:')
+        lines.append('Добавьте 5\u201310 новых слов:')
         if url := site_url_for('words.word_list', _base_url=site_url):
             lines.append(f'\U0001f517 {url}')
     lines.append('')
@@ -305,14 +305,14 @@ def format_morning_reminder(user_name: str, streak: int,
                 if book.get('id') and (url := site_url_for('books.book_details', _base_url=site_url, book_id=book['id'])):
                     lines.append(f'\U0001f517 {url}')
             elif suggested:
-                lines.append('Выбери книгу:')
+                lines.append('Выберите книгу:')
                 for sb in suggested:
                     if url := site_url_for('books.book_details', _base_url=site_url, book_id=sb['id']):
                         lines.append(f'\u2022 {sb["title"]} \u2014 \U0001f517 {url}')
                     else:
                         lines.append(f'\u2022 {sb["title"]}')
-            lines.append('\U0001f4a1 Чтение = закрепляешь лексику в контексте '
-                         '+ привыкаешь к структуре фраз.')
+            lines.append('\U0001f4a1 Чтение помогает закреплять лексику в контексте '
+                         'и привыкать к структуре фраз.')
             lines.append('(слово \u2192 перевод/озвучка \u2192 добавить в SRS + QUIZ)')
             lines.append('')
             step += 1
@@ -385,7 +385,7 @@ def format_evening_summary(user_name: str, summary: dict[str, Any],
     Returns (text, reply_markup) tuple.
     """
     lines = [f'Классный день, {user_name}! \U0001f525', '']
-    lines.append('Сегодня сделал:')
+    lines.append('Итоги занятий за сегодня:')
 
     # Lessons count + types
     lessons_count = summary.get('lessons_count', 0)
@@ -478,7 +478,7 @@ def format_nudge(user_name: str, site_url: str,
                  cards_url: str | None = None,
                  book_course_lesson: dict[str, Any] | None = None) -> str:
     """Format midday nudge — only sent when a quick action is available."""
-    lines = [f'Эй, {user_name} \U0001f642', '']
+    lines = [f'Здравствуйте, {user_name}! \U0001f642', '']
 
     if not quick_action and not book_course_lesson:
         return '\n'.join(lines)
@@ -486,7 +486,7 @@ def format_nudge(user_name: str, site_url: str,
     if quick_action:
         label = quick_action['label']
         minutes = quick_action['minutes']
-        lines.append(f'Давай совсем маленький шаг \u2014 {label} (~{minutes} мин).')
+        lines.append(f'Предлагаю короткое занятие \u2014 {label} (~{minutes} мин).')
         if url := _quick_action_url(quick_action['type'], site_url, cards_url):
             lines.append(f'\U0001f517 {url}')
 
@@ -495,7 +495,7 @@ def format_nudge(user_name: str, site_url: str,
         course_title = bc.get('course_title', 'Book Course')
         day_num = bc.get('day_number', '')
         lines.append('')
-        lines.append(f'\U0001f4d6 Или продолжи {course_title} \u2014 день {day_num}')
+        lines.append(f'\U0001f4d6 Или продолжите {course_title} \u2014 день {day_num}')
         if url := book_course_lesson_url(bc, site_url):
             lines.append(f'\U0001f517 {url}')
 
@@ -506,23 +506,23 @@ def format_streak_alert(user_name: str, streak: int, site_url: str,
                         quick_action: dict[str, Any] | None = None,
                         cards_url: str | None = None) -> str:
     """Format friendly streak protection — no pressure."""
-    lines = [f'{user_name}, давай спасём стрик без напряга \U0001f642', '']
+    lines = [f'{user_name}, ещё можно сохранить серию \U0001f642', '']
     lines.append(f'{streak} дней — жалко терять.')
 
     if quick_action:
         label = quick_action['label']
         minutes = quick_action['minutes']
-        lines.append(f'Сделай {minutes} мин: {label}.')
+        lines.append(f'Уделите {minutes} мин.: {label}.')
         if url := _quick_action_url(quick_action['type'], site_url, cards_url):
             lines.append(f'\U0001f517 {url}')
     else:
-        lines.append('Сделай 2–3 минуты: пару карточек или 1 упражнение.')
+        lines.append('Уделите 2–3 минуты: пару карточек или 1 упражнение.')
         url = _quick_action_url('words', site_url, cards_url) if site_url else None
         if url:
             lines.append(f'\U0001f517 {url}')
 
     lines.append('')
-    lines.append('Выбирай — и свободен.')
+    lines.append('Выберите одно занятие, и на сегодня достаточно.')
 
     return '\n'.join(lines)
 
@@ -537,8 +537,8 @@ def format_streak_repair_alert(user_name: str, streak: int,
     lines = [
         f'\u26a0\ufe0f Серия прервалась! Было: {streak} дней',
         '',
-        '\U0001f3af Выполни план на 100% \u2014 серия восстановится бесплатно',
-        f'\U0001f4b0 Или восстанови за {cost} coins (баланс: {balance})',
+        '\U0001f3af Выполните план на 100% \u2014 серия восстановится бесплатно',
+        f'\U0001f4b0 Или восстановите за {cost} coins (баланс: {balance})',
     ]
 
     buttons: list[list[dict]] = []
@@ -592,14 +592,14 @@ def format_weekly_report(report: dict[str, Any], site_url: str) -> str:
         prev_days = report.get('prev_active_days', 0)
         if prev_days > report['active_days']:
             lines.append(f'На прошлой неделе было {prev_days} дн.')
-        lines.append('Попробуй на этой неделе заниматься хотя бы через день —')
+        lines.append('Попробуйте на этой неделе заниматься хотя бы через день —')
         lines.append('даже 10 минут лучше, чем ничего.')
     elif diff > 0:
         lines.append(f'\U0001f4c8 На {diff} уроков больше, чем на прошлой неделе!')
         lines.append('')
         lines.append('Так держать! Новая неделя — новые возможности.')
     elif diff == 0 and curr_lessons > 0:
-        lines.append('Стабильный результат! Продолжай в том же духе.')
+        lines.append('Стабильный результат! Продолжайте в том же духе.')
     else:
         lines.append('Новая неделя — новые возможности!')
 
@@ -608,7 +608,7 @@ def format_weekly_report(report: dict[str, Any], site_url: str) -> str:
 
     # Invite prompt
     lines.append('')
-    lines.append('👥 Учись с друзьями! Отправь /invite, чтобы получить ссылку для приглашения.')
+    lines.append('👥 Учитесь с друзьями! Отправьте /invite, чтобы получить ссылку для приглашения.')
 
     return '\n'.join(lines)
 

@@ -42,11 +42,11 @@ def resolve_user_ids(value: str) -> str:
     id_tokens: dict[str, int] = {}
     names: set[str] = set()
     for token in tokens:
-        if re.fullmatch(r'#?[0-9]+', token):
-            digits = token.removeprefix('#').lstrip('0')
+        if re.fullmatch(r'[#№]?[0-9]+', token):
+            digits = token.lstrip('#№').lstrip('0')
             if digits and len(digits) <= 10 and int(digits) <= 2147483647:
                 id_tokens[token] = int(digits)
-        elif not token.startswith('#') and len(token) <= 64:
+        elif not token.startswith(('#', '№')) and len(token) <= 64:
             names.add(token)
     name = func.lower(User.username)
     condition = User.id.in_(set(id_tokens.values())) | name.in_(names)

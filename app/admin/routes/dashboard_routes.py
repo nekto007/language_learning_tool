@@ -933,11 +933,11 @@ def dashboard() -> Response:
     tab = request.args.get('tab', 'overview')
     if tab == 'overview':
         from app.admin.services.inbox_service import get_inbox_snapshot
-        from app.admin.services.overview_service import overview_app_usage, overview_growth
+        from app.admin.services.overview_service import overview_app_usage, overview_growth, overview_telegram_links
 
         content = render_template(
             'admin/overview.html', growth=overview_growth(), inbox=get_inbox_snapshot(current_user),
-            app_usage=overview_app_usage(),
+            app_usage=overview_app_usage(), telegram_links=overview_telegram_links(),
         )
     elif tab == 'growth':
         from app.admin.routes.growth_routes import render_growth_report

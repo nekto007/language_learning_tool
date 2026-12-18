@@ -1,4 +1,5 @@
 {% extends 'account/_layout.html' %}
+{% from 'components/_telegram_offer.html' import offer with context %}
 {% from 'account/_theme.html' import theme_choice with context %}
 {% set account_section = 'settings' %}
 
@@ -96,23 +97,26 @@
         <p>{{ _('Бот напоминает о занятиях, присылает сводку дня и защищает стрик.') }}</p>
         <p id="telegram-loading" class="acct-muted" role="status">{{ _('Загрузка…') }}</p>
         <div id="telegram-linked" class="acct-card__stack" hidden>
-            <div><strong>{{ _('Привязан') }}</strong> <span id="telegram-username"></span></div>
+            <div><strong>{{ _('Telegram подключён') }}</strong> <span id="telegram-username"></span></div>
             <small id="telegram-linked-at"></small>
             <button type="button" class="acct-button" id="telegram-unlink">{{ _('Отвязать Telegram') }}</button>
         </div>
         <div id="telegram-not-linked" class="acct-card__stack" hidden>
-            <ol>
-                <li>{{ _('Получите код привязки.') }}</li>
-                <li>{{ _('Откройте бота') }} <a href="https://t.me/{{ telegram_bot_username }}" target="_blank" rel="noopener">@{{ telegram_bot_username }}</a>.</li>
-                <li>{{ _('Отправьте боту команду') }} <code>/link</code> {{ _('и шестизначный код.') }}</li>
-            </ol>
-            <p class="acct-muted">{{ _('Уведомления можно настроить командой /settings в боте.') }}</p>
-            <div class="acct-code" id="telegram-code-area" role="status" hidden>
-                <strong id="telegram-code"></strong>
-                <small>{{ _('Действителен') }} <span id="telegram-code-ttl"></span> {{ _('минут') }}</small>
-            </div>
-            <button type="button" class="acct-button" id="btn-generate-code"
-                    data-retry-text="{{ _('Получить новый код')|forceescape }}">{{ _('Получить код привязки') }}</button>
+            {% if telegram_offer_allowed('settings') %}
+                {{ offer('settings', none, false) }}
+                <details>
+                    <summary>{{ _('Подключить с помощью кода') }}</summary>
+                    <p>{{ _('Отправьте боту команду /link и полученный шестизначный код.') }}
+                        <a href="https://t.me/{{ telegram_bot_username }}" target="_blank" rel="noopener noreferrer">@{{ telegram_bot_username }}</a>
+                    </p>
+                    <div class="acct-code" id="telegram-code-area" role="status" hidden>
+                        <strong id="telegram-code"></strong>
+                        <small>{{ _('Действителен') }} <span id="telegram-code-ttl"></span> {{ _('минут') }}</small>
+                    </div>
+                    <button type="button" class="acct-button" id="btn-generate-code"
+                            data-retry-text="{{ _('Получить новый код')|forceescape }}">{{ _('Получить код привязки') }}</button>
+                </details>
+            {% endif %}
         </div>
     </div>
 </section>
@@ -150,5 +154,5 @@
 
 {% block scripts %}
 {{ super() }}
-<script src="{{ url_for('static', filename='js/study/settings.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='js/study/settings.js') }}?v=3"></script>
 {% endblock %}

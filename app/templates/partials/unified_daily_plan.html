@@ -226,6 +226,10 @@
     {% endif %}
   </header>
   {% endif %}
+  {% if not u_paused and not u_day_secured and telegram_offer_allowed is defined and telegram_offer_allowed('plan') %}
+    {% from 'components/_telegram_offer.html' import offer with context %}
+    {{ offer('plan', _('Получайте напоминания о плане дня в Telegram.')) }}
+  {% endif %}
 
   {# ── PROMINENT SETUP (book selection belongs above today's queue) ── #}
   {% if u_setup_prominent %}

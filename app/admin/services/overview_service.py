@@ -49,3 +49,20 @@ def overview_app_usage(now: datetime | None = None) -> dict[str, int]:
           for platform, label in PLATFORM_LABELS.items()),
     )
     return dict(db.session.execute(counts).mappings().one())
+
+
+def overview_telegram_links(now: datetime | None = None) -> dict[str, int]:
+    from app.telegram.models import TelegramLinkEvent
+
+    cutoff = (now or datetime.now(UTC)).replace(tzinfo=None) - timedelta(days=7)
+    links = TelegramLinkEvent
+    latest = select(
+        links.source,
+        func.row_number().over(
+            partition_by=links.user_id, order_by=(links.linked_at.desc(), links.id.desc()),
+        ).label('position'),
+    ).where(links.linked_at >= cutoff).subquery()
+    rows = db.session.execute(
+        select(latest.c.source, func.count()).where(latest.c.position == 1).group_by(latest.c.source),
+    )
+    return dict(rows.all())
