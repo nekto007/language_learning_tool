@@ -2,17 +2,13 @@
 {% set page_locale = web_locale()|string %}
 {% set html_lang, og_locale, active_language = web_languages.get(page_locale, web_languages['ru']) %}
 {% set public_i18n_endpoint = public_translation_endpoint|default(request.endpoint) %}
-{# Grammar, dictionary, word and contrast pages are deliberately absent: their body is Russian database content, so ?lang= alternates would advertise mixed-language pages until that content is translated. #}
-{% set alternate_endpoints = (
-    'landing.index', 'auth.login', 'auth.register', 'auth.reset_request',
-    'legal.privacy', 'legal.mobile_support'
-) %}
-{% set emit_alternates = public_i18n_endpoint in alternate_endpoints %}
+{# Translated public pages have one URL per language: Russian at the root, the others under /en/, /fr/, ... (app/utils/locale_urls.py, PREFIXED_ENDPOINTS). Grammar, dictionary, word, contrast and course pages are deliberately absent: their body is Russian database content, so language alternates would advertise mixed-language pages until that content is translated. #}
+{% set emit_alternates = public_i18n_endpoint in locale_prefixed_endpoints %}
 {% if emit_alternates %}
-    {% set public_url = 'https://llt-english.com' ~ url_for(public_i18n_endpoint) %}
-    {% set canonical_url = public_url ~ '?lang=' ~ page_locale %}
+    {% set site_origin = 'https://llt-english.com' %}
+    {% set canonical_url = site_origin ~ localized_url(url_locale() or 'ru', public_i18n_endpoint, keep_query=false) %}
 {% endif %}
-{% set use_editorial_metadata = page_locale == 'ru' or public_i18n_endpoint not in alternate_endpoints %}
+{% set use_editorial_metadata = page_locale == 'ru' or public_i18n_endpoint not in locale_prefixed_endpoints %}
 <html lang="{{ html_lang }}">
 <head>
     <meta charset="UTF-8">
@@ -27,9 +23,9 @@
     {% endblock %}
     {% if emit_alternates %}
       {% for locale, tags in web_languages.items() %}
-      <link rel="alternate" hreflang="{{ tags[0] }}" href="{{ public_url }}?lang={{ locale }}">
+      <link rel="alternate" hreflang="{{ tags[0] }}" href="{{ site_origin ~ localized_url(locale, public_i18n_endpoint, keep_query=false) }}">
       {% endfor %}
-      <link rel="alternate" hreflang="x-default" href="{{ public_url }}">
+      <link rel="alternate" hreflang="x-default" href="{{ site_origin ~ localized_url('ru', public_i18n_endpoint, keep_query=false) }}">
     {% endif %}
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -126,6 +122,14 @@
         </nav>
     </header>
 
+    {% set language_hint = language_suggestion() %}
+    {% if language_hint %}
+    <aside class="public-lang-hint" data-language-banner lang="{{ language_hint.lang }}">
+        <a class="public-lang-hint__link" href="{{ language_hint.url }}" hreflang="{{ language_hint.lang }}">{{ language_hint.text }}</a>
+        <button type="button" class="public-lang-hint__close" data-language-banner-close aria-label="{{ language_hint.close }}"><span aria-hidden="true">&times;</span></button>
+    </aside>
+    {% endif %}
+
     {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
     <div id="public-flashes" class="public-flashes" role="status" aria-live="polite">
@@ -180,6 +184,7 @@
     </footer>
 
     <script src="{{ url_for('static', filename='js/share.js') }}" defer></script>
+    {% if not current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/public-language.js') }}" defer></script>{% endif %}
     {% block scripts %}{% endblock %}
     {% block extra_js %}{% endblock %}
 </body>

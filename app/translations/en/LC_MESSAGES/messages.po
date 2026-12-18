@@ -12334,6 +12334,10 @@ msgstr "When notifications are allowed, the device push token, reminder settings
 msgid "Для безопасности и работы сервиса обрабатываются IP-адрес, сведения о клиенте, время обращений и технические журналы. Поисковые запросы и параметры обращений могут попадать в серверные журналы. Мы не используем эти сведения для рекламного отслеживания между приложениями."
 msgstr "For security and to operate the service, the IP address, client information, request times and technical logs are processed. Search queries and request parameters may end up in server logs. We do not use this information for advertising tracking across apps."
 
+#: app/templates/legal/privacy.html:55
+msgid "Страну мы определяем по IP-адресу в момент визита и сохраняем только страну, а не сам адрес."
+msgstr "We determine the country from the IP address at the time of the visit and store only the country, not the address itself."
+
 #: app/templates/legal/privacy.html:56
 msgid "Данные нужны для входа, синхронизации, персонального плана обучения, проверки упражнений, напоминаний, поддержки и защиты аккаунта. Доступ к ним ограничен уполномоченными администраторами и поставщиками инфраструктуры в объёме, необходимом для работы сервиса: хостингом, почтовой доставкой, Apple для входа, уведомлений и системного распознавания, Google при выбранном вами входе через Google. Мы не продаём персональные данные. Передача может также требоваться по закону."
 msgstr "Data is needed for sign-in, synchronisation, the personal learning plan, checking exercises, reminders, support and account protection. Access to it is limited to authorised administrators and infrastructure providers, to the extent necessary to run the service: hosting, email delivery, Apple for sign-in, notifications and system speech recognition, and Google if you choose to sign in with Google. We do not sell personal data. Disclosure may also be required by law."
@@ -13177,3 +13181,11 @@ msgstr "Premium also unlocks"
 
 msgid "План дня, серия и пройденные уроки остаются с вами без премиума."
 msgstr "Your daily plan, streak and completed lessons stay with you without Premium."
+
+#: app/utils/locale_urls.py
+msgid "Эта страница есть на вашем языке"
+msgstr "This page is available in English"
+
+#: app/utils/locale_urls.py
+msgid "Скрыть подсказку о языке"
+msgstr "Hide the language suggestion"

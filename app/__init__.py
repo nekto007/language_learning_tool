@@ -531,6 +531,9 @@ def create_app(config_class=Config):
             maybe_switch_on_return(current_user._get_current_object())
         return None
 
+    from app.geoip.tracking import init_country_tracking
+    init_country_tracking(app)
+
     @app.before_request
     def update_last_active():
         """Update user's last_login every 12 hours on activity"""
@@ -700,6 +703,10 @@ def create_app(config_class=Config):
     from app.utils.db_config import configure_database_engine
     configure_database_engine(app, db)
 
+    # Language prefixes for translated public pages; needs every route registered.
+    from app.utils.locale_urls import init_locale_urls
+    init_locale_urls(app)
+
     # Register CLI commands for startup jobs (seed, warm-cache, start-bot, start-email-scheduler)
     _register_cli_commands(app)
 
@@ -756,6 +763,8 @@ def _register_cli_commands(app):
     from app.grammar_lab.content_cli import register_content_commands
 
     register_content_commands(app)
+    from app.geoip.cli import geoip_update
+    app.cli.add_command(geoip_update)
     from app.cli.release import prepare_release
     app.cli.add_command(prepare_release)
     from app.cli.book_index import book_index_worker

@@ -46,7 +46,9 @@ def fetch(client, path: str, locale: str, **kwargs):
     # Flask-Babel caches the selected locale on the application context, so each request gets its own.
     with client.application.app_context():
         separator = '&' if '?' in path else '?'
-        return client.open(f'{path}{separator}lang={locale}', **kwargs)
+        # Translated pages answer ?lang= with a 301 to their language-prefixed URL.
+        follow = kwargs.get('method', 'GET') == 'GET'
+        return client.open(f'{path}{separator}lang={locale}', follow_redirects=follow, **kwargs)
 
 
 def suffix() -> str:
@@ -229,7 +231,7 @@ def test_privacy_policy_translations_point_to_the_authoritative_russian_text(cli
         document = BeautifulSoup(fetch(client, '/privacy', locale).data, 'html.parser')
         notice = document.select_one('.legal-page__notice')
         assert notice is not None, locale
-        assert notice.a['href'].endswith('/privacy?lang=ru'), locale
+        assert notice.a['href'] == '/privacy', locale
         # The Google API disclosure is required verbatim in English on every version.
         assert document.select_one('.legal-page p[lang=en]') is not None
     russian = BeautifulSoup(fetch(client, '/privacy', 'ru').data, 'html.parser')

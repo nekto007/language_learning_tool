@@ -19449,6 +19449,45 @@ body.feedback-modal-open { overflow: hidden; }
 .legal-page a {
     color: var(--public-primary, var(--llt-info-text));
 }
+.public-lang-hint {
+    width: min(980px, calc(100% - 2rem));
+    margin: 0.75rem auto 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    border: 1px solid var(--public-border);
+    border-radius: 8px;
+    background: var(--public-surface);
+    color: var(--public-text);
+}
+.public-lang-hint[hidden] {
+    display: none;
+}
+.public-lang-hint__link {
+    color: var(--public-primary);
+    font-weight: 600;
+    min-width: 0;
+    word-break: break-word;
+}
+.public-lang-hint__close {
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--public-muted);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.public-lang-hint__close:hover,
+.public-lang-hint__close:focus-visible {
+    background: var(--public-soft);
+    color: var(--public-text);
+}
 .public-flashes {
     width: min(980px, calc(100% - 2rem));
     margin: 1rem auto 0;

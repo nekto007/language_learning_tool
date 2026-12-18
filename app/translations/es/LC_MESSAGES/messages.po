@@ -12400,6 +12400,10 @@ msgstr "Cuando se permiten las notificaciones, se guardan el token push del disp
 msgid "Для безопасности и работы сервиса обрабатываются IP-адрес, сведения о клиенте, время обращений и технические журналы. Поисковые запросы и параметры обращений могут попадать в серверные журналы. Мы не используем эти сведения для рекламного отслеживания между приложениями."
 msgstr "Para la seguridad y el funcionamiento del servicio se tratan la dirección IP, los datos del cliente, la hora de las solicitudes y los registros técnicos. Las consultas de búsqueda y los parámetros de las solicitudes pueden quedar en los registros del servidor. No usamos esta información para el seguimiento publicitario entre aplicaciones."
 
+#: app/templates/legal/privacy.html:55
+msgid "Страну мы определяем по IP-адресу в момент визита и сохраняем только страну, а не сам адрес."
+msgstr "Determinamos el país a partir de la dirección IP en el momento de la visita y guardamos solo el país, no la dirección."
+
 #: app/templates/legal/privacy.html:56
 msgid "Данные нужны для входа, синхронизации, персонального плана обучения, проверки упражнений, напоминаний, поддержки и защиты аккаунта. Доступ к ним ограничен уполномоченными администраторами и поставщиками инфраструктуры в объёме, необходимом для работы сервиса: хостингом, почтовой доставкой, Apple для входа, уведомлений и системного распознавания, Google при выбранном вами входе через Google. Мы не продаём персональные данные. Передача может также требоваться по закону."
 msgstr "Los datos son necesarios para el inicio de sesión, la sincronización, el plan de aprendizaje personal, la corrección de los ejercicios, los recordatorios, el soporte y la protección de la cuenta. El acceso a ellos está limitado a los administradores autorizados y a los proveedores de infraestructura, en la medida necesaria para el funcionamiento del servicio: alojamiento, envío de correos, Apple para el inicio de sesión, las notificaciones y el reconocimiento de voz del sistema, y Google si eliges iniciar sesión con Google. No vendemos datos personales. También puede exigirse su comunicación por ley."
@@ -13243,3 +13247,11 @@ msgstr "Premium también desbloquea"
 
 msgid "План дня, серия и пройденные уроки остаются с вами без премиума."
 msgstr "Tu plan del día, tu racha y las lecciones completadas siguen contigo sin Premium."
+
+#: app/utils/locale_urls.py
+msgid "Эта страница есть на вашем языке"
+msgstr "Esta página está disponible en español"
+
+#: app/utils/locale_urls.py
+msgid "Скрыть подсказку о языке"
+msgstr "Ocultar la sugerencia de idioma"

@@ -1,0 +1,83 @@
+{% macro country_table(block, label) %}
+<div class="table-responsive">
+    <table class="table table-sm mb-0">
+        <thead><tr><th>Страна</th><th class="text-end">{{ label }}</th><th class="text-end">Доля</th></tr></thead>
+        <tbody>
+            {% for row in block.rows[:10] %}
+            <tr><td>{{ 'не определена' if row.country == 'ZZ' else row.country }}</td><td class="text-end">{{ row.count }}</td><td class="text-end">{{ row.share }}%</td></tr>
+            {% else %}
+            <tr><td colspan="3" class="text-muted">Данных пока нет</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endmacro %}
+
+<div class="card mb-4" id="country-stats">
+    <div class="card-header"><h5 class="mb-0">Страны: Россия и остальной мир</h5></div>
+    <div class="card-body">
+        {% if not geoip_ready %}
+        <div class="alert alert-warning">
+            База GeoIP не установлена, страны не определяются. Выполните <code>flask geoip-update</code>.
+        </div>
+        {% endif %}
+        <p class="text-muted small">
+            Хранится только код страны, IP-адрес не сохраняется. Страна определяется по IP на момент визита,
+            поэтому пользователи с VPN искажают цифры. Для сравнения ниже показана доля активных учеников
+            с часовым поясом вне России: он не зависит от VPN.
+        </p>
+
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <div class="card text-center"><div class="card-body">
+                    <div class="text-muted small mb-1">Активные ученики, {{ country_stats.window_days }} дн.: вне России</div>
+                    <div class="display-6 fw-bold">{{ country_stats.active.non_ru_share }}%</div>
+                    <div class="text-muted small">Россия {{ country_stats.active.ru_share }}% · {{ country_stats.active.non_ru }} из {{ country_stats.active.known_total }}{% if country_stats.active.unknown %} (не определено: {{ country_stats.active.unknown }}){% endif %}</div>
+                </div></div>
+            </div>
+            <div class="col-md-4">
+                <div class="card text-center"><div class="card-body">
+                    <div class="text-muted small mb-1">Гости сайта, {{ country_stats.window_days }} дн.: вне России</div>
+                    <div class="display-6 fw-bold">{{ country_stats.visits.non_ru_share }}%</div>
+                    <div class="text-muted small">Россия {{ country_stats.visits.ru_share }}% · {{ country_stats.visits.non_ru }} из {{ country_stats.visits.known_total }}{% if country_stats.visits.unknown %} (не определено: {{ country_stats.visits.unknown }}){% endif %}</div>
+                </div></div>
+            </div>
+            <div class="col-md-4">
+                <div class="card text-center"><div class="card-body">
+                    <div class="text-muted small mb-1">Для сравнения: часовой пояс вне России</div>
+                    <div class="display-6 fw-bold">{{ country_stats.timezone.outside_ru_share }}%</div>
+                    <div class="text-muted small">{{ country_stats.timezone.outside_ru }} из {{ country_stats.timezone.total }} активных учеников</div>
+                </div></div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-6 mb-3">
+                <h6>Активные ученики по странам</h6>
+                {{ country_table(country_stats.active, 'Учеников') }}
+            </div>
+            <div class="col-lg-6 mb-3">
+                <h6>Гости (одна сессия в день) по странам</h6>
+                {{ country_table(country_stats.visits, 'Визитов') }}
+            </div>
+        </div>
+
+        <h6>Регистрации по месяцам</h6>
+        <div class="table-responsive">
+            <table class="table table-sm mb-2">
+                <thead><tr><th>Месяц</th><th class="text-end">Всего</th><th class="text-end">Россия</th><th class="text-end">Вне России</th><th class="text-end">Доля вне России</th></tr></thead>
+                <tbody>
+                    {% for m in country_stats.signups %}
+                    <tr><td>{{ m.month }}</td><td class="text-end">{{ m.total }}</td><td class="text-end">{{ m.ru }}</td><td class="text-end">{{ m.non_ru }}</td><td class="text-end">{{ m.non_ru_share }}%</td></tr>
+                    {% else %}
+                    <tr><td colspan="5" class="text-muted">Данные накапливаются с момента включения GeoIP</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-muted mb-0">
+            Страна определена по данным <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>
+            (лицензия <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).
+        </p>
+    </div>
+</div>

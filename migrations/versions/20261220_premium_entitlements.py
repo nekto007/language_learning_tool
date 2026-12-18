@@ -5,7 +5,7 @@ release never reads it, and the new release treats an empty table as «nobody
 has premium», which only matters once an admin turns premium on.
 
 Revision ID: 20261220_premium_entitlements
-Revises: 20261219_word_set_locales
+Revises: 20261220_country_stats
 Create Date: 2026-12-18
 """
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = '20261220_premium_entitlements'
-down_revision = '20261219_word_set_locales'
+down_revision = '20261220_country_stats'
 branch_labels = None
 depends_on = None
 

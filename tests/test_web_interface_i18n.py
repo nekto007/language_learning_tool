@@ -53,7 +53,9 @@ def route(client, path: str, language: str = 'fr', *, method: str = 'GET', **kwa
     # Flask-Babel caches the selected locale on the application context.
     # A separate context mirrors each real HTTP request in the test fixture.
     with client.application.app_context():
-        return client.open(path, method=method, query_string={'lang': language}, **kwargs)
+        # Translated public pages answer ?lang= with a 301 to their language-prefixed URL.
+        return client.open(path, method=method, query_string={'lang': language},
+                           follow_redirects=method == 'GET', **kwargs)
 
 
 def assert_french(response, *, status: int = 200, exclude: tuple[str, ...] = ()) -> BeautifulSoup:
@@ -182,14 +184,14 @@ def test_http_regional_locale_inherits_base_catalog(client, regional: str, base:
     assert document.select_one('[data-web-language-switch] summary').get_text(strip=True).startswith(
         message(base, 'Язык интерфейса')
     )
-    reset_link = document.select_one('a.auth-link[href^="/reset_password"]')
+    reset_link = document.select_one(f'a.auth-link[href^="/{regional.lower().replace("_", "-")}/reset_password"]')
     assert reset_link.get_text(strip=True) == message(regional, 'Забыли пароль?')
     assert message(regional, 'Забыли пароль?') != message(base, 'Забыли пароль?')
 
 
 @pytest.mark.parametrize(('language', 'zero'), [('pt-PT', 'palavras'), ('pt-BR', 'palavra')])
 def test_portuguese_inherited_plural_uses_the_selected_regions_rule(app, language: str, zero: str) -> None:
-    with app.app_context(), app.test_request_context('/login', query_string={'lang': language}):
+    with app.app_context(), app.test_request_context(f'/{language.lower()}/login'):
         rendered = render_template_string(
             '{% for number in [0, 1, 2] %}{{ ngettext("слово", "слов", number) }} {% endfor %}'
         )
@@ -198,29 +200,38 @@ def test_portuguese_inherited_plural_uses_the_selected_regions_rule(app, languag
 
 def test_public_switcher_preserves_the_login_destination(client) -> None:
     with client.application.app_context():
-        response = client.get('/login', query_string={'lang': 'ru', 'next': '/learn/?from=course'})
+        response = client.get('/login', query_string={'lang': 'ru', 'next': '/learn/?from=course'},
+                              follow_redirects=True)
+    assert response.request.path == '/login'
     document = BeautifulSoup(response.data, 'html.parser')
     switcher = document.select_one('[data-web-language-switch]')
     assert switcher.select_one('[aria-current=true]')['lang'] == 'ru'
     assert len(switcher.select('a[hreflang]')) == 7
     link = switcher.select_one('a[hreflang=fr-FR]')['href']
-    assert urlsplit(link).path == '/login'
-    assert parse_qs(urlsplit(link).query) == {'lang': ['fr'], 'next': ['/learn/?from=course']}
+    assert urlsplit(link).path == '/fr/login'
+    assert parse_qs(urlsplit(link).query) == {'next': ['/learn/?from=course']}
     with client.application.app_context():
         assert_french(client.get(link))
 
 
-def test_browser_locale_and_switch_override_persist_without_query(client) -> None:
+def test_browser_locale_and_switch_choice_only_suggest_a_version(client) -> None:
+    # One URL is one language: the root stays Russian and points to the visitor's language instead.
     headers = {'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.4'}
     with client.application.app_context():
-        document = assert_french(client.get('/login', headers=headers))
+        document = BeautifulSoup(client.get('/login', headers=headers).data, 'html.parser')
+    assert document.html['lang'] == 'ru'
+    hint = document.select_one('[data-language-banner] a')
+    assert hint['href'] == '/fr/login' and hint['hreflang'] == 'fr-FR'
     switch = document.select_one('[data-web-language-switch] a[hreflang=es-ES]')['href']
+    assert switch == '/es/login'
     with client.application.app_context():
         selected = BeautifulSoup(client.get(switch, headers=headers).data, 'html.parser')
     assert selected.html['lang'] == 'es-ES'
+    assert selected.select_one('[data-language-banner]') is None
     with client.application.app_context():
         persisted = BeautifulSoup(client.get('/login', headers=headers).data, 'html.parser')
-    assert persisted.html['lang'] == 'es-ES'
+    assert persisted.html['lang'] == 'ru'
+    assert persisted.select_one('[data-language-banner] a')['href'] == '/es/login'
 
 
 @pytest.mark.parametrize(('available', 'override', 'account_locale'), [
@@ -242,7 +253,13 @@ def test_signup_prefers_guest_language_when_available(
     with app.app_context():
         assert client.get(switch, headers=headers).status_code == 200
     with app.app_context():
-        response = client.get('/register', headers=headers)
+        root_signup = BeautifulSoup(client.get('/register', headers=headers).data, 'html.parser')
+    # The root page is Russian, but the guest's chosen language still preselects the explanations.
+    assert root_signup.html['lang'] == 'ru'
+    root_selected = root_signup.select_one('select[name=explanation_locale] option[selected]')
+    assert (root_selected['value'] if root_selected else 'ru') == ('fr-FR' if available else 'ru')
+    with app.app_context():
+        response = client.get('/fr/register', headers=headers)
     assert response.status_code == 200
     page = BeautifulSoup(response.data, 'html.parser')
     assert page.html['lang'] == 'fr-FR'
@@ -256,7 +273,7 @@ def test_signup_prefers_guest_language_when_available(
     if selected or override:
         data['explanation_locale'] = override or selected['value']
     with app.app_context():
-        registered = client.post('/register', data=data, headers=headers)
+        registered = client.post('/fr/register', data=data, headers=headers)
     assert registered.status_code == 302
     assert User.query.filter_by(email=data['email']).one().explanation_locale == account_locale
     with app.app_context():
@@ -274,7 +291,16 @@ def test_guest_browser_can_negotiate_each_supported_language(client, preferred: 
     with client.application.app_context():
         response = client.get('/login', headers=headers)
     assert response.status_code == 200
-    assert BeautifulSoup(response.data, 'html.parser').html['lang'] == html_lang
+    document = BeautifulSoup(response.data, 'html.parser')
+    assert document.html['lang'] == 'ru'
+    hint = document.select_one('[data-language-banner] a')
+    if html_lang == 'ru':
+        assert hint is None
+        return
+    assert hint['hreflang'] == html_lang
+    with client.application.app_context():
+        localized = client.get(hint['href'], headers=headers)
+    assert BeautifulSoup(localized.data, 'html.parser').html['lang'] == html_lang
 
 
 @pytest.mark.parametrize('path', ['/', '/register', '/login', '/reset_password', '/privacy', '/support/mobile', '/placement'])
@@ -284,7 +310,8 @@ def test_french_public_pages(client, db_session, path: str) -> None:
     if path != '/placement':
         alternates = {a['hreflang']: a['href'] for a in document.select('link[hreflang]')}
         assert set(alternates) == {'ru', 'en', 'fr-FR', 'es-ES', 'es-419', 'pt-BR', 'pt-PT', 'x-default'}
-        assert alternates['fr-FR'].endswith('?lang=fr')
+        assert alternates['fr-FR'] == 'https://llt-english.com/fr' + path
+        assert alternates['ru'] == alternates['x-default'] == 'https://llt-english.com' + path
         assert document.select_one('link[rel=canonical]')['href'] == alternates['fr-FR']
 
 
@@ -303,7 +330,7 @@ def test_french_placement_bridge_contains_all_skill_labels(client, db_session) -
 
 
 def test_french_authentication_errors(client) -> None:
-    response = route(client, '/login', method='POST', data={
+    response = route(client, '/fr/login', method='POST', data={
         'username_or_email': 'unknown@example.com', 'password': 'well-formed-password',
     })
     assert_french(response, status=401)
