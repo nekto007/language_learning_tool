@@ -365,7 +365,7 @@ def _process_user(tg_user: TelegramUser, local_hour: int, local_date,
             persist_snapshot(TelegramNotificationLog, row.id, with_failure(payload, submission.failure))
 
     user = User.query.get(user_id)
-    name = user.username if user else 'друг'
+    name = user.username if user else 'LLT English'
     cards_url = get_cards_url(user_id, site_url) if site_url else None
     user_tz = tg_user.timezone
 

@@ -40,6 +40,15 @@
             <p class="admin-stage-muted">iOS <strong data-app-usage="ios">{{ app_usage.ios }}</strong> · Android <strong data-app-usage="android">{{ app_usage.android }}</strong></p>
             <p>Замечены за всё время: <strong data-app-usage="total">{{ app_usage.total }}</strong></p>
         </section>
+        <section class="admin-stage-panel" aria-labelledby="overview-telegram-title">
+            <h2 id="overview-telegram-title">Подключение Telegram</h2>
+            <p class="admin-overview-value">Подключили за 7 дней <strong data-telegram-links="total">{{ telegram_links.values()|sum }}</strong></p>
+            <dl class="admin-stage-muted">
+                {% for key, title in [('lesson','Первый урок'), ('day_complete','День выполнен'), ('plan','План дня'), ('banner','Баннер'), ('settings','Настройки'), ('code','Код в боте')] %}
+                <div><dt>{{ title }}</dt><dd data-telegram-links="{{ key }}">{{ telegram_links.get(key, 0) }}</dd></div>
+                {% endfor %}
+            </dl>
+        </section>
         <section class="admin-stage-panel admin-overview-inbox" aria-labelledby="overview-inbox">
             <div class="admin-stage-heading">
                 <h2 id="overview-inbox">Требует внимания</h2>

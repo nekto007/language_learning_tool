@@ -264,3 +264,35 @@ class PendingTelegramLink(db.Model):
         cutoff = datetime.now(timezone.utc) - timedelta(seconds=cls.PENDING_TTL_SECONDS)
         cls.query.filter(cls.created_at <= cutoff).delete()
         db.session.commit()
+
+
+class TelegramLinkToken(db.Model):
+    """Short-lived one-tap request, stored without the bearer token."""
+
+    __tablename__ = 'telegram_link_tokens'
+
+    digest = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    source = Column(String(16), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+
+class TelegramLinkOffer(db.Model):
+    """Tracks dismissals across all cabinet surfaces."""
+
+    __tablename__ = 'telegram_link_offers'
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    dismissals = Column(SmallInteger, nullable=False)
+    dismissed_at = Column(DateTime, nullable=False)
+
+
+class TelegramLinkEvent(db.Model):
+    """Successful linking history, including links since removed."""
+
+    __tablename__ = 'telegram_link_events'
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    source = Column(String(16), nullable=False)
+    linked_at = Column(DateTime, nullable=False, index=True)

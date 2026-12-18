@@ -11,7 +11,7 @@ from flask import current_app
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.notifications.sent_text import diagnostic_text
-from app.telegram.models import PendingTelegramLink, TelegramLinkCode, TelegramUser
+from app.telegram.models import PendingTelegramLink, TelegramLinkCode, TelegramLinkEvent, TelegramLinkToken, TelegramUser
 from app.utils.db import db
 from app.utils.url_helpers import canonical_external_url, site_url_for, site_url_from_path
 
@@ -109,7 +109,7 @@ def _handle_start(chat_id: int, telegram_id: int, username: str | None) -> None:
     existing = TelegramUser.query.filter_by(telegram_id=telegram_id).first()
     if existing and existing.is_active:
         _send_message(chat_id, (
-            'Привет! Твой аккаунт уже привязан.\n\n'
+            'Здравствуйте! Ваш аккаунт уже привязан.\n\n'
             'Доступные команды:\n'
             '/plan — план на сегодня\n'
             '/stats — быстрая статистика\n'
@@ -119,11 +119,11 @@ def _handle_start(chat_id: int, telegram_id: int, username: str | None) -> None:
         return
 
     _send_message(chat_id, (
-        'Привет! Я помогу тебе не забывать про учёбу.\n\n'
-        'Чтобы начать, привяжи аккаунт:\n'
-        '1. На сайте зайди в настройки Telegram\n'
-        '2. Нажми «Привязать Telegram»\n'
-        '3. Отправь мне полученный код:\n'
+        'Здравствуйте! Я помогу вам помнить о занятиях.\n\n'
+        'Чтобы начать, подключите Telegram в настройках сайта.\n'
+        'Если подключаете с помощью кода:\n'
+        '1. Получите шестизначный код в настройках.\n'
+        '2. Отправьте мне полученный код:\n'
         '   /link XXXXXX'
     ))
 
@@ -134,7 +134,7 @@ def _handle_link(chat_id: int, telegram_id: int, username: str | None,
     code = args.strip()
     if not code:
         PendingTelegramLink.create(telegram_id)
-        _send_message(chat_id, 'Отправь код привязки — 6 цифр:')
+        _send_message(chat_id, 'Отправьте код привязки — 6 цифр:')
         return
     if len(code) != 6 or not code.isdigit():
         _send_message(chat_id, 'Код должен содержать ровно 6 цифр.')
@@ -142,51 +142,84 @@ def _handle_link(chat_id: int, telegram_id: int, username: str | None,
 
     link_code = TelegramLinkCode.verify(code)
     if not link_code:
-        _send_message(chat_id, 'Код неверный или истёк. Сгенерируй новый на сайте.')
+        _send_message(chat_id, 'Код неверный или истёк. Получите новый на сайте.')
         return
 
-    # A validated code may restore this learner's disabled binding. Never
-    # move an existing Telegram account away from another learner.
+    _bind_account(chat_id, telegram_id, username, link_code)
+
+
+def _handle_deep_link(chat_id: int, telegram_id: int, username: str | None, token: str) -> None:
+    from app.telegram.onboarding import TOKEN_PATTERN, token_digest, utcnow
+
+    claim = db.session.get(TelegramLinkToken, token_digest(token)) if TOKEN_PATTERN.fullmatch(token) else None
+    if claim is None or claim.expires_at <= utcnow():
+        _send_message(chat_id, 'Ссылка недействительна или истекла. Откройте новую ссылку на сайте.')
+        return
+    _bind_account(chat_id, telegram_id, username, claim)
+
+
+def _bind_account(chat_id: int, telegram_id: int, username: str | None,
+                  claim: TelegramLinkCode | TelegramLinkToken) -> None:
+    from app.telegram.onboarding import allowed_user, lock_user, utcnow
+
+    user_id = claim.user_id
+    deep_link = isinstance(claim, TelegramLinkToken)
+    key = claim.digest if deep_link else claim.id
+    if not lock_user(user_id) or (deep_link and not allowed_user(user_id)):
+        db.session.rollback()
+        _send_message(chat_id, 'Подключение для этого аккаунта недоступно.')
+        return
+    claim = db.session.get(type(claim), key, populate_existing=True, with_for_update=True)
+    now = utcnow()
+    if claim is None or claim.expires_at.replace(tzinfo=None) <= now:
+        db.session.rollback()
+        _send_message(chat_id, 'Ссылка или код уже использованы либо истекли. Получите новые на сайте.')
+        return
+
     existing = TelegramUser.query.filter_by(telegram_id=telegram_id).first()
-    if existing and (existing.user_id != link_code.user_id or existing.is_active):
-        _send_message(chat_id, 'Этот Telegram уже привязан к другому аккаунту. Сначала /unlink.')
+    if existing and (existing.user_id != user_id or existing.is_active):
+        db.session.rollback()
+        _send_message(chat_id, 'Этот Telegram уже привязан к аккаунту. Сначала используйте /unlink.')
         return
-
-    link = (TelegramUser.query.filter_by(user_id=link_code.user_id)
-            .populate_existing().with_for_update().first())
+    link = TelegramUser.query.filter_by(user_id=user_id).populate_existing().with_for_update().first()
     if link and link.is_active:
         db.session.rollback()
-        _send_message(chat_id, 'Этот аккаунт уже привязан к другому Telegram. Сначала /unlink на сайте.')
+        _send_message(chat_id, 'Этот аккаунт уже привязан к другому Telegram. Сначала отвяжите его на сайте.')
         return
 
-    if link is None:
-        db.session.add(TelegramUser(user_id=link_code.user_id, telegram_id=telegram_id, username=username))
-    else:
+    restored = link is not None
+    if restored:
         link.telegram_id = telegram_id
         link.username = username
         link.is_active = True
-        link.linked_at = datetime.now(timezone.utc)
+        link.linked_at = now
+    else:
+        db.session.add(TelegramUser(user_id=user_id, telegram_id=telegram_id, username=username, linked_at=now))
+    db.session.add(TelegramLinkEvent(user_id=user_id, source=claim.source if deep_link else 'code', linked_at=now))
     try:
-        link_code.consume()
+        db.session.delete(claim)
+        other = TelegramLinkCode if deep_link else TelegramLinkToken
+        other.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+        db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        _send_message(chat_id, 'Этот Telegram уже привязан к аккаунту. Сначала /unlink.')
+        _send_message(chat_id, 'Этот Telegram уже привязан к аккаунту. Сначала используйте /unlink.')
         return
 
-    if link is not None:
-        _send_message(chat_id, 'Аккаунт Telegram снова привязан. Ваши настройки сохранены.')
+    if restored:
+        _send_message(chat_id, 'Telegram снова подключён. Ваши настройки сохранены. Расписание: /settings.')
         return
 
     _send_message(chat_id, (
-        'Аккаунт привязан!\n\n'
+        'Здравствуйте! Telegram подключён!\n\n'
         'Часовой пояс: Europe/Moscow\n'
-        'Изменить: /settings\n\n'
-        'Я буду присылать:\n'
-        '• Утреннее напоминание (09:00)\n'
-        '• Вечернюю сводку (21:00)\n'
-        '• Напоминание, если забудешь позаниматься\n'
-        '• Предупреждение о потере стрика\n\n'
-        'Настроить: /settings'
+        'Уведомления по местному времени:\n'
+        '• Утреннее напоминание в 09:00 и слово дня в 10:00, когда оно доступно\n'
+        '• Напоминание о занятии в 14:00, если вы ещё не занимались\n'
+        '• Недельный отчёт по воскресеньям в 20:00\n'
+        '• Вечерняя сводка в 21:00, если вы занимались\n'
+        '• Предупреждение о потере серии в 22:00 при необходимости\n\n'
+        'Время и виды уведомлений можно изменить в /settings.'
     ))
 
 
@@ -217,7 +250,7 @@ def _help_text() -> str:
         'Бот присылает:\n'
         '• Утреннее напоминание с планом на день\n'
         '• Вечернюю сводку результатов\n'
-        '• Напоминание, если забыл позаниматься\n'
+        '• Напоминание, если вы ещё не занимались\n'
         '• Предупреждение о потере стрика\n\n'
         'Все уведомления настраиваются в /settings'
     )
@@ -299,7 +332,7 @@ def _handle_settings(chat_id: int, telegram_id: int) -> None:
     """Handle /settings command — show inline keyboard."""
     tg_user = TelegramUser.query.filter_by(telegram_id=telegram_id).first()
     if not tg_user:
-        _send_message(chat_id, 'Сначала привяжи аккаунт: /link XXXXXX')
+        _send_message(chat_id, 'Сначала привяжите аккаунт: /link XXXXXX')
         return
 
     _send_message(
@@ -368,14 +401,14 @@ def _settings_text(tg_user: TelegramUser) -> str:
     return (
         f'Настройки уведомлений\n'
         f'Часовой пояс: {tz_label}\n\n'
-        f'Нажми на время, чтобы изменить.'
+        f'Нажмите на время, чтобы изменить.'
     )
 
 
 REFLECTION_RESPONSES: dict[str, str] = {
     'easy': 'Супер! \U0001f680 Завтра можем добавить +1 короткий шаг (слова на 3 минуты).',
     'ok': 'Отлично \U0001f44d Держим темп. Завтра \u2014 один урок и немного повторения.',
-    'hard': 'Понял \U0001f4aa Завтра разрешаем сделать меньше.',
+    'hard': 'Понимаю \U0001f4aa Завтра разрешаем сделать меньше.',
 }
 
 
@@ -471,7 +504,7 @@ def _handle_settings_callback(chat_id: int, telegram_id: int,
         _answer_callback(callback_query_id, '')
         _edit_message(
             chat_id, message_id,
-            'Выбери часовой пояс:',
+            'Выберите часовой пояс:',
             reply_markup=_build_timezone_keyboard(),
         )
         return
@@ -505,7 +538,7 @@ def _handle_settings_callback(chat_id: int, telegram_id: int,
             _answer_callback(callback_query_id, '')
             _edit_message(
                 chat_id, message_id,
-                f'Выбери время для {label}:',
+                f'Выберите время для {label}:',
                 reply_markup=_build_time_picker(hour_field, current_hour),
             )
         return
@@ -567,7 +600,7 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
     """Handle /plan command — show today's checklist with progress."""
     tg_user = TelegramUser.query.filter_by(telegram_id=telegram_id).first()
     if not tg_user:
-        _send_message(chat_id, 'Сначала привяжи аккаунт: /link XXXXXX')
+        _send_message(chat_id, 'Сначала привяжите аккаунт: /link XXXXXX')
         return
 
     from app.achievements.streak_service import get_or_create_coins
@@ -586,7 +619,7 @@ def _handle_plan(chat_id: int, telegram_id: int) -> None:
     plan = get_daily_plan_for_telegram(user_id, tz=user_tz)
 
     if not plan:
-        _send_message(chat_id, 'Открой приложение чтобы начать')
+        _send_message(chat_id, 'Откройте приложение, чтобы начать')
         return
 
     summary = get_daily_summary(user_id, tz=user_tz)
@@ -700,7 +733,7 @@ def _handle_stats(chat_id: int, telegram_id: int) -> None:
     """Handle /stats command."""
     tg_user = TelegramUser.query.filter_by(telegram_id=telegram_id).first()
     if not tg_user:
-        _send_message(chat_id, 'Сначала привяжи аккаунт: /link XXXXXX')
+        _send_message(chat_id, 'Сначала привяжите аккаунт: /link XXXXXX')
         return
 
     from app.telegram.queries import get_cards_url, get_quick_stats
@@ -742,7 +775,7 @@ def _handle_invite(chat_id: int, telegram_id: int) -> None:
     """Handle /invite command — generate shareable invite message."""
     tg_user = TelegramUser.query.filter_by(telegram_id=telegram_id).first()
     if not tg_user:
-        _send_message(chat_id, 'Сначала привяжи аккаунт: /link XXXXXX')
+        _send_message(chat_id, 'Сначала привяжите аккаунт: /link XXXXXX')
         return
 
     from app.auth.models import User
@@ -755,19 +788,19 @@ def _handle_invite(chat_id: int, telegram_id: int) -> None:
     invite_link = canonical_external_url('auth.register', ref=ref_code)
 
     referral_count = User.query.filter_by(referred_by_id=user.id).count()
-    stats_line = f'\n👥 Ты уже пригласил: {referral_count}' if referral_count > 0 else ''
+    stats_line = f'\n👥 Уже приглашено: {referral_count}' if referral_count > 0 else ''
 
     from app.admin.site_settings import get_referral_bonus_xp
     bonus_xp = get_referral_bonus_xp()
     message = (
-        '📨 Поделись этим сообщением с друзьями:\n\n'
+        '📨 Поделитесь этим сообщением с друзьями:\n\n'
         '---\n'
-        'Привет! Я учу английский на LLT English — '
+        'Здравствуйте! Я учу английский на LLT English — '
         'бесплатная платформа с уроками, карточками и книгами.\n\n'
-        f'Присоединяйся: {invite_link}\n'
+        f'Присоединяйтесь: {invite_link}\n'
         '---\n'
         f'{stats_line}\n'
-        f'💡 За каждого друга ты получишь +{bonus_xp} XP!'
+        f'💡 За каждого друга вы получите +{bonus_xp} XP!'
     )
 
     _send_message(chat_id, message)
@@ -858,8 +891,14 @@ def handle_update(data: dict) -> None:
         # Any command clears pending /link state
         PendingTelegramLink.remove(telegram_id)
 
-    if text == '/start' or text.startswith('/start '):
-        _handle_start(chat_id, telegram_id, username)
+    command, _, arguments = text.partition(' ')
+    bot_username = current_app.config.get('TELEGRAM_BOT_USERNAME') or ''
+    if command == '/start' or (bot_username and command.casefold() == f'/start@{bot_username}'.casefold()):
+        if arguments.strip():
+            if message['chat'].get('type') == 'private' and chat_id == telegram_id:
+                _handle_deep_link(chat_id, telegram_id, username, arguments.strip())
+        else:
+            _handle_start(chat_id, telegram_id, username)
     elif text.startswith('/link'):
         args = text[5:].strip()  # after "/link"
         _handle_link(chat_id, telegram_id, username, args)

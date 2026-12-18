@@ -1,0 +1,18 @@
+{% macro offer(source, message, dismissible=true) %}
+  <div class="telegram-offer telegram-offer--{{ source }}" data-telegram-offer="{{ source }}"
+       data-connect-url="{{ url_for('telegram.connect') }}" data-dismiss-url="{{ url_for('telegram.dismiss_offer') }}"
+       data-status-url="{{ url_for('telegram.link_status') }}">
+    <div class="telegram-offer__prompt" data-telegram-prompt>
+      {% if message %}<p><i class="fab fa-telegram" aria-hidden="true"></i> {{ message }}</p>{% endif %}
+      <div class="telegram-offer__actions">
+        <button type="button" class="telegram-offer__connect" data-telegram-connect>{{ _('Подключить Telegram') }}</button>
+        {% if dismissible %}<button type="button" class="telegram-offer__later" data-telegram-dismiss>{{ _('Не сейчас') }}</button>{% endif %}
+      </div>
+    </div>
+    <a hidden data-telegram-open target="_blank" rel="noopener noreferrer">{{ _('Открыть Telegram') }}</a>
+    <p hidden role="status" data-telegram-status></p>
+    <template data-telegram-connected>{{ _('Telegram подключён') }}</template>
+    <template data-telegram-waiting>{{ _('Нажмите «Старт» в Telegram и вернитесь сюда.') }}</template>
+    <template data-telegram-error>{{ _('Не удалось выполнить действие. Попробуйте ещё раз.') }}</template>
+  </div>
+{% endmacro %}

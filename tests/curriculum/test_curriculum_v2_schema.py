@@ -33,7 +33,9 @@ LEARNER_REVISION = '20261214_learner_locale_bases'
 WORD_TRANSLATIONS_REVISION = '20261214_word_translations'
 TRANSLATION_BATCH_REVISION = '20261214_translation_batch'
 LEVEL_GAP_REVISION = '20261214_level_gap'
-HEAD_REVISION = '20261215_course_side_by_side'
+SIDE_BY_SIDE_REVISION = '20261215_course_side_by_side'
+HEAD_REVISION = '20261216_telegram_one_tap'
+TELEGRAM_LINK_TABLES = {'telegram_link_tokens', 'telegram_link_offers', 'telegram_link_events'}
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
     'course_pin_checks', 'course_lesson_completions',
@@ -310,7 +312,15 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         assert 'answer_keys' in {column['name'] for column in inspector.get_columns('lesson_attempts')}
                         for table in ('users', 'lesson_attempts', 'final_exam_sessions'):
                             assert conn.scalar(sa.text(f'SELECT explanation_locale FROM {table}')) == 'ru'
+                        assert TELEGRAM_LINK_TABLES <= set(inspector.get_table_names())
                     if cycle == 0:
+                        downgrade(directory=MIGRATIONS, revision=SIDE_BY_SIDE_REVISION)
+                        with engine.connect() as conn:
+                            assert not (TELEGRAM_LINK_TABLES & set(sa.inspect(conn).get_table_names()))
+                            assert conn.scalar(sa.text('SELECT COUNT(*) FROM users')) == 1
+                        upgrade(directory=MIGRATIONS, revision=HEAD_REVISION)
+                        with engine.connect() as conn:
+                            assert TELEGRAM_LINK_TABLES <= set(sa.inspect(conn).get_table_names())
                         with engine.begin() as conn:
                             conn.execute(sa.text(
                                 "INSERT INTO users (id, explanation_locale, strict_course_locale) VALUES (9, 'fr-FR', true)",

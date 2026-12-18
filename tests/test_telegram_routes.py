@@ -258,19 +258,21 @@ class TestLinkingHijackPrevention:
         db_session.add(tg_user)
         db_session.commit()
 
+        from app.auth.models import User
+
+        another_user = User(username='another_telegram_learner')
+        another_user.set_password('testpass123')
+        db_session.add(another_user)
+        db_session.flush()
+        issued = TelegramLinkCode.generate(another_user.id).code
         sent = []
         with patch('app.telegram.bot._send_message', side_effect=lambda c, t, **kw: sent.append(t)):
-            with patch('app.telegram.models.TelegramLinkCode.verify') as mock_verify:
-                mock_code = MagicMock()
-                mock_code.user_id = test_user.id + 999  # different user's code
-                mock_verify.return_value = mock_code
-
-                _handle_link(
-                    chat_id=500000001,
-                    telegram_id=500000001,
-                    username='hijack_test',
-                    args='123456',
-                )
+            _handle_link(
+                chat_id=500000001,
+                telegram_id=500000001,
+                username='hijack_test',
+                args=issued,
+            )
 
         assert len(sent) == 1
         assert 'уже привязан' in sent[0].lower() or 'unlink' in sent[0].lower()

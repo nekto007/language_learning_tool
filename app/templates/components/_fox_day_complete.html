@@ -1,3 +1,4 @@
+{% from 'components/_telegram_offer.html' import offer with context %}
 {% if unified_plan.get('day_secured') and unified_plan.get('study_day') %}
 <section class="fox-complete" data-fox-complete="{{ current_user.id }}:{{ unified_plan.study_day }}" aria-labelledby="fox-complete-title">
   <img class="fox-complete__fox" src="{{ url_for('static', filename='media/llt_logo_mini.png') }}" alt="" width="112" height="112">
@@ -13,8 +14,8 @@
       </p>
       {% if telegram_hour is not none %}
       <p class="fox-complete__reminder">{{ _("Напомним в Telegram в") }} {{ '%02d:00'|format(telegram_hour) }}</p>
-      {% elif offer_telegram_link %}
-      <a class="fox-complete__reminder-link" href="{{ url_for('study.settings', _anchor='telegram-section') }}">{{ _("Напомнить завтра в Telegram") }}</a>
+      {% elif offer_telegram_link and telegram_offer_allowed('day_complete') %}
+      {{ offer('day_complete', _('Напомнить завтра в Telegram?')) }}
       {% endif %}
     </div>
     {% endif %}

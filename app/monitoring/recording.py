@@ -79,12 +79,16 @@ def mark_csrf_failure() -> None:
             current_user._get_current_object()
 
 
+def _admin_request() -> bool:
+    return request.path == '/admin' or request.path.startswith('/admin/')
+
+
 def record_response_failure(response: Response) -> Response:
     if not _enabled():
         return response
     user_id = request.environ.get('llt.learner_failure_actor') or cached_user_id()
     status = response.status_code
-    if user_id is None and status < 500:
+    if status < 500 and (_admin_request() or user_id is None):
         return response
     body = None
     if ((200 <= status < 300 or status >= 400) and response.is_json
@@ -105,7 +109,7 @@ def record_response_failure(response: Response) -> Response:
 
 
 def record_flash_failure(sender: Flask, message: object, category: str, **_extra: object) -> None:
-    if category in {'danger', 'error', 'warning'} and _enabled():
+    if category in {'danger', 'error', 'warning'} and not _admin_request() and _enabled():
         user_id = cached_user_id()
         if user_id is not None:
             code = CSRF_FAILURE_CODE if request.environ.get(_CSRF_MARKER) else None

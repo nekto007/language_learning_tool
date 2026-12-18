@@ -11,7 +11,7 @@
         card.classList.add('fox-complete--animate');
         card.setAttribute('role', 'status');
     }
-    card.querySelector('button').addEventListener('click', function () {
+    card.querySelector('.fox-complete__dismiss')?.addEventListener('click', function () {
         card.classList.remove('fox-complete--animate');
         card.hidden = true;
         var route = document.querySelector('.learning-journey summary');

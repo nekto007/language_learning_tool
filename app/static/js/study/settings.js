@@ -6,23 +6,29 @@
     const codeButton = document.getElementById('btn-generate-code');
     const codeArea = document.getElementById('telegram-code-area');
 
-    fetch('/telegram/status')
-        .then(response => response.json())
-        .then(data => {
-            loading.hidden = true;
-            linked.hidden = !data.linked;
-            notLinked.hidden = Boolean(data.linked);
-            if (data.linked) {
-                document.getElementById('telegram-username').textContent = '@' + (data.username || '—');
-                if (data.linked_at) {
-                    const date = new Date(data.linked_at);
-                    document.getElementById('telegram-linked-at').textContent = (window.I18N?.settings_attached || "Привязан") + " " + date.toLocaleDateString('ru-RU');
-                }
-            }
+    function render(data) {
+        loading.hidden = true;
+        linked.hidden = !data.linked;
+        notLinked.hidden = Boolean(data.linked);
+        if (!data.linked) return;
+        document.getElementById('telegram-username').textContent = data.username ? '@' + data.username : '';
+        if (data.linked_at) {
+            const date = new Date(data.linked_at);
+            document.getElementById('telegram-linked-at').textContent = date.toLocaleDateString();
+        }
+    }
+
+    fetch('/telegram/status', {cache: 'no-store'})
+        .then(response => {
+            if (!response.ok) throw new Error('telegram_status');
+            return response.json();
         })
+        .then(render)
         .catch(() => { loading.textContent = (window.I18N?.settings_error_of_charging || "Ошибка загрузки"); });
 
-    codeButton.addEventListener('click', async () => {
+    document.addEventListener('llt:telegram-linked', event => render(event.detail));
+
+    codeButton?.addEventListener('click', async () => {
         codeButton.disabled = true;
         const previousLabel = codeButton.textContent;
         codeButton.textContent = (window.I18N?.settings_generation || "Генерация…");
@@ -57,8 +63,7 @@
             });
             const data = await response.json();
             if (!data.success) return alert(data.error || (window.I18N?.answer_diff_wrong || "Ошибка"));
-            linked.hidden = true;
-            notLinked.hidden = false;
+            window.location.reload();
         } catch (_) {
             alert((window.I18N?.settings_the_network_error || "Ошибка сети"));
         }

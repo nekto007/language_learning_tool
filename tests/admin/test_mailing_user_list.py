@@ -33,6 +33,7 @@ def test_list_resolves_id_prefixed_id_and_logins_and_caps_unique_learners(db_ses
     first, second, third = [learner(db_session, 'learner') for _ in range(3)]
     value = f'{first.id}, #{second.id}\n{first.username.upper()} #{first.id} #{second.id}'
     assert validate_filters({'user_ids': value}) == {'user_ids': f'#{first.id} #{second.id}'}
+    assert validate_filters({'user_ids': f'№{first.id}, #{second.id}'}) == {'user_ids': f'#{first.id} #{second.id}'}
     with pytest.raises(ValueError, match='не больше 2'):
         validate_filters({'user_ids': f'{value} {third.id}'})
     with pytest.raises(ValueError, match='UNKNOWN.*#0.*#2147483648'):

@@ -132,14 +132,33 @@ def test_tomorrow_reminder_follows_registered_channels(
         ))
     db_session.flush()
     card = _next_day_card(authenticated_client)
-    link = card.select_one('a')
+    action = card.select_one('[data-telegram-offer="day_complete"] [data-telegram-connect]')
     reminder = card.select_one('.fox-complete__reminder')
     if channel == 'telegram':
         assert reminder.get_text(strip=True) == 'Напомним в Telegram в 07:00'
     else:
         assert reminder is None
     if channel in ('none', 'push_revoked'):
-        assert link['href'] == '/study/settings#telegram-section'
-        assert link.get_text(strip=True) == 'Напомнить завтра в Telegram'
+        assert action.get_text(strip=True) == 'Подключить Telegram'
+        assert 'Напомнить завтра в Telegram?' in card.get_text()
     else:
-        assert link is None
+        assert action is None
+
+
+def test_dashboard_offers_telegram_after_two_learning_days(
+    authenticated_client: FlaskClient, tomorrow_plan: tuple[dict[str, Any], Lessons],
+    db_session: Session, test_user: User,
+) -> None:
+    from app.curriculum.models import DailyStudyMinutes
+
+    plan, _lesson = tomorrow_plan
+    plan['required'][0]['completed'] = False
+    today = get_user_local_date(test_user.id)
+    db_session.add(DailyStudyMinutes(user_id=test_user.id, study_date=today, minutes=2))
+    db_session.flush()
+    response = authenticated_client.get('/dashboard')
+    assert response.status_code == 200 and b'data-telegram-offer="plan"' not in response.data
+    db_session.add(DailyStudyMinutes(user_id=test_user.id, study_date=today - timedelta(days=1), minutes=2))
+    db_session.flush()
+    response = authenticated_client.get('/dashboard')
+    assert response.status_code == 200 and b'data-telegram-offer="plan"' in response.data
