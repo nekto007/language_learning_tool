@@ -111,14 +111,32 @@ _COUNTED_NOUNS = (
 )
 _COUNTED = (r"[ -](?:" + '|'.join(_COUNTED_NOUNS) + r"|per"
             r"|(?:a|an) (?:day|week|month|year|fortnight))(?![a-z0-9'])")
-_UNITS = r"(?:one|two|three|four|five|six|seven|eight|nine)"
+_UNIT_WORDS = ('one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine')
+_TEEN_WORDS = ('ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen',
+               'nineteen')
+_TENS_WORDS = ('twenty', 'thirty', 'forty', 'fifty')
+_UNITS = '(?:' + '|'.join(_UNIT_WORDS) + ')'
+
+
+def _minute_word_patterns() -> list[str]:
+    """Every spelling of the minutes 1–59 as a pattern, derived rather than listed.
+
+    1–9 bare or after ``o``/``oh`` (eight five, eight oh five), 10–19, a ten
+    alone (twenty) and a ten with a unit, spaced or hyphenated (twenty six,
+    twenty-six). A ten alone must not be the first word of a compound, so
+    «twenty five people» is judged as twenty five, not as twenty.
+    """
+    patterns = [rf"(?:oh? )?{unit}" for unit in _UNIT_WORDS]
+    patterns += list(_TEEN_WORDS)
+    for tens in _TENS_WORDS:
+        patterns.append(rf"{tens}(?![ -]{_UNITS}(?![a-z0-9']))")
+        patterns.append(rf"{tens}[ -]{_UNITS}")
+    return patterns
+
+
+# A minute word counts as minutes unless a counted noun follows the whole number.
 _MINUTES_AFTER = (r"(?![:.](?!00(?![0-9]))[0-9]"
-                  r"| (?:five|ten|fifteen)(?![a-z0-9'])(?!" + _COUNTED + r")"
-                  # twenty / twenty five / twenty-five: the whole number is checked for a counted noun after it.
-                  r"| (?:twenty|thirty|forty|fifty)[ -]" + _UNITS + r"(?![a-z0-9'])(?!" + _COUNTED + r")"
-                  r"| (?:twenty|thirty|forty|fifty)(?![ -]" + _UNITS + r"(?![a-z0-9']))(?![a-z0-9'])(?!"
-                  + _COUNTED + r")"
-                  r"| oh? " + _UNITS + r"(?![a-z0-9']))")
+                  r"| (?:" + '|'.join(_minute_word_patterns()) + r")(?![a-z0-9'])(?!" + _COUNTED + r"))")
 # Inside one sentence a comma, semicolon or colon between words does not
 # break a variant. It is folded into one marker rather than a space, so the
 # guards that need words to be adjacent (minutes after an hour) still see the

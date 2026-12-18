@@ -268,6 +268,53 @@ def test_exclusion_in_a_quoted_sentence_does_not_cancel_the_next() -> None:
     assert not policy.construction_status('"Do not press the button twice," he said.')[0]['satisfied']
 
 
+_TEST_UNITS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+_TEST_TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen',
+               'nineteen']
+_TEST_TENS = {2: 'twenty', 3: 'thirty', 4: 'forty', 5: 'fifty'}
+
+
+def _minute_spellings() -> list[tuple[int, str]]:
+    spellings = []
+    for minute in range(1, 60):
+        if minute < 10:
+            unit = _TEST_UNITS[minute - 1]
+            spellings += [(minute, unit), (minute, f'o {unit}'), (minute, f'oh {unit}')]
+        elif minute < 20:
+            spellings.append((minute, _TEST_TEENS[minute - 10]))
+        elif minute % 10 == 0:
+            spellings.append((minute, _TEST_TENS[minute // 10]))
+        else:
+            tens, unit = _TEST_TENS[minute // 10], _TEST_UNITS[minute % 10 - 1]
+            spellings += [(minute, f'{tens} {unit}'), (minute, f'{tens}-{unit}')]
+    return spellings
+
+
+@pytest.mark.parametrize(('minute', 'spelling'), _minute_spellings())
+def test_every_minute_word_from_1_to_59(minute: int, spelling: str) -> None:
+    assert not _found(['at eight'], f'We met at eight {spelling}.'), minute
+    assert not _found(['at eight'], f'We met at eight {spelling} in the morning.'), minute
+    assert not _found(['at eight'], f'We met at eight {spelling} works for me.'), minute
+    assert _found(['at eight'], f'We met at eight {spelling} people came.'), minute
+    assert _found(['at eight'], f'We met at eight, {spelling} of us.'), minute
+    assert _found(['at eight'], f'We met at eight {spelling} days a week.'), minute
+    # A variant with the minutes and an exclusion of the bare hour is consistent and imports.
+    content = {'writing_mode': 'constructions', 'required_constructions': [
+        {'label': 'Time', 'variants': [f'at eight {spelling}'], 'exclude_variants': ['at eight']}]}
+    groups, problems = construction_problems(content)
+    assert groups and not problems, (spelling, problems)
+    assert _found([f'at eight {spelling}'], f'We met at eight {spelling}.')
+
+
+def test_minutes_variant_with_hour_exclusion_passes_the_validator() -> None:
+    from app.curriculum.validators import LessonContentValidator
+
+    LessonContentValidator.validate('writing_prompt', {
+        'prompt': 'Write.', 'min_words': 10, 'writing_mode': 'constructions',
+        'required_constructions': [{'label': 'Time', 'variants': ['at eight sixteen'], 'exclude_variants': ['at eight']}],
+    })
+
+
 @pytest.mark.parametrize('text', [
     'Meeting at eight thirty is good for me.',
     'Meeting at eight thirty works for me.',
