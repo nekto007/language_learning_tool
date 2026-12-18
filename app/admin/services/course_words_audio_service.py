@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 from sqlalchemy import or_
 
@@ -108,47 +109,13 @@ def _lessons_query(level_code: str | None, include_drafts: bool):
     return query.order_by(CEFRLevel.order, CEFRLevel.code, Module.number, Module.id, Lessons.number, Lessons.id)
 
 
-def _words_by_id(ids: Iterable[int]) -> dict[int, CollectionWords]:
-    result: dict[int, CollectionWords] = {}
-    for chunk in chunk_ids(sorted(set(ids))):
-        for word in CollectionWords.query.filter(CollectionWords.id.in_(chunk)):
-            result[word.id] = word
-    return result
+def _roster_entries(lesson: Lessons):
+    """(word, card) pairs of a lesson, resolved exactly as the learner-facing lesson resolves them."""
+    from app.curriculum.routes.card_lessons import lesson_deck_roster
 
-
-def _words_by_text(texts: Iterable[str]) -> dict[str, CollectionWords]:
-    lowered = sorted({text.lower() for text in texts if text})
-    result: dict[str, CollectionWords] = {}
-    for chunk in chunk_ids(lowered):
-        query = CollectionWords.query.filter(
-            db.func.lower(CollectionWords.english_word).in_(chunk)
-        ).order_by(CollectionWords.id.desc())
-        for word in query:
-            result[word.english_word.lower()] = word  # lowest id is overwritten last and wins
-    return result
-
-
-def _vocabulary_words(collection_ids: set[int]) -> dict[int, list[CollectionWords]]:
-    by_collection: dict[int, list[CollectionWords]] = {}
-    for chunk in chunk_ids(sorted(collection_ids)):
-        rows = (
-            db.session.query(CollectionWordLink.collection_id, CollectionWords)
-            .join(CollectionWords, CollectionWords.id == CollectionWordLink.word_id)
-            .filter(CollectionWordLink.collection_id.in_(chunk), _no_audio_filter())
-            .order_by(CollectionWords.english_word)
-        )
-        for collection_id, word in rows:
-            by_collection.setdefault(collection_id, []).append(word)
-    return by_collection
-
-
-def _iter_cards(content: Any) -> Iterable[dict]:
-    if isinstance(content, dict):
-        cards = content.get('cards')
-        if isinstance(cards, list):
-            for card in cards:
-                if isinstance(card, dict):
-                    yield card
+    _, roster = lesson_deck_roster(lesson)
+    for word, card, _ in roster:
+        yield word, (card if isinstance(card, dict) else {})
 
 
 def collect_course_words_without_audio(
@@ -158,26 +125,6 @@ def collect_course_words_without_audio(
 ) -> list[CourseWordEntry]:
     """Entries ordered by level, module, then the first lesson that uses the word."""
     rows = _lessons_query(level_code, include_drafts).all()
-
-    collection_ids = {
-        lesson.collection_id for lesson, _, _ in rows if lesson.type == 'vocabulary' and lesson.collection_id
-    }
-    vocab_words = _vocabulary_words(collection_ids)
-
-    card_word_ids: set[int] = set()
-    card_texts: set[str] = set()
-    for lesson, _, _ in rows:
-        if lesson.type != 'card':
-            continue
-        for card in _iter_cards(lesson.content):
-            word_id = _card_word_id(card)
-            if word_id:
-                card_word_ids.add(word_id)
-            elif not _has_own_audio(card) and _card_english(card):
-                card_texts.add(_card_english(card))
-    words_by_id = _words_by_id(card_word_ids)
-    words_by_text = _words_by_text(card_texts)
-
     entries: dict[tuple, CourseWordEntry] = {}
 
     def add(lesson, module, level, kind, english, russian, word_id):
@@ -195,24 +142,16 @@ def collect_course_words_without_audio(
             entry.lessons.append(ref)
 
     for lesson, module, level in rows:
-        if lesson.type == 'vocabulary':
-            for word in vocab_words.get(lesson.collection_id or 0, ()):
-                add(lesson, module, level, KIND_WORD, word.english_word, word.russian_word or '', word.id)
-            continue
-        for card in _iter_cards(lesson.content):
-            word_id = _card_word_id(card)
+        for word, card in _roster_entries(lesson):
+            explicit_id = _card_word_id(card) is not None
+            own_audio = _has_own_audio(card)  # an own recording always wins over the live_audio marker
             english = _card_english(card)
-            word = words_by_id.get(word_id) if word_id else None
-            if word is None and not word_id and not _has_own_audio(card) and english:
-                word = words_by_text.get(english.lower())
             if word is not None:
-                if not (word.get_download or 0):
-                    add(lesson, module, level, KIND_WORD, word.english_word,
-                        word.russian_word or _card_russian(card), word.id)
-                continue
-            if word_id or not english:
-                continue  # dangling id: not something a recording can fix
-            if card.get('live_audio') or not _has_own_audio(card):
+                if (word.get_download or 0) or (own_audio and not explicit_id):
+                    continue
+                add(lesson, module, level, KIND_WORD, word.english_word,
+                    word.russian_word or _card_russian(card), word.id)
+            elif english and not explicit_id and not own_audio:
                 add(lesson, module, level, KIND_PHRASE, english, _card_russian(card), None)
 
     result = list(entries.values())

@@ -81,12 +81,12 @@ def course(db_session):
 
     _lesson(db_session, published, 1, 'vocabulary', collection_id=_collection(db_session, [silent, voiced]).id)
     _lesson(db_session, published, 4, 'card', content={'cards': [
-        {'id': 1, 'word_id': cardword.id, 'front': 'x', 'back': 'y'},
+        {'id': 1, 'word_id': cardword.id, 'front': cardword.english_word, 'back': 'y'},
         {'id': 2, 'front': by_text.english_word.upper(), 'back': 'по тексту'},
         {'id': 3, 'front': 'on the way', 'back': 'по пути'},
         {'id': 4, 'front': 'own clip', 'back': 'с записью', 'audio_url': '/static/a.mp3'},
         {'id': 5, 'front': 'file clip', 'back': 'с файлом', 'audio_file': 'A1.02_L04_card5.mp3'},
-        {'id': 6, 'word_id': voiced.id, 'front': 'voiced', 'back': 'озвучен', 'live_audio': True},
+        {'id': 6, 'word_id': voiced.id, 'front': voiced.english_word, 'back': 'озвучен', 'live_audio': True},
     ]})
     _lesson(db_session, earlier, 2, 'vocabulary', collection_id=_collection(db_session, [null_flag]).id)
     _lesson(db_session, draft, 1, 'vocabulary', collection_id=_collection(db_session, [drafty]).id)
@@ -143,7 +143,7 @@ class TestService:
 
     def test_word_used_by_two_lessons_lists_both(self, course, db_session):
         second = _lesson(db_session, course['published'], 7, 'card', content={
-            'cards': [{'id': 1, 'word_id': course['silent'].id, 'front': 'silent', 'back': 'тихий'}]})
+            'cards': [{'id': 1, 'word_id': course['silent'].id, 'front': course['silent'].english_word, 'back': 'тихий'}]})
         db_session.commit()
         rows = [e for e in svc.collect_course_words_without_audio() if e.word_id == course['silent'].id]
         assert len(rows) == 1
@@ -159,6 +159,63 @@ class TestService:
         assert counts['A2']['total'] == 1
         assert counts['A1']['phrases'] == 1
         assert counts['A1']['total'] == 5  # silent, nullflag, cardword, bytext, phrase
+
+
+class TestLearnerResolution:
+    """The list resolves lessons with the same code the learner-facing lessons use."""
+
+    def test_vocabulary_words_authored_only_in_content_are_listed(self, db_session):
+        level = _level(db_session, 'A1', 1)
+        authored = _word(db_session, 'authored', 'автор', audio=0)
+        voiced = _word(db_session, 'authoredok', 'есть', audio=1)
+        module = _module(db_session, level, 40, version=1)
+        _lesson(db_session, module, 1, 'vocabulary', content={'words': [
+            {'english': authored.english_word.upper(), 'russian': 'автор'},
+            {'word': voiced.english_word, 'russian': 'есть'},
+            {'english': f'phrase-only-{_tag()}', 'russian': 'только текст'},
+        ]})
+        _lesson(db_session, module, 2, 'vocabulary', content={'items': [{'front': authored.english_word}]})
+        db_session.commit()
+        entries = [e for e in svc.collect_course_words_without_audio() if e.module_id == module.id]
+        by_word = {e.word_id: e for e in entries if e.word_id}
+        assert set(by_word) == {authored.id}
+        assert [n for _, n, _ in by_word[authored.id].lessons] == [1, 2]
+        assert [e.kind for e in entries if e.word_id is None] == [svc.KIND_PHRASE]
+
+    def test_legacy_card_lesson_without_cards_uses_preceding_collection(self, db_session):
+        level = _level(db_session, 'A1', 1)
+        word = _word(db_session, 'fallback', 'запас', audio=0)
+        module = _module(db_session, level, 41, version=1)
+        _lesson(db_session, module, 1, 'vocabulary', collection_id=_collection(db_session, [word]).id)
+        card = _lesson(db_session, module, 2, 'card', content={})
+        db_session.commit()
+        rows = [e for e in svc.collect_course_words_without_audio() if e.word_id == word.id]
+        assert len(rows) == 1
+        assert {n for _, n, _ in rows[0].lessons} == {1, card.number}
+
+    def test_explicitly_empty_authored_deck_stays_empty(self, db_session):
+        level = _level(db_session, 'A1', 1)
+        word = _word(db_session, 'emptydeck', 'пусто', audio=0)
+        module = _module(db_session, level, 42, version=1)
+        _lesson(db_session, module, 1, 'vocabulary', collection_id=_collection(db_session, [word]).id)
+        card = _lesson(db_session, module, 2, 'card', content={'cards': []})
+        db_session.commit()
+        rows = [e for e in svc.collect_course_words_without_audio() if e.word_id == word.id]
+        assert [n for _, n, _ in rows[0].lessons] == [1]
+        assert card.number not in [n for _, n, _ in rows[0].lessons]
+
+    @pytest.mark.parametrize('key', ['audio_url', 'audio_file', 'audio'])
+    def test_live_audio_phrase_with_own_recording_is_not_listed(self, db_session, key):
+        level = _level(db_session, 'A1', 1)
+        module = _module(db_session, level, 43)
+        phrase = f'recorded phrase {_tag()}'
+        _lesson(db_session, module, 1, 'card', content={'cards': [
+            {'id': 1, 'front': phrase, 'back': 'фраза', 'live_audio': True, key: 'clip.mp3'},
+            {'id': 2, 'front': phrase + ' two', 'back': 'фраза', 'live_audio': True},
+        ]})
+        db_session.commit()
+        names = _english(e for e in svc.collect_course_words_without_audio() if e.module_id == module.id)
+        assert names == [phrase + ' two']
 
 
 class TestPage:
@@ -234,7 +291,7 @@ class TestExport:
 
     def test_txt_export_lists_each_word_once_in_course_order(self, admin_client, course, db_session):
         _lesson(db_session, course['published'], 9, 'card', content={
-            'cards': [{'id': 1, 'word_id': course['silent'].id, 'front': 'silent', 'back': 'тихий'}]})
+            'cards': [{'id': 1, 'word_id': course['silent'].id, 'front': course['silent'].english_word, 'back': 'тихий'}]})
         db_session.commit()
         response = admin_client.get(EXPORT + '?format=txt&drafts=1')
         assert response.mimetype == 'text/plain'

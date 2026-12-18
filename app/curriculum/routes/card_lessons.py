@@ -364,14 +364,10 @@ def strict_lesson_glosses_available(lesson: Lessons, locale: str) -> bool:
                                 for word, card, _ in roster)
 
 
-def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE, strict: bool = False) -> tuple[list, list[dict], dict]:
-    """Resolve the authored deck without widening it to a module collection.
+def lesson_deck_roster(lesson) -> tuple[list, list]:
+    """Candidate words and (word, card, russian_card) roster of a lesson, before locale filtering.
 
-    Explicit numeric word IDs remain authoritative. English/front text resolves
-    to existing word IDs case-insensitively, preferring the lesson's collection
-    when the database contains case variants. Missing words stay display-only;
-    they never cause unrelated collection words to enter the lesson or SRS.
-    Legacy lessons without an authored cards list retain collection fallback.
+    Shared by the learner deck and the admin audio list so both resolve cards identically.
     """
     from app.words.models import CollectionWordLink
 
@@ -406,6 +402,19 @@ def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE, strict: bool = Fa
         roster = [(word, {}, {}) for word in candidates]
     else:
         candidates, roster = _resolve_authored_cards(lesson, authored, linked_ids)
+    return candidates, roster
+
+
+def _resolve_lesson_deck(lesson, *, locale: str = BASE_LOCALE, strict: bool = False) -> tuple[list, list[dict], dict]:
+    """Resolve the authored deck without widening it to a module collection.
+
+    Explicit numeric word IDs remain authoritative. English/front text resolves
+    to existing word IDs case-insensitively, preferring the lesson's collection
+    when the database contains case variants. Missing words stay display-only;
+    they never cause unrelated collection words to enter the lesson or SRS.
+    Legacy lessons without an authored cards list retain collection fallback.
+    """
+    candidates, roster = lesson_deck_roster(lesson)
 
     presentation_locale = lesson_locale(lesson)
     word_ids = [word.id for word in candidates]
