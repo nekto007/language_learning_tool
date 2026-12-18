@@ -206,3 +206,21 @@ def test_telegram_copy_uses_polite_forms() -> None:
     module_dir = Path(bot.__file__).parent
     for name in ('bot.py', 'notifications.py', 'scheduler.py'):
         assert not informal.search((module_dir / name).read_text()), name
+
+
+def test_admin_settings_keep_code_linking_without_learner_offer(admin_client, admin_user, db_session) -> None:
+    """Admins get no one-tap offer but must still link the bot for admin notifications."""
+    from bs4 import BeautifulSoup
+
+    admin_user.onboarding_completed = True
+    db_session.flush()
+
+    response = admin_client.get('/study/settings', follow_redirects=True)
+    assert response.status_code == 200, response.status_code
+    page = BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+    assert page.select_one('#telegram-section') is not None, response.request.path
+    section = page.select_one('#telegram-not-linked')
+    assert section is not None
+    assert section.select_one('#btn-generate-code') is not None
+    assert section.select_one('details').has_attr('open')
+    assert section.select_one('[data-telegram-offer]') is None

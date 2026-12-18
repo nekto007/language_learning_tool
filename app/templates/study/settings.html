@@ -102,9 +102,11 @@
             <button type="button" class="acct-button" id="telegram-unlink">{{ _('Отвязать Telegram') }}</button>
         </div>
         <div id="telegram-not-linked" class="acct-card__stack" hidden>
-            {% if telegram_offer_allowed('settings') %}
-                {{ offer('settings', none, false) }}
-                <details>
+            {% set one_tap = telegram_offer_allowed('settings') %}
+            {% if one_tap %}{{ offer('settings', none, false) }}{% endif %}
+            {# Code linking stays for everyone: admins and moderators get no learner
+               offer but still connect the bot for admin notifications. #}
+                <details{% if not one_tap %} open{% endif %}>
                     <summary>{{ _('Подключить с помощью кода') }}</summary>
                     <p>{{ _('Отправьте боту команду /link и полученный шестизначный код.') }}
                         <a href="https://t.me/{{ telegram_bot_username }}" target="_blank" rel="noopener noreferrer">@{{ telegram_bot_username }}</a>
@@ -116,7 +118,6 @@
                     <button type="button" class="acct-button" id="btn-generate-code"
                             data-retry-text="{{ _('Получить новый код')|forceescape }}">{{ _('Получить код привязки') }}</button>
                 </details>
-            {% endif %}
         </div>
     </div>
 </section>
