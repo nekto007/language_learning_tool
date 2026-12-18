@@ -414,15 +414,16 @@ def api_submit_answer(exercise_id: int) -> Response | tuple[Response, int]:
 @limiter.limit('10 per minute', key_func=get_authenticated_user_key)
 def api_answer_dispute(exercise_id: int) -> Response:
     from app.api.native_lessons import NativeLessonError, native_error
-    from app.curriculum.answer_disputes import attach_approved_lab_report, record_lab_rejected_answer
+    from app.curriculum.answer_disputes import attach_approved_lab_report, dispute_comment, record_lab_rejected_answer
     from app.grammar_lab.answer_review import lab_revision
     from app.grammar_lab.dispute_receipts import read_rejection_receipt, verify_rejected_answer
     from app.grammar_lab.models import GrammarAttempt
 
     try:
         data = request.get_json(silent=True)
-        if not isinstance(data, dict) or set(data) != {'dispute_token', 'answer'}:
+        if not isinstance(data, dict) or set(data) - {'dispute_token', 'answer', 'comment'} or not {'dispute_token', 'answer'} <= set(data):
             raise NativeLessonError('invalid_input')
+        comment = dispute_comment(data)
         claims = read_rejection_receipt(data['dispute_token'], current_user.id, exercise_id)
         exercise = GrammarExercise.query.filter_by(id=exercise_id).populate_existing().one_or_none()
         if exercise is None:
@@ -437,13 +438,14 @@ def api_answer_dispute(exercise_id: int) -> Response:
         ).with_entities(GrammarAttempt.id).first()):
             raise NativeLessonError('dispute_receipt_invalid', 409)
         if claims["revision"] != lab_revision(exercise):
-            attach_approved_lab_report(db.session, exercise, claims, answer, normalized)
+            attach_approved_lab_report(db.session, exercise, claims, answer, normalized, comment=comment)
         else:
             record_lab_rejected_answer(db.session, exercise, answer, normalized,
-                                       user_id=current_user.id, grammar_attempt_id=attempt_id)
+                                       user_id=current_user.id, grammar_attempt_id=attempt_id, comment=comment)
         db.session.commit()
         response = jsonify(success=True)
     except NativeLessonError as error:
+        db.session.rollback()
         body, status = native_error(error)
         response = body
         response.status_code = status

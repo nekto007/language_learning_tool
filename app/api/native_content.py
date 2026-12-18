@@ -1222,7 +1222,7 @@ def _user_id():
 
 def persist(lesson, progress, grade, feedback, assessment, completed, sealed, passing,
             answers=None, questions=None, *, xp_score: float | None = None, commit: bool = True,
-            include_xp: bool = False, review_rows=None):
+            include_xp: bool = False, review_rows=None, retry_started_at=None):
     """Commit progress, attempt, diagnostics and repeat receipt atomically."""
     from datetime import datetime, UTC
     from flask_login import current_user
@@ -1237,6 +1237,7 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
     from app.curriculum.listening_service import log_listening_attempt, log_pronunciation_attempt
     from app.curriculum.grading import check_final_test_attempts_exhausted
     from app.curriculum.progress_drafts import legacy_final_input_archive
+    from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES
     from app.curriculum.routes.lessons import (
         _count_writing_attempts_today,
         _count_pronunciation_attempts_today,
@@ -1244,8 +1245,10 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         PRONUNCIATION_DAILY_LIMIT,
     )
 
+    if lesson.type == "final_test":
+        retry_started_at = retry_started_at or datetime.fromisoformat(sealed["started_at"])
     if lesson.type == "final_test" and check_final_test_attempts_exhausted(
-        current_user.id, lesson.id, db_session=db
+        current_user.id, lesson.id, db_session=db, started_at=retry_started_at
     ):
         _error("rate_limit_exceeded", 429)
     telemetry = grade.pop("_telemetry", {})
@@ -1351,17 +1354,19 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
         attempt.total_questions = grade.get(
             "total_questions", grade.get("total_items", len(feedback))
         )
-        from app.curriculum.answer_disputes import DISPUTABLE_LESSON_TYPES
-
         if (lesson.type in DISPUTABLE_LESSON_TYPES or weighted_translation_dispute or sealed.get('final_exam_v1')) and questions is not None:
+            attempt.submission_nonce = sealed["nonce"]
             from app.curriculum.dispute_credit import submitted_mistakes
 
-            attempt.submission_nonce = sealed["nonce"]
             attempt.mistakes = submitted_mistakes(questions, feedback, answers)
         else:
             attempt.mistakes = [
                 {"question": f["prompt"], "answer": f["answer"]} for f in feedback if not f["correct"]
             ]
+        if lesson.type == 'final_test':
+            from app.curriculum.final_exam_retry import consume_retry
+
+            consume_retry(db.session, current_user.id, lesson.id, attempt, started_at=retry_started_at)
     if telemetry.get("writing_text"):
         writing_attempt = save_writing_attempt(
             current_user.id,
@@ -1393,7 +1398,7 @@ def persist(lesson, progress, grade, feedback, assessment, completed, sealed, pa
     award = listening_award = None
     if completed:
         trace_translation_reward = lesson.type == 'translation_quiz' or weighted_translation_dispute
-        trace_reward = (weighted and trace_translation_reward) or sealed.get('final_exam_v1')
+        trace_reward = lesson.type in DISPUTABLE_LESSON_TYPES or (weighted and trace_translation_reward) or sealed.get('final_exam_v1')
         reward_details = {'submission_nonce': sealed['nonce']} if trace_reward else {}
         award = maybe_award_curriculum_xp(
             current_user.id, lesson, db_session=db, score=score if xp_score is None else xp_score,

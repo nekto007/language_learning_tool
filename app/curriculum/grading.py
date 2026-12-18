@@ -28,6 +28,7 @@ def check_final_test_attempts_exhausted(
     db_session=None,
     max_attempts: int = FINAL_TEST_MAX_ATTEMPTS_PER_DAY,
     window_hours: int = FINAL_TEST_ATTEMPT_WINDOW_HOURS,
+    *, started_at: datetime | None = None,
 ) -> Optional[dict]:
     """Return rate-limit dict if user has met or exceeded the final-test attempt cap
     within the rolling window. Admins are exempt. Returns None when allowed.
@@ -48,6 +49,13 @@ def check_final_test_attempts_exhausted(
     if user is not None and getattr(user, 'is_admin', False):
         return None
 
+    from app.curriculum.final_exam_retry import retry_for, retry_is_available
+
+    retry = retry_for(session, user_id, lesson_id)
+    if retry_is_available(retry, started_at):
+        return None
+    exempt_attempt_id = retry.attempt_id if retry is not None else None
+
     window_start = datetime.now(UTC) - timedelta(hours=window_hours)
     window_start_naive = window_start.replace(tzinfo=None)
 
@@ -65,6 +73,7 @@ def check_final_test_attempts_exhausted(
             LessonAttempt.completed_at.isnot(None),
             LessonAttempt.completed_at > window_start_naive,
             LessonAttempt.passed.is_(False),
+            LessonAttempt.id != exempt_attempt_id if exempt_attempt_id is not None else True,
         )
         .order_by(LessonAttempt.completed_at.asc())
         .all()

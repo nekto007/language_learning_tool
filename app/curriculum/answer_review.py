@@ -81,15 +81,32 @@ def proposed_edit(lesson: Lessons, row: dict, question: dict, answer: str, label
     if lesson.type == 'final_test':
         from app.curriculum.final_exam import eligible_row, grade_variant
 
-        if label != 'valid_variant' or not eligible_row(row) or grade_variant(row, answer)['correct']:
+        if label != 'valid_variant' or question.get('input') not in ('text', 'order'):
             return None
-        patch = {'acceptable_answers': [*row.get('acceptable_answers', []), answer]}
-        return patch if grade_variant({**row, **patch}, answer)['correct'] else None
+        if question.get('input') == 'order':
+            from app.api.native_content import _converted
+
+            variant = _converted(row, question, answer)
+            if not isinstance(variant, str):
+                return None
+        elif eligible_row(row):
+            variant = answer
+        else:
+            return None
+        if grade_variant(row, answer, question=question)['correct']:
+            return None
+        aliases = row.get('acceptable_answers', [])
+        if not isinstance(aliases, list) or not all(isinstance(value, str) for value in aliases):
+            return None
+        patch = {'acceptable_answers': [*aliases, variant]}
+        return patch if grade_variant({**row, **patch}, answer, question=question)['correct'] else None
     if lesson.type == 'translation':
         if label != 'valid_variant' or grade_translation_item(row, answer)['correct']:
             return None
         patch = {'alternatives': [*row.get('alternatives', []), answer]}
         return patch if grade_translation_item({**row, **patch}, answer)['correct'] else None
+    if lesson.type not in ('grammar', 'quiz', 'translation_quiz'):
+        return None
     grammar = lesson.type == 'grammar'
     if question.get('input') == 'choice' and label == 'wrong_key':
         return _choice_key_edit(row, question, answer, grammar=grammar)
@@ -180,6 +197,9 @@ def _finish_without_verdict(case: AnswerDispute, status: str, reason: str) -> No
 
 def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
     answer = case.evidence['answer']
+    if case.evidence.get('legacy_checker'):
+        _finish_without_verdict(case, 'manual', 'Нужна ручная проверка ответа в этом типе задания.')
+        return
     locale = case.evidence.get('explanation_locale', 'ru')
     english = locale != 'ru'
     exercise = None
@@ -208,7 +228,10 @@ def review_case(case: AnswerDispute, *, key: str, model: str) -> None:
         if lesson.type == 'final_test':
             from app.curriculum.final_exam import grade_variant
 
-            feedback = grade_variant(row, answer)
+            feedback = grade_variant(row, answer, question=question)
+        elif lesson.type not in ('grammar', 'quiz', 'translation_quiz', 'translation'):
+            _finish_without_verdict(case, 'manual', 'Нужна ручная проверка ответа в этом типе задания.')
+            return
         else:
             feedback = (grade_translation_item(row, answer) if lesson.type == 'translation'
                         else check_answer(row, question, answer, grammar=lesson.type == 'grammar'))
@@ -373,13 +396,11 @@ def apply_review_patch(case: AnswerDispute, source: Lessons | GrammarExercise, p
 
 
 def commit_decision(case: AnswerDispute) -> None:
-    from app.curriculum.dispute_credit import credit_approved_reports
-    from app.curriculum.services.progress_service import _invalidate_user_progress_cache
+    from app.curriculum.dispute_credit import notify_approved_reports
 
-    updated_learners = credit_approved_reports(case) if case.status == 'applied' else set()
+    if case.status == 'applied':
+        notify_approved_reports(case)
     db.session.commit()
-    for user_id in updated_learners:
-        _invalidate_user_progress_cache(user_id)
 
 
 def process_one() -> bool:
@@ -425,6 +446,11 @@ def process_one() -> bool:
 
 def process_answer_disputes(app: Flask) -> None:
     with app.app_context():
+        from app.curriculum.dispute_delivery import process_one as deliver_decision
+
+        for _ in range(20):
+            if not deliver_decision():
+                break
         for _ in range(5):
             if not process_one():
                 break

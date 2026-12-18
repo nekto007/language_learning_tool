@@ -550,10 +550,30 @@ def check_legacy_gap(lesson_id: int) -> Response | tuple[Response, int]:
     return jsonify(success=True, correct=checked['correct'], **fields)
 
 
+from app.curriculum.legacy_disputes import add_dispute_proof
+
+
+@lessons_bp.post('/api/lesson/<int:lesson_id>/legacy-dispute')
+@login_required
+@limiter.limit('10 per minute', key_func=get_authenticated_user_key)
+@require_lesson_access
+def legacy_dispute(lesson_id: int) -> Response | tuple[Response, int]:
+    from app.api.native_lessons import NativeLessonError, native_error
+    from app.curriculum.legacy_disputes import register
+
+    try:
+        register(lesson_id, request.get_json(silent=True))
+    except NativeLessonError as error:
+        db.session.rollback()
+        return native_error(error)
+    return jsonify(success=True)
+
+
 @lessons_bp.route('/api/lesson/<int:lesson_id>/check-item', methods=['POST'])
 @login_required
 @limiter.limit("120 per minute", key_func=get_authenticated_user_key)
 @require_lesson_access
+@add_dispute_proof
 def check_sentence_completion_item(lesson_id):
     """Server-side per-item validation for the legacy lesson pages.
 
@@ -3445,7 +3465,10 @@ def _process_pronunciation_submission(lesson: 'Lessons', user_id: int, data: dic
     except Exception as ach_err:
         db.session.rollback()
         logger.warning(f"Speaking achievements check failed for user {user_id}: {ach_err}")
-    return {'success': True, **grade}
+    from app.curriculum.legacy_disputes import pronunciation_proof
+
+    proof = pronunciation_proof(lesson, item_index, recognized_text) if not grade['matched'] else None
+    return {'success': True, **grade, **({'dispute_token': proof} if proof else {})}
 
 
 @lessons_bp.route('/lesson/<int:lesson_id>/idiom')

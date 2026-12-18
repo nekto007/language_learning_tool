@@ -158,7 +158,7 @@
                 <path d="M5 12h14M12 5l7 7-7 7"/>
               </svg>
             </button>
-            <button type="button" class="practice-btn practice-btn--secondary" id="dispute-btn" style="display: none;">Мой ответ тоже верный</button>
+            <button type="button" class="practice-btn practice-btn--secondary" id="dispute-btn" style="display: none;">{{ _("Оспорить ответ") }}</button>
           </div>
         </div>
       </div>
@@ -261,5 +261,6 @@ const topicId = null;
 {% endif %}
 const exerciseRevisions = {{ session.exercise_revisions|default({})|tojson }};
 </script>
-<script src="{{ url_for('static', filename='js/grammar/practice.js', v='20261213-answer-diff-guard') }}"></script>
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
+<script src="{{ url_for('static', filename='js/grammar/practice.js', v='20261221-disputes') }}"></script>
 {% endblock %}

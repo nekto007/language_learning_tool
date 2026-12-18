@@ -23,6 +23,7 @@ from app.curriculum.answer_disputes import (
     AnswerDispute,
     AnswerDisputeReport,
     NativeCourseDisputeReceipt,
+    accepted_without_edit,
     course_dispute_channels,
     course_report_channel_labels,
 )
@@ -117,7 +118,12 @@ def _case_data(row: Any, *, is_admin: bool) -> dict:
     translation_only = row.lesson_type in {'translation', 'final_test'}
     if row.lesson_type == 'translation':
         key = raw.get('english')
+    elif evidence.get('legacy_checker') == 'collocation_matching':
+        key = raw.get('translation')
+    elif evidence.get('legacy_checker') == 'pronunciation':
+        key = raw.get('word')
     answer = evidence.get('answer')
+    display_answer = evidence.get('displayed_answer')
     if options:
         if type(key) is int and 0 <= key < len(options):
             key = options[key]
@@ -145,12 +151,13 @@ def _case_data(row: Any, *, is_admin: bool) -> dict:
                 source='lab' if lab else 'course', source_title=title, source_url=source_url,
                 question=_display(prompt), instruction='\n'.join(dict.fromkeys(_display(s) for s in instructions if s)),
                 words=raw.get('words') or [], options=[_display(o) for o in options], pairs=raw.get('pairs') or [],
-                answer=_display(answer if editor_action in ('add', 'replace') else review.get('shown_answer', answer)),
+                answer=_display(display_answer or (answer if editor_action in ('add', 'replace') else review.get('shown_answer', answer))),
                 key=_display(review.get('shown_key', key)), aliases=aliases, translation_only=translation_only,
                 ai_label=ai_label, ai_reason=review.get('reason') if ai_label else None, created_at=case.created_at,
                 processing_note=None if ai_label else review.get('reason'),
                 editor_action=outcome_action, editor_answer=_display(editor_answer), resulting_key=_display(resulting_key),
-                rejection_explanation=review.get('rejection_explanation'),
+                rejection_explanation=review.get('rejection_explanation'), learner_comment=review.get('learner_comment'),
+                accepted_without_edit=accepted_without_edit(review), late_report_requires_comment=bool(review.get('late_report_requires_comment')),
                 decided_at=review.get('decided_at'), decided_by=None)
 
 
@@ -226,7 +233,7 @@ def _detail(case_id: int, *, error: str | None = None, stale_source: bool = Fals
             preview: dict | None = None, preview_token: str | None = None,
             action: str = '', answer: str | None = None, rejection_explanation: str = '',
             reanalysis: dict | None = None) -> str:
-    from app.curriculum.answer_review_editor import EDITABLE, MAX_REJECTION_EXPLANATION, editor_version
+    from app.curriculum.answer_review_editor import EDITABLE, MAX_REJECTION_EXPLANATION, editor_preview, editor_version
 
     row = _joined_cases().filter(AnswerDispute.id == case_id).first_or_404()
     dispute = row[0]
@@ -257,10 +264,24 @@ def _detail(case_id: int, *, error: str | None = None, stale_source: bool = Fals
                      .offset((page - 1) * _REPORTS_PER_PAGE)]
     version = editor_version(dispute)
     editable = dispute.status in EDITABLE
-    case.update(reporters=reporters, reporter_count=total, channels=channels, version=version, editable=editable,
+    if dispute.status == 'applied' and case['accepted_without_edit']:
+        try:
+            editor_preview(dispute, 'add', case['answer'])
+            editable = True
+        except ValueError:
+            pass
+    comment_query = query.with_entities(AnswerDisputeReport.comment).filter(
+        AnswerDisputeReport.comment.isnot(None), func.trim(AnswerDisputeReport.comment) != '')
+    comment_total = comment_query.count()
+    comments_pages = max(1, (comment_total + _REPORTS_PER_PAGE - 1) // _REPORTS_PER_PAGE)
+    comments_page = min(comments_pages, max(1, request.args.get('comments_page', default=1, type=int)))
+    comments = [comment for (comment,) in comment_query.order_by(AnswerDisputeReport.id)
+                .limit(_REPORTS_PER_PAGE).offset((comments_page - 1) * _REPORTS_PER_PAGE)]
+    case.update(reporters=reporters, reporter_count=total, channels=channels, version=version, editable=editable, comments=comments,
                 decided_by=_decision_author(dispute.review or {}) if is_admin else None)
     return render_template('admin/answer_disputes/detail.html', case=case, reporters=reporters,
-                           reporters_page=page, reporters_pages=pages, version=version, can_see_reporters=is_admin,
+                           reporters_page=page, reporters_pages=pages, comments_page=comments_page, comments_pages=comments_pages,
+                           version=version, can_see_reporters=is_admin,
                            next_case_id=_next_case_id(case_id), editable=editable, preview=preview,
                            preview_token=preview_token, error=error, stale_source=stale_source,
                            reanalysis=reanalysis, can_open_reanalysis=can_open_reanalysis,
@@ -336,10 +357,10 @@ def preview(case_id: int) -> tuple[str, int] | str:
     version = request.form.get('version', '')
     action = request.form.get('action', '')
     answer = request.form.get('answer', '')
-    explanation = request.form.get('rejection_explanation', '') if action == 'reject' else ''
+    explanation = request.form.get('rejection_explanation', '') if action != 'revise' else ''
     if version != editor_version(case):
         return _detail(case_id, error='За это время спор изменился. Проверьте его ещё раз.'), 409
-    if action not in ('add', 'replace', 'reject', 'revise') or len(answer) > 2000:
+    if action not in ('add', 'replace', 'accept', 'reject', 'revise') or len(answer) > 2000:
         return _detail(case_id, error='Проверьте действие и длину ответа.'), 400
     try:
         change = editor_preview(case, action, answer, rejection_explanation=explanation)
@@ -347,7 +368,7 @@ def preview(case_id: int) -> tuple[str, int] | str:
         return _detail(case_id, error=str(exc), stale_source=isinstance(exc, StaleDisputeSourceError),
                        action=action, answer=answer, rejection_explanation=explanation), 400
     # Keep the signed value the moderator previewed, regardless of later form edits.
-    value = change['rejection_explanation'] if action == 'reject' else answer
+    value = [answer, explanation]
     token = _signer().dumps([current_user.id, case.id, version, action, value, _preview_digest(change)])
     return _detail(case_id, preview=change, preview_token=token, action=action, answer=answer,
                    rejection_explanation=explanation)
@@ -366,7 +387,7 @@ def decide(case_id: int) -> Response | tuple[str, int]:
         abort(400)
     try:
         actor, target, version, action, value, digest = _signer().loads(token, max_age=_PREVIEW_TTL)
-        answer, explanation = ('', value) if action == 'reject' else (value, '')
+        answer, explanation = value if isinstance(value, list) and len(value) == 2 else (('', value) if action == 'reject' else (value, ''))
         if actor != current_user.id or target != case.id:
             raise ValueError('Предпросмотр принадлежит другому администратору или спору.')
         if version != editor_version(case):

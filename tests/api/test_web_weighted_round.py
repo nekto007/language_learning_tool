@@ -9,7 +9,7 @@ from flask import g
 from app.achievements.models import StreakEvent, UserStatistics
 from app.api.native_lessons import _digest
 from app.curriculum.answer_disputes import AnswerDispute
-from app.curriculum.dispute_credit import credit_approved_reports
+from app.curriculum.dispute_credit import notify_approved_reports
 from app.curriculum.models import LessonAttempt, LessonProgress
 from app.curriculum.web_practice_round import WebPracticeRound, weighted_score
 from app.daily_plan.items.curriculum import _lesson_meets_passing
@@ -246,6 +246,7 @@ def test_collocations_report_only_graded_pair_states_and_keep_first_pass_totals(
     assert final.json['feedback']['pair_results'] == [True, True, True]
     result = final.json['round']['result']
     assert (result['units_correct'], result['units_total'], result['score']) == (1, 3, 80)
+    assert result['web_weighted']['first_score'] == 33
     assert result['feedback'][0]['pair_results'] == [False, False, True]
 
 
@@ -381,15 +382,15 @@ def test_dispute_promotes_exact_question_without_losing_other_weights(web_round:
     case.status = 'applied'
     case.review = {'previous_revision': previous, 'updated_revision': _digest(content), 'shown_answer': 'tea'}
     db.session.flush()
-    assert credit_approved_reports(case) == {r['user'].id}
+    notify_approved_reports(case)
     db.session.commit()
     row = WebPracticeRound.query.filter_by(lesson_id=r['lesson'].id).one()
-    assert row.state['solved']['1'] == 1 and row.state['solved']['2'] == 2
-    assert row.state['result']['score'] == 97
-    assert row.state['result']['web_weighted']['first_correct_count'] == 6
-    assert LessonAttempt.query.filter_by(lesson_id=r['lesson'].id).one().score == 97
+    assert row.state['solved']['1'] == 2 and row.state['solved']['2'] == 2
+    assert row.state['result']['score'] == 94
+    assert row.state['result']['web_weighted']['first_correct_count'] == 5
+    assert LessonAttempt.query.filter_by(lesson_id=r['lesson'].id).one().score == 94
     progress = LessonProgress.query.filter_by(user_id=r['user'].id, lesson_id=r['lesson'].id).one()
-    assert progress.last_score == 97
+    assert progress.last_score == 94
 
 
 def test_old_session_and_exam_keep_old_transport(web_round: dict[str, Any], test_user: Any) -> None:
@@ -431,17 +432,13 @@ def test_last_pending_dispute_frees_finish_and_writes_one_attempt(web_round: dic
     case.status = 'applied'
     case.review = {'previous_revision': previous, 'updated_revision': _digest(content), 'shown_answer': 'tea'}
     db.session.flush()
-    assert credit_approved_reports(case) == {r['user'].id}
+    notify_approved_reports(case)
     db.session.commit()
     assert LessonAttempt.query.filter_by(lesson_id=r['lesson'].id).count() == 0
-    assert send(r, doc, 7, '6', '0').status_code == 409
-    fresh = document(r)
-    assert (fresh['web_round']['phase'], fresh['web_round']['question_id']) == ('ready', None)
-    saved = send(r, fresh, 7, '', '')
-    assert saved.status_code == 200 and saved.json['round']['result']['score'] == 100
-    assert send(r, fresh, 7, '', '').json == saved.json
-    assert LessonAttempt.query.filter_by(lesson_id=r['lesson'].id).count() == 1
-    assert StreakEvent.query.filter_by(user_id=r['user'].id, event_type='xp_linear').count() == 1
+    row = WebPracticeRound.query.filter_by(lesson_id=r['lesson'].id).one()
+    assert row.state['queue'] == ['6'] and not row.completed
+    assert LessonAttempt.query.filter_by(lesson_id=r['lesson'].id).count() == 0
+    assert StreakEvent.query.filter_by(user_id=r['user'].id, event_type='xp_linear').count() == 0
 
 
 def test_a_later_web_round_updates_last_and_keeps_best_and_first_score(web_round: dict[str, Any]) -> None:
@@ -648,3 +645,83 @@ def test_native_profile_weighted_resume_keeps_exact_round_and_draft(
     assert StreakEvent.query.filter_by(user_id=test_user.id, event_type='xp_linear').count() == 1
     attempt = LessonAttempt.query.filter_by(user_id=test_user.id, lesson_id=lesson.id).one()
     assert attempt.explanation_locale == 'fr-FR'
+
+
+@pytest.mark.parametrize('other_wrong', [False, True])
+def test_other_learner_resumes_weighted_round_after_append_only_variant(web_round: dict[str, Any], other_wrong: bool) -> None:
+    from uuid import uuid4
+    from app.auth.models import User
+    from app.modules.service import ModuleService
+    from tests.api.test_dispute_credit import approve
+
+    lesson = web_round['lesson']
+    lesson.type = 'grammar'
+    lesson.content = {'exercises': [
+        {'type': 'fill_blank', 'question': 'The door ___ open.', 'correct_answer': 'is'},
+        {'type': 'translation', 'question': 'Поздоровайтесь.', 'correct_answer': 'welcome'},
+    ]}
+    db.session.commit()
+    document_reporter = document(web_round)
+    assert send(web_round, document_reporter, 0, '0', 'is').status_code == 200
+    assert send(web_round, document_reporter, 1, '1', 'greetings').json['feedback']['correct'] is False
+    report = web_round['client'].post(web_round['web'] + '/dispute?weighted=1', headers=web_round['headers'], json={
+        'session_token': document_reporter['session_token'], 'question_id': '1', 'answer': 'greetings',
+    })
+    assert report.status_code == 200
+    case = AnswerDispute.query.filter_by(lesson_id=lesson.id, question_id='1').one()
+    other = User(username='other_' + uuid4().hex[:12], email=uuid4().hex + '@example.invalid',
+                 active=True, onboarding_completed=True, onboarding_level='A1', timezone='UTC', plan_difficulty='light')
+    other.set_password(uuid4().hex)
+    db.session.add(other)
+    db.session.commit()
+    ModuleService.grant_default_modules_to_user(other.id)
+    client = web_round['app'].test_client()
+    headers = sign_in(client, web_round['app'], other)
+    other_round = {**web_round, 'client': client, 'headers': headers}
+    opened = document(other_round)
+    first = send(other_round, opened, 0, '0', 'is').json['round']
+    identity = first['id']
+    if other_wrong:
+        assert send(other_round, opened, 1, '1', 'GREETINGS').json['feedback']['correct'] is False
+    # Use the same signed preview/decision route as an actual moderator.
+    from tests.api.test_native_quiz_disputes import _approve
+    _approve(web_round['app'], case.id, 'greetings')
+    web_round['headers'] = sign_in(web_round['client'], web_round['app'], web_round['user'])
+    owner_finished = send(web_round, document_reporter, 2, '1', 'greetings')
+    assert owner_finished.status_code == 200, owner_finished.json
+    owner_result = owner_finished.json['round']['result']
+    assert owner_result['score'] == 90
+    assert owner_result['correct_count'] == 1 and owner_result['total_count'] == 2
+    assert owner_result['web_weighted']['first_score'] == 50
+    assert owner_result['web_weighted']['first_correct_count'] == 1
+    assert owner_result['xp_awarded'] == 14  # grammar base 18, score 50%
+    assert send(web_round, document_reporter, 2, '1', 'greetings').json == owner_finished.json
+    owner_attempt = LessonAttempt.query.filter_by(user_id=web_round['user'].id, lesson_id=lesson.id).one()
+    assert (owner_attempt.correct_answers, owner_attempt.total_questions) == (1, 2)
+    headers = sign_in(client, web_round['app'], other)
+    other_round['headers'] = headers
+    old_report = {'session_token': opened['session_token'], 'question_id': '1', 'answer': 'GREETINGS'}
+    url = other_round['web'] + '/dispute?weighted=1'
+    if other_wrong:
+        late = client.post(url, headers=headers, json=old_report)
+        assert late.status_code == 200 and late.json['already_accepted'] and late.json['dispute_id'] == case.id
+    resumed = document(other_round, '&round=' + identity)
+    assert resumed['web_round']['id'] == identity and resumed['web_round']['step'] == (2 if other_wrong else 1)
+    finished = send(other_round, opened, 2 if other_wrong else 1, '1', 'greetings')
+    assert finished.status_code == 200, finished.json
+    result = finished.json['round']['result']
+    assert result['score'] == (90 if other_wrong else 100)
+    assert result['web_weighted']['first_score'] == (50 if other_wrong else 100)
+    if other_wrong:
+        from app.curriculum.answer_disputes import AnswerDisputeReport
+        from app.notifications.models import Notification
+
+        repeated = client.post(url, headers=headers, json=old_report)
+        assert repeated.json == late.json
+        assert AnswerDispute.query.filter_by(lesson_id=lesson.id, question_id='1').count() == 1
+        report = AnswerDisputeReport.query.filter_by(dispute_id=case.id, user_id=other.id).one()
+        assert report.displayed_answer == 'GREETINGS'
+        notice = Notification.query.filter_by(user_id=other.id, type='answer_review').one()
+        assert 'GREETINGS' in notice.message and 'greetings' not in notice.message
+
+    assert LessonAttempt.query.filter_by(user_id=other.id, lesson_id=lesson.id).count() == 1

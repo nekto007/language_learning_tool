@@ -81,6 +81,7 @@
   </div>
 </div>
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
 const hintBudget = {{ hint_budget }};
@@ -178,7 +179,7 @@ async function submitDictation() {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const response = await window.LessonSave.request(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+      headers: {'X-LLT-Answer-Dispute': 'v1', 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
       body: JSON.stringify({answers, replay_count: replayCount, lesson_type: 'dictation'}),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -193,6 +194,8 @@ async function submitDictation() {
         getGapCard(index).classList.toggle('dictation-gap--correct', correct);
         input.setAttribute('aria-invalid', String(!correct));
         setGapFeedback(index, correct ? '✓' : '×', correct ? 'correct' : 'wrong');
+        const proof = data.dispute_receipts?.[index];
+        if (!correct && proof) window.LLTAnswerDispute?.attachLegacy(getGapFeedback(index), proof.token, proof.answer, '/curriculum/api/lesson/' + lessonId + '/legacy-dispute');
       });
       checkButton.removeEventListener('click', submitDictation);
       checkButton.disabled = false;
@@ -210,6 +213,8 @@ async function submitDictation() {
       input.readOnly = correct;
       input.setAttribute('aria-invalid', String(!correct));
       setGapFeedback(index, correct ? '✓' : {{ _('Проверьте написание')|tojson }}, correct ? 'correct' : 'wrong');
+      const proof = data.dispute_receipts?.[index];
+      if (!correct && proof) window.LLTAnswerDispute?.attachLegacy(getGapFeedback(index), proof.token, proof.answer, '/curriculum/api/lesson/' + lessonId + '/legacy-dispute');
     });
     const firstWrong = inputs.find(input => !input.readOnly);
     if (firstWrong) {

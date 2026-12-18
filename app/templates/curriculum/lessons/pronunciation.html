@@ -118,6 +118,7 @@
   </div>
 </section>
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
 const totalItems = {{ items|length }};
@@ -274,7 +275,7 @@ async function sendRecognitionResult(idx, transcript) {
   try {
     const resp = await fetch(`/curriculum/api/lesson/${lessonId}/submit`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-LLT-Answer-Dispute': 'v1',  'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({
         lesson_type: 'pronunciation',
         item_index: idx,
@@ -297,6 +298,7 @@ async function sendRecognitionResult(idx, transcript) {
         '{{ _("Попробуй ещё раз или отметь самопроверку ниже.") }} {{ _("Распознано:") }} ' + transcript);
       document.getElementById('item-' + idx).classList.add('pronunciation-item--missed');
       showSelfAssess(idx);
+      if (data.dispute_token) window.LLTAnswerDispute?.attachLegacy(document.getElementById('result-' + idx), data.dispute_token, data.recognized || transcript, '/curriculum/api/lesson/' + lessonId + '/legacy-dispute');
     }
   } catch (err) {
     console.error('Pronunciation submit error:', err);

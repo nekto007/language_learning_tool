@@ -232,10 +232,11 @@
 {% if lesson.type == 'audio_fill_blank' %}
 <script src="{{ url_for('static', filename='js/answer-review.js', v='20261214-localized-attempts') }}" defer></script>
 {% endif %}
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}" defer></script>
 {% if lesson.type == 'final_test' %}
 <script src="{{ url_for('static', filename='js/matching-pairs.js', v='20261203-matching-pairs') }}" defer></script>
-<script src="{{ url_for('static', filename='js/final-exam.js', v='20261214-exam-localized-outcomes') }}" defer></script>
+<script src="{{ url_for('static', filename='js/final-exam.js', v='20261221-disputes') }}" defer></script>
 {% endif %}
-<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261214-i18n-sprint-hints') }}" defer></script>
+<script src="{{ url_for('static', filename='js/guided-practice.js', v='20261221-disputes') }}" defer></script>
 {% endif %}
 {% endblock %}

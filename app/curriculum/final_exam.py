@@ -35,8 +35,8 @@ def passed(correct: int, total: int) -> bool:
     return total > 0 and correct * 4 >= total * 3
 
 
-def limit_state(lesson_id: int) -> dict:
-    limit = check_final_test_attempts_exhausted(current_user.id, lesson_id)
+def limit_state(lesson_id: int, *, started_at: datetime | None = None) -> dict:
+    limit = check_final_test_attempts_exhausted(current_user.id, lesson_id, started_at=started_at)
     return {'retry_after': limit['retry_after'] if limit else None, 'max_failures': 3, 'window_hours': 24}
 
 
@@ -121,7 +121,7 @@ def _live_dispute_revisions(lesson: Lessons, ids: set[str]) -> dict[str, str]:
             if question['id'] not in ids:
                 continue
             row, context = _question_evidence(lesson, question)
-            if eligible_row(row):
+            if question.get('input') in ('choice', 'text', 'order', 'match'):
                 revisions[question['id']] = _question_revision(lesson, row, context)
     except (NativeLessonError, KeyError, TypeError, ValueError, IndexError):
         return {}
@@ -142,7 +142,7 @@ def _core_receipt_payload(receipt: FinalExamReceipt) -> dict:
     feedback = [
         {**{key: value for key, value in item.items() if not key.startswith('_')},
          'dispute_available': bool(item.get('dispute_available') and item.get('_row_revision')
-                                   and current_revisions.get(item['id']) == item['_row_revision']),
+                                   and (item.get('_dispute_evidence') or current_revisions.get(item['id']) == item['_row_revision'])),
          'dispute_status': item.get('dispute_status') or states.get(item.get('_case_id'))}
         for item in receipt.review
     ]
@@ -329,13 +329,14 @@ def _pin_edition(lesson: Lessons, sealed: dict) -> dict:
         raise NativeLessonError(changed, 409)
     web_questions = [question.copy() for question in payload['questions']]
     web_translation_instructions(lesson, web_questions, rows=rows)
-    revisions = {}
+    revisions, evidence = {}, {}
     for question, row in zip(questions, rows, strict=True):
-        if eligible_row(row):
+        if question.get('input') in ('choice', 'text', 'order', 'match'):
             original, context = _question_evidence(lesson, question)
             revisions[question['id']] = _question_revision(lesson, original, context)
+            evidence[question['id']] = {'row': original, 'question': context}
     return {'version': _EDITION_SCHEMA, 'rows': rows, 'questions': questions,
-            'payload': payload, 'web_questions': web_questions, 'dispute_revisions': revisions}
+            'payload': payload, 'web_questions': web_questions, 'dispute_revisions': revisions, 'dispute_evidence': evidence}
 
 
 def _get_edition(lesson_id: int, sealed: dict) -> FinalExamSession | None:
@@ -354,6 +355,17 @@ def _validate_edition(edition: FinalExamSession | None) -> FinalExamSession:
     if expires_at <= datetime.now(UTC):
         raise NativeLessonError('edition_unavailable', 409)
     return edition
+
+
+def attempt_started_at(sealed: dict, edition: FinalExamSession | None = None) -> datetime:
+    if edition is not None:
+        started = edition.snapshot.get('started_at')
+        if started:
+            return datetime.fromisoformat(started)
+        # Editions created before this field used the same fixed TTL.
+        expires = edition.expires_at if edition.expires_at.tzinfo else edition.expires_at.replace(tzinfo=UTC)
+        return expires - _EDITION_TTL
+    return datetime.fromisoformat(sealed['started_at'])
 
 
 def edition_for_submission(lesson_id: int, sealed: dict) -> FinalExamSession:
@@ -408,10 +420,10 @@ def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) ->
         raise NativeLessonError('not_found', 404)
     course = sealed.get('web_course') is True
     lesson._native_challenge = not course and guard_session_plan(lesson_id, sealed) == 'challenge'
-    limits = limit_state(lesson_id)
+    edition = _get_edition(lesson_id, sealed)
+    limits = limit_state(lesson_id, started_at=attempt_started_at(sealed, edition) if edition is not None else None)
     if limits['retry_after']:
         return jsonify(success=False, error='attempts_exhausted', **limits), 429
-    edition = _get_edition(lesson_id, sealed)
     if sealed.get('version') != _version(progress):
         raise NativeLessonError(changed, 409)
     if edition is None and start and not sealed.pop('start_expired', False):
@@ -429,7 +441,7 @@ def edition_document(lesson_id: int, body: object, *, start: bool, web: bool) ->
             FinalExamSession.user_id == current_user.id, FinalExamSession.expires_at <= now,
         ).delete(synchronize_session=False)
         edition = FinalExamSession(id=sealed['nonce'], user_id=current_user.id, lesson_id=lesson_id, course=course,
-                                   expires_at=now + _EDITION_TTL, snapshot=_pin_edition(lesson, sealed),
+                                   expires_at=now + _EDITION_TTL, snapshot={**_pin_edition(lesson, sealed), 'started_at': now.isoformat()},
                                    explanation_locale=sealed.get('explanation_locale', 'ru'))
         db.session.add(edition)
         db.session.commit()
@@ -489,9 +501,14 @@ def eligible_row(row: dict) -> bool:
             and all(isinstance(value, str) for value in row.get('acceptable_answers', [])))
 
 
-def grade_variant(row: dict, answer: str) -> dict:
-    checked = process_quiz_submission([row], {'0': answer})['feedback']['0']
-    return {'correct': checked['status'] == 'correct', 'expected': plain(row['correct']), 'answer': answer}
+def grade_variant(row: dict, answer: str, *, question: dict | None = None) -> dict:
+    from app.api.native_content import _converted, display_answer
+
+    converted = _converted(row, question, answer) if question is not None else answer
+    checked = process_quiz_submission([row], {'0': converted})['feedback']['0']
+    return {'correct': checked['status'] == 'correct',
+            'expected': plain(checked.get('correct_answer') or row.get('correct') or ''),
+            'answer': display_answer(question, answer) if question is not None else answer}
 
 
 def _review(lesson: Lessons, questions: list[dict], answers: dict, feedback: list[dict],
@@ -504,9 +521,9 @@ def _review(lesson: Lessons, questions: list[dict], answers: dict, feedback: lis
     result = []
     for row, question, checked in zip(rows, questions, feedback, strict=True):
         answer = answers[question['id']]
-        disputable = (not checked['correct'] and eligible_row(row) and 0 < len(answer.strip()) <= 500
-                      and answer.isprintable() and '<' not in answer and '>' not in answer
-                      and any('a' <= letter.lower() <= 'z' for letter in answer))
+        disputable = (not checked['correct'] and question.get('input') in ('choice', 'text', 'order', 'match')
+                      and isinstance(answer, str) and 0 < len(answer.strip()) <= 20000
+                      and (edition is None or question['id'] in edition.snapshot['dispute_revisions']))
         item = {**checked, 'input': question['input'], 'section': question.get('section'),
                 'original_correct': checked['correct'], 'dispute_available': disputable, 'dispute_status': None}
         if passage := plain(row.get('text')):
@@ -521,11 +538,16 @@ def _review(lesson: Lessons, questions: list[dict], answers: dict, feedback: lis
 
             item['pairs'] = [list(_pair(pair)) for pair in row['pairs']]
         if disputable:
+            item['_answer_input'] = question['input']
             if edition is not None:
                 item['_row_revision'] = edition.snapshot['dispute_revisions'][question['id']]
+                source_evidence = edition.snapshot.get('dispute_evidence', {}).get(question['id'])
             else:
                 original, context = _question_evidence(lesson, question)
                 item['_row_revision'] = _question_revision(lesson, original, context)
+                source_evidence = {'row': original, 'question': context}
+            if source_evidence:
+                item['_dispute_evidence'] = source_evidence
             item['_answer'] = answer
         result.append(item)
     return result
@@ -547,7 +569,8 @@ def store_submission(lesson: Lessons, progress: Any, sealed: dict, questions: li
     grade['passed'] = qualified
     response = persist(lesson, progress, grade, feedback, assessment, qualified, sealed,
                        PASSING_SCORE_FINAL_TEST, answers=answers, questions=questions, commit=False, include_xp=True,
-                       review_rows=edition.snapshot['rows'] if edition is not None else None)
+                       review_rows=edition.snapshot['rows'] if edition is not None else None,
+                       retry_started_at=attempt_started_at(sealed, edition))
     attempt = LessonAttempt.query.filter_by(user_id=current_user.id, lesson_id=lesson.id,
                                             submission_nonce=sealed['nonce']).one()
     receipt = FinalExamReceipt(
@@ -573,9 +596,9 @@ def store_submission(lesson: Lessons, progress: Any, sealed: dict, questions: li
 
 def _dispute_status(case: Any) -> str:
     if case.status == 'applied':
-        return 'accepted'
-    if case.status in ('stale', 'rejected'):
-        return case.status
+        return 'rejected' if (case.review or {}).get('accepts_report') is False else 'accepted'
+    if case.status in ('stale', 'rejected', 'dismissed'):
+        return 'rejected' if case.status == 'dismissed' else case.status
     if case.status == 'closed' and (case.review or {}).get('editor_action') == 'reject':
         return 'rejected'
     return 'pending'
@@ -584,12 +607,14 @@ def _dispute_status(case: Any) -> str:
 def report_variant(lesson_id: int, receipt_id: str, body: object) -> dict:
     from app.api.native_lessons import project_questions
     from app.curriculum.answer_disputes import (
-        AnswerDispute, AnswerDisputeReport, DISPUTE_IDENTITY, _attribute_report, _course_rejection, _record_case,
+        AnswerDispute, AnswerDisputeReport, DISPUTE_IDENTITY, GRADER_VERSION, _attribute_report, _course_rejection,
+        _record_case, course_answer_hash, dispute_comment,
     )
     from app.curriculum.localizations import pinned_lesson
 
-    if not isinstance(body, dict) or set(body) != {'question_id'} or not isinstance(body['question_id'], str):
+    if not isinstance(body, dict) or set(body) - {'question_id', 'comment'} or 'question_id' not in body or not isinstance(body['question_id'], str):
         raise NativeLessonError('invalid_input')
+    comment = dispute_comment(body)
     receipt = owned_receipt(lesson_id, receipt_id)
     qid = body['question_id']
     recorded = next((item for item in receipt.review if item['id'] == qid), None)
@@ -599,17 +624,25 @@ def report_variant(lesson_id: int, receipt_id: str, body: object) -> dict:
             return {'success': True, 'status': _dispute_status(case), 'attempt_id': receipt.id, 'question_id': qid}
     if not recorded or not recorded.get('dispute_available'):
         raise NativeLessonError('invalid_input')
-    lesson = pinned_lesson(db.session.get(Lessons, lesson_id), {
-        'explanation_locale': receipt.attempt.explanation_locale,
-    })
-    if lesson is None:
-        raise NativeLessonError('lesson_changed', 409)
-    question = next((item for item in project_questions(lesson) if item['id'] == qid), None)
-    if question is None:
-        raise NativeLessonError('lesson_changed', 409)
-    if _live_dispute_revisions(lesson, {qid}).get(qid) != recorded['_row_revision']:
-        raise NativeLessonError('lesson_changed', 409)
-    evidence = _course_rejection(lesson, question, recorded['_answer'])
+    if source := recorded.get('_dispute_evidence'):
+        locale = receipt.attempt.explanation_locale
+        evidence = {
+            'lesson_id': lesson_id, 'question_id': qid, 'question_revision': recorded['_row_revision'],
+            'grader_version': GRADER_VERSION,
+            'normalized_answer_hash': course_answer_hash({'input': recorded['_answer_input']}, recorded['_answer']),
+            'evidence': {**source, 'answer': recorded['_answer'], 'input': recorded['_answer_input'], 'displayed_answer': recorded.get('answer_display', recorded['answer']),
+                         **({'explanation_locale': locale} if locale and locale != 'ru' else {})},
+        }
+    else:
+        lesson = pinned_lesson(db.session.get(Lessons, lesson_id), {
+            'explanation_locale': receipt.attempt.explanation_locale,
+        })
+        if lesson is None:
+            raise NativeLessonError('lesson_changed', 409)
+        question = next((item for item in project_questions(lesson) if item['id'] == qid), None)
+        if question is None or _live_dispute_revisions(lesson, {qid}).get(qid) != recorded['_row_revision']:
+            raise NativeLessonError('lesson_changed', 409)
+        evidence = _course_rejection(lesson, question, recorded['_answer'])
     case = _record_case(db.session, DISPUTE_IDENTITY, evidence, lock=True)
     old = AnswerDisputeReport.query.filter_by(dispute_id=case.id, user_id=current_user.id).one_or_none()
     if old is not None and old.course_nonce != receipt.id:
@@ -620,92 +653,10 @@ def report_variant(lesson_id: int, receipt_id: str, body: object) -> dict:
     receipt = _receipt_query(current_user.id, lesson_id).filter(FinalExamReceipt.id == receipt_id).populate_existing().with_for_update().one()
     receipt.review = [{**item, '_case_id': case.id, 'dispute_available': False}
                       if item['id'] == qid else item for item in receipt.review]
-    _attribute_report(db.session, case, current_user.id, course_nonce=receipt.id, course_web_answer=recorded['_answer'])
+    _attribute_report(db.session, case, current_user.id, course_nonce=receipt.id, course_web_answer=recorded['_answer'],
+                               displayed_answer=recorded.get('answer_display', recorded.get('answer')), comment=comment)
     db.session.commit()
     return {'success': True, 'status': _dispute_status(case), 'attempt_id': receipt.id, 'question_id': qid}
-
-
-def _late_reward(receipt: FinalExamReceipt) -> int:
-    from sqlalchemy.exc import IntegrityError
-
-    from app.achievements.models import StreakEvent
-    from app.achievements.xp_service import apply_score_to_base, award_xp, get_linear_xp_amount
-    from app.daily_plan.linear.xp import LINEAR_XP_EVENT_TYPE
-
-    attempt = receipt.attempt
-    source = 'linear_curriculum_final_test'
-    previous = StreakEvent.query.filter(
-        StreakEvent.user_id == attempt.user_id, StreakEvent.event_type == LINEAR_XP_EVENT_TYPE,
-        StreakEvent.event_date == receipt.study_day, StreakEvent.details['source'].astext == source,
-    ).with_for_update().one_or_none()
-    if previous is not None and previous.details.get('submission_nonce') != receipt.id:
-        return 0
-    calculated = max(1, round(apply_score_to_base(get_linear_xp_amount(source), attempt.score)
-                              * receipt.streak_multiplier))
-    try:
-        with db.session.begin_nested():
-            if previous is None:
-                previous = StreakEvent(user_id=attempt.user_id, event_date=receipt.study_day,
-                                       event_type=LINEAR_XP_EVENT_TYPE, coins_delta=0,
-                                       details={'source': source, 'lesson_id': attempt.lesson_id,
-                                                'submission_nonce': receipt.id, 'multiplier': receipt.streak_multiplier,
-                                                'xp': 0})
-                db.session.add(previous)
-                db.session.flush()
-            delta = calculated - previous.details['xp']
-            if delta > 0:
-                award_xp(attempt.user_id, delta, source, streak_multiplier=1.0)
-                previous.details = {**previous.details, 'xp': calculated}
-    except IntegrityError:
-        return 0
-    return previous.details['xp']
-
-
-def credit_variant(report: Any, case: Any, lesson: Lessons) -> str | None:
-    from app.auth.models import User
-    from app.curriculum.answer_disputes import course_answer_hash
-    from app.curriculum.models import LessonProgress
-
-    db.session.query(User.id).filter_by(id=report.user_id).with_for_update().one()
-    receipt = _receipt_query(report.user_id, lesson.id).filter(
-        FinalExamReceipt.id == report.course_nonce,
-    ).populate_existing().with_for_update().one_or_none()
-    if receipt is None:
-        return None
-    qid = case.question_id
-    item = next((value for value in receipt.review if value['id'] == qid), None)
-    if (item is None or item['correct'] or item.get('_case_id') != case.id
-            or item.get('_row_revision') != case.question_revision
-            or not isinstance(item.get('_answer'), str)
-            or course_answer_hash({'input': 'text'}, item['_answer']) != case.normalized_answer_hash):
-        return None
-    attempt = receipt.attempt
-    progress = LessonProgress.query.filter_by(id=attempt.lesson_progress_id).with_for_update().one_or_none()
-    if progress is None:
-        return None
-    receipt.review = [{**value, 'correct': True, 'dispute_status': 'accepted'}
-                      if value['id'] == qid else value for value in receipt.review]
-    attempt.correct_answers = sum(value['correct'] for value in receipt.review)
-    attempt.score = round(100 * attempt.correct_answers / attempt.total_questions, 2)
-    attempt.passed = passed(attempt.correct_answers, attempt.total_questions)
-    if attempt.passed:
-        now = datetime.now(UTC)
-        receipt.qualified_at = receipt.qualified_at or now
-        progress.status = 'completed'
-        progress.completed_at = progress.completed_at or now
-        receipt.xp_awarded = _late_reward(receipt)
-    latest = LessonAttempt.query.filter_by(user_id=report.user_id, lesson_id=lesson.id).filter(
-        LessonAttempt.completed_at.isnot(None),
-    ).order_by(LessonAttempt.completed_at.desc(), LessonAttempt.id.desc()).first()
-    progress.best_score = max(progress.best_score or progress.score or 0, attempt.score)
-    progress.score = progress.best_score
-    if latest and latest.id == attempt.id:
-        progress.last_score = attempt.score
-    legacy = progress.data or {}
-    if (legacy.get('_native_submission') or {}).get('nonce') == receipt.id:
-        progress.data = {**legacy, 'score': attempt.score, 'passed': attempt.passed,
-                         '_native_submission': {'nonce': receipt.id, 'response': _core_receipt_payload(receipt)}}
-    return f'Ответ зачтён. Результат попытки — {attempt.score:g}%.'
 
 
 def public_questions(lesson_id: int, questions: list[dict]) -> list[dict]:

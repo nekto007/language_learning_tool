@@ -8,6 +8,7 @@ const SUBMIT_TIMEOUT_MS = 15000;
 let exerciseGeneration = 0;
 let activeDispute = null;
 let checkedAnswer = null;
+let disputeNote = null;
 let pendingGrade = null;
 let queueChanged = false;
 let sessionRevisions = typeof exerciseRevisions === 'undefined' ? {} : exerciseRevisions;
@@ -28,9 +29,11 @@ function clearDispute() {
   exerciseGeneration++;
   if (activeDispute?.controller) activeDispute.controller.abort();
   activeDispute = null;
+  disputeNote?.element.remove();
+  disputeNote = null;
   const btn = document.getElementById('dispute-btn');
   const status = document.getElementById('dispute-status');
-  if (btn) { btn.style.display = 'none'; btn.disabled = false; btn.textContent = 'Мой ответ тоже верный'; }
+  if (btn) { btn.style.display = 'none'; btn.disabled = false; btn.textContent = (window.I18N?.answer_dispute_action || 'Оспорить ответ'); }
   if (status) { status.style.display = 'none'; status.textContent = ''; }
 }
 
@@ -40,14 +43,19 @@ function renderDispute(record) {
   const btn = document.getElementById('dispute-btn');
   const status = document.getElementById('dispute-status');
   if (!btn || !status) return;
-  status.textContent = record.status === 'sent' ? 'Ответ передан на проверку'
-    : record.status === 'pending' ? 'Передаём ответ на проверку…'
-    : record.status === 'unavailable' ? 'Задание или сессия изменились. Обновите страницу для проверки ответа.'
-    : record.status === 'failed' ? 'Не удалось подтвердить отправку. Можно повторить запрос.' : '';
+  status.textContent = record.status === 'sent' ? (window.I18N?.guided_practice_answer_sent_to_check || 'Ответ передан на проверку')
+    : record.status === 'pending' ? (window.I18N?.guided_practice_we_send_the_answer_to_the || 'Передаём ответ на проверку…')
+    : record.status === 'unavailable' ? (window.I18N?.answer_dispute_unavailable || 'Задание или сессия изменились. Обновите страницу для проверки ответа.')
+    : record.status === 'failed' ? (window.I18N?.guided_practice_i_cannot_confirm_the_request_i || 'Не удалось подтвердить отправку. Можно повторить запрос.') : '';
   status.style.display = status.textContent ? 'block' : 'none';
   btn.style.display = ['sent', 'unavailable'].includes(record.status) ? 'none' : 'inline-flex';
   btn.disabled = record.status === 'pending';
-  btn.textContent = record.status === 'failed' ? 'Повторить запрос' : 'Мой ответ тоже верный';
+  if (!disputeNote && !['sent', 'unavailable'].includes(record.status)) {
+    disputeNote = window.LLTAnswerDispute?.field();
+    if (disputeNote) btn.before(disputeNote.element);
+  }
+  if (disputeNote) disputeNote.element.hidden = ['sent', 'unavailable'].includes(record.status);
+  btn.textContent = record.status === 'failed' ? (window.I18N?.guided_practice_repeat_the_request || 'Повторить запрос') : (window.I18N?.answer_dispute_action || 'Оспорить ответ');
 }
 
 const disputeButton = document.getElementById('dispute-btn');
@@ -64,7 +72,7 @@ if (disputeButton) disputeButton.addEventListener('click', async function() {
     const response = await fetch(`/grammar-lab/api/exercise/${record.exerciseId}/dispute`, {
       method: 'POST', credentials: 'same-origin',
       headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken()},
-      body: JSON.stringify({dispute_token: record.token, answer: record.answer}), signal: controller.signal
+      body: JSON.stringify({dispute_token: record.token, answer: record.answer, ...(disputeNote?.value() ? {comment: disputeNote.value()} : {})}), signal: controller.signal
     });
     if (record !== activeDispute || !isCurrentExercise(record.generation, record.exerciseId, record.practiceSession)) return;
     if (response.redirected || [401, 403, 409].includes(response.status)) { record.status = 'unavailable'; return; }

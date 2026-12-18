@@ -12,7 +12,7 @@ import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from bs4 import BeautifulSoup
-from flask import Flask
+from flask import Flask, g
 from flask_jwt_extended import create_access_token
 from flask.testing import FlaskClient
 from sqlalchemy import inspect, text
@@ -190,7 +190,7 @@ def test_expired_and_changed_checks_are_rejected_but_only_accepted_checks_replay
 
 @pytest.mark.parametrize('native_first', [False, True])
 def test_shared_case_shows_actual_channels_and_keeps_first_evidence(
-    receipt: dict[str, Any], native_first: bool,  # noqa: F811
+    receipt: dict[str, Any], native_first: bool, monkeypatch: pytest.MonkeyPatch,  # noqa: F811
 ) -> None:
     app, web_user, lesson = (receipt[k] for k in ('app', 'user', 'lesson'))
     native_user = _user()
@@ -251,6 +251,58 @@ def test_shared_case_shows_actual_channels_and_keeps_first_evidence(
     per_reporter = {row.a.text.split(' · ID ')[0]: row.select_one('.disputes-reporter-channels').text
                     for row in page.select('.disputes-reporters > li')}
     assert per_reporter[web_user.username] == f'{web_label} · {native_label}'
+    from app.curriculum.dispute_delivery import process_one
+    from app.telegram.bot import TelegramSubmission
+    from app.telegram.models import TelegramNotificationLog, TelegramUser
+
+    monkeypatch.setitem(app.config, 'TELEGRAM_BOT_TOKEN', 'mock-only')
+    chat_map = {web_user.id: uuid4().int % (2**52), native_user.id: uuid4().int % (2**52)}
+    for owner, chat in chat_map.items():
+        db.session.add(TelegramUser(user_id=owner, telegram_id=chat, is_active=True))
+    db.session.commit()
+    _approve(app, case.id, 'greetings')
+    web_notice, = _notices(web_user)
+    native_notice, = _notices(native_user)
+    assert 'Ваш ответ: «greetings»' in web_notice.message or 'Ваш ответ: «  greetings  »' in web_notice.message
+    assert 'Ваш ответ: «GREETINGS»' in native_notice.message
+    assert 'GREETINGS' not in web_notice.message
+    assert 'greetings' not in native_notice.message
+    sent = {}
+    def fake_send(chat_id, text, parse_mode, reply_markup):
+        assert chat_id not in sent
+        sent[chat_id] = text
+        return TelegramSubmission('accepted', 'synthetic')
+    monkeypatch.setattr('app.telegram.bot.submit_message', fake_send)
+    for _ in range(2):
+        assert process_one()
+    assert not process_one()
+    assert 'greetings' in sent[chat_map[web_user.id]] and 'GREETINGS' not in sent[chat_map[web_user.id]]
+    assert 'GREETINGS' in sent[chat_map[native_user.id]] and 'greetings' not in sent[chat_map[native_user.id]]
+    for owner in chat_map:
+        row = TelegramNotificationLog.query.filter_by(user_id=owner).one()
+        assert row.send_status == 'accepted' and row.sent_payload['body'] == sent[chat_map[owner]]
+
+
+
+def test_a_second_channel_cannot_rebind_the_original_answer_proof(receipt: dict[str, Any]) -> None:
+    app, pupil, lesson = (receipt[key] for key in ('app', 'user', 'lesson'))
+    native, headers = app.test_client(), _headers(pupil)
+    path = f'/api/native/lessons/{lesson.id}'
+    token = _doc(native, path, headers)['session_token']
+    proof = _payload(_check(native, path, headers, token, '1', 'GREETINGS'), '1', 'GREETINGS')
+    accepted = native.post(path + '/dispute', headers=headers, json=proof)
+    assert accepted.status_code == 200
+    report = AnswerDisputeReport.query.filter_by(dispute_id=accepted.json['dispute_id']).one()
+    initial_nonce = report.course_nonce
+    assert report.course_web_answer is None
+    session_headers = sign_in(receipt['client'], app, pupil)
+    second = receipt['client'].post(receipt['endpoint'] + '/dispute', headers=session_headers, json={
+        'session_token': receipt['doc']['session_token'], 'question_id': '1', 'answer': 'greetings',
+    })
+    assert second.status_code == 200, second.json
+    db.session.refresh(report)
+    assert report.course_nonce == initial_nonce and report.course_web_reported
+    assert report.course_web_answer is None and report.displayed_answer == 'GREETINGS'
 
 
 @pytest.mark.parametrize(('scenario', 'before_send', 'heading'), [
@@ -347,7 +399,7 @@ def test_telegram_dispute_channels_and_private_notification_links(
                 assert notices == []
                 continue
             notice, = notices
-            assert 'принимает твой вариант' in notice['message'] and lesson.title in notice['message']
+            assert 'Пройдите' in notice['message'] and lesson.title in notice['message']
             assert notice['link'] == f'/learn/{lesson.id}/'
             assert author.get(notice['link']).status_code == 200
             assert author.get(detail_path).status_code in (302, 403)
@@ -399,7 +451,7 @@ def test_receipt_migration_preserves_old_web_and_lab_disputes(app: Flask) -> Non
         transaction.rollback()
 
 
-@pytest.mark.parametrize(('submitted', 'expected'), [('greetings', 100), ('GREETINGS', 50), ('welcome', 100)])
+@pytest.mark.parametrize(('submitted', 'expected'), [('greetings', 50), ('GREETINGS', 50), ('welcome', 100)])
 def test_after_submit_only_exact_rejected_value_can_receive_credit(
     receipt: dict[str, Any], submitted: str, expected: int,  # noqa: F811
 ) -> None:
@@ -427,13 +479,15 @@ def test_after_submit_only_exact_rejected_value_can_receive_credit(
     db.session.refresh(attempt)
     assert attempt.id == identity and attempt.score == expected
     report = AnswerDisputeReport.query.filter_by(dispute_id=accepted.json['dispute_id']).one()
-    assert (report.credited_at is not None) is (submitted == 'greetings')
+    assert report.credited_at is None
     notice, = _notices(pupil)
-    assert ('Ответ зачтён' in notice.message) is (submitted == 'greetings')
-    assert _xp_state(pupil) == xp_before
+    assert 'Пройдите' in notice.message
+    expected_xp = xp_before
+    assert _xp_state(pupil) == expected_xp
     assert client.post(path + '/dispute', headers=headers, json=original).json == accepted.json
     assert client.post(path + '/submit', headers=headers, json=body).json['score'] == expected
     assert LessonAttempt.query.filter_by(lesson_id=lesson.id).count() == len(_notices(pupil)) == 1
+    assert _xp_state(pupil) == expected_xp
 
 
 def test_approval_before_submit_leaves_attempt_creation_to_the_normal_route(receipt: dict[str, Any]) -> None:  # noqa: F811
@@ -449,7 +503,7 @@ def test_approval_before_submit_leaves_attempt_creation_to_the_normal_route(rece
     assert not LessonAttempt.query.filter_by(lesson_id=lesson.id).count()
     assert _xp_state(pupil) == xp_before
     notice, = _notices(pupil)
-    assert 'Ответ зачтён' not in notice.message and 'принимает твой вариант' in notice.message
+    assert 'Ответ зачтён' not in notice.message and 'Пройдите' in notice.message
     checked = _check(client, path, headers, token, '1', 'greetings')
     assert checked['feedback']['correct'] and 'dispute_token' not in checked
     submitted = client.post(path + '/submit', headers=headers, json={
@@ -503,3 +557,84 @@ def test_parallel_identical_reports_commit_one_receipt(app: Flask, monkeypatch: 
         db.session.delete(db.session.get(CEFRLevel, level_id))
         db.session.delete(db.session.get(User, user_id))
         db.session.commit()
+
+
+def test_ordinary_submit_and_decision_race_settle_once(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    if db.engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL transactions')
+    # The test owns its account and lesson, not the global daily challenge.
+    monkeypatch.setattr("app.daily_plan.linear.xp.maybe_award_linear_perfect_day", lambda *a, **kw: None)
+    level = CEFRLevel(code='Q8', name='Synthetic decision race')
+    lesson = Lessons(module=Module(level=level, number=1, title='Synthetic dispute module'),
+                     number=1, title='Synthetic dispute race', type='quiz', content={'questions': [
+                         {'type': 'fill_blank', 'question': 'Type welcome.', 'correct_answer': 'welcome'},
+                         {'type': 'fill_blank', 'question': 'Type hello.', 'correct_answer': 'hello'},
+                     ]})
+    db.session.add(lesson)
+    pupil, admin = _user(), _user('moderator')
+    lesson_id, level_id, user_id, admin_id = lesson.id, level.id, pupil.id, admin.id
+    monkeypatch.setattr('app.curriculum.security.check_lesson_access', lambda lesson_id: True)
+    monkeypatch.setattr('app.api.native_lessons._guard_plan', lambda lesson_id: 'curriculum')
+    native_headers = _headers(pupil)
+    path = f'/api/native/lessons/{lesson_id}'
+    token = _doc(app.test_client(), path, native_headers, first=False)['session_token']
+    browser = app.test_client()
+    headers = sign_in(browser, app, pupil)
+    proof = {'session_token': token, 'question_id': '0', 'answer': 'greetings'}
+    registered = browser.post(f'/curriculum/api/lesson/{lesson_id}/practice/dispute', headers=headers, json=proof)
+    assert registered.status_code == 200, registered.json
+    case_id = AnswerDispute.query.filter_by(lesson_id=lesson_id).one().id
+    moderator = app.test_client()
+    sign_in(moderator, app, admin)
+    detail = f'/admin/answer-disputes/{case_id}'
+    page = _page(moderator.get(detail))
+    preview = _page(moderator.post(detail + '/preview', data={
+        'csrf_token': _field(page, 'csrf_token'), 'version': _field(page, 'version'),
+        'action': 'accept', 'answer': '', 'rejection_explanation': 'Допустимый ответ',
+    }))
+    decision = {'csrf_token': _field(preview, 'csrf_token'), 'preview_token': _field(preview, 'preview_token')}
+    body = {'session_token': token, 'answers': {'0': 'greetings', '1': 'hello'}}
+    from datetime import date, timedelta
+    from app.daily_plan.models import DailyChallenge
+
+    # An independent connection owns this row; our cleanup may only remove its
+    # own synthetic account, lesson and the explicitly created sentinel.
+    with db.engine.begin() as conn:
+        sentinel_id = conn.execute(DailyChallenge.__table__.insert().values(
+            challenge_date=date(2100, 1, 1) + timedelta(days=uuid4().int % 30000),
+            bonus_xp=50, category='accuracy_focus',
+        ).returning(DailyChallenge.id)).scalar_one()
+    barrier = Barrier(2)
+
+    def send_attempt():
+        barrier.wait(timeout=8)
+        return app.test_client().post(path + '/submit', headers=native_headers, json=body).status_code
+
+    def send_decision():
+        barrier.wait(timeout=8)
+        return moderator.post(detail + '/decide', data=decision).status_code
+
+    try:
+        db.session.remove()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            submitted, decided = pool.submit(send_attempt), pool.submit(send_decision)
+            assert submitted.result(timeout=20) == 200
+            assert decided.result(timeout=20) == 303
+        attempt, = LessonAttempt.query.filter_by(user_id=user_id, lesson_id=lesson_id).all()
+        assert attempt.score == 50 and attempt.passed
+        report = AnswerDisputeReport.query.filter_by(dispute_id=case_id, user_id=user_id).one()
+        assert report.credited_at is None
+        assert Notification.query.filter_by(user_id=user_id, type='answer_review').count() == 1
+        assert StreakEvent.query.filter_by(user_id=user_id, event_type='xp_linear').count() == 1
+    finally:
+        db.session.rollback()
+        UserStatistics.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+        db.session.delete(db.session.get(CEFRLevel, level_id))
+        db.session.delete(db.session.get(User, user_id))
+        db.session.delete(db.session.get(User, admin_id))
+        db.session.commit()
+        with db.engine.begin() as conn:
+            assert conn.execute(DailyChallenge.__table__.select().where(DailyChallenge.id == sentinel_id)).first() is not None
+            conn.execute(DailyChallenge.__table__.delete().where(DailyChallenge.id == sentinel_id))
+        g.pop('_login_user', None)
+        g.pop('csrf_token', None)

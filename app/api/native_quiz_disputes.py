@@ -101,8 +101,6 @@ def _checked_rejection(lesson_id: int, proof: dict, data: dict) -> tuple[Lessons
 
 
 def register_quiz_dispute(lesson_id: int, user_id: int, data: object) -> int:
-    from app.curriculum.services.progress_service import _invalidate_user_progress_cache
-
     proof, sealed, body = _read_proof(lesson_id, user_id, data)
     receipt_id = _hash(proof)
     if (accepted := _accepted(receipt_id, user_id)) is not None:
@@ -133,14 +131,14 @@ def register_quiz_dispute(lesson_id: int, user_id: int, data: object) -> int:
         progress = LessonProgress.query.filter_by(user_id=user_id, lesson_id=lesson_id).populate_existing().one_or_none()
         if sealed['version'] != _version(progress):
             raise NativeLessonError('dispute_session_closed', 409)
-        owners = attach_native_course_dispute(db.session, case, user_id, NativeCourseDisputeReceipt(
+        from app.api.native_content import display_answer
+
+        attach_native_course_dispute(db.session, case, user_id, NativeCourseDisputeReceipt(
             id=receipt_id, nonce=sealed['nonce'], input_kind=proof['kind'], answer=body['answer'],
-        ))
+        ), displayed_answer=display_answer(question, body['answer']))
         dispute_id = case.id
         db.session.commit()
     except Exception:
         db.session.rollback()
         raise
-    for owner in owners:
-        _invalidate_user_progress_cache(owner)
     return dispute_id

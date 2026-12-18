@@ -186,6 +186,9 @@
               <span class="status">{% if feedback.status == 'correct' and feedback.get('attempts', 1) == 1 %}✓{% elif feedback.status == 'correct' and feedback.get('attempts', 1) > 1 %}🔄{% else %}❌{% endif %}</span>
               <span class="question">{{ question.get('text') or question.get('question') or question.get('prompt', '') }}</span>
               <span class="your-answer">{{ format_answer(feedback.user_answer, question) }}</span>
+              {% if feedback.status != 'correct' and feedback.dispute_token %}
+              <div data-answer-dispute-receipt="{{ feedback.dispute_token|e }}" data-disputed-answer="{{ feedback.user_answer|tojson|forceescape }}" data-dispute-url="{{ url_for('curriculum_lessons.legacy_dispute', lesson_id=lesson.id) }}"></div>
+              {% endif %}
             </div>
             {% endif %}
           {% endfor %}
@@ -584,6 +587,7 @@
   {% endif %}
 </div>
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 window.quizData = {
   // Type and lesson position only: answer keys, aliases and explanations stay
@@ -594,6 +598,7 @@ window.quizData = {
   hasResults: {{ has_results|tojson|safe }}
 };
 
+const legacyDisputeUrl = {{ url_for('curriculum_lessons.legacy_dispute', lesson_id=lesson.id)|tojson }};
 const quizCheckUrl = {{ url_for('curriculum_lessons.check_sentence_completion_item', lesson_id=lesson.id)|tojson }};
 const quizPresentation = {{ legacy_page_token(lesson)|tojson }};
 
@@ -605,12 +610,14 @@ async function checkQuizAnswer(questionIndex, answer) {
     headers: {
       'Content-Type': 'application/json',
       'X-CSRFToken': csrf,
-      'X-Lesson-Presentation': quizPresentation
+      'X-Lesson-Presentation': quizPresentation,
+      'X-LLT-Answer-Dispute': 'v1'
     },
     body: JSON.stringify({index: window.quizData.questions[questionIndex].source_index, answer})
   });
   const data = response.ok ? await response.json() : null;
   if (data?.success !== true || typeof data.correct !== 'boolean') throw new Error('answer_check_failed');
+  if (data.dispute_token) data.disputedAnswer = answer;
   return data;
 }
 
@@ -1175,6 +1182,9 @@ window.QuizApp = {
     const isLastQuestion = questionIndex >= window.quizData.totalQuestions - 1;
     feedbackEl.querySelector('.btn-text').textContent = isLastQuestion ? {{ _("Показать результаты")|tojson }} : {{ _("Следующий вопрос")|tojson }};
 
+    if (!isCorrect && result.dispute_token) {
+      window.LLTAnswerDispute?.attachLegacy(textEl, result.dispute_token, result.disputedAnswer, legacyDisputeUrl);
+    }
     feedbackEl.style.display = 'block';
     {% if plain_quiz %}
     feedbackEl.querySelector('.quiz-next-btn-full').scrollIntoView({block: 'nearest'});
@@ -1423,7 +1433,8 @@ window.QuizApp = {
       method: 'POST',
       body: formData,
       headers: {
-        'X-Requested-With': 'XMLHttpRequest'
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-LLT-Answer-Dispute': 'v1'
       }
     })
     .then(response => {

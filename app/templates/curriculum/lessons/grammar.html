@@ -229,6 +229,9 @@
                         {% endif %}
                       </div>
                     </div>
+                    {% if feedback_item.dispute_token %}
+                    <div data-answer-dispute-receipt="{{ feedback_item.dispute_token|e }}" data-disputed-answer="{{ feedback_item.user_answer|tojson|forceescape }}" data-dispute-url="{{ url_for('curriculum_lessons.legacy_dispute', lesson_id=lesson.id) }}"></div>
+                    {% endif %}
                   {% endif %}
                 {% endif %}
               </div>
@@ -248,6 +251,7 @@
   {% endif %}
 </div>
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 // Перезапуск урока через ?retry=true оставляет лучший результат и completed
 // milestone нетронутыми. Базовый шаблон вызывает retryLesson()
@@ -337,7 +341,8 @@ function submitResults() {
     method: 'POST',
     body: formData,
     headers: {
-      'X-Requested-With': 'XMLHttpRequest'
+      'X-Requested-With': 'XMLHttpRequest',
+      'X-LLT-Answer-Dispute': 'v1'
     }
   })
   .then(response => {
@@ -415,6 +420,9 @@ function submitResults() {
           exerciseEl.classList.add('incorrect');
         }
 
+        if (exerciseData.status !== 'correct' && exerciseData.dispute_token) {
+          window.LLTAnswerDispute?.attachLegacy(feedbackEl, exerciseData.dispute_token, exerciseData.user_answer, {{ url_for('curriculum_lessons.legacy_dispute', lesson_id=lesson.id)|tojson }});
+        }
         feedbackEl.style.display = 'block';
         exerciseEl.classList.remove('empty');
       });

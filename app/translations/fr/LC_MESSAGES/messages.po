@@ -13254,3 +13254,18 @@ msgstr "Cette page est disponible en français"
 #: app/utils/locale_urls.py
 msgid "Скрыть подсказку о языке"
 msgstr "Masquer la suggestion de langue"
+
+msgid "Оспорить ответ"
+msgstr "Contester la réponse"
+
+msgid "Комментарий к ответу (необязательно)"
+msgstr "Commentaire sur votre réponse (facultatif)"
+
+msgid "Задание или сессия изменились. Обновите страницу для проверки ответа."
+msgstr "L’exercice ou la session a changé. Actualisez la page pour vérifier votre réponse."
+
+msgid "Обращение принято. Результат попытки сохранён."
+msgstr "Contestation acceptée. Le résultat de votre tentative est conservé."
+
+msgid "Этот ответ уже засчитывается — задание исправлено"
+msgstr "Cette réponse est déjà acceptée : l’exercice a été corrigé"

@@ -74,6 +74,18 @@ class FinalExamReceipt(db.Model):
     attempt = relationship('LessonAttempt')
 
 
+class FinalExamDisputeRetry(db.Model):
+    """One additional attempt per learner and final exam, granted by moderation."""
+
+    __tablename__ = 'final_exam_dispute_retries'
+
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='CASCADE'), primary_key=True)
+    granted_at = Column(DateTime(timezone=True), nullable=False)
+    consumed_at = Column(DateTime(timezone=True))
+    attempt_id = Column(Integer, ForeignKey('lesson_attempts.id', ondelete='SET NULL'), unique=True)
+
+
 class CEFRLevel(db.Model):
     """Model representing a CEFR language proficiency level (A1, A2, B1, B2, C1)"""
     __tablename__ = 'cefr_levels'

@@ -418,11 +418,15 @@
           }
           if (row.explanation) card.append(node('p', row.explanation, 'exam-preserve'));
           if (row.dispute_status) card.append(node('p', ({
-            pending: (window.I18N?.final_exam_the_answer_is_sent_to_consideration || "Ответ передан на рассмотрение."), accepted: (window.I18N?.final_exam_the_original_answer_is_recorded || "Исходный ответ зачтён."),
+            pending: (window.I18N?.final_exam_the_answer_is_sent_to_consideration || "Ответ передан на рассмотрение."), accepted: (window.I18N?.answer_dispute_accepted || "Обращение принято. Результат попытки сохранён."),
             rejected: (window.I18N?.final_exam_after_examination_the_initial_answer_was || "После рассмотрения исходный ответ не зачтён."),
             stale: (window.I18N?.final_exam_the_task_has_changed_we_need || "Задание изменилось. Нужна проверка материала."),
           })[row.dispute_status], 'exam-muted'));
-          if (row.dispute_available) card.append(buttonLink((window.I18N?.guided_practice_check_my_option || "Проверить мой вариант"), () => onDispute(row.id)));
+          if (row.dispute_available) {
+            const note = window.LLTAnswerDispute?.field();
+            if (note) card.append(note.element);
+            card.append(buttonLink((window.I18N?.answer_dispute_action || 'Оспорить ответ'), () => onDispute(row.id, note?.value())));
+          }
           list.append(card);
         }
       };

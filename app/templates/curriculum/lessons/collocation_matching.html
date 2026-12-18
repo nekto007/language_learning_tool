@@ -112,6 +112,7 @@
   {% endwith %}
 </section>
 
+<script src="{{ url_for('static', filename='js/answer-dispute.js', v='20261221b') }}"></script>
 <script nonce="{{ csp_nonce }}">
 const lessonId = {{ lesson.id }};
 const lessonPresentation = {{ legacy_page_token(lesson)|tojson }};
@@ -208,7 +209,7 @@ async function _serverCheckPair(phraseIdx, translationText) {
   try {
     const r = await fetch('/curriculum/api/lesson/' + lessonId + '/check-item', {
       method: 'POST',
-      headers: {'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      headers: {'X-LLT-Answer-Dispute': 'v1', 'X-Lesson-Presentation': lessonPresentation, 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ index: phraseIdx, answer: translationText }),
     });
     return r.ok ? await r.json() : null;
@@ -319,6 +320,7 @@ async function tryPair() {
     handleCorrect(pi, ti);
   } else {
     handleWrong(pi, ti);
+    if (res.dispute_token) window.LLTAnswerDispute?.attachLegacy(document.getElementById('phrase-row-' + pi), res.dispute_token, trans.translation, '/curriculum/api/lesson/' + lessonId + '/legacy-dispute');
   }
 }
 

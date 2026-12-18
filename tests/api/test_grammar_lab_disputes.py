@@ -203,7 +203,7 @@ def test_content_override_changes_receipt_revision_and_evidence(native_app: Flas
     assert saved.evidence["answer"] == "is"
 
 
-def test_verified_report_after_the_same_edit_credits_once(native_app: Flask) -> None:  # noqa: F811
+def test_verified_report_after_the_same_edit_notifies_without_regrading(native_app: Flask) -> None:  # noqa: F811
     from app.grammar_lab.answer_review import apply_lab_patch, lab_revision
     from app.grammar_lab.dispute_receipts import issue_rejection_receipt
     from app.notifications.models import Notification
@@ -217,7 +217,8 @@ def test_verified_report_after_the_same_edit_credits_once(native_app: Flask) -> 
     assert dispute(client, headers, item, token, answer).status_code == 200
     second, _ = learner(native_app)
     second_client, second_headers = browser(native_app, second)
-    second_token = submit(second_client, second_headers, item, answer)["dispute_token"]
+    second_answer = "WALKING."
+    second_token = submit(second_client, second_headers, item, second_answer)["dispute_token"]
     case = AnswerDispute.query.filter_by(grammar_exercise_id=item.id).one()
     patch = {"alternatives": [answer]}
     apply_lab_patch(item, patch)
@@ -225,17 +226,23 @@ def test_verified_report_after_the_same_edit_credits_once(native_app: Flask) -> 
     case.review = {"patch": patch, "updated_revision": lab_revision(item)}
     db.session.commit()
 
-    unbound = issue_rejection_receipt(second.id, item.id, old_revision, answer)
-    assert dispute(second_client, second_headers, item, unbound, answer).status_code == 409
+    unbound = issue_rejection_receipt(second.id, item.id, old_revision, second_answer)
+    assert dispute(second_client, second_headers, item, unbound, second_answer).status_code == 409
     assert dispute(second_client, second_headers, item, second_token, "Running.").status_code == 400
     assert not AnswerDisputeReport.query.filter_by(dispute_id=case.id, user_id=second.id).count()
     for _ in range(2):
-        assert dispute(second_client, second_headers, item, second_token, answer).json == {"success": True}
+        assert dispute(second_client, second_headers, item, second_token, second_answer).json == {"success": True}
     report = AnswerDisputeReport.query.filter_by(dispute_id=case.id, user_id=second.id).one()
     attempt = GrammarAttempt.query.filter_by(id=report.grammar_attempt_id).one()
-    assert attempt.user_id == second.id and attempt.is_correct
-    assert Notification.query.filter_by(user_id=second.id, type="answer_review").count() == 1
+    assert attempt.user_id == second.id and not attempt.is_correct
+    from app.grammar_lab.models import UserGrammarExercise
+
+    card = UserGrammarExercise.query.filter_by(user_id=second.id, exercise_id=item.id).one()
+    assert (card.correct_count, card.incorrect_count) == (0, 1)
+    assert report.displayed_answer == second_answer
+    notice = Notification.query.filter_by(user_id=second.id, type="answer_review").one()
+    assert second_answer in notice.message and answer not in notice.message
     assert AnswerDispute.query.filter_by(grammar_exercise_id=item.id).count() == 1
     item.content = {**item.content, "instruction": "Edited by a teacher"}
     db.session.commit()
-    assert dispute(second_client, second_headers, item, second_token, answer).status_code == 409
+    assert dispute(second_client, second_headers, item, second_token, second_answer).status_code == 409
