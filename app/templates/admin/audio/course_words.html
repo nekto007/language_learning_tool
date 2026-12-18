@@ -95,7 +95,7 @@
                 <tr>
                     <td>
                         {{ row.english }}
-                        {% if row.kind == 'phrase' %}<span class="badge bg-info text-dark">фраза карточки</span>{% endif %}
+                        {% if row.kind == 'phrase' %}<span class="badge bg-info text-dark">фраза карточки</span>{% elif row.kind == 'missing_file' %}<span class="badge bg-danger">нет файла записи</span>{% endif %}
                     </td>
                     <td>{{ row.russian }}</td>
                     <td class="small text-muted">

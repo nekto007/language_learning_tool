@@ -27,7 +27,7 @@ from collections.abc import Iterable
 
 from sqlalchemy import or_
 
-from app.curriculum.models import CEFRLevel, Lessons, Module
+from app.curriculum.models import CEFRLevel, CourseAudioAsset, Lessons, Module
 from app.utils.db import db
 from app.utils.db_utils import chunk_ids
 from app.words.models import CollectionWordLink, CollectionWords
@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 KIND_WORD = 'word'
 KIND_PHRASE = 'phrase'
+KIND_MISSING_FILE = 'missing_file'  # the card declares a recording but the file is not there
 _AUDIO_KEYS = ('audio_url', 'audio_file', 'audio')
 
 
@@ -75,8 +76,47 @@ def _positive_int(value: Any) -> int | None:
     return number if number > 0 else None
 
 
-def _has_own_audio(card: dict) -> bool:
-    return any(card.get(key) for key in _AUDIO_KEYS)
+AUDIO_OK, AUDIO_MISSING, AUDIO_NONE = 'ok', 'missing', 'none'
+
+
+def _card_audio_state(card: dict, assets: dict[str, CourseAudioAsset]) -> str:
+    """Whether a card carries a recording the learner page can actually play.
+
+    The learner plays ``audio_url``; a declared ``audio_file`` only becomes one
+    when the module has an uploaded asset of that name, so a declaration with no
+    file behind it counts as missing, not as a recording.
+    """
+    from app.admin.services.curriculum_audio import course_audio_file_exists
+    from app.utils.audio import parse_audio_filename
+
+    declared = False
+    url = card.get('audio_url')
+    if isinstance(url, str) and url.strip():
+        if url.startswith(('http://', 'https://')) or course_audio_file_exists(url):
+            return AUDIO_OK
+        declared = True
+    name = card.get('audio_file')
+    if isinstance(name, str) and name.strip():
+        asset = assets.get(name.strip())
+        if asset and course_audio_file_exists(asset.url, size=asset.size_bytes):
+            return AUDIO_OK
+        declared = True
+    legacy = card.get('audio')
+    if isinstance(legacy, str) and legacy.strip():
+        if course_audio_file_exists(parse_audio_filename(legacy) or legacy):
+            return AUDIO_OK
+        declared = True
+    return AUDIO_MISSING if declared else AUDIO_NONE
+
+
+def _module_assets(module_id: int, cache: dict[int, dict[str, CourseAudioAsset]]) -> dict[str, CourseAudioAsset]:
+    if module_id not in cache:
+        cache[module_id] = {
+            asset.file_name: asset
+            for asset in CourseAudioAsset.query.filter_by(module_id=module_id).filter(
+                CourseAudioAsset.file_name.isnot(None))
+        }
+    return cache[module_id]
 
 
 def _card_english(card: dict) -> str:
@@ -141,18 +181,21 @@ def collect_course_words_without_audio(
         if ref not in entry.lessons:
             entry.lessons.append(ref)
 
+    asset_cache: dict[int, dict[str, CourseAudioAsset]] = {}
     for lesson, module, level in rows:
+        assets = _module_assets(module.id, asset_cache)
         for word, card in _roster_entries(lesson):
             explicit_id = _card_word_id(card) is not None
-            own_audio = _has_own_audio(card)  # an own recording always wins over the live_audio marker
+            audio = _card_audio_state(card, assets)  # a playable own recording beats the live_audio marker
             english = _card_english(card)
             if word is not None:
-                if (word.get_download or 0) or (own_audio and not explicit_id):
+                if (word.get_download or 0) or (audio == AUDIO_OK and not explicit_id):
                     continue
                 add(lesson, module, level, KIND_WORD, word.english_word,
                     word.russian_word or _card_russian(card), word.id)
-            elif english and not explicit_id and not own_audio:
-                add(lesson, module, level, KIND_PHRASE, english, _card_russian(card), None)
+            elif english and not explicit_id and audio != AUDIO_OK:
+                add(lesson, module, level, KIND_MISSING_FILE if audio == AUDIO_MISSING else KIND_PHRASE,
+                    english, _card_russian(card), None)
 
     result = list(entries.values())
     if search:
@@ -173,7 +216,7 @@ def level_counts(entries: Iterable[CourseWordEntry]) -> list[dict[str, Any]]:
             'code': entry.level_code, 'order': entry.level_order, 'keys': set(), 'phrases': set(),
         })
         bucket['keys'].add(entry.word_key)
-        if entry.kind == KIND_PHRASE:
+        if entry.kind != KIND_WORD:
             bucket['phrases'].add(entry.word_key)
     return [
         {'code': b['code'], 'total': len(b['keys']), 'phrases': len(b['phrases'])}

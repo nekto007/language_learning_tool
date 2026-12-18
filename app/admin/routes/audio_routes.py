@@ -418,7 +418,8 @@ def export_course_words_without_audio():
             csv.writer(buf).writerow([_sanitize_csv_cell(v) for v in (
                 entry.level_code, entry.module_number, entry.module_title,
                 'published' if entry.published else 'draft', entry.english, entry.russian,
-                'card phrase' if entry.kind == svc.KIND_PHRASE else 'word', entry.lessons_label,
+                {svc.KIND_PHRASE: 'card phrase', svc.KIND_MISSING_FILE: 'recording file missing'}.get(entry.kind, 'word'),
+                entry.lessons_label,
             )])
             yield buf.getvalue()
 
