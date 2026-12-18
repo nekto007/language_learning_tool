@@ -44,7 +44,7 @@ _SHARED = frozenset("""
     correct_sentence incorrect_sentence
     follow_up gap_text helper_reply hint_words left model_response placeholder possible_questions
     possible_response possible_responses phrasing questions receptive_units sample
-    sample_after_attempt script_after_answer sentence spoken_response target_phrases tokens
+    sample_after_attempt script_after_answer sentence spoken_response target_phrases tokens exclude_variants
     target_words transcript variants vocabulary_highlight voices witness_response word words
     written_response wrong prompt_after
 """.split())
@@ -64,7 +64,7 @@ _INTERNAL = frozenset("""
     prompt_role recall recall_id recall_task recognition_return recording_note recording_ref
     recording_script recording_text recording_title reencounter ref refs retrieval return reuse reveal
     revisit review_mode review_tasks scoring script_ref seen_again skill_tag source_id source_module
-    status tag tags task_id role delivery transliteration_mode type writing_mode lesson_type
+    status tag tags task_id role delivery transliteration_mode type writing_mode lesson_type same_sentence
 """.split())
 # These roles have both English stimuli and native-language text in the corpus.
 # Cyrillic in embedded instructions or sound/letter comparisons needs editorial review.

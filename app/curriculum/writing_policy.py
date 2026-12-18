@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,11 +56,56 @@ def _strings(value: object) -> tuple[str, ...]:
     return tuple(s for s in value if isinstance(s, str) and s.strip()) if isinstance(value, (list, tuple)) else ()
 
 
-def _phrase(variant: str) -> str:
+# An hour a time variant may end with. Digits are any number.
+_HOUR_WORDS = frozenset({
+    'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+})
+# Minutes after an hour: ``8:30``/``8.45`` (``:00`` is the hour itself), ``eight thirty``, ``eight o five``.
+_MINUTES_AFTER = (r"(?![:.](?!00(?![0-9]))[0-9]"
+                  r"| (?:five|ten|fifteen|twenty|thirty|forty|fifty)(?![a-z0-9'])"
+                  r"| oh? (?:one|two|three|four|five|six|seven|eight|nine)(?![a-z0-9']))")
+# Inside one sentence a comma, semicolon or colon between words reads as a
+# space. A separator inside a number (8:30, 1,000) stays as written.
+_CLAUSE_MARK = re.compile(r" ?(?:(?<![0-9])[,;:]|[,;:](?![0-9])) ?")
+# A sentence ends at . ! ? before a space or the end, except after a short
+# abbreviation (Mr., Ms., a.m.), which would otherwise cut a sentence in two.
+_SENTENCE_END = re.compile(
+    r"(?<!\bmr)(?<!\bmrs)(?<!\bms)(?<!\bdr)(?<!\bst)(?<!\ba\.m)(?<!\bp\.m)(?<!\be\.g)(?<!\bi\.e)"
+    r"[.!?]+(?= |$)"
+)
+
+
+def _phrase_words(variant: str) -> str:
+    """The comparable word sequence of an authored variant, or '' when it is not one.
+
+    A hyphen between two letters or digits is a space here, so
+    ``eight-hour shift`` is the variant ``eight hour shift``.
+    """
     normalized = re.sub(r"\bcan not\b", 'cannot', _normalized(variant))
-    if not re.fullmatch(r"[a-z0-9]+(?:[' ][a-z0-9]+)*", normalized):
+    normalized = re.sub(r'(?<=[a-z0-9])-(?=[a-z0-9])', ' ', normalized)
+    return normalized if re.fullmatch(r"[a-z0-9]+(?:[' ][a-z0-9]+)*", normalized) else ''
+
+
+def _phrase(variant: str) -> str:
+    words = _phrase_words(variant)
+    if not words:
         return ''
-    return r"(?:^|[^a-z0-9'])" + _literal(normalized) + r"(?![a-z0-9']|-[a-z0-9])"
+    # A space of the variant also matches a hyphen of the text (eight-hour).
+    body = '(?: |-)'.join(map(_literal, words.split(' ')))
+    last = words.rsplit(' ', 1)[-1]
+    # A variant that ends with an hour does not match the same hour with minutes.
+    minutes = _MINUTES_AFTER if last.isdigit() or last in _HOUR_WORDS else ''
+    return r"(?:^|[^a-z0-9'])" + body + r"(?![a-z0-9']|-[a-z0-9])" + minutes
+
+
+def _phrase_text(text: str) -> str:
+    """The learner text as the construction patterns read it."""
+    normal = re.sub(r"\bcan not\b", 'cannot', _normalized(text))
+    return ' '.join(_CLAUSE_MARK.sub(' ', normal).split())
+
+
+def _sentences(phrase_text: str) -> list[str]:
+    return [part.strip() for part in _SENTENCE_END.split(phrase_text) if part.strip()]
 
 
 def _template_patterns(template: object) -> tuple[str, ...]:
@@ -95,19 +141,93 @@ def _template_patterns(template: object) -> tuple[str, ...]:
     return tuple(sorted(patterns))
 
 
-def _construction_groups(content: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+def construction_problems(content: dict[str, Any]) -> tuple[tuple[dict[str, Any], ...], list[str]]:
+    """Read ``required_constructions`` into groups, or say what is wrong with them.
+
+    A group has a ``label`` and accepted ``variants``. Two optional fields:
+
+    * ``exclude_variants`` — phrasings that cancel a variant found in the same
+      sentence (``do not press`` next to ``press the button twice``). Written
+      under the same rules as ``variants``.
+    * ``same_sentence`` — a tag; groups with the same tag count only when all
+      of them are found in one sentence (``wish + person + would`` together
+      with ``person + would + verb``).
+    """
     rows = content.get('required_constructions')
     if content.get('writing_mode') != _MODE or not isinstance(rows, list) or not rows:
-        return ()
+        return (), []
     groups = []
-    for row in rows:
+    problems = []
+    for index, row in enumerate(rows):
+        where = f'required_constructions[{index}]'
         if not isinstance(row, dict) or not isinstance(label := row.get('label'), str) or not label.strip():
-            return ()
+            problems.append(f'{where}: нужна непустая подпись label')
+            continue
         variants = _strings(row.get('variants'))
-        if not variants or not all(patterns := tuple(map(_phrase, variants))):
-            return ()
-        groups.append({'label': label, 'variants': variants, 'patterns': patterns})
-    return tuple(groups)
+        patterns = tuple(map(_phrase, variants))
+        if not variants:
+            problems.append(f'{where}: нужен хотя бы один вариант в variants')
+        for variant, pattern in zip(variants, patterns, strict=True):
+            if not pattern:
+                problems.append(f'{where}: вариант {variant!r} — не последовательность английских слов')
+        excludes = row.get('exclude_variants')
+        exclude_variants: tuple[str, ...] = ()
+        if excludes is not None:
+            if not isinstance(excludes, list) or not excludes or not all(isinstance(x, str) for x in excludes):
+                problems.append(f'{where}: exclude_variants должен быть непустым списком строк')
+            else:
+                exclude_variants = tuple(excludes)
+        exclude_patterns = tuple(map(_phrase, exclude_variants))
+        for excluded, pattern in zip(exclude_variants, exclude_patterns, strict=True):
+            if not pattern:
+                problems.append(f'{where}: исключение {excluded!r} — не последовательность английских слов')
+                continue
+            # An exclusion found inside an accepted variant would reject every text with that variant.
+            for variant in variants:
+                if (words := _phrase_words(variant)) and re.search(pattern, words):
+                    problems.append(f'{where}: исключение {excluded!r} входит в допустимый вариант {variant!r}')
+        link = row.get('same_sentence')
+        if link is not None and (not isinstance(link, str) or not link.strip()):
+            problems.append(f'{where}: same_sentence должен быть непустой строкой-меткой')
+            link = None
+        groups.append({'label': label, 'variants': variants, 'patterns': patterns,
+                       'exclude_variants': exclude_variants, 'exclude_patterns': exclude_patterns,
+                       'same_sentence': link.strip() if isinstance(link, str) else None})
+    links = Counter(group['same_sentence'] for group in groups if group['same_sentence'])
+    problems.extend(f'same_sentence {tag!r}: метка должна связывать хотя бы две группы'
+                    for tag, count in links.items() if count < 2)
+    return (() if problems else tuple(groups)), problems
+
+
+def _construction_groups(content: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+    return construction_problems(content)[0]
+
+
+def _found(patterns: tuple[str, ...], text: str) -> bool:
+    return any(re.search(pattern, text) for pattern in patterns)
+
+
+def _group_in_sentence(group: dict[str, Any], sentence: str) -> bool:
+    return _found(group['patterns'], sentence) and not _found(group['exclude_patterns'], sentence)
+
+
+def _constructions_satisfied(groups: tuple[dict[str, Any], ...], phrase_text: str) -> list[bool]:
+    sentences: list[str] | None = None
+    satisfied = []
+    for group in groups:
+        if not group['exclude_patterns'] and not group['same_sentence']:
+            # No sentence scope: the whole text, exactly as before either field existed.
+            satisfied.append(_found(group['patterns'], phrase_text))
+            continue
+        if sentences is None:
+            sentences = _sentences(phrase_text)
+        if group['same_sentence']:
+            linked = [other for other in groups if other['same_sentence'] == group['same_sentence']]
+            satisfied.append(any(all(_group_in_sentence(other, sentence) for other in linked)
+                                 for sentence in sentences))
+        else:
+            satisfied.append(any(_group_in_sentence(group, sentence) for sentence in sentences))
+    return satisfied
 
 
 def writing_counts(text: str) -> tuple[int, int]:
@@ -153,18 +273,15 @@ class WritingPolicy:
         phrase lists.
         """
         text = value[:MAX_WRITING_LENGTH].strip() if isinstance(value, str) else ''
-        phrase_text = re.sub(r"\bcan not\b", 'cannot', _normalized(text))
-        return [
-            {'label': group['label'],
-             'satisfied': any(re.search(pattern, phrase_text) for pattern in group['patterns'])}
-            for group in self.constructions
-        ]
+        satisfied = _constructions_satisfied(self.constructions, _phrase_text(text))
+        return [{'label': group['label'], 'satisfied': found}
+                for group, found in zip(self.constructions, satisfied, strict=True)]
 
     def evaluate(self, value: object, checked_items: object) -> dict[str, Any]:
         text = value[:MAX_WRITING_LENGTH].strip() if isinstance(value, str) else ''
         words, sentences = writing_counts(text)
         normal = _normalized(text)
-        phrase_text = re.sub(r"\bcan not\b", 'cannot', normal)
+        phrase_text = _phrase_text(text)
         unfinished = any(re.search(pattern, normal) for pattern in self.template_patterns)
         missing = [group['label'] for group in self.construction_status(text) if not group['satisfied']]
         matched = [target for target in self.targets
