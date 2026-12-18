@@ -62,9 +62,26 @@ _HOUR_WORDS = frozenset({
     'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
 })
 # Minutes after an hour: ``8:30``/``8.45`` (``:00`` is the hour itself), ``eight thirty``, ``eight o five``.
+# A number word after the hour is a quantity, not minutes, when a counted noun
+# follows it directly: «at eight five days a week», «at nine twenty people
+# arrived». Structurally that is a plural (a word ending in -s that is not one
+# of the common function words or adverbs ending in -s), one of the irregular
+# plurals below, or ``per`` / ``a``/``an`` + a period.
+_S_ENDING_NOT_PLURAL = (
+    'is', 'was', 'has', 'as', 'his', 'hers', 'its', 'this', 'thus', 'us', 'yes', 'plus', 'less', 'unless',
+    'always', 'sometimes', 'perhaps', 'besides', 'towards', 'afterwards', 'whereas', 'across', 'nevertheless',
+    'regardless', 'nowadays', 'anyways',
+)
+_COUNTED = (r" (?:(?!(?:" + '|'.join(_S_ENDING_NOT_PLURAL) + r")(?![a-z0-9']))[a-z]+s"
+            r"|people|children|men|women|per|(?:a|an) (?:day|week|month|year|fortnight))(?![a-z0-9'])")
+_UNITS = r"(?:one|two|three|four|five|six|seven|eight|nine)"
 _MINUTES_AFTER = (r"(?![:.](?!00(?![0-9]))[0-9]"
-                  r"| (?:five|ten|fifteen|twenty|thirty|forty|fifty)(?![a-z0-9'])"
-                  r"| oh? (?:one|two|three|four|five|six|seven|eight|nine)(?![a-z0-9']))")
+                  r"| (?:five|ten|fifteen)(?![a-z0-9'])(?!" + _COUNTED + r")"
+                  # twenty / twenty five / twenty-five: the whole number is checked for a counted noun after it.
+                  r"| (?:twenty|thirty|forty|fifty)[ -]" + _UNITS + r"(?![a-z0-9'])(?!" + _COUNTED + r")"
+                  r"| (?:twenty|thirty|forty|fifty)(?![ -]" + _UNITS + r"(?![a-z0-9']))(?![a-z0-9'])(?!"
+                  + _COUNTED + r")"
+                  r"| oh? " + _UNITS + r"(?![a-z0-9']))")
 # Inside one sentence a comma, semicolon or colon between words does not
 # break a variant. It is folded into one marker rather than a space, so the
 # guards that need words to be adjacent (minutes after an hour) still see the
