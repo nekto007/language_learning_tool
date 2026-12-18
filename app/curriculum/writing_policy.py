@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
+from bisect import bisect_right
 from functools import lru_cache
 from typing import Any
 
@@ -23,6 +24,16 @@ _ENGLISH_CHECKLIST = (
     'I checked the verb tenses',
 )
 MAX_WRITING_LENGTH = 20_000
+# Bounds on authored construction groups, well above the largest real lesson
+# (B2: 7 groups, 1 122 variants in one group, 2 027 in a lesson, 99 characters
+# in a variant). They keep validation and the compiled patterns small.
+MAX_CONSTRUCTION_GROUPS = 30
+MAX_VARIANTS_PER_GROUP = 2_000
+MAX_VARIANTS_PER_LESSON = 4_000
+MAX_EXCLUSIONS_PER_GROUP = 100
+MAX_EXCLUSIONS_PER_LESSON = 300
+MAX_VARIANT_LENGTH = 150
+MAX_REPORTED_PROBLEMS = 20
 _MODE = 'constructions'
 _BLANK = re.compile(r'_{3,}|\[[^\[\]\n]+\]|\.{3}|…')
 _JS_REGEX_SPECIAL = re.compile(r'([.*+?^${}()|\[\]\\])')
@@ -61,6 +72,10 @@ def _strings(value: object) -> tuple[str, ...]:
 _HOUR_WORDS = frozenset({
     'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
 })
+# A variant states a clock time when its final number follows one of these.
+_TIME_PREPOSITIONS = frozenset({
+    'at', 'by', 'until', 'till', 'til', 'from', 'before', 'after', 'around', 'about', 'since', 'past',
+})
 # Minutes after an hour: ``8:30``/``8.45`` (``:00`` is the hour itself), ``eight thirty``, ``eight o five``.
 # A number word after the hour is a quantity, not minutes, when a counted noun
 # follows it directly: «at eight five days a week», «at nine twenty people
@@ -93,9 +108,11 @@ _PAUSE = '\x1f'
 _WORD_GAP = '(?: |-|\x1f+)'
 # A sentence ends at . ! ? before a space or the end, except after a short
 # abbreviation (Mr., Ms., a.m.), which would otherwise cut a sentence in two.
+# Closing quotes and brackets may stand between the mark and the space:
+# «She said, "I wish they would help." They…» is two sentences.
 _SENTENCE_END = re.compile(
     r"(?<!\bmr)(?<!\bmrs)(?<!\bms)(?<!\bdr)(?<!\bst)(?<!\ba\.m)(?<!\bp\.m)(?<!\be\.g)(?<!\bi\.e)"
-    r"[.!?]+(?= |$)"
+    r"[.!?]+[\"”'»)\]]*(?= |$)"
 )
 
 
@@ -116,10 +133,47 @@ def _phrase(variant: str) -> str:
         return ''
     # A space of the variant also matches a hyphen (eight-hour) or a clause pause of the text.
     body = _WORD_GAP.join(map(_literal, words.split(' ')))
-    last = words.rsplit(' ', 1)[-1]
-    # A variant that ends with an hour does not match the same hour with minutes.
-    minutes = _MINUTES_AFTER if last.isdigit() or last in _HOUR_WORDS else ''
-    return r"(?:^|[^a-z0-9'])" + body + r"(?![a-z0-9']|-[a-z0-9])" + minutes
+    return _LEFT_EDGE + body + _right_edge(words.split(' '))
+
+
+_LEFT_EDGE = r"(?:^|[^a-z0-9'])"
+
+
+def _right_edge(words: list[str]) -> str:
+    *head, last = words
+    # A clock time (at eight, until 8) does not match the same hour with minutes.
+    # Other numbers (I have one, there are two) are counts and get no guard.
+    clock = (last.isdigit() or last in _HOUR_WORDS) and bool(head) and head[-1] in _TIME_PREPOSITIONS
+    return r"(?![a-z0-9']|-[a-z0-9])" + (_MINUTES_AFTER if clock else '')
+
+
+@lru_cache(maxsize=1024)
+def _variants_matcher(variants: tuple[str, ...]) -> re.Pattern[str] | None:
+    """One pattern that finds any of the variants, equivalent to searching each ``_phrase``.
+
+    The variants are merged into a word trie, so variants sharing their first
+    words are tried once per text position rather than once per variant: a
+    plain alternation of a B2 group's hundreds of variants costs text length ×
+    variant count on every check.
+    """
+    trie: dict[str, Any] = {}
+    for variant in variants:
+        if not (words := _phrase_words(variant).split(' ')) or not words[0]:
+            continue
+        node = trie
+        for word in words:
+            node = node.setdefault(word, {})
+        node.setdefault('', set()).add(_right_edge(words))
+
+    def build_child(word: str, child: dict[str, Any]) -> str:
+        ends = sorted(child.get('', ()))
+        more = [_WORD_GAP + build_words(child)] if set(child) - {''} else []
+        return _literal(word) + '(?:' + '|'.join([*ends, *more]) + ')'
+
+    def build_words(node: dict[str, Any]) -> str:
+        return '(?:' + '|'.join(build_child(word, child) for word, child in sorted(node.items()) if word) + ')'
+
+    return re.compile(_LEFT_EDGE + build_words(trie)) if trie else None
 
 
 def _phrase_text(text: str) -> str:
@@ -181,36 +235,54 @@ def construction_problems(content: dict[str, Any]) -> tuple[tuple[dict[str, Any]
     rows = content.get('required_constructions')
     if content.get('writing_mode') != _MODE or not isinstance(rows, list) or not rows:
         return (), []
+    if len(rows) > MAX_CONSTRUCTION_GROUPS:
+        return (), [f'required_constructions: не больше {MAX_CONSTRUCTION_GROUPS} групп (сейчас {len(rows)})']
     groups = []
     problems = []
+    total_variants = total_exclusions = 0
     for index, row in enumerate(rows):
         where = f'required_constructions[{index}]'
         if not isinstance(row, dict) or not isinstance(label := row.get('label'), str) or not label.strip():
             problems.append(f'{where}: нужна непустая подпись label')
             continue
-        variants = _strings(row.get('variants'))
-        patterns = tuple(map(_phrase, variants))
-        if not variants:
-            problems.append(f'{where}: нужен хотя бы один вариант в variants')
-        for variant, pattern in zip(variants, patterns, strict=True):
-            if not pattern:
-                problems.append(f'{where}: вариант {variant!r} — не последовательность английских слов')
+        variants = _unique(_strings(row.get('variants')))
         excludes = row.get('exclude_variants')
         exclude_variants: tuple[str, ...] = ()
         if excludes is not None:
             if not isinstance(excludes, list) or not excludes or not all(isinstance(x, str) for x in excludes):
                 problems.append(f'{where}: exclude_variants должен быть непустым списком строк')
             else:
-                exclude_variants = tuple(excludes)
+                exclude_variants = _unique(tuple(excludes))
+        total_variants += len(variants)
+        total_exclusions += len(exclude_variants)
+        # Bounds come before any per-variant work, so an oversized upload is refused in linear time.
+        if total_variants > MAX_VARIANTS_PER_LESSON or total_exclusions > MAX_EXCLUSIONS_PER_LESSON:
+            problems.append(f'required_constructions: не больше {MAX_VARIANTS_PER_LESSON} вариантов и '
+                            f'{MAX_EXCLUSIONS_PER_LESSON} исключений на урок')
+            break
+        if len(variants) > MAX_VARIANTS_PER_GROUP:
+            problems.append(f'{where}: не больше {MAX_VARIANTS_PER_GROUP} вариантов (сейчас {len(variants)})')
+            continue
+        if len(exclude_variants) > MAX_EXCLUSIONS_PER_GROUP:
+            problems.append(f'{where}: не больше {MAX_EXCLUSIONS_PER_GROUP} исключений '
+                            f'(сейчас {len(exclude_variants)})')
+            continue
+        if too_long := next((text for text in (*variants, *exclude_variants)
+                             if len(text) > MAX_VARIANT_LENGTH), None):
+            problems.append(f'{where}: вариант длиннее {MAX_VARIANT_LENGTH} символов: {too_long[:40]!r}…')
+            continue
+        patterns = tuple(map(_phrase, variants))
+        if not variants:
+            problems.append(f'{where}: нужен хотя бы один вариант в variants')
+        problems.extend(f'{where}: вариант {variant!r} — не последовательность английских слов'
+                        for variant, pattern in zip(variants, patterns, strict=True) if not pattern)
         exclude_patterns = tuple(map(_phrase, exclude_variants))
-        for excluded, pattern in zip(exclude_variants, exclude_patterns, strict=True):
-            if not pattern:
-                problems.append(f'{where}: исключение {excluded!r} — не последовательность английских слов')
-                continue
-            # An exclusion found inside an accepted variant would reject every text with that variant.
-            for variant in variants:
-                if (words := _phrase_words(variant)) and re.search(pattern, words):
-                    problems.append(f'{where}: исключение {excluded!r} входит в допустимый вариант {variant!r}')
+        problems.extend(f'{where}: исключение {excluded!r} — не последовательность английских слов'
+                        for excluded, pattern in zip(exclude_variants, exclude_patterns, strict=True)
+                        if not pattern)
+        # An exclusion found inside an accepted variant would reject every text with that variant.
+        problems.extend(f'{where}: исключение {excluded!r} входит в допустимый вариант {variant!r}'
+                        for excluded, variant in _exclusions_inside_variants(variants, exclude_variants))
         link = row.get('same_sentence')
         if link is not None and (not isinstance(link, str) or not link.strip()):
             problems.append(f'{where}: same_sentence должен быть непустой строкой-меткой')
@@ -221,28 +293,60 @@ def construction_problems(content: dict[str, Any]) -> tuple[tuple[dict[str, Any]
     links = Counter(group['same_sentence'] for group in groups if group['same_sentence'])
     problems.extend(f'same_sentence {tag!r}: метка должна связывать хотя бы две группы'
                     for tag, count in links.items() if count < 2)
+    if len(problems) > MAX_REPORTED_PROBLEMS:
+        problems = [*problems[:MAX_REPORTED_PROBLEMS], f'…и ещё ошибок: {len(problems) - MAX_REPORTED_PROBLEMS}']
     return (() if problems else tuple(groups)), problems
+
+
+def _unique(values: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(values))
+
+
+def _exclusions_inside_variants(variants: tuple[str, ...], excludes: tuple[str, ...]) -> list[tuple[str, str]]:
+    """Pairs (exclusion, variant) where the exclusion occurs inside the variant.
+
+    One pass of the exclusions' combined matcher over all variants joined by
+    line breaks, instead of one search per (exclusion, variant) pair. A line
+    break is a word boundary to the patterns, so a match never spans two
+    variants; the hit's offset names its variant and its words name the
+    exclusion. Overlapping hits are reported one at a time: the group is
+    refused either way, and the next upload names the next one.
+    """
+    by_words = {words: excluded for excluded in excludes if (words := _phrase_words(excluded))}
+    matcher = _variants_matcher(tuple(by_words.values()))
+    if matcher is None:
+        return []
+    lines = [_phrase_words(variant) for variant in variants]
+    text = '\n'.join(lines)
+    starts = []
+    offset = 0
+    for line in lines:
+        starts.append(offset)
+        offset += len(line) + 1
+    found = []
+    reported = set()
+    for hit in matcher.finditer(text):
+        # The match may start with the boundary character before the phrase.
+        lead = hit.group()[:1]
+        boundary = bool(lead) and not re.match(r"[a-z0-9']", lead)
+        excluded = by_words.get(hit.group()[boundary:])
+        if excluded is not None and excluded not in reported:
+            reported.add(excluded)
+            found.append((excluded, variants[bisect_right(starts, hit.start() + boundary) - 1]))
+    return found
 
 
 def _construction_groups(content: dict[str, Any]) -> tuple[dict[str, Any], ...]:
     return construction_problems(content)[0]
 
 
-@lru_cache(maxsize=1024)
-def _matcher(patterns: tuple[str, ...]) -> re.Pattern[str] | None:
-    # One alternation per group: a B2 group has hundreds of variants, more
-    # than the re module keeps compiled, so searching them one by one
-    # recompiled every pattern on every check.
-    return re.compile('|'.join(f'(?:{pattern})' for pattern in patterns)) if patterns else None
-
-
-def _found(patterns: tuple[str, ...], text: str) -> bool:
-    matcher = _matcher(patterns)
+def _found(variants: tuple[str, ...], text: str) -> bool:
+    matcher = _variants_matcher(variants)
     return bool(matcher and matcher.search(text))
 
 
 def _group_in_sentence(group: dict[str, Any], sentence: str) -> bool:
-    return _found(group['patterns'], sentence) and not _found(group['exclude_patterns'], sentence)
+    return _found(group['variants'], sentence) and not _found(group['exclude_variants'], sentence)
 
 
 def _constructions_satisfied(groups: tuple[dict[str, Any], ...], phrase_text: str) -> list[bool]:
@@ -251,9 +355,9 @@ def _constructions_satisfied(groups: tuple[dict[str, Any], ...], phrase_text: st
     for group in groups:
         if not group['exclude_patterns'] and not group['same_sentence']:
             # No sentence scope: the whole text, exactly as before either field existed.
-            satisfied.append(_found(group['patterns'], phrase_text))
+            satisfied.append(_found(group['variants'], phrase_text))
             continue
-        if not _found(group['patterns'], phrase_text):
+        if not _found(group['variants'], phrase_text):
             satisfied.append(False)
             continue
         if sentences is None:

@@ -2,7 +2,14 @@
 
 import pytest
 
-from app.curriculum.writing_policy import WritingPolicy
+from app.curriculum.writing_policy import (
+    MAX_CONSTRUCTION_GROUPS,
+    MAX_EXCLUSIONS_PER_GROUP,
+    MAX_REPORTED_PROBLEMS,
+    MAX_VARIANTS_PER_GROUP,
+    WritingPolicy,
+    construction_problems,
+)
 
 
 @pytest.mark.parametrize(('template', 'answer'), [
@@ -214,6 +221,136 @@ def test_bad_group_fields_are_rejected_with_a_reason(group: dict, message: str) 
     with pytest.raises(ValidationError) as error:
         LessonContentValidator.validate('writing_prompt', content)
     assert message in str(error.value.messages)
+
+
+# The minutes guard belongs to clock times only (a number after at/by/until/…).
+@pytest.mark.parametrize(('variant', 'text', 'expected'), [
+    ('i have one', 'I have one five-year-old daughter.', True),
+    ('there are two', 'There are two twenty-year-old students.', True),
+    ('there are two', 'There are two thirty people here.', True),
+    ('we have 2', 'We have 2:30 left.', True),
+    ('until eight', 'The shop is open until eight thirty.', False),
+    ('by 8', 'Be there by 8:15.', False),
+    ('until eight', 'The shop is open until eight five days a week.', True),
+])
+def test_minutes_guard_is_for_clock_times_only(variant: str, text: str, expected: bool) -> None:
+    assert _found([variant], text) is expected
+
+
+# A sentence may end inside closing quotes or brackets.
+def test_sentence_ends_inside_closing_quotes() -> None:
+    policy = _policy(
+        {'label': 'Wish', 'variants': ['i wish they would'], 'same_sentence': 'request'},
+        {'label': 'Verb', 'variants': ['they would wash'], 'same_sentence': 'request'},
+    )
+
+    def status(text: str) -> list[bool]:
+        return [row['satisfied'] for row in policy.construction_status(text)]
+
+    assert status('She said, "I wish they would help." They would wash the kennels.') == [False, False]
+    assert status('She said, “I wish they would help.” They would wash the kennels.') == [False, False]
+    assert status("She said, 'I wish they would help.' They would wash the kennels.") == [False, False]
+    assert status('(I wish they would help.) They would wash the kennels.') == [False, False]
+    assert status('She said, "I wish they would wash the kennels." Then she left.') == [True, True]
+    assert status('She said, «I wish they would wash the kennels» and left.') == [True, True]
+
+
+def test_exclusion_in_a_quoted_sentence_does_not_cancel_the_next() -> None:
+    policy = _policy({'label': 'Twice', 'variants': ['press the button twice'], 'exclude_variants': ['do not']})
+    assert policy.construction_status('He said, "Do not wait." Press the button twice.')[0]['satisfied']
+    assert not policy.construction_status('"Do not press the button twice," he said.')[0]['satisfied']
+
+
+def test_exclusion_inside_a_later_variant_is_named() -> None:
+    _, problems = construction_problems({'writing_mode': 'constructions', 'required_constructions': [
+        {'label': 'G', 'variants': ['press it', 'push it', 'press the button twice'],
+         'exclude_variants': ['the button']},
+    ]})
+    assert problems == ["required_constructions[0]: исключение 'the button' входит в допустимый вариант "
+                        "'press the button twice'"]
+
+
+def _construction_content(variants, excludes=None, groups=1):
+    row = {'label': 'G', 'variants': variants}
+    if excludes is not None:
+        row['exclude_variants'] = excludes
+    return {'prompt': 'Write.', 'min_words': 10, 'writing_mode': 'constructions',
+            'required_constructions': [dict(row, label=f'G{i}') for i in range(groups)]}
+
+
+@pytest.mark.parametrize(('content', 'message'), [
+    (_construction_content([f'word{i}' for i in range(MAX_VARIANTS_PER_GROUP + 1)]), 'вариантов'),
+    (_construction_content(['press it'], [f'stop{i}' for i in range(MAX_EXCLUSIONS_PER_GROUP + 1)]), 'исключений'),
+    (_construction_content(['press it'], [f'stop{i}' for i in range(90)], groups=4), 'на урок'),
+    (_construction_content([f'word{i}' for i in range(1_500)], groups=3), 'на урок'),
+    (_construction_content(['press it ' * 30]), 'длиннее'),
+    (_construction_content(['press it'], groups=MAX_CONSTRUCTION_GROUPS + 1), 'групп'),
+])
+def test_oversized_groups_are_refused_quickly(content: dict, message: str) -> None:
+    import time
+
+    started = time.perf_counter()
+    groups, problems = construction_problems(content)
+    assert time.perf_counter() - started < 1.0
+    assert not groups and any(message in problem for problem in problems)
+
+
+def test_pathological_exclusions_are_cheap() -> None:
+    """Thousands of repeated exclusions over a full group: deduplicated, then one search each."""
+    import time
+
+    variants = [f'press button number {i} twice' for i in range(MAX_VARIANTS_PER_GROUP)]
+    content = _construction_content(variants, ['do not press'] * 4_000 + [f'never {i}' for i in range(99)])
+    started = time.perf_counter()
+    groups, problems = construction_problems(content)
+    assert time.perf_counter() - started < 2.0
+    assert groups and not problems
+    assert len(groups[0]['exclude_variants']) == 100
+
+
+def test_full_size_groups_check_a_long_text_quickly() -> None:
+    """Variants sharing their first words cost one try per text position, not one per variant."""
+    import time
+
+    word = 'abcdefghij '
+    rows = [{'label': f'G{g}', 'variants': [(word * 13 + f'x{g}y{i}')[:150].strip()
+                                            for i in range(MAX_VARIANTS_PER_GROUP)],
+             'exclude_variants': [f'zz{g} q{i} abcdefghij' for i in range(MAX_EXCLUSIONS_PER_GROUP)]}
+            for g in range(2)]
+    content = {'writing_mode': 'constructions', 'required_constructions': rows}
+    started = time.perf_counter()
+    policy = WritingPolicy.from_content(content, words_required=False)
+    assert policy.constructions
+    policy.construction_status(('abcdefghij ' * 1_800)[:19_990])
+    assert time.perf_counter() - started < 3.0
+
+
+@pytest.mark.parametrize('text', [
+    'We met at eight. We met at eight thirty. I wish the staff would wash it.',
+    'At 8:30, the staff would wash it; at eight-thirty we left.',
+    "The staff wouldn't wash it. I can't fly. Twenty-four learners completed it.",
+    'the staff would washed it, at eight five days a week',
+    '',
+])
+def test_combined_matcher_equals_searching_each_variant(text: str) -> None:
+    import re
+
+    from app.curriculum.writing_policy import _found, _phrase, _phrase_text
+
+    variants = ('at eight', 'at 8', 'the staff would wash', 'the staff would', 'staff', "i can't fly",
+                'twenty four learners completed', 'at eight five', "staff wouldn't wash", 'wash it')
+    for size in range(1, len(variants) + 1):
+        subset = variants[:size]
+        phrase_text = _phrase_text(text)
+        assert _found(subset, phrase_text) == any(re.search(_phrase(v), phrase_text) for v in subset)
+        for variant in subset:
+            assert _found((variant,), phrase_text) == bool(re.search(_phrase(variant), phrase_text)), variant
+
+
+def test_reported_problems_are_capped() -> None:
+    _, problems = construction_problems(_construction_content(['press, it'] * 1 + [f'bad, {i}' for i in range(60)]))
+    assert len(problems) == MAX_REPORTED_PROBLEMS + 1
+    assert problems[-1].startswith('…и ещё ошибок: ')
 
 
 def test_valid_group_fields_pass_the_validator() -> None:
