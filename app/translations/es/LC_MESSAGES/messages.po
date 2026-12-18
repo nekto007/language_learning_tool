@@ -13270,3 +13270,51 @@ msgstr "Reclamación aceptada. El resultado de su intento se conserva."
 
 msgid "Этот ответ уже засчитывается — задание исправлено"
 msgstr "Esta respuesta ya se acepta: el ejercicio se ha corregido"
+
+msgid "Telegram подключён"
+msgstr "Telegram conectado"
+
+msgid "Грамматика, курсы, карточки, книги — всё для изучения английского в одном месте."
+msgstr "Gramática, cursos, tarjetas, libros: todo para aprender inglés en un solo lugar."
+
+msgid "Нажмите «Старт» в Telegram и вернитесь сюда."
+msgstr "Pulse «Iniciar» en Telegram y vuelva aquí."
+
+msgid "Напоминания, вечерняя сводка и защита серии"
+msgstr "Recordatorios, resumen de la tarde y protección de la racha"
+
+msgid "Напомнить завтра в Telegram?"
+msgstr "¿Se lo recordamos mañana por Telegram?"
+
+msgid "Не удалось выполнить действие. Попробуйте ещё раз."
+msgstr "No se pudo completar la acción. Inténtelo de nuevo."
+
+msgid "Открыть Telegram"
+msgstr "Abrir Telegram"
+
+msgid "Отправьте боту команду /link и полученный шестизначный код."
+msgstr "Envíe al bot el comando /link seguido del código de seis dígitos recibido."
+
+msgid "Подключение сейчас недоступно."
+msgstr "La conexión no está disponible en este momento."
+
+msgid "Подключить Telegram"
+msgstr "Conectar Telegram"
+
+msgid "Подключить с помощью кода"
+msgstr "Conectar con un código"
+
+msgid "Получайте напоминания о плане дня в Telegram."
+msgstr "Reciba recordatorios del plan del día en Telegram."
+
+msgid "С нормой чтение становится обязательным пунктом дня; без неё книга остаётся в разделе «Дополнительно»."
+msgstr "Con un mínimo, la lectura pasa a ser obligatoria cada día; sin él, el libro queda en «Adicional»."
+
+msgid "Сколько уроков курса план дня просит каждый день. Больше — быстрее по курсу, меньше — легче закрывать день."
+msgstr "Cuántas lecciones del curso pide el plan cada día. Más: avanza más rápido; menos: es más fácil completar el día."
+
+msgid "Уже заданная норма сохраняется. При смене книги сохраняется и выбор «По желанию, без нормы»."
+msgstr "El mínimo ya fijado se conserva. Al cambiar de libro, también se conserva «Opcional, sin mínimo»."
+
+msgid "Хотите, напомним завтра в Telegram?"
+msgstr "¿Quiere que se lo recordemos mañana por Telegram?"

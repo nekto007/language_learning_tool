@@ -13204,3 +13204,51 @@ msgstr "Dispute accepted. Your attempt result is unchanged."
 
 msgid "Этот ответ уже засчитывается — задание исправлено"
 msgstr "This answer is already accepted — the exercise has been corrected"
+
+msgid "Telegram подключён"
+msgstr "Telegram connected"
+
+msgid "Грамматика, курсы, карточки, книги — всё для изучения английского в одном месте."
+msgstr "Grammar, courses, flashcards, books — everything for learning English in one place."
+
+msgid "Нажмите «Старт» в Telegram и вернитесь сюда."
+msgstr "Tap “Start” in Telegram and come back here."
+
+msgid "Напоминания, вечерняя сводка и защита серии"
+msgstr "Reminders, evening summary and streak protection"
+
+msgid "Напомнить завтра в Telegram?"
+msgstr "Remind you tomorrow in Telegram?"
+
+msgid "Не удалось выполнить действие. Попробуйте ещё раз."
+msgstr "Something went wrong. Please try again."
+
+msgid "Открыть Telegram"
+msgstr "Open Telegram"
+
+msgid "Отправьте боту команду /link и полученный шестизначный код."
+msgstr "Send the bot the /link command followed by the six-digit code you received."
+
+msgid "Подключение сейчас недоступно."
+msgstr "Connecting is unavailable right now."
+
+msgid "Подключить Telegram"
+msgstr "Connect Telegram"
+
+msgid "Подключить с помощью кода"
+msgstr "Connect with a code"
+
+msgid "Получайте напоминания о плане дня в Telegram."
+msgstr "Get daily plan reminders in Telegram."
+
+msgid "С нормой чтение становится обязательным пунктом дня; без неё книга остаётся в разделе «Дополнительно»."
+msgstr "With a goal, reading becomes a required item of the day; without one, the book stays in “Extra”."
+
+msgid "Сколько уроков курса план дня просит каждый день. Больше — быстрее по курсу, меньше — легче закрывать день."
+msgstr "How many course lessons the daily plan asks for each day. More means faster progress; fewer makes the day easier to complete."
+
+msgid "Уже заданная норма сохраняется. При смене книги сохраняется и выбор «По желанию, без нормы»."
+msgstr "A goal you already set is kept. When you change the book, “Optional, no target” is kept too."
+
+msgid "Хотите, напомним завтра в Telegram?"
+msgstr "Want a reminder tomorrow in Telegram?"
