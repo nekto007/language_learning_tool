@@ -516,11 +516,12 @@ class WritingPromptContentSchema(Schema):
     def validate_writing_constructions(self, data, **kwargs):
         if data.get('writing_mode') != 'constructions':
             return
-        from app.curriculum.writing_policy import WritingPolicy
+        from app.curriculum.writing_policy import construction_problems
 
-        if not WritingPolicy.from_content(data, words_required=False).constructions:
+        groups, problems = construction_problems(data)
+        if not groups:
             raise ValidationError(
-                'Construction mode requires non-empty labels and word-sequence variants.',
+                ['Construction mode requires non-empty labels and word-sequence variants.', *problems],
                 field_name='required_constructions',
             )
 

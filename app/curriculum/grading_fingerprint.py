@@ -141,7 +141,10 @@ def _writing(content: dict) -> dict:
     return {
         'min_words': policy.min_words, 'min_sentences': policy.min_sentences,
         'template': list(policy.template_patterns), 'targets': list(policy.targets),
-        'constructions': [[list(group['variants']), list(group['patterns'])] for group in policy.constructions],
+        'constructions': [[list(group['variants']), list(group['patterns'])]
+                          + ([list(group['exclude_variants']), group['same_sentence']]
+                             if group['exclude_variants'] or group['same_sentence'] else [])
+                          for group in policy.constructions],
     }
 
 

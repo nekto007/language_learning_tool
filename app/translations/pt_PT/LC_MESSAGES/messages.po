@@ -4738,3 +4738,7 @@ msgstr "Comentário sobre a sua resposta (opcional)"
 
 msgid "Задание или сессия изменились. Обновите страницу для проверки ответа."
 msgstr "O exercício ou a sessão mudou. Atualize a página para rever a sua resposta."
+
+#, python-format
+msgid "Текст слишком длинный: не больше %(limit)s символов."
+msgstr "O texto é demasiado longo: no máximo %(limit)s caracteres."

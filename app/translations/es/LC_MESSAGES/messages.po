@@ -13318,3 +13318,7 @@ msgstr "El mínimo ya fijado se conserva. Al cambiar de libro, también se conse
 
 msgid "Хотите, напомним завтра в Telegram?"
 msgstr "¿Quiere que se lo recordemos mañana por Telegram?"
+
+#, python-format
+msgid "Текст слишком длинный: не больше %(limit)s символов."
+msgstr "El texto es demasiado largo: como máximo %(limit)s caracteres."

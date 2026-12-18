@@ -794,12 +794,25 @@ def _attach_lesson_context(lesson_id: int, user_id: int, result: dict) -> None:
         logger.warning("daily_plan_ctx attach failed for lesson %s: %s", lesson_id, error)
 
 
+def _writing_too_long(text: object) -> tuple[Response, int] | None:
+    """Refuse a writing text the policy would not read, instead of grading a cut-off copy."""
+    from app.curriculum.writing_policy import MAX_WRITING_LENGTH
+
+    if isinstance(text, str) and len(text) > MAX_WRITING_LENGTH:
+        return jsonify(success=False, error='text_too_long', max_length=MAX_WRITING_LENGTH,
+                       message=gettext('Текст слишком длинный: не больше %(limit)s символов.',
+                                       limit=MAX_WRITING_LENGTH)), 400
+    return None
+
+
 def _submit_identified_writing(lesson_id: int, user_id: int, data: dict) -> Response | tuple[Response, int]:
     from app.api.errors import api_error
     from app.curriculum.models import UserWritingAttempt
     from app.curriculum.services.progress_service import _lock_lesson_progress_writer
     from app.curriculum.writing_context import current_web_snapshot, verify_web_context, web_submission_fingerprint
 
+    if (too_long := _writing_too_long(data.get('response_text'))) is not None:
+        return too_long
     context, error = verify_web_context(data.get('writing_context'), lesson_id, user_id)
     if context is None:
         return jsonify(success=False, error=error), 403 if error == 'access_denied' else 400
@@ -991,6 +1004,8 @@ def submit_lesson(lesson_id):
             if result.get('error') == 'payload_shape_mismatch':
                 return jsonify(result), 400
         elif lesson.type == 'writing_prompt':
+            if (too_long := _writing_too_long(data.get('response_text'))) is not None:
+                return too_long
             result = _process_writing_prompt_submission(lesson, current_user.id, data, prompt_snapshot=prompt_snapshot)
             if not result['completed']:
                 return jsonify(result)
@@ -2395,14 +2410,15 @@ def check_writing_constructions(lesson_id: int) -> Response | tuple[Response, in
     Nothing is saved; ``/submit`` re-evaluates the text on its own.
     """
     from app.curriculum.writing_context import current_web_snapshot, verify_web_context
-    from app.curriculum.writing_policy import MAX_WRITING_LENGTH
 
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return jsonify(success=False, error='invalid_body'), 400
     text = body.get('response_text')
-    if not isinstance(text, str) or len(text) > MAX_WRITING_LENGTH:
+    if not isinstance(text, str):
         return jsonify(success=False, error='invalid_input'), 400
+    if (too_long := _writing_too_long(text)) is not None:
+        return too_long
     context, error = verify_web_context(body.get('writing_context'), lesson_id, current_user.id)
     if context is None:
         return jsonify(success=False, error=error), 403 if error == 'access_denied' else 400

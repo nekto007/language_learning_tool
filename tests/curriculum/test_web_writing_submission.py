@@ -173,6 +173,20 @@ def test_retry_bypasses_quota_without_new_rows_or_time_credit(form: dict[str, An
     assert seen == [77, 77]
 
 
+def test_oversized_text_is_refused_not_graded_as_a_cut_copy(form: dict[str, Any]) -> None:
+    from app.curriculum.writing_policy import MAX_WRITING_LENGTH
+
+    previous = effects(form)
+    text = ANSWER + ' ' + 'x' * MAX_WRITING_LENGTH
+    identified = submit(form, response_text=text)
+    legacy = form['client'].post(form['submit_url'], headers=form['headers'], json={'response_text': text})
+    for response in (identified, legacy):
+        assert response.status_code == 400
+        assert response.json['error'] == 'text_too_long' and response.json['max_length'] == MAX_WRITING_LENGTH
+    assert effects(form) == previous
+    assert not stored(form)
+
+
 def test_unfilled_author_template_cannot_advance_web_or_legacy(form: dict[str, Any]) -> None:
     lesson = form['lesson']
     lesson.content = {**A, 'template': 'I had ___.\nI liked ___ today.'}

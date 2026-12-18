@@ -13252,3 +13252,7 @@ msgstr "A goal you already set is kept. When you change the book, “Optional, n
 
 msgid "Хотите, напомним завтра в Telegram?"
 msgstr "Want a reminder tomorrow in Telegram?"
+
+#, python-format
+msgid "Текст слишком длинный: не больше %(limit)s символов."
+msgstr "The text is too long: at most %(limit)s characters."

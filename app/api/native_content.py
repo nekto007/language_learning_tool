@@ -1101,8 +1101,16 @@ def grade(lesson, questions, answers, passing, *, selected_rows=None, include_se
         if not isinstance(checked, list):
             _error("invalid_input", 400)
         from app.curriculum.routes.lessons import _writing_words_required
-        from app.curriculum.writing_policy import WritingPolicy
+        from app.curriculum.writing_policy import MAX_WRITING_LENGTH, WritingPolicy
 
+        if len(value["text"]) > MAX_WRITING_LENGTH:
+            # Refused rather than graded as a cut-off copy, as on the web.
+            from app.api.native_lessons import NativeLessonError
+
+            message = text_label("Текст слишком длинный: не больше %(limit)s символов.",
+                                 "The text is too long: at most %(limit)s characters.")
+            raise NativeLessonError("text_too_long", 400, max_length=MAX_WRITING_LENGTH,
+                                    message=message % {"limit": MAX_WRITING_LENGTH})
         policy = WritingPolicy.from_content(c, words_required=_writing_words_required(lesson), locale=lesson_locale(lesson))
         writing = policy.evaluate(value["text"], checked)
         completed = writing["completed"]

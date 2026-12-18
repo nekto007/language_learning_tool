@@ -13317,3 +13317,7 @@ msgstr "L’objectif déjà défini est conservé. En changeant de livre, le cho
 
 msgid "Хотите, напомним завтра в Telegram?"
 msgstr "Voulez-vous un rappel demain sur Telegram ?"
+
+#, python-format
+msgid "Текст слишком длинный: не больше %(limit)s символов."
+msgstr "Le texte est trop long : %(limit)s caractères au maximum."

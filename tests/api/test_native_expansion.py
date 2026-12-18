@@ -490,6 +490,18 @@ def test_writing_checked_rejects_non_array_without_saving(c, checked: object) ->
     assert c.db.query(Progress).count() == 0 and not c.telemetry
 
 
+def test_writing_oversized_text_is_refused_without_saving(c) -> None:
+    from app.curriculum.writing_policy import MAX_WRITING_LENGTH
+
+    c.lesson.type = "writing_prompt"
+    c.lesson.content = {"prompt": "Introduce yourself", "min_words": 2, "checklist": ["Greeting"]}
+    text = "Hello. I am Anna. " + "x" * MAX_WRITING_LENGTH
+    response = submit(c, fetch(c), {"0": json.dumps({"text": text, "checked": []})})
+    assert response.status_code == 400 and response.json["error"] == "text_too_long"
+    assert response.json["max_length"] == MAX_WRITING_LENGTH and str(MAX_WRITING_LENGTH) in response.json["message"]
+    assert c.db.query(Progress).count() == 0 and not c.telemetry
+
+
 def test_failed_storage_rolls_back_progress_attempt_and_xp(c, monkeypatch):
     doc = fetch(c)
     commit = c.db.commit

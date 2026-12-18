@@ -44,7 +44,7 @@ GRADING_SWITCHES = frozenset({
     'prompt_role', 'order_terminal', 'exact_answer', 'correct_order', 'guided_key', 'target_construction',
     'constraints', 'required_words', 'writing_mode', 'direction', 'multiple', 'multi_select',
     'case_sensitive', 'scoring', 'partial_credit', 'weight', 'points', 'passing_score', 'min_words',
-    'min_sentences', 'assessment', 'left_options', 'lesson_type',
+    'min_sentences', 'assessment', 'left_options', 'lesson_type', 'same_sentence',
 })
 # Ids and references the projections resolve (guided steps, recall maps,
 # audio declarations): their internal paths come from the keyed source, and

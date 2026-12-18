@@ -13283,3 +13283,7 @@ msgstr "A meta já definida é mantida. Ao trocar de livro, a opção “Opciona
 
 msgid "Хотите, напомним завтра в Telegram?"
 msgstr "Quer que lembremos você amanhã no Telegram?"
+
+#, python-format
+msgid "Текст слишком длинный: не больше %(limit)s символов."
+msgstr "O texto é longo demais: no máximo %(limit)s caracteres."
