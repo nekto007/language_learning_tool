@@ -54,7 +54,7 @@ def _visits(db_session):
 
 
 def _get(client, path, ip=RU_IP, ua=UA):
-    return client.get(path, environ_overrides={'REMOTE_ADDR': ip}, headers={'User-Agent': ua})
+    return client.get(path, environ_overrides={'REMOTE_ADDR': ip}, headers={'User-Agent': ua, 'Accept': 'text/html,application/xhtml+xml'})
 
 
 def test_lookup_known_private_and_garbage(app, geo):
@@ -98,45 +98,69 @@ def test_bot_detection():
     assert not is_bot_user_agent(UA)
 
 
-def test_anonymous_visit_counted_once_per_session_and_day(app, geo, db_session):
+def _guest_visit(client, path='/privacy', ip=RU_IP, ua=UA):
+    """First view issues our cookie (not counted); the second view carries it."""
+    _get(client, path, ip=ip, ua=ua)
+    return _get(client, path, ip=ip, ua=ua)
+
+
+def test_cookieless_first_request_is_not_counted(app, geo, db_session):
     client = app.test_client()
+    assert _get(client, '/privacy').status_code == 200
+    assert _visits(db_session) == {}
+
+
+def test_second_request_with_cookie_is_counted_once_per_session_and_day(app, geo, db_session):
+    client = app.test_client()
+    _get(client, '/privacy')
     assert _get(client, '/privacy').status_code == 200
     assert _get(client, '/privacy').status_code == 200
     today = list(_visits(db_session).items())
     assert len(today) == 1 and today[0][0][1] == 'RU' and today[0][1] == 1
 
-    other = app.test_client()
-    _get(other, '/privacy')
+    _guest_visit(app.test_client())
     assert sum(_visits(db_session).values()) == 2
 
-    third = app.test_client()
-    _get(third, '/privacy', ip=DE_IP)
+    _guest_visit(app.test_client(), ip=DE_IP)
     visits = _visits(db_session)
     assert sum(v for (d, c), v in visits.items() if c == 'DE') == 1
 
 
 def test_anonymous_new_day_counts_again(app, geo, db_session):
     client = app.test_client()
-    _get(client, '/privacy')
+    _guest_visit(client)
     with client.session_transaction() as sess:
         sess['cv_day'] = (date.today() - timedelta(days=3)).isoformat()
     _get(client, '/privacy')
     assert sum(_visits(db_session).values()) == 2
 
 
-def test_bots_static_health_and_api_are_excluded(app, geo, db_session):
+def test_cookie_sending_crawlers_are_never_counted(app, geo, db_session):
+    for ua in ('Mozilla/5.0 (compatible; Googlebot/2.1)', 'python-requests/2.31', 'Go-http-client/2.0',
+               'Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/120', 'Mozilla/5.0 (compatible; YandexMetrika/2.0)',
+               'Mozilla/5.0 AppleWebKit/537.36 Chrome-Lighthouse', ''):
+        _guest_visit(app.test_client(), ua=ua)
+    assert _visits(db_session) == {}
+
+
+def test_non_html_requests_are_not_counted(app, geo, db_session):
     client = app.test_client()
-    _get(client, '/privacy', ua='Mozilla/5.0 (compatible; Googlebot/2.1)')
-    _get(client, '/privacy', ua='')
-    _get(client, '/health')
-    _get(client, '/static/does-not-exist.css')
-    _get(client, '/api/anything')
+    for _ in range(2):
+        client.get('/privacy', environ_overrides={'REMOTE_ADDR': RU_IP},
+                   headers={'User-Agent': UA, 'Accept': 'application/json'})
+        client.get('/privacy', environ_overrides={'REMOTE_ADDR': RU_IP}, headers={'User-Agent': UA})
+    assert _visits(db_session) == {}
+
+
+def test_static_health_and_api_are_excluded(app, geo, db_session):
+    client = app.test_client()
+    for path in ('/health', '/static/does-not-exist.css', '/api/anything'):
+        _guest_visit(client, path)
     assert _visits(db_session) == {}
 
 
 def test_anonymous_private_ip_falls_back_to_zz(app, geo, db_session):
-    client = app.test_client()
-    _get(client, '/privacy', ip='127.0.0.1')
+    _guest_visit(app.test_client(), ip='127.0.0.1')
     assert list(_visits(db_session)) and all(country == 'ZZ' for _, country in _visits(db_session))
 
 
