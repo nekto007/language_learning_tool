@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 from app.web_i18n import N_
@@ -203,8 +204,17 @@ def _construction_groups(content: dict[str, Any]) -> tuple[dict[str, Any], ...]:
     return construction_problems(content)[0]
 
 
+@lru_cache(maxsize=1024)
+def _matcher(patterns: tuple[str, ...]) -> re.Pattern[str] | None:
+    # One alternation per group: a B2 group has hundreds of variants, more
+    # than the re module keeps compiled, so searching them one by one
+    # recompiled every pattern on every check.
+    return re.compile('|'.join(f'(?:{pattern})' for pattern in patterns)) if patterns else None
+
+
 def _found(patterns: tuple[str, ...], text: str) -> bool:
-    return any(re.search(pattern, text) for pattern in patterns)
+    matcher = _matcher(patterns)
+    return bool(matcher and matcher.search(text))
 
 
 def _group_in_sentence(group: dict[str, Any], sentence: str) -> bool:
@@ -218,6 +228,9 @@ def _constructions_satisfied(groups: tuple[dict[str, Any], ...], phrase_text: st
         if not group['exclude_patterns'] and not group['same_sentence']:
             # No sentence scope: the whole text, exactly as before either field existed.
             satisfied.append(_found(group['patterns'], phrase_text))
+            continue
+        if not _found(group['patterns'], phrase_text):
+            satisfied.append(False)
             continue
         if sentences is None:
             sentences = _sentences(phrase_text)
