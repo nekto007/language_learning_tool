@@ -5,13 +5,13 @@ included crawlers with browser-like user agents. Downgrade is a no-op: the
 deleted counts cannot be reconstructed and were not trustworthy.
 
 Revision ID: 20261221_clear_country_visits
-Revises: 20261220_country_stats
+Revises: 20261220_premium_entitlements
 """
 from alembic import op
 
 
 revision = '20261221_clear_country_visits'
-down_revision = '20261220_country_stats'
+down_revision = '20261220_premium_entitlements'
 branch_labels = None
 depends_on = None
 
