@@ -279,7 +279,7 @@ def _minute_spellings() -> list[tuple[int, str]]:
     for minute in range(1, 60):
         if minute < 10:
             unit = _TEST_UNITS[minute - 1]
-            spellings += [(minute, unit), (minute, f'o {unit}'), (minute, f'oh {unit}')]
+            spellings += [(minute, f'o {unit}'), (minute, f'oh {unit}')]
         elif minute < 20:
             spellings.append((minute, _TEST_TEENS[minute - 10]))
         elif minute % 10 == 0:
@@ -304,6 +304,15 @@ def test_every_minute_word_from_1_to_59(minute: int, spelling: str) -> None:
     groups, problems = construction_problems(content)
     assert groups and not problems, (spelling, problems)
     assert _found([f'at eight {spelling}'], f'We met at eight {spelling}.')
+
+
+@pytest.mark.parametrize('unit', _TEST_UNITS)
+def test_a_bare_unit_after_the_hour_is_not_minutes(unit: str) -> None:
+    """English reads 8:05 as «eight oh five»; «eight five» / «eight one of us» are counts."""
+    assert _found(['at eight'], f'We met at eight {unit}.')
+    assert _found(['at eight'], f'We met at eight {unit} of us left.')
+    assert not _found(['at eight'], f'We met at eight oh {unit}.')
+    assert not _found(['at eight'], f'We met at eight o {unit}.')
 
 
 def test_minutes_variant_with_hour_exclusion_passes_the_validator() -> None:

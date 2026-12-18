@@ -121,12 +121,14 @@ _UNITS = '(?:' + '|'.join(_UNIT_WORDS) + ')'
 def _minute_word_patterns() -> list[str]:
     """Every spelling of the minutes 1–59 as a pattern, derived rather than listed.
 
-    1–9 bare or after ``o``/``oh`` (eight five, eight oh five), 10–19, a ten
-    alone (twenty) and a ten with a unit, spaced or hyphenated (twenty six,
-    twenty-six). A ten alone must not be the first word of a compound, so
-    «twenty five people» is judged as twenty five, not as twenty.
+    1–9 only after ``o``/``oh`` (eight oh five): English does not read a clock
+    time as «eight five», and a bare unit after the hour is usually a count
+    («at eight one of us left»). Then 10–19, a ten alone (twenty) and a ten
+    with a unit, spaced or hyphenated (twenty six, twenty-six). A ten alone
+    must not be the first word of a compound, so «twenty five people» is
+    judged as twenty five, not as twenty.
     """
-    patterns = [rf"(?:oh? )?{unit}" for unit in _UNIT_WORDS]
+    patterns = [rf"oh? {unit}" for unit in _UNIT_WORDS]
     patterns += list(_TEEN_WORDS)
     for tens in _TENS_WORDS:
         patterns.append(rf"{tens}(?![ -]{_UNITS}(?![a-z0-9']))")
