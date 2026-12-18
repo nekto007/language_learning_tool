@@ -88,6 +88,41 @@ def test_v2_prerequisites_resolve_only_inside_level_and_version(db_session, admi
     assert updated['module'].prerequisites == []
 
 
+def _writing_module(**group_fields):
+    return authored_module(lessons=[{
+        'number': 1, 'title': 'Письмо', 'type': 'writing_prompt', 'content': {
+            'prompt': 'Explain how to use the lamp.', 'min_words': 5, 'writing_mode': 'constructions',
+            'required_constructions': [
+                {'label': 'Шаг 1', 'variants': ['press the button twice'], **group_fields},
+                {'label': 'Шаг 2', 'variants': ['you press'], 'same_sentence': 'step'},
+            ],
+        },
+    }])
+
+
+def test_writing_exclusions_and_sentence_links_survive_import(db_session, admin_user):
+    from app.curriculum.writing_policy import WritingPolicy
+
+    module = import_v2_draft(_writing_module(exclude_variants=["don't press", 'do not press'], same_sentence='step'),
+                             admin_id=admin_user.id)['module']
+    content = module.lessons[0].content
+    assert content['required_constructions'][0]['exclude_variants'] == ["don't press", 'do not press']
+    assert content['required_constructions'][0]['same_sentence'] == 'step'
+    policy = WritingPolicy.from_content(content, words_required=False)
+    assert policy.evaluate('First, you press the button twice.', [])['completed']
+    assert not policy.evaluate('You press nothing. Do not press the button twice.', [])['completed']
+
+
+@pytest.mark.parametrize(('fields', 'message'), [
+    ({'exclude_variants': ['press, the button']}, 'не последовательность английских слов'),
+    ({'exclude_variants': ['the button twice']}, 'входит в допустимый вариант'),
+    ({}, 'хотя бы две группы'),
+])
+def test_bad_writing_exclusions_are_rejected_on_import(db_session, admin_user, fields, message):
+    with pytest.raises(ValueError, match=message):
+        import_v2_draft(_writing_module(**fields), admin_id=admin_user.id)
+
+
 def test_admin_batch_import_with_real_a1_and_a0_fixture(admin_client, admin_user):
     real_module = json.loads((Path(__file__).parent / 'fixtures/curriculum_v2/A1.01.json').read_text())
     starter = deepcopy(real_module['module']['lessons'][0]['content']['starter'])
