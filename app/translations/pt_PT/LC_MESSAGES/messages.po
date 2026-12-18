@@ -4698,3 +4698,36 @@ msgstr "sinónimos em comum"
 #, python-format
 msgid "%(a)s vs %(b)s — в чём разница. %(a_translation)s или %(b_translation)s. Объяснение с примерами и ссылками на полные карточки слов."
 msgstr "%(a)s vs %(b)s — qual é a diferença. %(a_translation)s ou %(b_translation)s. Explicação com exemplos e ligações para os cartões completos das palavras."
+
+msgid "Этот материал недоступен для вашего аккаунта."
+msgstr "Este material não está disponível para a tua conta."
+
+msgid "Столько новых слов и повторений в день, сколько вы выберете в настройках."
+msgstr "Tantas palavras novas e revisões por dia quantas escolheres nas definições."
+
+msgid "Сертификат о прохождении уровня с публичной ссылкой."
+msgstr "Um certificado para cada nível concluído, com uma ligação pública."
+
+msgid "Чтобы продолжить, примите условия оферты."
+msgstr "Para continuar, aceita as condições da oferta."
+
+msgid "Подробнее о премиуме"
+msgstr "Saber mais sobre o Premium"
+
+msgid "Уровень %(level)s открывается с премиумом"
+msgstr "O nível %(level)s fica disponível com o Premium"
+
+msgid "Сейчас все материалы LLT English открыты бесплатно."
+msgstr "Neste momento, todos os materiais do LLT English são gratuitos."
+
+msgid "Войдите, чтобы купить"
+msgstr "Inicia sessão para comprar"
+
+msgid "Нужен премиум"
+msgstr "É necessário ter Premium"
+
+msgid "Премиум также открывает"
+msgstr "O Premium também desbloqueia"
+
+msgid "План дня, серия и пройденные уроки остаются с вами без премиума."
+msgstr "O teu plano do dia, a tua sequência e as lições concluídas continuam contigo sem Premium."

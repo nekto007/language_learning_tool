@@ -410,7 +410,10 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
     if kind == 'curriculum':
         return _curriculum_lesson_unreachable(user_id, item, db)
     if kind == 'grammar_review' and (item.get('data') or {}).get('pre_final_test'):
-        return _curriculum_lesson_unreachable(user_id, item, db, lesson_key='final_test_lesson_id')
+        return (_curriculum_lesson_unreachable(user_id, item, db, lesson_key='final_test_lesson_id')
+                or _grammar_topic_unreachable(user_id, item))
+    if kind == 'grammar_review':
+        return _grammar_topic_unreachable(user_id, item)
     if (item.get('id') or '') == 'srs:deck_quiz':
         return _deck_quiz_unreachable(user_id, db)
     if (item.get('id') or '') == 'srs:global':
@@ -421,6 +424,28 @@ def _item_unreachable(user_id: int, item: dict[str, Any], db: Any) -> bool:
     if kind == 'living_english':
         return _word_set_quiz_unreachable(item, id_prefix='living_english:')
     return False
+
+
+def _grammar_topic_unreachable(user_id: int, item: dict[str, Any]) -> bool:
+    """True when a frozen grammar item points at a paid topic the learner cannot open.
+
+    Premium switched on mid-day (or a free level removed) after the snapshot
+    froze a grammar filler on a topic the learner never started. A failed
+    check keeps the item, like every other branch.
+    """
+    topic_id = (item.get('data') or {}).get('topic_id')
+    if type(topic_id) is not int:
+        return False
+    try:
+        from app.premium.gates import grammar_topic_locked_for_plan
+
+        locked = grammar_topic_locked_for_plan(user_id, topic_id)
+    except Exception:
+        logger.warning("snapshot grammar premium check failed user=%s topic=%s", user_id, topic_id, exc_info=True)
+        return False
+    if locked:
+        logger.info("snapshot grammar slot dropped user=%s topic=%s reason=premium_required", user_id, topic_id)
+    return locked
 
 
 def _word_set_quiz_unreachable(item: dict[str, Any], *, id_prefix: str = 'word_set_quiz:') -> bool:
@@ -483,10 +508,19 @@ def _curriculum_lesson_unreachable(
         from app.curriculum.progression import module_on_learner_route
 
         lesson = db.session.get(Lessons, lesson_id_int)
+        user = db.session.get(User, user_id)
         # A lesson of the other edition (D40) is as unreachable as an unpublished one.
         if (lesson is not None and lesson.module is not None and lesson.module.is_published
-                and module_on_learner_route(lesson.module, db.session.get(User, user_id), db)):
-            return False
+                and module_on_learner_route(lesson.module, user, db)):
+            # A lesson that became paid mid-day (premium switched on, its level
+            # left the free set) cannot be finished by a free learner either.
+            from app.premium.gates import lesson_premium_blocked
+
+            if not lesson_premium_blocked(user, lesson):
+                return False
+            logger.info("snapshot curriculum slot dropped user=%s lesson=%s reason=premium_required",
+                        user_id, lesson_id_int)
+            return True
     except Exception:
         logger.warning(
             "snapshot curriculum lesson check failed user=%s lesson=%s",

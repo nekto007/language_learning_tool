@@ -1,0 +1,97 @@
+{% extends 'admin/base.html' %}
+{% from 'admin/components.html' import page_header, breadcrumb %}
+
+{% block title %}Премиум: {{ user.username }}{% endblock %}
+
+{% block breadcrumb %}
+{{ breadcrumb([('Главная', url_for('dashboard_admin.dashboard')), ('Премиум', url_for('premium_admin.index')), (user.username, '')]) }}
+{% endblock %}
+
+{% block content %}
+{{ page_header('Премиум: ' ~ user.username, user.email or '') }}
+
+<p data-premium-until>
+    {% if until %}Активен до <strong>{{ until.strftime('%d.%m.%Y %H:%M') }} UTC</strong>.{% else %}Премиум не активен.{% endif %}
+    <a class="ms-2" href="{{ url_for('user_admin.user_detail', user_id=user.id) }}">Карточка ученика</a>
+</p>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <form class="card" method="POST" action="{{ url_for('premium_admin.grant_premium', user_id=user.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="card-header"><h2 class="h5 mb-0">Выдать доступ</h2></div>
+            <div class="card-body">
+                <p class="small text-muted">Срок продлевается от конца текущего доступа (или от сейчас, если доступа нет).</p>
+                <div class="mb-3">
+                    <label class="form-label" for="plan_code">Тариф</label>
+                    <select class="form-select" id="plan_code" name="plan_code">
+                        <option value="admin">Свой срок (поле «Дней»)</option>
+                        {% for plan in plans %}<option value="{{ plan.code }}">{{ plan.days }} дней ({{ plan.code }})</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="days">Дней</label>
+                    <input class="form-control" type="number" id="days" name="days" min="1" max="{{ max_days }}" placeholder="по тарифу">
+                    <div class="form-text">Пусто — срок выбранного тарифа.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="source">Источник</label>
+                    <select class="form-select" id="source" name="source">
+                        {% for source in sources %}<option value="{{ source }}">{{ source_labels[source] }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="external_ref">Номер (необязательно)</label>
+                    <input class="form-control" id="external_ref" name="external_ref" maxlength="128"
+                           aria-describedby="external_ref-help">
+                    <div class="form-text" id="external_ref-help">Например, номер чека НПД или промокода. Повторная выдача с тем же номером и источником ничего не добавит.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="notes">Заметка</label>
+                    <textarea class="form-control" id="notes" name="notes" rows="2" maxlength="2000"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Выдать</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <section class="card" aria-labelledby="premium-history">
+            <div class="card-header"><h2 class="h5 mb-0" id="premium-history">История доступа</h2></div>
+            {% if rows %}
+            <div class="table-responsive">
+                <table class="table mb-0 align-middle" data-premium-history>
+                    <thead><tr><th scope="col">Период (UTC)</th><th scope="col">Источник</th><th scope="col">Статус</th><th scope="col"><span class="visually-hidden">Действия</span></th></tr></thead>
+                    <tbody>
+                    {% for row in rows %}
+                    <tr data-entitlement="{{ row.id }}">
+                        <td>{{ row.starts_at.strftime('%d.%m.%Y') }} — {{ row.ends_at.strftime('%d.%m.%Y') }}
+                            <br><small class="text-muted">{{ row.plan_code }}{% if row.notes %} · {{ row.notes }}{% endif %}</small></td>
+                        <td>{{ source_labels.get(row.source, row.source) }}{% if row.external_ref %}<br><small class="text-muted">{{ row.external_ref }}</small>{% endif %}</td>
+                        <td>
+                            {% if row.revoked_at %}Отозван {{ row.revoked_at.strftime('%d.%m.%Y') }}
+                            {% elif row.ends_at <= now %}Истёк
+                            {% elif row.starts_at > now %}Ожидает начала
+                            {% else %}Активен{% endif %}
+                        </td>
+                        <td>
+                            {% if not row.revoked_at and row.ends_at > now %}
+                            <form method="POST" action="{{ url_for('premium_admin.revoke_entitlement', entitlement_id=row.id) }}"
+                                  onsubmit="return confirm('Отозвать этот период доступа?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Отозвать</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="card-body text-muted">Доступ ещё не выдавался.</div>
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}

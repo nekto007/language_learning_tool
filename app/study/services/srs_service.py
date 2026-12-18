@@ -451,6 +451,16 @@ class SRSService:
         return (adaptive_new, adaptive_reviews, current_tier)
 
     @staticmethod
+    def get_course_card_limits(user_id: int) -> Tuple[int, int]:
+        """The learner's own adaptive limits without the premium word caps.
+
+        Course card lessons are exempt from premium limits everywhere (the web
+        grades them in ``lesson_mode``); native card lessons use this budget.
+        """
+        adaptive_new, adaptive_reviews, _ = SRSService._compute_adaptive_state(user_id)
+        return (adaptive_new, adaptive_reviews)
+
+    @staticmethod
     def get_adaptive_limits(user_id: int) -> Tuple[int, int]:
         """Returns ``(adaptive_new, adaptive_reviews)`` after applying tier
         percentages to the user's base settings.
@@ -460,6 +470,14 @@ class SRSService:
         ``docs/srs-fix-plan.md`` Раздел 5.
         """
         adaptive_new, adaptive_reviews, _ = SRSService._compute_adaptive_state(user_id)
+        # Free-tier word limits (premium «srs_unlimited»; inert while premium is off).
+        from app.premium.gates import srs_free_caps
+
+        new_cap, review_cap = srs_free_caps(user_id)
+        if new_cap is not None:
+            adaptive_new = min(adaptive_new, new_cap)
+        if review_cap is not None:
+            adaptive_reviews = min(adaptive_reviews, review_cap)
         return (adaptive_new, adaptive_reviews)
 
     @staticmethod

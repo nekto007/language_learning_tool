@@ -270,6 +270,11 @@ def get_due_card_budget(user_id: int, db: Any = _db, now_utc: Optional[datetime]
         base_reviews = 20  # StudySettings.reviews_per_day model default
     else:
         base_reviews = settings.reviews_per_day or 0
+    from app.premium.gates import srs_free_caps
+
+    _, review_cap = srs_free_caps(user_id)
+    if review_cap is not None:
+        base_reviews = min(base_reviews, review_cap)
     rev_today = count_reviews_today(user_id, db, now_utc=now_utc)
     return max(0, base_reviews - rev_today)
 

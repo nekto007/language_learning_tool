@@ -554,6 +554,18 @@ def get_daily_plan(
     focus = _get_user_focus(user_id, session)
     module_progress = _compute_module_progress(user_id, session, next_lesson)
 
+    # Paid levels (inert while premium is off): the next spine lesson needs
+    # premium, so the spine is blocked for this free learner. Same downstream
+    # path as an unmet prerequisite — empty required curriculum, open optional,
+    # the day closes on activity — so day_secured never waits on a paywall.
+    premium_blocked_lesson = None
+    from app.premium.gates import lesson_premium_blocked
+
+    if next_lesson is not None and lesson_premium_blocked(user_id, next_lesson):
+        premium_blocked_lesson = next_lesson
+        blocking_module_id = next_lesson.module_id
+        next_lesson = None
+
     # Graduated state: no more curriculum lessons but user has completed history.
     # Force optional to include SRS/reading/grammar_review even if daily caps reached.
     #
@@ -576,9 +588,12 @@ def get_daily_plan(
         and has_completed_history(user_id, session)
     )
     spine_blocked = next_lesson is None and blocking_module_id is not None
-    locale_gap = find_locale_gap(user_id, session) if spine_blocked and not russian else None
+    locale_gap = (find_locale_gap(user_id, session)
+                  if spine_blocked and not russian and premium_blocked_lesson is None else None)
     blocked_module: Optional[dict[str, Any]] = None
-    if spine_blocked:
+    if premium_blocked_lesson is not None:
+        blocked_module = _describe_premium_block(premium_blocked_lesson)
+    elif spine_blocked:
         logger.warning(
             "unified_plan_assemble user=%s spine blocked by module=%s — not graduated",
             user_id, blocking_module_id,
@@ -756,6 +771,27 @@ def get_daily_plan(
         'coming_soon_level': coming_soon.code if coming_soon is not None else None,
         **({'locale_gap': locale_gap.api_payload()} if locale_gap else {}),
         'required_self_healed': required_self_healed,
+    }
+
+
+def _describe_premium_block(lesson: Any) -> dict[str, Any]:
+    """The blocked-spine payload for a lesson of a paid level.
+
+    ``reasons`` is shown by the native app too, so it is the neutral refusal
+    text (no price, no purchase). The web partial adds the /premium link from
+    ``premium_required``.
+    """
+    from app.premium.gates import premium_message
+
+    module = lesson.module
+    level = module.level if module is not None else None
+    return {
+        'module_id': lesson.module_id,
+        'module_number': module.number if module is not None else None,
+        'module_title': module.title if module is not None else None,
+        'level_code': level.code if level is not None else None,
+        'reasons': [premium_message('curriculum')],
+        'premium_required': True,
     }
 
 
