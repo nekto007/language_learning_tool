@@ -65,9 +65,15 @@ _HOUR_WORDS = frozenset({
 _MINUTES_AFTER = (r"(?![:.](?!00(?![0-9]))[0-9]"
                   r"| (?:five|ten|fifteen|twenty|thirty|forty|fifty)(?![a-z0-9'])"
                   r"| oh? (?:one|two|three|four|five|six|seven|eight|nine)(?![a-z0-9']))")
-# Inside one sentence a comma, semicolon or colon between words reads as a
-# space. A separator inside a number (8:30, 1,000) stays as written.
+# Inside one sentence a comma, semicolon or colon between words does not
+# break a variant. It is folded into one marker rather than a space, so the
+# guards that need words to be adjacent (minutes after an hour) still see the
+# pause: «at eight, five minutes before» is not «eight five». A separator
+# inside a number (8:30, 1,000) stays as written.
 _CLAUSE_MARK = re.compile(r" ?(?:(?<![0-9])[,;:]|[,;:](?![0-9])) ?")
+_PAUSE = '\x1f'
+# Between two words of a variant: a space, a hyphen (eight-hour) or a pause.
+_WORD_GAP = '(?: |-|\x1f+)'
 # A sentence ends at . ! ? before a space or the end, except after a short
 # abbreviation (Mr., Ms., a.m.), which would otherwise cut a sentence in two.
 _SENTENCE_END = re.compile(
@@ -91,8 +97,8 @@ def _phrase(variant: str) -> str:
     words = _phrase_words(variant)
     if not words:
         return ''
-    # A space of the variant also matches a hyphen of the text (eight-hour).
-    body = '(?: |-)'.join(map(_literal, words.split(' ')))
+    # A space of the variant also matches a hyphen (eight-hour) or a clause pause of the text.
+    body = _WORD_GAP.join(map(_literal, words.split(' ')))
     last = words.rsplit(' ', 1)[-1]
     # A variant that ends with an hour does not match the same hour with minutes.
     minutes = _MINUTES_AFTER if last.isdigit() or last in _HOUR_WORDS else ''
@@ -102,7 +108,8 @@ def _phrase(variant: str) -> str:
 def _phrase_text(text: str) -> str:
     """The learner text as the construction patterns read it."""
     normal = re.sub(r"\bcan not\b", 'cannot', _normalized(text))
-    return ' '.join(_CLAUSE_MARK.sub(' ', normal).split())
+    # _normalized has collapsed the spaces; the pause marker is not whitespace to the patterns.
+    return _CLAUSE_MARK.sub(_PAUSE, normal)
 
 
 def _sentences(phrase_text: str) -> list[str]:

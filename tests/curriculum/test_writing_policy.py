@@ -84,6 +84,10 @@ def test_hyphenated_variant_no_longer_drops_the_group() -> None:
     ('charged overnight the lamp', 'Charged overnight; the lamp works for six hours.', True),
     ('charged overnight the lamp', 'Charged overnight: the lamp works for six hours.', True),
     ('charged overnight the lamp', 'Charged overnight! The lamp works for six hours.', False),
+    ('charged overnight the lamp', 'Charged overnight , ; the lamp works for six hours.', True),
+    ('charged overnight the lamp', 'Charged-overnight, the lamp works.', True),
+    # A pause keeps the word boundaries of a variant.
+    ('overnight the lamp', 'Charged overnight,the lamps work.', False),
     ('charged overnight the lamp', 'Charged overnight? The lamp works for six hours.', False),
 ])
 def test_clause_punctuation_does_not_break_a_variant(variant: str, text: str, expected: bool) -> None:
@@ -107,6 +111,17 @@ def test_clause_punctuation_does_not_break_a_variant(variant: str, text: str, ex
     ('at eight', 'We met at eight.', True),
     ('at eight', 'We met at eight, before work.', True),
     ('at 8', 'We met at 8am.', False),
+    # A clause pause between the hour and the next word is not minutes.
+    ('at eight', 'We met at eight, five minutes before the shop opened.', True),
+    ('at seven', 'We met at seven; fifteen people came.', True),
+    ('at seven', 'We met at seven: fifteen people came.', True),
+    ('at seven', 'We met at seven , twenty of us.', True),
+    ('at eight', 'We met at eight, o five was the room.', True),
+    ('at 8', 'We met at 8, 30 people came.', True),
+    ('at 8', 'We met at 8; 45 people came.', True),
+    # …while directly adjacent minutes still reject.
+    ('at seven', 'We met at seven fifteen; people came.', False),
+    ('at 8', 'We met at 8:30, before work.', False),
     # Only a variant that ends with the hour is affected.
     ('eight o clock', 'We met at eight o clock five days a week.', True),
 ])
