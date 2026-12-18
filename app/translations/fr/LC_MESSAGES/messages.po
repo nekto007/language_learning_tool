@@ -13269,3 +13269,51 @@ msgstr "Contestation acceptée. Le résultat de votre tentative est conservé."
 
 msgid "Этот ответ уже засчитывается — задание исправлено"
 msgstr "Cette réponse est déjà acceptée : l’exercice a été corrigé"
+
+msgid "Telegram подключён"
+msgstr "Telegram connecté"
+
+msgid "Грамматика, курсы, карточки, книги — всё для изучения английского в одном месте."
+msgstr "Grammaire, cours, cartes, livres : tout pour apprendre l’anglais au même endroit."
+
+msgid "Нажмите «Старт» в Telegram и вернитесь сюда."
+msgstr "Appuyez sur « Démarrer » dans Telegram, puis revenez ici."
+
+msgid "Напоминания, вечерняя сводка и защита серии"
+msgstr "Rappels, bilan du soir et protection de la série"
+
+msgid "Напомнить завтра в Telegram?"
+msgstr "Vous le rappeler demain sur Telegram ?"
+
+msgid "Не удалось выполнить действие. Попробуйте ещё раз."
+msgstr "L’action n’a pas abouti. Veuillez réessayer."
+
+msgid "Открыть Telegram"
+msgstr "Ouvrir Telegram"
+
+msgid "Отправьте боту команду /link и полученный шестизначный код."
+msgstr "Envoyez au bot la commande /link suivie du code à six chiffres reçu."
+
+msgid "Подключение сейчас недоступно."
+msgstr "La connexion n’est pas disponible pour le moment."
+
+msgid "Подключить Telegram"
+msgstr "Connecter Telegram"
+
+msgid "Подключить с помощью кода"
+msgstr "Connecter avec un code"
+
+msgid "Получайте напоминания о плане дня в Telegram."
+msgstr "Recevez les rappels de votre plan du jour sur Telegram."
+
+msgid "С нормой чтение становится обязательным пунктом дня; без неё книга остаётся в разделе «Дополнительно»."
+msgstr "Avec un objectif, la lecture devient une étape obligatoire du jour ; sans objectif, le livre reste dans « En plus »."
+
+msgid "Сколько уроков курса план дня просит каждый день. Больше — быстрее по курсу, меньше — легче закрывать день."
+msgstr "Nombre de leçons du cours que le plan demande chaque jour. Plus : vous avancez plus vite ; moins : la journée est plus facile à valider."
+
+msgid "Уже заданная норма сохраняется. При смене книги сохраняется и выбор «По желанию, без нормы»."
+msgstr "L’objectif déjà défini est conservé. En changeant de livre, le choix « Facultatif, sans objectif fixé » est aussi conservé."
+
+msgid "Хотите, напомним завтра в Telegram?"
+msgstr "Voulez-vous un rappel demain sur Telegram ?"
