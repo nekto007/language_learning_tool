@@ -79,16 +79,38 @@ _TIME_PREPOSITIONS = frozenset({
 # Minutes after an hour: ``8:30``/``8.45`` (``:00`` is the hour itself), ``eight thirty``, ``eight o five``.
 # A number word after the hour is a quantity, not minutes, when a counted noun
 # follows it directly: «at eight five days a week», «at nine twenty people
-# arrived». Structurally that is a plural (a word ending in -s that is not one
-# of the common function words or adverbs ending in -s), one of the irregular
-# plurals below, or ``per`` / ``a``/``an`` + a period.
-_S_ENDING_NOT_PLURAL = (
-    'is', 'was', 'has', 'as', 'his', 'hers', 'its', 'this', 'thus', 'us', 'yes', 'plus', 'less', 'unless',
-    'always', 'sometimes', 'perhaps', 'besides', 'towards', 'afterwards', 'whereas', 'across', 'nevertheless',
-    'regardless', 'nowadays', 'anyways',
+# arrived». The nouns are an explicit list, not "any word ending in -s": a
+# verb after the time («at eight thirty works for me») must keep the minutes
+# reading. The list is the nouns that follow numbers most often in the
+# authored corpus (minutes, years, hours, people, weeks, days, pounds,
+# sentences, cards, words, euros, tickets, learners, students, degrees…) with
+# their singular forms, plus ``per`` and ``a``/``an`` + a period.
+# Residual limit: a counted noun outside the list, or an adjective before the
+# noun («at nine twenty new students»), is still read as minutes.
+_COUNTED_NOUNS = (
+    # time
+    'second', 'seconds', 'minute', 'minutes', 'min', 'mins', 'hour', 'hours', 'day', 'days', 'night', 'nights',
+    'week', 'weeks', 'weekend', 'weekends', 'month', 'months', 'year', 'years', 'time', 'times',
+    # people
+    'people', 'person', 'persons', 'child', 'children', 'kid', 'kids', 'man', 'men', 'woman', 'women',
+    'student', 'students', 'learner', 'learners', 'pupil', 'pupils', 'adult', 'adults', 'friend', 'friends',
+    'member', 'members', 'guest', 'guests', 'visitor', 'visitors', 'volunteer', 'volunteers',
+    'neighbour', 'neighbours', 'neighbor', 'neighbors', 'player', 'players', 'team', 'teams', 'group', 'groups',
+    # money
+    'euro', 'euros', 'dollar', 'dollars', 'pound', 'pounds', 'rouble', 'roubles', 'ruble', 'rubles',
+    'cent', 'cents', 'pence',
+    # measures
+    'km', 'kilometre', 'kilometres', 'kilometer', 'kilometers', 'metre', 'metres', 'meter', 'meters',
+    'mile', 'miles', 'kilo', 'kilos', 'kg', 'gram', 'grams', 'cm', 'centimetre', 'centimetres',
+    'litre', 'litres', 'liter', 'liters', 'degree', 'degrees', 'percent',
+    # things counted in the course
+    'page', 'pages', 'book', 'books', 'question', 'questions', 'word', 'words', 'lesson', 'lessons',
+    'item', 'items', 'sentence', 'sentences', 'card', 'cards', 'ticket', 'tickets', 'chair', 'chairs',
+    'box', 'boxes', 'bottle', 'bottles', 'point', 'points', 'photo', 'photos', 'seat', 'seats',
+    'table', 'tables', 'cup', 'cups', 'bag', 'bags', 'piece', 'pieces', 'line', 'lines', 'star', 'stars',
 )
-_COUNTED = (r" (?:(?!(?:" + '|'.join(_S_ENDING_NOT_PLURAL) + r")(?![a-z0-9']))[a-z]+s"
-            r"|people|children|men|women|per|(?:a|an) (?:day|week|month|year|fortnight))(?![a-z0-9'])")
+_COUNTED = (r"[ -](?:" + '|'.join(_COUNTED_NOUNS) + r"|per"
+            r"|(?:a|an) (?:day|week|month|year|fortnight))(?![a-z0-9'])")
 _UNITS = r"(?:one|two|three|four|five|six|seven|eight|nine)"
 _MINUTES_AFTER = (r"(?![:.](?!00(?![0-9]))[0-9]"
                   r"| (?:five|ten|fifteen)(?![a-z0-9'])(?!" + _COUNTED + r")"

@@ -136,6 +136,13 @@ def test_clause_punctuation_does_not_break_a_variant(variant: str, text: str, ex
     ('at six', 'We ran at six fifteen per cent faster.', True),
     ('at six', 'We met at six five children came.', True),
     ('at 8', 'I start at 8 5 days a week.', True),
+    ('at eight', 'I start at eight five euros a day.', True),
+    ('at eight', 'I start at eight five-day weeks.', True),
+    # A verb after the time is not a counted noun: «thirty works» keeps the minutes reading.
+    ('at eight', 'Meeting at eight thirty works for me.', False),
+    ('at eight', 'Meeting at eight thirty sounds good.', False),
+    ('at eight', 'Meeting at eight thirty suits me.', False),
+    ('at eight', 'Meeting at eight fifteen makes sense.', False),
     # Minutes followed by an ordinary word, an -s adverb or a function word are still minutes.
     ('at seven', 'We left at seven fifteen.', False),
     ('at seven', 'We left at seven fifteen in the morning.', False),
@@ -259,6 +266,17 @@ def test_exclusion_in_a_quoted_sentence_does_not_cancel_the_next() -> None:
     policy = _policy({'label': 'Twice', 'variants': ['press the button twice'], 'exclude_variants': ['do not']})
     assert policy.construction_status('He said, "Do not wait." Press the button twice.')[0]['satisfied']
     assert not policy.construction_status('"Do not press the button twice," he said.')[0]['satisfied']
+
+
+@pytest.mark.parametrize('text', [
+    'Meeting at eight thirty is good for me.',
+    'Meeting at eight thirty works for me.',
+    'Meeting at eight thirty sounds good.',
+    'Meeting at eight thirty suits me.',
+])
+def test_a_verb_after_the_time_does_not_trip_an_hour_exclusion(text: str) -> None:
+    policy = _policy({'label': 'Time', 'variants': ['at eight thirty'], 'exclude_variants': ['at eight']})
+    assert policy.construction_status(text)[0]['satisfied']
 
 
 def test_exclusion_inside_a_later_variant_is_named() -> None:
