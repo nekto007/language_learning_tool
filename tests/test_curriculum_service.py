@@ -28,7 +28,7 @@ from app.words.models import CollectionWords
 class TestUserProgress:
     """Тесты функций прогресса пользователя"""
 
-    def test_get_user_level_progress_empty(self, app, db_session, test_user, test_level):
+    def test_get_user_level_progress_empty(self, app, db_session, test_user, test_level, test_module):
         """Тест прогресса без завершенных уроков"""
         with app.app_context():
             progress = get_user_level_progress(test_user.id)
@@ -37,6 +37,10 @@ class TestUserProgress:
             assert progress[test_level.id]['total_lessons'] == 0
             assert progress[test_level.id]['completed_lessons'] == 0
             assert progress[test_level.id]['progress_percent'] == 0
+
+    def test_get_user_level_progress_excludes_level_without_published_modules(self, app, test_user, test_level):
+        with app.app_context():
+            assert test_level.id not in get_user_level_progress(test_user.id)
 
     def test_get_user_level_progress_with_completed(self, app, db_session, test_user, test_level, test_module, test_lesson_vocabulary):
         """Тест прогресса с завершенными уроками"""

@@ -204,7 +204,7 @@ def test_legal_copy_retains_inline_links_and_allows_a_second_publication(
 
 
 @pytest.mark.parametrize(('page', 'url'), [('support', '/support/mobile'), ('privacy', '/privacy')])
-def test_published_legal_body_updates_in_every_interface_language(
+def test_published_legal_body_updates_only_russian_and_preserves_every_translation(
     page: str, url: str, app: Flask, admin_client: FlaskClient,
 ) -> None:
     guest = app.test_client()
@@ -213,7 +213,9 @@ def test_published_legal_body_updates_in_every_interface_language(
         with app.app_context():
             return _as_guest(guest, url if language == 'ru' else f'/{language}{url}')
 
-    before = {language: public(language) for language in ('ru', 'fr', 'en')}
+    before = {language: public(language) for language in (
+        'ru', 'fr', 'en', 'es', 'es-419', 'pt-br', 'pt-pt'
+    )}
     editor = f'{PAGES}/{page}'
     g.pop('_login_user', None)
     data = _form(_page(admin_client.get(editor)))
@@ -230,13 +232,36 @@ def test_published_legal_body_updates_in_every_interface_language(
 
     for language, baseline in before.items():
         article = public(language)
-        assert body in article.select_one('.legal-page > p').get_text()
+        if language == 'ru':
+            assert body in article.select_one('.legal-page > p').get_text()
+            assert article.select_one('h1').get_text(strip=True) == 'Новый русский заголовок'
+            assert article.title.string == 'Новый русский SEO-заголовок'
+        else:
+            assert body not in article.select_one('.legal-page').get_text()
+            assert all(not re.search(r'[А-Яа-яЁё]', paragraph.get_text())
+                       for paragraph in article.select('.legal-page p'))
+            assert article.select_one('.legal-page').decode() == baseline.select_one('.legal-page').decode()
+            if page == 'privacy':
+                assert article.select_one('.legal-page__notice a[hreflang=ru]')['href'] == '/privacy'
         assert _layout(article, '.legal-page') == _layout(baseline, '.legal-page')
         if language != 'ru':
             for selector in ('title', '.legal-page > h1', '.legal-page > h2'):
                 assert article.select_one(selector).get_text() == baseline.select_one(selector).get_text()
             for selector in ('meta[name=description]', 'meta[property="og:title"]', 'meta[property="og:description"]'):
                 assert article.select_one(selector)['content'] == baseline.select_one(selector)['content']
+
+    # A stale Russian publication must fall back as a whole; the translated
+    # legal pages still use their own unchanged source and links.
+    from app.public_copy import _read_override
+
+    stored = json.loads(_read_override(page))
+    stored['base']['1.2'] = 'stale-source-digest'
+    set_site_setting(f'public_copy.{page}', json.dumps(stored))
+    db.session.commit()
+    for language, baseline in before.items():
+        article = public(language)
+        assert article.select_one('.legal-page').decode() == baseline.select_one('.legal-page').decode()
+        assert article.title.string == baseline.title.string
 
 
 def test_permission_and_expired_or_modified_previews(

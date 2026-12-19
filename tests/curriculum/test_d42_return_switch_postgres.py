@@ -12,9 +12,12 @@ LESSONS = 2
 
 @pytest.fixture(autouse=True)
 def forget_logged_in_user():
-    """Test clients share flask.g with the suite: drop the user they logged in."""
-    yield
+    """Test clients share flask.g: clear the previous and current login."""
     from flask import g, has_app_context
+
+    if has_app_context():
+        g.pop('_login_user', None)
+    yield
     if has_app_context():
         g.pop('_login_user', None)
 
@@ -105,4 +108,24 @@ def test_concurrent_return_switches_make_one_switch(postgres_app, idle_v1_learne
     db.session.rollback()
     assert persist_return_switch(ids['user'], switch, db) is True
     assert persist_return_switch(ids['user'], switch, db) is False
+    assert _fresh_state(ids['user']) == (2, 'inactive_v1', ids['v2_entry'], 1)
+
+
+def test_return_switch_times_out_without_consuming_the_retry(postgres_app, idle_v1_learner):
+    from sqlalchemy import text
+
+    from app.auth.models import User
+    from app.curriculum.learner_version import inactive_switch, persist_return_switch
+    from app.utils.db import db
+
+    ids = idle_v1_learner
+    switch = inactive_switch(db.session.get(User, ids['user']), db.session)
+    assert switch is not None
+    db.session.rollback()
+    with db.engine.begin() as locker:
+        locker.execute(text('SELECT id FROM users WHERE id = :id FOR UPDATE'), {'id': ids['user']})
+        assert persist_return_switch(ids['user'], switch, db) is False
+        version, _, _, audits = _fresh_state(ids['user'])
+        assert version == 1 and audits == 0
+    assert persist_return_switch(ids['user'], switch, db) is True
     assert _fresh_state(ids['user']) == (2, 'inactive_v1', ids['v2_entry'], 1)

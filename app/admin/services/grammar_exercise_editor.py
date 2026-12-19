@@ -210,7 +210,7 @@ def _field_value(key: str, text: str, previous: object) -> object:
     return text
 
 
-def _validate(exercise: GrammarExercise, row: dict) -> None:
+def _validate(exercise: GrammarExercise, row: dict, *, allow_legacy_choice_key: bool = False) -> None:
     if exercise.exercise_type == 'multiple_choice':
         if not accepted_answers(exercise, row):
             raise ExerciseFieldError('choice_key', 'Выберите вариант, который принимает проверка.')
@@ -219,7 +219,9 @@ def _validate(exercise: GrammarExercise, row: dict) -> None:
     if exercise.exercise_type in WRITTEN_TYPES:
         key = row['correct_answer']
         keys = key if isinstance(key, list) else [key]
-        if not all(isinstance(value, str) and grade_row(exercise, row, value)['is_correct'] for value in keys):
+        if not allow_legacy_choice_key and not all(
+            isinstance(value, str) and grade_row(exercise, row, value)['is_correct'] for value in keys
+        ):
             raise ExerciseFieldError('correct_answer', 'Укажите текстовый ключ, который принимает проверка.')
         if exercise.exercise_type == 'translation' and not _translation_phrase(row):
             raise ExerciseFieldError('sentence', 'Укажите исходную фразу для перевода.')
@@ -293,7 +295,20 @@ def plan_edit(
     if (authored == exercise.content and override == exercise.answer_review_override
             and difficulty == exercise.difficulty and order == exercise.order):
         return None
-    _validate(exercise, after)
+    # Historical choice-backed gaps can have a list key which the choice
+    # grader does not accept. Metadata edits may preserve that exact grading
+    # material; any change to the exercise itself still needs a valid key.
+    def grading_material(row: dict) -> dict:
+        return {key: value for key, value in row.items() if key not in {'hint', 'explanation'}}
+
+    legacy_choice = (
+        exercise.exercise_type == 'fill_blank' and bool(before.get('options'))
+        and isinstance(before.get('correct_answer'), list)
+        and grading_material(before) == grading_material(after)
+        and grading_material(exercise.content) == grading_material(authored)
+        and (active or {}).get('patch') == (next_active or {}).get('patch')
+    )
+    _validate(exercise, after, allow_legacy_choice_key=legacy_choice)
     relevant = set(_FIELDS[exercise.exercise_type]) - {'hint', 'explanation', 'words'}
     if exercise.exercise_type == 'translation':
         relevant.update(('source_lang', 'target_lang'))

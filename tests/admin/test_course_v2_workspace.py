@@ -460,7 +460,8 @@ def test_workspace_urls_and_csrf(app, admin_client, admin_user, monkeypatch):
     for path in ('/curriculum/v2/import', f'/curriculum/modules/{module.id}/audio-v2',
                  '/curriculum/transfer', '/curriculum/transfer/pins', '/curriculum/v2/localizations'):
         assert admin_client.get(f'/admin{path}').status_code == 200
-    assert admin_client.get(f'{ROOT}/publication/pins').status_code == 200
+    for path in ('/admin/curriculum/transfer/pins', f'{ROOT}/publication/pins'):
+        assert 'Закрепить позиции' in doc(admin_client.get(path)).title.get_text()
     assert admin_client.get(f'{ROOT}/translations').status_code == 200
     assert doc(admin_client.get(ROOT)).select_one('.admin-sidebar a[href="/admin/course-v2"]')
     monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)
@@ -481,6 +482,7 @@ def test_workspace_batch_get_is_read_only_then_post_saves_and_audits(admin_clien
     db_session.flush()
     batch_url = f'{ROOT}/publication/batches/{batch.id}'
     view = doc(admin_client.get(batch_url))
+    assert f'Партия {module.level.code}' in view.title.get_text()
     action = view.select_one('form[action$="/metrics"]')['action']
     db_session.refresh(learner)
     assert learner.metrics_before is None and learner.metrics_after is None
@@ -489,6 +491,8 @@ def test_workspace_batch_get_is_read_only_then_post_saves_and_audits(admin_clien
     assert learner.metrics_before == [0, 0, 0] and learner.metrics_after == [0, 0, 0, 0]
     assert not doc(admin_client.get(batch_url)).select_one('form[action$="/metrics"]')
     assert AdminAuditLog.query.filter_by(action='curriculum.transfer.save_metrics', target_id=batch.id).count() == 1
+    legacy = doc(admin_client.get(f'/admin/curriculum/transfer/batches/{batch.id}'))
+    assert f'Партия {module.level.code}' in legacy.title.get_text()
 
 
 def test_readiness_uses_the_projected_exam_without_writing_it(admin_client, admin_user, course_media, db_session):
