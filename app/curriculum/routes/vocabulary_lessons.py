@@ -133,6 +133,58 @@ def _vocabulary_audio(item: dict, word: CollectionWords | None = None) -> str | 
     return None
 
 
+def vocabulary_word_list(cleaned_content: dict | list) -> list:
+    """The authored word list a vocabulary/flashcards lesson shows, in display order."""
+    if isinstance(cleaned_content, dict):
+        return cleaned_content.get(
+            'words', cleaned_content.get('items', cleaned_content.get('cards', cleaned_content.get('vocabulary', [])))
+        )
+    return cleaned_content
+
+
+def vocabulary_english_terms(word_list: list) -> list[str]:
+    """Lower-cased English terms the lesson looks up in the dictionary."""
+    terms = []
+    for word_data in word_list:
+        english_word = word_data.get('english', word_data.get('word', word_data.get('front', '')))
+        if english_word:
+            terms.append(english_word.strip().lower())
+    return terms
+
+
+def vocabulary_lesson_audio_items(lesson: Lessons) -> list[dict]:
+    """Items a learner sees in a vocabulary/flashcards lesson, with the audio they would play.
+
+    Uses the renderer's own resolution (`vocabulary_word_list`, `dictionary_words`
+    and `_vocabulary_audio`), so ``playable`` is the learner's answer, not a copy of it.
+    """
+    from app.curriculum.routes.card_lessons import authored_audio_playable
+
+    try:
+        is_valid, _, cleaned_content = LessonContentValidator.validate('vocabulary', lesson.content)
+    except ValidationError:
+        return []
+    if not is_valid:
+        return []
+    word_list = vocabulary_word_list(cleaned_content)
+    db_words = dictionary_words(vocabulary_english_terms(word_list))
+    items = []
+    for word_data in word_list:
+        english = word_data.get('english', word_data.get('word', word_data.get('front', '')))
+        if not english:
+            continue
+        word = db_words.get(english.strip().lower())
+        audio = _vocabulary_audio(word_data, word)
+        items.append({
+            'english': english.strip(),
+            'russian': _lesson_russian(word_data, word if lesson_locale(lesson) == BASE_LOCALE else None),
+            'word': word,
+            'playable': authored_audio_playable(audio),
+            'declared': any(word_data.get(key) for key in ('audio_url', 'audio_file', 'audio')),
+        })
+    return items
+
+
 def _lesson_russian(word_data: dict, word=None) -> str:
     """A shared dictionary headword cannot identify the lesson's intended sense."""
     for key in ('russian', 'translation', 'back'):
@@ -231,20 +283,8 @@ def render_vocabulary_lesson(lesson):
         flash(gettext('Ошибка в содержимом урока'), 'error')
         return redirect('/learn/')
 
-    if isinstance(cleaned_content, dict):
-        word_list = cleaned_content.get(
-            'words', cleaned_content.get('items', cleaned_content.get('cards', cleaned_content.get('vocabulary', [])))
-        )
-    else:
-        word_list = cleaned_content
-
-    english_words = []
-    for word_data in word_list:
-        english_word = word_data.get('english', word_data.get('word', word_data.get('front', '')))
-        if english_word:
-            english_words.append(english_word.strip().lower())
-
-    db_words = dictionary_words(english_words)
+    word_list = vocabulary_word_list(cleaned_content)
+    db_words = dictionary_words(vocabulary_english_terms(word_list))
 
     user_words_dict = {}
     db_word_ids = [w.id for w in db_words.values()]

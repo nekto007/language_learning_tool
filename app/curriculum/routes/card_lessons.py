@@ -525,6 +525,50 @@ def _card_next_lesson(lesson: Lessons) -> dict | None:
             'title': next_lesson.title, 'number': next_lesson.number}
 
 
+def authored_audio_playable(url: str | None) -> bool:
+    """Check local selected recordings; external recordings are not probed."""
+    if not isinstance(url, str) or not url.strip():
+        return False
+    if url.startswith(('http://', 'https://')):
+        return True
+    from app.admin.services.curriculum_audio import course_audio_file_exists
+
+    return course_audio_file_exists(url)
+
+
+def card_audio_playable(card: dict) -> bool:
+    """Whether the recording selected by the card renderer is present."""
+    url = card.get('audio_url')
+    if not url:
+        return False
+    if card.get('word_id') and url == '/static/audio/' + str(card.get('audio')):
+        return card.get('get_download') == 1  # dictionary recording inventory
+    return authored_audio_playable(url)
+
+
+def card_lesson_audio_items(lesson: Lessons) -> list[dict]:
+    """Cards a learner sees in a card lesson (one per term) with whether their audio plays.
+
+    Built by `_build_lesson_cards`, the learner's own path (read-only here:
+    no user, no SRS activation), including the authored-context overlay.
+    """
+    cards, _ = _build_lesson_cards(lesson, None, activate_srs=False)
+    items, seen = [], set()
+    for card in cards:
+        if card.get('direction', 'eng-rus') != 'eng-rus':
+            continue
+        english = str(card.get('english') or card.get('front') or '').strip()
+        key = (card.get('word_id'), english.casefold())
+        if not english or key in seen:
+            continue
+        seen.add(key)
+        items.append({
+            'english': english, 'russian': str(card.get('russian') or card.get('back') or '').strip(),
+            'word_id': card.get('word_id'), 'playable': card_audio_playable(card),
+        })
+    return items
+
+
 def _course_round_context(lesson: Lessons, cards: list[dict], progress: LessonProgress | None) -> dict:
     from app.achievements.models import UserStatistics
     from app.achievements.xp_service import get_level_info

@@ -1,43 +1,34 @@
-# app/admin/services/course_words_audio_service.py
-
 """Course words and phrases that still need a live-speaker recording.
 
 Dictionary audio is recorded by hand through a live-speaker service and the
 ``collection_words.get_download`` flag marks a recording as present. TTS is
-never used for words. This service answers a narrower question than the whole
-dictionary export: which of the missing recordings are actually used by course
-lessons, and where.
+never used for words.
 
-Sources, per module lesson:
-
-* ``vocabulary`` lessons: the words of the lesson's ``collection_id``;
-* ``card`` lessons: each card's ``word_id`` / ``dictionary_id``; a card without
-  either is matched to the dictionary by its English text. A card that carries
-  its own recording (``audio_url`` / ``audio_file`` / ``audio``) and no
-  dictionary id is not a dictionary concern and is skipped. A card with no
-  dictionary row and no recording of its own (or one flagged ``live_audio``)
-  is listed as a card phrase.
+The list is built from what a learner actually sees: vocabulary and flashcards
+lessons go through the vocabulary renderer's own resolution and audio choice,
+card lessons through ``_build_lesson_cards`` (deck resolution, authored context
+overlay and clip selection). An item is listed when the learner's version of it
+has no playable audio, so the report cannot drift from the lesson pages.
 """
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
-from collections.abc import Iterable
 
-from sqlalchemy import or_
-
-from app.curriculum.models import CEFRLevel, CourseAudioAsset, Lessons, Module
+from app.curriculum.models import CEFRLevel, Lessons, Module
 from app.utils.db import db
-from app.utils.db_utils import chunk_ids
-from app.words.models import CollectionWordLink, CollectionWords
 
 logger = logging.getLogger(__name__)
 
 KIND_WORD = 'word'
 KIND_PHRASE = 'phrase'
-KIND_MISSING_FILE = 'missing_file'  # the card declares a recording but the file is not there
-_AUDIO_KEYS = ('audio_url', 'audio_file', 'audio')
+KIND_MISSING_FILE = 'missing_file'  # the card declares a recording but the learner gets no clip
+# Lesson types rendered by the vocabulary renderer / the card renderer (curriculum/routes/main.py).
+VOCABULARY_RENDERED_TYPES = ('vocabulary', 'flashcards')
+CARD_RENDERED_TYPES = ('card',)
+_DECLARATION_KEYS = ('audio_url', 'audio_file', 'audio')
 
 
 @dataclass
@@ -66,81 +57,12 @@ class CourseWordEntry:
         return (self.kind, self.word_id if self.word_id is not None else self.english.strip().lower())
 
 
-def _positive_int(value: Any) -> int | None:
-    if isinstance(value, bool):
-        return None
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return None
-    return number if number > 0 else None
-
-
-AUDIO_OK, AUDIO_MISSING, AUDIO_NONE = 'ok', 'missing', 'none'
-
-
-def _card_audio_state(card: dict, assets: dict[str, CourseAudioAsset]) -> str:
-    """Whether a card carries a recording the learner page can actually play.
-
-    The learner plays ``audio_url``; a declared ``audio_file`` only becomes one
-    when the module has an uploaded asset of that name, so a declaration with no
-    file behind it counts as missing, not as a recording.
-    """
-    from app.admin.services.curriculum_audio import course_audio_file_exists
-    from app.utils.audio import parse_audio_filename
-
-    declared = False
-    url = card.get('audio_url')
-    if isinstance(url, str) and url.strip():
-        if url.startswith(('http://', 'https://')) or course_audio_file_exists(url):
-            return AUDIO_OK
-        declared = True
-    name = card.get('audio_file')
-    if isinstance(name, str) and name.strip():
-        asset = assets.get(name.strip())
-        if asset and course_audio_file_exists(asset.url, size=asset.size_bytes):
-            return AUDIO_OK
-        declared = True
-    legacy = card.get('audio')
-    if isinstance(legacy, str) and legacy.strip():
-        if course_audio_file_exists(parse_audio_filename(legacy) or legacy):
-            return AUDIO_OK
-        declared = True
-    return AUDIO_MISSING if declared else AUDIO_NONE
-
-
-def _module_assets(module_id: int, cache: dict[int, dict[str, CourseAudioAsset]]) -> dict[str, CourseAudioAsset]:
-    if module_id not in cache:
-        cache[module_id] = {
-            asset.file_name: asset
-            for asset in CourseAudioAsset.query.filter_by(module_id=module_id).filter(
-                CourseAudioAsset.file_name.isnot(None))
-        }
-    return cache[module_id]
-
-
-def _card_english(card: dict) -> str:
-    return str(card.get('front') or card.get('english') or '').strip()
-
-
-def _card_russian(card: dict) -> str:
-    return str(card.get('back') or card.get('russian') or '').strip()
-
-
-def _card_word_id(card: dict) -> int | None:
-    return _positive_int(card.get('word_id')) or _positive_int(card.get('dictionary_id'))
-
-
-def _no_audio_filter():
-    return or_(CollectionWords.get_download == 0, CollectionWords.get_download.is_(None))
-
-
 def _lessons_query(level_code: str | None, include_drafts: bool):
     query = (
         db.session.query(Lessons, Module, CEFRLevel)
         .join(Module, Module.id == Lessons.module_id)
         .join(CEFRLevel, CEFRLevel.id == Module.level_id)
-        .filter(Lessons.type.in_(('vocabulary', 'card')))
+        .filter(Lessons.type.in_(VOCABULARY_RENDERED_TYPES + CARD_RENDERED_TYPES))
     )
     if not include_drafts:
         query = query.filter(Module.publication_status == Module.PUBLICATION_STATUS_PUBLISHED)
@@ -149,13 +71,35 @@ def _lessons_query(level_code: str | None, include_drafts: bool):
     return query.order_by(CEFRLevel.order, CEFRLevel.code, Module.number, Module.id, Lessons.number, Lessons.id)
 
 
-def _roster_entries(lesson: Lessons):
-    """(word, card) pairs of a lesson, resolved exactly as the learner-facing lesson resolves them."""
-    from app.curriculum.routes.card_lessons import lesson_deck_roster
+def _declared_recordings(lesson: Lessons) -> set[str]:
+    """English terms whose authored card declares a recording (even if no clip resolves)."""
+    from app.curriculum.routes.card_lessons import _lesson_card_content
 
-    _, roster = lesson_deck_roster(lesson)
-    for word, card, _ in roster:
-        yield word, (card if isinstance(card, dict) else {})
+    declared = set()
+    for card in _lesson_card_content(lesson).get('cards') or []:
+        if isinstance(card, dict) and any(card.get(key) for key in _DECLARATION_KEYS):
+            name = str(card.get('front') or card.get('english') or card.get('word') or '').strip().casefold()
+            if name:
+                declared.add(name)
+    return declared
+
+
+def learner_items(lesson: Lessons) -> list[dict]:
+    """Items the learner sees for this lesson: english, russian, word_id, playable."""
+    if lesson.type in VOCABULARY_RENDERED_TYPES:
+        from app.curriculum.routes.vocabulary_lessons import vocabulary_lesson_audio_items
+
+        return [
+            {'english': item['english'], 'russian': item['russian'],
+             'word_id': item['word'].id if item['word'] is not None else None,
+             'playable': item['playable'], 'declared': item['declared']}
+            for item in vocabulary_lesson_audio_items(lesson)
+        ]
+    from app.curriculum.routes.card_lessons import card_lesson_audio_items
+
+    declared = _declared_recordings(lesson)
+    return [{**item, 'declared': item['english'].casefold() in declared}
+            for item in card_lesson_audio_items(lesson)]
 
 
 def collect_course_words_without_audio(
@@ -181,21 +125,15 @@ def collect_course_words_without_audio(
         if ref not in entry.lessons:
             entry.lessons.append(ref)
 
-    asset_cache: dict[int, dict[str, CourseAudioAsset]] = {}
     for lesson, module, level in rows:
-        assets = _module_assets(module.id, asset_cache)
-        for word, card in _roster_entries(lesson):
-            explicit_id = _card_word_id(card) is not None
-            audio = _card_audio_state(card, assets)  # a playable own recording beats the live_audio marker
-            english = _card_english(card)
-            if word is not None:
-                if (word.get_download or 0) or (audio == AUDIO_OK and not explicit_id):
-                    continue
-                add(lesson, module, level, KIND_WORD, word.english_word,
-                    word.russian_word or _card_russian(card), word.id)
-            elif english and not explicit_id and audio != AUDIO_OK:
-                add(lesson, module, level, KIND_MISSING_FILE if audio == AUDIO_MISSING else KIND_PHRASE,
-                    english, _card_russian(card), None)
+        for item in learner_items(lesson):
+            if item['playable']:
+                continue
+            if item['word_id'] is not None:
+                add(lesson, module, level, KIND_WORD, item['english'], item['russian'], item['word_id'])
+                continue
+            kind = KIND_MISSING_FILE if item['declared'] else KIND_PHRASE
+            add(lesson, module, level, kind, item['english'], item['russian'], None)
 
     result = list(entries.values())
     if search:

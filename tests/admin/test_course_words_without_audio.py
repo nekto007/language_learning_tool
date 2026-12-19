@@ -1,14 +1,20 @@
-"""Admin list of course words and phrases that still need a live recording."""
+"""Admin list of course words and phrases that still need a live recording.
+
+The list is built from what a learner sees, so these tests set up lessons the
+way the learner renderers read them and assert on the items without playable audio.
+"""
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 import pytest
+from flask import current_app
 
 from app.admin.audit import AdminAuditLog
 from app.admin.services import course_words_audio_service as svc
-from app.curriculum.models import CEFRLevel, CourseAudioAsset, Lessons, Module
-from app.words.models import Collection, CollectionWordLink, CollectionWords
+from app.curriculum.models import CEFRLevel, Lessons, Module
+from app.words.models import CollectionWords
 
 PAGE = '/admin/audio/course-words'
 EXPORT = '/admin/audio/course-words/export'
@@ -51,24 +57,42 @@ def _lesson(db_session, module: Module, number: int, lesson_type: str, **kwargs)
     return lesson
 
 
-def _collection(db_session, words: list[CollectionWords]) -> Collection:
-    collection = Collection(name=f'col-{_tag()}')
-    db_session.add(collection)
-    db_session.flush()
-    for word in words:
-        db_session.add(CollectionWordLink(collection_id=collection.id, word_id=word.id))
-    db_session.flush()
-    return collection
+@pytest.fixture
+def clip(app, db_session):
+    """Give a dictionary word a real clip in static/audio, the way the vocabulary renderer looks for it."""
+    created: list[Path] = []
+
+    def make(word: CollectionWords) -> CollectionWords:
+        name = f'tst_{_tag()}.mp3'
+        path = Path(current_app.static_folder) / 'audio' / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'ID3')
+        created.append(path)
+        word.listening = name
+        word.get_download = 1
+        db_session.flush()
+        return word
+
+    yield make
+    for path in created:
+        path.unlink(missing_ok=True)
 
 
 @pytest.fixture
-def course(db_session, files_exist):
+def files_exist(monkeypatch):
+    """Pretend every authored course recording file is on disk."""
+    import app.admin.services.curriculum_audio as audio
+    monkeypatch.setattr(audio, 'course_audio_file_exists', lambda url, size=None: True)
+
+
+@pytest.fixture
+def course(db_session, files_exist, clip):
     """A1 published + draft module, A2 published module, with words around them."""
     a1 = _level(db_session, 'A1', 1)
     a2 = _level(db_session, 'A2', 2)
     silent = _word(db_session, 'silent', 'тихий', audio=0)
     null_flag = _word(db_session, 'nullflag', 'пусто', audio=None)
-    voiced = _word(db_session, 'voiced', 'озвучен', audio=1)
+    voiced = clip(_word(db_session, 'voiced', 'озвучен'))
     drafty = _word(db_session, 'drafty', 'черновой', audio=0)
     later = _word(db_session, 'later', 'позже', audio=0)
     cardword = _word(db_session, 'cardword', 'карточка', audio=0)
@@ -79,19 +103,24 @@ def course(db_session, files_exist):
     draft = _module(db_session, a1, 3, published=False)
     a2_module = _module(db_session, a2, 1)
 
-    _asset(db_session, published, 'A1.02_L04_card5.mp3')
-    _lesson(db_session, published, 1, 'vocabulary', collection_id=_collection(db_session, [silent, voiced]).id)
+    _lesson(db_session, published, 1, 'vocabulary', content={'words': [
+        {'english': silent.english_word, 'russian': 'тихий'},
+        {'english': voiced.english_word, 'russian': 'озвучен'},
+    ]})
     _lesson(db_session, published, 4, 'card', content={'cards': [
-        {'id': 1, 'word_id': cardword.id, 'front': cardword.english_word, 'back': 'y'},
+        {'id': 1, 'word_id': cardword.id, 'front': cardword.english_word, 'back': 'карточка'},
         {'id': 2, 'front': by_text.english_word.upper(), 'back': 'по тексту'},
         {'id': 3, 'front': 'on the way', 'back': 'по пути'},
-        {'id': 4, 'front': 'own clip', 'back': 'с записью', 'audio_url': '/static/a.mp3'},
-        {'id': 5, 'front': 'file clip', 'back': 'с файлом', 'audio_file': 'A1.02_L04_card5.mp3'},
+        {'id': 4, 'front': 'own clip here', 'back': 'с записью', 'audio_url': '/static/audio/a.mp3'},
+        {'id': 5, 'front': 'file clip here', 'back': 'с файлом', 'audio_file': 'A1.02_L04_card5.mp3'},
         {'id': 6, 'word_id': voiced.id, 'front': voiced.english_word, 'back': 'озвучен', 'live_audio': True},
     ]})
-    _lesson(db_session, earlier, 2, 'vocabulary', collection_id=_collection(db_session, [null_flag]).id)
-    _lesson(db_session, draft, 1, 'vocabulary', collection_id=_collection(db_session, [drafty]).id)
-    _lesson(db_session, a2_module, 1, 'vocabulary', collection_id=_collection(db_session, [later]).id)
+    _lesson(db_session, earlier, 2, 'vocabulary', content={'words': [
+        {'english': null_flag.english_word, 'russian': 'пусто'}]})
+    _lesson(db_session, draft, 1, 'vocabulary', content={'words': [
+        {'english': drafty.english_word, 'russian': 'черновой'}]})
+    _lesson(db_session, a2_module, 1, 'vocabulary', content={'words': [
+        {'english': later.english_word, 'russian': 'позже'}]})
     _lesson(db_session, a2_module, 2, 'reading', content={'cards': [{'front': 'ignored phrase'}]})
     db_session.commit()
     return {
@@ -100,44 +129,28 @@ def course(db_session, files_exist):
     }
 
 
-@pytest.fixture
-def files_exist(monkeypatch):
-    """Pretend every course recording file is on disk."""
-    import app.admin.services.curriculum_audio as audio
-    monkeypatch.setattr(audio, 'course_audio_file_exists', lambda url, size=None: True)
-
-
-def _asset(db_session, module, name):
-    db_session.add(CourseAudioAsset(
-        module_id=module.id, file_name=name, slot_signature='sig', url=f'/static/audio/curriculum-v2/{module.id}/{name}',
-        source='s', license='l', size_bytes=10, duration_ms=1,
-    ))
-    db_session.flush()
-
-
 def _english(entries) -> list[str]:
     return [e.english for e in entries]
 
 
+def _module_rows(module):
+    return [e for e in svc.collect_course_words_without_audio() if e.module_id == module.id]
+
+
 class TestService:
-    def test_missing_audio_words_in_published_modules_listed(self, course, db_session):
-        entries = svc.collect_course_words_without_audio()
-        names = _english(entries)
-        assert course['silent'].english_word in names
-        assert course['null_flag'].english_word in names
-        assert course['cardword'].english_word in names
-        assert course['later'].english_word in names
+    def test_missing_audio_words_in_published_modules_listed(self, course):
+        names = _english(svc.collect_course_words_without_audio())
+        for key in ('silent', 'null_flag', 'cardword', 'later'):
+            assert course[key].english_word in names
 
     def test_word_with_audio_not_listed_even_when_card_asks_for_live_audio(self, course):
-        names = _english(svc.collect_course_words_without_audio())
-        assert course['voiced'].english_word not in names
+        assert course['voiced'].english_word not in _english(svc.collect_course_words_without_audio())
 
     def test_drafts_only_when_included(self, course):
         assert course['drafty'].english_word not in _english(svc.collect_course_words_without_audio())
         entries = svc.collect_course_words_without_audio(include_drafts=True)
         draft_rows = [e for e in entries if e.word_id == course['drafty'].id]
-        assert len(draft_rows) == 1
-        assert draft_rows[0].published is False
+        assert len(draft_rows) == 1 and draft_rows[0].published is False
 
     def test_card_without_id_matched_by_text_and_phrase_flagged(self, course):
         entries = svc.collect_course_words_without_audio()
@@ -147,9 +160,12 @@ class TestService:
         assert [p.english for p in phrases] == ['on the way']
         assert phrases[0].word_id is None and phrases[0].russian == 'по пути'
 
-    def test_cards_with_own_recording_and_other_lesson_types_skipped(self, course):
-        names = _english(svc.collect_course_words_without_audio(include_drafts=True))
-        assert 'own clip' not in names and 'file clip' not in names and 'ignored phrase' not in names
+    def test_authored_clip_plays_declared_only_clip_is_missing_other_lesson_types_skipped(self, course):
+        entries = svc.collect_course_words_without_audio(include_drafts=True)
+        names = _english(entries)
+        assert 'own clip here' not in names and 'ignored phrase' not in names
+        missing = [e for e in entries if e.kind == svc.KIND_MISSING_FILE]
+        assert _english(missing) == ['file clip here']
 
     def test_ordering_level_module_lesson(self, course):
         entries = svc.collect_course_words_without_audio()
@@ -159,7 +175,8 @@ class TestService:
 
     def test_word_used_by_two_lessons_lists_both(self, course, db_session):
         second = _lesson(db_session, course['published'], 7, 'card', content={
-            'cards': [{'id': 1, 'word_id': course['silent'].id, 'front': course['silent'].english_word, 'back': 'тихий'}]})
+            'cards': [{'id': 1, 'word_id': course['silent'].id, 'front': course['silent'].english_word,
+                       'back': 'тихий'}]})
         db_session.commit()
         rows = [e for e in svc.collect_course_words_without_audio() if e.word_id == course['silent'].id]
         assert len(rows) == 1
@@ -167,98 +184,180 @@ class TestService:
         assert second.id in [i for i, _, _ in rows[0].lessons]
 
     def test_level_filter_search_and_counts(self, course):
-        a2 = svc.collect_course_words_without_audio(level_code='A2')
-        assert _english(a2) == [course['later'].english_word]
-        found = svc.collect_course_words_without_audio(search='ПОЗЖЕ')
-        assert _english(found) == [course['later'].english_word]
+        assert _english(svc.collect_course_words_without_audio(level_code='A2')) == [course['later'].english_word]
+        assert _english(svc.collect_course_words_without_audio(search='ПОЗЖЕ')) == [course['later'].english_word]
         counts = {c['code']: c for c in svc.level_counts(svc.collect_course_words_without_audio())}
         assert counts['A2']['total'] == 1
-        assert counts['A1']['phrases'] == 1
-        assert counts['A1']['total'] == 5  # silent, nullflag, cardword, bytext, phrase
+        assert counts['A1']['phrases'] == 2  # 'on the way' and the declared-only 'file clip here'
+        assert counts['A1']['total'] == 6  # silent, nullflag, cardword, bytext + the two phrases
 
 
 class TestLearnerResolution:
-    """The list resolves lessons with the same code the learner-facing lessons use."""
+    """The list follows the learner renderers, not a copy of their rules."""
 
-    def test_vocabulary_words_authored_only_in_content_are_listed(self, db_session):
+    def test_vocabulary_word_with_a_clip_on_disk_is_not_listed(self, db_session, clip):
         level = _level(db_session, 'A1', 1)
-        authored = _word(db_session, 'authored', 'автор', audio=0)
-        voiced = _word(db_session, 'authoredok', 'есть', audio=1)
         module = _module(db_session, level, 40, version=1)
+        voiced = clip(_word(db_session, 'v', 'есть'))
+        silent = _word(db_session, 's', 'нет')
         _lesson(db_session, module, 1, 'vocabulary', content={'words': [
-            {'english': authored.english_word.upper(), 'russian': 'автор'},
-            {'word': voiced.english_word, 'russian': 'есть'},
-            {'english': f'phrase-only-{_tag()}', 'russian': 'только текст'},
-        ]})
-        _lesson(db_session, module, 2, 'vocabulary', content={'items': [{'front': authored.english_word}]})
+            {'english': voiced.english_word, 'russian': 'есть'}, {'word': silent.english_word, 'russian': 'нет'}]})
         db_session.commit()
-        entries = [e for e in svc.collect_course_words_without_audio() if e.module_id == module.id]
-        by_word = {e.word_id: e for e in entries if e.word_id}
-        assert set(by_word) == {authored.id}
-        assert [n for _, n, _ in by_word[authored.id].lessons] == [1, 2]
-        assert [e.kind for e in entries if e.word_id is None] == [svc.KIND_PHRASE]
+        assert _english(_module_rows(module)) == [silent.english_word]
+
+    @pytest.mark.parametrize('lesson_type', ['vocabulary', 'flashcards'])
+    @pytest.mark.parametrize('key', ['words', 'items', 'cards', 'vocabulary'])
+    def test_flashcards_and_every_word_list_alias_are_included(self, db_session, lesson_type, key):
+        level = _level(db_session, 'A1', 1)
+        module = _module(db_session, level, 41, version=1)
+        word = _word(db_session, 'alias', 'алиас')
+        _lesson(db_session, module, 1, lesson_type, content={key: [{'english': word.english_word, 'russian': 'алиас'}]})
+        db_session.commit()
+        assert _english(_module_rows(module)) == [word.english_word]
+
+    @pytest.mark.parametrize('field', ['word', 'front'])
+    def test_word_and_front_aliases_name_the_term(self, db_session, field):
+        level = _level(db_session, 'A1', 1)
+        module = _module(db_session, level, 42, version=1)
+        word = _word(db_session, 'named', 'имя')
+        _lesson(db_session, module, 1, 'vocabulary', content={'words': [{field: word.english_word, 'russian': 'имя'}]})
+        db_session.commit()
+        assert _english(_module_rows(module)) == [word.english_word]
+
+    @pytest.mark.parametrize('field', ['word', 'english'])
+    @pytest.mark.parametrize('gloss', ['translation', 'russian'])
+    def test_card_aliases_word_and_translation_keep_the_card(self, db_session, field, gloss):
+        level = _level(db_session, 'A1', 1)
+        module = _module(db_session, level, 43, version=1)
+        phrase = f'aliased card {_tag()}'
+        _lesson(db_session, module, 1, 'card', content={'cards': [{field: phrase, gloss: 'карточка'}]})
+        db_session.commit()
+        assert _english(_module_rows(module)) == [phrase]
+
+    def test_authored_clip_on_a_single_dictionary_word_is_not_played_by_learners(self, db_session, files_exist):
+        level = _level(db_session, 'A1', 1)
+        module = _module(db_session, level, 44)
+        word = _word(db_session, 'oneword', 'одно', audio=0)
+        _lesson(db_session, module, 1, 'card', content={'cards': [
+            {'id': 1, 'front': word.english_word, 'back': 'одно', 'audio_url': '/static/audio/x.mp3'},
+            {'id': 2, 'front': 'two words', 'back': 'два', 'audio_url': '/static/audio/y.mp3'},
+        ]})
+        db_session.commit()
+        # the overlay only applies to 2+ word text; a free-standing authored card plays its clip
+        assert _english(_module_rows(module)) == [word.english_word]
+
+    def test_unresolved_numeric_word_id_keeps_display_only_card(self, db_session):
+        level = _level(db_session, 'A1', 1)
+        module = _module(db_session, level, 45)
+        _lesson(db_session, module, 1, 'card', content={'cards': [
+            {'id': 1, 'word_id': 987654321, 'front': 'ghost id phrase', 'back': 'призрак'}]})
+        db_session.commit()
+        rows = _module_rows(module)
+        assert [(r.english, r.kind) for r in rows] == [('ghost id phrase', svc.KIND_PHRASE)]
 
     def test_legacy_card_lesson_without_cards_uses_preceding_collection(self, db_session):
+        from app.words.models import Collection, CollectionWordLink
         level = _level(db_session, 'A1', 1)
-        word = _word(db_session, 'fallback', 'запас', audio=0)
-        module = _module(db_session, level, 41, version=1)
-        _lesson(db_session, module, 1, 'vocabulary', collection_id=_collection(db_session, [word]).id)
+        word = _word(db_session, 'fallback', 'запас')
+        collection = Collection(name=f'col-{_tag()}')
+        db_session.add(collection)
+        db_session.flush()
+        db_session.add(CollectionWordLink(collection_id=collection.id, word_id=word.id))
+        module = _module(db_session, level, 46, version=1)
+        _lesson(db_session, module, 1, 'vocabulary', collection_id=collection.id)
         card = _lesson(db_session, module, 2, 'card', content={})
         db_session.commit()
-        rows = [e for e in svc.collect_course_words_without_audio() if e.word_id == word.id]
-        assert len(rows) == 1
-        assert {n for _, n, _ in rows[0].lessons} == {1, card.number}
+        rows = [e for e in _module_rows(module) if e.word_id == word.id]
+        assert len(rows) == 1 and card.number in [n for _, n, _ in rows[0].lessons]
 
     def test_explicitly_empty_authored_deck_stays_empty(self, db_session):
         level = _level(db_session, 'A1', 1)
-        word = _word(db_session, 'emptydeck', 'пусто', audio=0)
-        module = _module(db_session, level, 42, version=1)
-        _lesson(db_session, module, 1, 'vocabulary', collection_id=_collection(db_session, [word]).id)
-        card = _lesson(db_session, module, 2, 'card', content={'cards': []})
-        db_session.commit()
-        rows = [e for e in svc.collect_course_words_without_audio() if e.word_id == word.id]
-        assert [n for _, n, _ in rows[0].lessons] == [1]
-        assert card.number not in [n for _, n, _ in rows[0].lessons]
+        module = _module(db_session, level, 47, version=1)
+        from app.words.models import Collection, CollectionWordLink
 
-    @pytest.mark.parametrize('key', ['audio_url', 'audio_file', 'audio'])
-    def test_live_audio_phrase_with_existing_recording_is_not_listed(self, db_session, files_exist, key):
+        word = _word(db_session, 'excluded', 'лишнее')
+        collection = Collection(name=f'col-{_tag()}')
+        db_session.add(collection)
+        db_session.flush()
+        db_session.add(CollectionWordLink(collection_id=collection.id, word_id=word.id))
+        _lesson(db_session, module, 1, 'card', collection_id=collection.id, content={'cards': []})
+        db_session.commit()
+        assert _module_rows(module) == []
+
+    @pytest.mark.parametrize('key', ['audio_url', 'audio'])
+    def test_multiword_live_audio_phrase_with_an_authored_clip_is_not_listed(self, db_session, files_exist, key):
         level = _level(db_session, 'A1', 1)
-        module = _module(db_session, level, 43)
+        module = _module(db_session, level, 48)
         phrase = f'recorded phrase {_tag()}'
-        _asset(db_session, module, 'clip.mp3')
         _lesson(db_session, module, 1, 'card', content={'cards': [
-            {'id': 1, 'front': phrase, 'back': 'фраза', 'live_audio': True, key: 'clip.mp3'},
-            {'id': 2, 'front': phrase + ' two', 'back': 'фраза', 'live_audio': True},
+            {'id': 1, 'front': phrase, 'back': 'фраза', 'live_audio': True, key: '/static/audio/clip.mp3'},
         ]})
         db_session.commit()
-        names = _english(e for e in svc.collect_course_words_without_audio() if e.module_id == module.id)
-        assert names == [phrase + ' two']
+        listed = [(r.english, r.kind) for r in _module_rows(module)]
+        assert listed == []
 
-    @pytest.mark.parametrize('key', ['audio_url', 'audio_file', 'audio'])
-    def test_declared_recording_without_file_is_listed_as_missing(self, db_session, key):
+    def test_bare_audio_file_declaration_is_a_missing_recording(self, db_session):
         level = _level(db_session, 'A1', 1)
-        module = _module(db_session, level, 44)
+        module = _module(db_session, level, 50)
         phrase = f'declared phrase {_tag()}'
         _lesson(db_session, module, 1, 'card', content={'cards': [
-            {'id': 1, 'front': phrase, 'back': 'фраза', key: 'ghost.mp3'},
+            {'id': 1, 'front': phrase, 'back': 'фраза', 'live_audio': True, 'audio_file': 'x.mp3'}]})
+        db_session.commit()
+        assert [(r.english, r.kind) for r in _module_rows(module)] == [(phrase, svc.KIND_MISSING_FILE)]
+
+    def test_v2_mismatched_id_resolves_text_and_keeps_unmatched_phrase(self, db_session):
+        level = _level(db_session, 'A1', 1)
+        module = _module(db_session, level, 51)
+        wrong = _word(db_session, 'wrong')
+        right = _word(db_session, 'right')
+        phrase = f'no dictionary match {_tag()}'
+        _lesson(db_session, module, 1, 'card', content={'cards': [
+            {'dictionary_id': wrong.id, 'word': right.english_word, 'translation': 'верно'},
+            {'dictionary_id': wrong.id, 'word': phrase, 'translation': 'фраза'},
         ]})
         db_session.commit()
-        rows = [e for e in svc.collect_course_words_without_audio() if e.module_id == module.id]
-        assert [(r.english, r.kind) for r in rows] == [(phrase, svc.KIND_MISSING_FILE)]
+        rows = _module_rows(module)
+        assert {(r.english, r.word_id, r.kind) for r in rows} == {
+            (right.english_word, right.id, svc.KIND_WORD), (phrase, None, svc.KIND_PHRASE),
+        }
 
-    def test_uploaded_asset_row_without_file_on_disk_is_still_missing(self, db_session):
+    @pytest.mark.parametrize('lesson_type,key', [
+        ('card', 'cards'), ('vocabulary', 'words'), ('vocabulary', 'items'),
+        ('flashcards', 'cards'), ('flashcards', 'vocabulary'),
+    ])
+    def test_local_recording_must_exist_and_be_nonempty(self, admin_client, db_session, monkeypatch, tmp_path,
+                                                        lesson_type, key):
+        monkeypatch.setitem(current_app.config, 'AUDIO_UPLOAD_FOLDER', str(tmp_path))
+        audio = tmp_path / 'course-test.mp3'
         level = _level(db_session, 'A1', 1)
-        module = _module(db_session, level, 45)
-        _asset(db_session, module, 'row-only.mp3')
-        _lesson(db_session, module, 1, 'card', content={'cards': [
-            {'id': 1, 'front': 'row only phrase', 'back': 'фраза', 'audio_file': 'row-only.mp3'}]})
+        module = _module(db_session, level, 52)
+        phrase = f'local recording {_tag()}'
+        _lesson(db_session, module, 1, lesson_type, content={key: [
+            {'word': phrase, 'translation': 'запись', 'live_audio': True,
+             'audio_url': '/static/audio/course-test.mp3'},
+        ]})
         db_session.commit()
-        rows = [e for e in svc.collect_course_words_without_audio() if e.module_id == module.id]
-        assert [r.kind for r in rows] == [svc.KIND_MISSING_FILE]
+
+        for payload in (None, b'', b'ID3'):
+            if payload is not None:
+                audio.write_bytes(payload)
+            rows = _module_rows(module)
+            page = admin_client.get(PAGE, query_string={'q': phrase})
+            csv = admin_client.get(EXPORT, query_string={'q': phrase, 'format': 'csv'})
+            txt = admin_client.get(EXPORT, query_string={'q': phrase, 'format': 'txt'})
+            assert page.status_code == csv.status_code == txt.status_code == 200
+            if payload:
+                assert not rows
+                assert phrase not in csv.get_data(as_text=True) and phrase not in txt.get_data(as_text=True)
+            else:
+                assert [(r.english, r.kind) for r in rows] == [(phrase, svc.KIND_MISSING_FILE)]
+                assert 'нет файла записи' in page.get_data(as_text=True)
+                assert 'recording file missing' in csv.get_data(as_text=True)
+                assert phrase in txt.get_data(as_text=True).splitlines()
 
     def test_missing_file_row_is_flagged_in_page_and_export(self, admin_client, db_session):
         level = _level(db_session, 'A1', 1)
-        module = _module(db_session, level, 46)
+        module = _module(db_session, level, 49)
         _lesson(db_session, module, 1, 'card', content={'cards': [
             {'id': 1, 'front': 'ghost phrase', 'back': 'призрак', 'audio_file': 'nope.mp3'}]})
         db_session.commit()
@@ -331,7 +430,7 @@ class TestExport:
         db_session.add(evil)
         db_session.flush()
         module = _module(db_session, level, 90)
-        _lesson(db_session, module, 1, 'vocabulary', collection_id=_collection(db_session, [evil]).id)
+        _lesson(db_session, module, 1, 'vocabulary', content={'words': [{'english': evil.english_word, 'russian': '+cmd'}]})
         db_session.commit()
         text = admin_client.get(EXPORT + '?format=csv&q=SUM').get_data(as_text=True)
         assert f"'{evil.english_word}" in text
