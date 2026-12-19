@@ -1,8 +1,8 @@
 """Course words and phrases that still need a live-speaker recording.
 
 Dictionary audio is recorded by hand through a live-speaker service and the
-``collection_words.get_download`` flag marks a recording as present. TTS is
-never used for words.
+``collection_words.get_download`` flag is an inventory marker; the selected
+local recording must exist and be nonempty. TTS is never used for words.
 
 The list is built from what a learner actually sees: vocabulary and flashcards
 lessons go through the vocabulary renderer's own resolution and audio choice,

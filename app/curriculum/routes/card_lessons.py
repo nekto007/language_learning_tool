@@ -542,7 +542,7 @@ def card_audio_playable(card: dict) -> bool:
     if not url:
         return False
     if card.get('word_id') and url == '/static/audio/' + str(card.get('audio')):
-        return card.get('get_download') == 1  # dictionary recording inventory
+        return card.get('get_download') == 1 and authored_audio_playable(url)
     return authored_audio_playable(url)
 
 

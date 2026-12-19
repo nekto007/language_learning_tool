@@ -355,6 +355,49 @@ class TestLearnerResolution:
                 assert 'recording file missing' in csv.get_data(as_text=True)
                 assert phrase in txt.get_data(as_text=True).splitlines()
 
+    @pytest.mark.parametrize(('flag', 'payload', 'listed'), [
+        (1, None, True), (1, b'', True), (1, b'ID3', False), (0, b'ID3', True),
+    ])
+    def test_dictionary_card_requires_flag_and_nonempty_file(self, admin_client, db_session, monkeypatch,
+                                                             tmp_path, flag, payload, listed):
+        from csv import DictReader
+        from io import StringIO
+
+        from bs4 import BeautifulSoup
+
+        monkeypatch.setitem(current_app.config, 'AUDIO_UPLOAD_FOLDER', str(tmp_path))
+        filename = 'dictionary-test.mp3'
+        if payload is not None:
+            (tmp_path / filename).write_bytes(payload)
+        level = _level(db_session, 'A1', 1)
+        module = _module(db_session, level, 53)
+        word = _word(db_session, 'dictionary-card', 'словарная карточка', audio=flag)
+        word.listening = filename
+        lesson = _lesson(db_session, module, 1, 'card', content={'cards': [
+            {'word_id': word.id, 'front': word.english_word, 'back': word.russian_word},
+        ]})
+        db_session.commit()
+
+        rows = _module_rows(module)
+        page = admin_client.get(PAGE, query_string={'q': word.english_word})
+        csv = admin_client.get(EXPORT, query_string={'q': word.english_word, 'format': 'csv'})
+        txt = admin_client.get(EXPORT, query_string={'q': word.english_word, 'format': 'txt'})
+        assert page.status_code == csv.status_code == txt.status_code == 200
+        doc = BeautifulSoup(page.data, 'html.parser')
+        page_words = [cell.get_text(strip=True) for cell in doc.select('tbody tr td:first-child')]
+        exported = list(DictReader(StringIO(csv.get_data(as_text=True))))
+        assert page_words == ([word.english_word] if listed else [])
+        assert [row['English'] for row in exported] == ([word.english_word] if listed else [])
+        assert txt.get_data(as_text=True).splitlines() == ([word.english_word] if listed else [])
+        if listed:
+            assert len(rows) == 1 and rows[0].word_id == word.id and rows[0].kind == svc.KIND_WORD
+            assert rows[0].lessons == [(lesson.id, 1, 'card')]
+            assert exported[0]['Kind'] == 'word' and exported[0]['Lessons'] == '1 (card)'
+        else:
+            assert not rows
+        db_session.refresh(word)
+        assert word.get_download == flag and word.listening == filename
+
     def test_missing_file_row_is_flagged_in_page_and_export(self, admin_client, db_session):
         level = _level(db_session, 'A1', 1)
         module = _module(db_session, level, 49)
