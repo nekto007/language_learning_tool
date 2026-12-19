@@ -74,12 +74,19 @@ def test_all_authored_modules_have_unique_keys_and_total_field_coverage():
     paths = sorted(_external_modules().glob('*.json'))
     if not paths:
         pytest.skip('External authored modules are not available in this checkout.')
-    assert len(paths) == 70
+    expected_modules = {'A0': 4, 'A1': 22, 'A2': 24, 'B1': 20, 'B2': 20}
+    expected_lessons = {'A0': 24, 'A1': 218, 'A2': 288, 'B1': 240, 'B2': 220}
+    assert {path.stem for path in paths} == {
+        f'{level}.{number:02d}' for level, count in expected_modules.items()
+        for number in range(1, count + 1)
+    }
+    lessons_per_level = Counter()
     types = Counter()
     classes = Counter()
     for path in paths:
         source = json.loads(path.read_text())
         _authored_lessons(source['module'])
+        lessons_per_level[path.stem.split('.')[0]] += len(source['module']['lessons'])
         for lesson in source['module']['lessons']:
             types[lesson['type']] += 1
             copy = deepcopy(lesson)
@@ -90,7 +97,8 @@ def test_all_authored_modules_have_unique_keys_and_total_field_coverage():
             assert len({(field.key, field.name) for field in keyed.fields}) == len(keyed.fields)
             classes.update(field.kind for field in keyed.fields)
     assert len(types) == 16 and types.keys() <= V2_TYPES
-    assert sum(types.values()) == 770
+    assert lessons_per_level == expected_lessons
+    assert sum(types.values()) == 990
     assert set(classes) == {'shared', 'translatable', 'adaptation', 'internal'}
 
 

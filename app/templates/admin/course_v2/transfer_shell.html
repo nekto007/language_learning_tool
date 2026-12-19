@@ -1,5 +1,6 @@
 {% set in_workspace = request.blueprint == 'course_v2_admin' %}
 {% extends 'admin/course_v2/layout.html' if in_workspace else 'admin/base.html' %}
 {% set workspace_step = 'publication' %}
+{% block title %}{{ super() }}{% endblock %}
 {% block content %}{% if in_workspace %}{{ super() }}{% else %}{{ self.transfer_content() }}{% endif %}{% endblock %}
 {% block workspace_content %}{% block transfer_content %}{% endblock %}{% endblock %}

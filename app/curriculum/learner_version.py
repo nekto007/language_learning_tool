@@ -315,7 +315,8 @@ def persist_return_switch(user_id: int, switch: InactiveSwitch, db: Any) -> bool
     try:
         with db.engine.begin() as connection:
             # The request may already hold this row (e.g. a due placement): give up quickly.
-            connection.execute(text(f"SET LOCAL lock_timeout = '{RETURN_SWITCH_LOCK_TIMEOUT}'"))
+            connection.execute(text("SELECT set_config('lock_timeout', :value, true)"),
+                               {'value': RETURN_SWITCH_LOCK_TIMEOUT})
             result = connection.execute(
                 update(users)
                 .where(users.c.id == user_id, users.c.curriculum_version == LEARNER_V1,

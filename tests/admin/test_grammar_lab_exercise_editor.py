@@ -537,7 +537,16 @@ def test_blank_form_does_not_expand_legacy_grading_or_overwrite_hidden_fields(
 ) -> None:
     raw = {'question': 'The gates ___ shut.', 'correct_answer': ['are'], **legacy}
     item = exercise('fill_blank', raw)
+    from app.grammar_lab.answer_review import grade_row
+
+    answers = ('are', 'is', 'The gates are shut.', 0, 1)
+    verdicts = [grade_row(item, raw, answer)['is_correct'] for answer in answers]
     path, fields = _form(_page(admin_client.get(f'/admin/grammar-lab/exercises/{item.id}/edit')))
+    if 'options' in legacy:
+        for edited in ({'question': 'The doors ___ open.'}, {'correct_answer': 'is'},
+                       {'acceptable_answers': 'are also'}):
+            invalid = admin_client.post(path, data={**fields, **edited, 'action': 'preview'})
+            assert invalid.status_code == 422 and item.content == raw
     data = {**fields, 'hint': 'Synthetic hint.', 'trial': 'The gates are shut.', 'action': 'preview'}
     preview = _page(admin_client.post(path, data=data))
     panel = preview.select_one('#exercise-preview-title').parent
@@ -547,6 +556,7 @@ def test_blank_form_does_not_expand_legacy_grading_or_overwrite_hidden_fields(
     assert admin_client.post(path, data={**payload, 'action': 'apply'}).status_code == 303
     db_session.refresh(item)
     assert item.content == {**raw, 'hint': 'Synthetic hint.'}
+    assert [grade_row(item, item.content, answer)['is_correct'] for answer in answers] == verdicts
 
 
 def test_blank_form_preserves_two_underscore_gap_and_rejects_its_removal(

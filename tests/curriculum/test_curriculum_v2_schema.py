@@ -34,7 +34,8 @@ WORD_TRANSLATIONS_REVISION = '20261214_word_translations'
 TRANSLATION_BATCH_REVISION = '20261214_translation_batch'
 LEVEL_GAP_REVISION = '20261214_level_gap'
 SIDE_BY_SIDE_REVISION = '20261215_course_side_by_side'
-HEAD_REVISION = '20261216_telegram_one_tap'
+TELEGRAM_LINK_REVISION = '20261216_telegram_one_tap'
+HEAD_REVISION = '20261221_dispute_comments'
 TELEGRAM_LINK_TABLES = {'telegram_link_tokens', 'telegram_link_offers', 'telegram_link_events'}
 TRANSFER_TABLES = (
     'course_transfer_batches', 'course_transfer_learners', 'course_transfer_exemptions',
@@ -239,6 +240,11 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
 
                 with engine.begin() as conn:
                     conn.execute(sa.text('CREATE TABLE collection_words (id INTEGER PRIMARY KEY)'))
+                    for table in ('word_sets', 'word_set_words'):
+                        conn.execute(sa.text(f'CREATE TABLE {table} (id INTEGER PRIMARY KEY)'))
+                        conn.execute(sa.text(f'INSERT INTO {table} VALUES (1)'))
+                    conn.execute(sa.text('CREATE TABLE answer_dispute_reports (id INTEGER PRIMARY KEY)'))
+                    conn.execute(sa.text('INSERT INTO answer_dispute_reports VALUES (1)'))
 
                 config = Config()
                 config.set_main_option('script_location', MIGRATIONS)
@@ -313,10 +319,40 @@ def test_alembic_upgrade_downgrade_upgrade(app, monkeypatch) -> None:
                         for table in ('users', 'lesson_attempts', 'final_exam_sessions'):
                             assert conn.scalar(sa.text(f'SELECT explanation_locale FROM {table}')) == 'ru'
                         assert TELEGRAM_LINK_TABLES <= set(inspector.get_table_names())
+                        assert {'word_set_translations', 'word_set_word_translations', 'country_visit_daily',
+                                'premium_entitlements'} <= set(inspector.get_table_names())
+                        assert conn.execute(sa.text('SELECT id, course FROM word_sets')).all() == [(1, None)]
+                        assert conn.execute(sa.text('SELECT id, translation FROM word_set_words')).all() == [(1, None)]
+                        assert conn.scalar(sa.text('SELECT signup_country FROM users')) is None
+                        assert inspector.get_pk_constraint('final_exam_dispute_retries')['constrained_columns'] == [
+                            'user_id', 'lesson_id',
+                        ]
+                        assert conn.execute(sa.text('SELECT id, comment, displayed_answer FROM answer_dispute_reports')).all() == [
+                            (1, None, None),
+                        ]
                     if cycle == 0:
+                        downgrade(directory=MIGRATIONS, revision=TELEGRAM_LINK_REVISION)
+                        with engine.connect() as conn:
+                            inspector = sa.inspect(conn)
+                            assert not inspector.has_table('final_exam_dispute_retries')
+                            assert [c['name'] for c in inspector.get_columns('answer_dispute_reports')] == ['id']
+                            assert conn.scalar(sa.text('SELECT id FROM answer_dispute_reports')) == 1
+                        upgrade(directory=MIGRATIONS, revision=HEAD_REVISION)
+                        with engine.connect() as conn:
+                            assert sa.inspect(conn).has_table('final_exam_dispute_retries')
+                            assert conn.scalar(sa.text('SELECT id FROM answer_dispute_reports')) == 1
                         downgrade(directory=MIGRATIONS, revision=SIDE_BY_SIDE_REVISION)
                         with engine.connect() as conn:
-                            assert not (TELEGRAM_LINK_TABLES & set(sa.inspect(conn).get_table_names()))
+                            inspector = sa.inspect(conn)
+                            assert not (TELEGRAM_LINK_TABLES & set(inspector.get_table_names()))
+                            assert not any(inspector.has_table(table) for table in (
+                                'word_set_translations', 'word_set_word_translations', 'country_visit_daily',
+                                'premium_entitlements', 'final_exam_dispute_retries',
+                            ))
+                            assert [c['name'] for c in inspector.get_columns('word_sets')] == ['id']
+                            assert [c['name'] for c in inspector.get_columns('word_set_words')] == ['id']
+                            assert conn.scalar(sa.text('SELECT id FROM word_sets')) == 1
+                            assert conn.scalar(sa.text('SELECT id FROM word_set_words')) == 1
                             assert conn.scalar(sa.text('SELECT COUNT(*) FROM users')) == 1
                         upgrade(directory=MIGRATIONS, revision=HEAD_REVISION)
                         with engine.connect() as conn:

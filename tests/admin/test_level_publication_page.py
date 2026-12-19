@@ -121,6 +121,8 @@ def test_page_for_a_level_with_v1_skips_the_old_transfer_preview(admin_client, c
     page = response.get_data(as_text=True)
     assert 'data-side-by-side' in page
     assert 'Публикация v2 A1' in page
+    from bs4 import BeautifulSoup
+    assert 'Публикация v2 A1' in BeautifulSoup(page, 'html.parser').title.get_text()
     # No transfer or pin form: no entry points, no preview token, no «закрепите позиции».
     assert 'preview_token' not in page and 'entry_' not in page
     assert 'закрепите позиции' not in page and 'Применить перенос' not in page

@@ -21250,9 +21250,9 @@ body.llt-account-invalid > :not(#llt-account-notice) { display: none !important;
 /* Written-answer differences */
 .answer-diff { margin-block: .75rem; overflow-wrap: anywhere; }
 .answer-diff p { margin: .25rem 0 0; white-space: pre-wrap; }
-.answer-diff__missing { color: #155e3b; background: #d7f6e5; text-decoration: underline; }
-.answer-diff__extra { color: #8f1d26; background: #ffe4e6; }
-.answer-diff__wrong { color: #8f1d26; background: #ffe4e6; text-decoration: underline wavy; }
+.answer-diff__missing { color: var(--llt-success-text); background: var(--llt-success-bg); text-decoration: underline; }
+.answer-diff__extra { color: var(--llt-error-text); background: var(--llt-error-bg); }
+.answer-diff__wrong { color: var(--llt-error-text); background: var(--llt-error-bg); text-decoration: underline wavy; }
 
 /* === Premium (/premium, paywall) === */
 .legal-page--nested {

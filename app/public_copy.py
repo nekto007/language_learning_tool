@@ -46,9 +46,8 @@ def published_copy(page: str, defaults: dict) -> tuple[dict, str]:
 
 
 def copy_for_public_view(page: str, original: str) -> str:
-    """Apply the publication to the localized page and any shared legal text."""
-    localized = str(get_locale()) != 'ru'
-    if localized and page == 'home':
+    """Apply the Russian publication to its original locale."""
+    if str(get_locale()) != 'ru':
         return original
     try:
         raw = _read_override(page)
@@ -62,7 +61,7 @@ def copy_for_public_view(page: str, original: str) -> str:
         overrides = json.loads(raw)
         if not overrides['text'] and 'faq' not in overrides:
             return original
-        return apply_copy(page, original, overrides, legal_body_only=localized)
+        return apply_copy(page, original, overrides)
     except (KeyError, TypeError, ValueError):
         logger.warning('Published copy layout mismatch on %s; using original render', page)
         return original

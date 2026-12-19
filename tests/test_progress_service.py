@@ -165,10 +165,19 @@ class TestGetRecommendedLevel:
 class TestCreateOrUpdateProgress:
     """Test create_or_update_progress method"""
 
+    @staticmethod
+    def _configure_writer(mock_session):
+        session = mock_session.return_value
+        session.info = {}
+        session.get_nested_transaction.return_value = None
+        session.get_transaction.return_value = Mock()
+        mock_session.get.return_value = Mock(type='writing_prompt')
+
     @patch('app.curriculum.services.progress_service.db.session')
     @patch('app.curriculum.services.progress_service.LessonProgress')
     def test_creates_new_progress(self, mock_progress_model, mock_session):
         """Test creating new progress record"""
+        self._configure_writer(mock_session)
         mock_progress_model.query.filter_by.return_value.populate_existing.return_value = mock_progress_model.query.filter_by.return_value
         mock_progress_model.query.filter_by.return_value.first.return_value = None
 
@@ -185,6 +194,8 @@ class TestCreateOrUpdateProgress:
         assert result == new_progress
         mock_session.add.assert_called_once_with(new_progress)
         mock_session.commit.assert_called_once()
+        new_progress.record_score.assert_called_once_with(85.0)
+        mock_session.query.return_value.filter.return_value.with_for_update.return_value.one.assert_called_once()
 
     @patch('app.curriculum.services.progress_service.db.session')
     @patch('app.curriculum.services.progress_service.LessonProgress')
@@ -192,6 +203,8 @@ class TestCreateOrUpdateProgress:
         """Test updating existing progress"""
         existing_progress = Mock()
         existing_progress.completed_at = None
+        existing_progress.data = {}
+        self._configure_writer(mock_session)
         mock_progress_model.query.filter_by.return_value.populate_existing.return_value = mock_progress_model.query.filter_by.return_value
         mock_progress_model.query.filter_by.return_value.first.return_value = existing_progress
 
@@ -205,12 +218,14 @@ class TestCreateOrUpdateProgress:
         assert existing_progress.status == 'completed'
         existing_progress.record_score.assert_called_once_with(92.5)
         assert existing_progress.completed_at is not None
+        mock_session.commit.assert_called_once()
 
     @patch('app.curriculum.services.progress_service.db.session')
     @patch('app.curriculum.services.progress_service.LessonProgress')
     def test_handles_data_parameter(self, mock_progress_model, mock_session):
         """Test storing additional data"""
         existing_progress = Mock()
+        self._configure_writer(mock_session)
         mock_progress_model.query.filter_by.return_value.populate_existing.return_value = mock_progress_model.query.filter_by.return_value
         mock_progress_model.query.filter_by.return_value.first.return_value = existing_progress
 
@@ -223,18 +238,22 @@ class TestCreateOrUpdateProgress:
         )
 
         assert existing_progress.data == data
+        mock_session.commit.assert_called_once()
 
     @patch('app.curriculum.services.progress_service.db.session')
     @patch('app.curriculum.services.progress_service.LessonProgress')
     def test_rolls_back_on_error(self, mock_progress_model, mock_session):
         """Test rollback on database error"""
+        self._configure_writer(mock_session)
         mock_progress_model.query.filter_by.return_value.populate_existing.return_value = mock_progress_model.query.filter_by.return_value
         mock_progress_model.query.filter_by.return_value.first.return_value = None
         mock_session.commit.side_effect = Exception('Database error')
 
-        with pytest.raises(Exception):
+        with pytest.raises(Exception, match='Database error'):
             ProgressService.create_or_update_progress(1, 1)
 
+        mock_session.add.assert_called_once()
+        mock_session.commit.assert_called_once()
         mock_session.rollback.assert_called_once()
 
 
